@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Print manifest application class + startup initializers.
 fn main() {
     let p = std::env::args().nth(1).unwrap();

@@ -60,6 +60,30 @@ pub struct ApkResources {
 }
 
 impl ApkResources {
+    /// All zip entry names — backs `AssetManager.list` enumeration.
+    pub fn zip_entry_names(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|e| e.name.as_str())
+    }
+
+    /// `META-INF/services/<dotted-service>` provider class names, in
+    /// file order — ServiceLoader's backing metadata. Lines are
+    /// dotted binary names; `#` comments and blanks are dropped.
+    pub fn service_providers(&self, dotted_service: &str) -> Vec<String> {
+        let want = format!("META-INF/services/{dotted_service}");
+        let Some(e) = self.entries.iter().find(|e| e.name == want) else {
+            return Vec::new();
+        };
+        let Ok(bytes) = read_entry(&self.bytes, e) else {
+            return Vec::new();
+        };
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(|l| l.split('#').next().unwrap_or("").trim())
+            .filter(|l| !l.is_empty())
+            .map(|l| l.to_string())
+            .collect()
+    }
+
     /// Build the index from raw APK bytes. Malformed/missing `resources.arsc`
     /// yields an index that simply resolves nothing (inflation degrades to
     /// placeholder views instead of failing the run).
@@ -127,10 +151,21 @@ impl ApkResources {
                             true
                         }
                         "night" => {
+                            if crate::day_mode() {
+                                return 0;
+                            }
                             misc += 2;
                             true
                         }
-                        "land" | "notnight" | "square" => false,
+                        "notnight" => {
+                            if crate::day_mode() {
+                                misc += 2;
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        "land" | "square" => false,
                         // Qualifiers we can't evaluate (lang, dpi,
                         // small/large, car/watch/tv) — keep the bucket
                         // as a fallback candidate only.
@@ -158,12 +193,58 @@ impl ApkResources {
         type PendStyle = (i64, (u32, Vec<(u32, EntryValue)>));
         let mut pend_styles: HashMap<u32, PendStyle> = HashMap::new();
         let mut pend_plurals: HashMap<u32, (i64, Vec<(String, EntryValue)>)> = HashMap::new();
-        for pkg in parse_arsc(&arsc).ok()? {
+        let parsed = parse_arsc(&arsc);
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            eprintln!(
+                "[resdebug] parse: {}",
+                match &parsed {
+                    Ok(v) => format!("{} pkgs", v.len()),
+                    Err(e) => format!("ERR {e:?}"),
+                }
+            );
+        }
+        let pkgs = parsed.ok()?;
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            for pkg in &pkgs {
+                for t in &pkg.types {
+                    eprintln!("[resdebug] type {} entries={}", t.name, t.entries.len());
+                }
+            }
+        }
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            for pkg in &pkgs {
+                for t in &pkg.types {
+                    if t.name == "dimen" {
+                        for e in &t.entries {
+                            if (0x7f070020..=0x7f070040).contains(&e.res_id)
+                                && e.config == "default"
+                            {
+                                eprintln!(
+                                    "[resdebug] dimen {:#x} name={} val={:?}",
+                                    e.res_id,
+                                    e.key,
+                                    e.value.as_ref().map(|v| (v.data_type, v.data))
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for pkg in pkgs {
             if pkg.package_id & 0xff == 0x7f {
                 res.package_name = pkg.name.clone();
             }
             for t in &pkg.types {
                 for e in &t.entries {
+                    if std::env::var("OVELO_RESDEBUG").is_ok() && e.res_id == 0x7f070033 {
+                        eprintln!(
+                            "[resdebug] 0x7f070033 cfg={} value={} parent={:#x}",
+                            e.config,
+                            e.value.is_some(),
+                            e.parent
+                        );
+                    }
                     res.type_names
                         .entry(e.res_id)
                         .or_insert_with(|| t.name.clone());
@@ -401,13 +482,13 @@ impl ApkResources {
         self.id_by_name.get(name).copied()
     }
 
-    /// Named resource of a specific type → res_id.
-    pub fn entry_named(&self, name: &str, ty: &str) -> Option<u32> {
+    /// Type-qualified named resource lookup — `android.resource://` URIs
+    /// carry the type explicitly and same-named entries can exist across
+    /// types (a `drawable` and a `layout` sharing the base name).
+    pub fn typed_id_named(&self, name: &str, ty: &str) -> Option<u32> {
         self.entry_names
             .iter()
-            .find(|(id, n)| {
-                n.as_str() == name && (ty.is_empty() || self.type_name(**id) == Some(ty))
-            })
+            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some(ty))
             .map(|(id, _)| *id)
     }
 
@@ -664,9 +745,7 @@ pub(crate) fn complex_to_float(data: u32) -> f32 {
 /// A `Res_value` as px-ish float: dimensions/fractions decode through
 /// `complexToFloat` scaled by unit (density 1.0), ints/floats cast.
 pub fn typed_px(v: &EntryValue) -> f32 {
-    // The supersampled surface carries physical pixels at density 4.0
-    // (see ovelo_host::SS); resource dimensions resolve to that scale.
-    const DENSITY: f32 = 4.0;
+    const DENSITY: f32 = 1.0;
     match v.data_type {
         0x05 => {
             // TYPE_DIMENSION: px=1, dip/sp=density, pt/in/mm scaled.

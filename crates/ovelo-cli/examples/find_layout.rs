@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find layout xmls containing given tag names
 use ovelo_apk::{
     manifest::parse_axml,

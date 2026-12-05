@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Checks whether `SignInPrompt.INSTANCE` resolves inside the tasks dex.
 
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};

@@ -2075,6 +2075,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "cbc",
+ "cipher",
  "corosensei",
  "cranelift-codegen",
  "cranelift-frontend",
@@ -2086,7 +2087,11 @@ dependencies = [
  "hashbrown 0.15.5",
  "hmac",
  "image",
+ "libc",
  "md-5",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
  "ovelo-apk",
  "ovelo-dex",
  "ovelo-error",
@@ -2153,6 +2158,7 @@ name = "ovelo-ui"
 version = "0.1.0"
 dependencies = [
  "fontdue",
+ "memmap2",
  "ovelo-error",
  "rustybuzz",
  "ttf-parser",

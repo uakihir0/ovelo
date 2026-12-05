@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find methods containing a type-indexed op on a given type descriptor
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

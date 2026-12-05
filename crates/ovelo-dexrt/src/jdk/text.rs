@@ -38,12 +38,174 @@ pub(crate) fn call(
         "Ljava/text/BreakIterator;" | "Landroid/icu/text/BreakIterator;" => {
             Ok(breakiter_call(vm, name, args))
         }
+        // Collator: locale-aware ordering is approximated by ordinal
+        // string comparison — correct for the ASCII-dominated names file
+        // managers sort, and a CollationKey carrying the source bytes
+        // round-trips honestly. Material Files sorts every listing
+        // through this surface.
+        "Ljava/text/Collator;" | "Ljava/text/RuleBasedCollator;" => {
+            let r = match name {
+                "getInstance" => Some(Some(host(vm, "Ljava/text/Collator;", HostState::Empty))),
+                "compare" => {
+                    let a = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let b = args
+                        .get(2)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    // Strength PRIMARY(0) approximates base-letter
+                    // equality: case-insensitive ordinal comparison.
+                    // Stronger levels are ordinal — exact at TERTIARY.
+                    let strength = match args.first().copied() {
+                        Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974).map(i32v).unwrap_or(2),
+                        _ => 2,
+                    };
+                    let ord = if strength == 0 {
+                        a.to_lowercase().cmp(&b.to_lowercase())
+                    } else {
+                        a.cmp(&b)
+                    };
+                    Some(Some(V::I32(match ord {
+                        std::cmp::Ordering::Less => -1,
+                        std::cmp::Ordering::Equal => 0,
+                        std::cmp::Ordering::Greater => 1,
+                    })))
+                }
+                "getCollationKey" => {
+                    let a = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    Some(Some(host(
+                        vm,
+                        "Ljava/text/CollationKey;",
+                        HostState::StrBuf(a),
+                    )))
+                }
+                "setStrength" => {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        pseudo_set(
+                            vm,
+                            h,
+                            u32::MAX - 974,
+                            args.get(1).copied().unwrap_or(V::I32(2)),
+                        );
+                    }
+                    Some(None)
+                }
+                "setDecomposition" => {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        pseudo_set(
+                            vm,
+                            h,
+                            u32::MAX - 975,
+                            args.get(1).copied().unwrap_or(V::I32(0)),
+                        );
+                    }
+                    Some(None)
+                }
+                // Defaults: TERTIARY strength (2), CANONICAL decomposition (0).
+                "getStrength" => Some(Some(match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974).unwrap_or(V::I32(2)),
+                    _ => V::I32(2),
+                })),
+                "getDecomposition" => Some(Some(match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 975).unwrap_or(V::I32(0)),
+                    _ => V::I32(0),
+                })),
+                _ => None,
+            };
+            Ok(r)
+        }
+        "Ljava/text/CollationKey;" => Ok(match name {
+            "toByteArray" => {
+                let bytes = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => s.clone().into_bytes(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                Some(Some(arr(
+                    vm,
+                    "B",
+                    bytes.into_iter().map(|b| V::I32(b as i8 as i32)).collect(),
+                )))
+            }
+            "compareTo" => {
+                // Constant 0 collapsed every collation-keyed ordering to
+                // "equal". Byte-order comparison of the source strings —
+                // the collator is simplified, so key order follows the
+                // source text order.
+                let key_str = |v: V, vm: &crate::Vm| -> String {
+                    match v {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::StrBuf(s),
+                                ..
+                            }) => s.clone(),
+                            _ => String::new(),
+                        },
+                        _ => String::new(),
+                    }
+                };
+                let a = key_str(args.first().copied().unwrap_or(V::Ref(0)), vm);
+                let b = key_str(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+                Some(Some(V::I32(match a.cmp(&b) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                })))
+            }
+            "getSourceString" => Some(Some(match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => jstr(vm, &s.clone()),
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            })),
+            _ => None,
+        }),
         "Landroid/text/StaticLayout$Builder;" | "Landroid/text/Layout$Builder;" => {
             Ok(builder_call(vm, name, args))
         }
         "Landroid/text/Layout;" | "Landroid/text/StaticLayout;" | "Landroid/text/BoringLayout;" => {
             Ok(boring_call(vm, class, name, sig, args))
         }
+        // Dex subclasses of the Layout family (compose wraps StaticLayout
+        // in derived classes) reach dispatch with the subclass descriptor —
+        // route them through the same implementation rather than stubbing.
+        c if c.ends_with("Layout;") && class.contains("text/") => {
+            Ok(boring_call(vm, class, name, sig, args))
+        }
+        "Landroid/text/Spannable$Factory;" => Ok(match name {
+            "getInstance" => Some(Some(host(
+                vm,
+                "Landroid/text/Spannable$Factory;",
+                HostState::Empty,
+            ))),
+            "newSpannable" => {
+                let source = args.get(1).copied().unwrap_or(V::Ref(0));
+                let text = sv(vm, source).unwrap_or_else(|| cs_arg(vm, source));
+                Some(Some(host(
+                    vm,
+                    "Landroid/text/SpannableString;",
+                    HostState::StrBuf(text),
+                )))
+            }
+            _ => None,
+        }),
         "Landroid/text/BoringLayout$Metrics;" => Ok(metrics_call(vm, name, args)),
         "Landroid/text/SpannableString;"
         | "Landroid/text/SpannableStringBuilder;"
@@ -265,7 +427,22 @@ fn align_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(&V::Ref(h)) => i64v(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0))) as i32,
             _ => 0,
         }))),
-        "compareTo" => Some(Some(V::I32(0))),
+        "compareTo" => {
+            // Enum-order comparison — the constant 0 collapsed alignment
+            // ordering probes.
+            let ord = |v: V, vm: &crate::Vm| -> i32 {
+                match v {
+                    V::Ref(h) => match pseudo_get(vm, h, P_FLAGS) {
+                        Some(x) => i32v(x),
+                        None => 0,
+                    },
+                    _ => 0,
+                }
+            };
+            let a = ord(args.first().copied().unwrap_or(V::Ref(0)), vm);
+            let b = ord(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+            Some(Some(V::I32((a - b).signum())))
+        }
         _ => None,
     }
 }
@@ -421,6 +598,21 @@ fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> O
 }
 
 fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+    if name == "isFallbackLineSpacingEnabled" {
+        // StaticLayout reaches here directly (the same-named arm inside
+        // the BoringLayout block only covers boring construction) — answer
+        // true uniformly, matching modern default line spacing.
+        return Some(Some(V::I32(1)));
+    }
+    if matches!(name, "getTopPadding" | "getBottomPadding") {
+        return Some(Some(V::I32(0)));
+    }
+    if name == "getSpacingMultiplier" {
+        return Some(Some(V::F32(1.0)));
+    }
+    if name == "getSpacingAdd" {
+        return Some(Some(V::F32(0.0)));
+    }
     let Some(&V::Ref(this)) = args.first() else {
         return Some(None);
     };
@@ -432,7 +624,15 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
         "getLineCount" => V::I32(layout_lines(vm, this).len() as i32),
         "getText" => pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0)),
         "getWidth" => V::I32(width as i32),
-        "getHeight" => V::I32((layout_lines(vm, this).len() as f32 * line_h) as i32),
+        "getHeight" => {
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] Layout.getHeight lines={} size={size} w={width}",
+                    layout_lines(vm, this).len()
+                );
+            }
+            V::I32((layout_lines(vm, this).len() as f32 * line_h) as i32)
+        }
         "getLineTop" => V::I32((i(1) as f32 * line_h) as i32),
         "getLineBottom" => V::I32(((i(1) + 1) as f32 * line_h) as i32),
         "getLineDescent" => V::I32((line_h * 0.15) as i32),
@@ -588,6 +788,13 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "obtain" => {
             // (CharSequence, int start, int end, TextPaint, int width)
             let text = cs_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] SL.obtain len={} w={}",
+                    text.chars().count(),
+                    args.get(4).copied().map(i64v).unwrap_or(-1)
+                );
+            }
             let (lo, hi) = (
                 args.get(1).copied().map(i64v).unwrap_or(0),
                 args.get(2).copied().map(i64v).unwrap_or(0),
@@ -757,6 +964,198 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
                 _ => None,
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn collator_strength_round_trips_and_primary_compares_caselessly() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/Collator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Ljava/text/Collator;").unwrap();
+
+        let default = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "getStrength",
+            "()I",
+            &[V::Ref(h)],
+        );
+        match default {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("default strength must be TERTIARY(2)"),
+        }
+
+        call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "setStrength",
+            "(I)V",
+            &[V::Ref(h), V::I32(0)],
+        )
+        .ok();
+        let after = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "getStrength",
+            "()I",
+            &[V::Ref(h)],
+        );
+        match after {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("strength did not round-trip PRIMARY"),
+        }
+
+        let a = jstr(&mut vm, "Alpha");
+        let b = jstr(&mut vm, "alpha");
+        let cmp = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), a, b],
+        );
+        match cmp {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("PRIMARY compare must treat case variants equal"),
+        }
+
+        call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "setStrength",
+            "(I)V",
+            &[V::Ref(h), V::I32(2)],
+        )
+        .ok();
+        let cmp2 = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), a, b],
+        );
+        match cmp2 {
+            Ok(Some(Some(V::I32(x)))) if x != 0 => {}
+            _ => panic!("TERTIARY compare must distinguish case variants"),
+        }
+    }
+    // CollationKey.compareTo answered constant 0 — collation-keyed
+    // ordering collapsed.
+    #[test]
+    fn collation_key_compare_to_orders_by_source() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/CollationKey;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let apple = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("apple".into()),
+        );
+        let banana = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("banana".into()),
+        );
+        let apple2 = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("apple".into()),
+        );
+
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[apple, banana],
+        ) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "apple < banana, got {x}"),
+            _ => panic!("compareTo unresolved"),
+        }
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[banana, apple],
+        ) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x > 0, "banana > apple"),
+            _ => panic!("compareTo unresolved"),
+        }
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[apple, apple2],
+        ) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("equal keys must compare 0"),
+        }
+    }
+
+    // Layout.Alignment compareTo answered constant 0.
+    #[test]
+    fn alignment_compare_to_follows_ordinal() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let grab = |vm: &mut Vm, name: &str| -> V {
+            let n = jstr(vm, name);
+            match crate::jdk::call(
+                vm,
+                "Landroid/text/Layout$Alignment;",
+                "valueOf",
+                "(Ljava/lang/String;)Landroid/text/Layout$Alignment;",
+                &[n],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("valueOf unresolved"),
+            }
+        };
+        let normal = grab(&mut vm, "ALIGN_NORMAL");
+        let center = grab(&mut vm, "ALIGN_CENTER");
+        match align_call(&mut vm, "compareTo", &[normal, center]) {
+            Some(Some(V::I32(x))) => println!("DIRECT align compareTo: {x}"),
+            _ => println!("DIRECT unresolved"),
+        }
+        match crate::jdk::call(
+            &mut vm,
+            "Landroid/text/Layout$Alignment;",
+            "compareTo",
+            "(Landroid/text/Layout$Alignment;)I",
+            &[normal, center],
+        ) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "NORMAL(0) < CENTER(2), got {x}"),
+            _ => panic!("compareTo unresolved"),
         }
     }
 }

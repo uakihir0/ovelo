@@ -84,6 +84,25 @@ pub enum Obj {
     },
 }
 
+/// Shared listener backing a `java.net.ServerSocket`. The acceptor
+/// thread owns a cloned listener and queues accepted streams; the guest
+/// `accept()` pops them.
+#[derive(Debug, Default)]
+pub struct ServerSocketState {
+    /// Accepted-but-not-yet-consumed streams.
+    pub accepted: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<std::net::TcpStream>>>,
+    /// Set when the server socket closes — the acceptor thread exits.
+    pub closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Local port after a successful bind (0 when unbound).
+    pub local_port: u16,
+    /// `setSoTimeout` accept timeout in milliseconds (0 = forever).
+    pub accept_timeout_ms: u64,
+    /// Whether a bind ever succeeded.
+    pub bound: bool,
+    /// Whether the listener has been closed.
+    pub is_closed: bool,
+}
+
 /// Shared endpoint backing a `java.net.Socket` and its streams.
 #[derive(Debug, Default)]
 pub struct SocketState {
@@ -221,21 +240,21 @@ pub enum HostState {
         /// Buffered input bytes.
         data: Vec<u8>,
     },
-    /// A `javax.crypto.Cipher` for AES/GCM/NoPadding (the only mode
-    /// Tink's AndroidKeyStore integration uses).
+    /// A `javax.crypto.Cipher`: parsed transformation plus key/iv inputs.
+    /// `buffer` accumulates `update` input; `doFinal` applies padding.
     Cipher {
-        /// JCA transformation, e.g. AES/GCM/NoPadding or AES/CBC/PKCS5Padding.
-        transformation: String,
-        /// true = encrypt, false = decrypt.
-        encrypt: bool,
-        /// Key bytes copied at init.
+        /// Transformation string as declared (`AES/CBC/PKCS5Padding`).
+        algorithm: String,
+        /// CBC mode (vs ECB) — whether the IV chains blocks.
+        mode_cbc: bool,
+        /// Key bytes from `init`.
         key: Vec<u8>,
-        /// 12-byte nonce; generated at encrypt-init when unspecified.
+        /// IV bytes from `init` (empty for ECB).
         iv: Vec<u8>,
-        /// Additional authenticated data.
-        aad: Vec<u8>,
-        /// Buffered input (GCM emits everything at doFinal).
-        data: Vec<u8>,
+        /// true for ENCRYPT_MODE, false for DECRYPT_MODE.
+        encrypt: bool,
+        /// Buffered `update` input until `doFinal`.
+        buffer: Vec<u8>,
     },
     /// Raw key bytes (`javax.crypto.spec.SecretKeySpec`).
     Key {
@@ -310,8 +329,8 @@ pub enum HostState {
     /// A connected or connectable network socket. Input/output stream
     /// objects share this cell with the owning Socket.
     Socket(std::rc::Rc<std::cell::RefCell<SocketState>>),
-    /// A bound `java.net.ServerSocket` listener.
-    Listener(std::net::TcpListener),
+    /// A listening server socket (`java.net.ServerSocket`).
+    ServerSocket(std::rc::Rc<std::cell::RefCell<ServerSocketState>>),
     /// A decoded image (`Bitmap`).
     Bitmap {
         /// Width in pixels.
@@ -445,6 +464,21 @@ pub enum CanvasOp {
         /// Row-major affine coefficients.
         m: [f32; 6],
     },
+    /// `clipPath` approximated by the path's bounding box (intersect).
+    /// Exact for rectangular clips, near-exact for the rounded-rect
+    /// shapes compose Material uses everywhere; circular clips overdraw
+    /// into the corners. A true implementation needs mask-based clipping
+    /// in the surface, which the renderer does not have.
+    ClipPathBBox {
+        /// Left edge.
+        l: f32,
+        /// Top edge.
+        t: f32,
+        /// Right edge.
+        r: f32,
+        /// Bottom edge.
+        b: f32,
+    },
     /// `clipRect(l, t, r, b)` (intersect).
     ClipRect {
         /// Left edge.
@@ -505,27 +539,6 @@ pub enum CanvasOp {
         r: f32,
         /// Bottom edge.
         b: f32,
-        /// Paint at call time.
-        paint: PaintState,
-    },
-    /// `drawArc` — a partial oval sweep. `start`/`sweep` are degrees
-    /// clockwise from 3 o'clock (AOSP canvas convention); `use_center`
-    /// closes the arc through the center (pie) instead of the chord.
-    Arc {
-        /// Left edge.
-        l: f32,
-        /// Top edge.
-        t: f32,
-        /// Right edge.
-        r: f32,
-        /// Bottom edge.
-        b: f32,
-        /// Start angle degrees.
-        start: f32,
-        /// Sweep degrees.
-        sweep: f32,
-        /// Pie vs chord.
-        use_center: bool,
         /// Paint at call time.
         paint: PaintState,
     },
@@ -609,6 +622,27 @@ pub enum CanvasOp {
     Nested {
         /// `RenderNode` heap handle.
         node: u32,
+    },
+    /// `drawArc` — a partial oval sweep. `start`/`sweep` are degrees
+    /// clockwise from 3 o'clock (AOSP canvas convention); `use_center`
+    /// closes the arc through the center (pie) instead of the chord.
+    Arc {
+        /// Left edge.
+        l: f32,
+        /// Top edge.
+        t: f32,
+        /// Right edge.
+        r: f32,
+        /// Bottom edge.
+        b: f32,
+        /// Start angle degrees.
+        start: f32,
+        /// Sweep degrees.
+        sweep: f32,
+        /// Pie vs chord.
+        use_center: bool,
+        /// Paint at call time.
+        paint: PaintState,
     },
 }
 
@@ -793,6 +827,11 @@ pub struct Heap {
 }
 
 impl Heap {
+    /// Iterate live objects for diagnostics.
+    pub fn iter_objs(&self) -> impl Iterator<Item = &Obj> {
+        self.objs.iter().filter_map(|o| o.as_ref())
+    }
+
     /// Allocate; returns the handle (1-based; 0 is reserved for null).
     pub fn alloc(&mut self, o: Obj) -> u32 {
         if let Some(h) = self.free.pop() {
@@ -806,6 +845,14 @@ impl Heap {
     /// Number of slots ever allocated (live + free).
     pub fn len(&self) -> usize {
         self.objs.len()
+    }
+
+    /// Slots currently holding an object (live plus not-yet-swept
+    /// garbage). Unlike `len` — a never-shrinking high-water mark —
+    /// this grows exactly at the allocation rate, so it is the right
+    /// input for the collection trigger.
+    pub fn occupied(&self) -> usize {
+        self.objs.len() - self.free.len()
     }
 
     /// True when no objects were ever allocated.
@@ -825,7 +872,10 @@ impl Heap {
     /// Stop-the-world mark-sweep: `roots` plus every interned string
     /// are kept; unmarked slots are freed and their handles recycled.
     /// Returns the number of freed objects.
-    pub fn collect(&mut self, roots: impl IntoIterator<Item = u32>) -> usize {
+    /// Read-only mark pass: reachability bitset from `roots` plus the
+    /// interned strings. Shared by the sweep and by diagnostics that
+    /// measure which root group keeps how much alive.
+    fn mark(&self, roots: impl IntoIterator<Item = u32>) -> Vec<bool> {
         fn handle(v: &V) -> Option<u32> {
             match v {
                 V::Ref(h) if *h != 0 => Some(*h),
@@ -886,6 +936,19 @@ impl Heap {
                 _ => {}
             }
         }
+        marked
+    }
+
+    /// Number of objects reachable from these roots, for diagnostics.
+    pub fn count_reachable(&self, roots: impl IntoIterator<Item = u32>) -> usize {
+        self.mark(roots).into_iter().filter(|m| *m).count()
+    }
+
+    /// Stop-the-world mark-sweep: `roots` plus every interned string
+    /// are kept; unmarked slots are freed and their handles recycled.
+    /// Returns the number of freed objects.
+    pub fn collect(&mut self, roots: impl IntoIterator<Item = u32>) -> usize {
+        let marked = self.mark(roots);
         if crate::dbg_flag("OVELO_MEMDBG") {
             let mut kinds: HashMap<&'static str, usize> = HashMap::new();
             for (i, slot) in self.objs.iter().enumerate() {

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Probe kotlin.io.encoding.Base64.decode$default on a known string.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

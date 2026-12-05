@@ -19,16 +19,18 @@ use crate::{Rt, Vm, E};
 
 // Pseudo field-idx keys for cursor/statement/db plumbing.
 pub(crate) const P_CUR_COLS: u32 = u32::MAX - 30;
+const P_DB_MAXSIZE: u32 = u32::MAX - 971;
+const P_DB_PAGESIZE: u32 = u32::MAX - 972;
+const P_DB_WAL: u32 = u32::MAX - 973;
 pub(crate) const P_CUR_ROWS: u32 = u32::MAX - 31;
 pub(crate) const P_CUR_POS: u32 = u32::MAX - 32;
+/// Original query uri/projection stamped at creation — `requery`
+/// re-runs the scan from these.
+pub(crate) const P_CUR_QURI: u32 = u32::MAX - 33;
+pub(crate) const P_CUR_QPROJ: u32 = u32::MAX - 34;
+/// Cursor-level content observers (`registerContentObserver`).
+pub(crate) const P_CUR_OBSERVERS: u32 = u32::MAX - 35;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
-const P_CUR_DB: u32 = u32::MAX - 1019;
-const P_CUR_BINDS: u32 = u32::MAX - 1020;
-const P_CUR_DATA_OBSERVERS: u32 = u32::MAX - 1021;
-/// Original SQL retained for Cursor.requery. This must not share P_SQL:
-/// db_call uses P_SQL as the SQLiteStatement marker, and a cursor carrying
-/// it would have every accessor routed into statement dispatch instead.
-const P_CUR_SQL: u32 = u32::MAX - 1117;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
 /// Marker: this helper's `onOpen` already ran for the current open.
@@ -90,14 +92,7 @@ fn safe_name(name: &str) -> String {
 /// `PRAGMA query_only`, which must not poison the writer) use
 /// `open_raw` instead.
 fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
-    // Pool by the full logical path when one is given — two databases
-    // sharing a file name in different directories must not collide —
-    // but keep bare-name keys canonical.
-    let name = if name.contains('/') {
-        name.to_string()
-    } else {
-        safe_name(name)
-    };
+    let name = safe_name(name);
     if let Some(d) = vm.dbs.get(&name) {
         return Ok(d.clone());
     }
@@ -111,17 +106,6 @@ fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     let conn = if name == ":memory:" {
         Connection::open_in_memory()
-    } else if name.contains('/') {
-        // A full logical path resolves to its real sandboxed location
-        // through the same translation as all guest file I/O — apps
-        // that deliberately open databases outside databases/ (chompass
-        // keeps its asset food dbs in files/) must reach the real file,
-        // not a fresh empty copy keyed by file name.
-        let path = fspath(vm, name);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        Connection::open(path)
     } else {
         let dir = db_dir(vm);
         let _ = std::fs::create_dir_all(&dir);
@@ -165,14 +149,7 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 /// The `SQLiteDatabase` object for `name` — one per name (AOSP caches
 /// database connections per thread; one shared handle is close enough).
 fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
-    // Full logical paths keep their directory — stripping them here
-    // re-keyed the open onto the empty databases/-dir copy even after
-    // open_or_create preserved the path.
-    let name = if name.contains('/') {
-        name.to_string()
-    } else {
-        safe_name(name)
-    };
+    let name = safe_name(name);
     conn_for(vm, &name)?;
     if let Some(&h) = vm.db_handles.get(&name) {
         return Ok(V::Ref(h));
@@ -192,14 +169,8 @@ fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
 /// `Context.openOrCreateDatabase(name, mode, …)` and
 /// `SQLiteDatabase.openOrCreateDatabase(path|File)` land here.
 pub(crate) fn open_or_create(vm: &mut Vm, name: &str) -> Result<V, E> {
-    // Bare names stay canonical; full paths keep their directory so the
-    // real file is reached (see open_raw).
-    let key = if name.contains('/') {
-        name.to_string()
-    } else {
-        safe_name(name)
-    };
-    db_obj(vm, &key)
+    // A full path keeps only its file name inside the sandboxed dir.
+    db_obj(vm, &safe_name(name))
 }
 
 fn db_name_of(vm: &Vm, h: u32) -> Option<String> {
@@ -321,49 +292,28 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
     }
 }
 
-fn query_rows(
-    vm: &mut Vm,
-    db: Rc<RefCell<Db>>,
-    sql: &str,
-    params: Vec<SV>,
-) -> Result<(Vec<String>, Vec<Vec<SV>>), E> {
-    let d = db.borrow();
-    let mut stmt = d.conn.prepare(sql).map_err(|e| sql_err(vm, e))?;
-    let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
-    let mut rows = stmt
-        .query(params_from_iter(params))
-        .map_err(|e| sql_err(vm, e))?;
-    let mut cells = Vec::new();
-    while let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
-        let mut row = Vec::with_capacity(cols.len());
-        for i in 0..cols.len() {
-            let v = r.get_ref(i).map_err(|e| sql_err(vm, e))?;
-            row.push(sv_ref(v));
-        }
-        cells.push(row);
-    }
-    Ok((cols, cells))
-}
-
-fn cursor_replace_rows(vm: &mut Vm, c: u32, cols: &[String], cells: Vec<Vec<SV>>) {
-    let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
-    let col_arr = arr(vm, STRING, col_v);
-    let mut row_refs = Vec::with_capacity(cells.len());
-    for row in cells {
-        let vals: Vec<V> = row.into_iter().map(|c| sqlv_to_v(vm, c)).collect();
-        row_refs.push(arr(vm, OBJ, vals));
-    }
-    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
-    pseudo_set(vm, c, P_CUR_COLS, col_arr);
-    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
-    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
-}
-
 /// Run `sql` with `binds`, materializing every row into a Cursor.
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     let params = binds_of(vm, binds);
     let db = conn_of(vm, h)?;
-    let (cols, cells) = query_rows(vm, db, sql, params)?;
+    let (cols, cells): (Vec<String>, Vec<Vec<SV>>) = {
+        let d = db.borrow();
+        let mut stmt = d.conn.prepare(sql).map_err(|e| sql_err(vm, e))?;
+        let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+        let mut rows = stmt
+            .query(params_from_iter(params))
+            .map_err(|e| sql_err(vm, e))?;
+        let mut cells = Vec::new();
+        while let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
+            let mut row = Vec::with_capacity(cols.len());
+            for i in 0..cols.len() {
+                let v = r.get_ref(i).map_err(|e| sql_err(vm, e))?;
+                row.push(sv_ref(v));
+            }
+            cells.push(row);
+        }
+        (cols, cells)
+    };
     if crate::dbg_flag("OVELO_DBDBG") {
         let short: String = sql.chars().take(180).collect();
         eprintln!(
@@ -373,71 +323,21 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
             cells.first()
         );
     }
+    let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
+    let col_arr = arr(vm, STRING, col_v);
+    let mut row_refs = Vec::with_capacity(cells.len());
+    for row in cells {
+        let vals: Vec<V> = row.into_iter().map(|c| sqlv_to_v(vm, c)).collect();
+        row_refs.push(arr(vm, OBJ, vals));
+    }
+    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
     let V::Ref(c) = host(vm, "Landroid/database/Cursor;", HostState::Empty) else {
         unreachable!()
     };
-    cursor_replace_rows(vm, c, &cols, cells);
-    // SQLiteCursor.requery reruns the original statement against the same
-    // database. Keep the exact selection-args object too: AOSP retains
-    // that array rather than copying its elements.
-    pseudo_set(vm, c, P_CUR_DB, V::Ref(h));
-    let sql_j = jstr(vm, sql);
-    pseudo_set(vm, c, P_CUR_SQL, sql_j);
-    pseudo_set(vm, c, P_CUR_BINDS, binds);
+    pseudo_set(vm, c, P_CUR_COLS, col_arr);
+    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
+    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
     Ok(V::Ref(c))
-}
-
-fn cursor_data_observers(vm: &mut Vm, h: u32) -> Option<u32> {
-    if let Some(V::Ref(lh)) = pseudo_get(vm, h, P_CUR_DATA_OBSERVERS) {
-        return Some(lh);
-    }
-    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
-    if let V::Ref(lh) = list {
-        pseudo_set(vm, h, P_CUR_DATA_OBSERVERS, V::Ref(lh));
-        Some(lh)
-    } else {
-        None
-    }
-}
-
-fn cursor_requery(vm: &mut Vm, h: u32) -> Result<bool, E> {
-    let (Some(V::Ref(dbh)), Some(sql_v)) =
-        (pseudo_get(vm, h, P_CUR_DB), pseudo_get(vm, h, P_CUR_SQL))
-    else {
-        return Ok(false);
-    };
-    let Some(sql) = sv(vm, sql_v) else {
-        return Ok(false);
-    };
-    let binds = pseudo_get(vm, h, P_CUR_BINDS).unwrap_or(V::Ref(0));
-    let params = binds_of(vm, binds);
-    let db = conn_of(vm, dbh)?;
-    let (cols, cells) = query_rows(vm, db, &sql, params)?;
-    cursor_replace_rows(vm, h, &cols, cells);
-    let observers = match pseudo_get(vm, h, P_CUR_DATA_OBSERVERS) {
-        Some(V::Ref(lh)) => match vm.heap.get(lh) {
-            Some(Obj::Host {
-                state: HostState::List(items),
-                ..
-            }) => items.clone(),
-            _ => vec![],
-        },
-        _ => vec![],
-    };
-    for observer in observers {
-        let V::Ref(oh) = observer else { continue };
-        if oh == 0 {
-            continue;
-        }
-        if vm.has_dex_virtual(oh, "onChanged", &[]) {
-            let _ = vm.call_virtual(oh, "onChanged", &[]);
-        } else if let Some(V::Ref(adapter)) = pseudo_get(vm, oh, P_DATA) {
-            if adapter != 0 {
-                let _ = vm.call_virtual(adapter, "notifyDataSetChanged", &[]);
-            }
-        }
-    }
-    Ok(true)
 }
 
 fn first_string(vm: &Vm, args: &[V]) -> Option<String> {
@@ -1186,17 +1086,11 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     if crate::dbg_flag("OVELO_DBDBG") {
         let sql = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
         let sql: String = sql.chars().take(80).collect();
-        eprintln!(
-            "[db] {name}(h={h}) {sql} argc={} s0={:?} s1={:?} s2={:?}",
-            args.len(),
-            args.first().and_then(|v| sv(vm, *v)),
-            args.get(1).and_then(|v| sv(vm, *v)),
-            args.get(2).and_then(|v| sv(vm, *v))
-        );
+        eprintln!("[db] {name}(h={h}) {sql}");
     }
-    if name == "close" && db_name_of(vm, h).is_none() {
-        // SQLiteClosable/Cursor close on non-connection objects: resource
-        // release is a host no-op (nothing is actually held).
+    if name == "close" {
+        // SQLiteClosable/Cursor/connection close: resource release is a host
+        // no-op — nothing is actually held and process exit reclaims state.
         return Ok(Some(None));
     }
     let matrix_cursor = class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor;";
@@ -1525,13 +1419,11 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None => V::Ref(0),
         })),
         "openOrCreateDatabase" | "openDatabase" => {
-            // SQLiteDatabase.openDatabase is STATIC in the framework —
-            // args[0] is the path itself, not a receiver. Scanning from
-            // index 1 dropped it and every open fell back to the shared
-            // default database (chompass's "no such table: meta"). Scan
-            // all args: instance receivers are never strings so the
-            // first string is the path in both forms.
-            let n = args.iter().find_map(|a| sv(vm, *a)).unwrap_or_default();
+            let n = args
+                .iter()
+                .skip(1)
+                .find_map(|a| sv(vm, *a))
+                .unwrap_or_default();
             Some(Some(open_or_create(vm, &n)?))
         }
         "execSQL" => {
@@ -1554,9 +1446,6 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "rawQuery" | "rawQueryWithFactory" => {
             let sql = first_string(vm, &args[1..]).unwrap_or_default();
-            if crate::dbg_flag("OVELO_DBDBG") {
-                eprintln!("[db] rawQuery resolved-db={:?}", db_name_of(vm, this));
-            }
             let mut binds = find_array_arg(vm, &args[2..]);
             // androidx `query(SupportSQLiteQuery)` reaches us as
             // `rawQueryWithFactory(factory, sql, EMPTY, …)`: the binds
@@ -1638,13 +1527,6 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::Ref(st)))
         }
         "insert" | "insertOrThrow" | "insertWithOnConflict" | "replace" | "replaceOrThrow" => {
-            fn content_key(k: &str) -> &str {
-                // Android interpolates ContentValues keys without adding
-                // identifier quotes; apps quote SQL keywords themselves.
-                k.strip_prefix('"')
-                    .and_then(|k| k.strip_suffix('"'))
-                    .unwrap_or(k)
-            }
             let t = first_string(vm, &args[1..]).unwrap_or_default();
             let pairs = content_values(vm, find_map_arg(vm, args));
             let verb = if name.starts_with("replace") {
@@ -1657,7 +1539,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             } else {
                 let cols = pairs
                     .iter()
-                    .map(|(k, _)| format!("\"{}\"", content_key(k)))
+                    .map(|(k, _)| format!("\"{k}\""))
                     .collect::<Vec<_>>()
                     .join(", ");
                 let qs = pairs.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
@@ -1666,6 +1548,13 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     pairs.iter().map(|(_, v)| v_to_sql(vm, *v)).collect(),
                 )
             };
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!(
+                    "[sqldbg] {} thread={}",
+                    &sql[..sql.len().min(90)],
+                    vm.cur_thread
+                );
+            }
             let db = conn_of(vm, this)?;
             db.borrow()
                 .conn
@@ -1675,11 +1564,6 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I64(id)))
         }
         "update" | "updateWithOnConflict" => {
-            fn content_key(k: &str) -> &str {
-                k.strip_prefix('"')
-                    .and_then(|k| k.strip_suffix('"'))
-                    .unwrap_or(k)
-            }
             let t = first_string(vm, &args[1..]).unwrap_or_default();
             let pairs = content_values(vm, find_map_arg(vm, args));
             let where_ = args
@@ -1689,7 +1573,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_default();
             let set = pairs
                 .iter()
-                .map(|(k, _)| format!("\"{}\"=?", content_key(k)))
+                .map(|(k, _)| format!("\"{k}\"=?"))
                 .collect::<Vec<_>>()
                 .join(", ");
             let mut sql = format!("UPDATE \"{t}\" SET {set}");
@@ -1729,6 +1613,10 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(n as i32)))
         }
         "isOpen" => Some(Some(V::I32(1))),
+        // Cache-size hint — the connections don't size their cache per
+        // database, so there is nothing to apply; the call is still
+        // handled (the stub chain walk cost a dispatch per startup).
+        "setMaxSqlCacheSize" => Some(None),
         "close" => {
             if let Some(n) = db_name_of(vm, this) {
                 vm.dbs.remove(&safe_name(&n));
@@ -1758,27 +1646,85 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let n = db_name_of(vm, this).unwrap_or_default();
             Some(Some(jstr(vm, &format!("/data/local/ovelo/databases/{n}"))))
         }
-        "getMaximumSize" | "getPageSize" => Some(Some(V::I64(0))),
-        "isReadOnly"
-        | "isDbLockedByCurrentThread"
-        | "isDbLockedByOtherThreads"
-        | "isWriteAheadLoggingEnabled" => Some(Some(V::I32(0))),
+        // Capacity/WAL state round-trips: guests (Room especially) read
+        // back what they configured; the rollback-journal execution
+        // semantics are unchanged either way under the VM mutex.
+        "getMaximumSize" => Some(Some(
+            pseudo_get(vm, this, P_DB_MAXSIZE).unwrap_or(V::I64(0)),
+        )),
+        "getPageSize" => Some(Some(
+            pseudo_get(vm, this, P_DB_PAGESIZE).unwrap_or(V::I64(0)),
+        )),
+        "isReadOnly" | "isDbLockedByCurrentThread" | "isDbLockedByOtherThreads" => {
+            Some(Some(V::I32(0)))
+        }
+        "isWriteAheadLoggingEnabled" => {
+            Some(Some(pseudo_get(vm, this, P_DB_WAL).unwrap_or(V::I32(0))))
+        }
         "isDatabaseIntegrityOk" | "yieldIfContendedSafely" => Some(Some(V::I32(1))),
         "setForeignKeyConstraintsEnabled"
-        | "enableWriteAheadLogging"
-        | "disableWriteAheadLogging"
-        | "setMaximumSize"
-        | "setPageSize"
         | "setIdleConnectionTimeout"
         | "setLocale"
         | "setLockingEnabled"
         | "acquireReference"
         | "releaseReference"
         | "releaseMemory"
-        | "setWriteAheadLoggingEnabled"
         | "markTableSyncable" => Some(None),
+        "setWriteAheadLoggingEnabled" | "enableWriteAheadLogging" => {
+            let on = if name == "enableWriteAheadLogging" {
+                1
+            } else {
+                i32v(args.get(1).copied().unwrap_or(V::I32(1)))
+            };
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_WAL, V::I32((on != 0) as i32));
+            }
+            Some(None)
+        }
+        "disableWriteAheadLogging" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_WAL, V::I32(0));
+            }
+            Some(None)
+        }
+        "setMaximumSize" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_DB_MAXSIZE,
+                    V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))),
+                );
+            }
+            Some(None)
+        }
+        "setPageSize" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_DB_PAGESIZE,
+                    V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))),
+                );
+            }
+            Some(None)
+        }
         "getAttachedDbs" | "getSyncedTables" => Some(Some(V::Ref(0))),
-        "needUpgrade" => Some(Some(V::I32(0))),
+        "needUpgrade" => {
+            // Constant false meant direct needUpgrade probes never saw a
+            // pending migration. Compares the stored user_version with
+            // the argument per contract.
+            let want = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let cur: i64 = match conn_of(vm, this) {
+                Ok(db) => db
+                    .borrow()
+                    .conn
+                    .query_row("PRAGMA user_version", [], |r| r.get(0))
+                    .unwrap_or(0),
+                Err(_) => 0,
+            };
+            Some(Some(V::I32((cur < want) as i32)))
+        }
         "findEditTable" => Some(Some(
             first_string(vm, args)
                 .map(|s| jstr(vm, &s))
@@ -1831,6 +1777,13 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         _ => Vec::new(),
     };
     let db = conn_of(vm, h)?;
+    if crate::dbg_flag("OVELO_SQLDBG") {
+        eprintln!(
+            "[sqldbg] stmt.{name} {} thread={}",
+            &sql[..sql.len().min(90)],
+            vm.cur_thread
+        );
+    }
     Ok(match name {
         "execute" => {
             db.borrow()
@@ -2020,9 +1973,6 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .get(col_arg as usize)
                 .cloned()
                 .unwrap_or_default();
-            if crate::dbg_flag("OVELO_COLDBG") {
-                eprintln!("[coldbg] h{h} getColumnName idx={col_arg} -> {nm:?}");
-            }
             Some(Some(jstr(vm, &nm)))
         }
         "getColumnNames" => {
@@ -2066,44 +2016,127 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             V::Ref(rh) if s(vm, rh).is_some() => 3,
             _ => 4,
         }))),
-        "getExtras" | "getNotificationUri" | "respond" => Some(Some(V::Ref(0))),
-        "requery" => Some(Some(V::I32(cursor_requery(vm, h)? as i32))),
-        "getWantsAllOnMoveCalls" => Some(Some(V::I32(0))),
-        "registerDataSetObserver" => {
-            let observer = args.get(1).copied().unwrap_or(V::Ref(0));
-            if let Some(lh) = cursor_data_observers(vm, h) {
-                if let Some(Obj::Host {
-                    state: HostState::List(items),
-                    ..
-                }) = vm.heap.get_mut(lh)
-                {
-                    if !items.contains(&observer) {
-                        items.push(observer);
+        "respond" => Some(Some(V::Ref(0))),
+        "requery" => {
+            // Re-run the original query when the creation-time uri and
+            // projection were stamped; the refreshed rows replace the
+            // snapshot in place so callers keep their cursor handle.
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(Some(V::I32(1))));
+            };
+            let uri = pseudo_get(vm, h, P_CUR_QURI).and_then(|v| sv(vm, v));
+            let proj: Vec<String> = match pseudo_get(vm, h, P_CUR_QPROJ) {
+                Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().filter_map(|v| sv(vm, *v)).collect()
+                    }
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if let Some(uri) = uri {
+                let fresh = if uri.starts_with("content://media/") {
+                    media_cursor(vm, &uri, &proj)
+                } else if uri.contains("externalstorage.documents") {
+                    saf_cursor(vm, &uri, &proj)
+                } else {
+                    V::Ref(0)
+                };
+                if let V::Ref(fh) = fresh {
+                    if fh != 0 {
+                        for key in [P_CUR_COLS, P_CUR_ROWS] {
+                            if let Some(v) = pseudo_get(vm, fh, key) {
+                                pseudo_set(vm, h, key, v);
+                            }
+                        }
+                        pseudo_set(vm, h, P_CUR_POS, V::I32(-1));
                     }
                 }
             }
-            Some(None)
+            Some(Some(V::I32(1)))
         }
-        "unregisterDataSetObserver" => {
-            let observer = args.get(1).copied().unwrap_or(V::Ref(0));
-            if let Some(lh) = cursor_data_observers(vm, h) {
-                if let Some(Obj::Host {
-                    state: HostState::List(items),
-                    ..
-                }) = vm.heap.get_mut(lh)
-                {
-                    items.retain(|v| *v != observer);
+        "getWantsAllOnMoveCalls" => Some(Some(V::I32(0))),
+        "copyStringToBuffer"
+        | "close"
+        | "deactivate"
+        | "registerDataSetObserver"
+        | "unregisterDataSetObserver" => Some(None),
+        "registerContentObserver" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(None));
+            };
+            let obs = args.get(1).copied().unwrap_or(V::Ref(0));
+            let cur = match pseudo_get(vm, h, P_CUR_OBSERVERS) {
+                Some(V::Ref(list)) if list != 0 => list,
+                _ => {
+                    let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+                    pseudo_set(vm, h, P_CUR_OBSERVERS, lv);
+                    match lv {
+                        V::Ref(l) => l,
+                        _ => 0,
+                    }
+                }
+            };
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(cur)
+            {
+                items.push(obs);
+            }
+            // Mirror into the resolver-level registry so notifyChange
+            // reaches cursor observers through the notification uri.
+            let uri = pseudo_get(vm, h, u32::MAX - 977).and_then(|v| sv(vm, v));
+            if let (Some(uri), V::Ref(oh)) = (uri, obs) {
+                if oh != 0 {
+                    vm.content_observers.push((uri, oh, true));
                 }
             }
             Some(None)
         }
-        "copyStringToBuffer"
-        | "close"
-        | "deactivate"
-        | "registerContentObserver"
-        | "unregisterContentObserver"
-        | "setNotificationUri"
-        | "setExtras" => Some(None),
+        "unregisterContentObserver" => {
+            if let (V::Ref(h), Some(&V::Ref(oh))) =
+                (args.first().copied().unwrap_or(V::Ref(0)), args.get(1))
+            {
+                if let Some(V::Ref(list)) = pseudo_get(vm, h, P_CUR_OBSERVERS) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(list)
+                    {
+                        items.retain(|v| *v != V::Ref(oh));
+                    }
+                }
+                vm.content_observers.retain(|(_, o, _)| *o != oh);
+            }
+            Some(None)
+        }
+        "setNotificationUri" => {
+            if let (Some(v), V::Ref(this)) = (
+                args.get(1).copied(),
+                args.first().copied().unwrap_or(V::I32(0)),
+            ) {
+                pseudo_set(vm, this, u32::MAX - 977, v);
+            }
+            Some(None)
+        }
+        "setExtras" => {
+            if let (Some(v), V::Ref(this)) = (
+                args.get(1).copied(),
+                args.first().copied().unwrap_or(V::I32(0)),
+            ) {
+                pseudo_set(vm, this, u32::MAX - 978, v);
+            }
+            Some(None)
+        }
+        "getNotificationUri" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 977).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "getExtras" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 978).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
         _ => None,
     })
 }
@@ -2508,5 +2541,123 @@ pub(crate) fn bundled_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
     match r {
         Ok(v) => Ok(Some(v)),
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn sqlite_capacity_and_wal_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;")
+            .unwrap();
+
+        sqlite_call(&mut vm, "setMaximumSize", &[V::Ref(h), V::I64(123456)]).ok();
+        match sqlite_call(&mut vm, "getMaximumSize", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I64(123456)))) => {}
+            _ => panic!("maximumSize did not round-trip"),
+        }
+        sqlite_call(&mut vm, "setPageSize", &[V::Ref(h), V::I64(8192)]).ok();
+        match sqlite_call(&mut vm, "getPageSize", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I64(8192)))) => {}
+            _ => panic!("pageSize did not round-trip"),
+        }
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("WAL default must be off"),
+        }
+        sqlite_call(&mut vm, "enableWriteAheadLogging", &[V::Ref(h)]).ok();
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("WAL did not round-trip on"),
+        }
+        sqlite_call(&mut vm, "disableWriteAheadLogging", &[V::Ref(h)]).ok();
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("WAL did not round-trip off"),
+        }
+    }
+
+    #[test]
+    fn cursor_requery_refreshes_rows_and_reports_success() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("ovelo-requery-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        vm.external_root = root.clone();
+        let uri = "content://media/external/images/media";
+        std::fs::write(root.join("a.jpg"), b"x").unwrap();
+        let cursor = media_cursor(&mut vm, uri, &[]);
+        let V::Ref(ch) = cursor else {
+            panic!("no cursor")
+        };
+        let count = |vm: &mut Vm| match cursor_call(vm, "getCount", &[V::Ref(ch)]).ok().unwrap() {
+            Some(Some(V::I32(n))) => n,
+            _ => panic!("no count"),
+        };
+        assert_eq!(count(&mut vm), 1, "one image before requery");
+        // cursor without a stamped query still reports success
+        let uv = jstr(&mut vm, uri);
+        pseudo_set(&mut vm, ch, P_CUR_QURI, uv);
+        std::fs::write(root.join("b.jpg"), b"x").unwrap();
+        match cursor_call(&mut vm, "requery", &[V::Ref(ch)]).ok().unwrap() {
+            Some(Some(V::I32(1))) => {}
+            other => panic!("requery must report success: {other:?}"),
+        }
+        assert_eq!(count(&mut vm), 2, "requery must refresh rows");
+        // position resets to before-first
+        match pseudo_get(&vm, ch, P_CUR_POS) {
+            Some(V::I32(-1)) => {}
+            other => panic!("requery must rewind: {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    // needUpgrade answered constant false.
+    #[test]
+    fn need_upgrade_compares_versions() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;")
+            .unwrap();
+        // No connection: current version reads as 0, so a positive target
+        // must answer true — the constant-false stub never did.
+        match sqlite_call(&mut vm, "needUpgrade", &[V::Ref(h), V::I32(2)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("needUpgrade(2) at version 0 must be true"),
+        }
+        match sqlite_call(&mut vm, "needUpgrade", &[V::Ref(h), V::I32(0)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("needUpgrade(0) at version 0 must be false"),
+        }
     }
 }

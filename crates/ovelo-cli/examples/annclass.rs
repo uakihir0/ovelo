@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump class-level annotation types for classes matching a pattern.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

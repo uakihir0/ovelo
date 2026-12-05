@@ -259,9 +259,73 @@ fn blit_scaled(
 /// Launcher icon of another installed package — `loadIcon` /
 /// `getApplicationIcon` back it with this so home screens draw the
 /// real icon instead of a placeholder.
+fn icon_cache_key(path: &std::path::Path) -> Option<String> {
+    let md = std::fs::metadata(path).ok()?;
+    let mt = md
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hh = DefaultHasher::new();
+    path.hash(&mut hh);
+    md.len().hash(&mut hh);
+    mt.hash(&mut hh);
+    Some(format!("{:x}", hh.finish()))
+}
+
+fn icon_cache_dir() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::PathBuf::from(home).join(".ovelo/store/iconcache"))
+}
+
+/// Read a cached decoded icon: 8-byte LE header (w,h) + rgba bytes.
+fn icon_cache_read(key: &str) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let path = icon_cache_dir()?.join(format!("{key}.rgba"));
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 8 {
+        return None;
+    }
+    let w = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let h = u32::from_le_bytes(data[4..8].try_into().ok()?);
+    if data.len() != 8 + (w * h * 4) as usize {
+        return None;
+    }
+    Some((w, h, std::rc::Rc::new(data[8..].to_vec())))
+}
+
+fn icon_cache_write(key: &str, w: u32, h: u32, rgba: &[u8]) {
+    let Some(dir) = icon_cache_dir() else { return };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let mut out = Vec::with_capacity(8 + rgba.len());
+    out.extend_from_slice(&w.to_le_bytes());
+    out.extend_from_slice(&h.to_le_bytes());
+    out.extend_from_slice(rgba);
+    let _ = std::fs::write(dir.join(format!("{key}.rgba")), out);
+}
+
 pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
-    let bytes = std::fs::read(vm.installed_apk_paths.get(pkg)?).ok()?;
-    let decoded = crate::package_icon_rgba(&bytes);
+    let idbg = std::env::var_os("OVELO_ICONDBG").is_some();
+    let apk_path = vm.installed_apk_paths.get(pkg)?.clone();
+    if idbg {
+        eprintln!("[icondbg] enter pkg={pkg} path={apk_path:?}");
+    }
+    let key = icon_cache_key(std::path::Path::new(&apk_path));
+    let decoded = key.as_deref().and_then(icon_cache_read).or_else(|| {
+        let bytes = std::fs::read(&apk_path).ok()?;
+        let d = crate::package_icon_rgba(&bytes)?;
+        if let Some(k) = &key {
+            icon_cache_write(k, d.0, d.1, &d.2);
+        }
+        Some(d)
+    });
+    if idbg {
+        eprintln!("[icondbg] decoded={}", decoded.is_some());
+    }
     let (w, h, rgba) = decoded?;
     let d = host(
         vm,
@@ -374,6 +438,54 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
                     pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb as i32));
                 }
                 return d;
+            }
+            // Type the placeholder by the XML root element so typed
+            // consumers (`(RippleDrawable) getDrawable(...)`, stateful
+            // selector logic, shape mutation) check-cast successfully —
+            // a bare `Drawable` host fails every one of those casts even
+            // though the pixels are not rasterized yet.
+            // Unrasterizable vectors keep the VectorDrawableCompat
+            // identity — AppCompat's ResourceManagerInternal instanceof
+            // gate depends on it even when the pixels are absent.
+            if rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector")) {
+                return [
+                    "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
+                    "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
+                ]
+                .into_iter()
+                .chain(vm.vector_compat_class())
+                .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
+                .unwrap_or_else(|| {
+                    host(
+                        vm,
+                        "Landroid/graphics/drawable/VectorDrawable;",
+                        HostState::Empty,
+                    )
+                });
+            }
+            let root_desc = rctx(vm).and_then(|rv| {
+                let els = rv.res.document(res_id)?;
+                let root = els.iter().find(|e| e.depth == 0)?;
+                Some(match root.name.as_str() {
+                    "ripple" => "Landroid/graphics/drawable/RippleDrawable;",
+                    "selector" => "Landroid/graphics/drawable/StateListDrawable;",
+                    "shape" => "Landroid/graphics/drawable/GradientDrawable;",
+                    "inset" => "Landroid/graphics/drawable/InsetDrawable;",
+                    "animation-list" => "Landroid/graphics/drawable/AnimationDrawable;",
+                    "transition" => "Landroid/graphics/drawable/TransitionDrawable;",
+                    "level-list" => "Landroid/graphics/drawable/LevelListDrawable;",
+                    "bitmap" | "nine-patch" => "Landroid/graphics/drawable/BitmapDrawable;",
+                    "color" => "Landroid/graphics/drawable/ColorDrawable;",
+                    "clip" => "Landroid/graphics/drawable/ClipDrawable;",
+                    "scale" => "Landroid/graphics/drawable/ScaleDrawable;",
+                    "rotate" => "Landroid/graphics/drawable/RotateDrawable;",
+                    _ => "Landroid/graphics/drawable/Drawable;",
+                })
+            });
+            if let Some(desc) = root_desc {
+                if desc != "Landroid/graphics/drawable/Drawable;" {
+                    return host(vm, desc, HostState::Empty);
+                }
             }
             if crate::dbg_flag("OVELO_DRAWDBG") {
                 let tn = vm

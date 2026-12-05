@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! dump elements of one res/ xml file by path
 use ovelo_apk::{
     manifest::{parse_axml, Value},

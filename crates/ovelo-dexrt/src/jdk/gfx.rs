@@ -19,11 +19,29 @@ const PK_ALIGN: u32 = 0xFFFD_FF02;
 const PK_STYLE: u32 = 0xFFFD_FF03;
 const PK_SW: u32 = 0xFFFD_FF04;
 const PK_BOLD: u32 = 0xFFFD_FF05;
+const PK_CAP: u32 = 0xFFFD_FF09;
+const PK_JOIN: u32 = 0xFFFD_FF0A;
+const PK_MITER: u32 = 0xFFFD_FF0B;
+const PK_FLAGS: u32 = 0xFFFD_FF0C;
+const PK_TSKEWX: u32 = 0xFFFD_FF0D;
+const PK_LETTER: u32 = 0xFFFD_FF0E;
+const PK_UNDERLINE: u32 = 0xFFFD_FF0F;
+const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
+const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
+const PK_TYPEFACE: u32 = 0xFFFD_FF13;
+const PK_SHADER: u32 = 0xFFFD_FF14;
+const PK_MASKFILTER: u32 = 0xFFFD_FF15;
+const PK_PATHEFFECT: u32 = 0xFFFD_FF16;
+const PK_XFERMODE: u32 = 0xFFFD_FF17;
+const PK_DITHER: u32 = 0xFFFD_FF18;
+const PK_FILTERBITMAP: u32 = 0xFFFD_FF19;
+const PK_LINEARTEXT: u32 = 0xFFFD_FF1A;
+const PK_SUBPIXEL: u32 = 0xFFFD_FF1B;
+const PK_ELEGANT: u32 = 0xFFFD_FF1C;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
 const PK_BLEND: u32 = 0xFFFD_FF08;
-pub(crate) const PK_SHADER: u32 = 0xFFFD_FF09;
 pub(crate) const PK_CW: u32 = 0xFFFD_FF10;
 pub(crate) const PK_CH: u32 = 0xFFFD_FF11;
 /// `new Canvas(bitmap)`: the backing bitmap handle — drawBitmap
@@ -114,32 +132,8 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
         _ => 0,
     };
-    // ovelo cannot execute shaders (AGSL RuntimeShader or gradients).
-    // A shader-bearing paint in real Android takes ALL its color from the
-    // shader — its base color is irrelevant and typically never set,
-    // leaving the default opaque black. Rendering that black produces
-    // large black blobs over content (chompass's AmbientWax background
-    // shader). Degrade gracefully to transparent instead: the underlying
-    // scene already carries the base background, so dropping the shader
-    // layer is the closest visual approximation available.
-    // Scope the transparent degradation to AGSL RuntimeShader paints:
-    // their effects are decorative layers (chompass AmbientWax) where
-    // showing the scene beneath is the closest approximation. Gradient
-    // shaders keep the legacy base-color behavior — dropping them to
-    // transparent would erase buttons/bars whose only paint is the
-    // gradient (felicity's player bar), a worse regression.
-    let has_runtime_shader = match pseudo_get(vm, h, PK_SHADER) {
-        Some(V::Ref(s)) if s != 0 => {
-            super::class_of(vm, V::Ref(s)) == "Landroid/graphics/RuntimeShader;"
-        }
-        _ => false,
-    };
     PaintState {
-        argb: if has_runtime_shader {
-            0
-        } else {
-            gi(PK_COLOR, 0xFF00_0000u32 as i32)
-        },
+        argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
         tint_argb,
         text_size: gf(PK_TSIZE, 12.0),
         text_scale_x: gf(PK_TSCALEX, 1.0),
@@ -1074,11 +1068,65 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
     let clip = canvas_clip_read(vm, h);
     if crate::dbg_flag("OVELO_TEXTDBG") {
+        if crate::dbg_flag("OVELO_TEXTDBG") {
+            if let CanvasOp::RoundRect {
+                paint, l, t, r, b, ..
+            } = &op
+            {
+                eprintln!(
+                    "[rrdbg] roundrect style={} sw={:.1} color={:08x} rect={:.0},{:.0}-{:.0},{:.0}",
+                    paint.style,
+                    paint.stroke_w,
+                    paint.argb,
+                    r - l,
+                    b - t,
+                    l,
+                    t
+                );
+            }
+        }
         if let CanvasOp::Text { text, x, y, paint } = &op {
             eprintln!(
                 "[textdbg] canvas h{h} xy={x:.1},{y:.1} size={:.1} color={:08x} text={text:?}",
                 paint.text_size, paint.argb
             );
+        }
+    }
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        let d = match &op {
+            CanvasOp::Text { text, paint, .. } => format!(
+                "T color={:08x} {:?}",
+                paint.argb as u32,
+                text.chars().take(14).collect::<String>()
+            ),
+            CanvasOp::RoundRect {
+                l, t, r, b, paint, ..
+            } => format!(
+                "RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}",
+                paint.argb as u32, paint.style
+            ),
+            CanvasOp::Rect { l, t, r, b, paint } => format!(
+                "R ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x}",
+                paint.argb as u32
+            ),
+            CanvasOp::Color { argb, .. } => format!("C {argb:08x}"),
+            CanvasOp::Oval { paint, .. } => format!("O color={:08x}", paint.argb as u32),
+            CanvasOp::Circle { paint, .. } => format!("O color={:08x}", paint.argb as u32),
+            CanvasOp::Path { paint, .. } => {
+                format!("P color={:08x} style={}", paint.argb as u32, paint.style)
+            }
+            CanvasOp::Line { paint, .. } => format!("L color={:08x}", paint.argb as u32),
+            CanvasOp::Nested { .. } => "RN".into(),
+            CanvasOp::Bitmap { .. } => "B".into(),
+            CanvasOp::Save => "S".into(),
+            CanvasOp::Restore => "s".into(),
+            CanvasOp::Translate { .. } => "t".into(),
+            CanvasOp::Matrix { .. } => "m".into(),
+            CanvasOp::ClipRect { .. } => "c".into(),
+            _ => "?".into(),
+        };
+        if !matches!(d.as_str(), "S" | "s" | "t" | "m" | "c") {
+            eprintln!("[op] h{h} {d}");
         }
     }
     // A canvas bound to a Bitmap (`new Canvas(bitmap)`) composites
@@ -1211,6 +1259,21 @@ fn rect_edges_of(vm: &Vm, v: V) -> Option<(f32, f32, f32, f32)> {
 }
 
 fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CANVASDBG") && name != "<init>" {
+        use std::collections::HashSet;
+        use std::sync::{Mutex, OnceLock};
+        static SEEN: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+        let key = format!("{name}{sig}");
+        let mut g = SEEN
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap();
+        if g.len() < 200 && !g.contains(key.as_str()) {
+            let nm: &'static str = Box::leak(key.into_boxed_str());
+            g.insert(nm);
+            eprintln!("[canvasdbg] {nm}");
+        }
+    }
     let this = arg(args, 0);
     let ps = |vm: &Vm, args: &[V]| paint_state(vm, arg(args, args.len() - 1));
     Ok(match name {
@@ -1343,6 +1406,85 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        "getMatrix" => {
+            // Copy the canvas's current affine into the caller's Matrix —
+            // hit-testing and coordinate-mapping paths read it back
+            // (48 stub hits in one tasks.org idle startup).
+            if let (V::Ref(ch), V::Ref(mh)) = (this, arg(args, 1)) {
+                let m = mat_read(vm, ch);
+                mat_write(vm, mh, m);
+            }
+            Some(None)
+        }
+        "setMatrix" => {
+            if let (V::Ref(h), V::Ref(mh)) = (this, arg(args, 1)) {
+                if mh != 0 {
+                    let m = mat_read(vm, mh);
+                    mat_write(vm, h, m);
+                    rec(vm, this, CanvasOp::Matrix { m });
+                } else {
+                    mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+                }
+            }
+            Some(None)
+        }
+        "clipOutPath" => {
+            // Difference clipping cannot be approximated by a bounding-box
+            // intersect — the visible region is everything EXCEPT the
+            // path — so leave the clip unchanged (same as before).
+            Some(Some(V::I32(1)))
+        }
+        "clipPath" => {
+            // No scanline clipper exists in the renderer, so approximate
+            // the path clip by its bounding box — exact for rectangles,
+            // near-exact for the rounded-rect shapes compose Material
+            // clips with everywhere, overdrawing only into the rounded
+            // corners. Before this the clip did not apply at all.
+            if let V::Ref(ph) = arg(args, 1) {
+                if let Some((cmds, _)) = path_clone(vm, ph) {
+                    let mut l = f32::INFINITY;
+                    let mut t = f32::INFINITY;
+                    let mut r = f32::NEG_INFINITY;
+                    let mut b = f32::NEG_INFINITY;
+                    let mut eat = |x: f32, y: f32| {
+                        l = l.min(x);
+                        t = t.min(y);
+                        r = r.max(x);
+                        b = b.max(y);
+                    };
+                    for cmd in &cmds {
+                        match *cmd {
+                            PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => eat(x, y),
+                            PathCmd::QuadTo { cx, cy, x, y } => {
+                                eat(cx, cy);
+                                eat(x, y);
+                            }
+                            PathCmd::CubicTo {
+                                cx1,
+                                cy1,
+                                cx2,
+                                cy2,
+                                x,
+                                y,
+                            } => {
+                                eat(cx1, cy1);
+                                eat(cx2, cy2);
+                                eat(x, y);
+                            }
+                            PathCmd::Close => {}
+                        }
+                    }
+                    if l.is_finite() && r >= l && b >= t {
+                        if let V::Ref(ch) = this {
+                            canvas_clip_intersect(vm, ch, l, t, r, b);
+                        }
+                        rec(vm, this, CanvasOp::ClipPathBBox { l, t, r, b });
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "clipRect" | "clipOutRect" => {
             let (l, t, r, b) = if let Some(e) = rect_edges_of(vm, arg(args, 1)) {
                 e
@@ -1468,6 +1610,33 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 6)),
                 )
             };
+            if crate::dbg_flag("OVELO_TEXTDBG") {
+                let ph = match args.last() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                eprintln!(
+                    "[rrdbg] drawRoundRect paint-h{ph} style-at-call={}",
+                    p.style
+                );
+            }
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                eprintln!(
+                    "[rrop] rect=({:.0},{:.0},{:.0},{:.0}) rx={:.0} color={:08x} style={} sw={:.1}",
+                    l, t, r, b, rx, p.argb as u32, p.style, p.stroke_w
+                );
+            }
+            if crate::dbg_flag("OVELO_OPSDBG") {
+                eprintln!(
+                    "[rrpaint] canvas{:?} paint h{} color={:08x} geo=({l:.0},{t:.0},{r:.0},{b:.0})",
+                    this,
+                    match arg(args, 7) {
+                        V::Ref(x) => x,
+                        _ => 0,
+                    },
+                    p.argb as u32
+                );
+            }
             rec(
                 vm,
                 this,
@@ -1648,6 +1817,17 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 full
             };
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                eprintln!(
+                    "[textop] {:?} xy=({:.0},{:.0}) color={:08x} style={} tsz={:.1}",
+                    text,
+                    flt(arg(args, xi)),
+                    flt(arg(args, yi)),
+                    p.argb as u32,
+                    p.style,
+                    p.text_size
+                );
+            }
             rec(
                 vm,
                 this,
@@ -1838,53 +2018,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
-        // clipPath approximates the contour with its bounding box —
-        // exact for the rect/roundrect clips compose issues everywhere,
-        // slightly permissive at rounded corners. The clip stack is
-        // rect-based, so path-precise clipping is not representable.
-        "clipPath" => {
-            if let (V::Ref(h), V::Ref(ph)) = (this, arg(args, 1)) {
-                if ph != 0 {
-                    if let Some((cmds, _)) = path_clone(vm, ph) {
-                        let mut pts: Vec<(f32, f32)> = Vec::new();
-                        for c in &cmds {
-                            match *c {
-                                PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => {
-                                    pts.push((x, y))
-                                }
-                                PathCmd::QuadTo { cx, cy, x, y } => {
-                                    pts.push((cx, cy));
-                                    pts.push((x, y));
-                                }
-                                PathCmd::CubicTo {
-                                    cx1,
-                                    cy1,
-                                    cx2,
-                                    cy2,
-                                    x,
-                                    y,
-                                } => {
-                                    pts.push((cx1, cy1));
-                                    pts.push((cx2, cy2));
-                                    pts.push((x, y));
-                                }
-                                PathCmd::Close => {}
-                            }
-                        }
-                        if !pts.is_empty() {
-                            let l = pts.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
-                            let t = pts.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
-                            let r = pts.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
-                            let b = pts.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
-                            canvas_clip_intersect(vm, h, l, t, r, b);
-                            rec(vm, this, CanvasOp::ClipRect { l, t, r, b });
-                        }
-                    }
-                }
-            }
-            Some(Some(V::I32(1)))
-        }
-        // No-op or non-recordable transforms: drawVertices/drawPatch.
+        // No-op or non-recordable transforms: clipPath/drawVertices/drawPatch.
         _ => None,
     })
 }
@@ -2049,6 +2183,9 @@ fn bitmap_blit(
 fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = arg(args, 0);
     let V::Ref(h) = this else { return Ok(None) };
+    if crate::dbg_flag("OVELO_PAINTDBG") && name != "<init>" {
+        eprintln!("[paintdbg] h{h} {name}{_sig}");
+    }
     Ok(match name {
         "<init>" => {
             // Paint(Paint src) copies the source's state; plain init gets
@@ -2075,6 +2212,15 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // word is zero (`Color(int).value << 32`); keeping the long
             // itself made paint_state read the zero low word, so every
             // Compose shape painted transparent black.
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                if let V::I64(x) = arg(args, 1) {
+                    eprintln!(
+                        "[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}",
+                        (x as u64) >> 32,
+                        x as u64 & 0xffff_ffff
+                    );
+                }
+            }
             let c = match arg(args, 1) {
                 V::I64(x) if x as u64 & 0xffff_ffff == 0 => ((x as u64) >> 32) as u32 as i32,
                 v => i32v(v),
@@ -2124,6 +2270,18 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "setStyle" => {
+            if crate::dbg_flag("OVELO_TEXTDBG") {
+                eprintln!(
+                    "[styledbg] setStyle h{} enum={:?}",
+                    args.first()
+                        .map(|v| match v {
+                            V::Ref(h) => *h,
+                            _ => 0,
+                        })
+                        .unwrap_or(0),
+                    enum_name(vm, arg(args, 1))
+                );
+            }
             let st = match enum_name(vm, arg(args, 1)).as_deref() {
                 Some("STROKE") => 1,
                 Some("FILL_AND_STROKE") => 2,
@@ -2147,6 +2305,17 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getColor" => Some(Some(
             pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32)),
         )),
+        "getColorLong" => {
+            // API 34 long-color getter: for ordinary sRGB colors the packed
+            // long carries ARGB in the high 32 bits with a zero low word —
+            // the same layout compose uses internally. Without this the
+            // getter fell through unimplemented and yielded zero, so compose
+            // drawscope's `paint.color != target` guard compared equal for
+            // transparent targets and skipped the write, leaving stale
+            // colors on the shared fill paint.
+            let c = i32v(pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32)));
+            Some(Some(V::I64(((c as u32 as u64) << 32) as i64)))
+        }
         "getAlpha" => Some(Some(V::I32(
             (i32v(pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32))) >> 24)
                 & 0xFF,
@@ -2184,7 +2353,16 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            Some(Some(V::F32(measure_text(&text, size))))
+            let w = measure_text(&text, size);
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] measureText len={} size={size} w={w} cls={:?} empty_extract={}",
+                    text.chars().count(),
+                    args.get(1).copied().map(|v| matches!(v, V::Ref(_))),
+                    text.is_empty()
+                );
+            }
+            Some(Some(V::F32(w)))
         }
         // `breakText` returns the NUMBER OF CHARS that fit maxWidth —
         // int, not float; a float return trips the int-register check
@@ -2228,6 +2406,67 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
             }
             Some(Some(V::I32(count)))
+        }
+        // Compose's text layout measures width primarily through
+        // getTextRunAdvance (char[]/String + start/end/context/rtl/offset
+        // overloads) rather than measureText — without it compose text
+        // nodes measure zero width and the layout collapses vertically.
+        "getTextRunAdvance" | "getRunAdvance" => {
+            let size = match pseudo_get(vm, h, PK_TSIZE) {
+                Some(V::F32(f)) => f,
+                Some(v) => f64v(v) as f32,
+                None => 12.0,
+            };
+            let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            // The measured span is (start..offset): start at args[2],
+            // offset is the trailing int before any boolean. For the
+            // common compose usage the whole string is measured; fall
+            // back to full length when ints are absent.
+            let ints: Vec<i32> = args
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .collect();
+            let start = ints.first().copied().unwrap_or(0).max(0) as usize;
+            let offset = ints
+                .last()
+                .copied()
+                .map(|o| o.max(0) as usize)
+                .unwrap_or_else(|| text.chars().count());
+            let span: String = text
+                .chars()
+                .skip(start)
+                .take(offset.saturating_sub(start))
+                .collect();
+            let w = measure_text(&span, size);
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] getTextRunAdvance len={} start={start} off={offset} w={w}",
+                    span.chars().count()
+                );
+            }
+            Some(Some(V::F32(w)))
+        }
+        "getTextWidths" => {
+            // Fill the trailing float[] with per-char advances.
+            let size = match pseudo_get(vm, h, PK_TSIZE) {
+                Some(V::F32(f)) => f,
+                Some(v) => f64v(v) as f32,
+                None => 12.0,
+            };
+            let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            let n = text.chars().count() as i32;
+            if let Some(V::Ref(mh)) = args.last() {
+                if *mh != 0 {
+                    for (i, ch) in text.chars().enumerate() {
+                        let w = measure_text(&ch.to_string(), size);
+                        let _ = vm.aput(*mh, i as i32, V::F32(w));
+                    }
+                }
+            }
+            Some(Some(V::I32(n)))
         }
         "getTextBounds" => {
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
@@ -2360,69 +2599,133 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         // Mutators we accept but don't model: typeface, AA, filters,
         // effects, flags, spacing, skew, cap/join, hinting, variants.
-        "setAntiAlias"
-        | "setSubpixelText"
-        | "setLinearText"
-        | "setDither"
-        | "setFilterBitmap"
-        | "setUnderlineText"
-        | "setStrikeThruText"
-        | "setTypeface"
-        | "setTextSkewX"
-        | "setLetterSpacing"
-        | "setStrokeCap"
-        | "setStrokeJoin"
-        | "setStrokeMiter"
-        | "setMaskFilter"
-        | "setPathEffect"
-        | "setXfermode"
-        | "setShadowLayer"
-        | "setFlags"
+        "setShadowLayer"
         | "setHinting"
-        | "setElegantTextHeight"
         | "setFontFeatureSettings"
         | "setFontVariationSettings"
         | "clearShadowLayer"
         | "setLocales"
         | "setTextLocales"
         | "setTextLocale" => Some(None),
-        "setTextScaleX" => {
-            pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
+        // Scalar/boolean paint state round-trips — compose configurePaint
+        // guards compare with `!=`, and constant getters made them lie
+        // (the documented phantom-fill failure class).
+        "setDither" => {
+            pseudo_set(vm, h, PK_DITHER, V::I32(i32v(arg(args, 1))));
             Some(None)
         }
-        // Read-side defaults for unmodelled paint state.
-        "getFlags" => Some(Some(V::I32(0))),
-        "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
-        "getTextSkewX" => Some(Some(V::F32(0.0))),
-        "getLetterSpacing" => Some(Some(V::F32(0.0))),
-        "isAntiAlias" | "isDither" | "isFilterBitmap" | "isLinearText" | "isSubpixelText" => {
-            Some(Some(V::I32(1)))
+        "setFilterBitmap" => {
+            pseudo_set(vm, h, PK_FILTERBITMAP, V::I32(i32v(arg(args, 1))));
+            Some(None)
         }
-        "isUnderlineText" | "isStrikeThruText" | "isFakeBoldText" | "isElegantTextHeight" => {
-            Some(Some(V::I32(0)))
+        "setLinearText" => {
+            pseudo_set(vm, h, PK_LINEARTEXT, V::I32(i32v(arg(args, 1))));
+            Some(None)
         }
-        "getTypeface" => Some(Some(V::Ref(0))),
-        "getStrokeMiter" => Some(Some(V::F32(1.0))),
-        // Android defaults: BUTT cap / MITER join. Compose reads these
-        // while configuring stroke drawing — nulls crash the pass.
-        "getStrokeCap" => Some(Some(crate::jdk::lang::enum_const(
-            vm,
-            "Landroid/graphics/Paint$Cap;",
-            "BUTT",
-        ))),
-        "getStrokeJoin" => Some(Some(crate::jdk::lang::enum_const(
-            vm,
-            "Landroid/graphics/Paint$Join;",
-            "MITER",
-        ))),
-        "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
-        "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
-        "setBlendMode" => {
-            pseudo_set(vm, h, PK_BLEND, arg(args, 1));
+        "setSubpixelText" => {
+            pseudo_set(vm, h, PK_SUBPIXEL, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setElegantTextHeight" => {
+            pseudo_set(vm, h, PK_ELEGANT, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setFlags" => {
+            pseudo_set(vm, h, PK_FLAGS, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setTextSkewX" => {
+            pseudo_set(vm, h, PK_TSKEWX, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "setLetterSpacing" => {
+            pseudo_set(vm, h, PK_LETTER, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "setUnderlineText" => {
+            pseudo_set(vm, h, PK_UNDERLINE, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setStrikeThruText" => {
+            pseudo_set(vm, h, PK_STRIKETHRU, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setAntiAlias" => {
+            pseudo_set(vm, h, PK_ANTIALIAS, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setTypeface" => {
+            pseudo_set(vm, h, PK_TYPEFACE, arg(args, 1));
             Some(None)
         }
         "setShader" => {
             pseudo_set(vm, h, PK_SHADER, arg(args, 1));
+            Some(None)
+        }
+        "setMaskFilter" => {
+            pseudo_set(vm, h, PK_MASKFILTER, arg(args, 1));
+            Some(None)
+        }
+        "setPathEffect" => {
+            pseudo_set(vm, h, PK_PATHEFFECT, arg(args, 1));
+            Some(None)
+        }
+        "setXfermode" => {
+            pseudo_set(vm, h, PK_XFERMODE, arg(args, 1));
+            Some(None)
+        }
+        "setTextScaleX" => {
+            pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        // Stroke cap/join round-trip: store the enum refs — compose
+        // configurePaint reads them back with `!=` guards, and unimplemented
+        // getters yielding placeholders made those guards lie (the same
+        // failure class as the getColorLong phantom-fill bug).
+        "setStrokeCap" => {
+            pseudo_set(vm, h, PK_CAP, arg(args, 1));
+            Some(None)
+        }
+        "setStrokeJoin" => {
+            pseudo_set(vm, h, PK_JOIN, arg(args, 1));
+            Some(None)
+        }
+        "setStrokeMiter" => {
+            pseudo_set(vm, h, PK_MITER, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "getStrokeCap" => Some(Some(match pseudo_get(vm, h, PK_CAP) {
+            Some(v @ V::Ref(_)) => v,
+            _ => host_enum_const(vm, "Landroid/graphics/Paint$Cap;", "BUTT"),
+        })),
+        "getStrokeJoin" => Some(Some(match pseudo_get(vm, h, PK_JOIN) {
+            Some(v @ V::Ref(_)) => v,
+            _ => host_enum_const(vm, "Landroid/graphics/Paint$Join;", "MITER"),
+        })),
+        // Read-side defaults for unmodelled paint state.
+        "getFlags" => Some(Some(pseudo_get(vm, h, PK_FLAGS).unwrap_or(V::I32(0)))),
+        "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
+        "getTextSkewX" => Some(Some(pseudo_get(vm, h, PK_TSKEWX).unwrap_or(V::F32(0.0)))),
+        "getLetterSpacing" => Some(Some(pseudo_get(vm, h, PK_LETTER).unwrap_or(V::F32(0.0)))),
+        "isAntiAlias" => Some(Some(pseudo_get(vm, h, PK_ANTIALIAS).unwrap_or(V::I32(1)))),
+        "isDither" => Some(Some(pseudo_get(vm, h, PK_DITHER).unwrap_or(V::I32(0)))),
+        "isFilterBitmap" => Some(Some(
+            pseudo_get(vm, h, PK_FILTERBITMAP).unwrap_or(V::I32(0)),
+        )),
+        "isLinearText" => Some(Some(pseudo_get(vm, h, PK_LINEARTEXT).unwrap_or(V::I32(0)))),
+        "isSubpixelText" => Some(Some(pseudo_get(vm, h, PK_SUBPIXEL).unwrap_or(V::I32(0)))),
+        "isUnderlineText" => Some(Some(pseudo_get(vm, h, PK_UNDERLINE).unwrap_or(V::I32(0)))),
+        "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
+        "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
+        "isElegantTextHeight" => Some(Some(pseudo_get(vm, h, PK_ELEGANT).unwrap_or(V::I32(0)))),
+        "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
+        "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
+        "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
+        "getMaskFilter" => Some(Some(pseudo_get(vm, h, PK_MASKFILTER).unwrap_or(V::Ref(0)))),
+        "getPathEffect" => Some(Some(pseudo_get(vm, h, PK_PATHEFFECT).unwrap_or(V::Ref(0)))),
+        "getXfermode" => Some(Some(pseudo_get(vm, h, PK_XFERMODE).unwrap_or(V::Ref(0)))),
+        "setBlendMode" => {
+            pseudo_set(vm, h, PK_BLEND, arg(args, 1));
             Some(None)
         }
         "getBlendMode" => Some(Some(pseudo_get(vm, h, PK_BLEND).unwrap_or(V::Ref(0)))),
@@ -2448,17 +2751,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
 /// measurements (Signboard) visibly overflow when these are only rough
 /// em-width approximations.
 pub(crate) fn measure_text(text: &str, size: f32) -> f32 {
-    // Measure through the same shaped-run path the renderer uses so
-    // layout never allocates less width than drawing consumes — a
-    // char-advance/shaped mismatch wraps the trailing glyph onto the
-    // next line (jotdown drawer labels).
-    bitmap_fonts(|fonts| {
-        if let Some(run) = fonts.shaped_run(text, size) {
-            run.iter().map(|g| g.x_adv).sum()
-        } else {
-            fonts.char_advances(text, size).iter().sum()
-        }
-    })
+    bitmap_fonts(|fonts| fonts.char_advances(text, size).iter().sum())
 }
 
 /// Stand-in enum constant (`Paint.getTextAlign()` result) — the
@@ -2696,7 +2989,7 @@ fn pathmeasure_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
 // ---------------------------------------------------------------------
 // android.graphics.Matrix — 2x3 affine tracked in pseudo fields.
 
-pub(crate) fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
+fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     let mut m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     for (k, e) in m.iter_mut().enumerate() {
         if let Some(v) = pseudo_get(vm, h, PK_M0 + k as u32) {
@@ -2706,16 +2999,7 @@ pub(crate) fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     m
 }
 
-/// Fresh identity Matrix host object.
-pub(crate) fn host_matrix(vm: &mut Vm) -> V {
-    let m = host(vm, "Landroid/graphics/Matrix;", HostState::Empty);
-    if let V::Ref(h) = m {
-        mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-    }
-    m
-}
-
-pub(crate) fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
+fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
     // Matrices are drawing implementation state, not view hierarchy
     // state; dirtying view_gen for every scale/translate makes Compose
     // rematerialize the tree continuously.
@@ -3309,6 +3593,117 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
+        "addRoundRect" => {
+            // addRoundRect(RectF, radii[]|rx,ry, dir) — rounded rect via
+            // quarter-arc cubic approximation (kappa for 90°).
+            let rd = |nm: &str| -> f32 {
+                if let Some(V::Ref(rh)) = args.get(1).copied() {
+                    if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
+                        let g = vm.canon_field(f);
+                        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
+                            vm.heap.get(rh)
+                        {
+                            if let Some(v) = fields.get(&g) {
+                                return flt(*v);
+                            }
+                        }
+                    }
+                }
+                0.0
+            };
+            let (l, t, r, b) = (rd("left"), rd("top"), rd("right"), rd("bottom"));
+            // radii either as float array (8 values, per-corner x/y) or two
+            // scalar floats following the rect.
+            let (mut rxs, mut rys) = ([0.0f32; 4], [0.0f32; 4]);
+            let mut got = false;
+            for a in args.iter().skip(1) {
+                if let V::Ref(ah) = a {
+                    if *ah != 0 {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                            let vals: Vec<f32> = data.iter().map(|v| flt(*v)).collect();
+                            if vals.len() >= 8 {
+                                for c in 0..4 {
+                                    rxs[c] = vals[c * 2];
+                                    rys[c] = vals[c * 2 + 1];
+                                }
+                                got = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if !got {
+                let (rx, ry) = (flt(arg(args, 2)), flt(arg(args, 3)));
+                rxs = [rx; 4];
+                rys = [ry; 4];
+            }
+            const K: f32 = 0.5522848; // 4/3·tan(π/8) — circle quarter kappa
+            with_path(vm, h, |cmds| {
+                // corners: 0=tl 1=tr 2=br 3=bl; clockwise from top-left arc end.
+                let (cw, ch) = (r - l, b - t);
+                if cw <= 0.0 || ch <= 0.0 {
+                    return;
+                }
+                for c in 0..4 {
+                    rxs[c] = rxs[c].min(cw / 2.0).max(0.0);
+                    rys[c] = rys[c].min(ch / 2.0).max(0.0);
+                }
+                cmds.push(PathCmd::MoveTo {
+                    x: l + rxs[0],
+                    y: t,
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: r - rxs[1],
+                    y: t,
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r - rxs[1] + K * rxs[1],
+                    cy1: t,
+                    cx2: r,
+                    cy2: t + rys[1] - K * rys[1],
+                    x: r,
+                    y: t + rys[1],
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: r,
+                    y: b - rys[2],
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r,
+                    cy1: b - rys[2] + K * rys[2],
+                    cx2: r - rxs[2] + K * rxs[2],
+                    cy2: b,
+                    x: r - rxs[2],
+                    y: b,
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: l + rxs[3],
+                    y: b,
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l + rxs[3] - K * rxs[3],
+                    cy1: b,
+                    cx2: l,
+                    cy2: b - rys[3] + K * rys[3],
+                    x: l,
+                    y: b - rys[3],
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: l,
+                    y: t + rys[0],
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l,
+                    cy1: t + rys[0] - K * rys[0],
+                    cx2: l + rxs[0] - K * rxs[0],
+                    cy2: t,
+                    x: l + rxs[0],
+                    y: t,
+                });
+                cmds.push(PathCmd::Close);
+            });
+            Some(None)
+        }
         "moveTo" | "rMoveTo" => {
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
@@ -3317,6 +3712,68 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     (flt(arg(args, 1)), flt(arg(args, 2)))
                 };
                 cmds.push(PathCmd::MoveTo { x, y });
+            });
+            Some(None)
+        }
+        // arcTo(oval, startAngle, sweepAngle, forceMoveTo) — approximate
+        // the ellipse arc with cubic Béziers (quarter-segment kappa
+        // approximation, one cubic per <=90°).
+        "arcTo" | "addArc" => {
+            let (l, t, r, b) = {
+                // RectF arg may be a real object; fall back to zeros
+                let rf = args.get(1).copied().unwrap_or(V::Ref(0));
+                let rd = |nm: &str| -> f32 {
+                    if let V::Ref(rh) = rf {
+                        if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
+                            let g = vm.canon_field(f);
+                            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
+                                vm.heap.get(rh)
+                            {
+                                if let Some(v) = fields.get(&g) {
+                                    return flt(*v);
+                                }
+                            }
+                        }
+                    }
+                    0.0
+                };
+                (rd("left"), rd("top"), rd("right"), rd("bottom"))
+            };
+            let start = flt(arg(args, 2)).to_radians();
+            let sweep = flt(arg(args, 3)).to_radians();
+            let force_move = matches!(args.get(4), Some(V::I32(1)));
+            let cx = (l + r) / 2.0;
+            let cy = (t + b) / 2.0;
+            let rx = (r - l) / 2.0;
+            let ry = (b - t) / 2.0;
+            with_path(vm, h, |cmds| {
+                let segs = ((sweep.abs() / (std::f32::consts::FRAC_PI_2)).ceil() as i32).max(1);
+                let per = sweep / segs as f32;
+                let mut a0 = start;
+                for i in 0..segs {
+                    let a1 = a0 + per;
+                    let k = 4.0 / 3.0 * (per / 4.0).tan();
+                    let (x0, y0) = (cx + rx * a0.cos(), cy + ry * a0.sin());
+                    let (x3, y3) = (cx + rx * a1.cos(), cy + ry * a1.sin());
+                    let (x1, y1) = (x0 - k * rx * a0.sin(), y0 + k * ry * a0.cos());
+                    let (x2, y2) = (x3 + k * rx * a1.sin(), y3 - k * ry * a1.cos());
+                    if i == 0 {
+                        if force_move || name == "addArc" {
+                            cmds.push(PathCmd::MoveTo { x: x0, y: y0 });
+                        } else {
+                            cmds.push(PathCmd::LineTo { x: x0, y: y0 });
+                        }
+                    }
+                    cmds.push(PathCmd::CubicTo {
+                        cx1: x1,
+                        cy1: y1,
+                        cx2: x2,
+                        cy2: y2,
+                        x: x3,
+                        y: y3,
+                    });
+                    a0 = a1;
+                }
             });
             Some(None)
         }
@@ -3438,6 +3895,41 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "isEmpty" => Some(Some(V::I32(
             path_clone(vm, h).is_none_or(|(cmds, _)| cmds.is_empty()) as i32,
         ))),
+        "op" => {
+            // Boolean path combination without a rasterizing clipper:
+            // UNION concatenates both paths' contours (visually exact for
+            // disjoint or merely overlapping fills under nonzero winding,
+            // which covers compose's shape-union usage); the destructive
+            // ops (INTERSECT/DIFFERENCE/XOR/REVERSE_DIFFERENCE) keep the
+            // receiver unchanged — a wrong-shape artifact beats dropping
+            // the call entirely, and a real implementation needs a scanline
+            // clipper the runtime does not have.
+            // `op(Path, Path, Op)Z` (API 19) returns whether the op
+            // succeeded — the compose hit-test path (`withinLayerBounds` →
+            // `isInPath`) depends on it; answering void there killed the
+            // entire hit-test recursion with a result marshaling error.
+            if args.len() >= 4 {
+                let opname = enum_name(vm, arg(args, 3));
+                if opname.as_deref() == Some("UNION") {
+                    if let V::Ref(src) = arg(args, 1) {
+                        if let Some((cmds, _)) = path_clone(vm, src) {
+                            with_path(vm, h, |dst| dst.extend(cmds));
+                        }
+                    }
+                }
+                Some(Some(V::I32(1)))
+            } else {
+                let opname = enum_name(vm, arg(args, 2));
+                if opname.as_deref() == Some("UNION") {
+                    if let V::Ref(src) = arg(args, 1) {
+                        if let Some((cmds, _)) = path_clone(vm, src) {
+                            with_path(vm, h, |dst| dst.extend(cmds));
+                        }
+                    }
+                }
+                Some(None)
+            }
+        }
         "addPath" => {
             if let V::Ref(src) = arg(args, 1) {
                 if let Some((cmds, _)) = path_clone(vm, src) {
@@ -3546,79 +4038,6 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             });
             Some(None)
         }
-        // addRoundRect(RectF, radii[8], Direction) — compose rounds every
-        // card/sheet corner through this. Radii are per-corner x/y pairs
-        // starting top-left, clockwise; the (RectF, rx, ry, Direction)
-        // overload broadcasts one radius pair. Direction is ignored —
-        // filling is winding-insensitive for a convex contour.
-        "addRoundRect" => {
-            let (l, t, r, b) = match arg(args, 1) {
-                V::Ref(rf) if rf != 0 => super::rectf_edges(vm, rf),
-                _ => (0.0, 0.0, 0.0, 0.0),
-            };
-            let radii: Vec<(f32, f32)> = match arg(args, 2) {
-                // radii-array overload: args[2] is the float[]
-                V::Ref(ah) if ah != 0 => match vm.heap.get(ah) {
-                    Some(Obj::Array { data, .. }) => {
-                        let vals: Vec<f32> = data.iter().map(|v| flt(*v)).collect();
-                        if vals.len() >= 8 {
-                            (0..4).map(|i| (vals[i * 2], vals[i * 2 + 1])).collect()
-                        } else {
-                            vec![(flt(arg(args, 2)), flt(arg(args, 3))); 4]
-                        }
-                    }
-                    _ => vec![(0.0, 0.0); 4],
-                },
-                // (RectF, rx, ry, Direction) overload: scalar radii
-                _ => vec![(flt(arg(args, 2)), flt(arg(args, 3))); 4],
-            };
-            with_path(vm, h, |cmds| {
-                let k = 0.552_284_8_f32;
-                let (rx0, ry0) = radii[0]; // top-left
-                let (rx1, ry1) = radii[1]; // top-right
-                let (rx2, ry2) = radii[2]; // bottom-right
-                let (rx3, ry3) = radii[3]; // bottom-left
-                cmds.push(PathCmd::MoveTo { x: l + rx0, y: t });
-                cmds.push(PathCmd::LineTo { x: r - rx1, y: t });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: r - rx1 + k * rx1,
-                    cy1: t,
-                    cx2: r,
-                    cy2: t + ry1 - k * ry1,
-                    x: r,
-                    y: t + ry1,
-                });
-                cmds.push(PathCmd::LineTo { x: r, y: b - ry2 });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: r,
-                    cy1: b - ry2 + k * ry2,
-                    cx2: r - rx2 + k * rx2,
-                    cy2: b,
-                    x: r - rx2,
-                    y: b,
-                });
-                cmds.push(PathCmd::LineTo { x: l + rx3, y: b });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: l + rx3 - k * rx3,
-                    cy1: b,
-                    cx2: l,
-                    cy2: b - ry3 + k * ry3,
-                    x: l,
-                    y: b - ry3,
-                });
-                cmds.push(PathCmd::LineTo { x: l, y: t + ry0 });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: l,
-                    cy1: t + ry0 - k * ry0,
-                    cx2: l + rx0 - k * rx0,
-                    cy2: t,
-                    x: l + rx0,
-                    y: t,
-                });
-                cmds.push(PathCmd::Close);
-            });
-            Some(None)
-        }
         _ => return Ok(None),
     })
 }
@@ -3662,7 +4081,9 @@ fn canvas_replay_op(vm: &mut Vm, canvas: V, op: CanvasOp) {
                 let cur = mat_read(vm, h);
                 mat_write(vm, h, mat_mul(cur, *m));
             }
-            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, h, *l, *t, *r, *b),
+            CanvasOp::ClipRect { l, t, r, b } | CanvasOp::ClipPathBBox { l, t, r, b } => {
+                canvas_clip_intersect(vm, h, *l, *t, *r, *b)
+            }
             _ => {}
         }
     }
@@ -3824,6 +4245,22 @@ fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+/// `ColorSpace` — every surface here is sRGB; the enum-ish Named
+/// constants and `get(Named)` probes all answer with the same host.
+fn color_space_call(vm: &mut Vm, name: &str) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "get" => Some(Some(host(
+            vm,
+            "Landroid/graphics/ColorSpace;",
+            HostState::Empty,
+        ))),
+        "ordinal" | "getId" => Some(Some(V::I32(0))),
+        "isSrgb" => Some(Some(V::I32(1))),
+        "isWideGamut" => Some(Some(V::I32(0))),
+        _ => None,
+    })
+}
+
 fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "<init>" | "setPicture" => {
@@ -3890,6 +4327,17 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             let V::Ref(ch) = host(vm, canvas_desc, HostState::CanvasOps(Vec::new())) else {
                 return Ok(Some(Some(V::Ref(0))));
             };
+            if crate::dbg_flag("OVELO_RENDBG") {
+                let old = match pseudo_get(vm, rh, PK_RECCANVAS) {
+                    Some(V::Ref(o)) if o != 0 => format!(" replacing h{o}"),
+                    _ => String::new(),
+                };
+                eprintln!(
+                    "[rendbg] {name} node h{rh} -> canvas h{ch}{old} wh={:?},{:?}",
+                    arg(args, 1),
+                    arg(args, 2)
+                );
+            }
             pseudo_set(vm, ch, PK_CW, arg(args, 1));
             pseudo_set(vm, ch, PK_CH, arg(args, 2));
             pseudo_set(vm, rh, PK_RECCANVAS, V::Ref(ch));
@@ -4170,6 +4618,15 @@ pub(crate) fn call(
         | "Landroid/view/DisplayListCanvas;" => canvas_call(vm, name, sig, args),
         "Landroid/graphics/Picture;" => picture_call(vm, name, args),
         "Landroid/graphics/drawable/PictureDrawable;" => picturedrawable_call(vm, name, args),
+        "Landroid/graphics/Outline;" => Ok(match name {
+            // Outline is a clip hint for the view's shadow/bounds; the
+            // renderer clips by frame already, so mutations are no-ops.
+            "offset" | "set" | "setRect" | "setRoundRect" | "setConvexPath" | "setEmpty"
+            | "setAlpha" | "<init>" => Some(None),
+            "canClip" => Some(Some(V::I32(0))),
+            "isEmpty" => Some(Some(V::I32(0))),
+            _ => None,
+        }),
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
@@ -4183,6 +4640,9 @@ pub(crate) fn call(
         | "Landroid/graphics/PorterDuffColorFilter;"
         | "Landroid/graphics/LightingColorFilter;"
         | "Landroid/graphics/ColorFilter;" => colorfilter_call(vm, name, args),
+        "Landroid/graphics/ColorSpace;" | "Landroid/graphics/ColorSpace$Named;" => {
+            color_space_call(vm, name)
+        }
         "Landroid/graphics/Matrix;" => matrix_call(vm, name, sig, args),
         "Landroid/graphics/RectF;" => rectf_call(vm, name, args),
         _ => Ok(None),
@@ -4196,17 +4656,17 @@ pub(crate) fn call(
 /// OVELO_NODEDUMP: recursively walk the dex LayoutNode tree hanging
 /// off an AndroidComposeView (`root` → `_unfoldedChildren` vectors)
 /// so we can see what composition actually emitted.
-fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
+fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
     if depth > 12 || node == 0 {
         return;
     }
     let cls = super::class_of(vm, V::Ref(node));
-    // `_unfoldedChildren` is null while folded — the accessor the
-    // layout code itself uses; compose 1.8+ renamed it from
-    // `get_children$ui` to `get_children$androidx_compose_ui_ui`.
-    let kids = ["get_children$ui", "get_children$androidx_compose_ui_ui"]
-        .iter()
-        .find_map(|name| vm.call_virtual_sig(node, name, &[], &[]).ok().flatten());
+    // `_unfoldedChildren` is null while folded — `get_children$ui()`
+    // is the accessor the layout code itself uses.
+    let kids = vm
+        .call_virtual_sig(node, "get_children$ui", &[], &[])
+        .ok()
+        .flatten();
     if depth == 0 {
         eprintln!("[nodedump] root kids={kids:?}");
     }
@@ -4233,25 +4693,234 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         _ => (-1, 0),
     };
     let (mut mw, mut mh) = (None, None);
-    if let Some(V::Ref(coord)) = vm
-        .call_virtual_sig(node, "getOuterCoordinator", &[], &[])
-        .ok()
-        .flatten()
-    {
-        mw = vm
-            .call_virtual_sig(coord, "getMeasuredWidth", &[], &[])
-            .ok()
-            .flatten();
-        mh = vm
-            .call_virtual_sig(coord, "getMeasuredHeight", &[], &[])
-            .ok()
-            .flatten();
+    if depth == 0 {
+        // A null outer coordinator on the root means the tree under
+        // inspection is detached, not that measurement failed — attached
+        // nodes always have one. Probe attachment too so the two failure
+        // modes are distinguishable in the dump.
+        let att = vm.call_virtual_sig(node, "isAttached", &[], &[]);
+        // Distinguish "method executed and returned null" from
+        // "resolution fell through to the unhandled host path": probe
+        // resolution directly.
+        if let Some(ci) = vm.heap.class_of(node) {
+            let res = vm.find_method_on_chain_sig(ci, "isAttached", &[]);
+            let res2 = vm.find_method_on_chain_sig(ci, "getOuterCoordinator", &[]);
+            eprintln!("[nodedump] resolve isAttached={res:?} getOuterCoordinator={res2:?}");
+        }
+        eprintln!("[nodedump] root isAttached={att:?}");
+        // R8 inlines small accessors away even in unobfuscated dexes, so
+        // method-driven introspection misses measurement state. Dump the
+        // instance field map with values — survivor field names reveal
+        // where coordinates and measured sizes actually live.
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get(node) {
+            // Keys are canonical global field indexes; values are what
+            // matters here — coordinate/measured-size-like i32 pairs are
+            // visible even without resolving names, since R8 strips the
+            // accessor methods that would otherwise read them.
+            let mut entries: Vec<(u64, V)> = fields.iter().map(|(k, v)| (*k, *v)).collect();
+            entries.sort_by_key(|(k, _)| *k);
+            eprintln!("[nodedump] root fields count={}", entries.len());
+            for (k, v) in entries.iter().take(48) {
+                let nm = vm.describe_field(*k);
+                eprintln!("[nodedump]   {nm} = {v:?}");
+            }
+            // Measurement state does not live on the node — it is inside
+            // layoutDelegate.measurePassDelegate (measured sizes and the
+            // placement position the hit-test path consults). Drill one
+            // level so the dump shows whether measurement happened.
+            if let Some((_, V::Ref(ld))) = entries
+                .iter()
+                .find(|(k, _)| vm.describe_field(*k).ends_with(".layoutDelegate"))
+            {
+                let ld = *ld;
+                if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(ld) {
+                    let mut le: Vec<(u64, V)> = lf.iter().map(|(k, v)| (*k, *v)).collect();
+                    le.sort_by_key(|(k, _)| *k);
+                    for (k, v) in le.iter().take(24) {
+                        let nm = vm.describe_field(*k);
+                        eprintln!("[nodedump]   layoutDelegate.{nm} = {v:?}");
+                        if nm.ends_with(".measurePassDelegate") {
+                            if let V::Ref(mp) = v {
+                                if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
+                                    let mut me: Vec<(u64, V)> =
+                                        mf.iter().map(|(k, v)| (*k, *v)).collect();
+                                    me.sort_by_key(|(k, _)| *k);
+                                    for (k, v) in me.iter().take(32) {
+                                        let nm = vm.describe_field(*k);
+                                        if nm.contains("easured")
+                                            || nm.contains("width")
+                                            || nm.contains("height")
+                                            || nm.contains("osition")
+                                        {
+                                            eprintln!(
+                                                "[nodedump]   measurePassDelegate.{nm} = {v:?}"
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+    let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
+    if depth == 0 {
+        eprintln!(
+            "[nodedump] coord probe root: {}",
+            match &coord_r {
+                Ok(v) => format!("ok {v:?}"),
+                Err(e) => format!("ERR {e:?}"),
+            }
+        );
+    }
+    if let Ok(Some(V::Ref(coord))) = coord_r {
+        let wr = vm.call_virtual_sig(coord, "getMeasuredWidth", &[], &[]);
+        let hr = vm.call_virtual_sig(coord, "getMeasuredHeight", &[], &[]);
+        if depth == 0 {
+            eprintln!(
+                "[nodedump] mw probe root: {}",
+                match &wr {
+                    Ok(v) => format!("ok {v:?}"),
+                    Err(e) => format!("ERR {e:?}"),
+                }
+            );
+        }
+        mw = wr.ok().flatten();
+        mh = hr.ok().flatten();
+    }
+    // Method-driven reads are dead (R8 inlines the accessors) — read the
+    // measurement state from measurePassDelegate's fields instead.
+    let mut meas = String::from("?");
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(ld))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".layoutDelegate"))
+        {
+            if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(*ld) {
+                if let Some((_, V::Ref(mp))) = lf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".measurePassDelegate"))
+                {
+                    if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
+                        let mut w = None;
+                        let mut hgt = None;
+                        let mut pos = None;
+                        let mut once = None;
+                        for (k, v) in mf.iter() {
+                            let nm = vm.describe_field(*k);
+                            if nm.ends_with(".width") {
+                                w = Some(*v);
+                            } else if nm.ends_with(".height") {
+                                hgt = Some(*v);
+                            } else if nm.ends_with(".lastPosition") {
+                                pos = Some(*v);
+                            } else if nm.ends_with(".measuredOnce") {
+                                once = Some(*v);
+                            }
+                        }
+                        meas = format!("{w:?}x{hgt:?} pos={pos:?} once={once:?}");
+                    }
+                }
+            }
+        }
+    }
+    let _ = (mw, mh);
+    // lastPosition packs (x<<32)|y relative to the parent — accumulate
+    // down the recursion so the dump shows absolute coordinates that can
+    // be compared against the rendered screen directly.
+    let (mut lx, mut ly) = (0i64, 0i64);
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(ld))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".layoutDelegate"))
+        {
+            if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(*ld) {
+                if let Some((_, V::Ref(mp))) = lf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".measurePassDelegate"))
+                {
+                    if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
+                        for (k, v) in mf.iter() {
+                            if vm.describe_field(*k).ends_with(".lastPosition") {
+                                if let V::I64(p) = v {
+                                    lx = p >> 32;
+                                    ly = p & 0xffffffff;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let (ax, ay) = (px + lx, py + ly);
     eprintln!(
-        "[nodedump] {:indent$}h{node} {cls} children={n} measured={mw:?}x{mh:?}",
+        "[nodedump] {:indent$}h{node} {cls} children={n} {meas} abs=({ax},{ay})",
         "",
         indent = depth * 2
     );
+    // Walk the modifier chain (nodes.head -> child links) dumping each
+    // entity's class + kindSet + aggregateChildKindSet — the hit-test
+    // entity search depends on those bitmasks being correct.
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(chain))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".nodes"))
+        {
+            if let Some(Obj::Instance { fields: cf, .. }) = vm.heap.get(*chain) {
+                if let Some((_, V::Ref(head))) = cf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".head"))
+                {
+                    let mut cur = *head;
+                    let mut chain_desc = String::new();
+                    for _ in 0..24 {
+                        if cur == 0 {
+                            break;
+                        }
+                        if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(cur) {
+                            let mc = super::class_of(vm, V::Ref(cur));
+                            let mc_short =
+                                mc.rsplit('/').next().unwrap_or(&mc).trim_end_matches(';');
+                            let mut ks = None;
+                            let mut ag = None;
+                            let mut next = 0u32;
+                            for (k, v) in mf.iter() {
+                                let nm = vm.describe_field(*k);
+                                if nm.ends_with(".kindSet") {
+                                    if let V::I32(x) = v {
+                                        ks = Some(*x);
+                                    }
+                                } else if nm.ends_with(".aggregateChildKindSet") {
+                                    if let V::I32(x) = v {
+                                        ag = Some(*x);
+                                    }
+                                } else if nm.ends_with(".child") {
+                                    if let V::Ref(c) = v {
+                                        next = *c;
+                                    }
+                                }
+                            }
+                            chain_desc.push_str(&format!(" {mc_short}(ks={ks:?},ag={ag:?})"));
+                            if next == cur {
+                                break;
+                            }
+                            cur = next;
+                        } else {
+                            break;
+                        }
+                    }
+                    eprintln!(
+                        "[nodedump] {:indent$} chain:{chain_desc}",
+                        "",
+                        indent = depth * 2
+                    );
+                }
+            }
+        }
+    }
     let kids_vec: Vec<u32> = match vm.heap.get(arr) {
         Some(Obj::Array { data, .. }) => data
             .iter()
@@ -4264,7 +4933,7 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         _ => Vec::new(),
     };
     for k in kids_vec {
-        node_tree_dump(vm, k, depth + 1);
+        node_tree_dump(vm, k, depth + 1, ax, ay);
     }
 }
 
@@ -4283,7 +4952,7 @@ pub(crate) fn dump_node_tree(vm: &mut Vm, view: u32) {
             // purely diagnostic.
             let was = vm.draining;
             vm.draining = true;
-            node_tree_dump(vm, root, 0);
+            node_tree_dump(vm, root, 0, 0, 0);
             vm.draining = was;
         }
     }
@@ -4312,38 +4981,33 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // pass when placement updates the host view frame. Re-entering
     // dispatchDraw then violates MeasureAndLayoutDelegate's reentrancy
     // guard; skip this capture and let the next host frame redraw the
-    // completed measurement instead. The capture recursion check is
-    // obfuscation-proof: it needs no access to the delegate's dex
-    // fields, which R8 renames in compose-multiplatform apps.
-    if vm.capture_active.contains(&view) || compose_measure_active(vm, view) {
+    // completed measurement instead.
+    if compose_measure_active(vm, view) {
         if crate::dbg_flag("OVELO_DRAWDBG") {
-            eprintln!(
-                "[drawdbg] skipcapture h{view} recur={} cm={}",
-                vm.capture_active.contains(&view),
-                compose_measure_active(vm, view)
-            );
+            static SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 5 || n.is_multiple_of(200) {
+                eprintln!("[drawdbg] capture skip measure-active h{view} n={n}");
+            }
         }
         return Vec::new();
     }
-    vm.capture_active.push(view);
-    let out = guest_draw_ops_inner(vm, view, w, h, expand);
-    if let Some(pos) = vm.capture_active.iter().rposition(|v| *v == view) {
-        vm.capture_active.remove(pos);
-    }
-    out
-}
-
-fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {
     if crate::dbg_flag("OVELO_NODEDUMP") {
-        if let Some(V::Ref(root)) = vm.get_object_field(
-            view,
-            "Landroidx/compose/ui/platform/AndroidComposeView;",
-            "root",
-        ) {
-            let was = vm.draining;
-            vm.draining = true;
-            node_tree_dump(vm, root, 0);
-            vm.draining = was;
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static DUMPS: AtomicU32 = AtomicU32::new(0);
+        // one dump every ~600 captures (frames) so evolution is visible
+        // without drowning the log.
+        if DUMPS.fetch_add(1, Ordering::Relaxed).is_multiple_of(600) {
+            if let Some(V::Ref(root)) = vm.get_object_field(
+                view,
+                "Landroidx/compose/ui/platform/AndroidComposeView;",
+                "root",
+            ) {
+                let was = vm.draining;
+                vm.draining = true;
+                node_tree_dump(vm, root, 0, 0, 0);
+                vm.draining = was;
+            }
         }
     }
     // GLSurfaceView subclasses draw through a Renderer, not onDraw —
@@ -4569,22 +5233,6 @@ fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) ->
             &[V::Ref(canvas)],
         );
         if let Err(e) = &r2 {
-            // Compose's MeasureAndLayoutDelegate reentrancy guard
-            // ("performMeasureAndLayout called during measure layout")
-            // fires when this host capture is driven from inside the
-            // dex measure pass — an ordering artifact real Android
-            // never sees because it never draws mid-measure. The bit
-            // lives in obfuscated dex state the host cannot reliably
-            // read, so treat the guard itself as the skip signal:
-            // drop the partial frame and let the next host redraw
-            // capture the completed measurement instead.
-            if format!("{e}").contains("during measure layout") {
-                if crate::dbg_flag("OVELO_DRAWDBG") {
-                    eprintln!("[drawdbg] measure-reentrant skip h{view}");
-                }
-                vm.invoke_drain_inhibit = vm.invoke_drain_inhibit.saturating_sub(1);
-                return Vec::new();
-            }
             if crate::dbg_flag("OVELO_DRAWDBG") {
                 eprintln!("[drawdbg] dispatchDraw h{view} ERR {e}");
             }
@@ -4610,11 +5258,7 @@ fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) ->
             // Compose redraws the same view every frame — cap dumps or
             // the diagnostic itself starves the interpreter.
             static DUMPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            let force = std::env::var("OVELO_DRAWDBG_ONLY")
-                .ok()
-                .map(|p| crate::jdk::class_of(vm, V::Ref(view)).contains(&p))
-                .unwrap_or(false);
-            if DUMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 || force {
+            if DUMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
                 if let Some(Obj::Host {
                     state: HostState::CanvasOps(ops),
                     ..
@@ -4884,5 +5528,289 @@ impl Default for PaintState {
             fake_bold: false,
             blend_mode: 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Regression test for the K-9 phantom-fill fix: compose's drawscope
+    // guards paint writes with `paint.color != targetColor`, reading the
+    // color back through the API-34 long getter. When getColorLong was
+    // unimplemented it yielded zero, so a transparent target compared equal
+    // and the write was skipped, leaving stale colors on the shared fill
+    // paint (K-9's "Import K-9 settings" label hidden under a lavender fill).
+    #[test]
+    fn get_color_long_round_trips_hi_word() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        pseudo_set(&mut vm, h, PK_COLOR, V::I32(0xFFF1E7FFu32 as i32));
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getColorLong",
+            "()J",
+            &[V::Ref(h)],
+        );
+        match r {
+            Ok(Some(Some(V::I64(x)))) => {
+                assert_eq!((x as u64) >> 32, 0xFFF1E7FFu64, "hi word carries ARGB");
+                assert_eq!(x as u64 & 0xffff_ffff, 0, "low word zero for sRGB colors");
+            }
+            _ => panic!("unexpected getColorLong result"),
+        }
+    }
+
+    // Regression test for the guard-lie batch: boolean paint properties
+    // must round-trip — constant getters made compose's configurePaint
+    // `!=` guards lie in both directions (writes skipped or redundant).
+    #[test]
+    fn boolean_paint_properties_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        for (setter, getter) in [
+            ("setDither", "isDither"),
+            ("setFilterBitmap", "isFilterBitmap"),
+            ("setLinearText", "isLinearText"),
+            ("setSubpixelText", "isSubpixelText"),
+            ("setElegantTextHeight", "isElegantTextHeight"),
+        ] {
+            // Android default is false for all five.
+            let before = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
+            match before {
+                Ok(Some(Some(V::I32(0)))) => {}
+                _ => panic!("{getter} default not false"),
+            }
+            call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                setter,
+                "(Z)V",
+                &[V::Ref(h), V::I32(1)],
+            )
+            .ok();
+            let after = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
+            match after {
+                Ok(Some(Some(V::I32(1)))) => {}
+                _ => panic!("{getter} did not round-trip true"),
+            }
+            call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                setter,
+                "(Z)V",
+                &[V::Ref(h), V::I32(0)],
+            )
+            .ok();
+            let off = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
+            match off {
+                Ok(Some(Some(V::I32(0)))) => {}
+                _ => panic!("{getter} did not round-trip false"),
+            }
+        }
+    }
+
+    #[test]
+    fn stroke_cap_join_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        // Defaults: BUTT cap / MITER join — non-null enum objects.
+        let cap = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeCap",
+            "()Landroid/graphics/Paint$Cap;",
+            &[V::Ref(h)],
+        );
+        match cap {
+            Ok(Some(Some(V::Ref(x)))) => assert!(x != 0, "default cap is a real enum object"),
+            _ => panic!("unexpected getStrokeCap result"),
+        }
+        // Round-trip: what setStrokeCap stores is what getStrokeCap reads
+        // back — the configurePaint `!=` guard depends on identity here.
+        let marker = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "setStrokeCap",
+            "(Landroid/graphics/Paint$Cap;)V",
+            &[V::Ref(h), V::Ref(marker)],
+        )
+        .ok();
+        let got = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeCap",
+            "()Landroid/graphics/Paint$Cap;",
+            &[V::Ref(h)],
+        );
+        match got {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, marker, "cap round-trips identically"),
+            _ => panic!("unexpected round-trip result"),
+        }
+        let jmarker = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "setStrokeJoin",
+            "(Landroid/graphics/Paint$Join;)V",
+            &[V::Ref(h), V::Ref(jmarker)],
+        )
+        .ok();
+        let gotj = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeJoin",
+            "()Landroid/graphics/Paint$Join;",
+            &[V::Ref(h)],
+        );
+        match gotj {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, jmarker, "join round-trips identically"),
+            _ => panic!("unexpected join round-trip"),
+        }
+    }
+
+    // Path.op UNION concatenates the source path's contours into the
+    // receiver (approximation documented in the implementation); the
+    // destructive ops leave the receiver unchanged.
+    #[test]
+    fn path_op_union_concatenates_contours() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        let srcp = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, dst);
+        backing_path_h(&mut vm, srcp);
+        let args = [V::Ref(dst), V::F32(1.0), V::F32(2.0)];
+        let _ = path_call(&mut vm, "lineTo", &args);
+        let sargs = [V::Ref(srcp), V::F32(3.0), V::F32(4.0)];
+        let _ = path_call(&mut vm, "lineTo", &sargs);
+        let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
+        let nm = vm.heap.intern_str("UNION");
+        pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
+        let oargs = [V::Ref(dst), V::Ref(srcp), V::Ref(op)];
+        let r = path_call(&mut vm, "op", &oargs);
+        assert!(matches!(r, Ok(Some(None))));
+        let (cmds, _) = path_clone(&vm, dst).expect("backing");
+        assert_eq!(cmds.len(), 2, "union must append the source contour");
+    }
+
+    // Regression test for the K-9 hit-test kill (#465): the API-19 boolean
+    // overload `op(Path, Path, Op)Z` must return a boolean result — answering
+    // void there made the dex-side result unmarshaling raise a Vm error that
+    // silently killed compose's entire hit-test recursion whenever a clip-path
+    // layer was in the hit path (every post-navigation touch died invisibly).
+    #[test]
+    fn path_op_boolean_overload_returns_success() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        let srcp = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, dst);
+        backing_path_h(&mut vm, srcp);
+        let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
+        let nm = vm.heap.intern_str("UNION");
+        pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
+        let oargs = [V::Ref(dst), V::Ref(dst), V::Ref(srcp), V::Ref(op)];
+        let r = path_call(&mut vm, "op", &oargs);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "boolean overload must return success, not void"
+        );
+    }
+
+    // clipPath records a bounding-box clip op (renderer approximation) —
+    // strictly between correct and the previous no-op: everything the
+    // true clip would hide stays hidden.
+    #[test]
+    fn clip_path_records_bbox() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ch = vm.alloc_host("Landroid/graphics/Canvas;", HostState::Empty);
+        let ph = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, ph);
+        let args = [V::Ref(ph), V::F32(3.0), V::F32(4.0)];
+        let _ = path_call(&mut vm, "moveTo", &args);
+        let args = [V::Ref(ph), V::F32(30.0), V::F32(40.0)];
+        let _ = path_call(&mut vm, "lineTo", &args);
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "clipPath",
+            "(Landroid/graphics/Path;)Z",
+            &[V::Ref(ch), V::Ref(ph)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "clipPath handled");
     }
 }

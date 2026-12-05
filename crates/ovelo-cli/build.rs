@@ -1,4 +1,4 @@
-//! Build-time metadata for the ovelo command-line executable.
+//! Build script: link-time main-thread stack sizing for deep dex recursion.
 
 fn main() {
     // dex execution recurses natively once per guest method invocation;

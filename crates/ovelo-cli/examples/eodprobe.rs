@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Probes `RangesKt.replacePlaceholdersForQuery` end-to-end inside the real
 //! tasks.org dex — verifies NOW()/EOD() template rewriting.
 

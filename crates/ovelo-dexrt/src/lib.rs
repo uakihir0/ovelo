@@ -17,10 +17,10 @@ mod value;
 
 pub use aot::Aot;
 pub use jdk::view::{
-    children as view_children, drive_compute_scroll, fire_global_layout, fire_pre_draw,
-    is_popup_root, mark_content_frame_layout_done, mark_layout_requested, sync_pager_pages,
-    view_measure_premature, DexViewInfo, P_BACKGROUND_DRAWABLE, P_BGCOLOR, P_BGRES, P_TCOLOR,
-    P_TEXT, P_TSIZE, P_VIS,
+    bump_zero_redrives, children as view_children, drive_compute_scroll, drive_dynamic_fragments,
+    fire_global_layout, fire_pre_draw, is_popup_root, mark_content_frame_layout_done,
+    mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE, P_BGCOLOR, P_BGRES,
+    P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
 };
 pub use jdk::{
     pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
@@ -36,8 +36,47 @@ pub(crate) type WorkerInput = (*mut Vm, u32);
 /// Stackful worker activation. Sleep can yield this coroutine and resume
 /// the exact interpreter stack later instead of re-running the task.
 pub(crate) type WorkerCoroutine =
-    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>>;
+    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>, GcScanStack>;
 pub(crate) type WorkerYielder = corosensei::Yielder<WorkerInput, ()>;
+
+/// Coroutine stack memory the GC can conservatively scan. DefaultStack
+/// mmaps anonymously and never exposes the range; suspended interpreter
+/// frames (their `Frame.regs` vectors' contents spilled across the
+/// coroutine stack) are the only place live guest refs exist while a
+/// worker coroutine is yielded, so the collector must scan this memory
+/// for handle-valued words — the classic conservative-collector
+/// safepoint. Vec-backed (zero-filled, lazily committed pages) so
+/// reading never-executed regions is safe.
+pub(crate) struct GcScanStack {
+    mem: Vec<u128>,
+}
+
+impl GcScanStack {
+    pub(crate) fn new(size: usize) -> Self {
+        // u128 backing guarantees 16-byte alignment (STACK_ALIGNMENT
+        // on aarch64/x86_64) for both ends.
+        GcScanStack {
+            mem: vec![0u128; size / 16],
+        }
+    }
+    pub(crate) fn range(&self) -> (usize, usize) {
+        let start = self.mem.as_ptr() as usize;
+        (start, start + self.mem.len() * 16)
+    }
+}
+
+#[allow(unsafe_code)]
+unsafe impl corosensei::stack::Stack for GcScanStack {
+    fn base(&self) -> corosensei::stack::StackPointer {
+        // Stacks grow down: base is the highest address.
+        let (_, end) = self.range();
+        std::num::NonZeroUsize::new(end).expect("stack base")
+    }
+    fn limit(&self) -> corosensei::stack::StackPointer {
+        let (start, _) = self.range();
+        std::num::NonZeroUsize::new(start).expect("stack limit")
+    }
+}
 
 use hashbrown::HashMap;
 use ovelo_dex::{decode_all, ClassData, ClassDef, DexFile, EncodedMethod, Insn, TryItem};
@@ -69,6 +108,42 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
 /// and allocation-free: native threads temporarily run with a guest
 /// TPIDR, where Rust thread-local storage and even the first allocating
 /// `std::env::var_os` call are not safe entry points.
+/// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
+/// process start, but the interpreter consulted getenv once per
+/// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
+/// Experiment toggle: `OVELO_DAYMODE=1` forces a day (not-night) device,
+/// `OVELO_NIGHTMODE=1` forces night. With neither set, the mode follows
+/// the host appearance — like real Android follows the system dark mode
+/// setting. On macOS that is `AppleInterfaceStyle`; a host in light mode
+/// yields day resource resolution, which fixed-light themes require for
+/// their `night`-qualified colors to resolve consistently with the
+/// light `windowBackground` (otherwise light text paints on a light
+/// window — invisible). The result is cached: resource resolution asks
+/// this per lookup.
+pub(crate) fn day_mode() -> bool {
+    static DAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DAY.get_or_init(|| {
+        if std::env::var("OVELO_DAYMODE").is_ok() {
+            return true;
+        }
+        if std::env::var("OVELO_NIGHTMODE").is_ok() {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let dark = std::process::Command::new("defaults")
+                .args(["read", "-g", "AppleInterfaceStyle"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).contains("Dark"))
+                .unwrap_or(false);
+            !dark
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
+        }
+    })
+}
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -118,6 +193,25 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
         }
     }
     v != 0
+}
+
+/// Cached optional debug environment value. Like `dbg_flag`, this treats
+/// diagnostic configuration as process-launch state; unlike the boolean
+/// form it preserves the value for filtered traces without copying the
+/// environment string on every interpreter invocation.
+pub(crate) fn dbg_value(name: &'static str) -> Option<std::rc::Rc<str>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, Option<std::rc::Rc<str>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return v.clone();
+        }
+        let v = std::env::var_os(name).map(|v| std::rc::Rc::from(v.to_string_lossy().as_ref()));
+        c.borrow_mut().push((key, v.clone()));
+        v
+    })
 }
 fn errd(cause: &str, detail: String) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause).with_detail(detail)
@@ -305,6 +399,13 @@ pub struct Vm {
     /// `getApplicationIcon` read and decode the APK lazily, so a
     /// non-launcher app doesn't pin every installed APK in memory.
     pub installed_apk_paths: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// Lazily parsed resource indexes for installed packages other than
+    /// the currently running APK. Package contexts and their
+    /// AssetManager/Resources objects resolve against these.
+    pub installed_apk_res: HashMap<String, Box<res::ApkResources>>,
+    /// Last package-update timestamp per installed package, in Unix
+    /// epoch milliseconds, for PackageInfo.firstInstallTime/lastUpdateTime.
+    pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
     /// `(receiver, context, actions)` registered through Context.registerReceiver.
     pub(crate) broadcast_receivers: Vec<(u32, u32, Vec<String>)>,
     /// PackageInstaller session id → package name.
@@ -390,6 +491,12 @@ pub struct Vm {
     /// inside guest calls and can't wait for the next layout pass to
     /// have bounds.
     pub(crate) window_size: (i32, i32),
+    /// Dialog roots currently inside `layout_dialog_root` — the measure
+    /// pass can re-enter text/layout paths that request the same dialog
+    /// layout again, and without the guard the cycle never terminates
+    /// (observed: keepassdx vault-creation dialog spinning the worker at
+    /// 100% CPU inside measure_child ↔ group_measure_fallback recursion).
+    pub(crate) dialog_layout_active: std::collections::HashSet<u32>,
     /// Down time of the currently active single-pointer touch gesture.
     pub(crate) touch_gesture_down_time: i64,
     pub(crate) touch_gesture_target: u32,
@@ -402,6 +509,10 @@ pub struct Vm {
     /// Whether each view's OnTouchListener consumed ACTION_DOWN. Android
     /// stops sending the rest of the gesture to listeners that declined it.
     pub(crate) touch_listener_active: hashbrown::HashMap<u32, bool>,
+    pub(crate) touch_gesture_down_x: i32,
+    pub(crate) touch_gesture_down_y: i32,
+    pub(crate) touch_gesture_scrolling: bool,
+    pub(crate) touch_gesture_scroller: u32,
     /// Held DPAD directions used as a desktop tilt input for sensor games.
     pub(crate) sensor_key_mask: u32,
     /// Interned host enum constants, keyed (desc, ordinal) — so
@@ -416,7 +527,27 @@ pub struct Vm {
     /// constants must be identity-stable because bytecode uses reference
     /// comparisons for sentinel/control-flow checks.
     pub(crate) bool_cache: [u32; 2],
-    pub(crate) int_cache: [u32; 256],
+    /// Byte covers its whole 256-value domain; short/long -128..=127,
+    /// character 0..=127 — the JVM-mandated `valueOf` identity ranges.
+    /// Reference equality on cached boxes is observable to guests.
+    pub(crate) byte_cache: [u32; 256],
+    pub(crate) short_cache: [u32; 256],
+    pub(crate) char_cache: [u32; 128],
+    pub(crate) long_cache: [u32; 256],
+    pub(crate) int_cache: [u32; 1153],
+    /// Intern table for boxed integers outside the array fast-path
+    /// range: distinct values are finite in practice while repeated
+    /// boxing of the same out-of-range value (ids, coordinates,
+    /// timestamps) dominated the heap census. Interning only widens
+    /// `==` beyond the JVM-mandated range, which correct code cannot
+    /// rely on being false.
+    pub(crate) int_intern: std::collections::HashMap<i32, u32>,
+    /// Intern table for captureless synthetic-lambda instances (D8's
+    /// `$$ExternalSyntheticLambda*` with zero instance fields). Kotlin
+    /// treats these as singletons on the JVM, so sharing identity is
+    /// the correct semantic — and per-site re-allocation dominated the
+    /// heap census after boxed integers.
+    pub(crate) lambda_intern: std::collections::HashMap<GIdx, u32>,
     /// Attached `TextClock` views that tick — refreshed once per
     /// `drain_runnables` pass (AOSP ticks them per postDelayed).
     pub clock_views: Vec<u32>,
@@ -576,6 +707,11 @@ pub struct Vm {
     /// `midx` → `(params)ret` signature — the unresolved/builtin dispatch
     /// path re-decoded the proto's full param list on every invoke.
     proto_sig_cache: std::cell::RefCell<HashMap<GIdx, String>>,
+    /// Memoized `find_method_by_sig` answers — dex class tables are
+    /// immutable after load, and layout/draw walks re-query the same
+    /// signatures every frame; without the cache each lookup allocates
+    /// a fresh String per method in the class while comparing names.
+    bysig_cache: std::cell::RefCell<HashMap<(String, String, String), Option<GIdx>>>,
     /// const-string handle by global dex-local string index.
     str_const_cache: std::cell::RefCell<HashMap<GIdx, u32>>,
     /// Bumped by every `pseudo_set` — lets the host render/layout
@@ -589,6 +725,11 @@ pub struct Vm {
     /// changes visible through those references without re-recording
     /// the parent.
     pub(crate) display_list_gen: u64,
+    /// `view_gen` value the last popup/dialog frame sweep started from.
+    /// `u64::MAX` until the first sweep so it always runs once.
+    popup_frame_scan_gen: u64,
+    /// Order-sensitive fingerprint of `view_roots` at that sweep.
+    popup_frame_scan_roots: u64,
     /// `view_gen` value the last driven layout walk ran against —
     /// `u64::MAX` until the first pass so it always runs once.
     pub layout_gen_done: std::cell::Cell<u64>,
@@ -601,6 +742,22 @@ pub struct Vm {
     /// deadlocks on self-rescheduling executors). Drained at the
     /// outermost `call_virtual` boundary.
     pub pending_runnables: std::collections::VecDeque<(u32, bool)>,
+    /// Activities owed a deferred `recreate` relaunch — queued by the
+    /// recreate builtin, drained once per frame tick so the relaunch
+    /// never recurses inside the caller's own onCreate frame.
+    pub pending_recreate: Vec<u32>,
+    /// Fragment transactions owed execution on the next drain — queued
+    /// by `FragmentTransaction.commit` (AOSP posts them to the main
+    /// loop; running them inside the commit frame corrupts the caller).
+    pub pending_frag_tx: Vec<u32>,
+    /// AsyncTaskLoader instances owed a background-load pass on the next
+    /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
+    /// results can arrive before the activity's own onCreate finishes.
+    pub pending_loaders: std::collections::VecDeque<u32>,
+    /// Per-instance recreate count — relaunches are capped because the
+    /// same object is reused, so instance-intrinsic triggers can never
+    /// resolve and would cycle once per frame tick.
+    pub recreate_counts: HashMap<u32, u32>,
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
@@ -632,6 +789,29 @@ pub struct Vm {
     /// recomposition frames pace their re-registration further out so
     /// input handling and coroutine continuations are not starved.
     pub(crate) frame_costs: std::collections::HashMap<u32, u64>,
+    /// The most recent frame callback handle. On real hardware the vsync
+    /// pulse is external and continuous — a suspended `withFrameNanos`
+    /// waiter always gets another chance to re-post. On this cooperative
+    /// VM a single missed re-post kills the chain permanently (observed:
+    /// navigation enter-transitions frozen at their zero-size initial
+    /// state in tasks.org, cont.88), so a fully dead chain is re-armed
+    /// against this handle — modelling the hardware vsync that never
+    /// stops while the screen is on.
+    pub(crate) last_frame_cb: u32,
+    /// Ring of the most recent distinct frame-callback handles (newest
+    /// last). A suspended `withFrameNanos` waiter resumes only when a
+    /// frame pulse dispatches its continuation onto the main queue —
+    /// which precise callback object carries the pulse does not matter,
+    /// so the dead-chain re-arm fires every live handle in this ring
+    /// rather than betting on a single one (single-handle re-arm was
+    /// run-to-run flaky: when the last post was a one-shot animation
+    /// runnable the pulse never reached the compose frame clock).
+    pub(crate) recent_frame_cbs: std::collections::VecDeque<u32>,
+    /// Frame-callback handles that already fired once. A re-posted
+    /// frame-clock token is single-use: re-running a consumed instance
+    /// is a no-op, so the dead-chain re-arm only re-arms handles that
+    /// never fired (their pulse still has real work in it).
+    pub(crate) fired_frame_cbs: std::collections::HashSet<u32>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -727,6 +907,22 @@ pub struct Vm {
     /// VM pointer inside a coroutine is only dereferenced while that
     /// coroutine is synchronously resumed from `run_on_worker`.
     pub(crate) worker_coroutines: HashMap<u32, WorkerCoroutine>,
+    /// Runnable -> (limit, base) memory range of its suspended
+    /// coroutine stack, for the collector's conservative scan.
+    pub(crate) worker_stack_ranges: HashMap<u32, (usize, usize)>,
+    /// Runnable -> approximate stack pointer captured at its yield
+    /// point. All live frames sit above this address, so the
+    /// conservative scan only covers (sp - slack)..base instead of
+    /// the whole 64MiB reservation.
+    pub(crate) worker_stack_sp: HashMap<u32, usize>,
+    /// Resume generation per worker runnable — bumped every time its
+    /// coroutine actually executes. While a coroutine is suspended its
+    /// stack memory cannot change, so the conservative-scan root set is
+    /// stable until the next resume and can be cached per generation.
+    pub(crate) worker_resume_gen: HashMap<u32, u64>,
+    /// Cached conservative-scan roots per worker runnable, keyed by the
+    /// resume generation they were captured at.
+    pub(crate) worker_scan_cache: HashMap<u32, (u64, Vec<u32>)>,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -753,6 +949,19 @@ pub struct Vm {
     /// cooperative scheduler loses wakeups when a producer unparks a
     /// worker just before that worker parks.
     pub(crate) unpark_permits: hashbrown::HashSet<u32>,
+    /// Host-side ValueAnimator/ObjectAnimator state: configuration plus
+    /// registered listeners. Animations apply their end state on start —
+    /// guests see correct final property values and end listeners fire,
+    /// so animation-gated machinery (RecyclerView item animator alpha)
+    /// completes instead of leaving views permanently invisible.
+    pub(crate) animators: HashMap<u32, crate::jdk::android::AnimState>,
+    /// Last enqueue-time thread attribution per runnable handle. A
+    /// coroutine continuation is the same object across suspensions, so
+    /// this survives park/wake cycles: a continuation dispatched to the
+    /// main executor must resume on main (thread-local snapshot state),
+    /// while IO/Default continuations must stay worker-attributed —
+    /// Room refuses database access on the main thread.
+    pub(crate) runnable_main: HashMap<u32, bool>,
     /// Handles currently sitting in `delayed_runnables` whose deadline
     /// is interruptible — `wake_parked` promotes these early.
     pub(crate) unparkable_delayed: hashbrown::HashSet<u32>,
@@ -890,6 +1099,22 @@ pub struct Vm {
     /// seeded from the manifest's normal-level `<uses-permission>`
     /// entries and grown by `requestPermissions` (user grants all).
     pub granted_permissions: hashbrown::HashSet<String>,
+    /// ContentResolver-registered content observers:
+    /// (uri, observer handle, notify-for-descendants).
+    pub content_observers: Vec<(String, u32, bool)>,
+    /// Manifest `<meta-data>` entries: (owner, name, value) — owner is
+    /// the qualified activity name or "" for application-scoped entries.
+    pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
+    /// `JobService.enqueueWork` queues keyed by service class descriptor.
+    pub job_work: HashMap<String, std::collections::VecDeque<u32>>,
+    /// Document-picker automation hook: when set, the SAF pick
+    /// (`GET_CONTENT`/`OPEN_DOCUMENT`/`PICK`) completes with this file
+    /// instead of presenting the host panel — used by tests and scripted
+    /// drives (`OVELO_PICKER_FILE` seeds it at pick time).
+    pub picker_file_override: Option<std::path::PathBuf>,
+    /// Registered Thread.defaultUncaughtExceptionHandler — real dex
+    /// handlers (crash reporters) must actually receive thread deaths.
+    pub default_uncaught_handler: Option<V>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1273,6 +1498,8 @@ impl Vm {
             activity_intent_filters: Vec::new(),
             service_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
+            installed_apk_res: HashMap::new(),
+            installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             install_sessions: HashMap::new(),
             depth: 0,
@@ -1302,7 +1529,8 @@ impl Vm {
             fullwindow_dialogs: Vec::new(),
             fullwindow_dialog_tick: 0,
             content_frames: HashMap::new(),
-            window_size: (720, 1280),
+            window_size: (360, 640),
+            dialog_layout_active: std::collections::HashSet::new(),
             touch_gesture_down_time: -1,
             touch_gesture_target: 0,
             touch_gesture_x: 0,
@@ -1312,11 +1540,21 @@ impl Vm {
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
             touch_listener_active: hashbrown::HashMap::new(),
+            touch_gesture_down_x: 0,
+            touch_gesture_down_y: 0,
+            touch_gesture_scrolling: false,
+            touch_gesture_scroller: 0,
             sensor_key_mask: 0,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
-            int_cache: [0; 256],
+            byte_cache: [0; 256],
+            short_cache: [0; 256],
+            char_cache: [0; 128],
+            long_cache: [0; 256],
+            int_cache: [0; 1153],
+            int_intern: std::collections::HashMap::new(),
+            lambda_intern: std::collections::HashMap::new(),
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
             apk_res: None,
@@ -1357,6 +1595,10 @@ impl Vm {
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
+            pending_recreate: Vec::new(),
+            pending_frag_tx: Vec::new(),
+            pending_loaders: std::collections::VecDeque::new(),
+            recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
             executor_queues: HashMap::new(),
@@ -1366,6 +1608,9 @@ impl Vm {
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
             frame_costs: std::collections::HashMap::new(),
+            last_frame_cb: 0,
+            recent_frame_cbs: std::collections::VecDeque::new(),
+            fired_frame_cbs: std::collections::HashSet::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -1391,9 +1636,15 @@ impl Vm {
             cur_runnable: 0,
             sleep_until: HashMap::new(),
             worker_coroutines: HashMap::new(),
+            worker_stack_ranges: HashMap::new(),
+            worker_stack_sp: HashMap::new(),
+            worker_resume_gen: HashMap::new(),
+            worker_scan_cache: HashMap::new(),
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
+            animators: HashMap::new(),
+            runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
             queue_waiters: HashMap::new(),
             stable_worker_vm: false,
@@ -1445,14 +1696,22 @@ impl Vm {
             assignable_desc_cache: std::cell::RefCell::new(HashMap::new()),
             typevar_cache: std::cell::RefCell::new(HashMap::new()),
             proto_sig_cache: std::cell::RefCell::new(HashMap::new()),
+            bysig_cache: std::cell::RefCell::new(HashMap::new()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
+            popup_frame_scan_gen: u64::MAX,
+            popup_frame_scan_roots: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
             gc_mark: 65_536,
             class_mirrors: HashMap::new(),
             granted_permissions: hashbrown::HashSet::new(),
+            content_observers: Vec::new(),
+            manifest_meta_data: Vec::new(),
+            job_work: HashMap::new(),
+            picker_file_override: None,
+            default_uncaught_handler: None,
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the
@@ -1629,6 +1888,16 @@ impl Vm {
         out
     }
 
+    /// Canonical GIdx of the class DECLARING a (canonical) field. The
+    /// static storage slot and the `<clinit>` obligation both live on
+    /// this class — a reference naming a sub-interface or implementor
+    /// must still read/write here.
+    pub(crate) fn static_field_owner(&self, f: GIdx) -> Option<GIdx> {
+        let d = self.dex_of(f)?;
+        let fi = d.field(gl(f)).ok()?;
+        Some(self.canon(gx(gd(f), fi.class_idx as u32)))
+    }
+
     /// (canonical GIdx of the class itself, its &ClassDef) — `def`
     /// fields (`superclass_idx`, `interfaces_off`, …) are local to the
     /// DEFINING dex, whose index is `gd(canon_g)`.
@@ -1690,6 +1959,41 @@ impl Vm {
 
     /// `field_idx` lookup across every loaded dex (global result).
     /// Memoized — dex field tables don't change after `add_dex`.
+    /// Field ref lookup by `(name, type)` across every dex regardless
+    /// of owner — R8 rebinds instance-field refs to whatever subclass
+    /// the call site typed the receiver as, so framework fields reached
+    /// through androidx subclasses (Observable.mObservers read inside
+    /// AdapterDataObservable) have no dex ref naming the true owner.
+    pub(crate) fn field_index_by_name(&self, name: &str, ty: &str) -> Option<GIdx> {
+        self.fields_by_sig
+            .iter()
+            .find(|((_, n, t), _)| n == name && t == ty)
+            .map(|(_, g)| *g)
+    }
+
+    /// Same lookup constrained to refs whose owner sits in `class`'s
+    /// hierarchy — several unrelated framework/middleware classes reuse
+    /// field names like `mObservers` with the same erased type, and only
+    /// the refs naming the receiver's own lineage share storage with the
+    /// dex reads on that receiver.
+    #[allow(dead_code)]
+    pub(crate) fn field_index_in_hierarchy(
+        &self,
+        class: &str,
+        name: &str,
+        ty: &str,
+    ) -> Option<GIdx> {
+        self.fields_by_sig
+            .iter()
+            .filter(|((_, n, t), _)| n == name && t == ty)
+            .map(|((o, _, _), g)| (o.clone(), *g))
+            .find(|(o, _)| {
+                o == class || self.assignable_desc(o, class) || self.assignable_desc(class, o)
+            })
+            .map(|(_, g)| g)
+            .or_else(|| self.field_index_by_name(name, ty))
+    }
+
     pub(crate) fn field_index_of(&self, owner: &str, name: &str) -> Option<GIdx> {
         let key = (owner.to_string(), name.to_string());
         if let Some(hit) = self.field_idx_cache.borrow().get(&key) {
@@ -1762,7 +2066,46 @@ impl Vm {
         }
     }
 
-    /// Runtime class descriptor for any heap object handle (debug use).
+    /// Debug: for a kotlinx DispatchedContinuation runnable, the class
+    /// and handle of the continuation machine it wraps (the state
+    /// machine whose first step the dispatch would run). Returns a
+    /// short "cls@h" tag, empty for non-dispatched runnables.
+    pub(crate) fn dbg_dispatched_inner(&self, h: u32) -> String {
+        if !self.dbg_class_contains(h, "DispatchedContinuation") {
+            return String::new();
+        }
+        let Some(Obj::Instance {
+            class_idx, fields, ..
+        }) = self.heap.get(h)
+        else {
+            return String::new();
+        };
+        let ci = *class_idx;
+        let fid = self.find_field_by_name(ci, "continuation", false, None);
+        let mut inner = String::new();
+        if let Some(f) = fid {
+            if let Some(V::Ref(ih)) = fields.get(&f).copied() {
+                if ih != 0 {
+                    inner = format!(" inner={}@{}", self.dbg_class_of(ih), ih);
+                }
+            }
+        }
+        // Fall back to scanning any ref-typed field when the named
+        // lookup misses (R8 may rename or merge).
+        if inner.is_empty() {
+            for (_, v) in fields.iter() {
+                if let V::Ref(ih) = v {
+                    if *ih != 0 && self.dbg_class_contains(*ih, "ContinuationImpl") {
+                        inner = format!(" inner={}@{}", self.dbg_class_of(*ih), ih);
+                        break;
+                    }
+                }
+            }
+        }
+        inner
+    }
+
+    /// Return the runtime class descriptor of a heap object for diagnostics.
     pub fn dbg_class_of(&self, h: u32) -> String {
         jdk::class_of(self, V::Ref(h))
     }
@@ -1978,7 +2321,7 @@ impl Vm {
                 if class != class_desc {
                     continue;
                 }
-                if d.string(mid.name_idx)? != name {
+                if &*d.string_rc(mid.name_idx)? != name {
                     continue;
                 }
                 if proto_sig(d, mid.proto_idx as u32)? == proto_desc {
@@ -2005,7 +2348,9 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).map(|n| n == name).unwrap_or(false)
+                    if d.string_rc(mid.name_idx)
+                        .map(|n| &*n == name)
+                        .unwrap_or(false)
                         && proto_sig(d, mid.proto_idx as u32)
                             .map(|s| s == proto_desc)
                             .unwrap_or(false)
@@ -2068,12 +2413,27 @@ impl Vm {
     /// integer/branch methods first; everything else keeps running on
     /// the interpreter). Returns how many methods were compiled.
     pub fn enable_aot(&mut self) -> usize {
-        let Some(mut aot) = Aot::new() else {
+        let Some(aot) = Aot::new() else {
             return 0;
         };
+        self.aot = Some(aot);
+        self.compile_aot_defined()
+    }
+
+    /// Eagerly compile every int-typed method currently defined.
+    /// Lazy dispatch compiles on first use regardless; this batch is a
+    /// warmup for callers that want the cost paid up front.
+    pub fn compile_aot_defined(&mut self) -> usize {
+        if self.aot.is_none() {
+            return 0;
+        }
+        let before = self.aot.as_ref().map_or(0, |a| a.len());
         let mids: Vec<GIdx> = self.defined.keys().copied().collect();
         for midx in mids {
             if !self.sig_int_typed(midx) {
+                if let Some(aot) = self.aot.as_mut() {
+                    aot.mark_attempted(midx);
+                }
                 continue;
             }
             let em = &self.defined[&midx].1;
@@ -2084,11 +2444,11 @@ impl Vm {
             else {
                 continue;
             };
-            aot.compile(midx, &code);
+            if let Some(aot) = self.aot.as_mut() {
+                aot.compile(midx, &code);
+            }
         }
-        let n = aot.len();
-        self.aot = Some(aot);
-        n
+        self.aot.as_ref().map_or(0, |a| a.len()) - before
     }
 
     /// How many methods were AOT-compiled (`enable_aot` return).
@@ -2308,7 +2668,7 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).ok().as_deref() != Some("<init>") {
+                    if d.string_rc(mid.name_idx).ok().as_deref() != Some("<init>") {
                         continue;
                     }
                     let params: Vec<String> = d
@@ -2454,11 +2814,11 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    match d.string(mid.name_idx) {
-                        Ok(n) if n == "inflate" => inflate = true,
-                        Ok(n) if n == "isAutoMirrored" => mirrored = true,
-                        Ok(n) if n == "canApplyTheme" => theme = true,
-                        Ok(n) if n == "isRunning" || n == "start" || n == "stop" => {
+                    match d.string_rc(mid.name_idx) {
+                        Ok(n) if &*n == "inflate" => inflate = true,
+                        Ok(n) if &*n == "isAutoMirrored" => mirrored = true,
+                        Ok(n) if &*n == "canApplyTheme" => theme = true,
+                        Ok(n) if &*n == "isRunning" || &*n == "start" || &*n == "stop" => {
                             animatable = true
                         }
                         _ => {}
@@ -2478,6 +2838,39 @@ impl Vm {
 
     /// Allocate an instance without running its `<init>` — for
     /// `Unsafe.allocateInstance`, which must not execute constructors.
+    /// Allocate a guest instance, interning captureless synthetic
+    /// lambdas per class (they are JVM singletons — sharing identity
+    /// is the correct semantic, and per-call-site re-allocation
+    /// dominated the heap census after boxed integers).
+    pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
+        let captureless_lambda = self
+            .type_desc_of(ty)
+            .map(|d| d.contains("$$ExternalSyntheticLambda") || d.contains("-$$Lambda"))
+            .unwrap_or(false);
+        if captureless_lambda {
+            let ty_c = self.canon(ty);
+            if let Some(hit) = self.lambda_intern.get(&ty_c) {
+                return *hit;
+            }
+            let empty = self
+                .class_data_of(ty_c)
+                .map(|d| d.map(|d| d.instance_fields.is_empty()).unwrap_or(false))
+                .unwrap_or(false);
+            if empty {
+                let h = self.heap.alloc(Obj::Instance {
+                    class_idx: ty_c,
+                    fields: HashMap::new(),
+                });
+                self.lambda_intern.insert(ty_c, h);
+                return h;
+            }
+        }
+        self.heap.alloc(Obj::Instance {
+            class_idx: self.canon(ty),
+            fields: HashMap::new(),
+        })
+    }
+
     pub(crate) fn alloc_instance_raw(&mut self, class_desc: &str) -> Result<u32> {
         let ty = self
             .type_index_of(class_desc)
@@ -2490,10 +2883,7 @@ impl Vm {
                 return Err(errd("dexrt.exception.uncaught", d));
             }
         }
-        Ok(self.heap.alloc(Obj::Instance {
-            class_idx: self.canon(ty),
-            fields: HashMap::new(),
-        }))
+        Ok(self.alloc_instance_interned(ty))
     }
 
     /// `clinit` reached state 2 (done), or the class needs no init.
@@ -2611,6 +3001,24 @@ impl Vm {
             }
             return Err(errd("dexrt.bad_this", name.to_string()));
         };
+        // Host-materialized dialogs: androidx AlertDialog carries a real
+        // dex getButton override, but on a host-allocated dialog the dex
+        // constructor never ran — the AlertController field chain is null
+        // and the dex override answers null, killing every validation
+        // rewiring (keepassdx onShow). The host synthesis owns the panel
+        // buttons, so the host lookup must win for these objects.
+        if name == "getButton" {
+            if let Some(Obj::Host { .. }) = self.heap.get(this) {
+                if jdk::pseudo_get(self, this, jdk::view::P_DIALOG_PANEL).is_some()
+                    || jdk::pseudo_get(self, this, jdk::view::P_POPUP_ROOT).is_some()
+                {
+                    let which = args.first().map(|v| jdk::i32v(*v)).unwrap_or(0);
+                    return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
+                        self, this, which,
+                    ))));
+                }
+            }
+        }
         // J/D params occupy two dex registers; arity must match
         // `find_method_by_name`'s slot count or a wide-arg dex override
         // (`Choreographer$FrameCallback.doFrame(J)V`) silently misses
@@ -2784,6 +3192,37 @@ impl Vm {
         if (self.pending_runnables.is_empty() && self.coroutine_ready.is_empty())
             || self.park_depth >= 8
         {
+            if crate::dbg_flag("OVELO_PARKDBG") {
+                eprintln!(
+                    "[parkdbg] deadlock-error depth={} pending={} ready={} sleepers={} delayed={} sleep_until={} parked={} park_waiters={} spin-err",
+                    self.park_depth,
+                    self.pending_runnables.len(),
+                    self.coroutine_ready.len(),
+                    self.coroutine_sleepers.len(),
+                    self.delayed_runnables.len(),
+                    self.sleep_until.len(),
+                    self.parked_runnables.len(),
+                    self.park_waiters.len(),
+                );
+                for (r, due) in self.coroutine_sleepers.iter().take(4) {
+                    eprintln!(
+                        "[parkdbg]   sleeper h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
+                }
+                for (r, _, due) in self.delayed_runnables.iter().take(4) {
+                    eprintln!(
+                        "[parkdbg]   delayed h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
+                }
+                for (r, due) in self.sleep_until.iter().take(4) {
+                    eprintln!(
+                        "[parkdbg]   sleep_until h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
+                }
+            }
             return Err(E::Vm(err("ovelo.park")));
         }
         // Every queued runnable already re-parked — draining them
@@ -2798,7 +3237,90 @@ impl Vm {
         {
             self.park_spins += 1;
             if self.park_spins > 4 {
-                return Err(E::Vm(err("ovelo.park")));
+                // Spin detection only inspects the pending queue — a
+                // timed coroutine or delayed post may still complete the
+                // wait (compose-resources `runBlocking` waits for a load
+                // coroutine sitting in `coroutine_sleepers`). Erroring
+                // here kills the parked caller even though real work
+                // remains; instead wait out the soonest deadline,
+                // promote what comes due, and retry with a fresh spin
+                // budget. Only when nothing exists anywhere is the park
+                // truly deadlocked.
+                let soonest = self
+                    .delayed_runnables
+                    .iter()
+                    .map(|(_, _, t)| *t)
+                    .chain(self.coroutine_sleepers.values().copied())
+                    .min();
+                if let Some(due) = soonest {
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        eprintln!(
+                            "[parkdbg] spin-limit but sleepers/delayed exist — waiting soonest+{}",
+                            due.saturating_sub(jdk::now_ms() as u64)
+                        );
+                    }
+                    let now2 = jdk::now_ms() as u64;
+                    if due > now2 {
+                        std::thread::sleep(std::time::Duration::from_millis(
+                            (due - now2).min(max_slice_ms),
+                        ));
+                    }
+                    let now3 = jdk::now_ms() as u64;
+                    let mut i = 0;
+                    while i < self.delayed_runnables.len() {
+                        if self.delayed_runnables[i].2 <= now3 {
+                            let (r, on_main, _) = self.delayed_runnables.swap_remove(i);
+                            self.unparkable_delayed.remove(&r);
+                            self.unparkable_delayed_due.remove(&r);
+                            self.deadline_woke.insert(r);
+                            self.pending_runnables.push_back((r, on_main));
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    let woke: Vec<u32> = self
+                        .coroutine_sleepers
+                        .iter()
+                        .filter_map(|(&r, &d)| (d <= now3).then_some(r))
+                        .collect();
+                    for r in woke {
+                        self.coroutine_sleepers.remove(&r);
+                        self.coroutine_ready.insert(r);
+                    }
+                    self.park_spins = 0;
+                    // Any re-parked tags must not survive the promotion:
+                    // freshly woken work is exactly what the spin
+                    // detector needs to observe as runnable again.
+                    self.reparked.clear();
+                } else {
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        eprintln!(
+                        "[parkdbg] spin-error depth={} pending={} ready={} sleepers={} delayed={} sleep_until={} parked={} waiters={}",
+                        self.park_depth,
+                        self.pending_runnables.len(),
+                        self.coroutine_ready.len(),
+                        self.coroutine_sleepers.len(),
+                        self.delayed_runnables.len(),
+                        self.sleep_until.len(),
+                        self.parked_runnables.len(),
+                        self.park_waiters.len(),
+                    );
+                        for (r, m) in self.pending_runnables.iter().take(6) {
+                            eprintln!(
+                                "[parkdbg]   pending h{r} main={m} cls={}",
+                                self.dbg_class_of(*r)
+                            );
+                        }
+                        for (r, due) in self.coroutine_sleepers.iter().take(4) {
+                            eprintln!(
+                                "[parkdbg]   sleeper h{r} due+{} cls={}",
+                                due.saturating_sub(jdk::now_ms() as u64),
+                                self.dbg_class_of(*r)
+                            );
+                        }
+                    }
+                    return Err(E::Vm(err("ovelo.park")));
+                }
             }
         } else {
             self.park_spins = 0;
@@ -2868,9 +3390,31 @@ impl Vm {
     }
 
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
-        if std::env::var("OVELO_DRAINDBG").is_ok() {
-            eprintln!("[drain] enqueue h{} main={}", r, on_main);
+        // Experiment: treat every enqueued continuation as a
+        // worker-attributed (natively suspendable) context. Validates
+        // whether main-attributed suspension loss is what stalls
+        // UI-driven flows (tasks.org list rows).
+        let on_main = if crate::dbg_flag("OVELO_ALLWORKER") {
+            false
+        } else {
+            on_main
+        };
+        if crate::dbg_flag("OVELO_LIFEDBG") {
+            let cls = self.dbg_class_of(r);
+            if cls.contains("Lifecycle") || cls.contains("lifecycle") {
+                eprintln!("[lifedbg] enqueue h{r} main={on_main} {cls}");
+            }
         }
+        if crate::dbg_flag("OVELO_DRAINDBG") {
+            eprintln!(
+                "[drain] enqueue h{} main={} {}{}",
+                r,
+                on_main,
+                self.dbg_class_of(r),
+                self.dbg_dispatched_inner(r)
+            );
+        }
+        self.runnable_main.insert(r, on_main);
         self.reparked.clear();
         // A delayed slot that represents this runnable's interrupted
         // park is not an independent post. Drop it when the same
@@ -2902,6 +3446,7 @@ impl Vm {
     /// `delayed_runnables` between ticks) instead of on the idle cadence.
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
+            || !self.pending_loaders.is_empty()
             || !self.view_posts_after_layout.is_empty()
             || !self.delayed_runnables.is_empty()
             || !self.coroutine_sleepers.is_empty()
@@ -2963,11 +3508,44 @@ impl Vm {
         if with_framecb {
             self.frame_callbacks.retain(|(h, _)| *h != r);
         }
+        self.recent_frame_cbs.retain(|h| *h != r);
+    }
+
+    /// Hardware-vsync re-arm: when the frame-callback chain has fully
+    /// died (nothing pending), push the most recent live callback back
+    /// onto the queue 16ms out. Real devices never stop vsync while the
+    /// screen is on; a cooperative VM that drops one re-post otherwise
+    /// freezes every frame-driven animation forever. Returns true when
+    /// the chain was re-armed.
+    pub(crate) fn rearm_dead_frame_chain(&mut self, now: u64) -> bool {
+        if !self.frame_callbacks.is_empty() {
+            return false;
+        }
+        let mut armed = false;
+        let ring: Vec<u32> = self.recent_frame_cbs.iter().copied().collect();
+        for cb in ring {
+            if self.fired_frame_cbs.contains(&cb) {
+                continue;
+            }
+            if matches!(
+                self.heap.get(cb),
+                Some(Obj::Instance { .. } | Obj::Host { .. })
+            ) {
+                self.frame_callbacks.push((cb, now + 16));
+                armed = true;
+            }
+        }
+        armed
     }
 
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
+        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() {
+            false
+        } else {
+            on_main
+        };
         self.reparked.clear();
         self.parked_runnables.remove(&r);
         // A delayed slot that represents this runnable's interrupted
@@ -3014,8 +3592,11 @@ impl Vm {
 
     /// Wake one runnable after its owning thread received `unpark`.
     pub(crate) fn wake_runnable(&mut self, target: u32) {
-        if self.park_waiters.contains(&target) && self.coroutine_sleepers.remove(&target).is_some()
-        {
+        // The unpark target was mapped to this exact runnable, so a
+        // sleeper resumes regardless of how it entered the sleepers
+        // table — quantum-suspended workers never join park_waiters,
+        // and gating on membership dropped targeted wakeups entirely.
+        if self.coroutine_sleepers.remove(&target).is_some() {
             self.coroutine_ready.insert(target);
             return;
         }
@@ -3064,7 +3645,25 @@ impl Vm {
                     .map(|(r, _)| *r)
             });
         if let Some(r) = target {
+            if crate::dbg_flag("OVELO_DRAINDBG") {
+                eprintln!(
+                    "[unpark] thread={thread} cls={} RESOLVED r={r}",
+                    self.dbg_class_of(thread)
+                );
+            }
             self.wake_runnable(r);
+        } else if crate::dbg_flag("OVELO_DRAINDBG") {
+            let cls = self.dbg_class_of(thread);
+            let parked: Vec<String> = self
+                .parked_thread_runnable
+                .keys()
+                .take(6)
+                .map(|t| format!("{}:{}", t, self.dbg_class_of(*t)))
+                .collect();
+            eprintln!(
+                "[unpark] thread={thread} cls={cls} UNRESOLVED parked=[{}]",
+                parked.join(" ")
+            );
         }
         // Unknown targets (notably the main thread) are not parked in
         // this scheduler model. Waking every worker there turns each
@@ -3204,9 +3803,36 @@ impl Vm {
     /// `extra_roots` are guest handles held by callers (e.g. the UI's
     /// bound-view tables) that the VM cannot see itself.
     pub fn collect_garbage(&mut self, extra_roots: &mut dyn Iterator<Item = u32>) -> usize {
-        if self.depth != 0 || !self.stack.is_empty() || self.draining {
+        // depth/stack count frames of SUSPENDED worker coroutines as
+        // well as in-flight ones — gating on them starved collection
+        // entirely (measured: 100% BLOCKED, heap 104k→174k in 23s on
+        // tasks.org). Suspended frames' refs are rooted by the
+        // conservative coroutine-stack scan below; the sole callsite
+        // (main loop, between activations) guarantees no host Rust
+        // locals of the calling thread hold guest refs, so only an
+        // in-flight drain genuinely blocks collection.
+        if self.draining {
+            if crate::dbg_flag("OVELO_MEMDBG") {
+                static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                eprintln!(
+                    "[gc] BLOCKED depth={} stack={} draining={}",
+                    self.depth,
+                    self.stack.len(),
+                    self.draining
+                );
+                if n < 2 {
+                    let chain: Vec<std::rc::Rc<str>> = self
+                        .stack
+                        .iter()
+                        .map(|g| self.describe_method(*g))
+                        .collect();
+                    eprintln!("[gc] chain: {chain:?}");
+                }
+            }
             return 0;
         }
+        let scan_start = std::time::Instant::now();
         let mut roots: Vec<u32> = Vec::new();
         for c in self.classes.values() {
             roots.extend(c.statics.values().filter_map(|v| match v {
@@ -3215,6 +3841,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
+        roots.extend(self.pending_loaders.iter().copied());
         roots.extend(self.view_posts_after_layout.iter().map(|(h, ..)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
@@ -3233,6 +3860,12 @@ impl Vm {
         // registered them (those die with their registering frame).
         roots.extend(self.activity_callbacks.iter().copied());
         roots.extend(self.frame_callbacks.iter().map(|(h, _)| *h));
+        // The re-arm ring must root its handles too: an unrooted entry
+        // collects and the handle is recycled for an unrelated object —
+        // observed in the wild as doFrame firing on a compose-resources
+        // LanguageQualifier (steps=0 no-op pulses) while the real frame
+        // clock never revives.
+        roots.extend(self.recent_frame_cbs.iter().copied());
         roots.push(self.choreographer_h);
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
@@ -3284,7 +3917,16 @@ impl Vm {
         roots.extend(self.enum_cache.values().copied());
         roots.extend(self.enum_name_cache.values().copied());
         roots.extend(self.bool_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.byte_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.short_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.char_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.long_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
+        // int_intern is deliberately NOT rooted: interning dedups live
+        // boxing but must not retain — entries whose handle dies are
+        // evicted after the sweep (same pattern as obj_db/throw_sites),
+        // so an unreferenced interned integer collects like any object.
+        roots.extend(self.lambda_intern.values().copied());
         roots.extend(self.activity_back.iter().copied());
         roots.extend(self.provider_authorities.values().copied());
         roots.extend(self.activity_callers.keys().copied());
@@ -3335,8 +3977,121 @@ impl Vm {
                 roots.push(*h);
             }
         }
+        // Conservative scan of suspended worker-coroutine stacks:
+        // any aligned usize whose low or high 32 bits are a live heap
+        // handle is treated as a reference (Boehm-style). False
+        // positives pin garbage harmlessly; a missed reference would
+        // recycle live memory, so both halves of every word count —
+        // the V::Ref(u32) payload's offset inside its enum cell is
+        // layout-dependent.
+        let precise_len = roots.len();
+        let mut scan_roots: Vec<u32> = Vec::new();
+        let heap_len = self.heap.len();
+        let scan_loop_start = std::time::Instant::now();
+        let mut scanned_fresh = 0usize;
+        for (r, (start, end)) in self.worker_stack_ranges.clone() {
+            // Cache per resume generation: a suspended coroutine's stack
+            // memory cannot change, so its scan result is stable until
+            // it resumes. Parked coroutines — the overwhelming majority
+            // in idle workloads — cost nothing after their first scan.
+            let gen = self.worker_resume_gen.get(&r).copied().unwrap_or(0);
+            if let Some((cached_gen, cached)) = self.worker_scan_cache.get(&r) {
+                if *cached_gen == gen {
+                    scan_roots.extend(cached.iter().copied());
+                    continue;
+                }
+            }
+            scanned_fresh += 1;
+            // Narrow to the used region: frames grow down from base, so
+            // nothing below the yield-time SP (minus slack for the
+            // yielder machinery's own frames) can hold live refs.
+            let start = self
+                .worker_stack_sp
+                .get(&r)
+                .copied()
+                .map(|sp| sp.saturating_sub(8192).max(start).min(end))
+                .unwrap_or(start);
+            let bytes = end - start;
+            let words = bytes / 8;
+            let base = start as *const usize;
+            let mut mine: Vec<u32> = Vec::new();
+            for wi in 0..words {
+                // SAFETY: the range covers the live Vec backing store,
+                // committed zero-filled memory owned by the suspended coroutine.
+                #[allow(unsafe_code)]
+                let w = unsafe { base.add(wi).read() };
+                for half in [w & 0xffff_ffff, w >> 32] {
+                    // Handles are slot index + 1: valid range 1..=len.
+                    if half != 0 && half <= heap_len {
+                        mine.push(half as u32);
+                    }
+                }
+            }
+            scan_roots.extend(mine.iter().copied());
+            self.worker_scan_cache.insert(r, (gen, mine));
+        }
+        if crate::dbg_flag("OVELO_MEMDBG") {
+            eprintln!(
+                "[gc-scan] fresh={scanned_fresh} cached={} scan_ms={:.2}",
+                self.worker_stack_ranges.len() - scanned_fresh,
+                scan_loop_start.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        if crate::dbg_flag("OVELO_GCPAIRS") {
+            // Measure conservative-scan false pinning: reachability from
+            // precise roots alone vs with the scan roots added. Handles
+            // are dense small integers, so any loop counter or index in
+            // a suspended frame can pin a random slot.
+            let precise_reach = self.heap.count_reachable(roots.iter().copied());
+            let total_reach = self
+                .heap
+                .count_reachable(roots.iter().copied().chain(scan_roots.iter().copied()));
+            eprintln!(
+                "[gcpairs] precise={precise_reach} with_scan={total_reach} scan_roots={} pinned_extra={}",
+                scan_roots.len(),
+                total_reach.saturating_sub(precise_reach)
+            );
+            let _ = precise_len;
+        }
+        roots.extend(scan_roots);
         roots.extend(extra_roots);
+        // OVELO_GCFREED: profile the churn — which classes the sweep is
+        // about to reclaim. Diffing live handles across the collect is
+        // the only way to see the garbage mix; live censuses can't
+        // distinguish allocation hot spots from retained state.
+        let pre: Option<std::collections::HashMap<u32, String>> =
+            if crate::dbg_flag("OVELO_GCFREED") {
+                let mut m = std::collections::HashMap::new();
+                for h in self.heap.live_handles() {
+                    let d = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        Some(Obj::Instance { class_idx, .. }) => {
+                            self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                        }
+                        Some(Obj::Array { .. }) => "[array]".into(),
+                        Some(Obj::Str(_)) => "[str]".into(),
+                        _ => continue,
+                    };
+                    m.insert(h, d);
+                }
+                Some(m)
+            } else {
+                None
+            };
         let freed = self.heap.collect(roots);
+        if let Some(pre) = pre {
+            let mut counts: std::collections::HashMap<String, usize> =
+                std::collections::HashMap::new();
+            for (h, d) in pre {
+                if self.heap.get(h).is_none() {
+                    *counts.entry(d).or_insert(0) += 1;
+                }
+            }
+            let mut v: Vec<_> = counts.into_iter().collect();
+            v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+            v.truncate(12);
+            eprintln!("[gcfreed] freed={freed} top: {v:?}");
+        }
         // Evict bookkeeping for objects this collect just reclaimed —
         // keeps the maps bounded and stops dead entries pointing at
         // recycled handles.
@@ -3345,13 +4100,20 @@ impl Vm {
         self.obj_db.retain(|h, _| self.heap.get(*h).is_some());
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
-        // Next collection when the heap grows another ~50%.
-        self.gc_mark = (self.heap.len() * 3 / 2).max(65_536);
+        self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
+        // Next collection when occupied slots (live + uncollected
+        // garbage) grow ~50% over the post-collect live footprint.
+        // Keying off len instead — a never-shrinking high-water mark —
+        // let garbage accumulate proportional to the worst churn peak
+        // rather than the live set, because freed slots are recycled
+        // without len ever growing again.
+        self.gc_mark = (self.heap.occupied() * 3 / 2).max(16_384);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
-                "[gc] freed {freed} slots={} mark={}",
+                "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",
                 self.heap.len(),
-                self.gc_mark
+                self.gc_mark,
+                scan_start.elapsed().as_secs_f64() * 1000.0
             );
         }
         freed
@@ -3423,6 +4185,7 @@ impl Vm {
     }
 
     /// Drain up to `max` queued runnables on the current interpreter thread.
+    /// Drain up to `max` pending main-loop callbacks.
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
@@ -3467,13 +4230,35 @@ impl Vm {
 
     fn drain_runnables_impl(&mut self, max: usize, workers_only: bool) -> usize {
         if self.draining {
-            if crate::dbg_flag("OVELO_DRAINDBG") {
-                eprintln!("[drain] SKIP nested (draining=true)");
-            }
             return 0;
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        if crate::dbg_flag("OVELO_DRAINDBG") {
+            static PASS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let p = PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if p.is_multiple_of(20) {
+                let minwake = self
+                    .coroutine_sleepers
+                    .values()
+                    .copied()
+                    .min()
+                    .map(|d| d as i64 - now as i64)
+                    .unwrap_or(-1);
+                let mindelayed = self
+                    .delayed_runnables
+                    .iter()
+                    .map(|(_, _, t)| *t as i64 - now as i64)
+                    .min()
+                    .unwrap_or(-1);
+                eprintln!(
+                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={} minwake={minwake} mindelayed={mindelayed}",
+                    self.pending_runnables.len(),
+                    self.frame_callbacks.len(),
+                    self.coroutine_sleepers.len()
+                );
+            }
+        }
         let due_coroutines: Vec<_> = self
             .coroutine_sleepers
             .iter()
@@ -3495,35 +4280,84 @@ impl Vm {
         }
         self.draining = true;
         let dbg = crate::dbg_flag("OVELO_DRAINDBG");
-        // Choreographer frame callbacks run in every drain flavour, not
-        // just full main-loop passes: a worker thread parked in a blocking
-        // future wait drains worker-only passes in a loop, and on this
-        // single-threaded VM the main tick never regains control while it
-        // does — so gating frames on `!workers_only` starves the frame
-        // clock exactly when the awaited condition depends on one (the
-        // bottom-sheet animation deadlock). Frame timing is not threaded
-        // here, so any drain may fire what is due.
-        let frame_nanos = V::I64(jdk::now_nanos());
-        let pending_before = self.frame_callbacks.len();
-        let oldest = self.frame_callbacks.iter().map(|(_, t)| *t).min();
-        let due_cbs: Vec<_> = self
-            .frame_callbacks
-            .extract_if(.., |(_, t)| *t <= now)
-            .collect();
-        if dbg && (!due_cbs.is_empty() || pending_before > 0) {
-            eprintln!(
-                "[drain] framecb due={} pending={} now={now} oldest={oldest:?} workers_only={workers_only}",
-                due_cbs.len(),
-                self.frame_callbacks.len()
-            );
+        // OVELO_GCCENSUS: force a collection BEFORE the census tick so the
+        // counts reflect genuinely retained objects only — the plain census
+        // counts uncollected garbage between ratcheted collections and
+        // cannot separate leaks from pending temporaries. The drain gate
+        // blocks collection inside draining, so collect first.
+        if crate::dbg_flag("OVELO_GCCENSUS") {
+            self.draining = false;
+            let mut none = std::iter::empty();
+            let freed = self.collect_garbage(&mut none);
+            self.draining = true;
+            eprintln!("[gccensus] forced collect freed={freed}");
         }
-        for (cb, _) in due_cbs {
-            let before_steps = self.total_steps;
-            let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
-            let cost = self.total_steps - before_steps;
-            self.frame_costs.insert(cb, cost);
-            if dbg {
-                eprintln!("[drain] doFrame h{cb} steps={cost} out={out:?}");
+        if crate::dbg_flag("OVELO_HEAPCENSUS") || crate::dbg_flag("OVELO_GCCENSUS") {
+            use std::cell::RefCell;
+            thread_local! {
+                static TICK: RefCell<usize> = const { RefCell::new(0) };
+            }
+            let fire = TICK.with(|t| {
+                let mut t = t.borrow_mut();
+                *t += 1;
+                *t % 200 == 0
+            });
+            if fire {
+                let mut counts: std::collections::HashMap<String, usize> =
+                    std::collections::HashMap::new();
+                for o in self.heap.iter_objs() {
+                    let d = match o {
+                        Obj::Host { desc, .. } => desc.clone(),
+                        Obj::Instance { class_idx, .. } => {
+                            self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                        }
+                        _ => continue,
+                    };
+                    *counts.entry(d).or_insert(0) += 1;
+                }
+                let mut v: Vec<_> = counts.into_iter().collect();
+                v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+                let mut hostint = 0usize;
+                let mut instint = 0usize;
+                for o in self.heap.iter_objs() {
+                    match o {
+                        Obj::Host { desc, .. } if desc == "Ljava/lang/Integer;" => hostint += 1,
+                        Obj::Instance { class_idx, .. }
+                            if self
+                                .type_desc_of(*class_idx)
+                                .map(|d| d == "Ljava/lang/Integer;")
+                                .unwrap_or(false) =>
+                        {
+                            instint += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                eprintln!(
+                    "[heapcensus] integer split host={hostint} instance={instint} interned={}",
+                    self.int_intern.len()
+                );
+                let interesting: Vec<_> = v
+                    .iter()
+                    .filter(|(d, _)| match std::env::var("OVELO_HEAPFILTER") {
+                        Ok(f) if !f.is_empty() => f.split(',').any(|p| d.contains(p.trim())),
+                        _ => {
+                            d.contains("zhanghai") || d.contains("FileItem") || d.contains("Dirent")
+                        }
+                    })
+                    .take(12)
+                    .collect();
+                // With no filter match (the default filter is Material
+                // Files specific) the census used to print an empty list,
+                // which read as "no app objects exist". Fall back to the
+                // overall top-N so the census is never contentless.
+                if interesting.is_empty() {
+                    let total: usize = v.iter().map(|(_, c)| c).sum();
+                    let top: Vec<_> = v.iter().take(12).collect();
+                    eprintln!("[heapcensus] objects total={total} top: {top:?}");
+                } else {
+                    eprintln!("[heapcensus] app objects: {interesting:?}");
+                }
             }
         }
         if !workers_only {
@@ -3535,7 +4369,26 @@ impl Vm {
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
+            jdk::android::drain_loaders(self);
+            jdk::android::drain_frag_tx(self);
+            jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
+            // Deferred recreate relaunches: in this runtime a recreate is a
+            // no-op by construction. AOSP reconstructs the activity object;
+            // ovelo reuses the instance and cannot re-run onCreate (androidx
+            // SavedStateRegistry.performRestore is not idempotent — the
+            // re-entry throws and corrupts the observer chains). Every
+            // lifecycle movement a relaunch would dispatch is pure loss
+            // here: the pause/stop half tears down repeatOnLifecycle and
+            // lifecycle-scoped StateFlow collectors, and even the forward
+            // onStart/onResume nudge REGRESSES a RESUMED registry — androidx
+            // computes the target state from the event, so dispatching
+            // ON_START to a RESUMED activity moves it back to STARTED and
+            // re-cancels every collector that just re-subscribed (tasks.org:
+            // the compose bridge dies permanently, UI frozen with data
+            // fully loaded). The drain still consumes the queue so the
+            // per-instance cap keeps its meaning.
+            for _act in std::mem::take(&mut self.pending_recreate) {}
             // Retry host calls that lost the borrow race during the last
             // pass — the outer callback has released by now, so the bridge
             // runs its host-side effects (GuestUi wiring etc.). attach_at
@@ -3601,6 +4454,72 @@ impl Vm {
                 let _ = self.call_virtual(h, "onDestroy", &[]);
             }
             jdk::view::deliver_attach_callbacks(self);
+            // Choreographer frame callbacks — `drain_runnables` runs once
+            // per frame tick, so a due callback fires on the next pass; one
+            // that reposts itself lands in `frame_callbacks` again (the
+            // Recomposer's loop works exactly that way).
+            let frame_nanos = V::I64(jdk::now_nanos());
+            let due_cbs: Vec<_> = self
+                .frame_callbacks
+                .extract_if(.., |(_, t)| *t <= now)
+                .collect();
+            // Hardware-vsync re-arm: when the chain has fully died —
+            // nothing due and nothing pending — re-arm the most recent
+            // callback. AndroidUiDispatcher coroutines waiting in
+            // withFrameNanos can only resume on a frame pulse; without
+            // this the post-boot navigation transition never progresses
+            // and interop content stays frozen at zero size (cont.88).
+            // NOTE: the dead-chain re-arm (cont.88-90) was reverted —
+            // multi-run evidence showed it never usefully fires (at chain
+            // death every posted callback is already consumed) and the
+            // continuous pulses starve real work in other apps. See
+            // compat.md cont.90-91 for the full evidence chain.
+            if due_cbs.is_empty() && std::env::var_os("OVELO_REARM").is_some() {
+                self.rearm_dead_frame_chain(now);
+            }
+            if dbg && !due_cbs.is_empty() {
+                eprintln!(
+                    "[drain] framecb due={} pending={}",
+                    due_cbs.len(),
+                    self.frame_callbacks.len()
+                );
+            }
+            for (cb, _) in due_cbs {
+                self.fired_frame_cbs.insert(cb);
+                let before_steps = self.total_steps;
+                // Choreographer callbacks are UI-thread work in Android —
+                // `Looper.myLooper()` and every ThreadLocal (compose's
+                // snapshot state is thread-local!) must resolve against the
+                // main thread while they run. Drains can nest inside worker
+                // dispatch, so without pinning the attribution here frame
+                // processing occasionally executes as a worker thread and
+                // snapshot writes land in the wrong thread-local table.
+                let prev_thread = self.cur_thread;
+                let prev_runnable = self.cur_runnable;
+                self.cur_thread = self.main_thread_h;
+                self.cur_runnable = cb;
+                let cbcls = if dbg {
+                    self.heap
+                        .class_of(cb)
+                        .and_then(|ci| self.type_desc_of(ci).ok())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let t0 = std::time::Instant::now();
+                let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+                let wallms = t0.elapsed().as_millis();
+                self.cur_thread = prev_thread;
+                self.cur_runnable = prev_runnable;
+                if dbg {
+                    eprintln!(
+                        "[drain] doFrame h{cb} {cbcls} steps={} wallms={} out={:?}",
+                        self.total_steps - before_steps,
+                        wallms,
+                        out
+                    );
+                }
+            }
         }
         let mut ran = 0usize;
         for _ in 0..max {
@@ -3609,7 +4528,29 @@ impl Vm {
             // those posts start only after the current activation ends.
             let (r, on_main) = if let Some(r) = self.coroutine_ready.iter().next().copied() {
                 self.coroutine_ready.remove(&r);
-                (r, false)
+                // A woken coroutine continuation must resume with the
+                // thread attribution it was dispatched with — Compose's
+                // snapshot state is thread-local, so a main-dispatched
+                // continuation resumed as a worker writes state into a
+                // table the main-thread Recomposer never observes (the
+                // emission applies but never becomes visible). kotlinx
+                // scheduler workers are the only genuinely worker-
+                // attributed runnables; everything else keeps main
+                // attribution, mirroring the doFrame pinning below.
+                // Prefer the recorded enqueue-time attribution (the
+                // continuation object is stable across suspensions);
+                // fall back to worker for unknown handles — kotlinx
+                // dispatcher continuations must NOT run main-attributed
+                // or main-thread checkers (Room) throw.
+                let on_main = if let Some(m) = self.runnable_main.get(&r).copied() {
+                    m
+                } else {
+                    if crate::dbg_flag("OVELO_DRAINDBG") {
+                        eprintln!("[drain] attr-fallback h{r} {}", self.dbg_class_of(r));
+                    }
+                    std::env::var_os("OVELO_MAINPIN").is_some()
+                };
+                (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
                 // cooperative VM strict FIFO is not fair: Compose re-posts
@@ -3641,18 +4582,6 @@ impl Vm {
                 let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
                     break;
                 };
-                // A runnable that is also registered as a frame callback
-                // (compose's AndroidUiDispatcher dispatch object is exactly
-                // that) must run through doFrame, not the plain queue: the
-                // frame registration carries the timing the animation clock
-                // awaits, and letting the handler copy win the race leaves
-                // the object cancelling its own frame registration every
-                // pass — the clock never fires and time-based animation
-                // dies. Real frames always come on this VM, so the handler
-                // backup never needs to run first.
-                if on_main && self.frame_callbacks.iter().any(|(cb, _)| *cb == r) {
-                    continue;
-                }
                 if !on_main && self.worker_coroutines.contains_key(&r) {
                     self.worker_waiters.entry(r).or_default().push_back(on_main);
                     continue;
@@ -3660,7 +4589,6 @@ impl Vm {
                 (r, on_main)
             };
             self.sched_prefer_worker = on_main;
-            let steps_before = self.total_steps;
             let out = if on_main {
                 jdk::run_on_main(self, r)
             } else {
@@ -3674,8 +4602,8 @@ impl Vm {
                     .unwrap_or_default();
                 match &out {
                     Ok(_) => eprintln!(
-                        "[drain] ran h={r} {cls} main={on_main} steps={}",
-                        self.total_steps - steps_before
+                        "[drain] ran h={r} {cls}{} main={on_main}",
+                        self.dbg_dispatched_inner(r)
                     ),
                     Err(e) => {
                         eprintln!("[drain] h={r} {cls} main={on_main} err={:?}", e)
@@ -3684,7 +4612,7 @@ impl Vm {
             }
             match &out {
                 Err(e)
-                    if e.cause() == "ovelo.park"
+                    if e.cause().starts_with("ovelo.park")
                         && !on_main
                         && self.worker_coroutines.contains_key(&r) =>
                 {
@@ -3696,7 +4624,7 @@ impl Vm {
                     self.sleep_until.remove(&r);
                 }
                 Err(e)
-                    if e.cause() == "ovelo.park"
+                    if e.cause().starts_with("ovelo.park")
                         && self.thread_runnables.contains(&r)
                         && self.sleep_until.contains_key(&r) =>
                 {
@@ -3755,7 +4683,9 @@ impl Vm {
                     }
                     self.delayed_runnables.push((r, on_main, due));
                 }
-                Err(e) if e.cause() == "ovelo.park" && self.sleep_until.contains_key(&r) => {
+                Err(e)
+                    if e.cause().starts_with("ovelo.park") && self.sleep_until.contains_key(&r) =>
+                {
                     if dbg {
                         eprintln!(
                             "[drain] h={r} park -> delayed(sleep) wait={}",
@@ -3794,7 +4724,7 @@ impl Vm {
                     }
                     self.delayed_runnables.push((r, on_main, due));
                 }
-                Err(e) if e.cause() == "ovelo.park" => {
+                Err(e) if e.cause().starts_with("ovelo.park") => {
                     // A parked worker yields its slot and reschedules —
                     // the runnable re-enters `run()` on a later drain
                     // and re-scans its own work queue. A worker that
@@ -4134,6 +5064,12 @@ impl Vm {
         jdk::view::set_click_listener(self, view, listener);
     }
 
+    /// Translation-adjusted frame of one dex view without constructing
+    /// the full rendering snapshot.
+    pub fn dex_view_frame(&self, h: u32) -> Option<(i32, i32, i32, i32)> {
+        jdk::view::dex_view_frame(self, h)
+    }
+
     /// Snapshot one node of the dex view tree for host rendering —
     /// text, colors, layout params, visibility, listener, children.
     pub fn dex_view(&self, h: u32) -> Option<jdk::view::DexViewInfo> {
@@ -4163,6 +5099,56 @@ impl Vm {
         jdk::view::popup_window_xy(self, root)
     }
 
+    /// Per-tick fallback frame sweep over popup/dialog roots: dialog
+    /// content inflates asynchronously AFTER layout_dialog_root runs, so
+    /// late-attaching children never got frames (cont.271). Repeating the
+    /// sweep each refresh tick gives eventual consistency; it no-ops on
+    /// nodes the proper layout machinery already framed.
+    pub fn sweep_popup_frames(&mut self) {
+        fn roots_fp(roots: &[u32]) -> u64 {
+            let mut fp = roots.len() as u64;
+            for h in roots {
+                fp = fp.rotate_left(7) ^ (*h as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            fp
+        }
+        // The rescue scan recursively walks every popup root and clones
+        // child lists as it goes. On a settled screen nothing it consumes
+        // has changed, so key the scan off the view mutation generation
+        // plus the root list itself instead of paying that walk per tick.
+        // Frame fixes made BY the scan bump view_gen; storing the pre-scan
+        // generation therefore permits exactly one settling rescan, after
+        // which an unchanged scan leaves the key current and steady-state
+        // frames skip the walk entirely.
+        if self.popup_frame_scan_gen == self.view_gen
+            && self.popup_frame_scan_roots == roots_fp(&self.view_roots)
+        {
+            return;
+        }
+        jdk::view::attach_pending_dialog_roots(self);
+        let scan_gen = self.view_gen;
+        let scan_roots = roots_fp(&self.view_roots);
+        let roots = self.view_roots.clone();
+        let mut changed = false;
+        for r in roots {
+            if jdk::view::ensure_subtree_frames(self, r) {
+                changed = true;
+            }
+        }
+        self.popup_frame_scan_gen = scan_gen;
+        self.popup_frame_scan_roots = scan_roots;
+        // frame_set is gen-silent: without this bump the materializer's
+        // short-circuit never re-scans after the sweep fills frames, and
+        // the dialog only appears several seconds later when some
+        // unrelated mutation happens to bump the gens (the multi-second
+        // render delay of cont.273).
+        if changed {
+            self.draw_gen = self.draw_gen.wrapping_add(1);
+        }
+    }
+
+    /// Handles of the popup/overlay view roots (notification panels,
+    /// dialog content) that draw outside the main window hierarchy.
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()
@@ -4267,6 +5253,23 @@ impl Vm {
     /// code lands on the same store `getMenu`/`findItem` reach.
     pub fn menu_for(&mut self, activity: u32) -> V {
         jdk::view::menu_of(self, activity)
+    }
+
+    /// Fan an options-menu callback out to legacy framework fragments
+    /// registered on this activity that called setHasOptionsMenu(true).
+    pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {
+        for frag in jdk::android::legacy_options_menu_fragments(self, activity) {
+            let args = if method == "onCreateOptionsMenu" {
+                let inflater = self.alloc_host(
+                    "Landroid/view/MenuInflater;",
+                    crate::value::HostState::Empty,
+                );
+                vec![menu, V::Ref(inflater)]
+            } else {
+                vec![menu]
+            };
+            let _ = self.call_virtual(frag, method, &args);
+        }
     }
 
     /// Route the androidx `MenuBuilder`/`SubMenuBuilder` and
@@ -4455,6 +5458,15 @@ impl Vm {
 
     /// Live call stack as `Lcls;.name(sig)ret` strings, newest frame
     /// last — jdk shims read it to build guest stack traces.
+    /// Test-only frame injection: the blocking-waiter park scan keys on
+    /// dex frames naming `runBlocking`, and synthetic harnesses cannot
+    /// invoke through the host `Unsafe.park` (invoke-static to host
+    /// methods does not resolve), so tests push the frame directly.
+    #[cfg(test)]
+    pub(crate) fn testutil_push_frame(&mut self, midx: GIdx) {
+        self.stack.push(midx);
+    }
+
     pub(crate) fn describe_stack(&self) -> Vec<String> {
         self.stack
             .iter()
@@ -4463,7 +5475,7 @@ impl Vm {
     }
 
     /// `Lcls;.name` for a field ref — error details identify the field.
-    fn describe_field(&self, fidx: GIdx) -> String {
+    pub(crate) fn describe_field(&self, fidx: GIdx) -> String {
         let fmt = || -> Result<String> {
             let d = self.dex_of(fidx).ok_or_else(|| err("dexrt.field.id"))?;
             let f = d.field(gl(fidx))?;
@@ -4599,7 +5611,7 @@ impl Vm {
         let cd = d.class_data_rc(def)?;
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != name {
+            if &*d.string_rc(mid.name_idx)? != name {
                 continue;
             }
             let p = d.proto(mid.proto_idx as u32)?;
@@ -4684,7 +5696,7 @@ impl Vm {
         let cd = d.class_data_rc(def)?;
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != "<init>" {
+            if &*d.string_rc(mid.name_idx)? != "<init>" {
                 continue;
             }
             let p = d.proto(mid.proto_idx as u32)?;
@@ -4736,28 +5748,38 @@ impl Vm {
         name: &str,
         params: &[&str],
     ) -> Result<Option<GIdx>> {
-        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
-            return Ok(None);
-        };
-        let d = &self.dexes[di];
-        let def = &d.class_defs()[def_i];
-        let cd = d.class_data_rc(def)?;
-        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != name {
-                continue;
-            }
-            let p = d.proto(mid.proto_idx as u32)?;
-            let got: Vec<String> = d
-                .proto_params(p)?
-                .iter()
-                .filter_map(|t| d.type_descriptor(*t as u32).ok())
-                .collect();
-            if got.iter().map(String::as_str).eq(params.iter().copied()) {
-                return Ok(Some(gx(di, m.method_idx)));
+        let key = (
+            class_desc.to_string(),
+            name.to_string(),
+            params.join("\x1f"),
+        );
+        if let Some(hit) = self.bysig_cache.borrow().get(&key) {
+            return Ok(*hit);
+        }
+        let mut answer = None;
+        if let Some(&(di, def_i)) = self.defs.get(class_desc) {
+            let d = &self.dexes[di];
+            let def = &d.class_defs()[def_i];
+            let cd = d.class_data_rc(def)?;
+            for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                let mid = d.method(m.method_idx)?;
+                if &*d.string_rc(mid.name_idx)? != name {
+                    continue;
+                }
+                let p = d.proto(mid.proto_idx as u32)?;
+                let got: Vec<String> = d
+                    .proto_params(p)?
+                    .iter()
+                    .filter_map(|t| d.type_descriptor(*t as u32).ok())
+                    .collect();
+                if got.iter().map(String::as_str).eq(params.iter().copied()) {
+                    answer = Some(gx(di, m.method_idx));
+                    break;
+                }
             }
         }
-        Ok(None)
+        self.bysig_cache.borrow_mut().insert(key, answer);
+        Ok(answer)
     }
 
     /// First method on `class_desc` whose declared parameter and return
@@ -5646,6 +6668,14 @@ impl Vm {
 
     /// Allocate a builtin throwable.
     pub(crate) fn throw_builtin(&mut self, descriptor: &str, detail: &str) -> E {
+        if crate::dbg_flag("OVELO_THROWDBG") {
+            let site = if self.stack.is_empty() {
+                "<no frame>".to_string()
+            } else {
+                self.throw_site_desc()
+            };
+            eprintln!("[throwdbg] vm-throw {descriptor} ({detail}) at {site}");
+        }
         let h = self.heap.alloc(Obj::Throwable {
             descriptor: descriptor.to_string(),
             detail: detail.to_string(),
@@ -5801,7 +6831,12 @@ impl Vm {
             .resolve_virtual_uncached(midx, start_class, fallback)
             .ok();
         self.resolve_cache.borrow_mut().insert(key, out);
-        out.ok_or_else(|| E::Vm(err("dexrt.invoke.unresolved")))
+        out.ok_or_else(|| {
+            E::Vm(err(&format!(
+                "dexrt.invoke.unresolved {}",
+                self.describe_method(midx)
+            )))
+        })
     }
 
     fn resolve_virtual_uncached(&self, midx: GIdx, start_class: GIdx, fallback: bool) -> Rt<Loc> {
@@ -5821,10 +6856,20 @@ impl Vm {
                     let Ok(om) = d.method(m.method_idx) else {
                         continue;
                     };
-                    let oname = d.string(om.name_idx).unwrap_or_default();
-                    if oname.as_str() == name.as_str()
+                    // Rc-interned lookup: `string()` clones a fresh String
+                    // per call, and this loop runs per-method per-walk-step
+                    // — it dominated startup allocation profiles.
+                    let oname = d.string_rc(om.name_idx).unwrap_or_else(|_| "".into());
+                    if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
+                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch" {
+                            let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                            let start_desc = self
+                                .type_desc_of(start_class)
+                                .unwrap_or_else(|_| "?".into());
+                            eprintln!("[rslvhit] dispatch resolved: start={start_desc} hit={hit_desc} code_off={:#x}", m.code_off);
+                        }
                         return Ok(Loc {
                             class_idx: cg,
                             midx: gx(gd(cg), m.method_idx),
@@ -5841,6 +6886,47 @@ impl Vm {
         // superclass-only walk above then misses it and the call stubs.
         if let Some(hit) = self.find_interface_method(start_class, name, sig) {
             return Ok(hit);
+        }
+        if crate::dbg_flag("OVELO_RSLVDBG") {
+            let mut chain = Vec::new();
+            let mut cur = Some(start_class);
+            for _ in 0..10 {
+                let Some(ci) = cur else {
+                    chain.push("chain-end".to_string());
+                    break;
+                };
+                let Some((cg, def)) = self.def_loc_of(ci) else {
+                    chain.push(format!(
+                        "g{ci}:NO-DEF desc={} indefs={}",
+                        self.type_desc_of(ci).unwrap_or_else(|_| "?".into()),
+                        self.type_desc_of(ci)
+                            .ok()
+                            .map(|d| self.defs.contains_key(&d))
+                            .unwrap_or(false)
+                    ));
+                    break;
+                };
+                let desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                let mut names = Vec::new();
+                let mut cdata = false;
+                if let Some(dex) = self.dex_of(cg) {
+                    if let Ok(cd) = dex.class_data_rc(def) {
+                        cdata = true;
+                        for m in cd.virtual_methods.iter().take(30) {
+                            if let Ok(om) = dex.method(m.method_idx) {
+                                let n = dex.string(om.name_idx).unwrap_or_default();
+                                names.push(n.to_string());
+                            }
+                        }
+                    }
+                }
+                chain.push(format!("{desc}(cdata={cdata} vmethods={})", names.len()));
+                cur = (def.superclass_idx != u32::MAX).then(|| gx(gd(cg), def.superclass_idx));
+            }
+            eprintln!(
+                "[rslvdbg] MISS {name}{sig} start_chain: {}",
+                chain.join(" <- ")
+            );
         }
         // Fall back to the declared method itself (e.g. dispatch target is the
         // declared class — a class that doesn't override).
@@ -6131,18 +7217,10 @@ impl Vm {
             out_args.push(match (ty, a) {
                 ("Z", V::I32(b)) => jdk::boxed_boolean(self, *b != 0),
                 ("I", V::I32(x)) => jdk::boxed_integer(self, *x),
-                ("B", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Byte;", HostState::Slot(V::I32(*x)))
-                }
-                ("S", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Short;", HostState::Slot(V::I32(*x)))
-                }
-                ("C", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Character;", HostState::Slot(V::I32(*x)))
-                }
-                ("J", V::I64(x)) => {
-                    jdk::host(self, "Ljava/lang/Long;", HostState::Slot(V::I64(*x)))
-                }
+                ("B", V::I32(x)) => jdk::boxed_byte(self, *x),
+                ("S", V::I32(x)) => jdk::boxed_short(self, *x),
+                ("C", V::I32(x)) => jdk::boxed_character(self, *x),
+                ("J", V::I64(x)) => jdk::boxed_long(self, *x),
                 ("F", V::F32(x)) => {
                     jdk::host(self, "Ljava/lang/Float;", HostState::Slot(V::F32(*x)))
                 }
@@ -6390,30 +7468,48 @@ impl Vm {
                 let sig = self.proto_sig_of(midx)?;
                 // JDK/framework builtins cover real behavior for the
                 // common java.* / android.* surface.
-                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
-                    return Ok(r);
-                }
-                // Interface dispatch names the interface ref
-                // (Appendable.append) while the implementation is
-                // registered under the receiver's concrete class
-                // (StringBuilder.append). Retry `jdk::call` against the
-                // receiver's runtime descriptor before stubbing.
-                if has_receiver {
-                    if let Some(&V::Ref(h)) = args.first() {
-                        let rc = match self.heap.get(h) {
+                // Virtual-dispatch order: the receiver's runtime class
+                // implementation wins over the declared ref's class — for
+                // host objects the resolution walk has no dex defs, and the
+                // ref often names a supertype (`a.equals(b)` inside kotlin's
+                // `Intrinsics.areEqual` is `Object.equals`; the receiver is
+                // a `UUID`). Declared-first let universal Object identity
+                // answer `equals` before the receiver retry ran, so content
+                // equality never fired (keepassdx cipher-UUID compare).
+                let recv_class = if has_receiver {
+                    match args.first() {
+                        Some(&V::Ref(h)) => match self.heap.get(h) {
                             Some(Obj::Host { desc, .. }) => Some(desc.clone()),
                             Some(Obj::Instance { class_idx, .. }) => {
                                 self.type_desc_of(*class_idx).ok()
                             }
                             Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
                             _ => None,
-                        };
-                        if let Some(rc) = rc.filter(|c| *c != class) {
-                            if let Some(r) = jdk::call(self, &rc, &name, &sig, args)? {
-                                return Ok(r);
-                            }
+                        },
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    // Restrict the receiver-first retry to the universal
+                    // value methods the override exists for: an
+                    // unrestricted retry resolves framework calls through
+                    // loose receiver-class matching (app classes ending in
+                    // Fragment/Activity/etc.) ahead of the declared
+                    // framework implementation, which nulled view-inflation
+                    // results and blanked tasks.org's task list.
+                    if matches!(
+                        name.as_str(),
+                        "equals" | "hashCode" | "toString" | "compareTo"
+                    ) {
+                        if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
+                            return Ok(r);
                         }
                     }
+                }
+                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    return Ok(r);
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
@@ -6433,6 +7529,43 @@ impl Vm {
                     }
                     ancestor = self.super_desc(&desc);
                 }
+                // Declaring-class keyed dispatch misses interface and
+                // base-class virtuals whose host implementation is keyed
+                // on the concrete class: Animator.addListener is invoked
+                // through Landroid/animation/Animator;, Closeable.close
+                // through Ljava/io/Closeable; (every try-with-resources).
+                // Virtual dispatch semantics resolve through the RECEIVER's
+                // runtime class, so as a strictly additive fallback — after
+                // every declaring-side resolution has missed, before
+                // stubbing — retry through the receiver class and its host
+                // and dex superclass chains.
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    let mut chain: Vec<String> = vec![rc.clone()];
+                    let mut seen = std::collections::HashSet::new();
+                    let mut i = 0;
+                    while i < chain.len() && chain.len() < 40 {
+                        let cur = chain[i].clone();
+                        i += 1;
+                        if !seen.insert(cur.clone()) {
+                            continue;
+                        }
+                        for sup in jdk::host_supers(&cur) {
+                            if !seen.contains(*sup) {
+                                chain.push((*sup).to_string());
+                            }
+                        }
+                        if let Some(dsup) = self.super_desc(&cur) {
+                            if dsup != cur && !seen.contains(&dsup) {
+                                chain.push(dsup);
+                            }
+                        }
+                    }
+                    for desc in &chain {
+                        if let Some(r) = jdk::call(self, desc, &name, &sig, args)? {
+                            return Ok(r);
+                        }
+                    }
+                }
                 // A method whose class isn't in this DEX is a framework
                 // stub: the host models the base behavior, so return the
                 // proto's default (None for void) instead of failing —
@@ -6448,6 +7581,15 @@ impl Vm {
                     // There is no constructor body to skip in that case;
                     // resolution falls through to Object's empty init.
                     Ok(None)
+                } else if name == "<init>" {
+                    // A dex class whose constructor resolution exhausted
+                    // the chain has no constructor body to run anywhere —
+                    // R8 strips trivial ctors even when instantiations
+                    // survive in dead-but-executed paths (androidx.startup
+                    // initializers). The object is already allocated; a
+                    // no-op is the only behavior short of killing the
+                    // caller, and trivial ctors are empty by definition.
+                    self.stub_placeholder(midx, &ret_desc, &name, &class, args)
                 } else if let Some(v) = self.annotation_method_value(midx, args) {
                     // Bodiless annotation-interface call
                     // (`subscribe.threadMode()`) answered from the
@@ -6477,7 +7619,11 @@ impl Vm {
         args: &[V],
     ) -> Rt<Option<V>> {
         let trace = self.describe_method(midx);
-        if crate::dbg_flag("OVELO_STUBDBG") {
+        // Constructors on framework host classes are structural no-ops by
+        // design (state lives in pseudo fields) — logging them drowns the
+        // signal the census is for (ThreadLocal.<init> alone was 237 of
+        // 411 lines in a tasks.org startup).
+        if crate::dbg_flag("OVELO_STUBDBG") && name != "<init>" {
             eprintln!("[stub] {trace} -> {ret} args={}", args.len());
         }
         // Constructors on framework host classes are not real stubs:
@@ -6731,6 +7877,13 @@ impl Vm {
     }
 
     fn invoke(&mut self, midx: GIdx, args: Vec<V>, kind: InvokeKind) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("avax/crypto") {
+                    println!("[cryptodbg] invoke-outer {}.{}", ms.0, ms.1);
+                }
+            }
+        }
         self.invoke_inner(midx, args, kind, false)
     }
 
@@ -6752,31 +7905,171 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
-        if crate::dbg_flag("OVELO_CORDBG") {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            use std::cell::Cell;
+            thread_local! {
+                static DEPTH: Cell<u32> = const { Cell::new(0) };
+            }
+            let d = DEPTH.with(|c| {
+                let v = c.get() + 1;
+                c.set(v);
+                v
+            });
+            struct Reset;
+            impl Drop for Reset {
+                fn drop(&mut self) {
+                    DEPTH.with(|c| c.set(c.get().saturating_sub(1)));
+                }
+            }
+            let _reset = Reset;
+            {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                if std::env::var_os("OVELO_RINGDBG").is_some() {
+                    use std::cell::RefCell;
+                    thread_local! {
+                        static RING: RefCell<(Vec<String>, usize, u64)> = const { RefCell::new((Vec::new(), 0, 0)) };
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", &ms.0[1..ms.0.len().min(60)], ms.1);
+                        RING.with(|r| {
+                            let mut r = r.borrow_mut();
+                            let (buf, pos, total) = &mut *r;
+                            *total += 1;
+                            if buf.len() < 64 {
+                                buf.push(key);
+                            } else {
+                                buf[*pos % 64] = key;
+                            }
+                            *pos += 1;
+                            // depth proxy: entries minus exits unavailable,
+                            // so dump every 300k invokes — the hot cycle
+                            // dominates the ring either way.
+                            if *total % 300_000 == 0 {
+                                let start = if buf.len() == 64 { *pos % 64 } else { 0 };
+                                let seq: Vec<String> = (0..buf.len())
+                                    .map(|i| buf[(start + i) % buf.len()].clone())
+                                    .collect();
+                                println!("[ring] {}", seq.join(" > "));
+                            }
+                        });
+                    }
+                }
+                static INVK: AtomicU64 = AtomicU64::new(0);
+                let n = INVK.fetch_add(1, Ordering::Relaxed);
+                if n % 50000 == 49999 {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
+                    }
+                }
+                if std::env::var_os("OVELO_INVKHIST").is_some() {
+                    use std::sync::Mutex;
+                    static HIST: std::sync::OnceLock<
+                        Mutex<std::collections::HashMap<String, u64>>,
+                    > = std::sync::OnceLock::new();
+                    let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", ms.0, ms.1);
+                        let mut dump = None;
+                        if let Ok(mut m) = h.lock() {
+                            *m.entry(key).or_insert(0) += 1;
+                            if n % 2_000_000 == 1_999_999 {
+                                let mut v: Vec<(String, u64)> =
+                                    m.iter().map(|(k, c)| (k.clone(), *c)).collect();
+                                v.sort_by_key(|(_, c)| u64::MAX - *c);
+                                dump = Some(v.into_iter().take(12).collect::<Vec<_>>());
+                            }
+                        }
+                        if let Some(v) = dump {
+                            for (k, c) in v {
+                                println!("[invkhist] {c}x {}", &k[..k.len().min(95)]);
+                            }
+                        }
+                    }
+                }
+            }
+            if (150..156).contains(&d) {
+                if let Ok(ms) = self.method_sig(midx) {
+                    println!("[cryptodbg] DEPTH-{} at {}.{}", d, ms.0, ms.1);
+                }
+            }
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("ipher")
+                    || ms.0.contains("KeySpec")
+                    || ms.0.contains("ParameterSpec")
+                {
+                    println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
+                    if ms.1 == "processBytes" {
+                        let lens: Vec<String> = args
+                            .iter()
+                            .map(|v| match v {
+                                V::I32(x) => format!("i{x}"),
+                                V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                    Some(Obj::Array { data, .. }) => format!("arr{}", data.len()),
+                                    Some(Obj::Host { .. }) => "host".to_string(),
+                                    _ => format!("ref{h}"),
+                                },
+                                other => format!("{other:?}"),
+                            })
+                            .collect();
+                        println!("[cryptodbg] processBytes args={lens:?}");
+                    }
+                }
+            }
+        }
+        static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *IDBG.get_or_init(|| std::env::var_os("OVELO_INVDBG").is_some()) {
+            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 40 {
+                eprintln!("[inv] {}", self.describe_method(midx));
+            }
+        }
+        let mtrace = crate::dbg_value("OVELO_MTRACE");
+        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
                         (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
                     {
-                        if td.starts_with("Lkotlinx/coroutines/")
-                            && matches!(
-                                n.as_str(),
-                                "run"
-                                    | "resume"
-                                    | "dispatch"
-                                    | "invokeSuspend"
-                                    | "runSafely"
-                                    | "execute"
-                                    | "runTask"
-                            )
+                        // Generic method-entry tracing: OVELO_MTRACE=<substring>
+                        // logs every invoke whose class descriptor contains it.
+                        if let Some(f) = mtrace.as_deref() {
+                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f))
+                            {
+                                let recv = match args.first() {
+                                    Some(V::Ref(h)) => format!(" h{h}"),
+                                    _ => String::new(),
+                                };
+                                // OVELO_MTRACEA: also append the first few
+                                // argument slots so state-machine integers
+                                // (moveToState target state, expected state)
+                                // become visible in the trace.
+                                let argstr = if crate::dbg_flag("OVELO_MTRACEA") {
+                                    let mut s = String::new();
+                                    for a in args.iter().skip(1).take(4) {
+                                        match a {
+                                            V::I32(i) => s.push_str(&format!(" i{i}")),
+                                            V::I64(i) => s.push_str(&format!(" j{i}")),
+                                            V::Ref(h) => s.push_str(&format!(" h{h}")),
+                                            V::F32(x) => s.push_str(&format!(" f{x}")),
+                                            V::F64(x) => s.push_str(&format!(" d{x}")),
+                                        }
+                                    }
+                                    s
+                                } else {
+                                    String::new()
+                                };
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
+                            }
+                        }
+                        if crate::dbg_flag("OVELO_CORDBG") && td.starts_with("Lkotlinx/coroutines/")
                         {
                             eprintln!("[cordbg] {td}.{n}");
                         }
-                        if n == "setContent"
-                            || td.starts_with("Landroidx/compose/ui/platform/")
-                            || td.starts_with("Landroidx/compose/runtime/")
-                            || (crate::dbg_flag("OVELO_NODEDBG")
-                                && td.starts_with("Landroidx/compose/ui/node/"))
+                        if crate::dbg_flag("OVELO_CORDBG")
+                            && (n == "setContent"
+                                || td.starts_with("Landroidx/compose/ui/platform/")
+                                || td.starts_with("Landroidx/compose/runtime/"))
                         {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
@@ -6790,9 +8083,21 @@ impl Vm {
                                     | "setContent"
                                     | "route"
                                     | "navigate"
+                                    | "initialize"
+                                    | "launch"
                             )
                         {
                             eprintln!("[appdbg] {td}.{n}");
+                        }
+                        if crate::dbg_flag("OVELO_DSDBG")
+                            && (td.contains("datastore")
+                                || td.contains("okio")
+                                || matches!(
+                                    n.as_str(),
+                                    "atomicMove" | "renameTo" | "move" | "delete" | "writeData"
+                                ))
+                        {
+                            eprintln!("[dsdbg] {td}.{n}");
                         }
                     }
                 }
@@ -6875,6 +8180,9 @@ impl Vm {
                         if let Some(r) = self.scalar_virtual(midx, *v, &args)? {
                             return Ok(Some(r));
                         }
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            println!("[cryptodbg] NULL-RECEIVER {}", self.describe_method(midx));
+                        }
                         return Err(self.throw_builtin(
                             "Ljava/lang/NullPointerException;",
                             &format!(
@@ -6897,11 +8205,168 @@ impl Vm {
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
                 }
-                let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
-                match self.resolve_virtual(midx, ci, true) {
-                    Ok(l) => l,
-                    Err(_) => return self.call_builtin(midx, &args, true),
+                if std::env::var_os("OVELO_KPDBG").is_some() {
+                    static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.0.contains("keepass/database") {
+                            let n = KPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if n < 2500 {
+                                println!("[kpdbg] {}.{}", &ms.0[1..ms.0.len().min(80)], ms.1);
+                            }
+                        }
+                    }
                 }
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "getCipher" {
+                            println!(
+                                "[cryptodbg] vinvoke {} recv={}",
+                                ms.1,
+                                match self.heap.get(recv) {
+                                    Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                                    Some(Obj::Instance { .. }) => "instance".to_string(),
+                                    _ => "other".to_string(),
+                                }
+                            );
+                        }
+                    }
+                }
+                let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
+                // NOTE: an earlier guard routed cross-family invokes on
+                // host receivers straight to builtins, on the theory that
+                // dex fallback execution on a host object was always
+                // phantom. That theory was wrong for ovelo's host-modeling
+                // design: androidx classes are host-modeled under their
+                // own names, their dex implementations are MEANT to run on
+                // host receivers, and the host hierarchy tables are too
+                // sparse (bare Object super) for the assignability test —
+                // the guard broke legitimate dispatch (interface-parent
+                // declares) while never firing for true family mismatches.
+                let rl = match self.resolve_virtual(midx, ci, true) {
+                    Ok(l) => l,
+                    Err(_) => {
+                        if crate::dbg_flag("OVELO_RSLVDBG") {
+                            let objdesc = match self.heap.get(recv) {
+                                Some(Obj::Instance { class_idx, .. }) => format!(
+                                    "Instance class={} desc={}",
+                                    class_idx,
+                                    self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                                ),
+                                Some(Obj::Host {
+                                    class_idx, desc, ..
+                                }) => format!("Host desc={desc} class={class_idx}"),
+                                Some(Obj::Class { type_idx }) => {
+                                    format!("ClassObj type={type_idx}")
+                                }
+                                other => format!("other={:?}", other.map(std::mem::discriminant)),
+                            };
+                            eprintln!(
+                                "[rslvdbg] invoke-miss {} recv={objdesc}",
+                                self.describe_method(midx)
+                            );
+                        }
+                        return self.call_builtin(midx, &args, true);
+                    }
+                };
+                // Host-materialized dialogs: the androidx AlertDialog dex
+                // override of getButton reads AlertController fields that
+                // never exist on host-allocated dialogs (the dex ctor never
+                // runs), answering null and killing validation rewiring
+                // (keepassdx onShow NPE). The host synthesis owns the panel
+                // buttons, so the host lookup must win here — inside the
+                // interpreter's virtual dispatch, not only in call_virtual.
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "getButton" {
+                            let kind = match self.heap.get(recv) {
+                                Some(Obj::Host { .. }) => "host",
+                                Some(Obj::Instance { .. }) => "instance",
+                                _ => "other",
+                            };
+                            let has_panel =
+                                jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some();
+                            eprintln!("[fragdbg] getButton dex-dispatch recv h{recv} kind={kind} class={} panel={has_panel}", ms.0);
+                        }
+                    }
+                }
+                // Receiver kind is NOT restricted to Host: dex-instantiated
+                // androidx dialogs are Obj::Instance whose AlertController
+                // never ran setupButtons (host materialization replaced the
+                // window content pipeline), so the dex mAlert.getButton hop
+                // answers null. The host synthesis owns the real panel
+                // buttons and the P_DIALOG_PANEL pseudo marks them.
+                if matches!(
+                    self.heap.get(recv),
+                    Some(Obj::Host { .. }) | Some(Obj::Instance { .. })
+                ) {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "getButton"
+                            && ms.0.contains("AlertDialog")
+                            && (jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some()
+                                || jdk::pseudo_get(self, recv, jdk::view::P_POPUP_ROOT).is_some())
+                        {
+                            let which = args.get(1).map(|v| jdk::i32v(*v)).unwrap_or(0);
+                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                                eprintln!("[fragdbg] getButton intercepted host-side recv h{recv} which{which}");
+                            }
+                            return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
+                                self, recv, which,
+                            ))));
+                        }
+                    }
+                }
+                // Resolution-independent cipher routing: virtual invokes of
+                // javax.crypto.Cipher methods on host cipher receivers never
+                // reach the io bridge — resolution lands on decls whose
+                // owner string misses the exact-class dispatch arm, and the
+                // dex catch-all in keepassdx's CipherFactory wraps the
+                // resulting failure as InvalidAlgorithmDatabaseException.
+                // Key on the receiver's host state instead (same pattern as
+                // the DigestInputStream/CipherInputStream stream hooks).
+                if let Some(Obj::Host {
+                    state: crate::value::HostState::Cipher { .. },
+                    ..
+                }) = self.heap.get(recv)
+                {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            println!("[cryptodbg] cipher-recv invoke {}", ms.1);
+                        }
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if matches!(ms.1.as_str(), "init" | "update" | "doFinal" | "getInstance") {
+                            if let Ok(Some(r)) = jdk::io::cipher_call(self, &ms.1, &args) {
+                                if let Some(v) = r {
+                                    return Ok(Some(v));
+                                }
+                                return Ok(None);
+                            }
+                        }
+                    }
+                }
+                if crate::dbg_flag("OVELO_IRESDBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                            eprintln!(
+                                "[ires] {} recvclass={} -> resolved {}",
+                                self.describe_method(midx),
+                                self.dbg_class_of(recv),
+                                self.describe_method(rl.midx)
+                            );
+                        }
+                    }
+                }
+                if crate::dbg_flag("OVELO_RSLVHIT") {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "dispatch" {
+                            let hit = self
+                                .type_desc_of(rl.class_idx)
+                                .unwrap_or_else(|_| "?".into());
+                            eprintln!("[rslvhit] dispatch INVOKE resolved={hit}");
+                        }
+                    }
+                }
+                rl
             }
             InvokeKind::Super { caller_class } => {
                 let sup = self
@@ -7107,6 +8572,19 @@ impl Vm {
                             },
                         },
                     };
+                    if crate::dbg_flag("OVELO_IRESDBG") {
+                        if let Ok(ms) = self.method_sig(loc.midx) {
+                            if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                                eprintln!(
+                                    "[fastget] {} h{h} field={} stored={:?} -> {:?}",
+                                    self.describe_method(loc.midx),
+                                    self.describe_field(f),
+                                    stored,
+                                    v
+                                );
+                            }
+                        }
+                    }
                     return Ok(Some(v));
                 }
             }
@@ -7165,6 +8643,28 @@ impl Vm {
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") && name.contains("ransform") {
+                        let desc: Vec<String> = args
+                            .iter()
+                            .map(|a| match a {
+                                V::I32(i) => format!("i{i}"),
+                                V::I64(l) => format!("l{l}"),
+                                V::Ref(h) => match self.heap.get(*h) {
+                                    Some(Obj::Array { data, .. }) => {
+                                        let hex: String = data
+                                            .iter()
+                                            .take(8)
+                                            .map(|v| format!("{:02x}", crate::jdk::i32v(*v) as u8))
+                                            .collect();
+                                        format!("arr[{}]{}", data.len(), hex)
+                                    }
+                                    _ => format!("ref{h}"),
+                                },
+                                _ => "other".into(),
+                            })
+                            .collect();
+                        eprintln!("[cryptodbg] native {class}.{name} args={}", desc.join(","));
+                    }
                     let r = jni::dispatch_native(
                         self,
                         addr,
@@ -7189,9 +8689,76 @@ impl Vm {
                     }
                     return r.map(void_resolved);
                 }
+                // A resolved-but-bodiless framework declaration must still
+                // consult the host implementation surface before stubbing —
+                // this path is where virtual resolution of e.g.
+                // `Drawable.jumpToCurrentState` lands, and skipping
+                // `jdk::call` here made real implementations unreachable
+                // for every method the hierarchy model declares (the
+                // isFallbackLineSpacingEnabled / getInstance /
+                // jumpToCurrentState fallthrough class). Same retry chain
+                // as call_builtin: exact owner, then the receiver's runtime
+                // descriptor, then the declared ancestors.
+                if let Some(r) = jdk::call(self, &class, &name, &sig, &args)? {
+                    return Ok(void_resolved(r));
+                }
+                if let Some(&V::Ref(h)) = args.first() {
+                    let rc = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        Some(Obj::Instance { class_idx, .. }) => self.type_desc_of(*class_idx).ok(),
+                        Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
+                        _ => None,
+                    };
+                    if let Some(rc) = rc.filter(|c| *c != class) {
+                        if let Some(r) = jdk::call(self, &rc, &name, &sig, &args)? {
+                            return Ok(void_resolved(r));
+                        }
+                    }
+                }
+                let mut ancestor = self.super_desc(&class);
+                for _ in 0..32 {
+                    let Some(desc) = ancestor else { break };
+                    if desc == class {
+                        break;
+                    }
+                    if let Some(r) = jdk::call(self, &desc, &name, &sig, &args)? {
+                        return Ok(void_resolved(r));
+                    }
+                    ancestor = self.super_desc(&desc);
+                }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
+            }
+            if self.aot.is_some() {
+                // Lazy compilation: methods become defined long after
+                // startup (lazy class loading), so an eager boot-time
+                // batch can never cover them — and compiling thousands
+                // of never-executed methods dominates boot. Compile on
+                // first dispatch instead; rejects are cached inside
+                // `Aot` so each method is attempted at most once.
+                if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
+                    let eligible = self.sig_int_typed(loc.midx);
+                    if eligible && std::env::var_os("OVELO_AOTDBG").is_some() {
+                        eprintln!(
+                            "[aot] attempt m{} {}",
+                            loc.midx,
+                            self.describe_method(loc.midx)
+                        );
+                    }
+                    if eligible {
+                        let code = self
+                            .dex_of(loc.midx)
+                            .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
+                        if let Some(code) = code {
+                            if let Some(aot) = self.aot.as_mut() {
+                                aot.compile(loc.midx, &code);
+                            }
+                        }
+                    } else if let Some(aot) = self.aot.as_mut() {
+                        aot.mark_attempted(loc.midx);
+                    }
+                }
             }
             if let Some(f) = self.aot.as_ref().and_then(|a| a.get(loc.midx)) {
                 return self
@@ -8104,27 +9671,24 @@ impl Vm {
     /// over an earlier same-name hit on a shallower class.
     pub(crate) fn find_field_by_name(
         &self,
-        mut class_idx: GIdx,
+        class_idx: GIdx,
         name: &str,
         is_static: bool,
         want_ty: Option<&str>,
     ) -> Option<GIdx> {
-        let mut name_hit = None;
-        for _ in 0..64 {
-            let Some((cg, def)) = self.def_loc_of(class_idx) else {
-                return name_hit;
-            };
-            let Some(d) = self.dex_of(cg) else {
-                return name_hit;
-            };
-            let Ok(cd) = d.class_data_rc(def) else {
-                return name_hit;
-            };
+        // Scan one class's declared fields: an exact `(name, want_ty)`
+        // match returns immediately; the first same-name field is the
+        // fallback hit.
+        let scan = |class_idx: GIdx, name_hit: &mut Option<GIdx>| -> Option<GIdx> {
+            let (cg, def) = self.def_loc_of(class_idx)?;
+            let d = self.dex_of(cg)?;
+            let cd = d.class_data_rc(def).ok()?;
             let it = if is_static {
                 &cd.static_fields
             } else {
                 &cd.instance_fields
             };
+            let mut exact = None;
             for f in it {
                 if let Ok(fi) = d.field(f.field_idx) {
                     let Ok(fname) = d.string(fi.name_idx) else {
@@ -8135,18 +9699,83 @@ impl Vm {
                     }
                     if let Some(want) = want_ty {
                         if d.type_descriptor(fi.type_idx as u32).ok().as_deref() == Some(want) {
-                            return Some(gx(gd(cg), f.field_idx));
+                            exact = Some(gx(gd(cg), f.field_idx));
+                            break;
                         }
                     }
                     if name_hit.is_none() {
-                        name_hit = Some(gx(gd(cg), f.field_idx));
+                        *name_hit = Some(gx(gd(cg), f.field_idx));
                     }
                 }
             }
-            if def.superclass_idx == u32::MAX {
+            exact
+        };
+        // Superclass chain first — a declaration nearer the receiver
+        // wins over any inherited interface constant.
+        let mut name_hit = None;
+        let mut cur = class_idx;
+        let mut supers = Vec::new();
+        for _ in 0..64 {
+            supers.push(cur);
+            if let Some(exact) = scan(cur, &mut name_hit) {
+                return Some(exact);
+            }
+            if name_hit.is_some() {
                 return name_hit;
             }
-            class_idx = gx(gd(cg), def.superclass_idx);
+            let Some((cg, def)) = self.def_loc_of(cur) else {
+                break;
+            };
+            if def.superclass_idx == u32::MAX {
+                break;
+            }
+            cur = gx(gd(cg), def.superclass_idx);
+        }
+        // Interface constants are inherited by sub-interfaces and
+        // implementors alike (`ECFieldElement.ONE` resolving to the
+        // `ECConstants` declaration). Walk the transitive interface set
+        // of every class on the superclass chain.
+        let mut seen: Vec<String> = Vec::new();
+        let mut ifaces: Vec<GIdx> = Vec::new();
+        for c in &supers {
+            if let Some((cg, def)) = self.def_loc_of(*c) {
+                if def.interfaces_off != 0 {
+                    if let Some(d) = self.dex_of(cg) {
+                        if let Ok(list) = d.type_list(def.interfaces_off) {
+                            for j in list {
+                                ifaces.push(gx(gd(cg), j as u32));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..256 {
+            let Some(i) = ifaces.pop() else {
+                break;
+            };
+            let id = self.type_desc_of(i).unwrap_or_default();
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            if let Some(exact) = scan(i, &mut name_hit) {
+                return Some(exact);
+            }
+            if name_hit.is_some() {
+                return name_hit;
+            }
+            if let Some((cg, def)) = self.def_loc_of(i) {
+                if def.interfaces_off != 0 {
+                    if let Some(d) = self.dex_of(cg) {
+                        if let Ok(list) = d.type_list(def.interfaces_off) {
+                            for j in list {
+                                ifaces.push(gx(gd(cg), j as u32));
+                            }
+                        }
+                    }
+                }
+            }
         }
         name_hit
     }
@@ -8243,6 +9872,536 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Resolved-method entry tracing: unlike OVELO_MTRACE (which keys
+        // on the *declared* invoke reference, hiding interface dispatch
+        // targets), this logs the method that actually enters the
+        // interpreter — the ground truth for "did the implementation
+        // body ever execute".
+        static MXT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(f) = MXT
+            .get_or_init(|| std::env::var("OVELO_MXTRACE").ok())
+            .as_deref()
+        {
+            if !f.is_empty() {
+                if let Some(d) = self.dex_of(loc.midx) {
+                    if let Ok(m) = d.method(gl(loc.midx)) {
+                        if let (Ok(td), Ok(n)) =
+                            (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                        {
+                            if td.contains(f) || format!("{td}.{n}").contains(f) {
+                                eprintln!("[mxtrace] {td}.{n}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+            && self
+                .method_sig(loc.midx)
+                .map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics"))
+                .unwrap_or(false)
+            && args.len() == 2;
+        let ae_sample: Option<(V, V)> = if *ADBG
+            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        {
+            let is_ae = self
+                .method_sig(loc.midx)
+                .map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics"))
+                .unwrap_or(false);
+            if is_ae {
+                thread_local! {
+                    static AECTR2: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                }
+                let c = AECTR2.with(|c| {
+                    let n = c.get() + 1;
+                    c.set(n);
+                    n
+                });
+                let bool_pair = args.len() == 2 && args.iter().all(|v| matches!(v, V::Ref(h) if *h != 0 && matches!(self.heap.get(*h), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Boolean;")));
+                let inst_pair = args.len() == 2
+                    && matches!(args[0], V::Ref(h) if h != 0)
+                    && args[0] != args[1]
+                    && match (args[0], args[1]) {
+                        (V::Ref(x), V::Ref(y)) => match (self.heap.get(x), self.heap.get(y)) {
+                            (
+                                Some(Obj::Instance { class_idx: a, .. }),
+                                Some(Obj::Instance { class_idx: b, .. }),
+                            ) => {
+                                a == b
+                                    && self
+                                        .type_desc_of(*a as _)
+                                        .map(|d| {
+                                            d.contains("LanguageQualifier")
+                                                || d.contains("RegionQualifier")
+                                                || d.contains("Density")
+                                        })
+                                        .unwrap_or(false)
+                            }
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                if (c.is_multiple_of(499) && c < 30000 && args.len() == 2) || bool_pair || inst_pair
+                {
+                    Some((args[0], args[1]))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let cimpl_sample: Option<String> = if !*ADBG
+            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        {
+            None
+        } else {
+            match self.method_sig(loc.midx) {
+                Ok(sig) => {
+                    let n = &sig.1;
+                    if ((n.starts_with("getMaxWidth-impl")
+                        || n.starts_with("getMinWidth-impl")
+                        || n.starts_with("getMaxHeight-impl")
+                        || n.starts_with("getMinHeight-impl"))
+                        && sig.0.contains("Constraints"))
+                        || n == "onMeasuredSizeChanged"
+                        || (n == "equals-impl0"
+                            && (sig.0.contains("Constraints") || sig.0.contains("IntSize"))
+                            && args.len() == 2
+                            && matches!(args[0], V::I64(x) if x != 0))
+                        || n.starts_with("setMeasuredSize")
+                        || n.starts_with("setMeasurementConstraints")
+                        || n == "setMeasureResult$ui"
+                        || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
+                        || n == "measure-3p2s80s"
+                        || n == "performRecompose"
+                        || n == "applyChanges"
+                        || n == "observeReads"
+                        || n == "invalidate$runtime"
+                        || n == "scheduleFrameEndCallback"
+                        || n == "recordComposerInvalidation"
+                        || n == "composeInitial"
+                        || n == "recompose"
+                        || n == "dispatchRecomposes"
+                        || n == "state"
+                        || n == "recordWriteOf"
+                        || n == "changed"
+                        || n == "requestRemeasure$ui"
+                        || n == "requestRelayout$ui"
+                        || n == "invalidate$ui"
+                        || n == "requestMeasure"
+                        || n == "markNodeAndSubtreesAsMeasurePending"
+                        || n == "rescheduleRemeasureOrRelayout$ui"
+                        || n == "booleanValue"
+                        || n == "getValue"
+                        || n == "setValue"
+                        || n == "onRemembered"
+                        || n == "launch"
+                        || n == "start"
+                        || n == "invokeSuspend"
+                        || n == "onForgotten"
+                        || n == "invalidate"
+                        || n == "recordWrite"
+                        || n == "apply"
+                        || n == "collect"
+                        || n == "emit"
+                        || n == "observe"
+                        || n == "takeSnapshot"
+                        || n == "registerApplyObserver"
+                        || n == "notifyObjectsInitialized"
+                        || n == "sendApplyNotifications"
+                        || n == "advance"
+                        || n == "advanceGlobalSnapshot"
+                        || n == "notifyWrite"
+                        || n == "currentSnapshot"
+                        || n == "writableRecord"
+                        || n == "recordModified$runtime"
+                        || n == "apply"
+                        || n == "registerGlobalWriteObserver"
+                        || n == "mergedWriteObserver"
+                        || n == "lock"
+                        || n == "unlock"
+                        || n == "tryLock"
+                        || n == "holdsLock"
+                        || n == "withLock"
+                        || n == "suspendCancellableCoroutine"
+                        || n == "observeTotalDuration"
+                        || n == "observeReads"
+                        || n == "onValueChangedForScope"
+                        || n == "<clinit>"
+                        || n == "rememberTransition"
+                        || n == "composed"
+                        || n == "resume"
+                        || n == "tryResume"
+                        || n == "completeResume"
+                        || n == "resumeWith"
+                        || n == "cancel"
+                        || n == "resumeCancellableWith"
+                        || n == "dispatch"
+                        || n == "enqueue"
+                        || n == "execute"
+                        || n == "setSnapshotStateObserver$animation_core"
+                        || n == "recalculateAnimationValue"
+                        || n == "animateOneFrame"
+                        || n == "transitionConfigured$animation_core"
+                        || n == "moveAnimationToInitialState"
+                        || n == "observe"
+                        || n == "onChanged"
+                        || n == "endAllAnimations"
+                        || n == "setCurrentState$animation_core"
+                        || n == "scheduleUpdate"
+                        || n == "invalidate"
+                        || n == "recordWrite"
+                        || n.starts_with("withFrameNanos")
+                        || n.starts_with("withInfiniteAnimationFrameNanos")
+                        || n == "doFrame"
+                        || n == "animateInternal"
+                        || n == "withFrameMillis"
+                        || n.starts_with("updateTarget")
+                        || n == "animateTo"
+                        || n == "snapTo"
+                        || n == "seekTo"
+                        || n == "seekToFraction"
+                        || n == "mutate"
+                        || n == "mutate$default"
+                        || n == "collectAsState"
+                        || n.starts_with("LaunchedEffect")
+                        || n == "composeRuntimeError"
+                        || n.starts_with("recompose")
+                        || n == "placeChildren"
+                        || n.starts_with("placeAt")
+                        || n == "layoutChildren"
+                        || n == "onPlaced"
+                        || n == "placeOuterCoordinator-MLgxB_4"
+                        || n.starts_with("placeSelf")
+                        || (n == "coerceIn" && sig.0.contains("MathKt"))
+                    {
+                        // Measure-policy frames: resolve the measurables list
+                        // size — an empty list means composition never parented
+                        // content under this node (composition-side break),
+                        // while a populated list measuring zero means the
+                        // policy's visibility/animation gating drops children.
+                        let lsz = if n == "measure-3p2s80s" {
+                            match args.get(2) {
+                                Some(V::Ref(h)) if *h != 0 => match self.heap.get(*h) {
+                                    Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) => format!(" listsize={}", l.len()),
+                                    Some(Obj::Instance { .. }) => {
+                                        let sz = self.call_virtual(*h, "size", &[]).ok().flatten();
+                                        format!(" listsize={sz:?}")
+                                    }
+                                    _ => String::new(),
+                                },
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        };
+                        let argcls = if n == "setValue" {
+                            match args.get(1) {
+                                Some(V::Ref(h)) if *h != 0 => {
+                                    format!(" valcls={}", self.dbg_class_of(*h))
+                                }
+                                Some(v) => format!(" val={v:?}"),
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        };
+                        let argstrs: Vec<String> = args
+                            .iter()
+                            .map(|v| match v {
+                                V::Ref(h) if *h != 0 => {
+                                    format!("Ref({}:{})", h, self.dbg_class_of(*h))
+                                }
+                                other => format!("{other:?}"),
+                            })
+                            .collect();
+                        Some(format!(
+                            "{}.{}{} args=[{}]{}{}",
+                            sig.0,
+                            sig.1,
+                            sig.2,
+                            argstrs.join(", "),
+                            lsz,
+                            argcls
+                        ))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
+        let ae_key: Option<(String, String)> = if is_ae_frame {
+            let short = |v: &V| match v {
+                V::Ref(h) if *h != 0 => self.dbg_class_of(*h),
+                other => format!("{other:?}"),
+            };
+            Some((short(&args[0]), short(&args[1])))
+        } else {
+            None
+        };
+        let out = self.exec_frame_inner(loc, args);
+        if let Some(key) = ae_key {
+            thread_local! {
+                static AEHIST: std::cell::RefCell<hashbrown::HashMap<(String, String), u64>> = std::cell::RefCell::new(hashbrown::HashMap::new());
+                static AECTR3: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let ae_result = matches!(out, Ok(Some(V::I32(1))));
+            AEHIST.with(|h| {
+                let mut m = h.borrow_mut();
+                *m.entry((key.0.clone(), format!("{}=>{}", key.1, ae_result)))
+                    .or_insert(0) += 1;
+            });
+            let total = AECTR3.with(|c| {
+                let n = c.get() + 1;
+                c.set(n);
+                n
+            });
+            if total.is_multiple_of(4000) {
+                let mut rows: Vec<((String, String), u64)> =
+                    AEHIST.with(|h| h.borrow().iter().map(|(k, v)| (k.clone(), *v)).collect());
+                rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+                eprintln!("[aehist] total={total}");
+                for ((ka, kb), cnt) in rows.iter().take(10) {
+                    eprintln!("  {cnt} {} vs {}", ka, kb);
+                }
+            }
+        }
+        if let Some((a, b)) = ae_sample {
+            let desc = |v: &V| match v {
+                V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                    Some(Obj::Instance {
+                        class_idx, fields, ..
+                    }) => {
+                        let mut s = format!(
+                            "inst#{h}:{}",
+                            self.type_desc_of(*class_idx as _)
+                                .map(|s| s.to_string())
+                                .unwrap_or_default()
+                        );
+                        for (fk, fv) in fields.iter().take(3) {
+                            if let V::Ref(rh) = fv {
+                                if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                    s.push_str(&format!(" {}={t:?}", self.describe_field(*fk)));
+                                }
+                            }
+                        }
+                        s
+                    }
+                    Some(Obj::Host {
+                        desc,
+                        state,
+                        fields,
+                        ..
+                    }) => {
+                        let base = format!(
+                            "host#{h}:{desc}<{}>",
+                            match state {
+                                HostState::Slot(v) => format!("slot:{v:?}"),
+                                HostState::Empty => "empty".into(),
+                                _ => "other".into(),
+                            }
+                        );
+                        if desc == "Ljava/lang/String;" {
+                            if let Some(&V::Ref(rh)) = fields.get(&(jdk::P_DATA as u64)) {
+                                if let Some(Obj::Str(t)) = self.heap.get(rh) {
+                                    return format!("hoststr:{:?}", &t[..t.len().min(40)]);
+                                }
+                            }
+                        }
+                        base
+                    }
+                    Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
+                    Some(_) => format!("obj#{h}"),
+                    None => format!("dead#{h}"),
+                },
+                other => format!("{other:?}"),
+            };
+            eprintln!(
+                "[aeqr] {} vs {} -> {:?}",
+                desc(&a),
+                desc(&b),
+                out.as_ref().ok().copied().flatten()
+            );
+        }
+        if let Some(d) = cimpl_sample {
+            // Unbox canonical-Boolean results on state reads — compose
+            // visibility gating hinges on these, and booleanValue is a
+            // host method invisible to frame tracing.
+            let mut extra = String::new();
+            if d.contains("getValue()") {
+                if let Some(V::Ref(h)) = out.as_ref().ok().copied().flatten() {
+                    if h != 0 {
+                        if let Some(Obj::Host {
+                            desc,
+                            state: HostState::Slot(v),
+                            ..
+                        }) = self.heap.get(h)
+                        {
+                            if desc == "Ljava/lang/Boolean;" {
+                                extra = format!(" BOOL={v:?}");
+                            }
+                        }
+                        if extra.is_empty() {
+                            extra = format!(" cls={}", self.dbg_class_of(h));
+                        }
+                    }
+                }
+            }
+            eprintln!(
+                "[cimpl] {d} -> {:?}{extra}",
+                out.as_ref().ok().copied().flatten()
+            );
+        }
+        out
+    }
+
+    fn exec_frame_inner(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
+            let eff = self.describe_method(loc.midx);
+            if f.is_empty() || eff.contains(f.as_str()) {
+                eprintln!("[exec] enter {eff}");
+            }
+        }
+        if crate::dbg_flag("OVELO_LCDBG") {
+            let eff = self.describe_method(loc.midx);
+            if eff.contains("LifecycleRegistry;.moveToState")
+                || eff.contains("LifecycleRegistry;.handleLifecycleEvent")
+                || eff.contains("LifecycleRegistry;.setCurrentState")
+            {
+                let ord = args
+                    .get(1)
+                    .map(|v| crate::jdk::lang::enum_ordinal(self, *v))
+                    .unwrap_or(-1);
+                let thish = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                eprintln!(
+                    "[lc] {} h{thish} arg-ordinal={ord}",
+                    eff.split('(').next().unwrap_or("")
+                );
+            }
+        }
+        static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
+            thread_local! {
+                static COUNTS: std::cell::RefCell<std::collections::HashMap<GIdx, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
+                static TOTAL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                static NEXTDUMP: std::cell::Cell<u64> = const { std::cell::Cell::new(100_000) };
+            }
+            let midx = loc.midx;
+            let (total, dump) = TOTAL.with(|t| {
+                let n = t.get() + 1;
+                t.set(n);
+                COUNTS.with(|c| {
+                    *c.borrow_mut().entry(midx).or_insert(0) += 1;
+                });
+                NEXTDUMP.with(|d| (n, n >= d.get()))
+            });
+            let _ = total;
+            if dump {
+                NEXTDUMP.with(|d| d.set(d.get() * 2));
+                let mut top: Vec<(GIdx, u64)> =
+                    COUNTS.with(|c| c.borrow().iter().map(|(k, v)| (*k, *v)).collect::<Vec<_>>());
+                top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                eprintln!("[topmethods] total_frames={total}");
+                for (m, n) in top.iter().take(45) {
+                    eprintln!("  {n:>9} {}", self.describe_method(*m));
+                }
+                for (m, n) in top.iter() {
+                    let d = self.describe_method(*m);
+                    if d.contains("requestRemeasure")
+                        || d.contains("markNodeAsDirty")
+                        || d.contains("applyChanges")
+                        || d.contains("performRecompose")
+                        || d.contains("remeasureAndRelayout")
+                        || d.contains("invalidateParentData")
+                        || d.contains("requestMeasure")
+                        || d.contains("onMeasure")
+                    {
+                        eprintln!("  [key] {n:>9} {d}");
+                    }
+                }
+            }
+        }
+        static CDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
+            if let Ok(sig) = self.method_sig(loc.midx) {
+                let n = &sig.1;
+                if n.contains("onstraints")
+                    || n.starts_with("measureAndLayout")
+                    || n.starts_with("doRemeasure")
+                    || n.starts_with("remeasure")
+                    || n.starts_with("forceMeasure")
+                    || (n == "layout" && sig.0.contains("compose"))
+                    || (n == "measure" && sig.0.contains("compose"))
+                {
+                    eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
+                }
+                if n == "areEqual" && sig.0.contains("Intrinsics") && false {
+                    thread_local! {
+                        static AECTR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                    }
+                    let c = AECTR.with(|c| {
+                        let n = c.get() + 1;
+                        c.set(n);
+                        n
+                    });
+                    if c.is_multiple_of(997) && c < 20000 {
+                        let desc = |v: &V| match v {
+                            V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Instance {
+                                    class_idx, fields, ..
+                                }) => {
+                                    let mut s = format!(
+                                        "inst#{h}:{}",
+                                        self.type_desc_of(*class_idx as _)
+                                            .map(|s| s.to_string())
+                                            .unwrap_or_default()
+                                    );
+                                    for (fk, fv) in fields.iter().take(3) {
+                                        if let V::Ref(rh) = fv {
+                                            if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                                s.push_str(&format!(
+                                                    " {}={t:?}",
+                                                    self.describe_field(*fk)
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    s
+                                }
+                                Some(Obj::Host { desc, state, .. }) => format!(
+                                    "host#{h}:{desc}<{}>",
+                                    match state {
+                                        HostState::Slot(v) => format!("slot:{v:?}"),
+                                        HostState::Empty => "empty".into(),
+                                        _ => "other".into(),
+                                    }
+                                ),
+                                Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
+                                Some(_) => format!("obj#{h}"),
+                                None => format!("dead#{h}"),
+                            },
+                            other => format!("{other:?}"),
+                        };
+                        let a = args.first().map(desc).unwrap_or_default();
+                        let b = args.get(1).map(desc).unwrap_or_default();
+                        eprintln!("[aeq] {a} vs {b}");
+                    }
+                }
+            }
+        }
         let code_hit = self.code_cache.borrow().get(&loc.midx).cloned();
         let code = if let Some(c) = code_hit {
             c
@@ -8336,10 +10495,13 @@ impl Vm {
         // arrays one element per dex op — a big composition legitimately
         // clears the 20M default, so the cap is env-overrideable for
         // diagnosis/throughput trade-offs.
-        let budget: u64 = std::env::var("OVELO_BUDGET")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(20_000_000);
+        static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let budget: u64 = *BUDGET.get_or_init(|| {
+            std::env::var("OVELO_BUDGET")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(20_000_000)
+        });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let mut steps: u64 = 0;
         loop {
@@ -8397,8 +10559,26 @@ impl Vm {
                 Ok(Out::Return(v)) => return Ok(v),
                 Err(E::Vm(e)) => {
                     if self.trace_throw {
+                        // Propagating vm errors re-wrap at every frame, so the
+                        // rendered message is a staircase of repeated
+                        // `DEX_UNSUPPORTED [dex_exec] dexrt.invoke.unresolved:`
+                        // prefixes that pushes the actual target out of view.
+                        // Collapse the repetition to the innermost cause.
+                        let raw = e.to_string();
+                        let mut collapsed = raw.clone();
+                        loop {
+                            let n = collapsed.replace(
+                                "dexrt.invoke.unresolved: DEX_UNSUPPORTED [dex_exec] ",
+                                "dexrt.invoke.unresolved: ",
+                            );
+                            let done = n == collapsed;
+                            collapsed = n;
+                            if done {
+                                break;
+                            }
+                        }
                         eprintln!(
-                            "[vmerr] {} +{pc:04x}: {e}",
+                            "[vmerr] {} +{pc:04x}: {collapsed}",
                             self.describe_method(fr.loc.midx)
                         );
                     }
@@ -8562,14 +10742,28 @@ impl Vm {
     }
 
     fn i32v(v: V) -> Rt<i32> {
+        // Lenient coercion: dex bytecode is type-verified, so a
+        // non-I32 reaching an int operand means a runtime builtin
+        // answered with a mismatched type (e.g. a dimension getter
+        // yielding F32 where the caller does int bit math). Truncating
+        // is always closer to the verified intent than faulting the
+        // whole frame chain — a hard error here killed every view
+        // construction whose attribute math touched a float-typed
+        // value (Material Files crash in q13.g).
         match v {
             V::I32(i) => Ok(i),
+            V::I64(i) => Ok(i as i32),
+            V::F32(f) => Ok(f as i32),
+            V::F64(f) => Ok(f as i32),
             _ => Err(E::Vm(errd("dexrt.type", format!("i32v {v:?}")))),
         }
     }
     fn i64v(v: V) -> Rt<i64> {
         match v {
             V::I64(i) => Ok(i),
+            V::I32(i) => Ok(i as i64),
+            V::F32(f) => Ok(f as i64),
+            V::F64(f) => Ok(f as i64),
             _ => Err(E::Vm(errd("dexrt.type", format!("i64v {v:?}")))),
         }
     }
@@ -8623,6 +10817,32 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        if crate::dbg_flag("OVELO_ITRACE") {
+            thread_local! {
+                static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+            }
+            let midx_key = fr.loc.midx as usize;
+            let m = IMATCH.with(|c| {
+                if let Some(v) = c.borrow().get(&midx_key) {
+                    return *v;
+                }
+                let md = self.describe_method(fr.loc.midx);
+                let v = IFLT.with(|f| {
+                    let mut fm = f.borrow_mut();
+                    if fm.is_none() {
+                        *fm = Some(std::env::var("OVELO_ITRACE").unwrap_or_default());
+                    }
+                    fm.as_ref()
+                        .is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                });
+                c.borrow_mut().insert(midx_key, v);
+                v
+            });
+            if m {
+                eprintln!("[itrace] {:x} op{:02x} r{:?}", pc, op, ins.regs);
+            }
+        }
         let regs = &ins.regs;
         let r = |i: usize| Self::reg(fr, regs.get(i).copied().unwrap_or(0) as usize);
         // Instruction indexes are dex-local; `di` is the frame's dex.
@@ -8671,7 +10891,27 @@ impl Vm {
             }
             // ---- returns ----
             0x0e => return Ok(Out::Return(None)),
-            0x0f..=0x11 => return Ok(Out::Return(Some(r(0)?))),
+            0x0f..=0x11 => {
+                let rv = r(0)?;
+                if crate::dbg_flag("OVELO_RETDBG") {
+                    thread_local! {
+                        static FLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                    }
+                    let md = self.describe_method(fr.loc.midx);
+                    let hit = FLT.with(|f| {
+                        let mut fm = f.borrow_mut();
+                        if fm.is_none() {
+                            *fm = Some(std::env::var("OVELO_RETDBG").unwrap_or_default());
+                        }
+                        fm.as_ref()
+                            .is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                    });
+                    if hit {
+                        eprintln!("[retdbg] {md} -> {rv:?}");
+                    }
+                }
+                return Ok(Out::Return(Some(rv)));
+            }
             // ---- consts ----
             0x12..=0x14 => set!(regs[0], V::I32(ins.lit.unwrap_or(0) as i32)),
             0x15 => set!(regs[0], V::I32((ins.lit.unwrap_or(0) << 16) as i32)),
@@ -8794,10 +11034,7 @@ impl Vm {
                         state,
                     })
                 } else {
-                    self.heap.alloc(Obj::Instance {
-                        class_idx: self.canon(ty),
-                        fields: HashMap::new(),
-                    })
+                    self.alloc_instance_interned(ty)
                 };
                 self.mark_view_alloc(h, ty);
                 set!(regs[0], V::Ref(h));
@@ -8853,6 +11090,11 @@ impl Vm {
                     return Err(
                         self.throw_builtin("Ljava/lang/NullPointerException;", "throw null")
                     );
+                }
+                if crate::dbg_flag("OVELO_THROWDBG") {
+                    let cls = self.dbg_class_of(h);
+                    let md = self.describe_method(fr.loc.midx);
+                    eprintln!("[throwdbg] athrow {cls} from {md}");
                 }
                 // First-throw wins: a catch-all `throw` at the top of a
                 // helper (FragmentManager force-complete & co) would
@@ -9160,16 +11402,27 @@ impl Vm {
                         )));
                     }
                 };
+                if crate::dbg_flag("OVELO_IGETNULL") && matches!(stored, None | Some(V::Ref(0))) {
+                    eprintln!(
+                        "[igetnull] {} obj={} in {}",
+                        self.describe_field(gi(ins.idx.unwrap_or(0))),
+                        h,
+                        self.describe_method(fr.loc.midx)
+                    );
+                }
                 if self
                     .trace_field
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = stored.and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iget {} obj={} -> {:?} in {}",
+                        "[ftrace] iget {} obj={} -> {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>()))
+                            .unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -9209,11 +11462,14 @@ impl Vm {
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = r(0).ok().and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iput {} obj={} <- {:?} in {}",
+                        "[ftrace] iput {} obj={} <- {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>()))
+                            .unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -9245,8 +11501,17 @@ impl Vm {
             0x60..=0x66 => {
                 let fl = ins.idx.unwrap_or(0);
                 let f = self.canon_field(gi(fl));
-                let owner =
-                    self.canon(gi(self.dexes[di].field(fl).map_err(E::Vm)?.class_idx as u32));
+                // The static lives on the DECLARING class of the
+                // canonical field, not the class the reference happens
+                // to name: interface constants (`ECConstants.ONE`)
+                // reached through a sub-interface or implementor ref
+                // must initialize and read the declaring interface.
+                let owner = self.static_field_owner(f).unwrap_or_else(|| {
+                    self.canon(gi(self.dexes[di]
+                        .field(fl)
+                        .map(|fi| fi.class_idx as u32)
+                        .unwrap_or(0)))
+                });
                 let main_dispatcher_static = self.dbg_field_name(f)
                     == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher";
                 if !main_dispatcher_static {
@@ -9259,6 +11524,13 @@ impl Vm {
                     .statics
                     .get(&f)
                     .copied();
+                if crate::dbg_flag("OVELO_FFDBG")
+                    && self
+                        .dbg_field_name(f)
+                        .contains("CatalogFeatureFlagProvider")
+                {
+                    eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
+                }
                 if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)
                 {
                     let fd = self.dexes[di].field(fl).map_err(E::Vm)?;
@@ -9321,8 +11593,12 @@ impl Vm {
             0x67..=0x6d => {
                 let fl = ins.idx.unwrap_or(0);
                 let f = self.canon_field(gi(fl));
-                let owner =
-                    self.canon(gi(self.dexes[di].field(fl).map_err(E::Vm)?.class_idx as u32));
+                let owner = self.static_field_owner(f).unwrap_or_else(|| {
+                    self.canon(gi(self.dexes[di]
+                        .field(fl)
+                        .map(|fi| fi.class_idx as u32)
+                        .unwrap_or(0)))
+                });
                 self.ensure_init(owner)?;
                 self.classes
                     .entry(owner)
@@ -9918,6 +12194,281 @@ mod tests {
 
     use ovelo_dex::testdex::*;
 
+    // Regression test for the render-delay fix (#485): when the popup
+    // frame sweep assigns frames it must bump draw_gen so the
+    // materializer's short-circuit re-scans on the next tick — silently
+    // assigned frames never reached the screen for seconds (cont.273).
+    // Equally: a no-change sweep must NOT bump (per-tick re-materialize
+    // would spin a core).
+    #[test]
+    fn sweep_popup_frames_bumps_draw_gen_only_on_change() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, parent, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::pseudo_set(&mut vm, child, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::view::build_unframed_pair(&mut vm, parent, child);
+        vm.view_roots.push(parent);
+
+        let before = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert!(
+            vm.draw_gen != before,
+            "sweep that assigns frames must signal re-materialize"
+        );
+        let settled = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "idempotent sweep must not bump — steady state stays quiet"
+        );
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "settled sweep must stay generation-gated rather than rescanning every tick"
+        );
+
+        jdk::view::frame_set(&mut vm, child, 0, 0, 0, 0);
+        vm.sweep_popup_frames();
+        let right = jdk::view::dex_view_frame(&vm, child)
+            .map(|f| f.2)
+            .unwrap_or(0);
+        assert_eq!(right, 200, "a view mutation must re-arm the rescue sweep");
+    }
+
+    // Regression test for the frame-chain re-arm (cont.88): on real
+    // hardware vsync is continuous, so a frame-callback chain that drops
+    // one re-post is not fatal. On this cooperative VM the death was
+    // permanent — tasks.org's post-boot navigation enter-transition
+    // froze at its zero-size initial state and the edit screen measured
+    // into degenerate zero-width frames. The dead chain must re-arm
+    // against the most recent live callback without any opt-in flag.
+    #[test]
+    fn dead_frame_chain_rearms_against_last_live_callback() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let cb = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        v.last_frame_cb = cb;
+        v.recent_frame_cbs.push_back(cb);
+        assert!(
+            v.rearm_dead_frame_chain(1000),
+            "dead chain with a live callback must re-arm"
+        );
+        assert_eq!(v.frame_callbacks.len(), 1);
+        assert_eq!(v.frame_callbacks[0], (cb, 1016));
+        // A live chain is never double-armed.
+        assert!(!v.rearm_dead_frame_chain(1000));
+        assert_eq!(v.frame_callbacks.len(), 1);
+        // No callback handle → nothing to arm against.
+        v.frame_callbacks.clear();
+        v.last_frame_cb = 0;
+        v.recent_frame_cbs.clear();
+        assert!(!v.rearm_dead_frame_chain(1000));
+        assert!(v.frame_callbacks.is_empty());
+    }
+
+    // Regression test for the int_intern retention fix: interning
+    // dedups live boxing but must not retain — an unreferenced interned
+    // integer collects and its table entry is evicted (measured leak:
+    // 10,810 interned integers = 64% of the post-collect live heap on
+    // tasks.org idle).
+    // count_reachable powers the scan-pinning measurement: a root set
+    // that references an object chain counts exactly the reachable
+    // objects, and dropping the root drops the count.
+    #[test]
+    fn count_reachable_reflects_rootedness() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let inner = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let outer = v.alloc_host(
+            "Ljava/lang/Object;",
+            crate::value::HostState::Slot(V::Ref(inner)),
+        );
+        let _noise = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let rooted = v.heap.count_reachable([outer]);
+        let unrooted = v.heap.count_reachable([]);
+        assert!(
+            rooted >= 2,
+            "outer+inner reachable through the slot: {rooted}"
+        );
+        assert!(
+            rooted > unrooted,
+            "unrooted noise must not count: rooted={rooted} unrooted={unrooted}"
+        );
+    }
+
+    // The collection trigger must key off occupied slots (live +
+    // uncollected garbage), not the never-shrinking slot-array
+    // high-water mark: freed slots are recycled without len growing, so
+    // a len-keyed mark lets garbage accumulate proportional to the worst
+    // churn peak instead of the live footprint.
+    #[test]
+    fn gc_mark_tracks_occupied_not_highwater_len() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        // Churn 30k temporaries, then keep only a handful live.
+        for _ in 0..30_000 {
+            v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        }
+        let keep: Vec<u32> = (0..10)
+            .map(|_| v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty))
+            .collect();
+        let freed = v.collect_garbage(&mut keep.iter().copied());
+        assert!(freed > 20_000, "temporaries must be swept: {freed}");
+        let len = v.heap.len();
+        let occupied = v.heap.occupied();
+        assert!(occupied < 1_000, "live footprint small: {occupied}");
+        assert!(
+            v.gc_mark < len,
+            "mark {} must track occupied (~{}), not high-water len {}",
+            v.gc_mark,
+            occupied * 3 / 2,
+            len
+        );
+    }
+
+    #[test]
+    fn gc_evicts_dead_int_intern_entries() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        // Box a value outside the -128..=1024 cache range so the intern
+        // table path engages.
+        let boxed = crate::jdk::boxed_integer(&mut v, 99_991);
+        let h = match boxed {
+            V::Ref(h) => h,
+            _ => panic!("boxed integer must be a ref"),
+        };
+        assert!(v.int_intern.contains_key(&99_991));
+        // Live reference keeps both object and entry.
+        v.collect_garbage(&mut std::iter::once(h));
+        assert!(v.int_intern.contains_key(&99_991));
+        assert!(v.heap.get(h).is_some());
+        // Unreferenced: collects, and the intern entry is evicted.
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            !v.int_intern.contains_key(&99_991),
+            "dead interned integer must be evicted from int_intern"
+        );
+    }
+
+    // Regression test for the suspended-coroutine GC starvation fix:
+    // a heap object referenced only by a handle-valued word inside a
+    // suspended coroutine's stack memory must survive collection, and
+    // the depth/stack counters (which now count suspended frames) must
+    // no longer block collection outright.
+    #[test]
+    fn gc_conservative_coroutine_stack_scan_roots_handles() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1)],
+        });
+        // Fake suspended-coroutine memory embedding the handle at a
+        // 4-mod-8 offset (low/high half coverage) — plus control words.
+        let mut mem = vec![0u128; 8];
+        // SAFETY: memory layout reinterpretation of the test buffer itself.
+        #[allow(unsafe_code)]
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16) };
+        bytes[4..8].copy_from_slice(&(h as u32).to_le_bytes());
+        bytes[64..68].copy_from_slice(&(h as u32).to_le_bytes());
+        let start = mem.as_ptr() as usize;
+        v.worker_stack_ranges
+            .insert(999999, (start, start + mem.len() * 16));
+        let freed = v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h).is_some(),
+            "handle embedded in coroutine stack memory must root the object (freed={freed})"
+        );
+        // Control: once the range is gone the unreferenced object collects.
+        v.worker_stack_ranges.remove(&999999);
+        let _keep = mem.as_ptr(); // mem must outlive the scan above
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h).is_none(),
+            "unreferenced object must collect once the scan range is gone"
+        );
+    }
+
+    // Scan-result caching: a suspended coroutine's roots are cached per
+    // resume generation — the cached set is reused while the generation
+    // is unchanged and recomputed after a bump, so references written by
+    // a fresh activation are never missed.
+    #[test]
+    fn gc_scan_cache_invalidates_on_resume_generation() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let h1 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1)],
+        });
+        let h2 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(2)],
+        });
+        let mut mem = vec![0u128; 8];
+        // SAFETY: memory layout reinterpretation of the test buffer itself.
+        #[allow(unsafe_code)]
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16) };
+        bytes[4..8].copy_from_slice(&(h1 as u32).to_le_bytes());
+        let start = mem.as_ptr() as usize;
+        v.worker_stack_ranges
+            .insert(999999, (start, start + mem.len() * 16));
+
+        // First scan at generation 0: h1 rooted, cache populated. h2 is
+        // not yet embedded anywhere — keep it alive through an extra
+        // root or the first sweep reclaims it before the test starts.
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(v.heap.get(h1).is_some(), "h1 must survive the first scan");
+        assert!(v.worker_scan_cache.contains_key(&999999));
+
+        // The coroutine "runs again": memory contents change — h1's word
+        // is overwritten, h2's appears.
+        bytes[4..8].copy_from_slice(&0u32.to_le_bytes());
+        bytes[64..68].copy_from_slice(&(h2 as u32).to_le_bytes());
+
+        // Without a generation bump the cached roots are reused: h2 is
+        // not yet scan-rooted (it can still be kept by other roots, so
+        // only assert h1 stays pinned by the stale cache).
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(
+            v.heap.get(h1).is_some(),
+            "stale cache still pins h1 — proves the cache is in use"
+        );
+
+        // After the resume generation bumps, the rescan must root h2 and
+        // release h1.
+        v.worker_resume_gen.insert(999999, 1);
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h2).is_some(),
+            "post-resume scan must root the newly written reference"
+        );
+        assert!(
+            v.heap.get(h1).is_none(),
+            "stale reference must collect once the cache invalidates"
+        );
+        v.worker_stack_ranges.remove(&999999);
+        let _keep = mem.as_ptr();
+    }
+
     fn vm(bytes: Vec<u8>) -> Vm {
         Vm::new(DexFile::open(bytes).unwrap()).unwrap()
     }
@@ -10059,6 +12610,78 @@ mod tests {
         assert_eq!(e.cause(), "dexrt.exception.uncaught");
     }
 
+    // Regression for the receiver-hierarchy fallback: invoke-virtual keys
+    // on the DECLARING class, so channel/stream close always targets
+    // Closeable.close (every try-with-resources) or the spi base — the
+    // implementation keyed on the concrete class never ran and channels
+    // never closed (1121 stubs per tasks.org interaction; 3 after, all
+    // intentional correct-negatives). The fallback resolves unhandled
+    // virtuals through the receiver's runtime class and host hierarchy.
+    #[test]
+    fn interface_keyed_close_resolves_through_receiver_class() {
+        let extclose = C {
+            ext: true,
+            class: "Ljava/io/Closeable;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "close",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let entry = cls(
+            "LT;",
+            vec![M {
+                name: "main",
+                ret: "V",
+                params: &["Ljava/io/Closeable;"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 1,
+                // invoke-virtual {v0},Closeable.close ; return-void
+                insns: vec![0x106e, 0x0000, 0x0000, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        );
+        let (mut b, ix) = build(&[extclose, entry]);
+        let mc = ix.m("Ljava/io/Closeable;", "close");
+        for i in (0..b.len() - 4).step_by(2) {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x106e {
+                b[i + 2..i + 4].copy_from_slice(&(mc as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        let tp = std::env::temp_dir().join("ovelo-recv-fallback-test.bin");
+        std::fs::write(&tp, b"abc").unwrap();
+        let f = std::fs::File::open(&tp).unwrap();
+        let ch = v.alloc_host(
+            "Ljava/nio/channels/FileChannel;",
+            crate::value::HostState::File(f),
+        );
+        v.run("LT;", "main", &[V::Ref(ch)]).unwrap();
+        // The FileChannel.close implementation releases backing state:
+        // reaching it through the receiver fallback is observable.
+        match v.heap.get(ch) {
+            Some(Obj::Host {
+                state: crate::value::HostState::Empty,
+                ..
+            }) => {}
+            other => panic!("close must release the backing state, got {other:?}"),
+        }
+    }
+
     #[test]
     fn virtual_dispatch_picks_override() {
         let base = C {
@@ -10099,6 +12722,73 @@ mod tests {
         }
         let mut v = vm(b);
         assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(2)));
+    }
+
+    // Regression test for the interface-statics fix: a static field
+    // declared on an interface (`LI.x`) but referenced through an
+    // implementor (`LC.x`) must resolve to the declaring interface —
+    // triggering ITS `<clinit>` and reading the same storage slot the
+    // clinit wrote. BouncyCastle's `ECConstants.ONE` is exactly this
+    // shape: dex code reads the constant through `ECFieldElement` and
+    // the uninitialized child ref used to yield null (NPE inside EC
+    // point multiplication) because interface hierarchies were never
+    // walked and `owner` was the reference-side class.
+    #[test]
+    fn interface_static_resolves_to_declaring_interface() {
+        let iface = C {
+            class: "LI;",
+            sfields: &[("I", "x")],
+            methods: vec![M {
+                name: "<clinit>",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x7112, // const/4 v1,7
+                    0x0169, 0x0000, // sput v1,LI.x (patched)
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+            ..cls("LI;", vec![])
+        };
+        let implementor = C {
+            class: "LC;",
+            ifaces: &["LI;"],
+            ..cls("LC;", vec![])
+        };
+        extra_fref("LC;", "I", "x");
+        let entry = C {
+            class: "LT;",
+            methods: vec![dir(
+                "main",
+                0,
+                vec![
+                    0x0060, 0x0000, // sget v0,LC.x (patched — refs the implementor)
+                    0x000f, // return v0
+                ],
+            )],
+            ..cls("LT;", vec![])
+        };
+        let (mut b, ix) = build(&[iface, implementor, entry]);
+        let fx_decl = ix.f("LI;", "x");
+        let fx_ref = ix.f("LC;", "x");
+        assert_ne!(fx_decl, fx_ref);
+        for i in (0..b.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([b[i], b[i + 1]]);
+            if w == 0x0169 {
+                b[i + 2..i + 4].copy_from_slice(&(fx_decl as u16).to_le_bytes());
+            }
+            if w == 0x0060 {
+                b[i + 2..i + 4].copy_from_slice(&(fx_ref as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(7)));
     }
 
     #[test]
@@ -10427,5 +13117,28 @@ mod tests {
         let mut v = vm(b);
         assert_eq!(v.enable_aot(), 0);
         assert_eq!(v.run("LT;", "f", &[]).unwrap(), Some(V::I32(-1)));
+    }
+
+    // Regression pin for the lenient operand coercion: dex bytecode is
+    // type-verified, so a mismatched runtime type reaching an int/float
+    // operand must truncate/bit-interpret rather than fault — hard errors
+    // here killed every view construction whose attribute math touched
+    // float-typed dimension values (Material Files blank screen).
+    #[test]
+    fn lenient_operand_coercion() {
+        fn ok<T>(r: Rt<T>) -> T {
+            match r {
+                Ok(v) => v,
+                Err(_) => panic!("coercion faulted"),
+            }
+        }
+        assert_eq!(ok(Vm::i32v(V::F32(12.9))), 12);
+        assert_eq!(ok(Vm::i32v(V::I64(0x1_0000_0007))), 7);
+        assert_eq!(ok(Vm::i64v(V::I32(-3))), -3);
+        assert_eq!(ok(Vm::i64v(V::F64(4.9))), 4);
+        // I32 bits reaching an F32 operand interpret as bits, not numerics.
+        assert_eq!(ok(Vm::f32v(V::I32(0x3f800000))), 1.0f32);
+        assert_eq!(ok(Vm::f64v(V::I64(0x3ff0_0000_0000_0000))), 1.0f64);
+        assert!(Vm::i32v(V::Ref(0)).is_err());
     }
 }

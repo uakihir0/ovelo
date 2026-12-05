@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! dump instructions of methods whose name matches a substring
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

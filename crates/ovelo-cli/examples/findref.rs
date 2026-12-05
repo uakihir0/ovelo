@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find callers of <owner>.<name> in an apk's dexes
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

@@ -7,6 +7,9 @@ enum ClassItem {
     Char(char),
     Range(char, char),
     Set(u8), // b'd' | b'D' | b'w' | b'W' | b's' | b'S'
+    /// Unicode general category (`\p{L}` style): coarse ASCII letter of
+    /// the category name plus negation (`\P` or `\p{^`).
+    UClass(u8, bool),
 }
 
 impl ClassItem {
@@ -23,6 +26,26 @@ impl ClassItem {
                 b'S' => !c.is_whitespace(),
                 _ => false,
             },
+            // Rust char classification maps the common general categories
+            // closely enough for text processing; scripts (IsLatin etc)
+            // are not modeled.
+            ClassItem::UClass(k, neg) => {
+                let yes = match k {
+                    b'L' => c.is_alphabetic(),
+                    b'u' => c.is_uppercase(),
+                    b'l' => c.is_lowercase(),
+                    b't' => c.is_uppercase(), // titlecase approximated
+                    b'N' | b'd' => c.is_numeric(),
+                    b'Z' => c.is_whitespace(),
+                    b'P' => c.is_ascii_punctuation(),
+                    b'S' => {
+                        c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation()
+                    }
+                    b'C' => c.is_control(),
+                    _ => false,
+                };
+                yes != *neg
+            }
         }
     }
 }
@@ -299,6 +322,16 @@ impl<'a> Parser<'a> {
                 })
             }
             Some('E') => Ok(Ast::Empty),
+            Some('p') | Some('P') => {
+                let outer_neg = self.p[self.i - 1] == 'P';
+                match parse_uclass(self) {
+                    Some((k, inner_neg)) => Ok(Ast::Class {
+                        neg: false,
+                        items: vec![ClassItem::UClass(k, outer_neg != inner_neg)],
+                    }),
+                    None => Err("bad \\p category".into()),
+                }
+            }
             Some(c) => Ok(Ast::Char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
         }
@@ -325,6 +358,14 @@ impl<'a> Parser<'a> {
                         let k = self.p[self.i - 1] as u8;
                         items.push(ClassItem::Set(k));
                         continue;
+                    }
+                    Some('p') | Some('P') => {
+                        let outer_neg = self.p[self.i - 1] == 'P';
+                        if let Some((k, inner_neg)) = parse_uclass(self) {
+                            items.push(ClassItem::UClass(k, outer_neg != inner_neg));
+                            continue;
+                        }
+                        return Err("bad \\p in class".into());
                     }
                     Some('n') => lo = '\n',
                     Some('r') => lo = '\r',
@@ -361,6 +402,48 @@ impl<'a> Parser<'a> {
         }
         Ok(Ast::Class { neg, items })
     }
+}
+
+/// Parse a unicode general-category reference after `\\p`/`\\P`:
+/// both `\\pL` and `\\p{Lu}`/`\\p{^Lu}` forms. Answers the coarse
+/// letter used by [`ClassItem::UClass`] plus the inner negation.
+fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
+    let mut neg = false;
+    let name: String = if p.eat('{') {
+        let mut s = String::new();
+        if p.peek() == Some('^') {
+            neg = true;
+            p.i += 1;
+        }
+        // Strip a java-style Is/IsXxxx script prefix — unmodelled, fall
+        // back to nothing rather than miscompile.
+        while let Some(c) = p.peek() {
+            if c == '}' {
+                break;
+            }
+            s.push(c);
+            p.i += 1;
+        }
+        if !p.eat('}') {
+            return None;
+        }
+        s
+    } else {
+        p.next().map(|c| c.to_string())?
+    };
+    let key = match name.as_str() {
+        "L" | "Letter" => b'L',
+        "Lu" | "Uppercase" | "UppercaseLetter" => b'u',
+        "Ll" | "Lowercase" | "LowercaseLetter" => b'l',
+        "Lt" | "TitlecaseLetter" => b't',
+        "N" | "Nd" | "Digit" | "DecimalDigit" => b'N',
+        "Z" | "Zs" | "SpaceSeparator" | "Whitespace" | "space" => b'Z',
+        "P" | "Punctuation" | "Punct" => b'P',
+        "S" | "Symbol" => b'S',
+        "C" | "Cc" | "Control" => b'C',
+        _ => return None,
+    };
+    Some((key, neg))
 }
 
 fn emit(a: &Ast, out: &mut Vec<Inst>) {
@@ -473,11 +556,33 @@ type Saves = std::rc::Rc<Vec<Option<usize>>>;
 pub(crate) struct Rx {
     insts: Vec<Inst>,
     nslots: usize,
+    caseless: bool,
 }
 
 impl Rx {
     pub(crate) fn compile(pat: &str) -> Result<Rx, String> {
-        let chars: Vec<char> = pat.chars().collect();
+        // Leading inline flags `(?i)` `(?s)` `(?m)` — java.util.regex
+        // exposes them both in-pattern and through compile(regex, flags);
+        // CASE_INSENSITIVE is the one real code actually uses, so it is
+        // modeled exactly (ASCII case folding); s/m adjust the Any/Bol
+        // semantics the engine already approximates.
+        let mut caseless = false;
+        let mut rest = pat;
+        while let Some(inner) = rest.strip_prefix("(?") {
+            let end = match inner.find(')') {
+                Some(e) => e,
+                None => break,
+            };
+            let flags = &inner[..end];
+            if flags.is_empty() || !flags.chars().all(|c| matches!(c, 'i' | 's' | 'm' | 'u')) {
+                break;
+            }
+            if flags.contains('i') || flags.contains('u') {
+                caseless = true;
+            }
+            rest = &inner[end + 1..];
+        }
+        let chars: Vec<char> = rest.chars().collect();
         let mut p = Parser {
             p: &chars,
             i: 0,
@@ -494,7 +599,30 @@ impl Rx {
         Ok(Rx {
             insts,
             nslots: 2 * (p.groups + 1),
+            caseless,
         })
+    }
+
+    /// Compile with a process-wide cache — matcher operations used to
+    /// recompile the same pattern on every find/matches call (130k+
+    /// compiles per second in parser loops). Errors are cached too:
+    /// uncompilable patterns stay uncompilable.
+    pub(crate) fn compile_cached(pat: &str) -> Option<std::sync::Arc<Rx>> {
+        use std::sync::{Arc, Mutex, OnceLock};
+        static CACHE: OnceLock<Mutex<hashbrown::HashMap<String, Option<Arc<Rx>>>>> =
+            OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
+        if let Some(hit) = cache.lock().unwrap().get(pat) {
+            return hit.clone();
+        }
+        let compiled = Self::compile(pat).ok().map(Arc::new);
+        let mut guard = cache.lock().unwrap();
+        // crude bound: drop everything when large — patterns are few.
+        if guard.len() > 512 {
+            guard.clear();
+        }
+        guard.insert(pat.to_string(), compiled.clone());
+        compiled
     }
 
     pub(crate) fn ngroups(&self) -> usize {
@@ -592,10 +720,28 @@ impl Rx {
                         }
                         false
                     }
-                    Inst::Char(c) => sp < hi && text[sp] == *c,
+                    Inst::Char(c) => {
+                        sp < hi
+                            && if self.caseless {
+                                text[sp].eq_ignore_ascii_case(c)
+                                    || text[sp].to_lowercase().eq(c.to_lowercase())
+                            } else {
+                                text[sp] == *c
+                            }
+                    }
                     Inst::Any => sp < hi && text[sp] != '\n',
                     Inst::Class { neg, items } => {
-                        sp < hi && items.iter().any(|i| i.test(text[sp])) != *neg
+                        sp < hi
+                            && items.iter().any(|i| {
+                                i.test(text[sp])
+                                    || (self.caseless
+                                        && (text[sp].is_ascii_alphabetic()
+                                            && i.test(if text[sp].is_ascii_lowercase() {
+                                                text[sp].to_ascii_uppercase()
+                                            } else {
+                                                text[sp].to_ascii_lowercase()
+                                            })))
+                            }) != *neg
                     }
                     _ => false,
                 };
@@ -667,16 +813,18 @@ impl Rx {
 pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let n = chars.len();
-    let Ok(rx) = Rx::compile(pat) else {
+    let Some(rx) = Rx::compile_cached(pat) else {
         return vec![text.to_string()];
     };
     let mut out: Vec<String> = Vec::new();
     let mut last = 0usize;
     let mut from = 0usize;
+    let mut matched = false;
     while from <= n && (limit <= 0 || (out.len() as i32) < limit - 1) {
         let Some(m) = rx.find(&chars, 0, from, n) else {
             break;
         };
+        matched = true;
         let s = m.first().copied().flatten().unwrap_or(0);
         let e = m.get(1).copied().flatten().unwrap_or(s);
         if e == s && s == last && !out.is_empty() {
@@ -688,7 +836,10 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
         from = if e == s { e + 1 } else { e };
     }
     out.push(chars[last..].iter().collect());
-    if limit == 0 {
+    // Java strips trailing empty fields only when a split actually
+    // occurred — the no-match fast path keeps "" as a sole element,
+    // while ",".split(",") strips down to an empty array.
+    if limit == 0 && matched {
         while out.last().is_some_and(|p| p.is_empty()) {
             out.pop();
         }
@@ -699,9 +850,9 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
 /// `Pattern.matches(pat, text)` — full-input match.
 pub(crate) fn full_match(pat: &str, text: &str) -> bool {
     let t: Vec<char> = text.chars().collect();
-    match Rx::compile(pat) {
-        Ok(rx) => rx.matches(&t, 0, t.len()).is_some(),
-        Err(_) => pat == text,
+    match Rx::compile_cached(pat) {
+        Some(rx) => rx.matches(&t, 0, t.len()).is_some(),
+        None => pat == text,
     }
 }
 
@@ -711,6 +862,14 @@ mod tests {
     fn t(s: &str) -> Vec<char> {
         s.chars().collect()
     }
+    #[test]
+    fn split_trailing_empty_strip_matches_java() {
+        assert_eq!(super::regex_split(",", "a,b,", 0), vec!["a", "b"]);
+        assert_eq!(super::regex_split(",", ",", 0), Vec::<String>::new());
+        assert_eq!(super::regex_split(",", "", 0), vec![""]);
+        assert_eq!(super::regex_split(",", "a,b,", -1), vec!["a", "b", ""]);
+    }
+
     #[test]
     fn okhttp_media_type() {
         let ts =

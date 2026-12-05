@@ -181,6 +181,34 @@ impl HostWindow {
         &mut self.presenter
     }
 
+    /// The window scale factor (2.0 on retina, 1.0 otherwise) — needed to
+    /// convert physical surface pixels into the logical coordinate space
+    /// the dex measure/layout pass shares with input hit-testing.
+    pub fn scale_factor(&self) -> f64 {
+        self.window
+            .as_ref()
+            .map(|w| w.scale_factor())
+            .unwrap_or(1.0)
+    }
+
+    /// The window's logical size (points) — the coordinate space input
+    /// hit-testing and the host mirror tree share. Falls back to the
+    /// portrait phone default before the window exists.
+    pub fn logical_size(&self) -> (i32, i32) {
+        if let Some(win) = &self.window {
+            let scale = win.scale_factor();
+            let size = win.inner_size();
+            (
+                (size.width as f64 / scale).round() as i32,
+                (size.height as f64 / scale).round() as i32,
+            )
+        } else if self.landscape {
+            (640, 360)
+        } else {
+            (360, 640)
+        }
+    }
+
     /// Drain queued motion events (surface px, top-left origin).
     pub fn take_input(&mut self) -> Vec<MotionEvent> {
         self.input_q.drain(..).collect()

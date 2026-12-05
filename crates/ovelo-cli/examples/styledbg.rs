@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Debug helper: dump style items / attr resolution for a style res id.
 use ovelo_dexrt::res::ApkResources;
 fn main() {

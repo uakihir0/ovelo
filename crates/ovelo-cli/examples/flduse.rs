@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find methods that write (iput/sput) a given field Owner.Name
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

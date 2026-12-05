@@ -35,9 +35,18 @@ pub(crate) const STRING: &str = "Ljava/lang/String;";
 // reference (Intent action/data, Runnable target, SharedPreferences link).
 /// The `P_ACTION` pseudo key (Intent action string).
 pub const P_ACTION: u32 = u32::MAX - 1;
+/// AccessibilityAction's constructor id — read back by getId.
+pub const P_A11Y_ACTION_ID: u32 = u32::MAX - 40;
+/// TabSpec's indicator label / content res-id, and TabHost bookkeeping.
+pub const P_TAB_LABEL: u32 = u32::MAX - 41;
+pub const P_TAB_CONTENT_ID: u32 = u32::MAX - 42;
+pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
 pub const P_DATA: u32 = u32::MAX - 2;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
+pub(crate) const P_LENIENT: u32 = u32::MAX - 4;
+pub(crate) const P_FIRST_DOW: u32 = u32::MAX - 5;
+pub(crate) const P_MIN_DAYS: u32 = u32::MAX - 6;
 /// The `P_TYPE` pseudo key (Intent MIME type).
 pub(crate) const P_TYPE: u32 = u32::MAX - 75;
 /// The `P_PACKAGE` pseudo key (Intent package restriction).
@@ -281,6 +290,16 @@ pub(crate) const P_MAP_BACKING: u64 = 0xFFFD_FEF2;
 /// its ApplicationInfo. Separate from `P_META`: that slot is also the
 /// ProviderInfo `metaData` Bundle, so one key can't carry both.
 pub const P_APPINFO: u64 = 0xFFFD_FEF3;
+pub(crate) const P_PKG_ACTIVITIES: u64 = 0xFFFD_FF50;
+pub(crate) const P_PKG_SERVICES: u64 = 0xFFFD_FF51;
+pub(crate) const P_PKG_RECEIVERS: u64 = 0xFFFD_FF52;
+pub(crate) const P_PKG_PROVIDERS: u64 = 0xFFFD_FF53;
+pub(crate) const P_PKG_REQ_PERMS: u64 = 0xFFFD_FF54;
+pub(crate) const P_PKG_REQ_PERM_FLAGS: u64 = 0xFFFD_FF55;
+pub(crate) const P_PKG_PERMISSIONS: u64 = 0xFFFD_FF56;
+pub(crate) const P_PKG_FEATURES: u64 = 0xFFFD_FF57;
+pub(crate) const P_PKG_CONFIGS: u64 = 0xFFFD_FF58;
+pub(crate) const P_PKG_SIGNATURES: u64 = 0xFFFD_FF59;
 /// A `ThreadLocal`'s per-thread value table — a `HostState::Map` host
 /// keyed by `V::Ref(thread)`, minted on first access. One slot per
 /// ThreadLocal object would leak values across threads (Room's
@@ -329,6 +348,13 @@ pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
 pub(crate) const P_LEGACY_FRAGMENT_TX: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
+pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
+pub(crate) const P_APP_TARGET_SDK: u64 = 0xFFFD_FE2E;
+pub(crate) const P_APP_ICON_RES: u64 = 0xFFFD_FE2F;
+pub(crate) const P_APP_LABEL_RES: u64 = 0xFFFD_FE30;
+pub(crate) const P_APP_LABEL_TEXT: u64 = 0xFFFD_FE31;
+pub(crate) const P_PKG_FIRST_INSTALL_MS: u64 = 0xFFFD_FE32;
+pub(crate) const P_PKG_LAST_UPDATE_MS: u64 = 0xFFFD_FE33;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -356,7 +382,10 @@ pub(crate) fn now_nanos() -> i64 {
 }
 
 pub(crate) fn is_null(v: V) -> bool {
-    matches!(v, V::Ref(0))
+    // dex registers are untyped: null written through const/4/const/16
+    // stays I32(0) in the register even when it flows into object-typed
+    // code, so both zero shapes mean null in object contexts.
+    matches!(v, V::Ref(0) | V::I32(0))
 }
 
 pub(crate) fn i32v(v: V) -> i32 {
@@ -513,8 +542,75 @@ pub(crate) fn boxed_boolean(vm: &mut Vm, value: bool) -> V {
     v
 }
 
+/// JVM-mandated identity caching for the small box types. Byte covers
+/// its entire domain; short/long cache -128..=127 and character 0..=127
+/// (spec minimums — reference equality on valueOf results within these
+/// ranges is observable guest semantics, and the allocation avoidance
+/// matters under GC starvation).
+pub(crate) fn boxed_byte(vm: &mut Vm, value: i32) -> V {
+    let idx = (value as u8) as usize;
+    if vm.byte_cache[idx] != 0 {
+        return V::Ref(vm.byte_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Byte;", HostState::Slot(V::I32(value)));
+    if let V::Ref(h) = v {
+        vm.byte_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_short(vm: &mut Vm, value: i32) -> V {
+    if !(-128..=127).contains(&value) {
+        return host(vm, "Ljava/lang/Short;", HostState::Slot(V::I32(value)));
+    }
+    let idx = (value + 128) as usize;
+    if vm.short_cache[idx] != 0 {
+        return V::Ref(vm.short_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Short;", HostState::Slot(V::I32(value)));
+    if let V::Ref(h) = v {
+        vm.short_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_character(vm: &mut Vm, value: i32) -> V {
+    if !(0..=127).contains(&value) {
+        return host(vm, "Ljava/lang/Character;", HostState::Slot(V::I32(value)));
+    }
+    let idx = value as usize;
+    if vm.char_cache[idx] != 0 {
+        return V::Ref(vm.char_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Character;", HostState::Slot(V::I32(value)));
+    if let V::Ref(h) = v {
+        vm.char_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_long(vm: &mut Vm, value: i64) -> V {
+    if !(-128..=127).contains(&value) {
+        return host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(value)));
+    }
+    let idx = (value + 128) as usize;
+    if vm.long_cache[idx] != 0 {
+        return V::Ref(vm.long_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(value)));
+    if let V::Ref(h) = v {
+        vm.long_cache[idx] = h;
+    }
+    v
+}
+
 pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
-    if (-128..=127).contains(&value) {
+    // Cache range extended past the JVM minimum (-128..=127) to 1024:
+    // small-value boxing dominates UI dimension/index math, identity
+    // stays consistent (handles are rooted for the VM lifetime), and
+    // with the GC-starvation architecture (see compat.md) allocation
+    // rate is the only memory lever the runtime controls.
+    if (-128..=1024).contains(&value) {
         let idx = (value + 128) as usize;
         if vm.int_cache[idx] != 0 {
             return V::Ref(vm.int_cache[idx]);
@@ -524,8 +620,14 @@ pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
             vm.int_cache[idx] = h;
         }
         v
+    } else if let Some(&h) = vm.int_intern.get(&value) {
+        V::Ref(h)
     } else {
-        host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(value)))
+        let v = host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(value)));
+        if let V::Ref(h) = v {
+            vm.int_intern.insert(value, h);
+        }
+        v
     }
 }
 
@@ -900,38 +1002,6 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         out?;
         return Ok(None);
     }
-    if let Some(V::Ref(tx)) = pseudo_get(vm, r, P_LEGACY_FRAGMENT_TX) {
-        if !crate::jdk::android::legacy_fragment_commit(vm, tx) {
-            vm.enqueue_runnable_delayed(r, true, 20);
-        }
-        return Ok(None);
-    }
-    if let Some(V::Ref(timer)) = pseudo_get(vm, r, android::P_COUNTDOWN_TIMER) {
-        use android::{P_COUNTDOWN_ACTIVE, P_COUNTDOWN_DEADLINE, P_COUNTDOWN_INTERVAL};
-        if pseudo_get(vm, timer, P_COUNTDOWN_ACTIVE) != Some(V::I32(1)) {
-            return Ok(None);
-        }
-        let deadline = pseudo_get(vm, r, P_COUNTDOWN_DEADLINE)
-            .map(i64v)
-            .unwrap_or(0);
-        let interval = pseudo_get(vm, r, P_COUNTDOWN_INTERVAL)
-            .map(i64v)
-            .unwrap_or(1000)
-            .max(1);
-        let remaining = deadline.saturating_sub(now_ms());
-        if remaining <= 0 {
-            pseudo_set(vm, timer, P_COUNTDOWN_ACTIVE, V::I32(0));
-            let out = vm.call_virtual_rt(timer, "onFinish", &[]);
-            rt_out(vm, out)?;
-        } else {
-            let out = vm.call_virtual_rt(timer, "onTick", &[V::I64(remaining)]);
-            rt_out(vm, out)?;
-            if pseudo_get(vm, timer, P_COUNTDOWN_ACTIVE) == Some(V::I32(1)) {
-                vm.enqueue_runnable_delayed(r, true, interval.min(remaining));
-            }
-        }
-        return Ok(None);
-    }
     if view::is_animator_task(vm, r) {
         return view::animator_task_run(vm, r);
     }
@@ -943,6 +1013,14 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         let caps = pseudo_get(vm, r, P_NETCB_CAPS).unwrap_or(V::Ref(0));
         let _ = vm.call_virtual(cb, "onAvailable", &[network]);
         let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+        // Real Android completes the initial callback state with
+        // onBlockedStatusChanged — androidx.work's SharedNetworkCallback
+        // refuses to dispatch ANY constraint state while isBlocked is
+        // still null ("Not dispatching constraint state yet"), so the
+        // 1000ms fallback synthesized ConstraintsNotMet and every
+        // network-constrained work item churned in a cancel/reschedule
+        // loop. The host is never metered/blocked: always false.
+        let _ = vm.call_virtual(cb, "onBlockedStatusChanged", &[network, V::I32(0)]);
         return Ok(None);
     }
     if let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) {
@@ -1160,8 +1238,8 @@ pub(crate) fn run_on_worker(
         // kilobytes at a time, and the 1 MiB coroutine default overflows
         // long before the thread stack it replaced did. Virtual memory is
         // cheap; the pages commit only as the stack actually grows.
-        let stack =
-            corosensei::stack::DefaultStack::new(64 * 1024 * 1024).expect("worker coroutine stack");
+        let stack = crate::GcScanStack::new(64 * 1024 * 1024);
+        vm.worker_stack_ranges.insert(r, stack.range());
         let co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
             let vm = unsafe { &mut *ptr };
             vm.worker_yielders
@@ -1178,14 +1256,20 @@ pub(crate) fn run_on_worker(
     }
     let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
     let resumed = co.resume((vm as *mut Vm, r));
+    // The coroutine executed — invalidate its cached scan roots.
+    *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
             vm.coroutine_sleepers.insert(r, due);
             vm.worker_coroutines.insert(r, co);
-            Err(crate::err("ovelo.park"))
+            Err(crate::err("ovelo.park@mod"))
         }
         corosensei::CoroutineResult::Return(out) => {
+            vm.worker_stack_ranges.remove(&r);
+            vm.worker_stack_sp.remove(&r);
+            vm.worker_resume_gen.remove(&r);
+            vm.worker_scan_cache.remove(&r);
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
                 for on_main in waiting {
                     vm.pending_runnables.push_back((r, on_main));
@@ -1210,6 +1294,12 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     let Some(yp) = vm.worker_yielders.get(&r).copied() else {
         return false;
     };
+    // Record the approximate stack pointer at the yield point: coroutine
+    // frames grow downward, so every live frame sits ABOVE this address
+    // and the GC conservative scan can skip everything below it (the
+    // scan of a full 64MiB stack cost ~69ms per collection).
+    let sp = &yp as *const usize as usize;
+    vm.worker_stack_sp.insert(r, sp);
     vm.sleep_until.insert(r, due);
     let yielder = unsafe { &*(yp as *const crate::WorkerYielder) };
     let _ = yielder.suspend(());
@@ -1223,6 +1313,27 @@ pub(crate) fn run_on_main(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    // Livelock probe: count executions per runnable class and dump the
+    // top offenders periodically — a perpetually self-reposting
+    // callback (orgzly post-ServiceLoader) dominates the histogram.
+    if crate::dbg_flag("OVELO_DRAINDBG") {
+        use std::cell::RefCell;
+        thread_local! {
+            static HIST: RefCell<(usize, std::collections::HashMap<String, usize>)> =
+                RefCell::new((0, std::collections::HashMap::new()));
+        }
+        let desc = class_of(vm, V::Ref(r));
+        HIST.with(|h| {
+            let mut h = h.borrow_mut();
+            h.0 += 1;
+            *h.1.entry(desc).or_insert(0) += 1;
+            if h.0 % 5000 == 0 {
+                let mut v: Vec<_> = h.1.iter().collect();
+                v.sort_by_key(|(_, c)| std::cmp::Reverse(**c));
+                eprintln!("[draindbg] {} runs — top: {:?}", h.0, &v[..v.len().min(5)]);
+            }
+        });
+    }
     let prev = vm.cur_thread;
     let prev_r = vm.cur_runnable;
     main_thread(vm);
@@ -1371,11 +1482,12 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                 _ => format!("object@{h:x}"),
             },
             Some(Obj::Throwable { descriptor, detail }) => {
-                let d = descriptor.trim_start_matches('L').trim_end_matches(';');
-                if detail.is_empty() {
-                    d.to_string()
+                let d = dotted(descriptor);
+                let message = throwable_detail_message(detail);
+                if message.is_empty() {
+                    d
                 } else {
-                    format!("{d}: {detail}")
+                    format!("{d}: {message}")
                 }
             }
             Some(Obj::Class { type_idx }) => {
@@ -1516,6 +1628,26 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                     }
                     da == db && pa == pb
                 }
+                // Value-typed host objects carrying their payload in a
+                // StrBuf (Locale tags, type-specific string state) compare
+                // by content in the JDK, and `lang::hashcode` already
+                // hashes them by content — identity equality here makes
+                // freshly resolved equal instances (compose-resources
+                // locale lookups per recomposition) perpetually unequal,
+                // so snapshot state writes never dedupe and recomposition
+                // loops forever.
+                (
+                    Some(Obj::Host {
+                        desc: da,
+                        state: HostState::StrBuf(sa),
+                        ..
+                    }),
+                    Some(Obj::Host {
+                        desc: db,
+                        state: HostState::StrBuf(sb),
+                        ..
+                    }),
+                ) if da == db => sa == sb,
 
                 (
                     Some(Obj::Host {
@@ -1554,6 +1686,19 @@ pub(crate) fn dotted(desc: &str) -> String {
     desc.trim_start_matches('L')
         .trim_end_matches(';')
         .replace('/', ".")
+}
+
+/// User-visible Throwable detail with interpreter propagation frames
+/// stripped. Runtime errors propagate by appending ` in Lpkg/Cls;.m`
+/// diagnostics to the stored detail; Java callers must still see only
+/// the original exception message.
+pub(crate) fn throwable_detail_message(detail: &str) -> &str {
+    if let Some((head, tail)) = detail.split_once(" in L") {
+        if tail.contains(";.") {
+            return head;
+        }
+    }
+    detail
 }
 
 pub(crate) fn fields_mut(vm: &mut Vm, h: u32) -> Option<&mut HashMap<u64, V>> {
@@ -2223,6 +2368,34 @@ pub(crate) fn map_pairs_of(vm: &Vm, h: u32) -> Vec<(V, V)> {
 }
 
 fn map_key_eq(vm: &mut Vm, a: V, b: V) -> bool {
+    // Strings compare by content across representations — a canonical
+    // Obj::Str key and a host/dex-instance key with the same text are
+    // the same key in java, regardless of how either hashes.
+    if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        if ah != 0 && bh != 0 {
+            if let (Some(ta), Some(tb)) = (s(vm, ah), s(vm, bh)) {
+                let a_stry = matches!(
+                    vm.heap.get(ah),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                let b_stry = matches!(
+                    vm.heap.get(bh),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                if a_stry && b_stry {
+                    return ta == tb;
+                }
+            }
+        }
+    }
     collect::elem_eq(vm, a, b).unwrap_or_else(|_| value_eq(vm, a, b))
 }
 
@@ -2288,10 +2461,34 @@ pub(crate) fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
                 Ok(Some(v)) => Some(i32v(v)),
-                _ => match collect::hash_of_pub(vm, k) {
-                    V::I32(i) => Some(i),
-                    _ => None,
-                },
+                _ => {
+                    // A java/lang/String held as a dex Instance (rather
+                    // than the canonical Obj::Str) has no dex hashCode
+                    // override and the host one cannot see its content —
+                    // the fallback identity hash then breaks the map
+                    // pre-filter: equal keys hash differently and the
+                    // scan skips them (the counter "timestamp" leaf —
+                    // lookup hash 4525/5639/29485 vs content 55126294
+                    // while eq was true). Content-hash whenever the
+                    // string extraction succeeds.
+                    match s(vm, h) {
+                        Some(t)
+                            if matches!(
+                                vm.heap.get(h),
+                                Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
+                            ) =>
+                        {
+                            Some(
+                                t.encode_utf16()
+                                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)),
+                            )
+                        }
+                        _ => match collect::hash_of_pub(vm, k) {
+                            V::I32(i) => Some(i),
+                            _ => None,
+                        },
+                    }
+                }
             };
             if let Some(v) = hashed {
                 vm.key_hashes.insert(h, v);
@@ -2307,6 +2504,9 @@ pub(crate) fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
     let kh = key_hash(vm, k);
+    let dbg_ts = std::env::var_os("OVELO_MAPDBG").is_some()
+        && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
+            || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
     for (i, (ek, _)) in pairs.into_iter().enumerate() {
         // Identity always compares equal — and short-circuits before
         // any hashing or structural walk.
@@ -2325,6 +2525,34 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if crate::dbg_flag("OVELO_MAPSCAN") {
             eprintln!("[mapscan] i={i} eq={eq} ek={ek:?} k={k:?}");
         }
+        let ekh = key_hash(vm, ek);
+        if dbg_ts {
+            let krep = if let V::Ref(kh3) = k {
+                match vm.heap.get(kh3) {
+                    Some(Obj::Str(_)) => "Str",
+                    Some(Obj::Instance { .. }) => "Instance",
+                    Some(Obj::Host { .. }) => "Host",
+                    Some(Obj::Array { .. }) => "Array",
+                    _ => "other",
+                }
+            } else {
+                "prim"
+            };
+            let kstr = if let V::Ref(kh3) = k {
+                s(vm, kh3)
+            } else {
+                None
+            };
+            eprintln!(
+                "[mapdbg] pos i={i} ek={ek:?} khash={kh:?} ekhash={ekh:?} eq={} krep={krep} kstr={kstr:?}",
+                map_key_eq(vm, ek, k)
+            );
+        }
+        if let (Some(want), Some(got)) = (kh, ekh) {
+            if want != got {
+                continue;
+            }
+        }
         if eq {
             return Some(i);
         }
@@ -2333,11 +2561,52 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
 }
 
 pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
-    let i = map_key_pos(vm, h, k)?;
+    let i = map_key_pos(vm, h, k);
+    // OVELO_MAPDBG=<substring>: trace get/put for string keys containing
+    // it — pinned the counter "timestamp" template substitution leaf.
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || f == "*" {
+                        let pairs = map_pairs_for_lookup(vm, h);
+                        let keys: Vec<String> = pairs
+                            .iter()
+                            .filter_map(|(ek, _)| match ek {
+                                V::Ref(eh) => match vm.heap.get(*eh) {
+                                    Some(Obj::Str(es)) => Some(es.clone()),
+                                    _ => Some("?".into()),
+                                },
+                                _ => None,
+                            })
+                            .collect();
+                        if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40
+                        {
+                            eprintln!("[mapdbg] get {sk:?} hit={} keys={keys:?}", i.is_some());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let i = i?;
     map_pairs_for_lookup(vm, h).get(i).map(|(_, v)| *v)
 }
 
 pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || sk.contains("timestamp") {
+                        eprintln!("[mapdbg] put {sk:?}");
+                    }
+                }
+            }
+        }
+    }
     let pos = map_key_pos(vm, h, k);
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
@@ -2454,6 +2723,17 @@ pub(crate) fn class_of(vm: &Vm, v: V) -> String {
     }
 }
 
+/// Whether a class descriptor names the compose view host. Exact match
+/// on `AndroidComposeView` covers unobfuscated apps; R8-renamed classes
+/// keep their package in practice (orgzly: `Landroidx/compose/ui/platform/j;`
+/// style), so the widened package match keeps compose integration working
+/// for obfuscated apps. Within that package the compose view host is the
+/// only view-like ancestor hit-test walks encounter, so over-matching is
+/// not a practical risk. See investigating.md cont.265.
+pub(crate) fn is_compose_view_desc(desc: &str) -> bool {
+    desc.contains("AndroidComposeView") || desc.contains("androidx/compose/ui/platform/")
+}
+
 // ---------------------------------------------------------------------
 // dispatch
 
@@ -2488,6 +2768,11 @@ pub(crate) fn call(
     // security manager, but the wrapped classloading/crypto/IO must
     // still execute. A stubbed null here silently drops whatever the
     // action was meant to produce.
+    if class == "Ljava/security/AccessController;" && name == "checkPermission" {
+        // Android retired SecurityManager; AccessController is retained only
+        // for source compatibility and its permission check is a no-op.
+        return Ok(Some(None));
+    }
     if (class == "Ljava/security/AccessController;" || class == "Ljavax/security/auth/Subject;")
         && name == "doPrivileged"
     {
@@ -2548,6 +2833,27 @@ pub(crate) fn call(
 
 /// Methods that mean the same thing on every object.
 fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
+        let v = match args.first() {
+            Some(V::Ref(h)) => match vm.heap.get(*h) {
+                Some(Obj::Host { desc, .. }) => class_obj(vm, desc.clone()),
+                _ => V::Ref(0),
+            },
+            _ => V::Ref(0),
+        };
+        return Ok(Some(Some(v)));
+    }
+    if crate::dbg_flag("OVELO_CTXDBG") && matches!(name, "plus" | "minusKey" | "fold") {
+        let recv_host = matches!(args.first(), Some(V::Ref(h)) if matches!(
+            vm.heap.get(*h), Some(Obj::Host { .. })
+        ));
+        if recv_host {
+            eprintln!(
+                "[ctxdbg] {name} class={class} recv={}",
+                class_of(vm, args[0])
+            );
+        }
+    }
     // Static/interface dispatch through Object must still observe the
     // receiver's concrete Point implementation.
     if matches!(name, "toString" | "hashCode") {
@@ -2616,10 +2922,16 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
+        // Classes with content equality implemented in their own modules
+        // (UUID bits, Uri string form) must fall through — the universal
+        // identity fallback otherwise shadows them (the compareTo shadow
+        // class of bug).
         "equals"
             if class != "Ljava/util/Arrays;"
                 && class != "Ljava/util/Locale;"
-                && !lang::primitive_type(class) =>
+                && class != "Ljava/util/UUID;"
+                && !lang::primitive_type(class)
+                && !desc_is_a(class, "Landroid/net/Uri;") =>
         {
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
@@ -2664,33 +2976,44 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
             )))
         }
-        "compare" if class == "Ljava/util/Comparator;" => {
-            let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
-                V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
-                _ => V::I32(0),
-            };
-            let cmp = if matches!(mode, V::I32(2)) {
-                let a = sv(vm, args[1])
-                    .unwrap_or_else(|| v_to_s(vm, args[1]))
-                    .to_lowercase();
-                let b = sv(vm, args[2])
-                    .unwrap_or_else(|| v_to_s(vm, args[2]))
-                    .to_lowercase();
-                a.cmp(&b) as i32
-            } else if let V::Ref(cmp) = mode {
-                let v = vm
-                    .call_virtual_rt(cmp, "compare", &[args[2], args[1]])?
-                    .unwrap_or(V::I32(0));
-                i32v(v)
-            } else {
-                let c = collect::natural_cmp(vm, args[1], args[2]);
-                if matches!(mode, V::I32(1)) {
-                    -c
-                } else {
-                    c
+        "reversed" if class == "Ljava/util/Comparator;" => {
+            // Wrap in the reversing mode: Ref-mode comparators dispatch
+            // with the operands swapped.
+            let inner = args.first().copied().unwrap_or(V::Ref(0));
+            Some(Some(host(vm, class, HostState::Slot(inner))))
+        }
+        "thenComparing" if class == "Ljava/util/Comparator;" => {
+            // Copy the source comparator's mode/extractor and link the
+            // next comparator as the tie-break chain.
+            let c = host(vm, class, HostState::Empty);
+            if let (Some(V::Ref(src)), V::Ref(ch)) = (args.first().copied(), c) {
+                if let Some(m) = slot_of(vm, src) {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(ch) {
+                        *state = HostState::Slot(m);
+                    }
                 }
+                if let Some(f) = pseudo_get(vm, src, collect::P_CMP_KEYFN) {
+                    pseudo_set(vm, ch, collect::P_CMP_KEYFN, f);
+                }
+                if let Some(next) = args.get(1).copied() {
+                    pseudo_set(vm, ch, collect::P_CMP_CHAIN, next);
+                }
+            }
+            Some(Some(c))
+        }
+        "compare" if class == "Ljava/util/Comparator;" => {
+            // Delegate host comparators to the shared implementation —
+            // it covers natural/reverse/case-insensitive modes plus the
+            // comparing() key extractor and thenComparing chains.
+            let this_h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
             };
-            Some(Some(V::I32(cmp)))
+            if let Some(cmp) = collect::host_comparator_cmp(vm, this_h, args[1], args[2])? {
+                Some(Some(V::I32(cmp)))
+            } else {
+                Some(Some(V::I32(collect::natural_cmp(vm, args[1], args[2]))))
+            }
         }
         "getClass" => {
             let d = class_of(vm, args[0]);
@@ -2831,7 +3154,7 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     let remain = deadline.saturating_sub(now_ms() as u64);
                     match vm.park_drain_within(remain.min(5)) {
                         Ok(()) => {}
-                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
                             std::thread::sleep(std::time::Duration::from_millis(1));
                         }
                         Err(e) => return Err(e),
@@ -2840,16 +3163,53 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             }
             Some(None)
         }
+        // java.math BigInteger/BigDecimal carry real arithmetic
+        // ordering in `math::call` — the generic natural_cmp fallback
+        // (string/slot comparison) returns garbage orderings for them
+        // and, being earlier in the dispatch chain, shadowed the math
+        // arm entirely (BouncyCastle's `x.compareTo(q)` in Fp field
+        // validation always read 0 → `x value invalid` throw).
         "compareTo"
             if args.len() == 2
                 && !desc_is_a(class, "Ljava/lang/Enum;")
-                && !vm.assignable_desc(class, "Ljava/lang/Enum;") =>
+                && !vm.assignable_desc(class, "Ljava/lang/Enum;")
+                && !class.starts_with("Ljava/math/") =>
         {
             // Generic compareTo: boxed numbers and strings only;
             // enums compare by ordinal in `enum_call`. Dex-defined
             // enums (e.g. androidx `Lifecycle$State`) don't appear in
             // `host_supers`, so `desc_is_a` alone would steal them.
-            let c = collect::natural_cmp(vm, args[0], args[1]);
+            // Host-minted enum-likes (values/valueOf patterns such as
+            // Layout$Alignment) carry their ordinal in P_FLAGS and the
+            // constant name in P_DATA — comparing the NAME string
+            // inverts the enum order, so same-class pairs with ordinals
+            // on both sides compare by ordinal.
+            let ordinal_pair = match (args[0], args[1]) {
+                (V::Ref(x), V::Ref(y)) if x != y => {
+                    let same = class_of(vm, args[0]) == class_of(vm, args[1]);
+                    let ox = pseudo_get(vm, x, P_FLAGS);
+                    let oy = pseudo_get(vm, y, P_FLAGS);
+                    // Both sides must also carry the constant-name
+                    // string in P_DATA — enum-like minting stores the
+                    // name there, while streams/readers that reuse
+                    // P_FLAGS for state do not.
+                    let is_name = |v: Option<V>, vm: &crate::Vm| -> bool {
+                        matches!(v, Some(V::Ref(rh)) if rh != 0 && s(vm, rh).is_some())
+                    };
+                    let named = is_name(pseudo_get(vm, x, P_DATA), vm)
+                        && is_name(pseudo_get(vm, y, P_DATA), vm);
+                    if same && named {
+                        match (ox, oy) {
+                            (Some(a), Some(b)) => Some((i32v(a) - i32v(b)).signum()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let c = ordinal_pair.unwrap_or_else(|| collect::natural_cmp(vm, args[0], args[1]));
             Some(Some(V::I32(c)))
         }
         // ----- host-minted kotlinx Main dispatcher -----
@@ -2869,7 +3229,43 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             main_thread(vm);
             let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
+            if crate::dbg_flag("OVELO_DDISDBG") {
+                eprintln!(
+                    "[ddis] isDispatchNeeded cur={} main_h={} on_main={on_main} ans={}",
+                    vm.cur_thread, vm.main_thread_h, !on_main as i32
+                );
+            }
             Some(Some(V::I32((!on_main) as i32)))
+        }
+        // `interceptContinuation` is what builds the DispatchedContinuation
+        // wrapper kotlinx relies on for dispatch-back on resume. Without it
+        // the generic stub minted a placeholder object, so every coroutine
+        // launched on Main lost its dispatch-back wrapper entirely: resumes
+        // executed on whatever thread completed them (the kotlinx scheduler
+        // workers), lifecycle enforcement crashed, and Main-dispatched
+        // chains died after their first suspension — the tasks.org row
+        // query never completing is the downstream symptom. Instantiate the
+        // real dex class with (dispatcher, continuation).
+        "interceptContinuation"
+            if args.len() >= 2
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h),
+                    Some(Obj::Host { desc, .. }) if desc == "Lkotlinx/coroutines/MainCoroutineDispatcher;"
+                )) =>
+        {
+            if crate::dbg_flag("OVELO_ICDBG") {
+                eprintln!("[icdbg] interceptContinuation fired class={class}");
+            }
+            match vm.instantiate_with(
+                "Lkotlinx/coroutines/internal/DispatchedContinuation;",
+                &[args[0], args[1]],
+            ) {
+                Ok(h2) => Some(Some(V::Ref(h2))),
+                Err(e) => {
+                    eprintln!("[dexrt] interceptContinuation instantiate failed: {e}");
+                    Some(Some(args[1]))
+                }
+            }
         }
         "dispatch" | "dispatchYield"
             if args.len() >= 3
@@ -2880,6 +3276,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             if let Some(&V::Ref(r)) = args.get(2) {
                 if r != 0 {
+                    if crate::dbg_flag("OVELO_DDISDBG") {
+                        eprintln!("[ddis] dispatch h{r} enqueued main=true");
+                    }
                     vm.enqueue_runnable(r, true);
                 }
             }
@@ -2914,6 +3313,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             if class == "Lkotlin/coroutines/CoroutineContext;"
                 || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
         {
+            if crate::dbg_flag("OVELO_CTXDBG") {
+                let recv = args.first().map(|v| class_of(vm, *v)).unwrap_or_default();
+                let arg = args.get(1).map(|v| class_of(vm, *v)).unwrap_or_default();
+                eprintln!("[ctxdbg] {name} recv={recv} arg={arg}");
+            }
             Some(Some(if name == "plus" {
                 args.get(1).copied().unwrap_or(args[0])
             } else {
@@ -2965,6 +3369,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             ));
         }
     }
+    // Settings.System.DEFAULT_*_URI: javac cannot inline object
+    // constants, so every `DEFAULT_RINGTONE_URI.toString()` arrives as
+    // a real static read — null here NPEs app startup (chess-clock).
     // android.system.OsConstants: bionic uses the Linux asm-generic
     // numbers. javac/kotlinc cannot inline them when the compiling
     // android.jar stub lacks the `final` values, so they arrive as real
@@ -3186,6 +3593,22 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         ("Ljava/lang/Float;", "NaN") => V::F32(f32::NAN),
         ("Ljava/lang/Float;", "SIZE") => V::I32(32),
         ("Ljava/lang/Float;", "BYTES") => V::I32(4),
+        ("Ljava/math/BigInteger;", "ZERO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(0)])));
+        }
+        ("Ljava/math/BigInteger;", "ONE") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(1)])));
+        }
+        ("Ljava/math/BigInteger;", "TWO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(2)])));
+        }
+        ("Ljava/math/BigInteger;", "TEN") => {
+            return Some(host(
+                vm,
+                owner,
+                HostState::List(vec![V::I32(1), V::I32(10)]),
+            ));
+        }
         ("Ljava/math/BigDecimal;", "ZERO") => {
             return Some(host(vm, owner, HostState::Slot(V::F64(0.0))));
         }
@@ -3478,7 +3901,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "LTGRAY" => 0xFFCCCCCCu32 as i32,
             "WHITE" => 0xFFFFFFFFu32 as i32,
             "RED" => 0xFFFF0000u32 as i32,
-            "GREEN" => 0xFF00FF00u32 as i32,
+            // android.graphics.Color.GREEN is 0xff008800 — darker
+            // than pure green, a long-standing platform quirk
+            "GREEN" => 0xFF008800u32 as i32,
             "BLUE" => 0xFF0000FFu32 as i32,
             "YELLOW" => 0xFFFFFF00u32 as i32,
             "CYAN" => 0xFF00FFFFu32 as i32,
@@ -3783,10 +4208,20 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         | ("Landroid/content/pm/ActivityInfo;", "metaData") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
+        ("Landroid/content/pm/ApplicationInfo;", "metaData")
+        | ("Landroid/content/pm/ActivityInfo;", "metaData") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_METABUNDLE).unwrap_or(V::Ref(0)))
+        }
         ("Landroid/content/pm/FeatureInfo;", "name") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/FeatureInfo;", "version") => Some(V::I32(0)),
+        ("Landroid/content/pm/PermissionInfo;", "name") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PermissionInfo;", "protectionLevel") => {
+            Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0)))
+        }
         ("Landroid/content/pm/PackageInfo;", "versionCode") => Some(
             pseudo_get(vm, h, P_FLAGS)
                 .map(|v| V::I32(i32v(v)))
@@ -3798,9 +4233,122 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/PackageInfo;", "versionName") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
-        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => Some(V::I32(35)),
-        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => Some(V::I32(21)),
+        ("Landroid/content/pm/PackageInfo;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "applicationInfo") => {
+            Some(pseudo_get(vm, h, P_APPINFO).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "activities") => {
+            Some(pseudo_get(vm, h, P_PKG_ACTIVITIES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "services") => {
+            Some(pseudo_get(vm, h, P_PKG_SERVICES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "receivers") => {
+            Some(pseudo_get(vm, h, P_PKG_RECEIVERS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "providers") => {
+            Some(pseudo_get(vm, h, P_PKG_PROVIDERS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "requestedPermissions") => {
+            Some(pseudo_get(vm, h, P_PKG_REQ_PERMS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "requestedPermissionsFlags") => {
+            Some(pseudo_get(vm, h, P_PKG_REQ_PERM_FLAGS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "permissions") => {
+            Some(pseudo_get(vm, h, P_PKG_PERMISSIONS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "reqFeatures") => {
+            Some(pseudo_get(vm, h, P_PKG_FEATURES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "configPreferences") => {
+            Some(pseudo_get(vm, h, P_PKG_CONFIGS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "signatures") => {
+            Some(pseudo_get(vm, h, P_PKG_SIGNATURES).unwrap_or(V::Ref(0)))
+        }
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "taskAffinity",
+        ) => Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0))),
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "exported" | "enabled",
+        ) => Some(V::I32(1)),
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "flags" | "launchMode" | "softInputMode",
+        ) => Some(V::I32(0)),
+        ("Landroid/content/pm/ActivityInfo;", "screenOrientation") => Some(V::I32(-1)),
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "permission",
+        ) => Some(V::Ref(0)),
+        ("Landroid/content/pm/PackageStats;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "codeSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_CODE_SIZE).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "dataSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_DATA_SIZE).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "cacheSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_CACHE_SIZE).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "externalCodeSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CODE_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalDataSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_DATA_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalCacheSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CACHE_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalMediaSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_MEDIA_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalObbSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_OBB_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => {
+            Some(pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "lastUpdateTime") => {
+            Some(pseudo_get(vm, h, P_PKG_LAST_UPDATE_MS).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => {
+            Some(pseudo_get(vm, h, P_APP_TARGET_SDK).unwrap_or(V::I32(35)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => {
+            Some(pseudo_get(vm, h, P_APP_MIN_SDK).unwrap_or(V::I32(21)))
+        }
         ("Landroid/content/pm/ApplicationInfo;", "flags") => Some(V::I32(0)),
+        ("Landroid/content/pm/ApplicationInfo;", "enabled") => Some(V::I32(1)),
+        ("Landroid/content/pm/ApplicationInfo;", "uid") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_APP_UID).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "icon") => {
+            Some(pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "labelRes") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "nonLocalizedLabel") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_TEXT).unwrap_or(V::Ref(0)))
+        }
         // Path fields populated by `app_info` at creation.
         ("Landroid/content/pm/ApplicationInfo;", "dataDir") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
@@ -3835,6 +4383,28 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         | ("Landroid/appwidget/AppWidgetProviderInfo;", "activityInfo") => {
             Some(pseudo_get(vm, h, P_TARGET).unwrap_or(V::Ref(0)))
         }
+        // `packageName`/`name` are declared on PackageItemInfo, so dex
+        // field references often name that owner even when the receiver
+        // is an ApplicationInfo/ActivityInfo. Mirror the concrete-class
+        // fallbacks below or legacy adapters read null labels/packages.
+        ("Landroid/content/pm/PackageItemInfo;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "name") => Some(
+            pseudo_get(vm, h, P_DATA)
+                .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                .or_else(|| pseudo_get(vm, h, P_APPCLASS))
+                .unwrap_or(V::Ref(0)),
+        ),
+        ("Landroid/content/pm/PackageItemInfo;", "icon") => {
+            Some(pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "labelRes") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "nonLocalizedLabel") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_TEXT).unwrap_or(V::Ref(0)))
+        }
         ("Landroid/content/pm/ApplicationInfo;", "packageName") => {
             Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
         }
@@ -3844,6 +4414,9 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/ApplicationInfo;", "processName") => {
             Some(pseudo_get(vm, h, P_PROCESS).unwrap_or(V::Ref(0)))
         }
+        ("Landroid/content/pm/ApplicationInfo;", "appComponentFactory") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_APP_COMPONENT_FACTORY).unwrap_or(V::Ref(0)),
+        ),
         ("Landroid/content/pm/ServiceInfo;", "name")
         | ("Landroid/content/pm/ActivityInfo;", "name")
         | ("Landroid/content/pm/ProviderInfo;", "name") => {
@@ -4438,6 +5011,7 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Ljava/time/MonthDay;"
         | "Ljava/time/ZoneId;"
         | "Ljava/time/ZoneOffset;"
+        | "Ljava/time/zone/ZoneRules;"
         | "Ljava/time/format/DateTimeFormatter;" => &[OBJ],
         // Real java.time hierarchies — check-casts to the chrono/temporal
         // interfaces are routine in kotlinx-datetime and app code.
@@ -4546,7 +5120,40 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Ljava/io/InputStream;",
             OBJ,
         ],
+        "Ljava/util/zip/GZIPInputStream;" => &[
+            "Ljava/util/zip/InflaterInputStream;",
+            "Ljava/io/FilterInputStream;",
+            "Ljava/io/InputStream;",
+            OBJ,
+        ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
+        "Ljava/util/zip/DeflaterOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
+        "Ljava/util/zip/GZIPOutputStream;" => &[
+            "Ljava/util/zip/DeflaterOutputStream;",
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
+        "Ljava/security/DigestOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
+        "Ljava/security/DigestInputStream;" => {
+            &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
+        }
+        "Ljavax/crypto/CipherOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
+        "Ljavax/crypto/CipherInputStream;" => {
+            &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
+        }
         "Ljava/io/BufferedInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
         }
@@ -4763,8 +5370,14 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/content/pm/ActivityInfo;"
         | "Landroid/content/pm/ResolveInfo;"
         | "Landroid/content/pm/ServiceInfo;"
-        | "Landroid/content/pm/ProviderInfo;" => &[OBJ],
+        | "Landroid/content/pm/ProviderInfo;"
+        | "Landroid/content/pm/PermissionInfo;"
+        | "Landroid/content/pm/ConfigurationInfo;"
+        | "Landroid/content/pm/Signature;" => &[OBJ],
         // ----- android.app
+        "Landroid/content/Loader;" => &[OBJ],
+        "Landroid/content/AsyncTaskLoader;" => &["Landroid/content/Loader;", OBJ],
+        "Landroid/app/ListFragment;" => &["Landroid/app/Fragment;", OBJ],
         "Landroid/app/Dialog;" => &[OBJ],
         "Landroid/app/AlertDialog;" => &["Landroid/app/Dialog;", OBJ],
         "Landroid/app/ProgressDialog;" => {
@@ -5010,13 +5623,29 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        // AOSP: TabHost extends FrameLayout, TabWidget extends LinearLayout
+        // (horizontal). Typing them as bare Object descendants collapsed
+        // every tab child onto the same position — the host materializer
+        // uses the ancestry chain to pick stacking vs. overlay layout.
+        "Landroid/widget/ExpandableListView;" => &[
+            "Landroid/widget/ListView;",
+            "Landroid/widget/AbsListView;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/SearchView;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
-        | "Landroid/widget/SearchView;"
         | "Landroid/widget/AnalogClock;"
-        | "Landroid/widget/ExpandableListView;"
         | "Landroid/widget/QuickContactBadge;"
         | "Landroid/widget/SimpleAdapter;"
         | "Landroid/widget/Scroller;"
@@ -5166,10 +5795,17 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/graphics/drawable/InsetDrawable;"
         | "Landroid/graphics/drawable/RotateDrawable;"
         | "Landroid/graphics/drawable/ScaleDrawable;"
-        | "Landroid/graphics/drawable/RippleDrawable;"
         | "Landroid/graphics/drawable/NinePatchDrawable;" => {
             &["Landroid/graphics/drawable/Drawable;", OBJ]
         }
+        // Really `LayerDrawable` — ripple content layers are addressed
+        // with `findDrawableByLayerId`, a LayerDrawable method.
+        "Landroid/graphics/drawable/RippleDrawable;" => &[
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "Landroid/graphics/drawable/DrawableContainer;",
+            "Landroid/graphics/drawable/Drawable;",
+            OBJ,
+        ],
         // ----- android.content.res
         "Landroid/content/res/Resources;"
         | "Landroid/content/res/AssetManager;"
@@ -5281,6 +5917,26 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/database/MatrixCursor;"
         | "Landroid/database/CursorWrapper;"
         | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        // Real hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram
+        // extends SQLiteClosable — Room's cursor factory check-casts the
+        // query it receives to SQLiteProgram, which a flat hierarchy
+        // rejects.
+        "Landroid/database/sqlite/SQLiteQuery;" | "Landroid/database/sqlite/SQLiteStatement;" => &[
+            "Landroid/database/sqlite/SQLiteProgram;",
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteProgram;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteClosable;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         "Landroid/database/DatabaseUtils;"
@@ -5445,6 +6101,21 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
+        "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
+        // JCA: Provider extends Properties — dex provider subclasses
+        // (BouncyCastleProvider) inherit Hashtable/Map operations through
+        // this chain, and the dex-aware family walk needs the link.
+        "Ljava/security/Provider;" => &["Ljava/util/Properties;", "Ljava/util/Hashtable;", OBJ],
+        // JLS: SecretKey extends Key; SecretKeySpec implements Key, SecretKey.
+        // Modeled as bare Object children, the KDBX writer's check-cast of a
+        // SecretKeySpec to java.security.Key failed and killed
+        // vault database serialization (keepassdx creation end-to-end).
+        "Ljavax/crypto/spec/SecretKeySpec;" => &[
+            "Ljavax/crypto/SecretKey;",
+            "Ljava/security/Key;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
@@ -5567,4 +6238,105 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Boxed-integer interning: the JVM-mandated cache range is
+    // -128..=127, the array fast path extends to 1024, and out-of-range
+    // values intern through the HashMap — identity must be consistent
+    // for every repeated boxing while distinct values stay distinct.
+    #[test]
+    fn boxed_integer_interning_identity() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Integer;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for value in [0, 5, 127, 1024, 5000, -200, i32::MAX, i32::MIN + 1] {
+            let a = boxed_integer(&mut vm, value);
+            let b = boxed_integer(&mut vm, value);
+            assert_eq!(a, b, "value {value} must box to one identity");
+        }
+        let x = boxed_integer(&mut vm, 5000);
+        let y = boxed_integer(&mut vm, 5001);
+        assert_ne!(x, y, "distinct values never share identity");
+    }
+
+    // The counter "timestamp" leaf: a dex-created string key held in a
+    // non-canonical representation (host StrBuf or dex Instance) has no
+    // dex hashCode override the host can resolve, and fell back to an
+    // identity hash — the map pre-filter then skipped equal keys and
+    // every lookup missed. Keyed hashes must be content-based for every
+    // string representation.
+    #[test]
+    fn map_string_keys_hash_by_content_across_representations() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let canonical = crate::jdk::jstr(&mut vm, "timestamp");
+        let host_key = host(
+            &mut vm,
+            "Ljava/lang/String;",
+            HostState::StrBuf("timestamp".into()),
+        );
+        let kh_a = key_hash(&mut vm, canonical);
+        let kh_b = key_hash(&mut vm, host_key);
+        assert_eq!(kh_a, kh_b, "equal strings hash equal in any representation");
+
+        // End-to-end: a map seeded with a canonical string key must
+        // answer a lookup keyed by the host representation.
+        let m = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+        let mh = match m {
+            V::Ref(h) => h,
+            _ => panic!("map ref"),
+        };
+        map_put(&mut vm, mh, canonical, V::I32(7));
+        assert_eq!(
+            map_get(&mut vm, mh, host_key),
+            Some(V::I32(7)),
+            "host-representation key finds canonical-key entry"
+        );
+    }
+
+    #[test]
+    fn annotation_type_returns_the_annotation_interface_class() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Anno;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ann = host(&mut vm, "Ltest/Anno;", HostState::Map(vec![]));
+        let got = match call(
+            &mut vm,
+            "Ljava/lang/annotation/Annotation;",
+            "annotationType",
+            "()Ljava/lang/Class;",
+            &[ann],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("annotationType was not handled"),
+        };
+        assert_eq!(got, class_obj(&mut vm, "Ltest/Anno;".into()));
+    }
 }

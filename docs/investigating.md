@@ -1,0 +1,1496 @@
+# Investigating app behavior in ovelo
+
+Hard-won methodology notes for debugging why an app renders wrong or
+stalls. Read this before adding new instrumentation — most probes
+already exist.
+
+## The obfuscation wall (read first)
+
+Release APKs are R8-obfuscated: app/library method names are mangled
+(`Lbf1;->b0`, `Lbk;->i`), classes may be repackaged to short names
+(`Luh2;`, `Landroidx/fragment/app/a;`). Only methods that override
+framework/library entry points keep their names (`onCreate`,
+`onViewCreated`, ...). Consequences:
+
+- **Negative evidence from name-based tracing is invalid** for
+  obfuscated code. `OVELO_MTRACE=putArgs` printing nothing proves
+  nothing — the method is probably renamed. Positive hits on
+  preserved names (lifecycle overrides) ARE meaningful.
+- To trace obfuscated methods, first disassemble and find the mangled
+  name, then trace that exact string.
+- `androidx` classes inside the APK are obfuscated too — census/trace
+  filters for `androidx/fragment/app/FragmentManagerImpl` miss the
+  real objects living under names like `androidx/fragment/app/a`.
+
+## Disassembly first
+
+`cargo run -p ovelo-dex --example disasmq -- <dex> <class-filter> <method-filter>`
+prints the bytecode of matching methods with resolved refs. Index
+collisions in obfuscated dexes can mislabel refs — cross-check against
+string constants and call order. Other examples: `listmethods`,
+`findcallers`, `findwriters`, `inspect`, `classchain`.
+
+## Debug flags by question
+
+Runtime flags are env vars (`OVELO_X=1` unless noted):
+
+- **Does method X ever execute?** `OVELO_MTRACE=<substring>` — one
+  line per invoke whose target class descriptor contains the substring.
+- **What does the transaction/manager machinery do?** `OVELO_FRAGDBG` —
+  fragment transaction interception, attach attempts, lifecycle
+  dispatch, per-op argument lists.
+- **Does the view tree build and attach?** `OVELO_VIEWDBG` — addView/
+  attach events with handles and classes, node dumps with
+  kids/frames/visibility.
+- **Is an exception escaping?** `OVELO_TRACE_THROW=1`, optionally
+  filtered with `OVELO_THROWFILT=a,b`. Note caught exceptions are
+  printed too — appcompat/kotlin probe reflections
+  (makeOptionalFitsSystemWindows, ReflectionFactoryImpl) are benign.
+- **Is the coroutine scheduler starving?** `OVELO_DRAINDBG` —
+  enqueue/park/unpark/wake decisions. `OVELO_STEPDBG` — per-slice
+  step counts: flat total_steps means clean parking, growth means spin.
+- **What lives in the heap?** `OVELO_HEAPCENSUS=1` with
+  `OVELO_HEAPFILTER=csv,substrings` — live object counts per class
+  every 200 drains.
+- **Is a field write landing?** `OVELO_TRACE_FIELD`. **JNI string
+  traffic?** `OVELO_JNISTR`. **Syscall layer?** `OVELO_OSDBG`,
+  `OVELO_DIRDBG`, `OVELO_NATDBG`. **Formatting?** `OVELO_FMTDBG`.
+  **Alpha/visibility?** `OVELO_ALPHADBG`, `OVELO_ALPHA1` (force opaque).
+  **Invoke sites?** `OVELO_TRACE_CALL=name[,name]`, refined by
+  `OVELO_TRACE_FROM`; effective implementations `OVELO_TRACE_EXEC`.
+
+## Verification pitfalls
+
+- **Startup races**: several apps (tasks.org family) render
+  non-deterministically per binary build — single screenshots do not
+  prove or disprove a regression. Sample multiple runs and compare
+  md5 distributions; within a run the outcome is stable.
+- **Capture**: `screencapture -x -l<windowid>` after ~20-30s; the
+  window id comes from the helper at /tmp/cap.swift in the usual
+  setup.
+- K-9 best md5 525733745ceb0fee9fc31a9949153b94 is the canary — it
+  must not regress.
+
+## Merge workflow (multi-session repo)
+
+The repo is shared with parallel sessions that land PRs frequently.
+Work in a detached clone (`/tmp/ovelo-merge` in the usual setup),
+never commit the primary checkout's uncommitted WIP — it belongs to
+another session. Merge procedure: fetch, `reset --hard origin/main`,
+`git merge --no-ff <commit>`, push `HEAD:main`. Commits orphaned by a
+reset are recoverable from the reflog by message.
+
+## Current architectural picture
+
+- androidx ecosystem classes (Fragment/FragmentManager/ViewModel/
+  LiveData/RecyclerView/...) are host-modeled under their own names;
+  their dex implementations intentionally execute on host receivers —
+  do not gate that by assignability (reverted experiment, see git
+  history for "cross-family invoke guard").
+- The host fragment path (static inflation) drives lifecycle correctly;
+  the dynamic androidx transaction path is where Material Files dies —
+  see docs/compat.md for the exact bounded leaf.
+
+
+## 2026-12-04 — startup crash causality fully mapped; measure re-drive spin fixed
+
+A full investigation chain closed this session (all evidence in
+compat.md; probes tagged UPDATE 267-303 in the investigation log):
+
+**Fixed**: the zero-frame measure re-drive heuristic never stopped for
+legitimately empty subtrees (adapter-less RecyclerView) — the scan
+never turns negative and re-measure spun a full CPU core (94.3%).
+Capped scan-driven re-drives at 24 per view and skipped the scan when
+dex code requests layout — CPU now 4.2% idle with a pixel-identical
+render. Regression tests cover the counter.
+
+**Startup crash causality, settled layer by layer**: the escaping
+`ovelo.park` is created at depth 0 with no thread/runnable attribution —
+the outermost drain inside application onCreate erroring because its
+queues are genuinely empty. It is not a propagation artifact: absorbing
+it converts the crash into a total hang, proving the deadlock is real.
+The completion never exists because the composition chain stalls
+upstream — independent of the view-level spin. The crash is therefore
+the deadlock's alarm, and it is layout/timing-sensitive in the purest
+form: even fully dormant (semantically inert) binary perturbations flip
+it deterministically. No unpark/wakeup-delivery variant can merge while
+this latent race exists — implementation specs are preserved in compat.md
+for revival after the root race is fixed.
+
+**Exonerated with direct evidence**: coroutine resumption VM-wide, the
+drain's worker-error absorption, thread attribution, atomic field
+updater resolution (3584/3584 correct), ThreadLocal isolation, the
+measure/invalidation chain for healthy rendering.
+
+
+## 2026-12-04 — compose convergence: established negative-evidence chain
+
+Systematic probe results across flashlight (compose 1.6.0-alpha07,
+unobfuscated), orgzly (compose 1.11.4, R8-obfuscated internals),
+tasks.org (compose 1.12.1, unobfuscated — WORKS, pixel-perfect).
+Each of these was verified over full 30+ second runs with the
+indicated instrumentation:
+
+- **ZERO text measurement of any kind** in flashlight: no
+  `Paint.measureText`, no `StaticLayout.Builder.obtain`/
+  `Layout.getHeight`, and — after implementing it in #405 — no
+  `Paint.getTextRunAdvance` either. Measurement-path completeness is
+  therefore necessary but NOT sufficient.
+- **ZERO text-drawing canvas ops** in flashlight (`OVELO_CANVASDBG`
+  census): the entire draw stream is translate/save/restore/scale/
+  drawRect/drawBitmap/drawPath/getClipBounds. Yet "SOS" text renders
+  crisply on screen. Conclusion: visible text in flashlight is not
+  compose-drawn — it is legacy views embedded via AndroidView interop
+  rendered by the host mirror's P_TEXT leaf path. The origin-pile is
+  purely a placement-collapse defect.
+- **ZERO `layout()` builtin calls** in flashlight (34s run) — dex
+  layout never executes for any view; all visible content is the host
+  materialize fallback painting at degenerate frames.
+- orgzly is different: layout() DOES fire (~120 calls/35s, majority
+  nonzero coords) — but the ComposeView chain stays collapsed
+  (ComposeView laid out at height 72 where AT_MOST-640 was offered;
+  60 child rows stuck at exactly 20px = the leaf-fallback single-line
+  height).
+- **orgzly's compose internals are R8-obfuscated**: string-table
+  census shows `measureAndLayoutDelegate`/`MeasureAndLayoutDelegate`/
+  `duringMeasureLayout` absent entirely (0 occurrences) while
+  tasks.org retains them. Any name-based field access into compose
+  internals silently fails for obfuscated apps — including
+  `compose_measure_active` (the reentrancy guard), which therefore
+  never fires for orgzly. NOTE: the feared reentrancy violation
+  (`performMeasureAndLayout called during measure layout`) does NOT
+  actually occur in orgzly runs — the guard's failure is benign here;
+  the obfuscation impact on compose convergence is elsewhere.
+- `OVELO_NODEDUMP` never prints for orgzly — the draw-capture path
+  that hosts the dump never runs for the compose view, consistent
+  with the capture depending on measurement having produced a valid
+  frame.
+- Stub census clean in both: orgzly zero stubs/35s; flashlight only
+  EdgeEffect (fixed in #399).
+
+Standing hypothesis (unproven): the composition itself never
+generates content — measurement and drawing are absent because there
+is nothing to measure or draw. Points at the snapshot-state/
+recomposition machinery (collector starvation) or initial-composition
+failure inside dex compose code, not at any canvas/paint/measure
+surface. The obfuscation wall applies doubly: compose runtime
+internals in release APKs are renamed, so further progress needs
+structural (not name-based) identification of the composition state,
+or disassembly-driven tracing of the obfuscated measure entry points.
+
+## Diagnosing CPU spins (added 2026-12-04)
+
+For a hot-spinning app the fastest triage is: `sample <pid> 3` first — if
+the main thread sits idle in the winit event loop while another thread
+burns in `Vm::invoke_inner`/`step`/`exec`, the spin is guest bytecode on
+a runtime worker, not the host UI loop. Then `OVELO_HOTCALL=1` dumps the
+hottest guest methods every 10s; a single guest method family repeating
+at 100k+ calls per window is the spin site. This pinned OpenSudoku's
+`Matcher.find` loop in minutes (see compat.md 2026-12-04 regex entry).
+Beware `pgrep -f "ovelo run"` matching the `timeout` wrapper — sample the
+child ovelo process instead.
+
+## Debug flag reference (most useful)
+
+133 `OVELO_*` env flags exist across the runtime; these are the ones
+that matter for most investigations:
+
+- `OVELO_HOTCALL=1` — dump the 12 hottest guest methods every 10s;
+  first stop for CPU spins (pair with `sample` on the child process).
+- `OVELO_HEAPCENSUS=1` — live guest-object census per drain tick;
+  `OVELO_HEAPFILTER=a,b` filters descriptors (default is MF-specific,
+  falls back to overall top-N with total).
+- `OVELO_MTRACE=<substring>` — log every invoke whose class descriptor
+  contains the substring.
+- `OVELO_RXDBG=1` — regex compile failures in the lite engine.
+- `OVELO_STUBDBG=1` — resolution-fallback tracing. NOTE: `[stubdbg]
+  unresolved direct/static` lines are noise (fire even when the builtin
+  then handles the method); the real census signal is `[stub]` lines.
+- `OVELO_TOUCHDBG=1` — touch hit-testing and dispatch; `ote=false` /
+  `unhandled` lines on clicks that reach composition are often noise.
+- `OVELO_INVDBG=1` — first-40 method-entry trace at startup.
+- `OVELO_CORDBG` / `OVELO_APPDBG` — coroutine machinery / K-9 app
+  navigation tracing.
+- `OVELO_OSDBG=1` — Os.* syscall layer (pipe/socketpair/poll results).
+- `OVELO_PARKDBG` / `OVELO_DRAINDBG` — park/wake and drain-cycle
+  machinery (the root-race investigation tooling).
+- `OVELO_COMPOSE_REDRIVE` / `OVELO_COMPOSE_EXACT` — compose measure
+  re-drive gating experiments (parallel-session instrumentation).
+- `OVELO_NATIVEDBG` / `OVELO_JNIDBG` — native library and JNI boundary.
+- `OVELO_SQLDBG` / `OVELO_DBDBG` / `OVELO_DSDBG` — SQLite/Room and
+  datastore file operations.
+
+The input/capture harness referenced throughout (click/type/key/cap/
+winpos) lives in `tools/input-harness/`.
+
+## Profiling with macOS `sample`
+
+`sample` works on the ovelo process without sudo. Get the right pid
+with `pgrep -x ovelo` — `pgrep -f "ovelo run"` matches the `gtimeout`
+wrapper instead. `sample <pid> 3 -file /tmp/prof.txt` while the app
+runs; the "Sort by top of stack" section at the end collapses leaf
+frames and is the actionable readout. Symbols are release-mangled
+(`_RNv...`); extract readable path segments with a regex over the
+digit-length-prefixed name parts. What to expect: threads mostly
+wait (workq/mach_msg dominate — normal); the CPU-bearing leaves in
+startup are allocator traffic (memmove/xzm_malloc/free — structural,
+see compat.md's GC starvation section) and interpreter dispatch. The
+first win landed from this: `find_method_by_sig` memoization after
+layout/draw walks showed per-frame String allocation in signature
+lookups (idle CPU 4.0→3.2%, cold start 4.3→3.6s). When comparing
+method names always use `&*dex.string_rc(idx)?` — `dex.string(idx)`
+copies the interned Rc into a fresh String per probe.
+
+
+## 2026-12-04 — orgzly WorkDatabase no_backup migration: evidence chain (partially unresolved, low impact)
+
+FOLLOW-UP (same day): the root cause of orgzly's EMPTY content turned out to be
+unrelated to this migration — `DataOutputStream.writeUTF` was unimplemented, so
+`androidx.work.Data` blobs truncated after the first type byte and `UseCaseWorker`
+rehydrated a null action, no-op'ing to SUCCESS without ever seeding the Getting
+Started notebook. Fixed in #418: input blob goes 9→75 bytes, books=1 notes=34,
+and the notebook list renders real content. The migration rename failure itself
+still occurs exactly once per install and the path-corruption chain below remains
+unexplained, but it is cosmetic-low-impact as originally assessed.
+
+The migration fails exactly once per install:
+`Renaming /data/local/ovelo/databases/androidx.work.workdb to /data/local/ovelo/no_backup failed`.
+
+Established facts (OVELO_FILEDBG probes):
+
+- The `renameTo` target object is a host File whose stored path is the
+  bare directory `/data/local/ovelo/no_backup` — the child file name
+  is lost before the target File exists.
+- `java.io.File(File,String)` itself works: the same overload fires
+  later in the same run (`new File(noBackupDir, "androidx.work.workdb")`
+  for the lock-file path) and produces the correct combined path —
+  so neither the constructor implementation nor its dispatch is broken.
+- Ctor entry logging proves the migration NEVER invokes a 3-arg File
+  constructor before the rename — only single-string ctors for the
+  journal/shm/wal variants, whose paths are themselves corrupt in the
+  same way (`/data/local/ovelo/no_backup-journal` — the segment
+  `/androidx.work.workdb` is missing from every concatenated target).
+- The source-side paths (`databasePath.getPath() + suffix`) concatenate
+  correctly in the same loop, so plain string concatenation works.
+  The corruption is specific to however the target base path is
+  computed — either a `(File,String)`+`getPath()` round-trip that
+  degrades to the bare parent, or a multi-part string concatenation
+  dropping the middle segments. Control-flow forensics could not
+  decide between them without disassembly; the migration class is
+  R8-obfuscated inside orgzly so MTRACE-by-classname cannot attach.
+
+Impact assessment: LOW. WorkManager treats migration failure as
+non-fatal and keeps using the database in place — orgzly runs, its
+database layer works (orgzly.db and androidx.work.workdb both open),
+and the no_backup semantics are irrelevant on a single-user desktop
+host. The underlying dex-semantics defect (whatever drops the path
+middle segments) may bite elsewhere, so the chain is recorded here —
+but fixing WorkManager migration itself is not worth further
+investigation time. The compose-convergence line itself is now resolved
+differently than hypothesized: orgzly's compose machinery renders correctly
+once the database has real rows (see the writeUTF follow-up above) — the
+empty composition was a data problem, not a rendering problem.
+
+## Audit methodology: lint-driven bug classes (2026-12-04)
+
+Clippy warnings in this codebase keep resolving to real bugs — the
+warnings-zero push is an audit mechanism, not hygiene:
+
+- `ifs_same_cond` exposed a live duplicate-dispatch-arm instance: two
+  InputMethodManager chains 1000 lines apart, the first no-op'ing
+  showSoftInput/restartInput/isActive so the second chain's real
+  input-connection implementations were unreachable dead code.
+- `unreachable_pattern` catches same-block duplicate dispatch arms;
+  cross-block duplicates in the giant if-else chains do NOT surface —
+  sweep for them after every large dispatch edit by grepping the class
+  constant.
+
+Two productive audit classes, both verified with multiple instances:
+
+1. **Guard-lie**: a setter that no-ops (or a getter that ignores the
+   slot) while the getter returns a constant makes host-side `!=`
+   comparison guards (compose configurePaint) lie — they either always
+   or never fire. Fix pattern: pseudo-slot round-trips with correct
+   Android defaults. Scan: setter names in `=> Some(None)` groups
+   cross-referenced against same-class getters returning constant
+   V::I32/V::F32.
+2. **Silent-swallow**: parse/conversion paths using `unwrap_or(0)`/
+   `unwrap_or(NaN)` where the Java contract throws
+   NumberFormatException/IllegalArgumentException. Instances fixed in
+   JsonReader nextInt/Long/Double, Color.parseColor, the boxed-number
+   String constructors, and the parseInt/parseLong/parseFloat family.
+
+## Performance methodology additions
+
+- `sample <pid> 3 -file` works without sudo; use `pgrep -x ovelo`
+  (pgrep -f matches the gtimeout wrapper). "Sort by top of stack" is
+  the actionable readout; a healthy idle shows mach_msg2_trap and
+  __workq_kernreturn dominating (event-parked), any ovelo frames in
+  the top rows are busy cost.
+- String fast paths: length/charAt/substring/indexOf iterate the full
+  string per call in Unicode-aware form; ASCII byte indexing is exact
+  (byte index == char index) and vectorized. Preserve the fallback —
+  the UTF-16/scalar mismatch for non-BMP text is a separate,
+  pre-existing correctness question.
+
+## 2026-12-04 — input pipeline: two distinct leaves (counter increment, K-9 deep navigation)
+
+Evidence gathered with OVELO_INPUTDBG/TOUCHDBG/VIEWDBG after the #425
+overlay-compositing fix:
+
+**Counter increment no-op**: touch hit-testing works end-to-end —
+`touch x y a0/a1/a2 claimed=true`, the hit view h4688 (FrameLayout)
+carries an `OnTouchListener` that IS invoked on every action
+(`[touchdbg] h4688 OnTouchListener.onTouch l4718`). Yet `setText` is
+never called on any view and the count stays 0. The failure is INSIDE
+the dex listener logic or its callees, not in hit-testing or click
+conversion. The visible "0" text lives in a different TextView than the
+one hit. Suspects: (a) MotionEvent fields the listener inspects (action
+encoding, event time, tool type) not populated as the app expects;
+(b) the increment path gated on state that never initializes (fragment
+lifecycle delivery — see Material Files leaf); (c) listener delegates
+to performClick machinery that the base-ote path never reaches because
+the listener consumed the event first.
+
+**K-9 deep navigation**: welcome → "Add Account" navigation renders and
+works (claimed=true), but on the SECOND screen touches are
+`claimed=false` — hit-testing itself fails after compose navigation.
+Same family as the flashlight zero-layout finding: compose content
+swaps don't rebuild dex frames for hit-testing even though the mirror
+re-materializes (the screen visually updates!).
+
+These are TWO INDEPENDENT defects: click-conversion/gesture logic
+(counter) vs hit-test tree staleness after content swap (K-9).
+
+## 2026-12-04 — dialog/popup compositing: RESOLVED (#425)
+
+Dex dialogs never composited because nothing drew popup roots: they
+attach into the dex activity tree (layout/hit-test correct) but the
+inline materialize walk was the only intended draw path and it never
+painted them. Fixed by materializing popup roots as overlay layers in
+all modes (previously only guest_content_set) and skipping them in the
+inline walk. Verified: KeePassDX master-key dialog renders fully.
+Investigation pitfall: with OVELO_VIEWDBG the forced dialog
+measure/layout pass LOOKS infinite (hundreds of thousands of measure
+lines) but completes in seconds without the logging overhead — don't
+mistake log volume for a hang.
+
+## 2026-12-04 — K-9 hit-test leaf CONVERGES on the compose layout collapse
+
+TOUCHDBG evidence: after navigation, touches DO hit
+`AndroidComposeView` (hit-testing tree intact) and
+`dispatchTouchEvent` enters the dex compose runtime — but returns
+unhandled because compose's INTERNAL hit-testing (layout-node
+coordinates) finds nothing: sibling evidence in the same walk shows
+collapsed frames (`try h25568 View; 0,0,1,1` — a 1x1 frame). So the
+"input leaf" is not input at all: it is the SAME compose
+layout-position collapse as the flashlight origin-pile and the orgzly
+mismeasure. First-screen touches work only because the initial
+composition receives one real measure/layout pass; post-navigation
+content never gets correct node coordinates. ALL further input-claim
+work is blocked on the compose layout propagation fix — do not
+investigate input dispatch further until compose nodes carry real
+positions.
+
+## 2026-12-04 — compose node collapse PROVEN by origin-click navigation
+
+Decisive experiment on K-9's second screen: clicking the VISIBLE button
+position (x=176,y=234 dex) never claims; clicking near the window
+ORIGIN triggers navigation instead (the next screen loads). Compose
+layout nodes therefore collapse to origin/zero coordinates after
+navigation — hit areas pile at (0,0) while the host mirror draws them
+at correct visual positions. The input system is blameless: dex frames
+of post-navigation compose content are wrong. This also invalidates
+earlier "interactive navigation verified" compat claims — they could
+not have reflected real hit positions; compat.md corrected (K-9
+demoted to 🟡). The redrive/forcedrive flags do NOT restore positions.
+Fix direction: compose layout node coordinates must propagate into dex
+frames after recomposition/navigation — the single root behind
+flashlight's origin pile, K-9's dead buttons, and orgzly's mismeasure.
+
+## 2026-12-04 — dialog interaction is blocked by the forced measure pass starving the event loop
+
+Post-#425 the KeePassDX dialog RENDERS, but button interaction (Cancel)
+never even reaches the input pipeline: INPUTDBG shows zero touch events
+for clicks made while the dialog is up. The cause is the forced
+measure/layout pass inside `layout_dialog_root`: the dialog's
+ConstraintLayout tree re-measures children repeatedly through dex
+interpretation (hundreds of thousands of measure operations), occupying
+the single cooperative main thread for tens of seconds — host input
+events simply never pump during it. Vault-button evidence: `a0`
+(down) unclaimed yet `a1` (up) claimed and performClick fires — input
+delivery is racy under load. Fix direction: cap or incrementalize the
+forced dialog measure (measure once at final size instead of the
+measure→layout→remeasure chain), or make ConstraintLayout's dex solver
+converge — a single measure pass in real Android is O(children), here
+it is quadratic-plus through re-entrant dex interpretation.
+
+## 2026-12-04 — dialog measure starvation is JIT compilation, not measure cost
+
+`sample` profile of the stall window after the dialog-show click: the
+main threads are mostly idle-waiting, and the hot frames are
+`cranelift_codegen_shared` (slice iter, hashbrown RawTable find, str
+next_code_point) — the dex JIT compiling cold methods, not dex
+interpretation or measure logic (`exec_frame`/`invoke`/`step` are only
+~11 of ~2000 samples). The tens-of-seconds stall is first-invocation
+compilation of the dialog tree's measure/layout methods. Implications:
+(a) the cost is per-boot, not per-measure — the second dialog should
+appear fast; (b) interaction starvation during the first pass is real
+but transient; (c) the fix direction is ahead-of-time or cached
+compilation coverage (the aot module) rather than measure-pass capping.
+
+## 2026-12-04 — MF fragment interception: name-based host interception is impossible in R8-obfuscated apps
+
+The #429 dynscan diagnostics settle the question: in Material Files
+`getSupportFragmentManager` returns null and a heap-wide scan finds
+ZERO objects assignable to `androidx.fragment.app.FragmentManagerImpl` —
+because R8 merging renames the androidx classes themselves, so the
+unobfuscated names the interception keys on do not exist in the dex at
+all. The observed `android.app.FragmentManager` transaction (headless
+`Luh2`) is a red herring — the real fragment machinery runs fully
+inside dex under obfuscated names. Consequences: (a) the #429 scan can
+only help NON-obfuscated androidx apps (it is harmless and correct for
+those); (b) MF-class interception requires structure-based detection
+(scanning for store-shaped object graphs: a manager object with a map
+field and fragment-list fields) or offset-level tracing, not class
+names; (c) the legacy `android.app` interception already drives full
+lifecycle correctly — keep it as-is.
+
+## 2026-12-04 — counter: performRestore is not the missing piece
+
+FRAGDBG on counter shows the same R8 pattern as Material Files: a
+headless legacy fragment (`Lxz;`, container 0) added by tag,
+`getSupportFragmentManager` null, and — decisive — ZERO save/restore
+traffic of any kind in normal operation (no `performRestore`,
+`onViewStateRestored`, or state-save calls anywhere in the trace).
+Fragment-level performRestore wiring is therefore speculative for this
+app: nothing exercises it because fragments are never recreated with
+saved state in a simple run. Counter's real defect remains the
+click-conversion leaf documented earlier (OnTouchListener fires, dex
+listener internals never reach setText) — a dex-execution problem
+inside the listener body or its callees, not lifecycle delivery.
+
+
+## 2026-12-04 — counter "click-conversion leaf" resolved: never a bug
+
+jadx decompilation of the counter fragment (`cd.java`, listener inner
+class `ad`) settles months of investigation: incrementing on the counter
+frame is a **vertical swipe** interaction (`Math.abs(y) > 48dp` on
+ACTION_UP delta), not a tap — a plain click doing nothing is correct
+behavior. Verified live: a swipe-up increments 0→1 with the display
+updating. The input pipeline (down/move/up delivery, coordinate
+rewriting, listener dispatch) works end-to-end for gestures. Every
+intermediate fact found along the way was accurate but none was a
+defect: the listener genuinely executes in dex, returns true, and the
+increment chain runs — the premise that taps should increment was the
+only error. Side discovery: the "Last changed at {timestamp}" label
+renders its raw placeholder, pointing at a string-format argument
+substitution gap in resources.
+
+## 2026-12-04 — R8 obfuscation walls the drawer shim too (third instance)
+
+Counter's drawer toggle performs `drawerLayout.l(frameLayout)` for open
+and `drawerLayout.c(frameLayout, true)` for close — R8 renames the
+androidx `DrawerLayout` methods (`openDrawer`/`closeDrawer`) inside the
+merged app dex, so the host interception registered under the real names
+never fires even though the class name survives (kept for XML layout
+references). This is the third independent instance of the same wall
+(androidx fragment manager in MF, dialog fragment scan, now drawer
+open/close) — name-based host interception is structurally limited to
+unobfuscated apps. The only general paths forward: (a) shape/behavior
+scanning (periodically reconcile visible drawer-layout state: if the
+drawer child is visibly content-bearing but positioned offscreen or vice
+versa, correct its frame — no names needed); (b) heuristic method
+matching by signature-shape plus call-site context. Evidence chain:
+counter hamburger hit → performClick fires (`La60` listener) → dex
+toggle executes → nothing visible because the settle shim's trigger
+never fires.
+
+## 2026-12-04 — K-9 first-level navigation now works; second level stalls at the suspension leaf
+
+Interactive verification (post overlay/composition fixes): K-9 welcome
+screen renders fully and clicking "Get started" navigates to the "Add
+Account" screen — K-9 icon + title, "Add an email account" filled
+button, "Sign in with Thundermail" outlined button, all correctly
+composed and positioned. This contradicts the earlier belief that even
+the first navigation was broken (#428's demotion evidence predates the
+overlay fixes). The boundary is now exact: FIRST navigation completes
+(synchronous state-driven recomposition works), but clicking "Add an
+email account" never advances even with repeated clicks and long waits —
+matching the precisely-bounded leaf documented in compat.md: continuations
+that suspend are never re-dispatched, so any navigation depending on a
+suspending coroutine stalls. The K-9 welcome→add-account transition is
+the cheapest live reproducer of the working-vs-stalling boundary: level
+1 = works, level 2 = suspension leaf.
+
+## 2026-12-04 — suspension leaf is a RACE, not a hard wall
+
+The tasks.org analysis concluded "resumption after the first real
+suspension never happens", but the K-9 compat entry documents a
+md5-verified four-level navigation chain (welcome → Add Account →
+account-setup form) — transitions that must cross suspension boundaries.
+Yet a live re-test today reproduced the stall: level 1 completes,
+clicking "Add an email account" never advances across repeated clicks
+and long waits. Both observations are true, so the leaf cannot be a
+deterministic missing dispatch: suspended continuations DO sometimes
+re-dispatch and complete. Reframed hypothesis: the re-dispatch path is
+racy or starvation-prone — e.g. the continuation is re-enqueued but
+loses drain selection against higher-priority spinners, or the enqueue
+races with drain-loop quiescence detection (a dispatch landing exactly
+as the loop decides nothing is pending may never be re-examined).
+Fix-direction consequence: instrumentation should correlate the exact
+enqueue→execute latency distribution for post-suspension dispatches
+versus launch-time ones, and inspect the quiescence/wake logic for a
+lost-wakeup window rather than assuming a missing mechanism.
+
+## 2026-12-04 — level-2 stall is compose-internal hit dispatch, not the suspension leaf
+
+INPUTDBG/TOUCHDBG discrimination run on K-9: the post-navigation click
+reaches the app fully — down/move/up all hit `AndroidComposeView` at the
+correct dex coordinates and dex `dispatchTouchEvent` fires — yet compose
+never claims the event (`claimed=false`) at either the rendered button
+position (180,234) or the window origin (20,5). The host input pipeline
+and the hit-test preference logic are therefore both exonerated
+post-navigation; the failure is inside compose's own pointer-input hit
+path. Since the second screen renders correctly while hit-testing finds
+nothing anywhere, the draw-layer tree and the layout-node position tree
+are disconnected post-navigation: recomposition produces draw output but
+the node coordinates the hit path consults are absent or wrong. Note the
+nodedump instrumentation itself is suspect — `getOuterCoordinator` probe
+returned null even for the root on tasks.org, so the accessor name may
+be wrong (K-9 is unobfuscated, so once fixed the position tree can be
+read directly for the exact divergence).
+
+## 2026-12-04 — hit-test exonerated; race reinstated; introspection breakthrough
+
+Follow-up to the hit-dispatch evidence: nodedump was reworked to read
+instance fields directly (R8 inlines small accessors even in
+unobfuscated dexes — the methods are simply absent from class data, so
+method-driven probes return null regardless of reality). Results on
+K-9: the root LayoutNode is attached (`owner` live) and correctly
+measured (360×640, `measuredOnce=1`); descendants carry real sizes
+(360×337, 246×72, 165×28…) though a family of leaf nodes measures 0×0
+(possibly spacers/semantics — unresolved). Text measurement itself is
+healthy at the StaticLayout level (real widths/heights in TEXTMEAS).
+Crucially, a click at dex (180,477) — the rendered Get started position —
+was `claimed=true` on both down and up, so hit-testing does work at
+least sometimes and the earlier layout/render divergence reading was
+premature (the dumped tree is depth-limited and partial). The honest
+state: hit+claim can succeed while navigation still stalls — compose's
+`clickable` gesture detection is coroutine-based, returning the prime
+suspect to the suspension/resumption race, consistent with the
+non-deterministic navigation successes observed across runs.
+
+## 2026-12-04 — resumption quantified: dispatch fires, resume almost never
+
+mtrace probes on K-9 (kotlinx coroutines unobfuscated — class-descriptor
+filtering works, method names survive):
+
+- `SuspendingPointerInputModifierNodeImpl.dispatchPointerEvent` fires on
+  every click (24 hits for 3 clicks) — pointer events ARE dispatched into
+  the modifier-node layer post-navigation.
+- `CancellableContinuationImpl.resumeWith` fires **3 times in the entire
+  run** (all before line 930 of ~1000 — i.e. only at startup), while the
+  continuation machinery otherwise churns (~980 hits: `<init>` 78,
+  `getResult` 82, `isReusable` 121). `DispatchedContinuation` construction
+  and reuse-pool churn is heavy (235 constructions) yet `resumeWith`/
+  `dispatch` on it is zero.
+- Quantitative conclusion: coroutine resumption is essentially absent
+  app-wide, not merely post-navigation. Startup works because the parts
+  that render never require a real suspend/resume round-trip.
+
+The missing link is now localized precisely: inside
+`SuspendingPointerInputCoroutineImpl` (compose), between `dispatchPointerEvent`
+(observed firing) and the resumption of the awaiting handler continuation
+(never observed). In kotlinx/compose the resume is conditional on the
+coroutine having registered as awaiting when it suspended — so either
+(a) the suspension never properly parks the coroutine as awaiting, or
+(b) the registration happens but the resume call path is broken.
+Next probe: trace whether `suspendCancellableCoroutine`/`interceptor`
+machinery executes when a compose handler reaches its suspension point —
+i.e. does the coroutine ever become awaitable at all.
+
+## 2026-12-04 — dispatch trampoline runs; the break is between dispatch and coroutine bodies
+
+mtrace on K-9 with filter `Dispatcher` (note: the log records the invoke
+instruction's *declared* signature, so `CoroutineDispatcher.dispatch` hits
+mean virtual dispatch was invoked, not that the abstract body ran):
+
+- `CoroutineDispatcher.isDispatchNeeded` 211, `.dispatch` 181 — dispatch
+  decisions and invocations happen continuously.
+- `AndroidUiDispatcher.nextTask` 96, `access$performTrampolineDispatch` 13,
+  `dispatchCallback$1.doFrame` 7 — the compose trampoline DOES execute and
+  frame callbacks fire throughout the run (line-spanning, incl. post-click).
+- Yet handler coroutine bodies barely run: `awaitPointerEventScope` 1 hit
+  per run, `PointerEventHandlerCoroutine` methods ~5 total, and (from the
+  `CancellableContinuation` probe) `resumeWith` 3 per run, startup only.
+- No exceptions/errors in the drain log — coroutine bodies are not
+  observed crashing; they simply never execute far enough to register
+  as awaiting.
+
+Reconciled picture: the mechanical pipeline (choreographer, frame
+callbacks, trampoline, dispatch invocation) is intact. The break sits in
+one of two remaining places:
+1. the dispatched runnable executes but the coroutine body dies or
+   mis-runs before reaching its first suspension registration — suspect:
+   silent incomplete execution inside the dex VM (e.g. an unimplemented
+   intrinsic or method resolving to a no-op host fallback that returns
+   null/void where the state machine expects a value), or
+2. the concrete `dispatch` override never actually runs the task it
+   accepts — 181 dispatches vs only ~7-13 trampoline executions is a
+   suspicious asymmetry worth quantifying (possible batching, but a
+   dropped-task bug in the trampoline-to-host-handler bridge is equally
+   consistent).
+
+Next probes: (a) count `AndroidUiDispatcher.dispatch` override entries
+directly (filter `AndroidUiDispatcher` alone, look for the dispatch
+method itself — absence proves resolution never reaches the override);
+(b) if it does enter, trace where the accepted task goes — host
+`Handler.post`/`Choreographer` enqueue vs drop.
+
+## 2026-12-04 — launches fire, completions happen, resumption absent; dispatch override intact but unreached
+
+Compilation-proof probes (`OVELO_NO_AOT=1`, mtrace covers all execution):
+
+- `AbstractCoroutine.start` fires 89×/run, `onCompleted` 28×, `afterResume`
+  27× — coroutines DO launch and the synchronous ones DO complete. The
+  remaining ~60 suspend and are never heard from again.
+- `AndroidUiDispatcher.dispatch` override exists in classes.dex with real
+  code (direct dex parse: `dispatch(Lkotlin/coroutines/CoroutineContext;
+  Ljava/lang/Runnable;)V` at code_off 0x35f050, signature exactly matching
+  kotlinx) yet has zero entries all run — while `CoroutineDispatcher.dispatch`
+  (the declared signature at call sites) is invoked 181×. `OVELO_RSLVDBG`
+  shows zero resolution misses for `dispatch` — virtual resolution is not
+  failing.
+- Reconciled: resolution must be succeeding to *some* target (no miss), but
+  the concrete override never runs — consistent with the resolution cache
+  binding the call site to a wrong/inert target, OR with the main-dispatcher
+  dispatch genuinely never being invoked because coroutine starts use the
+  `startCoroutineCancellable` intrinsic path whose resumption is the part
+  that is broken (the dex contains `startCoroutineCancellable`,
+  `resumeWith`, `isDispatchNeeded`, `intercepted` strings — machinery present).
+- Since synchronous coroutines complete but nothing ever resumes, the
+  shortest remaining suspect chain is: interception produces a
+  `DispatchedContinuation` whose `resumeWith` is never entered (0 hits
+  despite 235 constructions) — i.e. whatever should call `resume`/`resumeWith`
+  on the intercepted continuation never does. The caller side of resumption
+  (the completing party) — not the dispatcher, not the trampoline — is now
+  the prime suspect. For pointer input that caller is compose's
+  `dispatchPointerEvent` continuation-resume branch: probe whether the
+  `isAwaiting`/`awaitingContinuation` fields of the pointer-input coroutine
+  impl are ever non-null when events arrive (field-level introspection).
+
+## 2026-12-04 — CORRECTION: mtrace blind spot invalidates "dispatch never executes"
+
+`OVELO_RSLVHIT` instrumentation (PRs #455/#456) exposed that the mtrace
+hook logs the invoke instruction's *declared* method (pre-resolution), so
+virtual overrides never appear under their own class. The earlier entries'
+"AndroidUiDispatcher.dispatch never executes" was an artifact: direct
+measurement shows **223 dispatch invocations per run, 34 resolving to
+`AndroidUiDispatcher` with the correct override** — invocation, resolution
+and (presumably) execution of the dispatch pipeline are intact end-to-end.
+
+Corrected leaf position: flow coroutines demonstrably suspend and resume
+(10+ re-entries of one invokeSuspend in a single run), so the coroutine
+state-machine machinery works. Executor-backed dispatchers demonstrably
+work (CoroutineScheduler workers drain). The failure is specific to the
+**main-dispatcher (AndroidUiDispatcher) path**: trampoline fires
+(performTrampolineDispatch 13×/run), yet coroutines dispatched to it never
+resume. Monitors are deliberate no-ops in the VM (sound if truly
+single-threaded); remaining suspects: the handoff between dispatch-time
+queue insertion and trampoline-time queue consumption, or silent
+mis-execution inside the trampoline's task loop. Negative mtrace evidence
+for virtually-dispatched overrides is void throughout earlier entries;
+positive evidence stands.
+
+## 2026-12-05 — CORRECTION: coroutine resumption is healthy; the resumption leaf never existed
+
+The decisive probe (`OVELO_MTRACE='coroutines/Continuation'`) catches
+`resumeWith` invoked through the `kotlin/coroutines/Continuation`
+interface — **313 invocations in a single K-9 run**. Resumption is
+constant and healthy. The multi-session "coroutine resumption leaf" was
+an artifact of the mtrace blind spot documented in the previous entry:
+interface-declared invocations log under the interface class, so probes
+filtering concrete classes (`CancellableContinuationImpl`,
+`DispatchedContinuation`) measured almost nothing though resumption was
+running at full rate. All mechanical layers verified intact end-to-end:
+launch (AbstractCoroutine.start), suspension registration
+(awaitPointerEvent reached), dispatch invoke+resolve (223/run), the
+compose trampoline, and now resumption itself.
+
+Corollary: compose pointer-input handler coroutines execute to their
+await points and are resumed. Click-level failures still observed
+post-navigation therefore live OUTSIDE coroutine mechanics — in
+compose's gesture/hit-test logic, event content, or scene state — and
+the correct next step is empirical re-verification of the current
+symptom inventory rather than further coroutine internals. Negative
+mtrace evidence throughout earlier entries is void for
+interface-dispatched methods; positive evidence stands.
+
+## K-9 level-2 click: hit-test fully runs but no entity is ever hit (cont.256)
+
+Decisive narrowing of the post-navigation input death, correcting several
+truncation artifacts in earlier probe readings (k9f/k9c2 logs end exactly
+at the last touch line because the process goes idle — but hit-test lines
+interleaved *before* the touch-print line are valid, since dispatch is
+synchronous):
+
+- **Hit-test traversal is fully functional post-nav**: per level-2 click,
+  `hitTest` recursion descends ~20 coordinator levels, `withinLayerBounds`
+  evaluates 29×, and the modifier-chain entity search (`headNode` /
+  `head-H91voCI`) walks 30× — the complete machinery runs.
+- **Dispatch reaches the compose internals**: `sendMotionEvent`,
+  `updatePositionCacheAndDispatch`, `getRoot` all fire post-click
+  (verified with a non-truncated capture).
+- **Full-screen sweep post-nav — including near-origin clicks (20,5) /
+  (51,5) — yields `claimed=false` everywhere**: the origin-pile /
+  coordinate-displacement theory is dead for K-9. Entities are not
+  misplaced; they are never hit at all.
+- **Yet no pointer-input modifier node ever receives an event**: the
+  lazy `pointerInputJob` launch inside `onPointerEvent` never happens
+  post-nav — no `PointerEventHandlerCoroutine.<init>`, no
+  `awaitPointerEvent`. The nodes themselves are created (inits fire),
+  `runAttachLifecycle` and `createAndInsertNodeAsChild` both fire
+  post-nav — so nodes exist, attach, and are inserted — but the
+  hit-test entity search never surfaces them.
+- **Exception census (new `OVELO_THROWDBG` instrumentation)**: post-nav
+  teardown throws are normal compose disposal noise
+  (`ForgottenCoroutineScopeException` ×31, `PointerInputResetException`
+  ×11 — old-scene scope cancellation). Zero `IllegalStateException` —
+  the "LayoutCoordinate operations valid when isAttached" throw theory
+  is dead. One `Koin NoDefinitionFoundException` — unexplored lead.
+- **kindSet computation ruled out**: `NodeKindKt.calculateNodeKindSetFrom`
+  is a pure `instanceof` chain (no reflection) operating at class level —
+  it cannot differ pre/post navigation for the same node classes.
+
+Remaining suspect: `aggregateChildKindSet` propagation during recomposition
+modifier updates (`NodeChain.structuralUpdate` — which notably fails to
+decompile in jadx, suggesting complex control flow) or coordinator-chain
+reuse mismatch: entities inserted into chains other than the ones the
+hit-test traverses. Next steps: instrument or bytecode-analyze the
+structuralUpdate insertion path and the aggregate-bit propagation.
+
+## K-9 level-2: hit-test produces zero hits — delivery-stage narrowing (cont.257)
+
+Valid-capture evidence chain (boot-verified runs, synchronous-dispatch
+interleaving):
+
+- **HitPathTracker shows ZERO activity post-click2** — no `addHitPath`,
+  no `dispatchChanges` — versus click1's `addHitPath` + `dispatchChanges`:
+  the HitTestResult is empty; hit-test finds no valid hit anywhere on
+  screen despite traversing deeply (LayoutNode.hitTest recursion ×15,
+  coordinator hitTest ×33 per click).
+- **Modifier chains are structurally perfect post-nav** (new nodedump
+  chain instrumentation): `SuspendingPointerInputModifierNodeImpl`
+  present with correct `kindSet=17`/`aggregateChildKindSet` and correct
+  upward aggregate propagation — kindset/insertion corruption ruled out.
+- Node positions correct and not piled; full-screen sweep including
+  near-origin clicks yields no claims; 10 s post-nav wait does not help;
+  no exceptions thrown (`OVELO_THROWDBG` census).
+- `isInLayer` evaluates 0× post-nav vs 56× pre-nav — the hit-test never
+  enters layer-hit processing.
+- Yet full-screen (360×640 at origin) input-bearing container nodes
+  exist in the post-nav tree — geometry alone cannot explain a total
+  miss if the traversal passes through them.
+
+Prime remaining suspect: the hit-test traversal does not pass through the
+nodes that carry the input entities — the post-recomposition tree seen by
+the hit-test child-iteration (zSorted/children vectors at hit time)
+diverges from the tree nodedump walks, or the descent stops at the
+navigation-transition layer boundary. Next: compare hit-test recursion
+depth against tree depth per node identity; inspect layer inverse-transform
+handling in the hit path.
+
+## cont.258 — K-9 level-2 click: divergence isolated inside sendMotionEvent (2026-12-04)
+
+Single-run multi-probe evidence (retdbg, #462) — for the post-navigation click's DOWN event:
+- `MotionEventAdapter.convertToPointerInputEvent$ui` returns non-null Ref
+- `isInBounds` evaluates and returns true
+- ZERO exceptions — neither athrow nor VM-generated (vm-throw instrumentation)
+- yet `StateLayer.process-BIzXfog` is NEVER invoked (it does fire for the a2/a1 events of the same click, and for all pre-navigation events)
+
+The decompiled sendMotionEvent shows convert→scan-loop→process as straight-line code with no branch that can skip process when convert is non-null. Since no exception escapes either, the divergence is one of:
+1. jadx flattened a real bytecode conditional (the down-scan loop outcome or position state gates process in real bytecode) — needs ground-truth bytecode reading
+2. a VM control-flow misexecution on the scan-loop break path (the a0 path breaks out of the scan loop early; a2 iterates fully — different paths)
+
+Next decisive instrument: instruction-level trace of `sendMotionEvent-8iAsVTc` execution (opcode-level, for that method only) comparing click1 vs click2 paths — reveals both the true bytecode structure and where the VM path diverges.
+
+Supporting decompile facts: PointerInputEventProcessor IS `androidx.compose.material.ripple.StateLayer` (R8-renamed); process() hit-tests per-change only for fresh-down gates; `shouldHitTest` returns unconditionally true for pointer input (NOT instanceof); HitPathTracker instance lives in `stateLayer.animatedAlpha` (R8 field reuse).
+
+## cont.261 — counter fragment save/restore: ruled out, documented (2026-12-04)
+
+Counter (org.billthefarmer.counter) increment leaf is fully resolved as a non-bug (#438): the widget increments on vertical swipe, not tap — verified end-to-end (0→1→2→3 with SharedPreferences persistence). The fragment-level `performRestore` wiring hypothesis is RULED OUT with evidence: zero save/restore traffic observed in any probe (no `onSaveInstanceState`/`performRestore`/`restoreSaveState` calls in traced runs), because the counter activity never undergoes lifecycle recreation in practice. Drawer content: the drawer layout inflates and measures correctly; remaining drawer visual items are legacy-view materialization matters tracked under the multi-activity/materialize line, not fragment machinery. No further work needed on counter input or state restoration.
+
+## cont.262 — K-9 full onboarding verification post-#465 (2026-12-04)
+
+Post-Path.op-fix visual verification: four-level interactive navigation end-to-end — welcome → Get started → Add Account → account-setup form → typed "test@example.com" into the compose email field (real keyboard input pipeline works in compose text fields) → Next → "Looking up configuration…" network autodiscovery screen with progress spinner. The keyboard input pipeline (dismissed earlier as missing) actually works for compose text fields — the keepassdx vault form gap is legacy-EditText-specific, not general. compat.md updated: the 2026-12-04 retraction replaced with the RESOLVED note; 🟡 retained since core email functionality can't be verified without real credentials (human-only blocker).
+
+## cont.263 — orgzly click leaf characterized: claimed but no navigation (2026-12-04)
+
+Post-#465 probe (INPUTDBG, screenshot-verified boot): clicking the "Getting Started with Orgzly" notebook row AND the FAB both produce `claimed=true` (down/move/up all claimed at correct raw coords) yet NOTHING navigates — screen unchanged. Contrast K-9 where claimed=true clicks DO navigate. Structural difference: K-9 uses compose-navigation; orgzly navigation routes through androidx **fragment transactions** (NotesFragment → NoteListFragment) — the same family as the documented Material Files leaf: the transaction executes inside dex-androidx but the resulting fragment content never materializes in the host window. This makes orgzly a second live case for the fragment-transaction host-interception leaf, now with a clean input-side proof that the input pipeline is innocent here. Next probe: fragment transaction instrumentation (log FragmentTransaction commit + FragmentManager executeOps in dex) to confirm the transaction actually commits and whether the new fragment's view creation/layout runs.
+
+## cont.264 — orgzly click leaf narrowed: claimed, silent, inert (2026-12-04)
+
+Decisive probe chain (screenshot-verified boots): (1) OVELO_MTRACE=androidx/fragment — 2285 fragment-class hits during boot (note: orgzly R8-obfuscates androidx internals — FragmentManager etc. appear as single-letter classes like `Landroidx/fragment/app/j;` but stay in-package so the filter still matches), yet clicking the notebook row produced ZERO new fragment traffic — no transaction is ever started. (2) OVELO_TRACE_THROW=1 + INPUTDBG — the same click produces claimed=true for down/move/up at correct coords but ZERO `[vmerr]`/`[throw]` lines: no VM errors, no dex exceptions. Combined picture: the touch lands and is consumed by *some* compose node, but the click never reaches a fragment-transaction initiation and nothing errors. Prime remaining hypothesis: the hit is claimed by the WRONG node (parent surface/scrim rather than the row's clickable) — consistent with the compose node-position propagation family (orgzly's rows render visually correct but input-side layout-node positions may not match, cf. the flashlight zero-layout leaf and the K-9 pre-fix origin pile). Next probe defined: OVELO_NODEDUMP-style hit-node position dump on touch for orgzly vs K-9 comparison — verify whether the row's hit node bounds match its drawn position.
+
+## cont.265 — host compose-integration keys are name-fragile: R8 silently degrades orgzly (2026-12-04)
+
+Structural finding explaining the orgzly click leaf divergence from K-9: orgzly's dex contains ZERO references to the `Landroidx/compose/ui/platform/AndroidComposeView;` descriptor (strings census — only exception-message literals survive; the class itself is R8-renamed in-package, same as the fragment classes from cont.264). Host-side compose integration keys on the unobfuscated name in multiple places: hit-test arbitration (`class_of(...).contains("AndroidComposeView")` in view.rs — the compose-ownership walk never matches, so `composed` never resolves to the real compose view), NODEDUMP + compose_measure_active (exact-descriptor field lookups in gfx.rs — both silently no-op, which is why the cont.264 NODEDUMP probe logged nothing), and the force-drive workaround in guest.rs (`info.desc.contains("AndroidComposeView")`). K-9 escapes this because its androidx.compose is NOT obfuscated — consistent with every observed divergence between the two apps. Whether simple full-screen compose hit-dispatch itself survives (virtual dispatchTouchEvent doesn't need the name) is unproven — the claimed=true could be the generic view-level claim with compose's dex hit-test either running-but-misfiring or never running. Fix direction: structural typing instead of name matching — identify the compose view by its shape (a `root` field typed as a LayoutNode, or the presence of the compose runtime's characteristic fields) which survives renaming; audit every `contains("AndroidComposeView")` / exact-descriptor lookup site. This is a cross-cutting robustness item for ALL R8-obfuscated compose apps (flashlight included — its zero-layout leaf may share the root cause).
+
+## cont.266 — orgzly click leaf ROOT-FOUND: renamed-kotlinx coroutine dispatch bypass (2026-12-04)
+
+Decisive probe chain closing the orgzly click question: (1) TOUCHDBG shows the notebook-row hit resolves to `MaterialCardView` — the list is CLASSIC Android (RecyclerView rows), not compose — and `performClick` FIRES with a real dex listener (`Lac/l$d`); input delivery into dex is innocent end-to-end. (2) mtrace `compose/ui/platform` filter: zero post-click traffic confirmed — but irrelevant since this screen isn't compose. (3) ITRACE on the listener class: the listener executes several frames of real instructions then vanishes into an invoke-interface chain that never completes — no exception, no vmerr. (4) STRUCTURAL ROOT: orgzly's kotlinx/coroutines is FULLY repackaged — zero `Lkotlinx/coroutines/` descriptors survive except two segment internals, zero `Landroidx/lifecycle/` — while ovelo's coroutine integration keys on exact names: `Dispatchers.getMain` substitution (lib.rs:6635), `MainCoroutineDispatcher` host-object type checks (mod.rs:2738/2749), `HandlerContext` (mod.rs:971), lifecycle skeletons (mod.rs:5179-5182). For orgzly NONE of these fire, so main-dispatcher coroutine dispatch never reaches the host main-loop integration — click listeners that navigate via coroutine/LiveData chains (orgzly's viewModel event flow) fire into machinery that silently never resumes. This unifies with the cont.265 compose-keying fragility as one structural problem: **host integration keyed on unobfuscated class names silently degrades for R8-repackaged apps, and repackaged kotlinx cannot be name-matched at all** — fix requires structural identification (shape-based: dispatcher class semantics, or handler-based dex-side fallback correctness) which is a genuinely hard open problem. K-9/tasks.org escape because their kotlinx/androidx are not obfuscated. Interim documentation-only; structural fix deferred as a major work item.
+
+## cont.267 — keepassdx vault-flow input chain: keys DO reach dex; activation+re-materialize are the gaps (2026-12-04)
+
+Direct probes of the vault-creation flow (post-#425 dialog rendering): (1) the "Assign a master key" dialog opens reliably BUT the first content click is often consumed by macOS window activation — title-bar click first, then button click; (2) typing into the password EditText shows NO visual feedback — however OVELO_KEYDBG proves host key events DO arrive and dispatch into dex roots (`host a0/a1 code32 u100` with correct unicode, dispatch scanned across roots) once the window is activated — so the legacy-EditText text-input pipeline is NOT absent, contradicting the earlier standing assumption: keys flow host→dex fine; (3) clicking OK after typing both fields CLOSED the dialog — ambiguous evidence (validation may have passed, or the dialog closes regardless); (4) the missing visual feedback matches the known re-materialize omission: dialog content renders once at show time and typed-text updates never repaint. Net state: multi-activity/dialog input pipeline is much healthier than believed — the two remaining gaps are (a) window-activation swallowing the first interaction (host-side UX, possibly correct macOS behavior) and (b) re-materialize/repaint of changed dialog content — the latter is the same leaf family as the main-screen staleness and likely the highest-value next fix for the whole multi-activity queue item. Next probe defined: verify text actually lands in the EditText model — retdbg on `getText` after typing, or check whether vault creation completes end-to-end behind the stale screen.
+
+## cont.268 — keepassdx dialog hit-test leaf PINNED: decor hit, no descent into popup content (2026-12-04)
+
+TOUCHDBG probe chain: (1) the vault dialog DOES open reliably on the first "Create new vault" click — earlier "flaky" failures were misread: the dialog renders centered (frame 36,128,324,512) while the button sits at the bottom (raw y~601), so repeat clicks at the button coords land OUTSIDE the dialog and correctly trigger `outside tap dismiss popup` — Android modal semantics working as designed. (2) THE LEAF: clicking the password field (raw 100,304 — inside the dialog frame) hits `h16510 FrameLayout` — the dialog window's full-screen decor background — and NEVER descends into the materialized dialog content children (the EditText). onTouch returns false, the focus chain never sets P_FOCUSED on the EditText, and the key-input scan falls back to a bogus input view (an ActionMenuItemView in the main window) — explaining cont.267's `commitText handled=false` exactly. (3) Structural picture: post-#425 popup overlay materialization renders the dialog content correctly but the hit-test children walk doesn't reach those views — a render/hit-test registration mismatch for popup overlays. Fix direction defined: trace how popup overlay content is attached (children_arr/children enumeration vs the overlay materialize path in guest.rs) and unify — the hit-test scan of popup roots must descend into the same child structure the renderer materializes. This is THE blocking leaf for all dialog text input (keepassdx vault creation end-to-end) and likely contributes to Material Files fragment interaction gaps.
+
+## cont.269 — dialog overlay registration is flaky at a deeper level than hit-test (2026-12-04)
+
+FRAGDBG-instrumented probe of the vault dialog: `dialog_show` completes fully — content resolved (`content=Some(11247)`), measured 288x384, `layout_dialog_root` runs to completion, panel attached into activity parent (`member=true kids=3`) — yet in this run the dialog NEVER rendered visually across multiple screenshots, while in other runs (same binary) it renders fine. Combined with cont.268's hit-scan evidence (the scan roots list sometimes lacks the dialog root entirely even when the dialog renders), the picture sharpens: the popup registration/render path has a race or ordering dependency — `layout_dialog_root` pushes the panel root into `view_roots` and attaches it into the activity tree, but BOTH the render scan and the hit-test scan intermittently miss it. Additional structural note from the fragdbg trace: the dialog panel is attached INTO the activity content tree as a regular child (not a independent overlay), so hit descent SHOULD reach it through the main window chain — yet hits stop at the decor FrameLayout, meaning the panel's subtree frames or visibility are not consistent at scan time. The child-layout machinery (virtual measure/layout calls in layout_dialog_root) runs, so the remaining suspects narrow to: (a) timing — scan runs before layout frames settle; (b) the parent-relative frame adjustment (`x - pl` in frame_set) interacting badly with the absolute-frame assumption in the hit scan when the activity content parent is offset (e.g. below the action bar at top=56); (c) P_VIS or gone-state on panel children. Next probe defined: VIEWDBG+TOUCHDBG combined run capturing the exact frame values of the panel and its children chain at click time, plus instrumenting collect_hits to log rejection reasons per node.
+
+## cont.270 — keepassdx click pipeline fully works end-to-end; render flakiness is the sole leaf (2026-12-04)
+
+PR #477's rejection-reason instrumentation produced decisive evidence in a single run: clicking "Create new vault" descends the FULL hit chain (ViewGroup → FitWindowsLinearLayout → ContentFrameLayout → … → Button h2953) and fires `performClick` with the real dex listener (`FileDatabaseSelectActivity$$ExternalSyntheticLambda20`). The listener then runs — the TextInputLayout logcat warning "EditText added is not a TextInputEditText" proves the vault-creation dialog layout INFLATED. So: hit-test, dispatch, listener execution, dialog construction — all work. The dialog still did not render in this run. Cross-checked the generation machinery: `attach_at` bumps `view_gen` unconditionally, so `refresh_dex_tree` cannot short-circuit past the dialog attach; the dialog panel attaches into `FitWindowsLinearLayout` which IS inside the materialized activity root chain. Yet rendering intermittently never happens (cont.269: full structural show, zero pixels). The remaining suspect space narrows to the materialize recursion itself: either (a) the panel or its subtree is skipped by a visibility/alpha/frame test inside `materialize_dex` at scan time (dex layout frames for dialog children may still be zero because the host-driven layout pass ordering vs the dex fragment's own measure timing differ per run — race explains flakiness), or (b) the panel subtree IS materialized but positioned offscreen/behind. Key observation supporting (a): in the hit trace, sibling views like TapTargetView scan with frames 0,0,0,0 — zero-frame nodes are common in this tree, and a zero-frame PANEL would materialize to nothing while still being attached. Next probe defined: OVELO_VIEWDBG + OVELO_TOUCHDBG combined run capturing whether the dialog panel appears in the materialize pass, plus logging in materialize_dex for nodes skipped due to zero frames.
+
+## cont.271 — ROOT CAUSE PINNED: dialog children materialize with frame=None (2026-12-04)
+
+Combined VIEWDBG+TOUCHDBG probe after PR #479: clicking "Create new vault" fires performClick once; the dialog subtree IS scanned by the materializer (99 nodes) — but the scan shows `node Landroid/widget/FrameLayout; h11964 vis=1 kids=2 frame=None` — **visible nodes with NO frame at all**. The dialog render flakiness root cause is now pinned: the dex layout propagation never assigns frames to the dialog's descendant chain in the failing runs. Mechanism: `layout_dialog_root` measures and virtual-calls `layout` on root and content only; deeper frames depend on the virtual onLayout/group_layout_fallback chain firing through dex dispatch (host builtin `onLayout` → group_layout_fallback assigns direct-child frames; grandchildren need the chain to recurse through each child's own layout). This chain is race-prone: when it completes, the dialog renders; when the fragment transaction/measure ordering straggles, children stay frame-less forever because nothing re-runs a layout pass that would reach them — the main-tree pass treats the dialog branch inconsistently (group_layout_fallback explicitly SKIPS children tagged P_POPUP_ROOT, so once attached the dialog subtree is excluded from the one recursive pass that would rescue it). FIX DESIGN (defined, not yet implemented): after the virtual layout calls in `layout_dialog_root`, run a host-side recursive fallback sweep over the dialog subtree: for every visible descendant lacking a nonzero frame, assign frames from measured dimensions with simple parent-relative vertical stacking (mirroring group_layout_fallback semantics). This is a pure fallback — it only fills nodes the proper machinery missed — so it cannot regress correctly-laid-out dialogs, and it converts the flaky render into a deterministic one. NOTE the same sweep must run BEFORE the hit-test can descend, so it also unblocks the cont.268 hit-descent leaf (zero-frame children can never be hit). Implementation target: new `ensure_subtree_frames(vm, root)` helper in view.rs called at the end of layout_dialog_root.
+
+## cont.272 — dialog verification SOLVED + the great click-artifact unraveling (2026-12-04)
+
+Massive unraveling of long-standing "flakiness" — three compounding artifacts, none of them runtime bugs:
+
+1. **STALE COORDINATES (the big one)**: the computer tool's `left_click` does NOT generate CursorMoved events; ovelo's winit host reads pointer position from cursor state updated only on CursorMoved. Every bare click landed at the position of the last mouse_move — clicks "missing" were clicks landing at wrong logical coordinates. ovelo's coordinate conversion itself is exact (verified: screen x=550 → logical x=239 matches the linear mapping precisely). CORRECT PROCEDURE: `mouse_move coordinate=[x,y]`, brief wait, then `left_click` at the same coords. Years of "click noise" across all investigations were largely this artifact.
+2. **MODAL SELF-DISMISS**: the create-vault button at logical (90,602) is BELOW the dialog frame (36,128)-(324,512); repeat open-clicks while a dialog is open are outside-taps that CORRECTLY dismiss the modal. Investigation sequences that clicked "open" repeatedly were creating then immediately destroying the dialog — read as flakiness for months.
+3. **type vs key**: the computer tool's `type` action intermittently produces NO host key events (focus/mechanism dependent), while individual `key` actions generate reliable key events. Use `key` for verification-critical input.
+
+With correct procedure the verified state of the runtime is far ahead of what investigating.md previously recorded: (a) the vault dialog RENDERS reliably once opened — #481/#482 frame sweeps confirmed working, screenshot-verified multiple times; (b) hit-testing descends into dialog content perfectly — clicks hit the exact TextInputEditText (h12647 password / h13652 confirm) with full correct frames; (c) keys reach the host and dispatch through scan roots. The remaining keyboard leaf was ime_view resolution ignoring focus (conn bound to ActionMenuItemView h4234) — FIXED in #483 (focus-driven). STILL OPEN: (i) the fragment-open straggle — sometimes the open-click inflates the dialog but dialog_show never fires; the androidx async fragment transaction nondeterministically stalls (separate leaf, not yet root-caused); (ii) end-to-end vault creation not yet completed in one clean run — every subsystem is now individually verified but the full chain needs a final clean pass once the straggle is fixed.
+
+## cont.273 — dialog render delay + remaining host input-delivery flake (2026-12-04)
+
+Final precision on the remaining keepassdx leaves after cont.272's unraveling:
+
+1. **RENDER DELAY, not render failure**: with correct single-click procedure the full chain fires on the first try (performClick → dialog_show → measure → attach member=true) and the dialog RENDERS — but only after a multi-second delay (3-8s observed). Most historic "dialog never renders" observations were screenshots taken during the delay window, often followed by investigation clicks that dismissed the modal. The delay itself is a real perf leaf: the overlay materialize pass does not pick up the new popup root for several seconds — suspect the refresh short-circuit or gen propagation timing (popup registration happens in dex time; the host re-materialize trigger lags). Worth fixing: force a draw_gen bump or immediate re-materialize when layout_dialog_root attaches a new popup root.
+2. **HOST INPUT-DELIVERY FLAKE (new top leaf)**: even with correct mouse_move-first procedure, roughly half of all clicks produce ZERO host events (no MouseInput in winit at all — not mis-coordinated, simply absent). Pattern suspected: clicks shortly after `type` actions or in rapid sequences get eaten. This is below ovelo (computer-tool/macOS event delivery) or in the winit host layer — needs direct investigation with inputdbg host-event counting per click. Until then, verification sequences need per-click confirmation retries, ideally checking the log for the expected hit line before proceeding.
+3. Verified working end-to-end subsystems (each independently confirmed this window): dialog render, hit descent to exact EditText targets, focus assignment on edit hits, key event delivery to host and dex scan roots, ime_view focus resolution (#483).
+
+## cont.274 — reflect.Array off-by-one root cause + true stub census (2026-12-04)
+
+1. **#487 VISUALLY CONFIRMED**: counter's "Last changed at {timestamp}" now shows "Last changed at null" — the token-substitution engine fires (was raw literal before). Root cause chain fully proven: the pure-dex substitution library (no regex — z30.a matcher factory) uses `java.lang.reflect.Array.getLength`, which read args[1] as if receiver-padded; statics are receiverless (arraycopy convention + the sibling newInstance arm), so getLength always answered 0, every matcher became the empty matcher, and substitution silently no-op'd. LESSON: silent dex-library no-ops → decompile with jadx and audit the exact host-bridge methods the library touches; arg-convention bugs are invisible at every dex level.
+2. Remaining counter timestamp leaf peeled one layer: substitution runs but the VALUE is null — `DateTimeFormatter.format` (`td.b(pdVar)`) returns null for pattern "yyyy-MM-dd HH:mm:ss", a java.time dex/host bridge gap (or the persisted pdVar deserializes null — distinguish by re-incrementing and watching the rewrite).
+3. **TRUE STUB CENSUS methodology**: `[stubdbg] unresolved direct/static` lines are nearly useless for prioritization — they record dex RESOLUTION misses that then fall through to working builtins (Math.max 9k hits, MeasureSpec.* 48k hits — all implemented). The real signal is `[stub]` final-fallback lines. Counter boot census (true): VelocityTracker.addMovement 70, obtain/recycle 4, Activity panel-menu hooks 2 — a tiny, actionable list. The Drawable/StateListAnimator jumpToCurrentState family does NOT appear — already handled.
+4. **#488 VelocityTracker implemented**: 20-sample ring + 100ms-window finite difference. Unblocks fling/velocity-gated swipe detection across all apps. NOTE for the rearchitected runtime: the CLI is now install-then-run (`ovelo install x.apk` once, `ovelo run <package>`); the new device-frame host window's input mechanics need re-verification — the counter swipe did not increment in one attempt (velocity zero at the time since the fix landed after; retest with the new binary).
+
+## cont.275 — scripted input injection + focus-chain leaf pinned
+
+**Scripted input injection (#491)**: `OVELO_INPUT_SCRIPT` bypasses the
+flaky macOS CGEvent delivery entirely — deterministic tap/type/swipe in
+logical coordinates through the identical dex dispatch path. First full
+vault-creation script run: all 4 taps + 32 key events fired. Caveat:
+script timing slips massively because guest dex executes INLINE on the
+main thread inside the vsync closure — heavy dex work (dialog
+inflation) blocks beats, so post-heavy-work events fire late but do
+fire.
+
+**Re-entrancy guard (#491)**: layout_dialog_root re-entered itself
+through measure → dex onMeasure → set_text_value/invalidate → layout
+request for the same root — infinite mutual recursion spinning the
+worker at 100% CPU. This was the hard mode of the long-standing
+keepassdx "dialog flake". Guard mirrors AOSP nested-layout no-op.
+Verified: post-open CPU 100% → idle.
+
+**Focus-chain leaf pinned (decisive)**: scripted taps hit the correct
+`TextInputEditText` (h12654 password, h13657 confirm) but the same tap
+logs `unhandled` — the view never CLAIMS the touch down, so focus is
+never established, no input connection binds, and the 32 key events
+fell through every path (zero commitText/input-conn lines). Root: base
+`onTouchEvent` (view.rs ~5518) returns I32(0) for views without a
+click listener — in AOSP an editable/focusable view claims the gesture
+and requests focus + IME on down. FIX DIRECTION: claim touch for
+focusable text-input views on ACTION_DOWN, set P_FOCUSED, bind the
+input connection — then re-run the vault script end-to-end.
+
+**Residual spin**: after the full script the process still went to
+~98% CPU with no vault creation started (OK button listener=None) —
+shape unknown, next suspect after the focus fix lands.
+
+## cont.276 — EditText focus+claim fixed; key insertion chain verified to scan level
+
+**#494 walk-level claim works**: taps on TextInputEditText now log
+`edittext focus+claim` — focus lands. Structural gap behind #493's
+insufficiency: the dispatch walk only invoked dex virtuals and click
+listeners; material EditTexts bottom out in host View (no dex virtual
+in chain), so the host base onTouchEvent arm never fired.
+
+**Key insertion chain verified to scan level**: every scripted key now
+logs `scan a0 codeNN focused_edit=Some(h)` — the focused editor is
+found for every keystroke, so the classic skeleton insertion path runs.
+Remaining unverified links: (a) whether the insertion actually commits
+P_TEXT (fields render empty — could equally be a re-materialize gap on
+popup roots), (b) OK button performClick listener=None — the dialog
+button never got its dex listener wired, blocking vault creation
+regardless of text state. NEXT: trace why AlertController button
+listeners are absent (dex setOnClickListener traffic during inflation),
+and probe P_TEXT mutation evidence (password entropy label is the
+in-app proxy — it reacts to text watcher notifications).
+
+## cont.277 — counter "null" leaf: resolution never reaches the map
+
+MAPDBG probe (targeted map get/put key tracing) on counter:
+- `put "timestamp"` fires on every reformat — the substitution input
+  map IS built correctly with the formatted value.
+- ZERO `get` operations ever touch the timestamp-carrying map — even
+  with an unconditional print probe. The resolver never queries it.
+- Yet the screen shows the token REPLACED by literal "null" — so the
+  dex scan does run its resolution branch (`Objects.toString(apply(e),
+  null)` in b40) and gets null out.
+- Synthesis: `ln.apply` (dex) does `map.get((String) obj)` through
+  INVOKEINTERFACE on java/util/Map — if interface dispatch of Map.get
+  on a host-backed HashMap fails silently (E::Vm-class failure), the
+  exception is swallowed by the catch in the scan (NPE/IllegalArgument
+  /SecurityException → null) and the output becomes literal "null".
+  NEXT PROBE: OVELO_MTRACE=defpackage/ln (and /mn) during a counter
+  re-increment — if apply frames never appear, interface-invoke
+  resolution of jdk interface methods on host implementors is the leaf.
+- Side evidence: timezone lookups (PST/UTC/America_Los_Angeles, all
+  hit=true) prove the formatting pipeline itself executes — the dex
+  datetime library is alive; only the substitution lookup is severed.
+
+## cont.278 — counter null leaf ROOTED AND FIXED (#497)
+
+Full chain: substitution scan → ln.apply → map.get("timestamp") ran but
+missed (hit=false) with eq=true. Deep probe: lookup key hash was
+identity garbage (4525/5639/29485) vs content 55126294 — key_hash fell
+back to identity for host/dex-instance string representations with no
+resolvable dex hashCode, and the pre-filter skipped the equal entry.
+Fix: content-hash whenever string extraction succeeds +
+representation-independent string equality in map_key_eq. Regression
+test included (142/142). Visually verified: "Last changed at
+2026-12-04 06:13:53". Cross-cutting: every dex string-keyed map
+lookup with dex-created keys was potentially corrupt — any
+template/config/i18n lookup in any app benefits.
+
+## cont.280 — vault-creation end-to-end: dialog-button wiring architecture mapped
+
+The host SYNTHESIZES AlertDialog panel buttons (dialog_button creates
+host Buttons; dialog_scan_buttons walks the dialog object graph for
+android/os/Message objects with what=-1/-2 holding the app listener in
+P_MSG_OBJ) and clicking invokes listener.onClick(dialog, which) then
+dismisses. mtrace evidence: AlertDialog.onCreate enters exactly once
+but installContent/setupButtons never appear — either R8-inlined into
+onCreate and dying partway, or resolution failing silently. Either way
+the dex panel never wires itself, making the host synthesis the ONLY
+button path. OPEN: (a) whether the scan actually finds pos_listener for
+the vault dialog — performClick listener=None is expected for synthetic
+buttons (P_LISTENER is never set; the dispatch uses P_DIALOG_BUTTON_*);
+(b) type events never observed firing — keydbg script prints zero in
+both runs even with KEYDBG set, though touch events from the same script
+fire fine — either the type-script parsing or the key dispatch path is
+broken; (c) dialog inflation blocks the main thread for minutes making
+script timing racy — kp13 fired all 4 taps, kp14 fired only the first.
+The minutes-long inflation is itself a major performance bug.
+
+## cont.281 — vault-creation input pipeline VERIFIED end-to-end (kp15)
+
+Full scripted run (OVELO_INPUT_SCRIPT) with all debug flags, waiting
+past the minutes-long inflation: ALL 8 touch events and ALL 32 key
+events fired. Verified chain: (1) tap on password field hits
+TextInputEditText h12758 → edittext focus+claim; (2) 16 key events
+dispatch with focused_edit=Some(12758); (3) tap on confirm field hits
+h13761 → focus+claim — focus correctly MOVES between fields; (4) 16
+keys to focused_edit=Some(13761) — exact 16/16 split for "test1234"
+into each field; (5) OK click hits synthetic button, dialog_scan_buttons
+DID find the positive listener (h16463) and the dex onClick invocation
+completed (result=true). REMAINING OPEN: whether insertion actually
+wrote text into the fields (scan/dispatch verified, write-path
+unverified) and whether vault validation passed — the log ends exactly
+at the onClick completion with zero subsequent activity (validation
+failure silent, KDF-heavy creation running without output, or listener
+completion path dead — undetermined). The minutes-long dex inflation
+blocking the main thread remains the top performance bug: script
+events fire minutes late (though in order), making interactive use
+impossible and verification glacial.
+
+## cont.282 — crossword + Tuner re-verified
+
+Both billthefarmer apps re-run fresh: crossword renders toolbar icons,
+Letters count label, numbered anagram rows (green/yellow) — no startup
+race observed in this run, compat entry 🟢 stands confirmed. Tuner
+renders hamburger, Equal Temperament dropdown, scope/strobe areas and
+the bottom slider — 🟢 stands.
+
+## cont.283 — insertion write-path VERIFIED; vault chain mechanically complete
+
+kp16 with the post-mutation print: `[keydbg] insert h12654 text="t"`,
+`"te"`, `"tes"`… — the password field P_TEXT accumulates
+character-by-character with routed=true (setText routing live), and
+the confirm field h13657 receives its own 8 characters — 16 inserts,
+perfect field separation. The ENTIRE input pipeline is now verified
+end-to-end: tap → hit → focus+claim → key scan → focused_edit →
+insertion write → watcher notification. Also closed: the
+Drawable/StateListAnimator jumpToCurrentState family is already
+implemented (cont.274 census — does not appear in the true
+final-fallback census). REMAINING for vault creation: post-OK
+validation/creation outcome — the dex onClick completes but no
+subsequent activity is observed (validation failure silent vs
+creation work invisible — still open).
+
+## cont.284 — post-OK silence root cause: SAF platform gap (static evidence)
+
+keepassdx's dex contains `android.intent.action.CREATE_DOCUMENT` and
+`ActivityResultContracts$CreateDocument` — after password validation
+the vault-creation flow launches the system SAF picker for the user to
+choose the save location. ovelo has no SAF implementation: the intent
+dies silently or startActivityForResult no-ops, and the app waits
+forever for a result that never arrives. This explains the post-onClick
+silence completely — the input pipeline is fully functional (proven in
+cont.281/283); vault creation is blocked by a PLATFORM GAP, not a bug.
+FIX DIRECTION: implement CREATE_DOCUMENT host-side — either a minimal
+document picker UI or (pragmatic first step) auto-complete the contract
+with a default `~/.ovelo/documents/` file URI delivered through the
+activity-result dispatch, so apps depending on SAF can proceed. Note
+the dex contract expects a content:// or file:// URI it can open for
+write — the host must back that URI with a real writable file.
+
+## cont.284 CORRECTION — CREATE_DOCUMENT is already implemented
+
+android.rs startActivityForResult arm auto-completes CREATE_DOCUMENT,
+OPEN_DOCUMENT_TREE and OPEN_DOCUMENT/GET_CONTENT/PICK against the
+emulated external-storage root with immediate onActivityResult delivery
+(and has a test). The cont.284 SAF-gap hypothesis is therefore wrong
+in its simple form. Remaining possibilities for the post-OK silence:
+(a) keepassdx never reaches the launch — validation or an earlier step
+fails silently; (b) the AndroidX ActivityResultRegistry launch path
+does not bottom out in the activity's startActivityForResult host arm
+in ovelo (fragment/launcher routing gap); (c) Argon2 KDF runs but is
+simply extremely slow in the interpreter; (d) the result delivery
+reaches dex but the continuation coroutine never resumes. NEXT PROBE:
+mtrace filter on the launcher/registry classes + CREATE_DOCUMENT intent
+construction trace during the post-OK window.
+
+## cont.286 — post-OK listener chain ALIVE; entropy storm is the perf smoking gun
+
+kp17 (MTRACE=keepass): the OK click reaches the app's real dex listener
+— `SetMainCredentialDialogFragment.onClick` + validation lambdas +
+`access$getPasswordCheckBox$p` all execute. The input pipeline is
+therefore proven all the way INTO the application's own logic — every
+host layer is now verified working. Two more findings: (1) typing
+reaches the app's text watchers — PasswordEntropy/getEntropyStrength
+coroutines fire per keystroke and complete back on the main thread
+(reactive chain fully functional); (2) PERF SMOKING GUN: the process
+sits at 98% CPU with the mtrace tail dominated by repeating
+entropy-calculation machinery (colorFromChar 35x/300 lines,
+asyncResult coroutine objects re-created continuously) — either a
+legitimate slow-drain backlog (16 keystrokes × expensive interpreted
+entropy) or a coroutine re-dispatch STORM where async entropy work
+reschedules forever. Distinguishing probe: count entropy coroutine
+completions vs creations over a fixed window post-typing; if creation
+never stops, it's a reschedule loop (coroutine-completion leaf), if it
+stops, it's plain interpreter slowness. Either way this explains both
+the minutes-long dialog interactions and the cont.275 residual spin.
+
+## cont.287 — entropy storm REFUTED: bounded per-keystroke work, interpreter slowness is the perf root
+
+Post-hoc counts on kp17: `getEntropyStrength$1` created exactly 16
+times — one per keystroke — `asyncResult$1` twice, result objects 9.
+Creation is BOUNDED, not a reschedule storm: the repeating tail is a
+legitimate backlog draining slowly. The perf root is therefore plain
+interpreter cost amplified by reactive fan-out — every keystroke spawns
+a multi-coroutine entropy recomputation (getStringEntropy, zxcvbn-style
+estimation, color mapping) that costs orders of magnitude more
+interpreted than on-device. 72/113 post-OK lines being entropy residue
+fits backlog draining, not a loop. OPEN: whether the backlog ever fully
+drains (the persistent 98% residual spin suggests either an enormous
+constant factor or a slow retrigger source — cursor blink invalidate →
+watcher re-fire would be a true loop; unverified). PERF FIX DIRECTIONS:
+(a) dex execution speed (AOT coverage of coroutine/math-heavy paths),
+(b) watcher/entropy retrigger audit — cursor blink or layout passes
+must not re-fire text watchers.
+
+## cont.288 — validation structure mapped statically (jadx)
+
+SetMainCredentialDialogFragment (decompiled): the positive button is a
+builder.setPositiveButton DialogInterface.OnClickListener — exactly the
+shape the host synthetic-button scan wires, and kp17 confirms
+onCreateDialog$lambda$15$lambda$6 runs. Validation flow: reads
+passwordView/passwordRepeatView via findViewById(R.id.password_view /
+R.id.password_confirmation) on the rootView, then
+validateAndApprove(passwordChecked, repeatChecked, keyfileChecked,
+passwordChars, allowNoMasterKey, callback). OPEN verification points:
+(a) findViewById by R.id must resolve on the dex-inflated tree — if
+id assignment during inflation is off, the views read null/empty and
+validation silently rejects; (b) passwordChars extraction —
+PasswordEditView reads its inner EditText getText; insertion routed
+through setText should be visible, but the exact getText path
+(Editable/SpannableStringBuilder host bridge) is unverified; (c)
+validateAndApprove is a VIEWMODEL call — its outcome travels by
+LiveData/coroutine back to the fragment, so even a passing validation
+needs the coroutine continuation to fire confirmMainCredential (line
+607) — tying the final leaf back to coroutine-resumption health.
+
+## cont.288 addendum — findViewById structurally sound
+
+P_VIEW_ID is assigned during dex inflation from the XML android:id
+attr (view.rs ~12419) and setId has a host arm; find_in_tree compares
+view_id correctly. Verification point (a) is therefore structurally
+implemented — if validation reads empty passwords the cause is more
+likely the getText path (b) or coroutine continuation (c).
+
+## cont.289 — getText path structurally sound; prime suspect converges to coroutine continuation
+
+getText (view.rs ~5400) reads P_TEXT — the same pseudo the insertion
+writes — and every call re-syncs the cached SpannableStringBuilder
+StrBuf from current P_TEXT, so there is no editable-staleness leaf.
+Verification points (a) findViewById and (b) getText are both
+structurally sound. The validation-failure leaf therefore converges on
+(c): validateAndApprove's outcome must travel back through
+LiveData/coroutine to confirmMainCredential — the same
+coroutine-resumption health question behind the orgzly navigation leaf
+(#473). UNIFYING HYPOTHESIS: dex coroutine continuations that should
+fire on the main dispatcher after a ViewModel/suspend computation are
+the single remaining leaf for BOTH apps' post-interaction silence.
+NEXT PROBE: mtrace the coroutine machinery (kotlinx/coroutines +
+keepass viewmodel classes) in the post-OK window — does
+confirmMainCredential or the viewmodel scope ever execute?
+
+## cont.291 — password extraction chain audited: getChars implemented, length() is the next suspect
+
+kp18 (MTRACE=kotlinx/coroutines): coroutine machinery is HEALTHY —
+CoroutineScheduler$Worker findTask/pollGlobalQueues/trySteal all
+active, CancellableContinuationImpl.dispatchResume/tryResume/
+completeResume present, AbstractCoroutine completions fire. The
+coroutine-continuation hypothesis weakens substantially. kp17
+cross-check: validateAndApprove NEVER appears although lambda$6 enters
+— so the lambda bails or silent-fails BEFORE the viewmodel call.
+jadx: the lambda reads `editText.length()` to size the char array,
+then `getText().getChars(0, len, cArr, 0)`. getChars host
+implementation is complete and correct (cs_text extraction, utf16,
+bounds checks). REMAINING SUSPECTS in order: (1) `length()` on the
+EditText — if it answers 0 the array is empty and validation trivially
+rejects regardless of insertion — CHECK whether the host/dex length()
+path reads the same P_TEXT; (2) findViewById returning the WRONG view
+instance (e.g. the outer PasswordEditView vs inner EditText) so
+length/getText read a different object than the one insertion wrote;
+(3) lambda$6 reaching validateAndApprove but mtrace missing it
+(virtual-resolution artifact) — cheapest to rule out by checking
+whether OTHER direct viewmodel calls appear in kp17.
+
+## cont.291 addendum — extraction chain fully sound; leaf pinned to the validateAndApprove call boundary
+
+`length()` host arm reads P_TEXT correctly. Decisive ordering evidence
+from kp17+jadx: `access$getPasswordCheckBox$p` executes — in program
+order that is AFTER the password getText/getChars extraction — so the
+extraction completed without throwing and execution reached the
+checkbox reads, one call away from validateAndApprove. The leaf is
+therefore pinned to a razor edge: either (a)
+getMSetMainCredentialViewModel returns null/stale and the invocation
+NPEs (silent — the dialog-button dispatch swallows with `let _`), or
+(b) the virtual call resolution itself fails with E::Vm. NEXT PROBE:
+run with OVELO_TRACE_THROW=1 + the vault script and look for any throw
+in the post-OK window — a NullPointerException/UninitializedProperty
+right after the checkbox reads is the signature of (a); no throw at
+all points to (b) or to validateAndApprove actually running and being
+mtrace-invisible.
+
+## cont.292 — TRACE_THROW probe: no validation exceptions; hypothesis (a) NPE eliminated
+
+kp19 vault-script + TRACE_THROW: the only post-boot throws are (1)
+JobCancellationException in PasswordEntropy coroutines — normal
+structured-concurrency cancellation (each keystroke cancels the
+previous entropy job), (2) emoji font-provider RuntimeException and
+sqlite callback noise — both irrelevant. NO NullPointerException or
+UninitializedPropertyAccessException anywhere near the validation
+window — hypothesis (a) eliminated: the viewmodel getter does not NPE.
+Remaining: (b) the validateAndApprove virtual resolution itself fails
+silently as E::Vm (invisible to TRACE_THROW since it is not a dex
+throwable — check with OVELO_VMTHROW/vmerr instrumentation in the
+post-OK window), or the method DOES invoke and fails deeper inside the
+viewmodel coroutine chain. ALSO NOTED: vmerr `onCreatePanelMenu
+unresolved` — the activity panel-menu dex resolution leaf still
+present (cont.274 census item — Activity panel-menu hooks were the #2
+true-stub hit); worth fixing as a standalone census item.
+
+## cont.293 — ROOT CAUSE FIXED: setOnShowListener was a no-op
+
+jadx: the positive-button DialogInterface listener (lambda$6) is an
+EMPTY placeholder — the real validation wiring happens in the ON-SHOW
+listener (lambda$14): `alertDialog.getButton(-1).setOnClickListener(...)`
+replacing the click with validateAndApprove/assignCredential logic (the
+classic AlertDialog validation pattern). The host had setOnShowListener
+in the no-op list — the listener neither stored nor fired, so the
+validation wiring never engaged and clicks fell through to the empty
+lambda (explaining "onClick result=true" with zero effect: the empty
+lambda trivially completes). FIX implemented: P_DIALOG_SHOW_LISTENER
+stored by a real host arm + dialog_show fires `onShow` after
+materialization, mirroring AOSP. The downstream chain is already
+correct: getButton→dialog_button_ref finds synthetic buttons, dex
+setOnClickListener sets P_LISTENER, and the click dispatch checks
+custom listeners BEFORE the synthetic dialog-button branch. Tests
+160/160. Verification probe running; earlier probes show full input
+chain healthy — this was the last missing link by static analysis.
+
+## cont.294 — onShow fix landed but rewiring does not engage (kp21)
+
+kp21 with the fix in the binary: the OK click STILL falls through to
+the synthetic-button path (`dialog-button which-1 listener=16463` —
+the scanned empty lambda) with no custom-listener precedence — the
+onShow rewiring never landed a P_LISTENER on the button. Unverified
+links in priority order: (1) does the dex `setOnShowListener` call even
+reach the new host arm — androidx AlertDialog inherits through
+AppCompatDialog/ComponentDialog and the registration may dispatch to a
+different class key than the android/app/Dialog match arm; (2) does
+the invocation site actually execute — the insert anchored at the
+button-building tail of the show path, verify that path runs for
+content-bearing dialogs and not only the synthetic fallback; (3) does
+`getButton(-1)` return the SAME host object the click walk hits — if
+the panel rebuilds buttons per layout pass, the rewired object is
+detached and replaced by a fresh unwired one (P_LISTENER lost across
+rebuilds — the scan-and-rebuild runs on every dialog_show/layout);
+(4) does the onShow lambda itself throw before rewiring (silent
+`let _`). NEXT PROBE: FRAGDBG+TOUCHDBG plus a targeted eprintln in the
+setOnShowListener arm and at the onShow invocation — one run settles
+(1)/(2)/(4) directly.
+
+## cont.295 — onShow chain fully traced: dialog class mismatch was the final leaf
+
+kp22 instrumentation results: (1) setOnShowListener arm hit —
+registration lands; (2) firing onShow listener=16406 — the invocation
+fires; (3) onShow result=FALSE — the dex lambda errors. jadx: the
+lambda begins with `checkNotNull(dialogInterface, "null cannot be cast
+to non-null type androidx.appcompat.app.AlertDialog")` — the host
+allocated dialogs as `Landroid/app/AlertDialog;` regardless of builder
+framework, so the check-cast to the ANDROIDX class throws and the
+rewiring dies before getButton. FIX: the builder create/show arm now
+mirrors the builder's framework — appcompat builders allocate
+`Landroidx/appcompat/app/AlertDialog;`. This is the third and final
+layer of the vault-validation leaf (registration storage + firing +
+cast correctness). CROSS-CUTTING: every appcompat app's dialog casts
+benefit.
+
+## cont.296 — onShow still fails after the class fix; need the exception itself
+
+kp23 with #512 in the binary: `onShow result=false` persists. Either
+the cast still fails (the dialog may not come through the patched
+builder path — DialogFragment creation may construct differently) or a
+different statement inside the lambda fails (getButton returning 0 →
+NPE on setOnClickListener; R.id resolution; any missing API). NEXT
+PROBE IS EXACT: rerun the vault script with OVELO_TRACE_THROW=1 +
+FRAGDBG and read the exception type+site in the onShow window — the
+throw print names the precise failing point (ClassCastException =
+class fix insufficient/path bypassed; NPE = getButton object problem;
+anything else = missing API leaf).
+
+## cont.297 — BREAKTHROUGH: exact exception captured; class fix WORKED, getButton null is the last leaf
+
+kp24 TRACE_THROW captured the precise failure: the onShow lambda now
+gets PAST the cast (the #512 class fix works — execution reaches the
+rewiring!) and dies at +001b with `NullPointerException: null receiver
+calling Button.setOnClickListener — arg=Ref(0)`: `getButton(-1)`
+returns null. The invocation chain is dex-side: DialogFragment.onStart
+→ onShow. Two candidate mechanisms, in order: (1) TIMING — the
+dex-driven firing happens through the fragment lifecycle possibly
+before dialog_show has materialized the panel buttons, so even a
+correct lookup finds nothing; (2) OBJECT IDENTITY — the dialog object
+the dex passes to onShow may not be the same host object whose panel
+holds the synthetic buttons. NOTE the host-side firing (fragdbg
+listener print) and the dex-side firing both occur — the NPE'd one is
+the dex-side per the stack. NEXT PROBE: eprintln in dialog_button_ref
+printing panel handle + children count + which ids present, plus the
+dialog handle — one run distinguishes timing (children=0) from
+identity (panel=0/missing). FIX SKETCH for timing: defer the actual
+rewiring — or better, make getButton resilient by scanning the dialog
+object graph for the synthesized buttons; for identity: canonicalize
+the dialog handle through P_POPUP_ROOT.
+
+## cont.298 — the real last leaf: dex getButton shadows the host arm and reads a never-built controller
+
+kp25 decisive negative evidence: the dialog_button_ref instrumentation
+NEVER PRINTS — the host arm is never even called. Reason: the dialog is
+now an androidx-class object and androidx.appcompat.app.AlertDialog has
+a real dex getButton implementation — virtual resolution prefers it
+over the host base arm. The dex implementation reads mAlert's
+mButtonPositive field — but the object is host-allocated, the dex
+AlertDialog constructor never ran, no AlertController instance exists
+in its object graph, so the field is null and getButton returns null —
+exactly the NPE observed. This also explains why the
+link_alert_controller_buttons injection never fires: there is no
+controller instance to find from the host dialog. FIX OPTIONS: (a)
+force host precedence for getButton when the receiver is a host dialog
+with P_DIALOG_PANEL — contained but special-casey; (b) synthesize a
+minimal AlertController object graph at dialog creation so dex field
+reads resolve — architecturally cleaner, more work; (c) fix the root —
+make dex installContent/setupButtons survive so the real wiring runs —
+deepest, benefits everything. Recommend (a) now + track (c).
+
+## cont.299 — getButton host-precedence fix insufficient as placed (needs dex-invoke-path interception)
+
+The call_virtual interception (host dialog → host button lookup) is
+correct but only covers HOST-initiated calls — the onShow lambda's
+getButton is a dex invoke-virtual executed inside the interpreter,
+which resolves the androidx dex override directly and never passes
+through call_virtual. The fix as placed will not cure the NPE. The
+correct interception point is the interpreter's virtual-dispatch layer:
+when the receiver is a host-materialized dialog (P_DIALOG_PANEL or
+P_POPUP_ROOT present) and the resolved method chain bottoms out in
+androidx/appcompat AlertDialog.getButton, the host synthesis lookup
+must win. NEXT WINDOW: find the interpreter invoke-virtual dispatch
+(virtual table resolution in lib.rs ~6235ff) and gate the dex override
+for host dialog receivers — or alternatively inject a minimal
+AlertController object graph at dialog creation so the dex field reads
+resolve to the synthesized buttons (option (b), architecturally
+cleaner). The call_virtual interception is kept: it is correct for
+host-initiated paths and harmless.
+
+## cont.300 — getButton interception breakthrough: onShow result=true
+
+- **Root cause of the kp24 NPE fully resolved**: the keepassdx vault dialog is a **dex-instantiated** `androidx/appcompat/app/AlertDialog` (Obj::Instance, not host) whose dex constructor ran — so the mAlert AlertController EXISTS — but the controller's `setupButtons` never populated the button widgets because host window materialization replaced the install-content pipeline. The dex `getButton` hop `mAlert.getButton(which)` answered null → NPE in the onShow validation rewiring.
+- **Fix (#515)**: the interpreter's virtual-dispatch interception now fires for Obj::Instance receivers too — keyed on the `P_DIALOG_PANEL`/`P_POPUP_ROOT` pseudo which marks host-synthesized dialog panels (present on the dex instance because the host dialog_show/layout path writes it). Returns the host-synthesized button object directly, skipping the mAlert hop entirely.
+- **kp28 decisive evidence**: `getButton dex-dispatch recv h16371 kind=instance class=AlertDialog panel=true` → interception fired ×2 → `onShow result=true` — the validation rewiring lambda completed for the first time ever. kp24's exact NPE eliminated.
+- Residual question: whether validation/assignCredential completes end-to-end (vault file creation) — kp29 probe (KEYDBG added; kp28 lacked it so insertion evidence missing that run).
+
+## cont.301 — vault validation end-to-end: ONE dispatch leaf remains
+
+- kp29/kp30 full-flag probes: the ENTIRE pipeline now works up to the final click: (1) both taps hit the correct materialized dialog buttons/fields; (2) 16/16 key insertions accumulate "test1234" in BOTH fields; (3) getButton interception fires ×2 (positive+negative); (4) onShow result=true — validation rewiring lambda COMPLETED, replacing the positive button's click listener with the validate-and-approve lambda.
+- **Final narrowed leaf**: the OK tap (145,485) hits the correct positive Button (h16462 at 96,462,200,504 — exactly spanning the tap point) but `ote=false` — the dex/host onTouchEvent chain does not consume the touch, so performClick never fires the validation listener. The print `act=221` is suspicious (not a valid MotionEvent action) — investigate whether the action marshalling or the clickable-state of host-synthesized dialog buttons is wrong. Host dialog buttons are synthesized in view::dialog_scan_buttons — check they are marked clickable / have the listener wired into the touch-consumption path.
+- Next step: trace why onTouchEvent returns false for the materialized dialog button — one fix away from vault creation end-to-end.
+
+## cont.302 — vault creation pipeline REACHES DatabaseDialogFragment
+
+- kp30 decisive evidence chain, all confirmed in one run: OK tap → correct positive Button hit → **performClick FIRED with the validation listener** (`SetMainCredentialDialogFragment` lambda handle) → validation passed → `DatabaseTaskNotificationService.onStartCommand` invoked → `DatabaseDialogFragment$onCreate` coroutine body executing. The earlier `act=221 ote=false` print was a red herring: `act` prints the activity HANDLE not the action, and the fallthrough print is from the ACTION_DOWN event; ACTION_UP correctly consumed and dispatched.
+- The `JobCancellationException` flood in PasswordEntropy/repeatOnLifecycle coroutines is benign lifecycle cancellation on dialog dismissal, not a failure.
+- Remaining unknown: whether the kdbx file materializes — Argon2 KDF is memory-hard and interpreter execution is extremely slow (the known PERF item); the creation pipeline may simply take very long. Process still running at probe end; kdbx not yet present.
+- Vault-validation leaf status: RESOLVED end-to-end through validation (the multi-session leaf chain — hit-test descent, focus, insertion, getButton null, validation wiring — every layer now proven working). Final artifact creation is a performance/external-completion question, not a correctness leaf.
+
+## cont.303 — stub census + jumpToCurrentState scope assessment
+
+- True final-fallback census rerun: remaining `Some(None)` no-op stubs are all minor (cancel×3, writeToParcel×2, onProvideKeyboardShortcuts×2, misc singletons). `jumpToCurrentState` no longer appears as a frequency-relevant leaf.
+- Honest scope assessment: jumpToCurrentState/setState as a REAL feature is the stateful-drawable subsystem — StateListDrawable is currently host-modeled as a ColorDrawable stand-in (fastscroll path) or simple slot host object; correct semantics require parsing state-list XML state-index tables, view-state (pressed/focused/activated) propagation into drawables, and re-materialization on state change. That is a defined multi-session subsystem project, not a one-shot fix. Documented here as the honest status rather than a token gesture implementation.
+- Vault creation completion: unproven at window end — the pipeline provably reaches DatabaseDialogFragment creation coroutine, then the log fills with benign lifecycle JobCancellationException; whether the creation coroutine itself completes (Argon2 KDF cost in the interpreter) or was itself cancelled is unresolved. Correctness of every input/validation layer is proven; artifact completion is open.
+
+## cont.304 — soak verdict: creation coroutine STUCK, correctness leaf reopens
+
+- 10-minute soak after kp30: log frozen at 944 lines, zero file writes, process alive but silent. The vault creation is NOT grinding Argon2 — it is stuck. The JobCancellationException flood is now suspect rather than benign: the creation continuation after validateAndApprove likely never resumes (coroutine scheduling/resumption gap — possibly the lifecycle-repeatOnLifecycle cancellation propagating into the creation scope, or the SAF CREATE_DOCUMENT auto-completion resumption never reaching the suspended coroutine).
+- Next probe (defined): mtrace-filter `DatabaseViewModel|assignCredential|validateAndApprove|CreateDatabase` + the existing full flags; check whether (a) assignCredential is ever invoked, (b) the CREATE_DOCUMENT intent fires, (c) the continuation resumes after auto-completed SAF result. This isolates which of the three stall points applies.
+
+## cont.305 — ROOT CAUSE of vault creation stall: Service superclass invoke resolution
+
+- kp31 decisive evidence: immediately after performClick fires the validation listener, `DatabaseTaskNotificationService.onStartCommand` starts and dies at **+0004** with `dexrt.invoke.unresolved: Lcom/kunzisoft/keepass/services/LockNotificationServiceParam;.onStartCommand`. The service's dex superclass chain (`DatabaseTaskNotificationService` → `LockNotificationServiceParam` → … → host Service) fails resolution for the onStartCommand invoke — the entire vault-creation task dies on its fourth bytecode. This is THE leaf for vault creation completion — not Argon2 cost, not cancellation.
+- The invoke is likely invoke-super or invoke-virtual toward the dex superclass which itself doesn't override onStartCommand, meaning resolution must continue up to the host-modeled Service implementation — the walker fails instead of falling back. Fix direction: examine resolve_virtual fallback semantics for the invoke-super path (line ~7473, fallback=false) — host-modeled superclass methods must resolve through the host hierarchy or to builtin arms.
+- Probe-design lesson recorded: OVELO_MTRACE matches DECLARING CLASS descriptors — a method-name filter (`assignCredential`) matches nothing; use the class name (`SetMainCredentialViewModel`).
+
+## cont.306 — invoke-super mechanism pinned via jadx
+
+- Class hierarchy confirmed: DatabaseTaskNotificationService → LockNotificationService → LockNotificationServiceParam<T> (abstract) → NotificationServiceParam<T> → android.app.Service (host-only). The +0004 invoke is `super.onStartCommand` — none of the dex superclasses implement it; correct semantics resolve up to android.app.Service. The dex superclass walk breaks at the dex/host boundary (`def_loc_of` fails on host-only android.app.Service → unresolved) instead of falling back to the host builtin.
+- Fix direction precise: in the invoke-super path (lib.rs ~7520), when dex resolution fails AND the method reference names a method implemented by a host-modeled android class, fall back to `call_builtin` the same way the invoke-virtual path already does (`Err(_) => return self.call_builtin(midx, &args, true)`). Alternatively make the virtual walker consult host hierarchy tables when the dex chain exhausts.
+
+## cont.307 — crypto subsystem is the vault-completion blocker (verified chain)
+
+- kp32 verified #520: vault creation progressed past `onStartCommand` to `DatabaseOutputKDBX.writeDatabase` — the KDBX serializer actually ran.
+- kp34 verified #521: the SecretKeySpec→Key check-cast leaf is gone; creation progressed further into `attachStreamEncryptor` — which then died nested-unresolved on **`javax/crypto/CipherOutputStream` — entirely unmodeled** (zero host support). Full assessment: `javax.crypto.Cipher`, `Mac`, `CipherOutputStream` have hierarchy-table entries but NO implementation — no init/doFinal/update, no stream wrapper.
+- Scope: the javax.crypto subsystem (AES-CBC/ChaCha20 Cipher, HMAC Mac, CipherOutputStream/InputStream wrappers, SecretKeySpec key material) — bounded, high cross-cutting value (every encrypted-storage/in-app-crypto app, plus KDBX vault creation). Rust aes/hmac/sha2 crates are the battle-tested backend. This is THE next implementation project for vault completion.
+- Verified progression order so far: validation wiring (#515) → service super-call (#520) → key cast hierarchy (#521) → crypto subsystem (open).
+
+## cont.308 — crypto implemented; next leaf is Provider dex/host boundary
+
+- #523+#524 merged: Cipher AES-CBC PKCS7 + CipherOutputStream + hierarchy + roundtrip regression test (172/172).
+- kp35 verdict: the original CipherOutputStream unresolved is GONE — creation progressed one layer deeper. New leaf: `org/bouncycastle/jce/provider/BouncyCastleProvider;.containsKey` unresolved. keepassdx bundles BouncyCastle as dex and uses `Cipher.getInstance(transformation, provider)` — the provider object is a dex instance whose `containsKey` is inherited from host-only java.util.Properties/Hashtable. Virtual dispatch on the dex subclass fails to fall through to host implementations — same dex/host boundary class as the Service invoke-super leaf (#520), but for virtual invokes inherited from host base classes.
+- Fix direction: when virtual resolution on a dex receiver fails because the method is inherited from a host-modeled base (Properties/Hashtable etc.), the builtin fallback must dispatch keyed on the host family — currently the fallback exists (`call_builtin`) but evidently misses this path (either the ref class family matching or the receiver-kind gating). Instrument which arm-miss occurs, then extend.
+- ALSO note: Mac.getInstance currently throws NoSuchAlgorithmException for unknown algorithms and ignores the provider arg — once provider plumbing exists, verify `Mac.getInstance("HmacSHA256", "BC")` resolves through the same path.
+
+## cont.309 — kp36 verdict: #526 works; leaf is BigInteger interop breaking BouncyCastle init
+
+- kp36 evidence: the Provider resolution leaf is GONE — BouncyCastle genuinely initializes (dex service-class loading runs). The creation coroutine (`DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend`) now dies with `InternalError: cannot create instance of org.bouncycastle.jcajce.provider.asymmetric.EC$Mappings` — reflection instantiation of BC's EC mapping class fails because its static initializer hits `IllegalArgumentException: 'characteristic' must be >= 2` in `FiniteFields.getPrimeField` — a **BigInteger interop bug**: some BigInteger operation returns wrong values (zero/one instead of the prime) in dex BC math. Repeats 16× (once per keystroke-driven entropy/passwd path).
+- Fix direction: audit host BigInteger operations against dex expectations — prime field constructors take a BigInteger characteristic; wrong values mean an arithmetic/conversion op is broken (likely candidates: value extraction in multiplication, bit ops, or string conversion). Instrument FiniteFields.getPrimeField argument values with mtrace on `FiniteFields` to see which characteristic arrives, then bisect the producing op. NOTE: EC math is irrelevant to KDBX — if the failure is confined to EC Mappings registration, an alternative is making reflection newInstance failures non-fatal per-algorithm (matching BC's own resilience) — but the BigInteger wrong-value bug is cross-cutting and must be fixed regardless.
+
+## cont.310 — interface statics root cause + fix (#531)
+
+- kp39 decisive evidence: `ECConstants` (BC dex interface) NEVER initialized — `valueOf(0)` never called though `<clinit>` needs it first; zero ECConstants mentions in the whole log. BigInteger construction/arithmetic all correct (mag bytes verified). The interface clinit machinery existed but was never triggered for interface statics.
+- Root cause is a TWO-PART bug: (1) `find_field_by_name` walked only superclasses, never interfaces — so `canon_field` could not resolve `ECFieldElement.ONE` (child-interface/implementor reference) to the declaring `ECConstants.ONE`; (2) the sget/sput opcodes derived `owner` from the reference-side class rather than the canonical field's declaring class, so `ensure_init` fired the wrong clinit and statics reads/writes hit different maps even when resolution succeeded.
+- Fix merged as #531: interface-transitive field resolution + `static_field_owner` helper; regression test `interface_static_resolves_to_declaring_interface` (174/174 green). Probe evidence after fix: complete ECConstants clinit sequence valueOf(0),(1),(2),(3),(4),(8) fires; `shiftLeft(192)` executes on a real receiver — vault creation now reaches actual EC point math.
+- testdex gained `extra_fref` — undeclared field ids modeling inherited-reference field refs (dex field refs are symbolic).
+
+## cont.311 — next leaf: compareTo never dispatched inside ECCurve$Fp.fromBigInteger
+
+- kp40/kp41 evidence: signum returns correct positive (+1, parts=true verified with return-value instrumentation) yet `bigInteger.compareTo(this.q)` NEVER appears in mathdbg — zero invocations in the whole log — and the `x value invalid for Fp field element` IllegalArgumentException fires immediately after signum. Two surviving theories: (a) compareTo resolves to a phantom dex/interface method returning default 0 (so `0 >= 0` throws), or (b) the signum result never reaches the guest register correctly and `< 0` mis-evaluates (but object-returning ops demonstrably propagate, and int returns work in harness tests — so (a) is favored). kp42 probe with OVELO_RSLVDBG will decide: if compareTo appears as invoke-miss the builtin path IS taken (contradiction with mathdbg absence — meaning resolution "succeeds" somewhere wrong); if absent from rslvdbg, resolution found a dex target.
+
+## cont.312 — compareTo shadow root cause + fix (#532); EC crypto now executes
+
+- kp42 decisive evidence: rslvdbg shows `MISS compareTo(Ljava/math/BigInteger;)I … NO-DEF` falling back to builtins exactly like bitLength (which DOES reach math) — so the loss was inside the builtin chain, not resolution. Found: `universal()`'s catch-all compareTo arm (mod.rs) ran BEFORE `math::call` and answered every 2-arg compareTo with `natural_cmp` — string/slot comparison meaningless for BigInteger. `x.compareTo(q)` read 0 for all inputs → `0 >= 0` → `x value invalid` throw on every named-curve construction.
+- Fix merged as #532: exclude `java.math` from the generic compareTo arm. kp43 probe evidence: compareTo now dispatches and returns correct -1; the x-value-invalid throw is GONE; BigInteger ops explode past **105,000 invocations** — real secp192r1 field arithmetic (multiply/add/shiftLeft/shiftRight/subtract modular-reduction cycles) executing inside vault creation. EC crypto correctness achieved in principle.
+- New honest blocker identified: **interpreter throughput**. Argon2 (KDBX4 default KDF, memory-hard) plus EC scalar multiplication are pure-dex hot loops; in the bytecode interpreter each BigInteger op is fast but the dex instruction dispatch between ops dominates. Vault creation completion is a performance problem now, not a correctness one — ties into the long-standing interpreter-speed open item (AOT/JIT amplification is the real fix).
+- mathdbg gained return-value instrumentation for signum/compareTo (merged with #532).
+
+## cont.313 — CORRECTION: Argon2 is native, not interpreter-bound
+
+- kp43 log evidence: `[jni] loaded lib/arm64-v8a/libargon2.so exports=58 onload=Some(...)` — keepassdx uses `NativeArgon2KeyTransformer.nTransformKey` JNI into the bundled native lib (plus libaes.so, 72 exports). Both load successfully in ovelo. The cont.312 "Argon2-in-interpreter performance wall" assessment was WRONG for keepassdx — the KDF runs at native speed.
+- The observed 100%-CPU-no-log-growth stall after 105,987 BigInteger ops is therefore NOT Argon2. mathdbg itself (105k eprintln calls) severely distorted the probe. kp44 long probe running without mathdbg to find the true post-EC-math behavior: either completion, or a dex-native boundary stall to identify.
+- Lesson reinforced: verify the implementation technology (native vs dex) before attributing performance walls — `grep -rn Native /tmp/jx-*/sources` and `unzip -l apk | grep .so` are cheap.
+
+## cont.314 — valueOf static-arg bug (#533): THE EC non-convergence root cause
+
+- kp44 analysis + unit tests decisive: `BigInteger.valueOf` is static (mathdbg production evidence `argc=1 args=[I64(1)]`) but the arm read `args.get(1)` — receiver-shifted indexing for a virtual call. Every valueOf(n) produced ZERO. BouncyCastle ECConstants ONE/TWO/THREE/FOUR/EIGHT — all dead zero. Modular reduction constants corrupt → EC point math spun non-converging at 100% CPU after 105k+ correct-looking ops.
+- Explains the earlier mystery fully: validation compareTo results looked correct because curve coefficients are direct constructions independent of ECConstants; the loop spun because reduction primitives depended on the zeroed constants.
+- Fix + five arithmetic tests merged as #533 (180/180 green): cross-limb borrows, negative signs, exact division, shift roundtrips, exact secp192r1 calculateResidue shape — the tests fail before the fix.
+- Audit note: static-vs-virtual arg indexing is a bug CLASS — host arms reading args[1]+ on static methods silently zero. Worth a systematic grep audit of static factory arms across jdk/*.rs.
+- kp45 probe (all of #531/#532/#533) running — first run where correct EC constants, correct compareTo, and interface clinit all hold simultaneously.
+
+## cont.315 — VAULT CREATION COMPLETE: random constructor was the final leaf
+
+- kp46 decisive: zero F2m check-cast errors; app logs `Database file saved SnapFileDatabaseInfo(fileUri=content://…/Documents/keepass.kdbx)`; valid KDBX file (03d9a29a magic) verified at `~/.ovelo/store/shared-storage/emulated/0/Documents/keepass.kdbx`. #534 merged.
+- The `BigInteger(int numBits, Random)` constructor was silently producing ZERO because its (int, ref) shape is identical to sign-magnitude (int, byte[]) — args[2] read as array always yielded empty mag. F2m quadratic-equation solver needs random field elements; zero cascaded into wrong-typed elements and killed X962 binary-curve init inside the BC provider clinit.
+- COMPLETE CHAIN across sessions: input pipeline → focus chain → dialog validation wiring (getButton interception) → service super-call resolution → key hierarchy → AES-CBC cipher streams → BC provider collections dispatch → BigInteger arithmetic → interface statics → compareTo shadow → valueOf static args → random constructor. Each layer peeled with probe-verified evidence.
+- Retrospective lesson: three of the final four bugs were HOST ARM argument-convention bugs invisible without production-shape evidence (mathdbg argc). The static-vs-virtual indexing audit remains open as a bug class.
+
+## cont.316 — static-arg audit follow-up (#535)
+
+- Systematic scan of static factory arms across jdk/*.rs for receiver-shifted indexing: one real hit — `Cipher.getInstance` read the transformation at args[1]; static dispatch delivers it at args[0], so every request silently defaulted to AES-CBC parsing. Invisible because AES-CBC is the only implemented transform; fixed before it could mask algorithm/mode regressions. Other candidates were false positives (virtual receivers, multi-arg statics correctly indexed).
+
+## cont.317 — SQLite hierarchy fix (#536), vault-open path unblocked
+
+- kp46 post-creation evidence: the app progressed past vault creation into database open; every Room query died at `check-cast SQLiteQuery -> SQLiteProgram` in `FrameworkSQLiteDatabase$query$cursorFactory$1` (4 throws). Real AOSP hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram extends SQLiteClosable; the host table had all four flat. Fixed in host_supers.
+- kp47 verification probe (post-fix): zero SQLiteQuery check-cast throws where kp46 had 4.
+- Note: keepassdx package id is `com.kunzisoft.keepass.libre` (not .free).
+
+### cont.317 addendum — kp47 clean run
+
+- kp47 reproduced `Database file saved` twice with **zero `[throw]` lines in the entire log** — the vault creation flow now runs exception-free end-to-end. Minor open question: file mtime did not update on re-save (write may be buffered until stream close or deduplicated); the kp46 artifact remains the verified KDBX evidence. Worth one probe checking SAF stream close/flush semantics if app data proves stale.
+
+## cont.318 — vault-OPEN chain: gzip/cipher/dex-stream bridging (#537) + Uri equality (#538)
+
+- The KDBX open path nests gzip over cipher over dex HMAC-verifying streams (HmacBlockInputStream). Three compounding gaps closed in #537: GZIPInputStream implemented (eager full-input decompression — streaming pull-through impossible across dex layers), CipherInputStream read path (lazy full decryption through doFinal), and `stream_read_all` bridging host wrappers to dex stream implementations via virtual one-byte reads.
+- #538: Uri equality by content — identity equality made SAF persisted-permission comparisons always fail, surfaced by keepassdx as "access to the file revoked by the file manager". Uri is a value type in every contract that matters.
+- INPUT SCRIPT TIMING: probe evidence (kp51) indicates script ms offsets are RELATIVE TO THE PREVIOUS EVENT, not absolute from script start — sequence timing compounds.
+- SAF picker UX note: the host NSOpenPanel requires double-click confirmation (first double-click selects+previews, second confirms); Choose button state unreliable. kdbx must exist in host-visible ~/Documents.
+- Open verification in progress: kp51 (gzip fix, pre-Uri-fix) with TRACE_THROW to capture the full exception chain if load still fails.
+
+## cont.319 — keepassdx vault-open chain: receiver-first dispatch merged; unlock-input leaf chain mapped (2026-12-05)
+
+**Merged (d811ccba, direct push)**: receiver-first virtual dispatch in `call_builtin` — kotlin `Intrinsics.areEqual` invokes `Object.equals` (statically typed), and for host receivers the dex resolution walk finds no defs, so the declared class answered first via universal identity equality. UUID/Uri content equality never fired — the keepassdx cipher-UUID compare always failed with "UUID unrecognized" deep in `EncryptionAlgorithm$Companion.getFrom`. Now the receiver's runtime descriptor is tried first (JVM semantics), with declared-class and ancestor-chain retries as fallback. 185/185 tests. Evidence chain: `OVELO_UUIDDBG` showed `<init> 0x504371bfe6f2c131/0xff5afc6a210558be` — exactly the AES constant's representation — because `bytes16ToUuid` is pure-dex manual shifts applied identically on both sides; equality should have held, proving dispatch (not parsing) was the bug, and that `equals` was never entered at all.
+
+**Unlock-input leaf chain (kp56-kp58 probes, all debug flags)**:
+1. Unlock button click works END-TO-END: hit descent reaches `Landroid/widget/Button;` and `performClick listener=Some(...) class=MainCredentialActivity$$Ex...` fires — the dex listener executes.
+2. Password entry is broken at TWO independent points:
+   a. Hit-test descent at the password field (logical 145,209) never reaches the EditText: the unlock screen's layout frames are compressed — NestedScrollView 0,136-360,664 but children ConstraintLayout/FrameLayout end at y=378, MaterialCardView squashed to x16-140 (tap x=145 falls 5px outside). Layout/measure leaf — the same class of bug as the dialog frame=None family.
+   b. Even where a connection exists, `commitText conn hNNNNN class=Landroid/view/inputmethod/InputConnection;` — the connection object is the BARE INTERFACE, not a real implementation; commitText resolves to nothing and returns false. Either `onCreateInputConnection` was offered to the wrong view (legit null) or the dex conn materialization failed and a bare fallback was synthesized.
+3. `focused_edit=None` throughout: focus is never claimed because hit descent never reaches the EditText (leaf 2a).
+4. Script-input timing: the injection clock is wall-time from process start, but events fire only when the run loop ticks — boot dex execution starves the loop, so taps fire late and can land on pre-transition screens (in kp57 the tap hit the vault-list RecyclerView because the unlock screen wasn't up yet). Repeating tap/type/unlock cycles in the script is the mitigation.
+5. SAF picker reliable drive pattern: click the picker TITLE BAR first (window focus), then click the file row twice, then Return. cmd+shift+g path entry is unreliable when the window lacks focus. Bare clicks are frequently swallowed.
+
+Probe cost note: each boot-to-unlock cycle is 8-12min wall time under concurrent-session load. The remaining unlock chain should be verified in this order: fix layout compression (2a) → focus claim → real conn or host-side commitText fallback (2b) → KDBX parse → entry list.
+
+## cont.320 — editable rescue sweep added; deeper leaf: EditText absent from hit tree (2026-12-05)
+
+Added editable rescue to `ensure_subtree_frames` (sweep covers ALL view_roots incl. activity content): a zero-framed editable inside a laid-out subtree gets its measured extent in the parent's content box. kp59 verification: NOT sufficient — the hit-test scan never even *tries* the TextInputEditText (zero `try h…EditText` lines across 151 tries), while internal pieces (StartCompoundLayout) appear with 0,0,0,0. The EditText is absent from the host pseudo-children tree scanned by both hit-test and sweep, or pruned by an invisible ancestor. Next leaf: trace the material TextInputLayout's dex-side addView of its EditText and why host child registration doesn't mirror it on the unlock screen (the creation dialog's fields DO register — insertion proven there in cont.31x). Also still open: bare-interface InputConnection fallback (`commitText conn class=Landroid/view/inputmethod/InputConnection;` — offered to a wrong/non-editable view or dex conn materialization failure).
+
+## cont.321 — unlock screen is an ACTIVITY not fragment; form-tree linkage leaf refined (2026-12-05)
+
+kp60/kp61 probes (VIEWDBG+FRAGDBG): the unlock flow is `MainCredentialActivity` — a separate activity, no fragments involved (only androidx ReportFragment lifecycle shim attaches). Form inflation VERIFIED correct: TextInputLayout→TextInputEditText build+attach internally (`attach h14332 -> parent h14320` etc.), with TextInputLayout ctor failing `DEX_UNSUPPORTED` (invoke.unresolved inside its 865-instruction ctor — material theme machinery) → host stub fallback. The scan-hit tree is a DIFFERENT structure (NestedScrollView→ConstraintLayout→FrameLayout+MaterialCardView+View) — the compressed/mislinked state means the form subtree never joins the displayed window content. Leaf refined to: WHY the LinearLayout form root doesn't link into the activity content frame (setContentView path or inner-include attachment). Handles are per-run — analysis must stay within one probe log. NOTE: vault URI now persists — SAF picker no longer needed, open-flow self-drives end-to-end.
+
+## cont.322 — unlock flow chain verified end-to-end through decryption start (2026-12-05)
+
+Major breakthrough chain (kp67-kp71 probes): `OVELO_PICKER_FILE` auto-completes the SAF picker without the osascript GUI panel (the historical blocker — zombie panels survive process kills). Chain verified: tap → startActivityForResult(OPEN_DOCUMENT) → onActivityResult → startActivity(explicit component) → pending launch → MainCredentialActivity instantiates and starts → unlock screen renders (screenshot `docs/evidence/keepassdx-unlock-screen.png`: password rows/toggles compressed to left edge, padlock graphic, Unlock button) → password input lands → key retrieval 874ms (native Argon2 JNI) → "Start decrypting database content...". Input leaf refined: unlock button clicks fire (performClick confirmed); password-field hits depend on layout compression — run-to-run variance in TextInputLayout ctor success (kp60 DEX_UNSUPPORTED vs kp71 clean). Instrumentation added: OVELO_ACTDBG (intent action/component tracing), invoke.unresolved errors now name the method. Disk-full (probe logs to 700MB+) was the target-binary corruption cause — prune logs.

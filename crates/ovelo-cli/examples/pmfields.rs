@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump field_ids whose owner matches a substring.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

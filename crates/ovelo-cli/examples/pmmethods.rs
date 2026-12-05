@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump method_ids whose owner matches a substring, with proto sigs.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

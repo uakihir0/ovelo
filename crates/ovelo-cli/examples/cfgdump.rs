@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dev probe: dump a parsed `resources.arsc` / entry config for one APK.
 
 use ovelo_apk::{

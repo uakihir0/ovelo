@@ -76,6 +76,9 @@ pub fn int_typed(d: &str) -> bool {
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
+    /// Methods compilation was already attempted for — success OR
+    /// failure — so lazy compilation never re-attempts a reject.
+    attempted: hashbrown::HashSet<u64>,
     /// Kept alive: function pointers point into its code pages.
     /// `Option` so `Drop` can `free_memory` (a consuming call).
     module: Option<JITModule>,
@@ -104,6 +107,7 @@ impl Aot {
         let jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
         Some(Self {
             fns: HashMap::new(),
+            attempted: hashbrown::HashSet::new(),
             module: Some(JITModule::new(jb)),
         })
     }
@@ -111,7 +115,7 @@ impl Aot {
     /// Compile `midx` when its code is whitelisted. Eligibility of the
     /// signature is the caller's job (`int_typed` on params + return).
     pub fn compile(&mut self, midx: u64, code: &CodeItem) {
-        if self.fns.contains_key(&midx) {
+        if !self.attempted.insert(midx) {
             return;
         }
         let module = self.module.as_mut().expect("jit module");
@@ -136,6 +140,9 @@ impl Aot {
         }
         let ptr = module.get_finalized_function(fid);
         if !ptr.is_null() {
+            if aotdbg() {
+                eprintln!("[aot] compiled m{midx}");
+            }
             self.fns.insert(
                 midx,
                 #[allow(unsafe_code)]
@@ -144,6 +151,17 @@ impl Aot {
                 },
             );
         }
+    }
+
+    /// Whether compilation was already attempted (any outcome).
+    pub fn attempted(&self, midx: u64) -> bool {
+        self.attempted.contains(&midx)
+    }
+
+    /// Record an attempt for a method that will never be compiled
+    /// (non-int-typed signature) so lazy dispatch stops re-checking it.
+    pub fn mark_attempted(&mut self, midx: u64) {
+        self.attempted.insert(midx);
     }
 
     /// Compiled code for a (resolved) method id, if any.
@@ -163,6 +181,12 @@ impl Aot {
 }
 
 /// IR-build one method. `None` = stay on the interpreter.
+/// Whether OVELO_AOTDBG rejection tracing is enabled.
+fn aotdbg() -> bool {
+    static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *D.get_or_init(|| std::env::var_os("OVELO_AOTDBG").is_some())
+}
+
 fn build_function(
     midx: u64,
     code: &CodeItem,
@@ -170,9 +194,20 @@ fn build_function(
     cfg: TargetFrontendConfig,
 ) -> Option<Function> {
     if !code.tries.is_empty() {
+        if aotdbg() {
+            eprintln!("[aot] reject m{midx} tries={}", code.tries.len());
+        }
         return None; // guest catch handlers stay interpreted
     }
-    let table = decode_all(&code.insns).ok()?;
+    let table = match decode_all(&code.insns) {
+        Ok(t) => t,
+        Err(_) => {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} decode");
+            }
+            return None;
+        }
+    };
     let last = table.last()?;
     if !matches!(last.opcode, 0x0e..=0x10) {
         return None; // method must end in a return
@@ -215,6 +250,9 @@ fn build_function(
 
     for (i, ins) in table.iter().enumerate() {
         if ins.is_payload() || !whitelisted(ins.opcode) {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} op{:#04x}@{}", ins.opcode, ins.offset);
+            }
             return None;
         }
         if i > 0 {

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! run a static guest method in a bare Vm and dump the result
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::DexFile;

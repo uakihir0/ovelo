@@ -42,6 +42,21 @@ pub(crate) fn parser_or_throw(vm: &mut Vm, res_id: u32) -> Rt<V> {
     }
 }
 
+/// Pull parser over an already decoded binary-XML document. AssetManager
+/// uses this for `openXmlResourceParser("AndroidManifest.xml")`, where
+/// the XML is zip-backed directly rather than indexed by a resource id.
+pub(crate) fn parser_for_elements(vm: &mut Vm, elements: Rc<Vec<Element>>) -> V {
+    let events = xml_events(&elements);
+    V::Ref(vm.alloc_host(
+        PARSER,
+        HostState::Xml {
+            elements,
+            events,
+            pos: 0,
+        },
+    ))
+}
+
 fn code_of(e: XmlEvent) -> i32 {
     match e {
         XmlEvent::StartDocument => START_DOCUMENT,
@@ -494,11 +509,103 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 .map(|e| text_code(&e))
                 .unwrap_or(END_DOCUMENT),
         ))),
-        "next" | "nextToken" => Some(Some(V::I32(
-            text_advance(vm, h)
-                .map(|e| text_code(&e))
-                .unwrap_or(END_DOCUMENT),
-        ))),
+        "next" | "nextToken" => {
+            let ev = text_advance(vm, h);
+            if crate::dbg_flag("RAFDBG") {
+                static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n < 400 {
+                    if let Some(Obj::Host {
+                        state: HostState::TextXml { pos, .. },
+                        ..
+                    }) = vm.heap.get(h)
+                    {
+                        let desc = match &ev {
+                            Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
+                            Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                            Some(TextXmlEvent::Text(t)) => {
+                                format!("Text({})", t.chars().take(12).collect::<String>())
+                            }
+                            Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                            Some(TextXmlEvent::StartDocument) => "StartDocument".to_string(),
+                            _ => "other".to_string(),
+                        };
+                        eprintln!("[raf] next#{n} pos={pos} -> {desc}");
+                    }
+                }
+            }
+            if crate::dbg_flag("RAFDBG") && matches!(ev, Some(TextXmlEvent::EndDocument)) {
+                static ENDSEEN: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
+                if !ENDSEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    eprintln!("[raf] END_DOCUMENT reached");
+                }
+            }
+            Some(Some(V::I32(
+                ev.map(|e| text_code(&e)).unwrap_or(END_DOCUMENT),
+            )))
+        }
+        "nextText" => {
+            // KXmlParser contract: on END_TAG answer "" without moving;
+            // on START_TAG consume the text content and land ON the
+            // element's END_TAG, returning the text. keepassdx's
+            // safeNextText drives every protected value through this —
+            // unimplemented, the KDBX parse starved on empty strings.
+            let cur = text_cur(vm, h);
+            match cur {
+                Some(TextXmlEvent::End(_)) => Some(Some(jdynstr(vm, ""))),
+                Some(TextXmlEvent::Start(_)) => {
+                    let first = text_advance(vm, h);
+                    match first {
+                        Some(TextXmlEvent::Text(t)) => {
+                            // Adjacent text events merge; stop on the
+                            // element END_TAG, which stays current.
+                            let mut acc = t;
+                            loop {
+                                let nxt = text_advance(vm, h);
+                                match nxt {
+                                    Some(TextXmlEvent::Text(more)) => acc.push_str(&more),
+                                    _ => break,
+                                }
+                            }
+                            if crate::dbg_flag("RAFDBG") {
+                                eprintln!(
+                                    "[raf] nextText len={} first20={:?}",
+                                    acc.len(),
+                                    acc.chars().take(20).collect::<String>()
+                                );
+                            }
+                            Some(Some(jdynstr(vm, &acc)))
+                        }
+                        // Empty element: already on its END_TAG.
+                        other => {
+                            if crate::dbg_flag("RAFDBG") {
+                                let k = match &other {
+                                    Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                                    Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
+                                    Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                                    _ => "other".to_string(),
+                                };
+                                eprintln!("[raf] nextText EMPTY then={k}");
+                            }
+                            Some(Some(jdynstr(vm, "")))
+                        }
+                    }
+                }
+                cur_other => {
+                    if crate::dbg_flag("RAFDBG") {
+                        let k = match &cur_other {
+                            Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                            Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                            Some(TextXmlEvent::Text(_)) => "Text".to_string(),
+                            _ => "other".to_string(),
+                        };
+                        eprintln!("[raf] nextText nonstart cur={k}");
+                    }
+                    Some(Some(jdynstr(vm, "")))
+                }
+            }
+        }
         "nextTag" => {
             let mut event = text_advance(vm, h);
             while matches!(
@@ -597,7 +704,22 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(TextXmlEvent::Text(t)) => t.trim().is_empty() as i32,
             _ => 0,
         }))),
-        "isEmptyElementTag" => Some(Some(V::I32(0))),
+        "isEmptyElementTag" => {
+            // True when the current START_TAG is immediately followed by
+            // its END_TAG (self-closing or empty element) — keepassdx's
+            // AutoType parse relies on this for `<DefaultSequence/>` et al.
+            let empty = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::TextXml { events, pos },
+                    ..
+                }) => {
+                    matches!(events.get(*pos), Some(TextXmlEvent::Start(_)))
+                        && matches!(events.get(*pos + 1), Some(TextXmlEvent::End(_)))
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(empty as i32)))
+        }
         "setFeature" | "setProperty" | "defineEntityReplacementText" | "close" | "require" => {
             Some(None)
         }
@@ -872,6 +994,17 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             Some(prev)
         }
         "getParentNode" => Some(parent),
+        "removeChild" => {
+            let victim = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(Obj::Host {
+                state: HostState::Dom { children: live, .. },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|child| *child != victim);
+            }
+            Some(victim)
+        }
         "getChildNodes" => {
             let list = host(
                 vm,
@@ -890,6 +1023,86 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 .map(|a| a.value.clone())
                 .unwrap_or_default();
             Some(jdynstr(vm, &value))
+        }
+        "getAttributeNS" => {
+            let want_ns = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let want_local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let value = attrs
+                .iter()
+                .find(|a| {
+                    a.name == want_local
+                        && (a.namespace == want_ns
+                            || (want_ns.is_empty() && a.namespace.is_empty()))
+                })
+                .map(|a| a.value.clone())
+                .unwrap_or_default();
+            Some(jdynstr(vm, &value))
+        }
+        "hasAttributeNS" => {
+            let want_ns = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let want_local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(V::I32(
+                attrs
+                    .iter()
+                    .any(|a| a.name == want_local && a.namespace == want_ns) as i32,
+            ))
+        }
+        "lookupPrefix" | "lookupNamespaceURI" => {
+            // xmlns declarations are filtered out of the attribute list at
+            // parse time, so reverse lookups approximate the in-scope
+            // bindings from the prefixes actually used on this element and
+            // its ancestors. Covers the standard library usage pattern
+            // (checking whether a namespace is bound before writing).
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let mut bindings: Vec<(String, String)> = Vec::new();
+            let mut cur = Some(h);
+            let mut depth = 0;
+            while let Some(ch) = cur {
+                if depth > 64 {
+                    break;
+                }
+                depth += 1;
+                if let Some((_, nname, _, nattrs, _, nparent, _)) = dom_parts(vm, ch) {
+                    if let Some((p, _)) = nname.split_once(':') {
+                        bindings.push((p.to_string(), String::new()));
+                    }
+                    for a in &nattrs {
+                        if !a.namespace.is_empty() {
+                            if let Some((p, _)) = a.qname.split_once(':') {
+                                bindings.push((p.to_string(), a.namespace.clone()));
+                            }
+                        }
+                    }
+                    cur = match nparent {
+                        V::Ref(ph) if ph != 0 => Some(ph),
+                        _ => None,
+                    };
+                } else {
+                    break;
+                }
+            }
+            // Well-known bindings that are always in scope.
+            bindings.push(("xml".into(), "http://www.w3.org/XML/1998/namespace".into()));
+            if name == "lookupPrefix" {
+                let prefix = bindings
+                    .iter()
+                    .find(|(_, ns)| *ns == want)
+                    .map(|(p, _)| p.clone());
+                match prefix {
+                    Some(p) => Some(jdynstr(vm, &p)),
+                    None => Some(V::Ref(0)),
+                }
+            } else {
+                let uri = bindings
+                    .iter()
+                    .find(|(p, _)| *p == want)
+                    .map(|(_, ns)| ns.clone())
+                    .filter(|ns| !ns.is_empty());
+                match uri {
+                    Some(u) => Some(jdynstr(vm, &u)),
+                    None => Some(V::Ref(0)),
+                }
+            }
         }
         "hasAttribute" => {
             let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
@@ -1074,7 +1287,232 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
     Ok(())
 }
 
+fn xml_escape(text: &str, attr: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '\'' if attr => out.push_str("&apos;"),
+            '"' if attr => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    let Some((node_type, name, text, attrs, children, _, _)) = dom_parts(vm, h) else {
+        return;
+    };
+    let indent = |out: &mut String, depth: usize| {
+        for _ in 0..depth.saturating_sub(1) {
+            out.push_str("    ");
+        }
+    };
+    match node_type {
+        9 => {
+            for child in children {
+                if let V::Ref(ch) = child {
+                    serialize_dom_node(vm, ch, out, depth + 1);
+                }
+            }
+        }
+        1 => {
+            out.push('<');
+            out.push_str(&name);
+            for attr in attrs {
+                let an = if attr.qname.is_empty() {
+                    attr.name
+                } else {
+                    attr.qname
+                };
+                out.push(' ');
+                out.push_str(&an);
+                out.push_str("=\"");
+                out.push_str(&xml_escape(&attr.value, true));
+                out.push('"');
+            }
+            if children.is_empty() {
+                out.push_str("/>");
+            } else {
+                let text_only = children.iter().all(|child| {
+                    matches!(child, V::Ref(ch) if dom_parts(vm, *ch).is_some_and(|p| p.0 == 3))
+                });
+                out.push('>');
+                if text_only {
+                    for child in children {
+                        if let V::Ref(ch) = child {
+                            serialize_dom_node(vm, ch, out, depth + 1);
+                        }
+                    }
+                } else {
+                    for child in children {
+                        if let V::Ref(ch) = child {
+                            out.push('\n');
+                            indent(out, depth + 1);
+                            serialize_dom_node(vm, ch, out, depth + 1);
+                        }
+                    }
+                    out.push('\n');
+                    indent(out, depth);
+                }
+                out.push_str("</");
+                out.push_str(&name);
+                out.push('>');
+            }
+        }
+        3 => out.push_str(&xml_escape(&text, false)),
+        _ => out.push_str(&xml_escape(&text, false)),
+    }
+}
+
+fn collect_whitespace_text_nodes(vm: &Vm, h: u32, out: &mut Vec<V>, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    let Some((node_type, _, text, _, children, _, _)) = dom_parts(vm, h) else {
+        return;
+    };
+    if node_type == 3 && text.trim().is_empty() {
+        out.push(V::Ref(h));
+    }
+    for child in children {
+        if let V::Ref(ch) = child {
+            collect_whitespace_text_nodes(vm, ch, out, depth + 1);
+        }
+    }
+}
+
+fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
+    let V::Ref(h) = writer else { return };
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(buf),
+        ..
+    }) = vm.heap.get_mut(h)
+    {
+        buf.push_str(text);
+    }
+}
+
 pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class.starts_with("Ljavax/xml/xpath/") {
+        return Ok(match (class, name) {
+            ("Ljavax/xml/xpath/XPathFactory;", "newInstance") => Some(Some(host(
+                vm,
+                "Ljavax/xml/xpath/XPathFactory;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/xpath/XPathFactory;", "newXPath") => {
+                Some(Some(host(vm, "Ljavax/xml/xpath/XPath;", HostState::Empty)))
+            }
+            ("Ljavax/xml/xpath/XPath;", "evaluate") => {
+                // Applications Info uses `//text()[normalize-space()='']`
+                // solely to strip indentation-only text nodes before
+                // serializing a manifest. Implement that useful subset;
+                // other expressions conservatively produce an empty nodeset.
+                let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let mut found = Vec::new();
+                if expr.contains("text()") && expr.contains("normalize-space") {
+                    if let Some(V::Ref(doc)) = args.get(2).copied() {
+                        collect_whitespace_text_nodes(vm, doc, &mut found, 0);
+                    }
+                }
+                Some(Some(host(
+                    vm,
+                    "Lorg/w3c/dom/NodeList;",
+                    HostState::List(found),
+                )))
+            }
+            ("Ljavax/xml/xpath/XPath;", "evaluateExpression") => Some(Some(V::Ref(0))),
+            _ => Some(None),
+        });
+    }
+    if class.starts_with("Ljavax/xml/transform/") {
+        return Ok(match (class, name) {
+            ("Ljavax/xml/transform/TransformerFactory;", "newInstance") => Some(Some(host(
+                vm,
+                "Ljavax/xml/transform/TransformerFactory;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/transform/TransformerFactory;", "newTransformer") => Some(Some(host(
+                vm,
+                "Ljavax/xml/transform/Transformer;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/transform/dom/DOMSource;", "<init>") => {
+                if let (Some(V::Ref(this)), Some(node)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, this, P_DATA, node);
+                }
+                Some(None)
+            }
+            ("Ljavax/xml/transform/dom/DOMSource;", "getNode") => Some(Some(
+                pseudo_get(
+                    vm,
+                    args.first()
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(h) => Some(h),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    P_DATA,
+                )
+                .unwrap_or(V::Ref(0)),
+            )),
+            ("Ljavax/xml/transform/stream/StreamResult;", "<init>") => {
+                if let (Some(V::Ref(this)), Some(writer)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, this, P_DATA, writer);
+                }
+                Some(None)
+            }
+            ("Ljavax/xml/transform/stream/StreamResult;", "getWriter") => Some(Some(
+                pseudo_get(
+                    vm,
+                    args.first()
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(h) => Some(h),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    P_DATA,
+                )
+                .unwrap_or(V::Ref(0)),
+            )),
+            ("Ljavax/xml/transform/Transformer;", "setOutputProperty") => Some(None),
+            ("Ljavax/xml/transform/Transformer;", "transform") => {
+                let source = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                });
+                let result = args.get(2).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                });
+                let document = source
+                    .and_then(|h| pseudo_get(vm, h, P_DATA))
+                    .unwrap_or(V::Ref(0));
+                let mut out = String::new();
+                if let V::Ref(doc) = document {
+                    serialize_dom_node(vm, doc, &mut out, 0);
+                }
+                if let Some(writer) = result.and_then(|h| pseudo_get(vm, h, P_DATA)) {
+                    write_string_writer(vm, writer, &out);
+                }
+                Some(None)
+            }
+            _ => Some(None),
+        });
+    }
     if class.starts_with("Lorg/w3c/dom/") || class.contains("DocumentBuilder") {
         return Ok(dom_call(vm, class, name, args));
     }
@@ -1345,4 +1783,308 @@ pub(crate) fn pull_call(
             _ => Some(stub_ret(vm, sig)),
         }),
     })
+}
+
+/// Pseudo slot: the serializer's output stream.
+const P_XMLSER_OUT: u32 = u32::MAX - 1101;
+/// Pseudo slot: 1 while a start tag is unclosed (attributes may follow).
+const P_XMLSER_OPEN: u32 = u32::MAX - 1102;
+
+fn ser_write(vm: &mut Vm, this: u32, bytes: &[u8]) {
+    let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) else {
+        return;
+    };
+    if out == 0 {
+        return;
+    }
+    let arr = crate::jdk::io::byte_arr(vm, bytes);
+    let _ = vm.call_virtual_rt(out, "write", &[arr]);
+}
+
+fn ser_close_open(vm: &mut Vm, this: u32) {
+    if crate::jdk::pseudo_get(vm, this, P_XMLSER_OPEN) == Some(V::I32(1)) {
+        ser_write(vm, this, b">");
+        crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(0));
+    }
+}
+
+/// org.xmlpull.v1.XmlSerializer — the KDBX vault writer serializes the
+/// entire database through android.util.Xml.newSerializer(); without it
+/// the content pipeline emitted zero-filled buffers and the vault was
+/// corrupt. Tag balance relies on the caller passing correct endTag
+/// names (the XmlPull contract), so no element stack is needed.
+pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "setOutput" => {
+            // (OutputStream, String encoding) or (Writer) — both resolve
+            // to the first Ref argument, the byte sink.
+            let out = args.get(1).copied().unwrap_or(V::Ref(0));
+            crate::jdk::pseudo_set(vm, this, P_XMLSER_OUT, out);
+            None
+        }
+        "startDocument" => {
+            ser_write(
+                vm,
+                this,
+                b"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n",
+            );
+            None
+        }
+        "endDocument" => {
+            ser_close_open(vm, this);
+            if let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) {
+                if out != 0 {
+                    let _ = vm.call_virtual_rt(out, "flush", &[]);
+                }
+            }
+            None
+        }
+        "startTag" => {
+            ser_close_open(vm, this);
+            let tag = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            ser_write(vm, this, format!("<{tag}").as_bytes());
+            crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(1));
+            Some(V::Ref(this))
+        }
+        "endTag" => {
+            let tag = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            if crate::jdk::pseudo_get(vm, this, P_XMLSER_OPEN) == Some(V::I32(1)) {
+                ser_write(vm, this, b"/>");
+                crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(0));
+            } else {
+                ser_write(vm, this, format!("</{tag}>").as_bytes());
+            }
+            Some(V::Ref(this))
+        }
+        "attribute" => {
+            let aname = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            let val = crate::jdk::sv(vm, args.get(3).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            let esc = xml_escape(&val, true);
+            ser_write(vm, this, format!(" {aname}=\"{esc}\"").as_bytes());
+            Some(V::Ref(this))
+        }
+        "text" => {
+            ser_close_open(vm, this);
+            let t =
+                crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let esc = xml_escape(&t, false);
+            ser_write(vm, this, esc.as_bytes());
+            Some(V::Ref(this))
+        }
+        "flush" => {
+            if let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) {
+                if out != 0 {
+                    let _ = vm.call_virtual_rt(out, "flush", &[]);
+                }
+            }
+            None
+        }
+        // Feature/property/configuration no-ops.
+        "setFeature"
+        | "setProperty"
+        | "setPrefix"
+        | "getNamespace"
+        | "getName"
+        | "getPosition"
+        | "getDepth"
+        | "getLineNumber"
+        | "getColumnNumber"
+        | "getNamespacePrefix"
+        | "ignorableWhitespace"
+        | "processingInstruction"
+        | "comment"
+        | "docdecl"
+        | "entityRef"
+        | "cdsect"
+        | "getProperty"
+        | "getFeature"
+        | "setOutputWriter" => {
+            if name == "getDepth" {
+                Some(V::I32(0))
+            } else {
+                None
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn invoke(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<V> {
+        sax_call(vm, class, name, args)
+            .unwrap_or_else(|_| panic!("{class}.{name} failed"))
+            .unwrap_or_else(|| panic!("{class}.{name} was not handled"))
+    }
+
+    #[test]
+    fn xpath_whitespace_cleanup_and_dom_transform_roundtrip() {
+        let mut vm = test_vm();
+        let doc = build_dom(
+            &mut vm,
+            "<manifest>\n  <uses-sdk min=\"24\"/>\n  <application>name</application>\n</manifest>",
+        );
+
+        let xpath = host(&mut vm, "Ljavax/xml/xpath/XPath;", HostState::Empty);
+        let expr = jstr(&mut vm, "//text()[normalize-space()='']");
+        let nodeset = invoke(
+            &mut vm,
+            "Ljavax/xml/xpath/XPath;",
+            "evaluate",
+            &[xpath, expr, doc, V::Ref(0)],
+        )
+        .expect("XPath evaluate returns a NodeList");
+        assert!(matches!(nodeset, V::Ref(h) if h != 0), "NodeList handle");
+        let len = match invoke(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", &[nodeset]) {
+            Some(V::I32(n)) => n,
+            other => panic!("unexpected NodeList length {other:?}"),
+        };
+        assert!(len > 0, "indented XML must expose whitespace text nodes");
+        for i in 0..len {
+            let node = invoke(
+                &mut vm,
+                "Lorg/w3c/dom/NodeList;",
+                "item",
+                &[nodeset, V::I32(i)],
+            )
+            .expect("whitespace node");
+            let parent = invoke(&mut vm, "Lorg/w3c/dom/Text;", "getParentNode", &[node])
+                .expect("whitespace node parent");
+            invoke(
+                &mut vm,
+                "Lorg/w3c/dom/Element;",
+                "removeChild",
+                &[parent, node],
+            );
+        }
+        let writer = host(
+            &mut vm,
+            "Ljava/io/StringWriter;",
+            HostState::StrBuf(String::new()),
+        );
+        let source = host(
+            &mut vm,
+            "Ljavax/xml/transform/dom/DOMSource;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/dom/DOMSource;",
+            "<init>",
+            &[source, doc],
+        );
+        let result = host(
+            &mut vm,
+            "Ljavax/xml/transform/stream/StreamResult;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/stream/StreamResult;",
+            "<init>",
+            &[result, writer],
+        );
+        let transformer = host(
+            &mut vm,
+            "Ljavax/xml/transform/Transformer;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/Transformer;",
+            "transform",
+            &[transformer, source, result],
+        );
+
+        let V::Ref(writer_h) = writer else {
+            panic!("writer handle")
+        };
+        let out = match vm.heap.get(writer_h) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(out),
+                ..
+            }) => out.clone(),
+            other => panic!("writer state missing: {other:?}"),
+        };
+        assert_eq!(
+            out,
+            "<manifest>\n    <uses-sdk min=\"24\"/>\n    <application>name</application>\n</manifest>"
+        );
+    }
+
+    #[test]
+    fn parse_text_xml_empty_elements_pair_start_end() {
+        let events = parse_text_xml("<A><B/><C></C><D>x</D></A>");
+        // self-closing and explicit-empty elements both emit Start+End
+        // pairs — the pairing isEmptyElementTag relies on.
+        let kinds: Vec<String> = events
+            .iter()
+            .map(|e| match e {
+                TextXmlEvent::Start(el) => format!("S({})", el.name),
+                TextXmlEvent::End(el) => format!("E({})", el.name),
+                TextXmlEvent::Text(t) => format!("T({t})"),
+                TextXmlEvent::StartDocument => "SD".into(),
+                TextXmlEvent::EndDocument => "ED".into(),
+                _ => "other".into(),
+            })
+            .collect();
+        let seq = kinds.join(" ");
+        assert!(seq.contains("S(B) E(B)"), "self-closing pairs: {seq}");
+        assert!(seq.contains("S(C) E(C)"), "explicit-empty pairs: {seq}");
+        assert!(seq.contains("S(D) T(x) E(D)"), "text element: {seq}");
+        assert!(kinds.last().map(|k| k == "ED").unwrap_or(false));
+    }
+
+    #[test]
+    fn parse_text_xml_nested_group_structure() {
+        // KDBX-like nesting: Group inside Group with empty elements.
+        let xml = "<Root><Group><Name>Root</Name><Entry><String><Key>Title</Key><Value>x</Value></String><AutoType><Enabled>True</Enabled><DefaultSequence/></AutoType></Entry><Group><Name>Work</Name></Group></Group></Root>";
+        let events = parse_text_xml(xml);
+        let starts: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                TextXmlEvent::Start(el) => Some(el.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(starts.iter().filter(|n| **n == "Group").count(), 2);
+        // every start is balanced by an end before EndDocument
+        let scount = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::Start(_)))
+            .count();
+        let ecount = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::End(_)))
+            .count();
+        assert_eq!(scount, ecount, "balanced start/end");
+    }
 }

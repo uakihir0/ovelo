@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find methods whose code references a given string constant
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

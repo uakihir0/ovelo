@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find string literals + the method refs that reference them is hard; just
 //! print methods whose code contains a const-string of the target string.
 use ovelo_apk::zip::{parse_central_directory, read_entry};

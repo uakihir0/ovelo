@@ -16,6 +16,24 @@ fn err(cause: &str) -> OveloError {
     OveloError::new(ErrorCategory::PkgInvalid, Phase::Install, cause)
 }
 
+/// Cached debug flag for the frame loop. These are diagnostic process
+/// settings; avoiding an environment lookup/copy every tick keeps idle
+/// frames cheap without changing opt-in behavior.
+fn cli_dbg_flag(name: &'static str) -> bool {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return *v;
+        }
+        let v = std::env::var_os(name).is_some();
+        c.borrow_mut().push((key, v));
+        v
+    })
+}
+
 /// The default install store root: `~/.ovelo/store`.
 fn store_root() -> Result<PathBuf, OveloError> {
     let home = std::env::var_os("HOME").ok_or_else(|| err("cli.home.missing"))?;
@@ -470,23 +488,62 @@ struct DexReport {
     cause: String,
 }
 
-fn verify_dexes(bytes: &[u8], info: &ApkInfo) -> Result<Vec<DexReport>, OveloError> {
+#[allow(clippy::type_complexity)]
+fn verify_dexes(
+    bytes: &[u8],
+    info: &ApkInfo,
+) -> Result<(Vec<DexReport>, Vec<(String, DexFile)>), OveloError> {
     let (_cd, entries) = parse_central_directory(bytes, &ZipLimits::default())?;
-    let mut out = Vec::new();
+    let mut jobs = Vec::new();
     for d in &info.dex_entries {
         let e = entries
             .iter()
             .find(|e| &e.name == d)
             .ok_or_else(|| err("cli.dex.missing"))?;
-        let raw = read_entry(bytes, e)?;
-        let r = DexFile::open(raw).and_then(|f| f.verify());
+        jobs.push((d.clone(), e));
+    }
+    let mut raws = Vec::new();
+    if jobs.len() <= 1 {
+        for (_, e) in &jobs {
+            raws.push(read_entry(bytes, e)?);
+        }
+    } else {
+        // Multi-dex APKs pay cold-start ZIP decompression once per dex.
+        // Those reads are independent and can be large, while DexFile is
+        // deliberately single-threaded because of its lazy Rc caches — so
+        // parallelize only the IO/decompression stage, then parse serially
+        // in manifest order and reuse the parsed files below as before.
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = jobs
+                .iter()
+                .map(|(_, e)| scope.spawn(move || read_entry(bytes, e)))
+                .collect();
+            for handle in handles {
+                raws.push(handle.join().expect("dex zip reader panicked")?);
+            }
+            Ok::<(), OveloError>(())
+        })?;
+    }
+    let mut out = Vec::new();
+    let mut parsed = Vec::new();
+    for ((d, _), raw) in jobs.iter().zip(raws) {
+        // Parse once, verify once — the parsed files are reused for the
+        // runtime below instead of a second full parse per dex.
+        let r = DexFile::open(raw);
         out.push(DexReport {
             name: d.clone(),
             ok: r.is_ok(),
-            cause: r.err().map(|e| e.cause().to_string()).unwrap_or_default(),
+            cause: r
+                .as_ref()
+                .err()
+                .map(|e| e.cause().to_string())
+                .unwrap_or_default(),
         });
+        if let Ok(f) = r {
+            parsed.push((d.clone(), f));
+        }
     }
-    Ok(out)
+    Ok((out, parsed))
 }
 
 /// Disassemble the methods of `class` (descriptor like
@@ -1204,33 +1261,66 @@ fn register_compat_shims(
             })) as ovelo_dexrt::HostCall,
         );
     }
+    // getServiceInfo/getReceiverInfo/getActivityInfo → the declared
+    // info object, or NameNotFoundException like a real PackageManager.
+    for (info_desc, meth, ret_desc, names) in [
+        (
+            "Landroid/content/pm/ServiceInfo;",
+            "getServiceInfo",
+            "(Landroid/content/ComponentName;I)Landroid/content/pm/ServiceInfo;",
+            manifest.services.clone(),
+        ),
+        (
+            "Landroid/content/pm/ActivityInfo;",
+            "getReceiverInfo",
+            "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
+            manifest.receivers.clone(),
+        ),
+        (
+            "Landroid/content/pm/ActivityInfo;",
+            "getActivityInfo",
+            "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
+            manifest.activities.clone(),
+        ),
+    ] {
+        let pkg = manifest.package.clone();
+        let _ = v.register_host(
+            "Landroid/content/pm/PackageManager;",
+            meth,
+            ret_desc,
+            Rc::new(RefCell::new(move |vm: &mut ovelo_dexrt::Vm, a: &[V]| {
+                let want = match a.get(1).copied() {
+                    Some(V::Ref(ch)) => vm
+                        .get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
+                        .and_then(|v| match v {
+                            V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
+                            _ => None,
+                        }),
+                    _ => None,
+                };
+                let hit = names
+                    .iter()
+                    .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c))
+                    .map(|n| mint_info(vm, info_desc, n, &pkg))
+                    .unwrap_or_else(|| {
+                        // Undeclared component — keep the builtin's
+                        // empty-info answer (a guest catchable throw
+                        // isn't expressible through HostCall).
+                        V::Ref(vm.heap.alloc(Obj::Host {
+                            class_idx: u64::MAX,
+                            desc: info_desc.to_string(),
+                            fields: HashMap::new(),
+                            state: HostState::Empty,
+                        }))
+                    });
+                if std::env::var_os("PMDEBUG").is_some() {
+                    eprintln!("[pmdbg] {meth} want={want:?} -> {hit:?}");
+                }
+                Ok(Some(hit))
+            })) as ovelo_dexrt::HostCall,
+        );
+    }
 }
-
-fn theme_or_platform_default(
-    manifest: &ovelo_apk::manifest::ManifestInfo,
-    activity: Option<&str>,
-) -> u32 {
-    activity
-        .and_then(|name| manifest.activity_themes.get(name).copied())
-        .or(manifest.theme)
-        .unwrap_or_else(|| {
-            // Android chooses the platform default theme from the target
-            // SDK. With no targetSdkVersion, that value defaults to
-            // minSdkVersion. Pre-Holo apps get the original `Theme` —
-            // which is DARK (black window, white text); `Theme.Light`
-            // is the opt-in light variant. API 11+ defaults are the
-            // dark Holo/Material families.
-            let target = manifest.target_sdk.or(manifest.min_sdk).unwrap_or(1);
-            if target >= 21 {
-                0x0103_0224 // Theme.Material
-            } else if target >= 11 {
-                0x0103_006b // Theme.Holo
-            } else {
-                0x0103_0005 // Theme (legacy, dark)
-            }
-        })
-}
-
 /// Intent) — the target replaces the finished one on the same VM and
 /// window (single-task model). Its own `android:theme` and the caller's
 /// Intent come along. Bounded: a chain of redirects still terminates.
@@ -1253,17 +1343,15 @@ fn drain_pending_activity(
             .trim_end_matches(';')
             .replace('/', ".");
         let prev_theme = vm.theme_id;
-        vm.theme_id = theme_or_platform_default(manifest, Some(&qualified));
+        vm.theme_id = manifest
+            .activity_themes
+            .get(&qualified)
+            .copied()
+            .or(manifest.theme)
+            .unwrap_or(0);
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
-                // Same attach ordering as the initial launch — runtime
-                // startActivity targets rely on attachBaseContext
-                // injection just as much.
-                if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[ovelo_dexrt::V::Ref(h2)])
-                {
-                    println!("activity attachBaseContext failed: {e}");
-                }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
                     vm.activity_back.push(*this);
@@ -1303,12 +1391,19 @@ fn drain_pending_activity(
                             .filter(|(pkg, act)| *pkg != manifest.package && *act == target);
                         let first = matches.next().map(|(pkg, _)| pkg.clone());
                         (first.is_some() && matches.next().is_none()).then_some(first?)
+                    })
+                    .or_else(|| {
+                        target_package
+                            .as_deref()
+                            .filter(|pkg| vm.installed_apk_paths.contains_key(*pkg))
+                            .map(str::to_string)
                     });
                 if let Some(pkg) = external {
                     match std::env::current_exe().map(|exe| {
                         std::process::Command::new(exe)
                             .arg("run")
                             .arg(&pkg)
+                            .env("OVELO_LAUNCH_ACTIVITY", &target)
                             .stdin(std::process::Stdio::null())
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
@@ -1374,7 +1469,6 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
             }
             let resume = ["onStart".to_string(), "onResume".to_string()];
             run_activity_cbs(vm, prev, &resume);
-            vm.resume_legacy_fragments(prev);
             // Result callbacks often mutate adapter data without the
             // dex RecyclerView's requestLayout reaching the host root.
             // Resuming an activity is exactly the point where those
@@ -1417,25 +1511,36 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                 vm.call_virtual(this, menu_cb, &[menu])
                     .inspect_err(|e| println!("callback {menu_cb} crashed: {e}"))
                     .ok();
+                vm.dispatch_legacy_options_menu(this, menu, menu_cb);
             }
             vm.sync_legacy_action_bar(this);
         }
         if std::env::var("OVELO_CBDBG").is_ok() && cb == "onCreate" {
             eprintln!("[cbdbg] onCreate first-pass h{this}");
         }
+        // Bundle-carrying callbacks must get their (null) bundle on the
+        // first pass: a zero-arg first pass can still execute the dex
+        // method through the builtin fallback, and the retry then runs
+        // the body a second time — androidx's performRestore is not
+        // idempotent and throws "SavedStateRegistry was already
+        // restored" on the re-entry, so the whole onCreate chain dies
+        // mid-way (counter, and any androidx.activity app).
+        let bundle_cb = matches!(
+            cb.as_str(),
+            "onCreate" | "onPostCreate" | "onSaveInstanceState" | "onRestoreInstanceState"
+        );
+        let first_args: &[ovelo_dexrt::V] = if bundle_cb {
+            &[ovelo_dexrt::V::Ref(0)]
+        } else {
+            &[]
+        };
+        // No retry: every lifecycle callback has a fixed AOSP signature
+        // and `first_args` now matches it. A void dex method returns
+        // Ok(None) on success, so a None-retry always re-executed the
+        // body — androidx's performRestore is not idempotent and the
+        // second pass throws "SavedStateRegistry was already restored".
         let r = vm
-            .call_virtual(this, cb, &[])
-            .and_then(|v| match v {
-                s @ Some(_) => Ok(s),
-                None => {
-                    if std::env::var("OVELO_CBDBG").is_ok() {
-                        eprintln!(
-                            "[cbdbg] RETRY-with-null h{this} {cb} — first pass returned None"
-                        );
-                    }
-                    vm.call_virtual(this, cb, &[ovelo_dexrt::V::Ref(0)])
-                }
-            })
+            .call_virtual(this, cb, first_args)
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
         let ran = matches!(r, Ok(Some(_)));
         println!(
@@ -1698,23 +1803,7 @@ fn webview_asset_server(root: &Path) -> Option<u16> {
     if let Some(port) = servers.get(root) {
         return Some(*port);
     }
-    // WebKit keys localStorage and IndexedDB by origin. A random port
-    // would silently erase an app's local WebView state on every restart,
-    // so derive a stable preferred port from the extracted asset root and
-    // only probe forward when another server already occupies it.
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    root.hash(&mut hasher);
-    let base = 20_000u16 + (hasher.finish() % 30_000) as u16;
-    let mut listener = None;
-    for step in 0..100u16 {
-        let candidate = base.wrapping_add(step);
-        if let Ok(l) = TcpListener::bind(("127.0.0.1", candidate)) {
-            listener = Some(l);
-            break;
-        }
-    }
-    let listener = listener.or_else(|| TcpListener::bind(("127.0.0.1", 0)).ok())?;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).ok()?;
     let port = listener.local_addr().ok()?.port();
     let root_owned = root.to_path_buf();
     std::thread::spawn(move || {
@@ -1769,13 +1858,11 @@ fn webview_file_request(
         return None;
     }
     let root = extract_webview_assets(vm, data_dir)?;
-    // Android apps commonly enable universal access from file URLs. Desktop
-    // WebKit still applies opaque-origin file rules to module scripts and
-    // storage, so mirror the extracted asset tree over loopback instead.
-    let port = webview_asset_server(&root)?;
-    Some(ovelo_host::WebViewRequest::LoadUrl(format!(
-        "http://127.0.0.1:{port}/{asset}"
-    )))
+    Some(ovelo_host::WebViewRequest::LoadFile {
+        key: url.to_string(),
+        index: root.join(asset),
+        root,
+    })
 }
 
 fn webview_html_request(
@@ -1817,7 +1904,8 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let bytes = store.apk_bytes(&rec)?;
     let info = inspect_apk(&bytes)?;
     // Launch pipeline pieces that exist today: dex parse + verify.
-    let dexes = verify_dexes(&bytes, &info)?;
+    let (dexes, parsed_dexes) = verify_dexes(&bytes, &info)?;
+    let mut parsed_dexes = Some(parsed_dexes);
     let bad: Vec<&str> = dexes
         .iter()
         .filter(|d| !d.ok)
@@ -1831,10 +1919,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         )
         .with_detail(bad.join(", ")));
     }
-    let launcher = info
-        .manifest
-        .launcher_activity
-        .clone()
+    let requested = std::env::var("OVELO_LAUNCH_ACTIVITY")
+        .ok()
+        .filter(|activity| !activity.is_empty());
+    let launcher = requested
+        .filter(|activity| info.manifest.activities.contains(activity))
+        .or_else(|| info.manifest.launcher_activity.clone())
         .or_else(|| info.manifest.activities.first().cloned())
         .unwrap_or_default();
     println!("ready   {}", disp(&rec.app.package));
@@ -1915,11 +2005,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // calls from guest-spawned pthreads (call_native releases
             // all levels so .so threads can reach JNI while it runs).
             let _vmg = ovelo_dexrt::lock_vm();
-            let ui = ovelo_framework::GuestUi::new(
-                360 * ovelo_host::SS as i32,
-                640 * ovelo_host::SS as i32,
-                fonts2,
-            );
+            let ui = ovelo_framework::GuestUi::new(720, 1280, fonts2);
             // Components returned by initializer `create()` — shared
             // between the startup pass and `initializeComponent` so a
             // component initializes once per run.
@@ -1937,13 +2023,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // index space — a method defined in classes2.dex resolves
                 // from an invoke in classes.dex. Put the launcher-defining
                 // dex first so its refs become canonical identities.
-                let mut dex_files: Vec<DexFile> = Vec::new();
-                for e in entries
-                    .iter()
-                    .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
-                {
-                    dex_files.push(DexFile::open(read_entry(&bytes, e)?)?);
-                }
+                let mut dex_files: Vec<DexFile> = match parsed_dexes.take() {
+                    Some(files) => files.into_iter().map(|(_, f)| f).collect(),
+                    // Worker restart: the first attempt consumed the
+                    // pre-parsed files — reparse from the apk bytes.
+                    None => {
+                        let mut v = Vec::new();
+                        for e in entries
+                            .iter()
+                            .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
+                        {
+                            v.push(DexFile::open(read_entry(&bytes, e)?)?);
+                        }
+                        v
+                    }
+                };
                 if dex_files.is_empty() {
                     return Err(err("cli.dex.missing"));
                 }
@@ -2021,6 +2115,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // Icon/label readers re-read the APK lazily — keep
                     // the path, not the bytes, so non-launcher apps
                     // don't pin every installed APK in memory.
+                    v.installed_apk_updated_at_ms.insert(
+                        ai.manifest.package.clone(),
+                        i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+                    );
                     v.installed_apk_paths
                         .insert(ai.manifest.package, r.apk_path.clone());
                 }
@@ -2069,11 +2167,33 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
                 v.apk_res = ovelo_dexrt::res::ApkResources::open(bytes.clone()).map(Box::new);
-                v.theme_id = theme_or_platform_default(&info.manifest, Some(&launcher));
+                if std::env::var_os("OVELO_RESDBG").is_some() {
+                    if let Some(res) = v.apk_res.as_ref() {
+                        for (aname, aattr) in [
+                            ("windowNoTitle", 0x01010056u32),
+                            ("windowActionBar", 0x010102cd),
+                        ] {
+                            let hit = res.style_item(v.theme_id, aattr);
+                            eprintln!(
+                                "[resdbg] theme={:#x} {aname} = {:?}",
+                                v.theme_id,
+                                hit.map(|e| (e.data_type, e.data))
+                            );
+                        }
+                    }
+                }
+                v.theme_id = info
+                    .manifest
+                    .activity_themes
+                    .get(&launcher)
+                    .copied()
+                    .or(info.manifest.theme)
+                    .unwrap_or(0);
                 // Install-time grants: manifest <uses-permission> ∩
                 // normal-level; the rest stay denied until the app
                 // calls requestPermissions.
                 v.grant_manifest_permissions(&info.manifest.permissions);
+                v.manifest_meta_data = info.manifest.meta_data.clone();
                 if std::env::var_os("OVELO_NO_AOT").is_none() {
                     v.enable_aot();
                 }
@@ -2196,19 +2316,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             println!("application {app} onCreate failed: {e}");
                         }
                     }
-                    v.instantiate(&desc).map(|h| {
-                        // ActivityThread.attach runs attachBaseContext
-                        // before onCreate: activities that inject
-                        // themselves there (myexpenses BaseActivity)
-                        // otherwise run their whole lifecycle
-                        // uninitialized.
-                        if let Err(e) =
-                            v.call_virtual(h, "attachBaseContext", &[ovelo_dexrt::V::Ref(app_h)])
-                        {
-                            println!("activity attachBaseContext failed: {e}");
-                        }
-                        (v, h)
-                    })
+                    v.instantiate(&desc).map(|h| (v, h))
                 })
                 .map_err(|e| {
                     println!("guest    {desc_safe} not dispatched: {e}");
@@ -2232,11 +2340,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // Still need a ui for the fallback demo tree.
                 break (
                     None,
-                    ovelo_framework::GuestUi::new(
-                        360 * ovelo_host::SS as i32,
-                        640 * ovelo_host::SS as i32,
-                        fonts.clone(),
-                    ),
+                    ovelo_framework::GuestUi::new(720, 1280, fonts.clone()),
                 );
             }
         }
@@ -2284,9 +2388,6 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
     let (pw, ph) = if landscape { (1280, 720) } else { (720, 1280) };
-    // The window's first resize (in `resumed`) immediately re-sizes the
-    // surface to physical×SS — attaching at the unscaled guess keeps the
-    // boot-time measure consistent with the converged size.
     let sid = presenter.attach(3, pw, ph)?;
     let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class
@@ -2326,56 +2427,132 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut dex_frame = 0u32;
     let mut dex_grab = false;
     let mut focus_sent_for: Option<u32> = None;
-    let mut focus_pending_since: Option<(u32, u32)> = None;
     // Some androidx DrawerLayout versions animate close through dex code
     // that the host bridge cannot yet drive to completion. Game lifecycle
     // scripts are therefore retained as a narrow fallback signal: the
     // generic sibling-occlusion result remains the primary z-order input.
     let mut webview_script_visible: Option<bool> = None;
     let mut webview_pending_callbacks = std::collections::VecDeque::new();
-    // Scripted input injection for automated interaction testing:
-    // OVELO_TAP_SCRIPT="x1,y1;x2,y2" fires taps (logical coords, scaled
-    // x4 to the physical surface) — tap i goes down at t=6+1.5i seconds
-    // and up 0.1s later. Deterministic, unlike OS-level click injection
-    // whose window coordinate mapping is fragile.
-    let tap_script: Vec<(i32, i32)> = std::env::var("OVELO_TAP_SCRIPT")
-        .map(|s| {
-            s.split(';')
-                .filter_map(|pair| {
-                    let (x, y) = pair.split_once(',')?;
-                    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let script_start = std::time::Instant::now();
-    let mut tap_events_done = 0usize;
-    ovelo_host::run(win, move |w| {
-        let mut dead = false;
-        // Fire scripted tap events whose time has come.
-        while tap_events_done < tap_script.len() * 2 {
-            let idx = tap_events_done / 2;
-            let is_down = tap_events_done % 2 == 0;
-            let fire_at = 6.0 + 1.5 * idx as f32 + if is_down { 0.0 } else { 0.1 };
-            if script_start.elapsed().as_secs_f32() < fire_at {
-                break;
-            }
-            let (lx, ly) = tap_script[idx];
-            let (px, py) = (lx * 4, ly * 4);
-            let action = if is_down { 0 } else { 1 };
-            ovelo_dexrt::native_input_push(px, py, action);
-            let mut claimed = false;
-            if let Some((vm, _)) = &mut guest {
-                if let worker::Outcome::Ok(Ok(b)) =
-                    sup.supervise("touch", || vm.dispatch_touch(px, py, action))
-                {
-                    claimed = b;
+    // Scripted input injection (OVELO_INPUT_SCRIPT): deterministic
+    // verification driving that bypasses macOS event delivery entirely.
+    // Lines: `<ms> tap <x> <y>` / `<ms> hold <x> <y>` / `<ms> type
+    // <text>` / `<ms> key <keycode|back>` / `<ms> swipe <x1> <y1> <x2> <y2>` — ms is
+    // relative to the previous command,
+    // coordinates are logical surface pixels. Expanded to a timeline of
+    // primitive events before the loop starts.
+    let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
+    if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
+        if let Ok(body) = std::fs::read_to_string(&path) {
+            // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
+            let mut t: u128 = 0;
+            let keycode_of = |c: char| -> (i32, i32) {
+                match c {
+                    'a'..='z' => (29 + c as i32 - 'a' as i32, c as i32),
+                    'A'..='Z' => (29 + c as i32 - 'A' as i32, c as i32),
+                    '0'..='9' => (7 + c as i32 - '0' as i32, c as i32),
+                    ' ' => (62, 32),
+                    _ => (0, c as i32),
+                }
+            };
+            for line in body.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() < 2 {
+                    continue;
+                }
+                let Ok(ms) = parts[0].parse::<u128>() else {
+                    continue;
+                };
+                t += ms;
+                match parts[1] {
+                    "tap" if parts.len() >= 4 => {
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        script_events.push((t, 0, x, y, 0, 0));
+                        script_events.push((t + 90, 0, x, y, 1, 0));
+                    }
+                    "hold" if parts.len() >= 4 => {
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        script_events.push((t, 0, x, y, 0, 0));
+                        // Keep the pointer down well beyond Android's
+                        // 500ms long-press timeout. The dispatch loop can
+                        // process down/up back-to-back when a frame is
+                        // busy; 700ms made scripted holds race the poll.
+                        script_events.push((t + 1400, 0, x, y, 1, 0));
+                        t += 1460;
+                    }
+                    "type" if parts.len() >= 3 => {
+                        let text = parts[2..].join(" ");
+                        let mut kt = t;
+                        for c in text.chars() {
+                            let (kc, uni) = keycode_of(c);
+                            script_events.push((kt, 1, kc, uni, 0, 0));
+                            script_events.push((kt + 60, 1, kc, uni, 1, 0));
+                            kt += 160;
+                        }
+                        t = kt;
+                    }
+                    "key" if parts.len() >= 3 => {
+                        let code = match parts[2].to_ascii_lowercase().as_str() {
+                            "back" => 4,
+                            "enter" => 66,
+                            "tab" => 61,
+                            "space" => 62,
+                            raw => raw.parse().unwrap_or(0),
+                        };
+                        script_events.push((t, 1, code, 0, 0, 0));
+                        script_events.push((t + 90, 1, code, 0, 1, 0));
+                        t += 120;
+                    }
+                    "swipe" if parts.len() >= 6 => {
+                        let (x1, y1) =
+                            (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        let (x2, y2) =
+                            (parts[4].parse().unwrap_or(0), parts[5].parse().unwrap_or(0));
+                        script_events.push((t, 0, x1, y1, 0, 0));
+                        for i in 1..=8 {
+                            let xi = x1 + (x2 - x1) * i / 8;
+                            let yi = y1 + (y2 - y1) * i / 8;
+                            script_events.push((t + 30 * i as u128, 0, xi, yi, 2, 0));
+                        }
+                        script_events.push((t + 280, 0, x2, y2, 1, 0));
+                        t += 300;
+                    }
+                    _ => {}
                 }
             }
-            if std::env::var_os("OVELO_INPUTDBG").is_some() {
-                eprintln!("[inputdbg] scripted a={action} logical=({lx},{ly}) idx={idx} claimed={claimed}");
+        }
+    }
+    // Start scripted input when the host event loop first gains control,
+    // not when the CLI process starts. APK verification, dex loading and
+    // first-frame layout can take several seconds; counting that startup
+    // time made multi-step probes fire back-to-back before their target UI
+    // existed, especially on a cold install store.
+    let mut script_start: Option<std::time::Instant> = None;
+    let mut script_pos = 0usize;
+    ovelo_host::run(win, move |w| {
+        let mut dead = false;
+        let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
+        // Fire due scripted events through the identical dispatch path as
+        // host-delivered input (the dex tree is authoritative either way).
+        while script_pos < script_events.len()
+            && script_started.elapsed().as_millis() >= script_events[script_pos].0
+        {
+            let (_, kind, a1, a2, act, _) = script_events[script_pos];
+            script_pos += 1;
+            if let Some((vm, _)) = &mut guest {
+                if kind == 0 {
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] script touch x={a1} y={a2} a{act}");
+                    }
+                    ovelo_dexrt::native_input_push(a1, a2, act);
+                    let _ = sup.supervise("touch", move || vm.dispatch_touch(a1, a2, act));
+                } else {
+                    if std::env::var_os("OVELO_KEYDBG").is_some() {
+                        eprintln!("[keydbg] script a{act} code{a1} u{a2}");
+                    }
+                    ovelo_dexrt::native_key_push(act, a1, 0, 0);
+                    let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, 0));
+                }
             }
-            tap_events_done += 1;
         }
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
@@ -2451,12 +2628,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let mut claimed = false;
             if let Some((vm, _)) = &mut guest {
                 match sup.supervise("touch", || vm.dispatch_touch(tx, ty, a)) {
-                    worker::Outcome::Ok(Ok(b)) => {
-                        claimed = b;
-                        if std::env::var_os("OVELO_INPUTDBG").is_some() {
-                            eprintln!("[inputdbg] a={a} x={tx} y={ty} claimed={b}");
-                        }
-                    }
+                    worker::Outcome::Ok(Ok(b)) => claimed = b,
                     worker::Outcome::Ok(Err(e)) => {
                         println!("touch crashed: {}", e.cause());
                     }
@@ -2466,6 +2638,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         break;
                     }
                 }
+            }
+            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                eprintln!("[inputdbg] touch x={tx} y={ty} a{a} claimed={claimed}");
             }
             if a == 0 {
                 dex_grab = claimed;
@@ -2552,11 +2727,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
+            if dex_frame.is_multiple_of(60) && cli_dbg_flag("OVELO_FRAMEDBG") {
+                eprintln!(
+                    "[framedbg] frame={dex_frame} t={:?}",
+                    std::time::Instant::now()
+                );
+            }
             // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
-            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame.is_multiple_of(300) {
+            if cli_dbg_flag("OVELO_STEPDBG") && dex_frame.is_multiple_of(300) {
                 eprintln!(
                     "[stepdbg] frame={dex_frame} total_steps={} {}",
                     vm.total_steps,
@@ -2568,26 +2749,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // as the layout pass — media scans, DB loads and adapter
             // fills all live on this queue after the lifecycle drains
             // end. Without it they stall once the window opens.
-            // A pending first focus dispatch must reach the layout pass
-            // below regardless of cadence: onWindowFocusChanged fires
-            // after the window's first traversal in AOSP, and games size
-            // their content in the callback (secuso tile sizing).
-            if dex_frame.is_multiple_of(30)
-                || vm.has_queued_runnables()
-                || focus_sent_for != Some(*this)
-            {
+            if dex_frame.is_multiple_of(30) || vm.has_queued_runnables() {
                 let _work = vm.drain_runnables(64);
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
-                if std::env::var_os("OVELO_MEMDBG").is_some() {
+                if cli_dbg_flag("OVELO_MEMDBG") {
                     eprintln!(
-                        "[mem] frame={dex_frame} heap={} mark={}",
+                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
                         vm.heap.len(),
+                        vm.heap.occupied(),
                         vm.gc_mark
                     );
                 }
-                if vm.heap.len() >= vm.gc_mark {
+                if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
                     vm.collect_garbage(&mut roots);
                 }
@@ -2598,65 +2773,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // media playback without touching the view tree; treating
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
-                // `focus_sent_for` joins the trigger: AOSP delivers
-                // onWindowFocusChanged only after the window's first
-                // traversal, so the layout pass must run before focus
-                // fires — games read view widths in the focus callback
-                // (secuso 2048 sizes its tiles from the board width) and
-                // measure everything at zero when focus arrives early.
                 if vm.view_gen != vm.layout_gen_done.get()
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
-                    || focus_sent_for != Some(*this)
-                    || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
+                    || (cli_dbg_flag("OVELO_RVDBG") && dex_frame.is_multiple_of(120))
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
-                    let (win_w, win_h) = {
-                        let u = ui2.borrow();
-                        (u.root.w, u.root.h)
-                    };
+                    // The dex measure/layout pass must run in the window's
+                    // logical coordinate space — the same unit input
+                    // hit-testing and the host mirror tree use. `u.root`
+                    // tracks the surface's physical pixels (the presenter
+                    // buffer is hardcoded 2×), so feeding it raw made
+                    // first-pass measures run at double size and oscillate
+                    // against the logical frames later passes settle into —
+                    // collapsing custom views to 0x0.
+                    let (win_w, win_h) = w.logical_size();
                     vm.set_window_size(win_w, win_h);
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
-                    if std::env::var_os("OVELO_FOCUSDBG").is_some() {
-                        eprintln!(
-                            "[focusdbg] frame={dex_frame} layout-pass-done steps={}",
-                            vm.total_steps
-                        );
-                    }
-                    if focus_sent_for != Some(*this) {
-                        // AOSP delivers onWindowFocusChanged after the
-                        // window's first traversal. The dispatch must
-                        // follow a layout pass that actually measured the
-                        // activity's content: games read view widths in
-                        // the callback to size their content (secuso 2048
-                        // tiles derive from the board width) and corrupt
-                        // their layout params when focus arrives first.
-                        // Wait a few iterations: the freshly launched
-                        // activity's content only enters the measured
-                        // tree after its first materialization cycle.
-                        let since = match focus_pending_since {
-                            Some((h, f)) if h == *this => f,
-                            _ => {
-                                focus_pending_since = Some((*this, dex_frame));
-                                dex_frame
-                            }
-                        };
-                        if dex_frame >= since + 8 {
-                            if std::env::var_os("OVELO_FOCUSDBG").is_some() {
-                                eprintln!(
-                                    "[focusdbg] frame={dex_frame} FOCUS-FIRE h{} steps={}",
-                                    *this, vm.total_steps
-                                );
-                            }
-                            let _ = vm.call_virtual(
-                                *this,
-                                "onWindowFocusChanged",
-                                &[ovelo_dexrt::V::I32(1)],
-                            );
-                            focus_sent_for = Some(*this);
-                        }
-                    }
                 }
             }
             ui2.borrow_mut().refresh_dex_tree(vm, *this);
@@ -2668,6 +2802,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if !vm.view_is_attached(h) {
                     vm.view_window_attached(h);
                 }
+            }
+            if focus_sent_for != Some(*this) {
+                // Views have been given their first attach chance, and
+                // the window is already open. Activities use focus to
+                // unpause; a newly foregrounded activity needs it too.
+                let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
+                focus_sent_for = Some(*this);
             }
         }
         if let Some((vm, _)) = &mut guest {
@@ -2730,17 +2871,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // Track window resizes: the buffer queue follows the new size
             // and the root re-lays out on the next traversal.
             let (bw, bh) = (prod.queue().width() as i32, prod.queue().height() as i32);
-            if std::env::var_os("OVELO_SIZEDBG").is_some() && dex_frame == 90 {
-                eprintln!("[sizedbg] queue={bw}x{bh} root={}x{}", u.root.w, u.root.h);
-            }
             if (bw, bh) != (u.root.w, u.root.h) {
-                if std::env::var_os("OVELO_SIZEDBG").is_some() {
-                    eprintln!("[sizedbg] root resize -> {bw}x{bh}");
-                }
                 u.root.resize(bw, bh);
             }
             let posted = u.root.perform_traversals(prod);
-            if std::env::var_os("OVELO_VIEWDBG").is_some() && posted.ok().flatten().is_some() {
+            if cli_dbg_flag("OVELO_VIEWDBG") && posted.ok().flatten().is_some() {
                 if let Some(c) = &u.root.content {
                     eprintln!(
                         "[viewdbg] drew root measured={:?} lp={:?}",
@@ -2853,7 +2988,7 @@ fn cmd() -> Result<(), OveloError> {
         Cmd::Diagnose { apk, json } => {
             let bytes = read_apk(&apk)?;
             let info = inspect_apk(&bytes)?;
-            let dexes = verify_dexes(&bytes, &info)?;
+            let (dexes, _) = verify_dexes(&bytes, &info)?;
             let sig = if info.signed_v2_or_v3 {
                 "v2/v3"
             } else {

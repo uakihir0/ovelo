@@ -1,4 +1,5 @@
-//! Probe enum field initialization behavior in the DEX runtime.
+#![allow(missing_docs)]
+//! Dex runtime analysis/debugging example tool.
 
 use ovelo_dex::DexFile;
 use ovelo_dexrt::{Obj, Vm, V};

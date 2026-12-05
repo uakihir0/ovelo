@@ -388,7 +388,9 @@ fn parse_package(
     global: &StringPool,
 ) -> Result<ResourcePackage> {
     // Fixed package header: chunk(8) + id(4) + name(256) + 4 x u32 offsets.
-    if header_size < 288 || pos + 288 > end_of_chunk(b, pos, chunk_size)? {
+    // aapt1 emitted 284-byte headers; the typeIdOffset u32 that pads the
+    // struct to 288 is a later addition the parse never reads.
+    if header_size < 284 || pos + 284 > end_of_chunk(b, pos, chunk_size)? {
         return Err(err("arsc.pkg.truncated"));
     }
     let package_id = u32at(b, pos + 8)?;

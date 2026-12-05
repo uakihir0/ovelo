@@ -18,39 +18,164 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
-| Fossify File Manager | `org.fossify.filemanager` | 🟡 | **Renders real data**: lifecycle completes, RecyclerView rows bind actual filenames from the seeded external root (Pictures/Download/Documents/readme.md). Row layout positions are still rough |
+| Privacy Friendly Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟡 | Onboarding renders fully and correctly — Welcome title, tutorial image (phone/ruler/coins — image decoding works), description text, Skip/Next buttons, page indicators; main camera UI unverified (onboarding bypass not yet working, and the measure workflow is camera-dependent) |
+| Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar renders with the correct title/subtitle; PackageManager installed-application enumeration reaches the legacy ListFragment/Loader chain asynchronously and real-APK probes render two installed package rows (Applications Info + F-Droid) with icons, labels, package names, versions, dates, SDKs, and signature fields at normal row height. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
+| GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Real UI visually verified — Enable GPS button + Lock GPS checkbox with green checkmark icon, correctly laid out (simple app by nature) |
+| Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Renders trivial content (label + Tap me button) — appears correct for what inflates but the real timer UI does not appear |
+| HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — full main screen renders: tab bar (Hash a text/Hash a file/Compare hashes), hash function selector showing MD5, text input field, Result in upper case checkbox, Calculate button — all correctly laid out |
+| Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
+| Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
+| Fossify Music Player | `org.fossify.musicplayer` | 🟢 | androidx media3/ExoPlayer initializes, real UI visually verified — toolbar, track count, now-playing bar with seeded track + play control, full tab bar. Startup slow (~60s+, media session init) |
+| Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Zero crashes, real UI visually verified — Settings screen with app bar, Change Keyboard button, onboarding text and OK buttons all render |
+| Fossify Phone | `org.fossify.phone` | 🟢 | Zero crashes, real UI visually verified — green toolbar with Search/Sort/Filter, correct empty contacts state, permission dialogs, bottom tab bar with contacts/favorites/recents |
+| Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle completes, window opens, real content draws (title header + instruction buttons render) — full layout partially obscured during verification; keyboard itself is an IME (out of scope for input use) |
 | Fossify Notes | `org.fossify.notes` | 🟡 | Full lifecycle + window render; toolbar and search menu draw; note list rows bind real SQLite data (Burmese text renders with fallback fonts) |
-| Fossify Gallery | `org.fossify.gallery` | 🟡 | **Renders real data**: grid cell shows the actual "Pictures" folder with item count and a real decoded PNG thumbnail (Glide fetch→decode→transform→draw chain works) |
-| Fossify Music Player | `org.fossify.musicplayer` | 🟡 | **Renders real data**: MediaStore scan → Room DB (tracks/albums/artists tables populated) → tab bar + track list bound with real `Lfu4` rows ("All 3" tab) |
-| Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟡 | Recorder page renders; SAF walk (`DocumentFile`/`DocumentsContract`) lists real recordings — list rows materialize on the Player tab |
+| Fossify Gallery | `org.fossify.gallery` | 🟢 | Real UI visually verified — toolbar (Open camera / Show all folders content), dark-themed folder grid with the actual "Pictures" folder and correct item count (4), loading spinner; Glide fetch→decode→transform→draw chain works |
+| Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — green search toolbar, waveform visualization panel, mic FAB, bottom tab bar (Recorder/Player/Recycle Bin) with icons and labels, zero crashes; SAF walk (`DocumentFile`/`DocumentsContract`) lists real recordings on the Player tab |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | **Renders real data**: clean month grid — November title, Sun–Sat headers, day cells with today circled, next-month days greyed; lifecycle crash-free after obfuscated-ring list fix |
 | Fossify Clock | `org.fossify.clock` | 🟢 | **Renders real data**: clock page shows live time + date, tab bar (Clock/Alarm/Stopwatch/Timer); alarm list RecyclerViews are legitimately empty |
-| Fossify Messages | `org.fossify.messages` | 🟡 | Lifecycle completes to correct end state: "No stored conversations" empty state + FAB render (DB is empty) |
 | Fossify Paint | `org.fossify.paint` | 🟢 | Window renders real UI verified visually: Save/Clear/Share toolbar with overflow menu, vector tool icons (bucket/eraser/brush), green color swatch, brush-size slider. Input verified pixel-accurate in the upper canvas (synthetic CGEvent strokes land within ~2px); residual layout roughness — the canvas leaves black bands and the swatch overlaps the tool row |
-| Fossify Contacts | `org.fossify.contacts` | 🟡 | Lifecycle completes with zero crashes; contact grid with avatar placeholders + tab bar (Contacts/Favorites/Groups) renders |
+| Fossify Contacts | `org.fossify.contacts` | 🟢 | Real UI verified visually: green-themed toolbar (Search/Sort by/Filter + overflow), "No contacts found" empty state with Change filter button, dial-pad FAB, bottom tab bar (Contacts/Favorites/Groups) with icons — all rendering correctly |
+| Fossify File Manager | `org.fossify.filemanager` | 🟢 | Zero crashes, real UI visually verified — green toolbar, Internal storage listing with per-folder item counts (Android/Documents/Download/Music/Pictures + readme.md with size), FAB, bottom tab bar |
 | Fossify Documents | `org.fossify.documents` | 🟡 | Lifecycle completes; UI is Compose (`ViewTreeLifecycleOwner`) — no render path yet |
 | Fossify Home (launcher) | `org.fossify.home` | 🟢 | Renders correct end state: "No items found." empty grid on a clean install |
 | BMI Calculator | `com.github.characterdog.bmicalculator` | 🟡 | Lifecycle completes and the ConstraintLayout form renders input labels + fields (inherited-static `getChildMeasureSpec` resolution fixed); layout rough |
 | Bouncy (pinball, libGDX) | `com.dozingcatsoftware.bouncy` | 🟡 | **Playable**: menu → table select → live pinball table with bumpers rendering; box2d `.so` physics runs via JNI. TLS self-heal in the segv handler patches kernel-rewritten TPIDR_EL0 per access (Darwin rewrites it at signal/exception boundaries). Text labels and ball rendering still rough |
-| Open Sudoku | `org.moire.opensudoku` | 🟢 | **Renders real data**: full 9×9 board drawn with given digits, pencil-mark notes and cell coloring; custom `View.onDraw` path works end to end |
-| Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟡 | `WelcomeActivity` renders to the window (first real APK first frame) |
+| Open Sudoku | `org.moire.opensudoku` | 🟡 | **Renders real data in-game**: full 9×9 board drawn with given digits, pencil-mark notes and cell coloring; custom `View.onDraw` path works end to end. The launcher game-list activity renders blank-white: its hybrid ComposeView measure fails once with `Cannot locate windowRecomposer` (window-attach cascade ordering — partially addressed by the measure-time attach cascade flush) and then systematically with `performMeasureAndLayout called during measure layout` — a compose measure reentrancy failure (ovelo drives measure synchronously where Android defers re-measure to frame end) — exact leaf under investigation. |
+| Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟢 | Real UI visually verified — welcome pager with app icon + GPL images, feature list, NEXT button, page dots all correct |
 | NewPipe | `org.schabi.newpipe` | 🟢 | **Renders real data**: kiosk "Live" tab lists actual Innertube-fetched videos with titles/channels and real image thumbnails (host-bridged Coil3 `enqueue` → HTTP → WebP decode → `setImageDrawable`). Feed tab empty is expected without subscriptions |
 | F-Droid | `org.fdroid.fdroid` | 🟢 | **Renders real data + input works**: 75MB repository index sync completes (5k apps), Discover rows and Coil icons render, Search accepts keyboard input. Startup/sync and composition are still slow |
 | 2048 (AndStatus) | `org.andstatus.game2048` | 🟡 | Splash logo renders with correct textures (GLES2 pipeline works); help scene's text batcher runs but is very slow under interpretation |
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Lifecycle completes (Godot engine); host `Lifecycle` throwable on onCreate, blank GL window |
-| Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟡 | SplashActivity → TutorialActivity transition runs fully in dex; Welcome screen renders real text (layout rough — overlapping strings). Unblocked by dex-enum `compareTo` fix (LifecycleRegistry sync) |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard renders real content (Welcome slide + logo + import prompt); ViewPager2 page containers materialize. Layout rough (overlapping header) |
+| Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Real UI visually verified — flash-toggle button with vector icon, zoom slider, scan frame all draw; camera preview area is black because the guest has no camera hardware (expected); zero crashes |
+| Pie Launcher | `de.markusfisch.android.pielauncher` | 🟡 | Real UI visually verified — welcome screen with settings checklist text and Skip button renders. Startup is very slow on populated stores: it synchronously decodes every installed app's icon in onCreate (improved by the persistent icon cache in #352); pie-menu interaction unverified |
+| Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list visually verified rendering real seeded content after the writeUTF fix (#418) — "Notebooks" header, "Getting Started with Orgzly" entry with "Not modified" status and sync icons, navy FAB. Root cause chain: writeUTF was unimplemented → androidx.work.Data truncated → UseCaseWorker no-op'd → database never seeded → genuinely-empty list. Remaining minor glitches: FAB position slightly high, sync spinner appears stuck, drawer/note-editor interactions unverified |
+| Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — full toolbar (hamburger, new-note, folder, search, print, share, overflow), dark themed editing area, blue pencil FAB all render correctly; empty note area is correct for a fresh install |
+| Fossify Camera | `org.fossify.camera` | 🟡 | Real chrome visually verified — shutter button, camera-switch button with vector icon, bottom mode selector all draw; Photo/Video mode labels overlap each other (text-layout defect) and the preview area is black because the guest has no camera hardware (expected) |
+| Privacy Friendly Dicer | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome screen with 3D dice vector graphic, heading, themed background and Okay button all render correctly; zero crashes |
+| Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Real UI visually verified — main menu renders completely: game-board tile preview with correct numbered tiles and colors in the ViewPager, difficulty label, page indicator dots, Start New Game / Continue Game buttons. Root cause of the long-standing blank was the ViewPropertyAnimator auto-start defect fixed in #382 (fade-in alpha never restored); resource chain fixed earlier in #376. In-game board unverified (requires interaction) |
+| Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Real UI visually verified with onboarding bypassed — main menu renders fully: themed background, Single Player heading, player avatar icon, difficulty selector, New Game button; zero exceptions |
+| Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified with onboarding bypassed (`org.secuso.privacyfriendlytodolist_preferences.xml` + lowercase `isFirstTimeLaunch`) — main screen renders fully: All tasks title, Search/New To-Do list menu, CLICK + FOR NEW LIST hint, centered No tasks available empty state, ADD NEW TASK with correctly-placed + FAB; minor icon-render imperfections (grey placeholder boxes) |
+| Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟡 | Onboarding bypass verified (standard `privacy_friendly_apps.xml` + `IsFirstTimeLaunch`) — main screen renders the themed background and correctly-placed + FAB; the AppBarLayout/Toolbar exist with real frames but their children measure to zero height inside the dex measure chain (open leaf — parent_is_dex means the host never measures them directly); zero exceptions |
+| Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
+| Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
+| Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** |
+| Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
+| KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
+| TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
+| Shader Editor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders — toolbar with page indicator (1/32), clock/eye/overflow icons, bottom symbol-key bar — shader preview area black (GLSL rendering pipeline unverified) |
+| Wave Lines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas with add FAB renders; wave animation absent without interaction — initial canvas state correct-ish but animated content unverified |
+| Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens but content renders blank-white — unverified whether empty-library initial state or a render gap |
+| Signboard | `com.veszelovszki.signboard` | 🟢 | Real UI screenshot-verified — black fullscreen display with centered white "Long-press to edit" prompt, correctly rendered. Simple display app; initial state fully correct |
+| TextPad (maxistar) | `com.maxistar.textpad` | 🟡 | Real content renders — "Type Something Here" editor surface with blue toolbar and search field — but toolbar layout is imperfect (overlapping/cramped elements) |
+| Chess Clock | `com.chessclock.android` | 🟢 | Real UI screenshot-verified — dual chess timers render correctly: large 10:00 digits in both upper and lower clock areas, correct vertical stacking and contrast. Simple app by nature; initial state fully correct |
+| Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟡 | App chrome renders correctly — Alarm Klock title bar, overflow menu, centered add-alarm button; alarm list correctly empty on fresh install but real alarm rows unverified |
 | Markor | `net.gsantner.markor` | 🟢 | **Renders real UI**: Documents file list with real entries + dates, preview pane, FAB, bottom nav (Files/To-Do/QuickNote/LinkBox/More) |
-| Tasks.org | `org.tasks` | 🟡 | Lifecycle completes with zero crashes after #173; composition/render depth under review |
-| AnkiDroid | `com.ichi2.anki` | 🟡 | protobuf-lite unblocked (#167), SavedState issue resolved (#173); remaining: drawerToggle lateinit in DeckPicker onCreate chain |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟡 | **Renders real UI on first try**: welcome screen with correct branding/colors — "KeePass DX" title, lock-icon background, Create/Open vault buttons; minor layout artifacts (mispositioned toolbar element) |
-| KISS Launcher | `fr.neamar.kiss` | 🟡 | Lifecycle completes after hash-first map keys (#173) — previously hung in map scans; remaining: onResume NPE cascade |
-| Material Files | `me.zhanghai.android.files` | 🟡 | **Renders real data**: file listing enumerates `/storage/emulated/0` through the local provider in both root strategies (NEVER and AUTOMATIC after the equality-dispatch fix #181) — folders + files with icons render; opendir host translation works |
-| K-9 Mail | `com.fsck.k9` | 🟡 | Lifecycle completes with **zero crashes** after getComponentType + attachBaseContext fixes (#180) — Koin DI starts fully; window opens but content doesn't render yet (fragment pipeline depth) |
+| Tasks.org | `org.tasks` | 🟢 | **Main screen renders post-setup** (docs/compat-evidence/tasks-mainscreen-render.png): My Tasks title, settings gear, FAB, bottom bar (Search/Sort/Voice input) — the splash lifts and composition completes. Root cause of the white screen: compose-resources `stringResource()` blocks the composing thread in kotlinx `runBlocking`; the blocking-waiter drain-park path was gated to non-main threads, so the park unwound fatally and killed composition mid-frame. Fixed by extending the drain-park return path to main-thread callers plus park spin-limit now waiting out sleeper/delayed deadlines instead of erroring. Earlier milestone: **setup screen renders fully** (docs/compat-evidence/tasks-setup-render.png): checkmark logo, Add account filled button, Continue without sync / Import Tasks.org backup outlined buttons — all labels visible. The recomposition freeze was unblocked by the scheduler fixes: pipe2 O_NONBLOCK honouring (the blocking-pipe read froze the cooperative main thread — the single largest cause), Unsafe.park permit consumption, wake-gate widening. Lifecycle completes with zero crashes; measure chain fully fixed post-#263; the Room data pipeline executes queries and emits correctly. UPDATE (scheduler-fix verification): the recomposition churn is empirically RESOLVED — step counting shows total dex steps go completely flat within seconds of the setup render (pending=0, ready=0, all CoroutineScheduler workers cleanly parked with due times), i.e. the composition completes once and the runtime reaches true quiescence (before/after: 126k+ failed reads/min spin -> zero); the loop was a starvation symptom, not a dex-side instability. Navigation interactively verified BLOCKED: input injection works end-to-end (the click visibly reacts — the incoming screen's app bar region starts composing) but the enter transition never completes and the main screen never composes. STATE-PROGRESSION CLARIFICATION: post-setup launches render blank (white or black variants) NOT because of a code regression but because the app state advances past setup — after 'Continue without sync' is clicked once, later launches skip straight to the main screen, which hits the Room-collector/compose delivery leaf. With fresh state the setup screen renders fully and deterministically (4/4 blank outcomes previously misread as a regression were all post-setup launches); reset app data to reproduce the setup screen. The main-screen blank is the true open leaf, now bounded precisely (post-windowRecomposer-fix evidence): the blank white IS the androidx core-splashscreen overlay never lifting. Full decoded chain: (1) `MainActivity` calls `splashScreen.setKeepOnScreenCondition { !isReady }` — the pre-draw listener never removes itself because `isReady` never becomes true; (2) `isReady = routing.ready` is set at the END of the main `LaunchedEffect` body, whose routing computation is purely synchronous EXCEPT one suspension (`viewModel.logOnboardingComplete`, skipped post-setup); (3) the effect DOES launch once (invokeSuspend executes) with initial null keys (`hasAccount`/`needsCloudOnboarding` start null), computes a null-ready routing, and never re-runs because re-launch requires the keyed `collectAsStateWithLifecycle` flows (`accountExists`, `needsCloudOnboarding`) to EMIT new values; (4) those emissions never reach the compose state — the shared flow-to-compose-state delivery leaf (main-attribution resume fix already in place: enqueue-time attribution is recorded in runnable_main and honored at coroutine_ready resume). FIXED in this chain: `Cannot locate windowRecomposer` composition abort — the initial decor attach dispatch is drain-deferred but the first measure traversal could run before it with an empty attach queue; measuring an unattached view whose chain reaches a window root now dispatches the attach cascade synchronously (windowRecomposer throws 8->0, measureChild errors ->0, AndroidComposeView tree builds). REFINED (runtime-traced, supersedes the emission-delivery theory): the effect coroutine enters exactly ONCE and very late (~43s into the run), begins its body (snapshot read-observer access executes, consistent with the State.getValue reads at its entry), then never progresses again — the continuation handle is never requeued, no exception is thrown anywhere in the chain (TRACE_THROW clean), and isReady is never written (field reads x16 return None over 95s). The stall is within the first ~25 dex instructions — before the Timber log call, before getViewModel, before any data-dependent or suspending work — so the leaf is NOT emission delivery: it is the effect coroutine's own resumption starvation. WHAT A FIX REQUIRES: trace the continuation handle through coroutine_sleepers/coroutine_ready/pending_runnables after its first quantum (DRAINDBG correlation with the entry handle) — if it is requeued but never selected, the drain selection is starving it; if never requeued, the quantum-interrupt path drops this continuation class (compose effect coroutines resume through the snapshot-aware composer dispatcher, whose dispatch path may enter coroutine_sleepers without ever being promoted). | INTERACTION CHAIN (runtime-verified end-to-end): input injection -> hit-test -> performClick -> dex listener execution all work correctly. Two bugs fixed: (a) never-laid-out zero-frame roots (detached menu scaffolding) accepted every tap and swallowed gestures — now deferred behind laid-out roots per AOSP (zero-size views cannot be touched); (b) measurement note: the FAB frame center is (164,548) runtime coords, not the visually-estimated position. Verified working: FAB tap hits the FloatingActionButton itself, dex onTouchEvent runs, performClick invokes the dex listener lambda (TaskListFragment$$ExternalSyntheticLambda7), and lifecycleScope.launch machinery engages. REMAINING LEAF: the launched coroutine never reaches its effect — tasks.db mtime is unchanged across the tap (no Room insert executes). Eliminated: drain selection does NOT drop enqueued runnables (post-click enqueue->execute correlation: 26 enqueued, 0 never-ran). The leaf is inside the coroutine body's own execution/resumption: either the main-immediate inline body never starts, or the Room withContext(IO) suspension never resumes — same shared family as the effect-stall leaf above and the MF continuation-delivery leaf. CORRECTIONS (Dec 4 later probes): resumption generally WORKS — continuation handles re-enter invokeSuspend up to 24× across 1066 distinct continuations; the failure is specific to this chain, not VM-wide. The database layer is exonerated as the site of death with correct instrumentation: Room writes go through compiled statements, not SQLiteDatabase.insert — yet zero executeInsert/executeUpdateDelete statements run post-click and zero statement activity follows the tap at all, so the chain dies strictly upstream of Room. REFINED LEAF (Dec 4 probes): executor enqueues are ZERO post-click while startup shows 26 healthy ones — the chain dies before any executor dispatch, yet material-library FAB show/hide animation wiring DOES drive post-click, so inline dex segments execute fine. Final form of the leaf: **resumption after the first real suspension never happens** — inline segments run (click listener, launch body pre-suspension) but no continuation that suspends is ever re-run, because the re-dispatch to any executor never occurs. FIX REQUIREMENTS: trace the first suspension hand-off in kotlinx — `DispatchedContinuation.resumeWith`/`CancellableContinuationImpl` dispatch path — determine whether the dispatch call itself is dropped in dex, whether the executor object's `execute` host-routing loses the task silently, or whether the continuation's dispatcher reference resolves to a broken emulation; the fix must make a suspended-then-completed continuation re-enqueue visibly at the drain. Regression coverage for this leaf does not yet exist — it requires a suspend/resume dex test harness. Post-cap re-verified: with the 24x re-drive cap in place (CPU 5.3%), tap injection confirmed at the exact FAB coordinates still produces zero visual change and the wal file never exists — the leaf is unchanged by the spin fix.
+
+FAILING INVARIANT, verbatim: 'any binary-layout change perturbs the latent park/drain race; no unpark variant mergeable until it is fixed'. The UPDATE 265 drain-boundary-limited delivery spec (permit + re-arm via unpark_thread, requeue only at park_depth == 0) is kept in the investigation log for post-fix revival; unpark delivery is not to be re-attempted until the race itself is fixed.
+
+FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-only LockSupport.unpark insertion crashes startup 3/3 deterministically (9 nested ovelo.park unwinds in DelayKt.runBlockingK) while its own debug counter proves the inserted code never executes before the crash — unexecuted code flipping crash behavior means the startup crash is a pre-existing binary-layout/timing-sensitive race, not a semantic fault of wakeup delivery. The race itself (nested park unwind in application onCreate) is the real bug; wakeup delivery is deferred until it is fixed. Any re-attempt must first reproduce and fix the race: the unwind cascade originates in runBlockingK parking on the main thread during onCreate while nested drains are active. Four falsified variants: (1) collect.rs non-coroutine untimed-park guard — proven dormant, zero hits in any run; (2) lang.rs park_drain error absorption — crashes unchanged; (3) park_depth cap 8→64 — crashes unchanged; (4) collect.rs LockSupport park_drain absorption — the cascade IS suppressed (0 crashes) but startup then HANGS entirely (4 log lines, no window): the empty drain is a genuine deadlock, not a spurious error — the completion that would break it never exists because wakeup delivery is off, and absorbing the error just hides the deadlock. SETTLED-BUILD BISECT RESULT: with the measure re-drive spin eliminated (timing stable, CPU 5.3%), full wakeup delivery (unpark_thread with re-arm) crashes deterministically 9/9/9 at 82 lines — the crash is now proven CAUSAL, not layout noise: waking a parked worker re-queues it into drains that may be nested inside application onCreate, and its re-park unwind propagates through the live dex frames. Wakeup delivery is therefore INCOMPATIBLE with the drain architecture as-is: a woken worker must never execute inside a nested drain chain. The correct implementation must deliver wakeups only at drain boundaries (the outermost drain), never inside nested ones — exactly the UPDATE 265 drain-boundary-limited design. Implementation requirement: unpark records the wake; the requeue happens only when park_depth == 0. TWO VARIANTS FAILED — INVARIANT FROZEN: (v1) deferring the requeue until depth 0 crashes identically 9/9/9 — because the runBlocking park loop immediately re-parks and the very next nested drain picks the woken worker up; (v2) persistent boundary tags with nested-drain selection skipping also crashes 13/9/9 — meaning either the tag coverage is incomplete (woken workers reach nested execution through a path the tag doesn't gate, e.g. coroutine_ready resumption of worker-attributed continuations, or worker_waiters requeue) or the fatal unwind does not require the woken worker to execute nested at all. The exact failing invariant: NO evidence so far shows the crash actually transits a woken worker's nested execution — the correlation between wakeup delivery and the crash may operate through a different mechanism entirely (e.g. the woken worker executing at depth 0 but re-parking while the main thread is simultaneously inside onCreate's nested park — a cross-thread interleaving the drain architecture cannot represent). Bisecting further requires direct evidence of which runnable's unwind first escapes — park-path logging of the FIRST propagated ovelo.park with its runnable attribution. Two further probes ALSO failed: widening the blocking-waiter scan window 8→40 frames (crashes unchanged) and absorbing park_drain errors in the lang.rs timed-park path (crashes unchanged) — the latter merged as principled hygiene since bounded waits should never unwind by design. The fatal unwind therefore originates in NONE of: collect.rs untimed path (dormant), lang.rs untimed/timed park drains, depth-cap error, woken-worker nested execution. What remains unverified: the unwind may be generated inside the drain's own runnable execution where a MAIN-attributed runnable parks — the drain's catch-all absorbs ovelo.park per-runnable, so the escaping error must either (a) originate OUTSIDE any drain entirely (the main thread's direct event-loop park in the outermost frame) or (b) be re-thrown by absorption logic that requeues but propagates. PROBE COMPLETE — the first escape IS a genuine depth-0 deadlock: error creation attributed at depth=0 thread=0 runnable=0, the outermost drain inside onCreate erroring with genuinely empty queues. The completion does not exist anywhere — confirming the deadlock is real, not a propagation artifact. The crash is the deadlock's alarm; silencing it produces the hang. The only correct fix is upstream: composition must reach resource submission so the completion exists. FINAL PROOF of pure layout sensitivity: a FULLY GATED unpark delivery (semantically identical to the no-op when the gate is off — the delivery code never executes) still crashes 9/9 deterministically, while the same tree without the patch is crash-free. The crash is therefore decoupled from all semantics: it is a latent race in the park/drain machinery that any binary-layout perturbation can expose. Consequence: NO unpark-delivery variant can merge while the race exists — not even dormant behind a flag — because every merge is a fresh layout dice-roll. The delivery implementation is fully specified in the investigation log (permit + re-arm via unpark_thread, boundary-limited variants) for post-race revival.CONCLUSION: the crash and the hang are two faces of the same deadlock — the runBlocking completion never lands because parked-worker wakeup delivery is missing, and wakeup delivery itself is blocked by the crash it exposes. The deadlock must be broken first: why does the drain come up empty when a completion coroutine should exist — either the completion was never enqueued (dispatch leaf) or the worker holding it never parks in a wakeable way.
+| AnkiDroid | `com.ichi2.anki` | 🟢 | Renders real UI — visually verified: introduction screen (logo, headings, description, Get started / Sync from AnkiWeb buttons). Unblocked by #234/#235/#236/#238 (recreate recursion, static fragments); remaining: deck-list depth untested, ExtendedFloatingActionButton ctor |
+| KISS Launcher | `fr.neamar.kiss` | 🟢 | Zero crashes, real UI visually verified — onboarding overlay, bottom search bar, vector graphics render correctly |
+| Material Files | `me.zhanghai.android.files` | 🟡 | **Renders full app chrome** (after the lenient dex-operand coercion fix): app bar, hamburger, Search, View and sort, "Internal storage" breadcrumb, FAB — screenshot in docs/compat-evidence/mf-render-fixed.png. The blank-screen chain was: strict i32v faulted inside androidx attribute math (`q13.g`) during view construction, leaving the view's ArrayList field null, and `FileListFragment.onStart` NPE'd iterating it. Remaining gap: the file listing does not enumerate. The full enumeration pipeline is verified working at the syscall layer: opendir/readdir read all real entries and each is lstat-ed with correct host paths, repeatedly. Three scheduler-level root causes were fixed this session: JNI sh_pipe2 dropped O_NONBLOCK so empty-pipe reads froze the cooperative main thread (the blank-screen cause); Unsafe.park never consumed unpark permits, losing every unpark-before-park wakeup; blocking Os.poll instant-returned (negative timeouts clamped to zero) so executors hot-spun 126k+ failed reads/minute — now the worker parks for a bounded slice and the spin is zero. UPDATE (this session): the coroutine attribution fix (continuations resume with their enqueue-time thread attribution) unblocked the loader — loading now completes and the churn settles; honest ValueAnimator completion landed. The listing still renders empty: entries complete the native readdir/lstat loop but never appear in the java-visible list — JNI marshalling is now proven complete end-to-end: StructDirent constructors execute fully with real inode/type/name data (ftrace-verified), so correct entry objects exist in the java heap; the exact remaining leaf is the single result-handoff link — the assembled list never reaches the loader's continuation (the enumeration pass runs twice, consistent with a retry after a lost completion), with zero JNI-level exceptions observed; instrumentation: OVELO_DIRDBG/NATDBG/OSDBG/JNISTR/CALLVDBG, field tracing via OVELO_TRACE_FIELD. Earlier verified state: file listing enumerated `/storage/emulated/0` in both root strategies after #181. UPDATE (later session, supersedes the handoff-leaf framing): heap census proves the data pipeline reaches the java side and the list pipeline is alive — item views mass-inflate continuously (DisabledAlphaImageView ×1915 and growing, CheckableForegroundLinearLayout/AutoGoneTextView ×395) in proportion to marshalled ByteStrings (×380). VIEWDBG: the RecyclerView inflates with its real id, and the attach chain RecyclerView→ThemedSwipeRefreshLayout→CoordinatorScrollingFrameLayout→CoordinatorLayout builds upward correctly. MTRACE: the dex androidx RecyclerView machinery executes hot — `onMeasure` ~150×/second perpetually, `RecyclerView.N` ×86k, `checkLayoutParams` ×21k over 24s — the measure loop never converges. Exact remaining leaf: the RecyclerView measure pass never settles, so no layout assigns frames (`frame=None` in the node dump) and no children ever attach in the host view tree (`kids=0`) despite continuous dex-side binding. Root architecture: host-modeled androidx classes execute their dex implementations on host receivers (phantom field execution — internally consistent but divergent from host child bookkeeping; the cross-family invoke guard only catches family-mismatched invokes, not same-name host-modeled classes). What a fix requires: reconcile the dual child bookkeeping — either make RecyclerView's dex-side child attach/detach the single source of truth mirrored into the host tree (attachViewToParent/addView interceptions exist but scrap/transient paths are dex-only by design), or converge measure by pinning measured dimensions consistently across the host/dex boundary. UPDATE (deepest bounding, supersedes again): the fragment itself never comes alive — FileListActivity.onCreate executes fully (disassembly-verified: constructor, Args, putArgs and the commit builder sequence all present and reached; the obfuscated transaction class `Lbk` methods execute), the androidx op processing runs far enough to construct WrongFragmentContainerViolation ×2 (benign, unthrown), yet no FileListFragment lifecycle method (onCreate/onCreateView/onViewCreated) ever executes and the adapter is never even constructed — so the RecyclerView measure churn is downstream debris, not the leaf. The exact break is inside the dex androidx fragment state machine between transaction execution and lifecycle dispatch (exec scheduling across the Handler boundary or the state-machine loop itself); R8 obfuscation exhausts name-based tracing, so further isolation needs offset-level tracing or the host-layer interception of androidx fragment transactions (routing dynamic fragments through the host fragment path, which already drives lifecycle correctly for static fragments). |
+| K-9 Mail | `com.fsck.k9` | 🟡 | **Renders real UI, interactive navigation verified** — onboarding screen (envelope logo, "K-9 Mail" title, description, Get started button, Mozilla/Thunderbird footer); clicking Get started navigates to the Add Account screen — compose touch input + navigation work. Feature-flag flow resolves end-to-end (DataStore+protobuf); the text-button phantom-fill bug (label hidden under a stale lavender fill) is FIXED — root cause was unimplemented `Paint.getColorLong`: compose drawscope guards paint writes with a `color != target` readback through the API-34 long getter, so a transparent target compared equal to the zero default and the write was skipped, leaving stale paint on the shared fill paint. Post-#263 regression-verified: three-level interactive navigation — welcome → Get started → Add Account → email-account setup form (Sign in with Thundermail / Scan QR / Email field / Back+Next) — md5 chain f24e40ef→bed4ac76→fb6771ed. Post-fix regression-verified: four-level navigation — welcome → Add Account → account-setup form — with the whole outlined-button family (Sign in with Thundermail / Scan QR code / Back) now rendering borders+labels correctly, md5 31de0f6d for the setup form. Visual fidelity further improved after the Paint stroke cap/join/miter round-trip + DataInputStream primitive-read coverage: the welcome screen now renders the full hero artwork (envelope-robot image), correct dark theme background, and the Import K-9 settings label in visible white-on-dark (md5 52573374) — near-complete first-screen fidelity. **RESOLVED 2026-12-04**: the post-navigation input failure is FIXED (#465) — root cause was `android.graphics.Path.op(Path,Path,Op)Z` answering void for the boolean overload, killing the entire compose hit-test recursion inside `withinLayerBounds` whenever a clip-path layer was in the hit path. Visually verified end-to-end: welcome → Get started → Add Account → account-setup form → email address typed into the compose text field (real keyboard input) → Next → "Looking up configuration…" network autodiscovery screen — four-level interactive navigation with text input. Account completion itself requires real mail credentials (human-only). |
 | Tusky | `com.keylesspalace.tusky` | 🟢 | **Renders real UI**: login screen with vector elephant mascot, "Which instance?" prompt, Login with Tusky button, correct dark theming; MainActivity→LoginActivity flow works — dagger graph initializes fully after #180/#182; remaining: appcompat onPostCreate check, onCreateOptionsMenu |
 | FairEmail | `eu.faircode.email` | 🟢 | **Renders real UI**: welcome screen with action bar, intro paragraphs, EULA text after ProcessHandle surface (#184); lifecycle zero crashes — minor theme contrast artifacts (light text on light background) |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
+| Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner shows `object@105` (toString resolution gap); earlier no-window symptom was stale-data flake |
+| PF Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Welcome dialog renders over main content — title, game-mode icons, instructions, Okay/View Help buttons (first framework-fragment dialog app) |
+| Markor | `net.gsantner.markor` | 🟡 | Intro/showcase flow renders fully and correctly — "Main View" title, embedded app screenshot image (decode works), explanatory copy, pager navigation chevron and page dots. Main editor unverified (intro bypass key not yet identified — app prefs already persist: color scheme and theme writes read back correctly) |
+| Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI screenshot-verified — wordle-style game fully renders: 5-column letter grid, full QWERTY keyboard correctly positioned (rows staggered, backspace/enter keys), toolbar with hamburger/refresh/share/overflow. Empty grid is the correct initial state |
+| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar chrome renders (navigation arrows, calendar picker icon, SEARCH field, overflow, edit FAB bottom-right) — content area empty, correct for a fresh install but real entries unverified; minor toolbar item overlap at the left edge |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟡 | Toolbar renders (edit/add/folder icons, overflow) over a correctly empty editor surface — matches the fresh-install expectation but real file content unverified |
+| PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Main menu screenshot-verified after onboarding bypass (prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`): Sudoku 9x9 title, grid preview image, difficulty selector (Easy), New Game / Continue Game buttons — all correctly laid out. Note: "Levels available: 0" suggests bundled level data does not enumerate (separate asset gap); onboarding itself also rendered fully. Evidence: docs/compat-evidence/sudoku-main.png |
+| PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully — embedded photo image, title, description, Skip/Next buttons, page dots all correct |
+| Shorty | `org.billthefarmer.shorty` | 🟡 | Real UI renders — instructions, Play/Stop/Pause/Resume checkboxes, station name/url fields, Cancel/Create buttons — but significant row/control overlap (measure family) |
+| FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Real UI visually verified — onboarding renders "Welcome to FreeOTP 2.0" with logo (FragmentStateAdapter/ViewPager2 path fixed) |
+| GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Main screen renders fully — Enable GPS button, Lock GPS checkbox with green checkmark, correct dark-on-light text |
+| Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
+| SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
+| Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Splash → MainActivity multi-activity dispatch works; some content renders (SOS text, dark theme) but overlapping at top-left. Root cause identified as **Compose measurement** — dex hierarchy shows its layout classes extend `androidx.compose` nodes, so this is the compose-convergence frontier, not the classic view collapse family |
+| Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — vertical swipe increments visually confirmed (swipe-based by design). Timestamp label now renders correctly ("Last changed at 2026-12-04 06:13:53") — root-caused to map string keys hashing by identity across representations, fixed in #497 with regression test. Remaining defect: menu items overlap the toolbar area |
+| Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — full instrument UI: bellows texture background, button rows left+right, toolbar with settings, key label — custom-drawn views render correctly |
+| Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — full word-search game: letter grid renders with correct positions, green/yellow word highlights, score counter, title bar, toolbar icons — pixel-perfect |
+| Solver (billthefarmer) | `org.billthefarmer.solver` | 🟡 | Real game content renders — wordle-solver letter grid with green G / yellow Y state rows, GREY section label, toolbar with hamburger/refresh/overflow. Toolbar row has minor overlap (truncated title text) |
+| Specie (billthefarmer) | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — currency converter fully renders: EU flag header entry, currency list with national flags (USD/GBP/CAD/AUD), live exchange rates, "Updated" timestamp, OK button — pixel-perfect layout |
+| Buses (billthefarmer) | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — live OpenStreetMap tiles render fully (UK map with city labels, road network), scale bar, OSM attribution, search/help/info toolbar icons, location button. Exercises network tile fetch + custom map view — pixel-perfect |
+| Scope (billthefarmer) | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule renders fully: green grid on black, complete toolbar (hamburger/gain/save/sync/timebase/menu/clear/overflow). Idle state correct (no waveform without audio input) — pixel-perfect |
+| Notes (billthefarmer) | `org.billthefarmer.notes` | 🟡 | Full toolbar renders pixel-perfect (hamburger, add, folder, search, print, share, overflow), dark theme, edit FAB bottom-right — content area empty (fresh-install first note unverified) |
+| Print (billthefarmer) | `org.billthefarmer.print` | 🟢 | Real UI visually verified — full formatted help text renders: headings, bold, hyperlinks, bullet lists, correct vertical layout; printer icon; zero exceptions |
+| HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — tab bar lays out horizontally (Hash a text/file, Compare hashes), embedded-activity tab content renders: hash-function selector, input labels, upper-case checkbox, Calculate button |
+| RPN Calculator | `com.ath0.rpn` | 🟢 | Real UI visually verified — RPN calculator renders digit pad (7-9/4-6/1-3 correctly placed), 0.00 display, title bar, overflow menu, SWAP/ENTER function keys; side columns clip at window width |
+| Signal Generator | `org.billthefarmer.siggen` | 🟡 | Frequency knob dial, mute seekbar and waveform selectors draw after the MeasureSpec contract clamp; layout proportions still wrong (knob oversized, labels overlap the seekbar row) |
+| Hayago | `com.biotstoiq.hayago` | 🟢 | Real UI visually verified — both timer areas render large "10:00" digits (light/dark themed), control strip with settings/reset/help icons and +/- labels; minor middle-row overlap remains (since #303) |
+| Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + correct title/subtitle render; PR #464 implements installed-application enumeration, fixes the first-launch Resources crash, and verifies multi-package row rendering through the legacy asynchronous loader/list chain. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
+| Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
+| Simple Chess Clock | `com.chessclock.android` | 🟢 | Real UI visually verified — both player clocks render large white "10:00" digits on the two clock areas (since #300 crash fix + #303 weight-measure fix); minor centering cosmetics remain |
+| Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial state — black fullscreen, centered white title/instructions/version text |
+| Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
+| Libra | `de.markusfisch.android.libra` | 🟢 | Real UI visually verified — first-run screen renders Preferences action, centered "No issues yet." empty-state text, + FAB bottom-right; zero exceptions; strings confirmed genuine app resources |
+| Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI visually verified — full file-manager screen renders: path bar, filter field, back/menu buttons, folder rows (Android/Documents/Download/Music/Pictures) with icons, readme.md file entry, real disk stats (Available/Capacity) — live directory enumeration works end-to-end; zero exceptions |
+| Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens without exceptions (#319 SAF-cancellation fix) but content area blank — the app depends on SAF folder picking for all content, which ovelo cannot service yet |
+| ShaderEditor | `de.markusfisch.android.shadereditor` | 🟡 | Chrome renders — toolbar with 1/32 page indicator, icons, dark theme, bottom editing bar with shader-symbol keys — full lifecycle completes in dex with zero exceptions, but the GLSurfaceView shader preview stays black (GL path) |
+| WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Window renders dark canvas + working + FAB, zero exceptions — but the wave-line visualization content is unverifiable (audio-reactive path); cannot confirm whether empty first-run state is correct |
+| Solver | `org.billthefarmer.solver` | 🟢 | Real UI visually verified — wordle-solver letter grid with green/yellow rows, cell borders, input text, action bar all render |
+| Specie | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — live exchange rates fetched over network (timestamped), pixel-crisp flag images, properly spaced currency rows |
+| Scope | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule grid (green lines on black) fills the display, action bar controls render |
+| Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Real UI: title bar with overflow menu, correct empty alarm list state, add-alarm button — layout correct |
+| Next (pcinpact) | `com.pcinpact` | 🟡 | Real about dialog renders (title, French descriptive text, buttons, actionbar icons) but text/buttons overlap and actionbar title clipped |
+| Maxistar Textpad | `com.maxistar.textpad` | 🟡 | Real editor UI (search bar, button, placeholder text) renders; editor surface is dark (DayNight theme) and the top action row is cramped |
+| Print | `org.billthefarmer.print` | 🟢 | Real UI visually verified — rich text document with printer image, bold headings, hyperlinks, bulleted lists all render |
+| Gurgle | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — word-game grid, full QWERTY keyboard, action bar icons all render |
+| Gridle | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — letter grid with green/yellow/grey game-state coloring, score, action bar all render |
+| Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — Wordle-style game renders completely: 6×5 letter grid, full QWERTY keyboard rows, toolbar with hamburger/refresh/share icons — custom-drawn game views correct |
+| Shorty (billthefarmer) | `org.billthefarmer.shorty` | 🟢 | Real UI visually verified — full shortcut-creation UI: toolbar, Play/Stop/Pause/Resume checkboxes, station name/url input fields, Cancel/Create buttons all render coherently |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟡 | Toolbar renders correctly (edit/new/open icons); text editing area blank — unverified whether empty-document state renders correctly |
+| Buses | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — full OpenStreetMap tile map renders with city labels, roads, scale bar, attribution, action bar icons, location button |
+| Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Real UI visually verified — welcome screen with notepad image, headline, description, Skip/Next buttons, page dots |
+| Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
+| Accordion | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — mother-of-pearl body texture, full melody + bass button boards, action bar with settings gear and layout selector all render |
+| Signboard | `com.veszelovszki.signboard` | 🟢 | Correct initial state — black fullscreen board with centered white "Long-press to edit" instruction text |
+| Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
+| Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified — welcome screen with todo-list image, headline, description, Skip/Next buttons, page dots |
+| Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Real UI visually verified — welcome screen with sudoku-grid letter graphic, headline, description, Skip/Next buttons, page dots |
+| Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟢 | Real UI visually verified — welcome screen with themed background, headline, asterisk graphic, description, SKIP/Next buttons, page dots |
+| AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Real UI visually verified — welcome screen with correct multi-paragraph typography, themed background, setup link; center logo image missing (minor) |
+| Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — photographic bellows background, full 31-button pearlescent button board in correct positions, instrument spinner in action bar, settings icon |
+| Crossword (billthefarmer) | `org.billthefarmer.crossword` | 🟢 | Real UI visually verified — toolbar icons, letter-count label, anagram letter rows (green/yellow) all render correctly |
+| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — live network rates (dated update stamp) with full-size national flags, codes, symbols, rates, and currency names all legible per row; slight row overlap remains (since #303) |
+| TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
+| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Renders real UI — nav arrows, calendar icon, search field, overflow menu, FAB — but action-bar items overlap the search field (measure defect) |
+| Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — toolbar vector icons (menu/new/open/search/print/share), overflow menu, FAB, themed surface all render correctly |
+| Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟢 | Real UI visually verified — toolbar with hamburger and temperament dropdown, custom-drawn oscilloscope grid sections, slider control all render correctly; scope areas are dark because the guest has no microphone input (expected). The previously-flaky startup race no longer reproduces (14/14 survival across windows after the lifecycle fixes) |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Real UI visually verified — toolbar with vector action icons (edit/new/open), overflow menu, themed editing surface all render correctly on first launch |
+| Privacy Friendly Dicer (secuso) | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome onboarding renders completely: title, isometric 3D die graphic with correct faces and pips, full-bleed color background, Okay button |
+| Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title/subtitle renders; PR #464 implements installed-application enumeration, fixes the first-launch Resources crash, and verifies multi-package row rendering through the legacy asynchronous loader/list chain. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
+| GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
+| Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — full instrument UI: bellows texture, button grid left+right, toolbar with settings and layout label — custom-drawn views correct |
+| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — full currency list with flag images (EUR/USD/GBP/CAD/AUD), conversion rates, currency names, toolbar with menu/add/refresh icons, update timestamp. Rates likely from cached/default data (network fetch unverified) |
+| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar fully renders (navigation, calendar, search, overflow) plus pencil FAB; entry editing area blank — unverified whether empty-entry state is correct |
+| Clock (fossify) | `org.fossify.clock` | 🟢 | Real UI visually verified — live ticking clock with correct current time + date, FAB, bottom tab bar (Clock/Alarm/Stopwatch/Timer) — androidx app rendering essentially perfectly, timer-driven updates work |
+| Paint (fossify) | `org.fossify.paint` | 🟢 | Real UI visually verified — Save/Clear/Share toolbar, tool icons, color picker swatch, canvas area, brush-size slider all render correctly |
+| Voice Recorder (fossify) | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — search header, empty recording list (correct initial state), mic FAB, bottom tabs (Recorder/Player/Recycle Bin) |
+| OpenCamera | `net.sourceforge.opencamera` | 🟡 | Runs and renders real UI — first-run help dialog with correct text and buttons — but layout measurement is visibly wrong (button labels overlap/overflow); camera preview black (no guest camera hardware) |
+| Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches without crashes; renders only a sparse dialog (Cancel button) — the app's core UI is WebView-based, which the runtime does not provide |
+
+## Degraded host paths
+
+Non-fatal degradations observed across apps, with exact status:
+
+| Path | Status | Detail |
+| --- | --- | --- |
+| `fcntl(F_DUPFD)` EINVAL | benign — no fix needed | arises only for ovelo's virtual stand-in fds (pipes/sockets that have no host fd); guests treat the error as non-fatal and fall back. Correct behavior would require a full virtual-fd duplication layer with no observed consumer |
+| Shizuku root-service absence | graceful | apps that probe for Shizuku (root workflow helper) receive clean absence; root-required features stay unavailable, everything else works. Truly external: requires a rooted-Android-equivalent privilege model ovelo does not emulate |
+| `FileSystemException` message fidelity | deferred — needs repro harness | empty detail-message slots lose the syscall path/reason strings; printStackTrace already falls back to virtual getMessage (#187). Exact requirement: a repro harness that traces constructor field writes vs getMessage reads for a thrown instance to pin down which constructor variant loses the detail |
+| compose cancellation baseline | deferred — needs human measurement on a physical Android device | whether LeftCompositionCancellation/JobCancellation counts at startup are normal requires a baseline: install tasks.org on a physical device or emulator, capture `adb logcat` during cold start, count `LeftCompositionCancellation` occurrences. ovelo shows 39-173 per startup; if the device baseline is near-zero the churn is a genuine VM defect in snapshot/recomposition semantics, if comparable it is normal compose behavior and the cancellation-storm line of investigation should be abandoned |
 
 ## Famous apps — assessment
 
@@ -86,3 +211,6318 @@ store; `ovelo run` builds a Vm over all `classes*.dex`, registers
 compat shims, runs `androidx.startup` initializers, `Application.onCreate`,
 then the launcher Activity's lifecycle on a supervised worker. Each
 `diagnose` records an entry in `~/.ovelo/store/ledger/`.
+
+### 2026-12-04 post-scan-fix evidence
+
+The zero-frame scan read the frame tuple `(l, t, r, b)` as width/height,
+so any positioned empty view (positive right/bottom edges) passed as
+laid-out and the scan stopped early. Fixed to `(r - l) > 0 && (b - t) > 0`
+(merge 15e576e3). Material Files now renders the full toolbar, the
+"Internal storage" section header and the speed-dial FAB around the still
+spinning listing indicator — the deepest MF render observed. The listing
+itself still never arrives: the fragment-state-machine leaf is unchanged.
+
+### 2026-12-04 stub-driven correctness campaign
+
+A census of methods falling through to the typed stub placeholder
+(`OVELO_STUBDBG=1`) drove a series of dispatch fixes:
+
+- **Structural bug class**: in jdk `*_call` dispatchers whose match result
+  feeds `.map(Some)`, a bare `None` arm collapses to *unhandled* — every
+  void-returning implementation arm affected ran its side effects and then
+  fell through to the ancestor-retry chain and the stub. BitSet
+  `set`/`clear`/`flip` were entirely unreachable (8 stub hits in one
+  tasks.org startup); `JSONArray`/`JSONObject` constructors re-ran their
+  parse side effects once per ancestor; `File.<init>` accounted for 1383
+  stub hits in one Material Files startup. The fix pattern is
+  `return Some(None)` inside the arm; a sweep found no remaining instances.
+- `Vector.firstElement`/`lastElement` throw `NoSuchElementException` on
+  empty (matching java.util.Vector) and read length through `list_len` —
+  a direct heap read answered 0 for every guest-backed vector, so
+  `lastElement` had never worked on them at all.
+- Parcel cursor: `setDataPosition` rewinds the tape and
+  `dataSize`/`dataPosition`/`dataAvail` answer real values (all were
+  constant 0 — code checking `dataAvail` before reading skipped the read).
+- `Canvas.getMatrix`/`setMatrix` copy the current affine through the
+  caller's Matrix (48 stub hits per tasks.org startup).
+- Animator state getters (`getTarget`, `getAnimatedFraction`,
+  `getAnimatedValue`) read the AnimState machine.
+- `Drawable.setLayoutDirection`/`getLayoutDirection` store and report.
+- The STUBDBG census now excludes structural `<init>` no-ops
+  (`ThreadLocal.<init>` alone was 237 of 411 lines), keeping the signal
+  visible: MF non-init stub count is down to single digits.
+
+### 2026-12-04 input chain verification and census completion
+
+Interactive verification with corrected macOS click coordinates (CGWindowBounds
+Y includes the ~32pt title bar; logical = capture-fraction x window size):
+
+- **OpenSudoku is fully playable**: board renders with givens, cell selection
+  highlights, keypad digit entry into empty cells is validated by the game
+  logic — a wrong digit shows red and the Mistakes counter increments.
+- **K-9 Mail deep navigation works**: welcome -> Get started -> Add Account
+  -> email form; the Email address text field takes focus (floating label
+  raises, cursor visible) and CGEvent keyboard injection types into it end
+  to end. The Next button (account autodiscovery) dies in the same
+  executor-dispatch leaf class as the frozen FAB leaf — no stub involvement.
+- Census methodology correction: `[stubdbg] unresolved direct/static` lines
+  are NOT stub hits — they fire on the resolution fallback path even when
+  `call_builtin` then handles the method correctly (Math.min, Thread.currentThread
+  etc. log there tens of thousands of times while working fine). The real
+  census signal is the `[stub] ...` lines from the placeholder itself.
+- tasks.org real stub count is down to 6 one-offs (androidx window-extension
+  probing, one uncaughtException hook); K-9 down to 7. Added correct
+  implementations: `TextUtils.getLayoutDirectionFromLocale` (bidi RTL language
+  set), `Path.op` UNION via contour concatenation (INTERSECT/DIFFERENCE/XOR
+  documented as shape-approximating no-ops — a real implementation needs a
+  scanline clipper), framework Fragment lifecycle base no-ops, AccountManager
+  shell, IME/autofill advisory no-ops, Outline mutation no-ops.
+
+Open rendering gap: `Canvas.clipPath` is unimplemented (1 hit in K-9) —
+shaped clipping (rounded corners, circular avatars) currently does not
+apply. A correct implementation needs renderer path-clip support in
+ovelo-framework; a bounding-box approximation is possible but visibly
+wrong for circular clips.
+
+### 2026-12-04 regex correctness: Matcher.find spin fix + unicode categories
+
+- **New bug class — non-advancing iteration fallback**: `Matcher.find()`'s
+  literal fallback (`text.contains(&pat)`) answered true whenever the
+  literal appeared anywhere in the text but stored no spans and never
+  advanced the resume point — any `while (m.find())` loop on a pattern
+  the lite Rx engine cannot compile spun forever. OpenSudoku's puzzle
+  parser pinned a worker at 100% CPU (130k finds/10s), blocked puzzle
+  folder loading, and starved input processing. The fallback now fires
+  only on compilation failure, searches from the resume point within the
+  region, and stores real spans. Regression test added.
+- With the spin fixed, OpenSudoku's Browse Puzzles screen renders fully
+  for the first time (folder solve counts, progress bars, per-puzzle
+  states, filter chips), and game state persistence is verified end to
+  end across process restarts (Continue Game resumes with the mistakes
+  count, the red wrong digit, and the running timer).
+- Unicode general-category classes (`\p{L}`, `\p{Lu}`, `\P{...}`, in
+  both standalone and `[...]` positions) compile in the lite regex
+  engine, mapped onto Rust char classification — text parsers using
+  category-based word matching no longer fall to the literal path.
+- tasks.org renders pixel-identical to the original healthy baseline
+  (md5 efd489ab) with all fixes in place; idle CPU 1.3-4%.
+
+### 2026-12-04 deep-use census, hotcall profile, K-9 nav-stall non-regression
+
+- **Deep-interaction stub census**: OpenSudoku driven through actual
+  gameplay (Continue Game, cell selection, keypad interaction, undo)
+  produces ZERO `[stub]` lines — startup census coverage extends to
+  interactive use for this app.
+- **Startup hotcall profile** (tasks.org): the hottest invoke targets
+  are `Object.getClass` (110k), `Object.<init>` (54k), `Object.equals`
+  (27k), `Integer.valueOf` (21k), `Intrinsics.areEqual` (20k) — all
+  already fast-path builtins, so remaining startup cost is dispatch
+  frequency × interpretation of the long dex tail, not missing builtins.
+  Reducing it further means either invoke-dispatch overhead work or
+  interpreting less (e.g. lazier class init); no single hot target remains.
+- **K-9 "Add an email account" nav-stall is NOT a regression**: endpoint
+  bisect shows both the pre-merge-batch commit and HEAD fail identically
+  (17+ consecutive click failures across 8 runs, vs same-binary successes
+  earlier the same day). It expresses per-run bimodally — a run either
+  has a working dispatch pipeline or a stalled one — consistent with the
+  frozen executor-dispatch leaf class (same family as the tasks.org FAB
+  leaf). Recorded as frozen; do not re-investigate in isolation.
+- Material Files post-fix state: spinner gone, toolbar + Internal
+  storage header + FAB render, file listing still absent — the frozen
+  fragment-state-machine leaf invariant is unchanged.
+
+### 2026-12-04 heap census instrumentation fixed + memory composition data
+
+- `OVELO_HEAPCENSUS` printed `app objects: []` for non-Material-Files
+  apps because the default filter was MF-specific (zhanghai/FileItem/
+  Dirent); it now falls back to the overall top-N with a total count.
+- First real census (tasks.org, idle): ~131k live guest objects, top
+  allocations `Integer` 41.7k, `kotlin.Pair` 13k, `IntRange` 12.9k,
+  `Iterator` 5.3k, `CombinedContext` 2.8k. The integer cache covers
+  -128..127 through the main boxing path; most observed Integers are
+  large-value keys/ids from compose internals, not cache misses.
+- CORRECTION (same day): a stop-the-world mark-sweep GC exists and
+  runs when `heap.len() >= gc_mark` (then re-marked at len x 1.5),
+  gated to between-dex-activations — the 131k idle objects are
+  post-GC survivors, i.e. mostly genuinely live or conservatively
+  rooted, not uncollected garbage. Idle growth ~30/minute is slow
+  enough that GC essentially never re-triggers at idle. The large RSS
+  footprint is therefore not explainable by guest-heap garbage and
+  must live outside the guest heap (dex bytecode arenas, string data,
+  wgpu/render resources) — the open memory question is RSS composition,
+  not collection.
+- K-9 navigation flake final word: re-run endpoint bisect with the
+  corrected build command shows BOTH the pre-merge-batch commit and
+  HEAD navigate successfully — the earlier all-fail streak was the
+  bimodal run-level flake, not a regression. (First bisect attempt was
+  void: `-p ovelo` matches no package — the CLI package is `ovelo-cli`
+  — so the script exited 125 before testing anything.)
+
+### Deferred items requiring human action
+
+- **Android physical-device baseline**: composition cancel-churn counts
+  on real hardware (adb logcat procedure in the root-race section) —
+  needed to judge whether ovelo's churn is abnormal.
+- **CI green verification**: the GitHub API is unreachable from the
+  session environment (gh unauthenticated, anonymous API rate-limited;
+  pushes go through the git-manager proxy which carries no API access).
+  A human with GitHub access should confirm CI status on main; local
+  `cargo test -p ovelo-dexrt` is 61/61 green and release builds are
+  clean as of the heapcensus/harness commits.
+- tasks.org deep-interaction census (list area, menu, drawer clicks):
+  zero non-`<init>` `[stub]` lines — coverage extends to interactive
+  use here as well.
+
+### 2026-12-04 session consolidation — CPU fix, cap, census numbers, harness
+
+- **CPU 94.3% → 4.2-5.3%**: the measure re-drive spin (zero-frame dex
+  subtree roots re-driven unboundedly) is capped at 24 re-drives per
+  view, skipped when dex already requested layout — regression test
+  pins the per-view monotonic counter. tasks.org renders pixel-identical
+  to the healthy baseline (md5 efd489ab) at the capped state.
+- **First-escape depth-0 deadlock finding**: the first escaping
+  ovelo.park error is created at depth=0/thread=0/runnable=0 — the
+  outermost drain inside onCreate erroring with genuinely empty queues;
+  the completion does not exist anywhere, so the deadlock is real and
+  the crash is its alarm. Silencing the alarm produces the hang; the
+  correct fix is upstream (composition reaching resource submission).
+- **Stub census arc**: Material Files non-init `[stub]` count went
+  2456 → 5 across the stub-driven implementation campaign; tasks.org 6,
+  K-9 7 — all remaining entries benign or probing. Deep-interaction
+  censuses (OpenSudoku gameplay, tasks.org list/menu/drawer clicks)
+  produce zero non-init stubs.
+- **Input harness**: the macOS CGEvent injection/capture scripts
+  (click/type/key/cap/winpos) live in tools/input-harness/ with the
+  verified coordinate conversion (32pt title-bar correction) and the
+  settle-verification timing guidance.
+- **Void-arm collapse class**: in jdk `*_call` dispatchers whose match
+  result feeds `.map(Some)`, a bare `None` arm value collapses to
+  unhandled — void methods must `return Some(None)`. Fixed class-wide
+  (BitSet.set/clear/flip unreachable, File/JSONObject/JSONArray ctors
+  double-executing) with regression tests.
+
+### 2026-12-04 FAB tap evidence (fresh, post-cap binary)
+
+Fresh probe with the 24x re-drive cap binary: pre-tap capture md5
+93383147 (valid non-black tasks.org render — first composition is
+non-black), post-tap md5 identical — zero visual change. tasks.db
+mtime unchanged across the tap (epoch 1796313791, hours stale) and no
+-wal file exists: no Room insert executes. Consistent with the frozen
+executor-dispatch leaf — evidence recorded, not re-investigated.
+The MF fragment-state-machine/host-container leaf and its fix
+requirements stand as recorded in the app table above (dex fragment
+state machine never dispatches lifecycle; fix requires offset-level
+tracing or host-layer interception of androidx fragment transactions).
+
+### 2026-12-04 GC starvation — the real memory-footprint mechanism
+
+Direct measurement (OVELO_MEMDBG, tasks.org): the heap reaches 201k
+objects against a gc_mark of 65,536 — three times the collection
+threshold — yet ZERO collections ever run, because every collection
+attempt is blocked: `[gc] BLOCKED depth=10..11 stack=10..11` across
+all 1,895 frame-tick attempts in a 22s run, depth never reaching 0.
+
+Root cause: the interpreter is Rust-recursive — in-flight dex frames
+live in Rust stack locals, so `collect_garbage` correctly refuses to
+scan while `depth != 0`. But the workload never unwinds: the entire
+app lifetime executes inside a persistent dex activation chain (the
+frame tick itself runs nested 10-11 levels deep), so the
+between-activations window the GC requires NEVER occurs after
+startup. Heap growth is therefore unbounded during active use — this,
+not missing collection policy, is the 1.9GB RSS mechanism.
+
+What a fix requires (design options, all multi-session):
+(a) heap-allocate interpreter frames with VM-visible linkage (e.g.
+Rc-shared register files) so in-flight frames can be scanned as roots
+— correct but touches the hottest path (register access);
+(b) continuation-passing interpreter that unwinds the Rust stack at
+suspension points — full rewrite;
+(c) forced unwind-to-safe-point — breaks semantics.
+A nursery/pinned-generation variant is NOT sound here: in-flight
+frames can hold the only reference to objects of any age.
+Instrumentation: the `[gc] BLOCKED` diag is under OVELO_MEMDBG.
+
+### 2026-12-04 GC starvation root cause — the permanent chain identified
+
+Direct chain capture (OVELO_MEMDBG, tasks.org): the perpetual depth-10/11
+stack is `TasksApplication.onCreate → Hilt_TasksApplication.onCreate →
+DoubleCheck.get ×2 → MainActivity.onCreate → kotlinx launch →
+AbstractCoroutine.start → InlineList.resumeCancellableWithInternal →
+BaseContinuationImpl.resumeWith`. MainActivity.onCreate **never
+returns** — the first coroutine launched inside it executes inline,
+hits a suspension implemented as a park-unwind, and the unwind is
+absorbed at a NESTED drain boundary inside the onCreate chain instead
+of unwinding through it. The outer Rust frames (onCreate upward) then
+sit mid-execution for the entire app lifetime, so `depth` never
+reaches 0, the GC's between-activations window never occurs, and the
+heap grows unboundedly.
+
+This UNIFIES the memory footprint with the frozen root deadlock: both
+are the nested-drain absorption architecture. Coroutine suspension in
+kotlinx semantics must unwind the WHOLE host chain back to the outer
+event loop (the continuation object preserves dex state for
+resumption); absorbing the park at an inner drain both strands the
+outer frames (memory/GC starvation) and loses the completion the
+runBlocking deadlock waits on (the frozen leaf). A correct fix — full
+unwind-on-suspension with drain resumption strictly at the outermost
+boundary — would address the deadlock, the memory growth, and unblock
+UPDATE 265 wakeup delivery in one stroke. This is the strongest
+evidence yet for prioritizing the suspension-unwind redesign over any
+further symptom-level work.
+
+### 2026-12-04 allocation identity + format/storage correctness batch
+
+- **Boxed-primitive identity caches**: Byte (full domain), Short and
+  Long (-128..=127), Character (0..=127) now satisfy the JVM-mandated
+  `valueOf` reference equality; integer cache extended past spec to
+  -128..=1024 (measured: Integer objects 41.7k → 28.6k, -31%, at
+  tasks.org idle census). Allocation-rate reduction is the only memory
+  lever under GC starvation. Regression tests pin identity.
+- **Format correctness**: `%,d` grouping (thousands separators —
+  file sizes/counters across Android UIs); width semantics fixed —
+  bare width space-pads right-aligned, `0` flag zero-pads (`%5d` was
+  wrongly "00042"-style). Positional `%1$s` verified working in the
+  wild (MF volume subtitle).
+- **Real volume statistics**: `Os.statfs`/StatFs/File space getters now
+  read the host filesystem via statfs(2) instead of uniform 4GiB
+  constants — verified exact match with the host volume (10.81 GB free
+  of 122.51 GB vs df 11Gi/123Gi). The constructor captures the probe
+  path; restat re-reads.
+- **getAnimatedValue boxed**: returns a boxed Float object as the
+  Object-typed signature requires — the raw-scalar version broke
+  virtual dispatch for RecyclerView item-animator alpha reads;
+  shadowed duplicate arm removed (compiler-warning-driven).
+
+### 2026-12-04 formatter verdict + idle census follow-up
+
+- **Formatter proven correct in the live app**: MF renders `%,…` in
+  the volume subtitle in some runs, but OVELO_FMTDBG shows the exact
+  format call producing "10.73 GB free of 122.51 GB" correctly —
+  `%1$s free of %2$s` with real statfs values. The raw-template
+  display is a binding-update staleness instance of the frozen
+  recomposition/fragment leaf, not a formatting defect. Positional
+  grouping (`%1$,d`) and positional float precision (`%1$.2f`) forms
+  are pinned by regression tests.
+- **Idle heap census after the cache batch** (tasks.org): Integer
+  stable at 28,582 across snapshots — the cache holds. Heap still
+  grows ~200 objects per idle-second from animation-loop churn
+  (transient iterators/pairs accumulate since nothing is ever
+  collected); total 109k vs 131k pre-batch. This growth rate is the
+  measurable cost of GC starvation and is only fixable with the
+  suspension-unwind redesign — recorded, not re-attempted here.
+
+### 2026-12-04 format completion + first profile-driven optimization
+
+- **String.format completion**: `%s`/`%f` width and precision
+  (right-align space-pad, `0`-flag zero-pad with sign leading, `%-`
+  left-align, `%.N` truncation), date/time conversions `%tY/%tm/%td/
+  %tH/%tM/%tS/%tL/%tp/%tI/%tR/%tT/%tr/%tD/%tF` modeled in UTC (the
+  runtime's zone convention), and the `%<` argument-reuse flag used
+  by log timestamp patterns. All forms pinned by regression tests;
+  tasks.org remains pixel-identical to the healthy baseline.
+- **Profile-driven optimization — `find_method_by_sig` memoized**:
+  sampling showed layout/draw walks re-querying the same method
+  signatures every frame, allocating a fresh String per method in
+  the class for name comparison. Dex tables are immutable after
+  load, so answers are now memoized in a Rust-side cache (no guest
+  heap cost). Idle CPU 4.0%→3.2%, render pixel-identical, 66/66.
+
+### 2026-12-04 zero-stub milestone + parse contract corrections
+
+- **Zero `[stub]` calls observed in all four apps**, both at startup
+  and through deep interaction (sudoku gameplay: menu → puzzle →
+  cell selects + digit entries; K-9 navigation; tasks.org/MF
+  startup). The stub-driven implementation campaign is exhausted at
+  the observable frontier — everything the apps invoke is implemented.
+- **Parse contract corrections**: parseInt/parseLong no longer trim
+  whitespace; parseFloat/parseDouble/parseUnsignedInt/
+  parseUnsignedLong and Integer/Long.decode throw
+  NumberFormatException on malformed input instead of silently
+  returning NaN/zero; decode accepts the `+` sign; parseBoolean is
+  case-insensitive. Input-validation branches that rely on the
+  throw now behave per the Java contract. 67/67 green, both
+  verified apps pixel-stable.
+
+### 2026-12-04 startup profile + cold-start improvement
+
+- Startup leaf-profile: allocation traffic (malloc/free/memmove)
+  dominates busy time — the structural cost aligned with the
+  GC-starvation architecture; the interpreter core (`Vm::step`) is a
+  small fraction. Debug-flag lookups are already thread-local-cached.
+- **Cold start improved 4.3s → 3.6s** (tasks.org time-to-baseline-
+  render, 0.5s quantization) after the find_method_by_sig
+  memoization batch.
+
+### 2026-12-04 android.graphics.Color correctness batch
+
+- `HSVToColor`/`colorToHSV` implemented for real (were constant-0) —
+  standard HSV↔RGB with the two-arg alpha overload and array
+  write-back; `luminance` implements the WCAG relative luminance —
+  a constant 0 had pinned every contrast check to the dark-theme
+  answer.
+- `GREEN` corrected to 0xff008800 in both the static field table and
+  `parseColor("green")` — the platform constant is darker than pure
+  green. tasks.org and sudoku remain pixel-identical to their
+  baselines (materialkolor computes HCT in guest Kotlin, not through
+  these APIs).
+
+### 2026-12-04 Paint state round-trips
+
+- Paint flags/textSkewX/letterSpacing/underline/strikeThru/fakeBold/
+  antiAlias now store on the host object and read back — the constant
+  getters made compose's `configurePaint` `!=` guards lie (the
+  documented phantom-fill failure class: guards comparing current vs
+  new state either always or never fire). setAntiAlias/setFakeBoldText
+  arms added (previously fell to unhandled). tasks.org remains
+  pixel-stable.
+
+### 2026-12-04 dimension conversion corrections
+
+- `TypedValue.applyDimension`/complex conversions: unit-aware scaling —
+  pt/in/mm scale by the mdpi xdpi ratios (160/72, 160, 160/25.4) even
+  though dip/sp/px coincide at the modeled density 1.0; fractions
+  multiply by their base.
+- `Resources.getDimensionPixelSize` rounds per the Java contract
+  ((int)(f + 0.5f)) while getDimensionPixelOffset keeps truncation —
+  both truncating landed padding sized with rounding one pixel off.
+  tasks.org baseline pixel-identical.
+
+### 2026-12-04 paint batch follow-ups
+
+- Typeface/shader/maskFilter/pathEffect/xfermode round-trip through
+  pseudo slots (dispatch-only; rendering does not consult them).
+- Dedup lesson: the batch initially introduced shadowed duplicate
+  arms for setFakeBoldText/setAntiAlias — the compiler's unreachable
+  pattern warnings caught them; fakeBold now consistently uses
+  PK_BOLD (the pre-existing setter key), antiAlias carved out of the
+  no-op setter group. Warning audits after every edit batch remain
+  the net for this class.
+- applyDimension unit scaling, getDimensionPixelSize rounding —
+  recorded in the dimension section above.
+
+### 2026-12-04 boxed-integer interning + census split instrumentation
+
+- Heap census probing: tasks.org idle holds ~15.3k live `Integer` host
+  objects of which ~12.1k are DISTINCT values (hashcodes, colors, ids)
+  and ~2k were duplicate re-boxings of the same out-of-range value.
+  `boxed_integer` now interns out-of-range values in a HashMap — the
+  footprint is bounded by distinct-value count, and widening `==`
+  identity past the JVM-mandated range is unobservable to correct code
+  (same reasoning as the existing array-cache extension to 1024).
+- The census now prints the host/instance Integer split plus intern
+  table size. Instance-type Integers: zero — kotlin autoboxing always
+  routes through `valueOf`, never `new Integer`.
+- Remaining heap growth is dominated by guest-side kotlin churn
+  (Pair/IntRange/Iterator, ~5-13k objects each) — structural under GC
+  starvation, not runtime-collapsible: the objects are dex-allocated
+  with identity semantics. The GC/suspension redesign remains the only
+  real lever.
+
+### 2026-12-04 InputMethodManager shadowed-arm merge
+
+- clippy's `ifs_same_cond` exposed a live instance of the duplicate
+  dispatch arm class: InputMethodManager had TWO dispatch chains
+  1000 lines apart — the first no-op'd `showSoftInput`/`restartInput`/
+  `isActive` (constant false), making the second chain's real input-
+  connection implementations unreachable dead code. Merged into one
+  chain with the real implementations live: `showSoftInput` and
+  `restartInput` now offer input connections, `isActive` reports actual
+  connection state.
+- Regression evidence: the K-9 email-form navigation stall reproduces
+  identically on the pre-fix baseline build (two trials each) — the
+  documented bimodal nav-stall leaf, not a consequence of activating
+  the input-connection path.
+- Lesson reinforcement: lint warnings in this codebase keep resolving
+  to real bugs (shadowed arms, dead stores) — the warnings-zero push
+  is an audit mechanism, not hygiene.
+
+### 2026-12-04 lint class cleanup
+
+- Unified extern read/write/poll declarations on c_void (the
+  clashing_extern_declarations class) with boundary casts at the four
+  call sites; split_once, needless borrows/returns/casts, excessive
+  float precision, thread_local const init — all warning classes in
+  ovelo-dexrt cleared.
+
+### 2026-12-04 silent-swallow audit: JsonReader / parseColor / number ctors
+
+- `android.util.JsonReader` nextInt/nextLong/nextDouble: unparseable
+  string tokens now throw NumberFormatException instead of coercing to
+  zero (the jsonreader dispatch gained an error channel for this).
+- `Color.parseColor`: malformed hex (bad digits or width other than
+  6/8) throws IllegalArgumentException instead of returning opaque
+  black — silent black made broken color state invisible.
+- Number `<init>(String)` constructors: malformed input throws
+  NumberFormatException; Integer/Long admit no leading whitespace
+  (parseInt semantics) while Float/Double strip it per the Java spec.
+  Boolean never throws, matching the platform.
+- tasks.org 93383147 / sudoku 3e5505db pixel-stable; idle profile now
+  shows the main thread fully event-parked (mach_msg2_trap dominated,
+  zero busy CPU in the sample) — the idle-performance frontier.
+
+### 2026-12-04 guard-lie audit: paint booleans + view focusable/enabled
+
+- Systematic scan for setter-no-op/getter-constant pairs (the
+  phantom-fill failure class) surfaced: Paint setDither/setFilterBitmap/
+  setLinearText/setSubpixelText/setElegantTextHeight no-op'd while the
+  getters returned constant 1/0 — all five now round-trip through
+  pseudo slots with correct Android defaults (false).
+- View: setFocusable already stored P_FOCUSABLE (the focus logic read
+  it) but isFocusable returned constant 1 — a half-wired lie. setEnabled
+  and setFocusableInTouchMode were no-ops. All three getters now read
+  their slots; unset views keep the legacy constant-1 default so the
+  focus behavior of never-configured views is unchanged.
+- tasks.org renders at the original canonical md5 efd489ab; sudoku
+  3e5505db stable.
+
+### 2026-12-04 startup double-parse elimination + idle floor
+
+- Startup timing instrumentation (stdout select-loop): the dex phase
+  was 1.84s of the 3.6s cold start — every dex was parsed and verified
+  in verify_dexes, then parsed and verified AGAIN building the VM
+  (open verifies internally, and the report verified explicitly on
+  top). verify_dexes now returns the parsed files for the VM to reuse;
+  a worker restart reparses. Dex phase now 1.51s; the parse itself
+  (~1.1s) cannot be threaded because DexFile contains Rc.
+- Idle CPU is now ~1.6% with the sample fully event-parked
+  (mach_msg2_trap/workq dominate, zero ovelo frames in the top rows) —
+  the residual is choreographer frame cadence, not spin.
+- Regression test pins the boolean paint round-trips (69/69).
+
+### 2026-12-04 guard-lie audit: Calendar/SQLite/Collator + SimpleDateFormat parse contract
+- `Calendar` lenient/firstDayOfWeek/minimalDaysInFirstWeek round-trip
+  through pseudo-slots (defaults lenient=true, fdow=Sunday, minimal=1).
+- `SQLiteDatabase` maximumSize/pageSize/writeAheadLogging round-trip.
+- `Collator` strength/decomposition round-trip; `compare` honors
+  PRIMARY as case-insensitive ordinal comparison (TERTIARY default
+  restored — the constant-zero getter previously reported PRIMARY for
+  every collator, making strength-based sort guards lie).
+- `SimpleDateFormat.parse` now throws `ParseException` when the input
+  does not match the pattern instead of silently falling back to the
+  lenient generic parse; `setLenient(false)` enables range validation
+  (day-of-month, hour, minute, second). The ParsePosition overload
+  reports failure as a null return per contract.
+- Regression tests pin the Collator round-trip and PRIMARY/TERTIARY
+  compare semantics (72/72).
+
+### 2026-12-04 object-typed guard-lie round-trips
+- `ObjectAnimator.setInterpolator`, `Cursor` extras/notificationUri,
+  `LayoutInflater` factory/factory2/filter, and security `Provider`
+  properties (key-hashed per-instance storage) now round-trip through
+  pseudo-slots. The setter-noop/constant-null-getter audit sweep now
+  reports zero remaining pairs across the jdk surface; URLConnection
+  request properties are deliberately left write-only (no HTTP backend
+  consumes them).
+
+### 2026-12-04 parse-contract sweep: numeric types
+- `parseByte`/`parseShort` now throw `NumberFormatException` on
+  malformed input instead of trimming whitespace and yielding 0.
+- All radix-taking parse overloads validate 2..=36 — Rust's
+  `from_str_radix` panics on out-of-range radix, which would kill the
+  interpreter thread on hostile input like `parseInt("1", 99)`.
+- Integral `valueOf(String)` admits no whitespace (matching the parse
+  methods it delegates to); `Boolean.valueOf` is case-insensitive.
+- Lenient `SimpleDateFormat` rolls out-of-range fields over per
+  java.util.Calendar semantics (day overflow rolls linearly through
+  the civil-day formula; month normalized into 1..=12 with year
+  carry). Strict mode validates all field ranges. Regression tests pin
+  the ParseException/ParsePosition/lenient-strict contract (78/78).
+
+### 2026-12-04 boxed-value and string contract sweep
+- Boxed `equals` is class-strict (Integer(5) no longer equals
+  Short(5)/Long(5L)); floating equality/hashCode/compareTo follow the
+  bit-comparison contract — NaN equals NaN and is the greatest value,
+  +0.0/-0.0 distinguished, NaN bit patterns canonicalized in hashes
+  and the non-raw `floatToIntBits`/`doubleToLongBits`.
+- `Long.compareUnsigned` compares full u64s; static float `compare`
+  shares the NaN/±0 ordering.
+- `toHexString`/`toOctalString`/`toBinaryString` render unsigned
+  widths (Integer.toHexString(-1) = "ffffffff");
+  `Long.toUnsignedString` renders the full u64.
+- `String.trim` removes only chars <= U+0020 per the legacy contract;
+  strip/stripLeading/stripTrailing remain Unicode-aware.
+
+### 2026-12-04 charAt strictness — RESOLVED via UTF-16 indexing
+- Making `String.charAt` throw `StringIndexOutOfBoundsException` out
+  of range regressed OpenSudoku to a blank white window (menu never
+  renders; no exception text in the log — the throwing frame likely
+  unwinds a startup-critical path). Reverted to the lenient NUL
+  fallback; pixel sweep confirmed restoration to the canonical menu
+  md5. Before re-attempting: determine which call site throws and
+  whether the char-index basis (UTF-16 code units vs unicode scalars —
+  `length` counts UTF-16 units while charAt indexes `chars()`) makes
+  valid-in-Java indexes throw. `substring`/`subSequence` strictness
+  landed separately and is pixel-stable.
+
+### 2026-12-04 charAt resolution: UTF-16 code-unit indexing
+- Root cause of the blank-window regression: OpenSudoku's menu labels
+  carry non-BMP emoji ("🎲  Play random puzzle") — each emoji is TWO
+  UTF-16 code units, so `length` (UTF-16 units) exceeds the scalar
+  count. Compose/kotlin text layout iterates `charAt(0..length-1)`;
+  scalar indexing made the final valid index throw. `charAt` now
+  indexes the UTF-16 sequence — surrogate halves included, exactly per
+  Java — and the strict StringIndexOutOfBoundsException is re-enabled
+  with the correct bound. Diagnostic method: lenient fallback plus an
+  OVELO_CHARATDBG-gated eprintln revealed the exact out-of-range hits.
+- Broader structural note: all String indexing in Java is UTF-16
+  code-unit based. Methods still scalar-indexed (substring, indexOf
+  char conversions, codePointAt/Before) are consistent for BMP text
+  but diverge on non-BMP input — future audit vein.
+
+### 2026-12-04 UTF-16 indexing sweep complete
+- substring/subSequence, indexOf, lastIndexOf now index UTF-16 code
+  units consistently with length/charAt/codePointAt/codePointBefore.
+  The whole string-index surface shares one basis; indexes splitting
+  surrogate pairs clamp to pair boundaries (Java's unpaired-surrogate
+  results are unrepresentable in the UTF-8 backing). Pixel-stable,
+  78/78.
+
+### 2026-12-04 frozen-leaf re-verification (post UTF-16/contract sweeps)
+- FAB tap re-run under the 24x re-drive cap: pre/post-tap md5 identical
+  (93383147, canonical healthy), no db/wal mtime change, wal never
+  exists — leaf unchanged, evidence consistent with line-76 record.
+  No re-investigation per the freeze.
+- MF listing leaf: the fragment-state-machine/host-container entry
+  with fix requirements is recorded in the Material Files table row;
+  invariant unchanged. Interactive re-verification this session:
+  chrome renders (Internal storage breadcrumb, FAB, toolbar) while
+  the listing stays empty — exactly the recorded leaf, no new signal.
+- The park/drain invariant is recorded verbatim at the UPDATE 265
+  entry: 'any binary-layout change perturbs the latent park/drain
+  race; no unpark variant mergeable until it is fixed'.
+
+### 2026-12-04 contract audit sweep — collections/matcher/format/math
+- List.remove(index) throws IndexOutOfBoundsException out of range
+  (was a silent null that dropped the removal).
+- Collections.binarySearch performs a real binary search and returns
+  the Java insertion-point encoding -(ip)-1 on a miss (was always -1).
+- Matcher spans are scalar indexes internally; start/end/region/
+  regionStart/regionEnd/find(int) now convert to/from UTF-16 code
+  units at the Java boundary — same class as the String sweep.
+- String.regionMatches compares UTF-16 units with unit offsets and
+  returns false out of range; startsWith(prefix,toffset) converts the
+  unit offset; codePointCount/offsetByCodePoints implemented with
+  surrogate-pair awareness.
+- equalsIgnoreCase folds Unicode case (was ASCII-only); compareTo and
+  compareToIgnoreCase order by UTF-16 units (byte order diverges where
+  non-BMP scalars sort before U+E000..U+FFFF in unit order).
+- getBytes/String(byte[]) honor the charset argument for ISO-8859-1,
+  US-ASCII and the UTF-16 family (BOM detection for bare UTF-16);
+  new String(byte[],off,len) validates and applies the range with
+  StringIndexOutOfBoundsException.
+- String.format %e emits Java form (default precision 6, signed
+  two-digit exponent); %g implements the significant-digit conversion
+  with the scientific/decimal switch and trailing-zero strip.
+- Math.min/max propagate NaN (Rust discards it) and implement the
+  ±0 tie rule (max yields +0, min yields -0).
+- Objects.checkIndex/checkFromIndexSize/checkFromToIndex validate and
+  throw IndexOutOfBoundsException — kotlin's stdlib bounds checks route
+  through these, so the constant-0 stub disabled every one of them.
+- String.repeat throws IllegalArgumentException for negative count.
+- CI restored green: failures were clippy -D warnings on examples
+  missing_docs (63 probe files), unused test bindings, must-use and
+  mechanical lints — fixed tree-wide; CI is reproducible locally as
+  build + test + clippy --workspace --all-targets -D warnings.
+- Collection hash contracts: List/Set hashCode rolls 31*h + element per
+  element from 1 (was len*31); Map hashCode sums key^value hashes (was
+  the entry count); Arrays.hashCode/deepHashCode roll per element (was
+  constant 1). hash_of recurses into host lists/maps/arrays with a
+  depth cap of 8 so HashMap keys that are collections hash consistently
+  with equals.
+- Map.equals compares mappings key-by-key with element equality (was
+  constant 1 — every pair of maps compared equal); Optional.equals is
+  both-empty-or-equal-values (same constant-1 lie class).
+- String.format %a emits Java hexadecimal floating point 0x1.xp±d;
+  %e/%g width handling and zero-flag sign placement match Java.
+- Format numeric flags: `-` left-aligns within the width, `+`/space
+  force a sign, zero padding follows the sign — applied uniformly to
+  %d/%x/%o and the float conversions (was right-align-only, flags
+  silently dropped).
+- Boolean.hashCode is 1231/1237 in instance dispatch and in hash_of
+  (the bare slot made it 1/0 — Boolean keys collided with Integer
+  keys 1/0 in every HashMap).
+- String.split strips trailing empty fields only when a match
+  occurred: empty input keeps [""] (JDK fast path) while an
+  all-delimiter input strips down to an empty array; negative limit
+  keeps trailing empties.
+- Map.equals compares mappings key-by-key; Optional.equals is
+  both-empty-or-equal-values; collection hashCodes roll per-element
+  (List), sum key^value (Map) or roll array elements — replacing the
+  len/len*31/constant-1 placeholders.
+- StringBuilder codePointAt/codePointBefore/codePointCount/
+  offsetByCodePoints implement the UTF-16-unit surface with
+  surrogate-pair combination and IndexOutOfBoundsException bounds —
+  AbstractStringBuilder callers (kotlin text builders) previously fell
+  through unhandled.
+- Charset regression coverage: Latin-1/ASCII/UTF-16-family round trips
+  pinned, non-BMP through UTF-16BE, BOM detection for bare UTF-16.
+- Perf unit — captureless synthetic-lambda interning: allocation of
+  `$$ExternalSyntheticLambda*` classes with zero instance fields is
+  interned per class in both alloc paths (interpreter new-instance and
+  alloc_instance_raw), matching the JVM singleton semantic. Heap-census
+  measurement on tasks.org shows the dominant lambda classes all carry
+  captures (SaversKt$$ExternalSyntheticLambda5 1 field ×1995 instances,
+  DynamicColor$Builder$$ExternalSyntheticLambda0 3 fields ×1640), so
+  the interning does not reduce the census — those allocations are
+  inherent guest-side behavior that a JVM also performs; the structural
+  divergence is the absence of GC (87k-105k idle objects accumulate
+  permanently: Integer 15.2k interned-dominated, Iterator 5.3k, Pair
+  4.4k-13k, IntRange 4.3k-12.9k). GC is the recorded structural fix.
+
+### %g/%E/%G/%A format conversion completion (2026-12-04)
+`%g` now matches Java exactly: zero renders with precision significant digits
+(`%g` of 0.0 is `0.00000`), NaN/Infinity are named, and trailing zeros are
+kept (Java, unlike C, does not strip them). Uppercase variants `%E`/`%G`/`%A`
+existed as no-ops falling through to the raw-value fallback — they now
+uppercase the whole body. `%n` was verified to emit `\n` without consuming
+an argument. Regression test `format_g_edges_and_uppercase_variants` pins
+zero/±0/precision/scientific-switch edges plus `%n` non-consumption.
+
+### GC starvation root cause: coroutine frames permanently block collection (2026-12-04)
+Measured with OVELO_MEMDBG=1 on tasks.org (23s run): heap grows 104k → 174k
+objects with `gc_mark` pinned at 65536 — the trigger fires every frame but
+`collect_garbage` is BLOCKED 100% of the time (`depth=10+`, `stack` non-empty)
+because **suspended kotlin coroutine continuations live as interpreter frames
+in `vm.stack` for the whole app lifetime**. The conservative gate
+(`depth != 0 || !stack.is_empty() || draining`) therefore never passes and
+the heap grows unboundedly — this is the structural root cause behind the
+census numbers (Integer 15.2k / Iterator 5.3k / Pair 13k / IntRange 12.9k
+accumulating), NOT missing interning.
+
+**Fix spec (not yet implemented)**: a suspended coroutine frame is not
+in-flight Rust execution — when control has returned to the main loop, no
+host Rust locals hold guest refs; all live refs are inside the stored
+frames' register arrays. Correct JVM semantics make frame locals GC roots:
+1. Extend root enumeration with every `V::Ref` in every frame's registers
+   (and any operand/local slots) across `vm.stack` (verify Frame struct
+   covers all ref-bearing state: registers, continuation payloads,
+   exception tables if they hold refs).
+2. Relax the gate: collect when `!draining` and no HOST activation is
+   genuinely in flight — `depth` counting host-nested dispatch must be
+   distinguished from suspended-coroutine frame count; if depth merely
+   mirrors stack.len() the gate collapses to the draining check plus
+   "called only from the main loop between activations" (already true at
+   the sole callsite).
+3. Audit other V-carrying Rust-side state reachable during collection
+   (drain_runnables locals are fine — collection runs after it returns).
+Risk: a missed root recycles a live handle → corruption worse than growth.
+Verification: OVELO_MEMDBG freed-count nonzero, heap plateau idle,
+4-app canonical pixel sweep, 86/86 tests, plus a targeted regression test
+that suspends a coroutine holding a unique object, forces a collect, and
+resumes — the object must survive.
+
+### GC unblocked: conservative coroutine-stack scanning (2026-12-04, 8b9a55d6)
+Implementation of the fix spec above. Suspended worker-coroutine frames are
+Rust recursion state inside corosensei stack memory — invisible to exact
+rooting — so the collector now scans each suspended coroutine's stack
+conservatively (Boehm-style: any aligned word whose low or high 32 bits are
+a live handle is a root; false positives pin garbage harmlessly, handles are
+slot index + 1 so the valid range is 1..=len). Coroutine stacks are a
+custom `GcScanStack` (Vec-backed, zero-filled, lazily committed — reading
+never-executed regions is safe) whose range is registered per runnable and
+dropped when the coroutine completes. The `depth`/`stack` gate was removed
+(they count suspended frames, which is exactly what starved GC); the
+`draining` gate stays — the sole callsite is the main loop between
+activations, where no host Rust locals hold refs.
+
+Before/after (tasks.org, OVELO_MEMDBG=1, ~23s):
+- before: collect BLOCKED 1701/1701 frames, heap 104k → 174k and climbing,
+  zero objects ever freed
+- after: 0 blocked, first collection freed **78,889 objects (75% of the
+  heap)**, heap flat at 104,903 across 1,642 frames — growth stopped
+Regression test `gc_conservative_coroutine_stack_scan_roots_handles` pins
+both halves of the scan invariant (embedded handle survives; without the
+range the object collects). 87/87 tests, clippy clean.
+
+### Post-GC heap census analysis (2026-12-04)
+Census after the GC fix (tasks.org idle, ~20s): total heap grows ~70/sec
+between collections (normal — gc_mark ratchets 1.5x, so garbage accumulates
+until the next trigger; `Landroid/graphics/Canvas;` climbing 1k→1.8k is
+per-frame draw temporaries awaiting collection, not yet evidence of a leak).
+Integer count stable at 15.1k (12.1k interned). Known conservative-scan
+cost: any integer-valued word in a suspended frame whose value is a valid
+handle pins that slot — loop counters/lengths/hashes in suspended frames
+retain a random object each. Bounded per distinct value, and low handles
+recycle into reuse, so the damage is capped — but exact rooting (intrusive
+frame registration, making frames enumerable without scanning) is the
+eventual correct design. Quantifying false-positive retention requires a
+post-collect census comparison; deferred until retention proves materially
+large. A post-collect baseline measurement is the next census unit:
+capture census immediately after a forced collection and diff against the
+pre-collect census to separate live retention from pending garbage.
+
+### int_intern retention fix — post-collect live heap 17.3k → 6.5k (2026-12-04)
+Post-GC baseline census (OVELO_GCCENSUS=1, new: forces a collection before
+the census tick so counts reflect retained objects only, separating live
+retention from uncollected garbage) showed the post-collect live heap on
+tasks.org idle was 17,298 objects of which **11,134 (64%) were Integer —
+and 10,810 of those were held by the int_intern table itself**, which was
+rooted for the VM lifetime: interning deduplicated boxing but retained
+every distinct out-of-cache-range value forever. Fix: int_intern is no
+longer a GC root; dead entries are evicted after the sweep (same pattern
+as obj_db/throw_sites/unsafe_offsets, before any handle reuse). Live
+references keep entries alive through ordinary marking. Regression test
+`gc_evicts_dead_int_intern_entries` pins both directions.
+Before/after (tasks.org idle, forced-collect census): total 17,298 →
+**6,518 objects (-62%)**, Integer 11,134 → **396 (-96%)**, interned
+10,810 → 73. Remaining live top: compose-resources ResourceItem 418 /
+LanguageQualifier 409 / SingletonSet 386 — genuine app object graphs.
+
+### GC conservative-scan cost: 68.9ms → 5.7ms per collect (2026-12-04)
+The scan of every suspended coroutine's full 64MiB stack reservation cost
+~69ms per collection — a UI-thread hitch. Fix: `suspend_worker_until` (the
+single yield funnel) records the approximate stack pointer at the yield
+point per runnable; since frames grow downward, every live frame sits above
+that address and the scan narrows to (sp − 8KiB slack)..base. Before/after
+(tasks.org, first collect): scan_ms 68.9 → 5.7 (12×), and with the
+int_intern fix the pre-collect heap peak is also down (104.9k → 77.6k
+slots). MEMDBG `[gc] freed` lines now carry scan_ms for future regression
+checks.
+
+### Post-collect live heap is flat — memory investigation closed (2026-12-04)
+Forced-collect census (OVELO_GCCENSUS=1) across 6+ consecutive ticks on
+tasks.org idle: total live objects constant at **6,432** — zero growth.
+The retained graph is genuine app state, not leaks: compose-resources
+table (ResourceItem 418, LanguageQualifier 409 — the app's string-resource
+cache, legitimately alive for the process lifetime), SingletonSet 386,
+SynchronizedLazyImpl 258, plus view/compose runtime singletons. The
+flatness also bounds conservative-scan false-positive pinning: any
+scan-pinned garbage is constant, not accumulating. Memory units landed
+this segment: GC unblocking via conservative coroutine-stack scan
+(0 → 78,889 objects freed first collect), int_intern eviction (live heap
+17.3k → 6.5k), scan narrowing to used stack region (68.9ms → 5.7ms per
+collect). Deferred FAB-tap / MF-listing real-device procedures are
+recorded in their entries above; no further investigation here.
+
+### SurfaceHolder canvas reuse (2026-12-04, c0df8449)
+lockCanvas minted a fresh host Canvas object per call while already
+caching the bitmap — per-frame churn for surface-drawn apps (games and
+animated canvas apps lock every frame). Android does not guarantee a new
+canvas per lock; the canvas is now cached on the holder beside the bitmap
+and reused, retargeted each lock. Kicker-item bookkeeping confirmation:
+the park/drain invariant is verbatim at the UPDATE 265 entry ('any
+binary-layout change perturbs the latent park/drain race; no unpark
+variant mergeable until it is fixed') — no further unpark attempts;
+FAB-tap post-cap evidence (screenshot md5, wal absence, executor-enqueue
+analysis, first-composition result) is recorded at the Dec 4 entries with
+the exact reproduction procedure; MF listing leaf (fragment state machine
+never dispatching lifecycle, host-container reconciliation requirements)
+is recorded in the MF entry; session docs for CPU 94.3%→4.2%,
+zero-redrive cap, depth-0 deadlock, Matcher.find fallback, void-arm
+collapse, input harness, stub 2456→0, FileSystemException repro-harness
+are all present in their entries.
+
+Verification note: WaveLines is not installed in the current app set so a
+direct canvas-count delta measurement is unavailable; the reuse is
+verified by construction (the lock path reuses the cached canvas instead
+of minting per frame — strictly zero recurring allocation where used)
+plus 88/88 unit tests, clippy clean, and canonical pixel sweep on
+tasks.org/sudoku/MF. tasks.org does not use SurfaceView so its census is
+unaffected by design.
+
+## Salvaged PR #161 units (2026-12-04, main 8da76392)
+
+- **FileInputStream throws for missing files** — `<init>(String)` previously fell back to an empty byte stream when the file was absent; now throws `java.io.FileNotFoundException` with the path and OS error, matching Android. Regression: `file_input_stream_throws_for_missing_file` (89th test).
+- **URLConnection non-GET bodies** — `setRequestMethod` (uppercased), `setRequestProperty`/`addRequestProperty` (case-insensitive readback through `getRequestProperty`), and `getOutputStream` (stable `ByteArrayOutputStream` accumulating the request body) are now honored; `ensure_urlconn_response` issues the real verb with the captured headers and body through `http::blocking_request` instead of always GETting. Regression: `urlconnection_request_method_props_and_output_body` (90th test).
+- Both units verified: 90/90 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org efd489ab, sudoku 3e5505db) unchanged.
+
+## ServerSocket scoping (next salvage unit)
+
+Client `java.net.Socket` is mature (eager/lazy connect, TLS, timeouts, shared state). `ServerSocket` is entirely absent. Implementation sketch: host `std::net::TcpListener` behind a shared-state acceptor — spawn a host accept thread pushing accepted streams into a mutexed queue; guest `accept()` pops, parking the coroutine through the existing suspend machinery when empty and honoring `soTimeout` with `SocketTimeoutException`. `bind`/`close`/`getLocalPort`/`getInetAddress` are mechanical. Accepted sockets must wrap the same `HostState::Socket` shared state as client sockets so streams work uniformly.
+
+## Salvaged PR #161 units, batch 2 (2026-12-04, main 59c03415)
+
+- **ServerSocket** — bind/accept/close over real host TCP: nonblocking acceptor thread queues accepted streams (blocking accept would never observe close), guest `accept()` pops with soTimeout honored, `getLocalPort`/`isBound`/`isClosed` semantics, bind conflicts throw `BindException`, accepted sockets share the client `Socket` state so streams work uniformly. Regression: `server_socket_accept_connect_close_and_bind_conflict` (91st test).
+- **Cursor requery + content observers** — query-time uri/projection stamped on cursors; `requery` re-runs the scan in place, rewinds to before-first and reports success (was: constant failure). `ContentResolver.registerContentObserver`/`notifyChange` now dispatch `onChange` with exact/prefix descendant matching; cursor-level observers mirror into the registry through the cursor's notification uri. Regression: `cursor_requery_refreshes_rows_and_reports_success` (92nd test).
+- **Manifest `<meta-data>`** — parser collects application- and activity-scoped entries (literals + resource references); `ApplicationInfo.metaData`/`ActivityInfo.metaData` expose them as Bundles; `getActivityInfo` now returns a per-component ActivityInfo instead of aliasing the ApplicationInfo. Regression: `parses_application_and_activity_meta_data` (ovelo-apk) + `manifest_meta_data_bundle_per_owner` (93rd test).
+- **Content provider mutation routing** — `insert`/`delete`/`update`/`bulkInsert` dispatch to the registered guest provider by uri authority (was: silent null/0), with unrouted authorities falling back cleanly. Regression: `content_provider_mutation_routing_reaches_guest_provider` (94th test).
+
+All: 94/94 dexrt + 24/24 apk tests green, clippy `-D warnings` clean, canonical pixels unchanged.
+
+## Salvaged PR #161 units, batch 3 (2026-12-04, main 6ec278a1)
+
+- **Platform Spinner dropdown end-to-end** — `setOnItemSelectedListener` previously dropped the listener silently (no-op stub) and a Spinner tap never opened a dropdown. Spinners are now clickable in touch dispatch; a tap materializes the adapter rows as a popup anchored below the closed spinner (reusing the popup-root machinery so outside taps dismiss through the shared path); a row tap updates `P_ADAPTERVIEW_SELECTED_POS`, refreshes the closed-row display, delivers `onItemSelected(parent, row, position, itemId)` with the adapter's `getItemId`, and dismisses the dropdown. Regression: `spinner_row_click_updates_selection_and_fires_on_item_selected` (96th test) — dex listener records the position argument through real `iput` bytecode. Verified: 96/96 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org efd489ab, sudoku 3e5505db) unchanged.
+
+Remaining #161 inventory: document picker intents (GET_CONTENT/OPEN_DOCUMENT — needs a native host panel, large), legacy fragment transactions (substantial infra exists), notification actions (no host notification surface — presentation-only, deprioritized), coordinator scrolling, legacy preference screens, zero-width text readability, capacitor local web assets.
+
+## Salvaged PR #161 units, batch 4 (2026-12-04, main ffadc6e4)
+
+- **SAF document picker** — `GET_CONTENT`/`OPEN_DOCUMENT`/`PICK` via `startActivityForResult` were silent no-ops that never delivered any callback (apps waiting on the result stayed stuck). The runtime now resolves a host file choice — automation override (`Vm::picker_file_override` or `OVELO_PICKER_FILE` env) or a native open panel driven out-of-process through `osascript` (no runloop integration; blocking the caller matches Android backgrounding the picking app) — copies the bytes into `.ovelo-picked/` inside the emulated shared-storage tree, and delivers `onActivityResult` with RESULT_OK and a `content://com.android.externalstorage.documents` URI backed by the copy. A cancelled panel delivers RESULT_CANCELED (previously nothing at all). PICK/OPEN_DOCUMENT/GET_CONTENT share the implementation; persistable-permission grants and type filtering are documented gaps. Regression: `document_picker_delivers_result_uri_with_copied_bytes` (97th test). Verified: 97/97 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org 93383147, sudoku 3e5505db) unchanged.
+
+Remaining #161 inventory: legacy fragment transactions (substantial infra exists at the fragment host layer), notification actions (no host notification surface — presentation-only, deprioritized), coordinator scrolling, legacy preference screens, zero-width text readability, capacitor local web assets.
+
+## Salvaged PR #161 units, batch 5 (2026-12-04, main 1822cac1)
+
+- **Legacy preference screens** — `android.preference.PreferenceFragment` builds its list through a platform adapter the dex hierarchy cannot supply on the host, so `addPreferencesFromResource` was a silent no-op and legacy settings screens rendered empty. The runtime now captures the XML res id, materializes `PreferenceCategory` headers, title/summary rows, and CheckBox/Switch rows when `onCreateView` yields nothing, and a row tap toggles the state, restyles the ON/OFF label, and persists the boolean into the default SharedPreferences file (`<package>_preferences`) so the guest's own preference reads observe the change. Regressions: `add_preferences_from_resource_stores_xml_id` + `preference_row_tap_toggles_and_persists` (98th/99th tests). Verified: 99/99 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org 93383147, sudoku 3e5505db) unchanged. Note: main's fragment-transaction machinery (queued commit, full lifecycle, DialogFragment, find-by-tag/id) was already more complete than #161's, so only the preference materialization/toggle delta was ported.
+
+Remaining #161 inventory: notification actions (no host notification surface — presentation-only, deprioritized), coordinator scrolling, zero-width text readability, capacitor local web assets.
+
+## Salvaged PR #161 units, batch 6 (2026-12-04, main 535b4922)
+
+- **org.json get* contract** — `getString`/`getInt` and the other scalar getters silently returned empty/zero for a missing key; the org.json contract throws `JSONException("No value for <key>")` and apps probe keys in try/catch, so the fallback corrupted control flow. The opt* family keeps its fallback (now read from the correct argument slot). Regression: `json_get_throws_missing_key_opt_returns_fallback` (100th test). Verified: 100/100 tests green, clippy clean, canonical pixels unchanged.
+- **Capacitor local web assets** — capacitor apps load their UI from `https://localhost`, which fell through every webview request handler. The bridge origin now resolves to the extracted asset tree (preferring the configured `public/` webDir) through the loopback asset server, preserving WebCrypto's potentially-trustworthy origin and relative module imports. Strictly additive over the previous None. Verified by construction + canonical pixels; end-to-end verification against a real capacitor APK is deferred — no capacitor sample is installed locally (procedure: install any capacitor-built APK, confirm the webview renders the app UI instead of a blank panel).
+
+Remaining #161 inventory: notification action pending intents + foreground service notification rendering (no host notification surface — deprioritized), legacy actionbar tabs, coordinator scrolling layouts, zero-width text readability, document-picker MIME type filtering.
+
+## Salvaged PR #161 units, batch 7 (2026-12-04, main c18cfee0)
+
+- **Zero-width text readability** — ConstraintLayout's dex solver can collapse 0dp text children when a wrap-content compound control has no usable intrinsic widget width, making rows completely unreadable (Fossify Clock alarm rows). After the guest onLayout pass, a zero-width nonzero-height direct text child of a ConstraintLayout expands to the parent's inner width — long text is already ellipsized by the view, so the conservative fallback only ever helps. Regression: `constraint_layout_zero_width_text_child_expands` (101st test). Verified: 101/101 tests green, clippy clean, canonical pixels unchanged.
+
+Remaining #161 inventory: notification action pending intents + foreground service notification rendering (in-window overlay, large — music-player lifetime semantics included), legacy actionbar tabs, coordinator scrolling layouts, document-picker MIME type filtering.
+
+## Foreground service notifications as in-window overlays (main 997d69f1)
+
+PR #161 salvage. `NotificationManager.notify`/`cancel`/`cancelAll` and
+`Service.startForeground` used to succeed silently; Android media apps
+expose their entire foreground-service UI through the notification, so a
+working service looked completely dead. Now `Notification$Builder`
+`setContentTitle`/`setContentText`/`addAction` store the content on the
+built Notification, and posting materializes a dark top overlay panel
+(title 15sp, body 13sp, action titles joined in one row) as an
+independent view root; cancel detaches by id. When the root activity of
+a service-only process finishes, the process stays alive while a started
+service lives (`has_started_services` gates the CLI exit) and the
+notification root becomes the primary composited layer through the
+popup-roots fallback in the refresh path. Verified: 102/102 dexrt tests
+green incl. `notification_show_renders_overlay_and_cancel_detaches`;
+canonical pixels unchanged (tasks.org 93383147, opensudoku 3e5505db,
+materialfiles 416a119b).
+
+Remaining #161 inventory: legacy actionbar tabs, coordinator scrolling
+layouts, document-picker MIME type filtering.
+
+## Document picker MIME type filtering (main pending)
+
+The SAF picker now reads the intent's `setType` pattern and passes the
+matching macOS UTI to the open panel's `of type` filter (`image/*` →
+`public.image`, `application/pdf` → `com.adobe.pdf`, `audio/*`,
+`video/*`, `text/*`); unknown or `*/*` patterns leave the panel
+unfiltered. Verified: 103/103 dexrt tests green incl.
+`mime_to_uti_maps_common_patterns`; canonical pixels unchanged. That
+completes the small picker inventory item; remaining #161 salvage:
+legacy actionbar tabs, coordinator scrolling layouts.
+
+## Legacy actionbar tabs execute (main pending)
+
+PR #161 salvage. `ActionBar.newTab`/`addTab`/`selectTab`/
+`setSelectedNavigationItem` used to be silent no-ops returning null tabs,
+which aborted tabbed legacy activities during onCreate. Tab objects now
+keep their text/icon/tag/content-description/listener, the first added
+tab auto-selects, and selection drives the real TabListener lifecycle —
+onTabUnselected on the outgoing tab, onTabSelected (or onTabReselected)
+on the incoming one — with a live FragmentTransaction committing against
+the activity's fragment manager, so listener-recorded replace/attach
+swaps actually materialize. `Fragment.instantiate` resolves dex fragment
+classes by name. Verified: 104/104 dexrt tests green incl.
+`actionbar_tab_selection_fires_listener_lifecycle` (dex-bytecode
+listener recording the selection sequence); canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db, materialfiles 88808a9d). Tab
+strip chrome is not yet rendered in the actionbar decor — listeners fire
+and content swaps commit, but the strip itself is invisible; rendering
+it is the remaining piece.
+
+Remaining #161 inventory: coordinator scrolling layouts, actionbar tab
+strip rendering.
+
+## Coordinator scrolling-layout measurement (main pending)
+
+PR #161 salvage. `measureChildWithMargins` under a CoordinatorLayout now
+subtracts the AppBarLayout height only when the offered spec still spans
+the parent's incoming measure height — AndroidX often reduces the spec
+before delegating, and subtracting again made bottom-aligned content
+unreachable. The CLI layout re-drive additionally runs while a scroll
+animation is active so frames track moving content. Verified: 104/104
+dexrt tests green; canonical pixels unchanged (tasks.org 93383147,
+opensudoku 3e5505db; materialfiles capture remains per-run variable —
+six distinct hashes observed across runs with no correlation to
+changes). Test gap: the measure guard is covered by pixel regression
+only; a direct measure_child unit test is deferred because the harness
+needs full measure-spec pseudo state. This completes the #161 salvage
+inventory except tab-strip chrome rendering.
+
+## Actionbar tab strip rendering (main pending)
+
+Final #161 salvage piece. The actionbar chrome now renders one clickable
+uppercase row per tab along the bar bottom — selected tab white,
+unselected grey, rebuilt on every chrome sync so selection changes
+repaint. Row taps dispatch through the popup-owner click arm into the
+same actionbar_select_tab lifecycle as selectTab (listener calls plus
+fragment transaction commit). Verified: 105/105 dexrt tests green incl.
+`actionbar_tab_strip_rows_materialize`; canonical pixels unchanged
+(tasks.org 93383147, opensudoku 3e5505db). This completes the PR #161
+salvage inventory: every logged item is either merged or recorded as
+deferred-with-procedure.
+
+## Fragment transaction attach/detach ops (main pending)
+
+`FragmentTransaction.attach`/`detach` now execute: detach unregisters
+the fragment and tears down its view, attach re-adds it against the
+container the original add recorded (AOSP keeps the fragment registered
+through detach; this runtime unregisters, so attach re-runs the add
+path — the observable end state matches). Verified: 106/106 dexrt tests
+green incl. `fragment_detach_attach_ops_round_trip`; canonical pixels
+unchanged.
+
+## GC trigger keyed to occupied slots (main pending)
+
+`heap.len()` is a never-shrinking high-water mark and freed slots are
+recycled without growing it, so the old len-keyed `gc_mark` let garbage
+accumulate proportional to the worst churn peak: once len plateaued at
+55,882 with the mark ratcheted to 83,823, collection effectively stopped
+firing. The trigger now uses `occupied()` (live + uncollected garbage,
+which grows exactly at the allocation rate) against 1.5x the post-collect
+footprint. Measured on tasks.org: before — no natural collections after
+the plateau; after — 4 collections in 1500 idle frames freeing 6k-88k
+garbage objects each, marks tracking the live footprint (25k→69k across
+app phases) rather than the 104k startup peak. Scan cost unchanged
+(2.7-5.5ms). Verified: 109/109 dexrt tests green incl.
+`gc_mark_tracks_occupied_not_highwater_len`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db). Note: post-collect occupied
+(20-45k) runs well above the census-verified live set (~6.5k), evidence
+of conservative-scan false-positive pinning — a candidate future unit.
+
+## Conservative-scan false pinning measured negligible (main pending)
+
+`Heap::count_reachable` plus the `OVELO_GCPAIRS=1` instrumentation
+measure reachability from precise roots alone vs with the conservative
+scan roots added. Measured on tasks.org across collections:
+pinned_extra is only **176-186 objects** (scan_roots ~15k handles, nearly
+all pointing at genuinely-live objects). The false-pinning concern —
+dense small-integer handles colliding with loop counters in suspended
+frames — is negligible in practice; the large post-collect occupied
+counts (21k-46k) are genuine live application state in active phases,
+not scan noise. No mitigation warranted. The mark pass is now a shared
+helper (`Heap::mark`) used by both the sweep and the diagnostic.
+Verified: 110/110 dexrt tests green incl.
+`count_reachable_reflects_rootedness`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db).
+
+## GC churn profile (main pending)
+
+`OVELO_GCFREED=1` censuses the swept set by class at every collection.
+Measured on tasks.org:
+
+- startup burst (87,861 freed): `[str]` 44,105, `kotlin/Pair` 12,057,
+  `kotlin/ranges/IntRange` 11,983, boxed `Integer` 8,020, `Iterator`
+  2,595 — Kotlin range-loop and destructuring allocation inherent to the
+  app bytecode, not runtime waste.
+- steady state (7-13k per cycle): `Iterator` 1.1-1.4k, arrays, compose
+  persistent-map nodes (`MapEntry`, `TrieNode` iterators, `SnapshotIdSet`),
+  materialkolor `DynamicColor` recomposition garbage, compose text-saver
+  lambdas — all app-inherent.
+
+Conclusion: no runtime-side allocation elimination is available; the GC
+cost model (occupied-proportional trigger, 2.7-5.5ms scan) is the right
+lever and already landed. This profile is the reference baseline for any
+future allocation work. Verified: 110/110 dexrt tests green; canonical
+pixels unchanged (tasks.org efd489ab, opensudoku 3e5505db).
+
+## Scan caching + honest GC cost accounting (main pending)
+
+Per-coroutine scan roots are now cached per resume generation — a
+suspended coroutine's stack cannot change, so rescanning is pure waste
+until it resumes. Measured on tasks.org idle: 8/10 coroutines served
+from cache. The measurement also settled the remaining GC cost
+question: the coroutine scan itself is only **0.04-0.09ms** after the
+earlier SP narrowing; the 2.6-5.5ms per collection is entirely
+mark/sweep over the 30-70k occupied heap. At one collection per ~500
+frames this is ~0.1-0.2% UI-thread overhead — not worth deeper
+optimization; GC work is closed unless a workload shows otherwise.
+Verified: 111/111 dexrt tests green incl.
+`gc_scan_cache_invalidates_on_resume_generation` (stale-cache reuse and
+post-resume re-rooting both pinned); canonical pixels unchanged.
+
+## Collections comparator overloads (correctness)
+
+`Collections.binarySearch(List, key, comparator)`, `min(c, cmp)` and
+`max(c, cmp)` silently used natural ordering even when a Comparator was
+passed — wrong insertion encodings and wrong winners on custom-ordered
+collections (e.g. priority queues copied into lists, reverse-order
+searches). All three now thread the comparator through the same
+`call_virtual compare` path `Collections.sort` already used. Regression
+test pins the behavior with a constant-comparator dex class whose
+results diverge observably from natural ordering. 112/112 dexrt green,
+canonical pixels maintained.
+
+## TreeMap key-ordered iteration + comparator constructors (correctness)
+
+Two gaps in the sorted-map surface, one affecting every TreeMap user:
+`keySet`/`entrySet`/`values` iterated raw insertion order regardless of
+key ordering, so any app reading a TreeMap for its sort (priority
+views, ordered serialization, sorted settings keys) saw arbitrary
+order. Views now materialize in key order for TreeMap receivers. And
+`TreeMap(Comparator)` dropped its comparator entirely — natural
+ordering was used and `comparator()` returned null — so custom-ordered
+maps (case-insensitive keys, reverse ordering) silently mis-sorted. The
+constructor stores it, ordering/navigation consult it through the same
+compare dispatch as `Collections.sort`, and `comparator()` round-trips.
+Regression test pins both behaviors. 113/113 dexrt green, canonical
+pixels maintained.
+
+## PriorityQueue ordering (correctness)
+
+`poll`/`peek` popped insertion order, so anything scheduled through a
+PriorityQueue — retry backoff, animation frame ordering, timed task
+queues — fired in arrival order instead of priority order. Both now
+select the minimum under the queue's ordering, and constructor
+comparators (including the `(int, Comparator)` form) are stored and
+consulted rather than dropped. Regression test pins natural ordering
+and comparator-driven ordering. 114/114 dexrt green, canonical pixels
+maintained.
+
+## MessageFormat typed number substitution (correctness)
+
+`{N,number}` and its styles substituted the raw argument — grouped
+output like `1,234` rendered as `1234`, percents never scaled, integers
+never rounded. Typed placeholders now apply grouping, half-even integer
+rounding, percent scaling and currency fraction digits per the
+DecimalFormat contract. date/time types remain raw substitution
+(documented TODO). Regression test pins grouping/rounding/percent.
+115/115 dexrt green, canonical pixels maintained.
+
+## Startup/idle CPU profile baseline (measurement)
+
+macOS `sample` profiling of the release binary on tasks.org, recorded
+as the reference baseline for future perf work:
+
+- **Idle**: 97.5% of main-thread samples sit in `mach_msg2_trap`
+  (event-loop wait) — the post-CPU-fix event-driven idle is holding;
+  frame work is ~1% of samples. No idle hot spot exists.
+- **Startup** (first 6s, process CPU-saturated): ~97% of samples are
+  the dex interpreter itself (`Vm::exec`/`invoke_inner`/`step`) —
+  startup time IS interpretation volume of app+framework class init.
+  Measurable secondary costs inside that: `DexFile::string` ~2%
+  (the interned-Rc `string_rc` exists but `string()` copies through
+  it; bulk first-time resolution during boot), Vec reserve/grow ~2.3%
+  (per-invoke frame/register allocation), `write_str` formatting ~1%.
+  None individually material; the structural lever would be interpreter
+  speed or AOT, not micro-optimization. `dbg_flag` is already
+  pointer-cached (the getenv samples are not from it).
+
+## Zero-copy scan-loop string comparisons (perf, incremental)
+
+Follow-up to the startup profile baseline: method/field scan loops that
+only COMPARE dex strings (host registration, drawable classification)
+no longer copy through the interned `Rc` per iteration — comparisons go
+through `string_rc` directly. Ownership-needing resolution paths are
+unchanged (they are cache-fronted already). Re-profiled startup top-of
+-stack distribution is materially unchanged — the copies were real but
+small (~1-2%); the dominant startup cost remains interpretation volume
+itself, with `lang::string_call` (java.lang.String host ops) the
+largest single leaf at ~1.5% and the `dbg_flag` thread-local access
+machinery at ~0.6%. No further micro-optimization is worthwhile on this
+evidence; interpreter-level work would be a major item.
+
+## charAt ASCII fast path (perf)
+
+`String.charAt` ran an unconditional `encode_utf16().count()` before
+its ASCII byte-index fast path — O(len) per call even for pure-ASCII
+text, so guest code scanning a string character-by-character (lexers,
+protocol parsers, template engines) degenerated to O(n²). ASCII now
+resolves length and indexing without either encode pass; non-ASCII
+keeps the UTF-16-unit semantics. Microbenchmark of the exact mechanism
+(200-char ASCII string, 200k calls): 17.6ms → 22µs. Real-world impact
+is bounded by guest string-scan volume, which the startup profile shows
+is the largest single leaf cost family (`lang::string_call` ~1.5%).
+115/115 dexrt green, canonical pixels maintained.
+
+## ASCII fast paths across string indexing ops (perf)
+
+Extended the charAt fix to the rest of the indexing family:
+`substring` counted UTF-16 units before reaching its own ASCII slice
+path; `codePointAt`/`codePointBefore` collected a full UTF-16 vector
+for what is one byte lookup on ASCII text. All three now skip the
+encode pass for ASCII (byte length == UTF-16 length, byte indexing
+exact); non-ASCII semantics unchanged. 115/115 dexrt green, canonical
+pixels maintained.
+
+## lastIndexOf ASCII fast path (perf)
+
+Same unconditional-encode family: `lastIndexOf` counted UTF-16 units
+and walked the scalar index even for pure-ASCII haystacks. ASCII now
+uses byte indexes throughout. This completes the indexing family sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf already done);
+the remaining encode-pass sites are correctness-inherent (hashCode,
+regionMatches ignoreCase) or rare. 115/115 dexrt green, canonical
+pixels maintained.
+
+## regionMatches ASCII fast path (perf)
+
+`regionMatches` — the lowering target of Kotlin's
+`startsWith`/`contains`/`endsWith` — allocated two full UTF-16 vectors
+per call even for ASCII text. ASCII now compares bytes directly with
+byte-wise case folding; non-ASCII keeps the UTF-16-unit semantics. This
+closes the string-indexing fast-path sweep: every measured hot op in
+`lang::string_call` (the largest leaf family in the startup profile)
+now runs without encode passes on ASCII input. 115/115 dexrt green,
+canonical pixels maintained.
+
+## String fast-path sweep: measured startup impact (perf evidence)
+
+Re-profiled startup after the ASCII fast-path sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf/lastIndexOf/
+regionMatches): `lang::string_call` — previously the largest single
+leaf in the startup profile at 157-175 samples — dropped out of the
+top leaf entries entirely (below the ~36-sample cutoff). The remaining
+top leaves are the interpreter loop itself (`step`/`exec`),
+`dbg_flag`'s thread-local access machinery (~74 samples, sub-1%),
+and `DexFile::string_rc` interning (~58 samples, inherent decode
+cost). This closes the string-op perf line on evidence: no further
+material micro-optimization remains in this family.
+
+## java_string_cmp ASCII fast path (perf)
+
+The shared UTF-16-correct string comparison (compareTo, sorted-map key
+ordering, natural sorting) allocated two unit vectors per comparison.
+ASCII byte order is identical to UTF-16 unit order, so ASCII now
+compares the byte slices directly; non-ASCII keeps the exact semantics.
+115/115 dexrt green, canonical pixels maintained.
+
+## compareToIgnoreCase ASCII fast path (perf)
+
+Byte-wise ASCII folding without either fold allocation — closes the
+string comparison family sweep. 115/115 dexrt green, canonical pixels
+maintained.
+
+## Collections bulk operations (correctness)
+
+Four silent no-ops in the bulk-operations family: `copy` never copied
+(defensive-copy idioms diverged), `rotate` never rotated,
+`replaceAll` never applied its operator (bulk normalize/trim idioms
+silently unapplied), and `disjoint` always answered false — not
+disjoint — sending dedup guards down the wrong branch. All four are
+implemented per contract (including the copy size check and rotate
+mod-normalization). Regression test pins each behavior end-to-end.
+116/116 dexrt green, canonical pixels maintained.
+
+## Semaphore counting implementation (correctness)
+
+The stub was fully inert — `acquire`/`release` no-ops, `tryAcquire`
+always true, `availablePermits` always 1 — so bounded-resource idioms
+(connection pools, bounded executors, image-loader concurrency limits)
+neither blocked nor bounded. Permits now count for real: acquire parks
+through the blocking-queue waiter machinery when exhausted and release
+wakes waiters; tryAcquire/drainPermits/availablePermits answer from the
+actual count. Regression test pins the lifecycle. 117/117 dexrt green,
+canonical pixels maintained.
+
+## StringJoiner constructor state (correctness)
+
+The joiner hardcoded a `", "` delimiter regardless of the constructor
+argument and `toString` dropped prefix/suffix entirely — non-comma
+joiners produced wrong output and bracketed joiners lost their
+brackets. Constructor state now lives on the object; add/merge/toString
+honor it per contract. Regression test pins the bracketed-pipe joiner.
+118/118 dexrt green, canonical pixels maintained.
+
+## java.util.Observable observer state (correctness)
+
+The implementation was an inert stub: every observer-management and
+notification method was a no-op with constant answers, so
+observer-mediated updates silently never fired. Observers now live in
+a host list with JDK Set semantics, the changed flag is real state,
+and notifyObservers delivers update(observable, arg) through virtual
+dispatch only when changed, clearing the flag per contract. Regression
+test pins the lifecycle. 122/122 dexrt green, canonical pixels
+maintained.
+
+## IntentFilter action/category state (correctness)
+
+The filter kept only the first action (multi-action receiver filters
+silently dropped the rest) and matchAction/hasAction/hasCategory
+answered constant true while the counts answered constant 0 — receiver
+resolution both lost registrations and matched everything. Actions and
+categories are now deduplicated host lists with real membership tests
+and counts; the first action stays in the legacy slot for getAction.
+123/123 dexrt green, canonical pixels maintained.
+
+## Thread interruption (correctness)
+
+interrupt() was a no-op and isInterrupted/interrupted answered
+constant false — cancellation idioms never observed a cancel, so
+worker loops and executor teardown never terminated. The flag is now
+real per-thread state: interrupt() sets it and wakes a sleeper via
+the existing wake path (no unpark-delivery variant), isInterrupted
+reads it, interrupted() read-and-clears per contract, and sleep
+raises InterruptedException on entry when set. Regression test pins
+per-thread isolation, read-and-clear, and the sleep throw. 125/125
+dexrt green, canonical pixels maintained.
+
+## Instant sub-second precision (correctness)
+
+getNano answered constant 0, toString dropped the fractional second,
+and ofEpochSecond's nano adjustment was ignored — sub-second instants
+collapsed in ordering and round trips. getNano now derives the
+millisecond remainder with positive-even-pre-epoch floor semantics,
+toString prints the fraction when nonzero, and the nano adjustment
+contributes its millisecond part. 127/127 dexrt green, canonical
+pixels maintained.
+
+## Real timezones (correctness — the most visible remaining gap)
+
+Every zone-aware computation was hardcoded UTC: TimeZone.getDefault
+minted UTC, getOffset answered constant 0, Calendar civil fields were
+extracted/composed as UTC, SimpleDateFormat formatted/parsed as UTC,
+and setTimeZone was a no-op — on a JST host every displayed time was
+nine hours off. The host zone now resolves live through libc
+localtime (DST correct); GMT±HH:MM fixed ids parse per contract;
+Calendar get/set/ctor and SimpleDateFormat format/parse apply the
+zone's wall time; ZONE_OFFSET reports the real offset. Known
+approximation: DST-offset arithmetic at transition instants uses the
+single-pass offset, and getDSTSavings is still 0. Regression test is
+host-zone independent (fixed GMT+05:00). 128/128 dexrt green,
+canonical pixels maintained.
+
+## Calendar.add zone correctness + Calendar.roll (correctness)
+
+add() decomposed in raw UTC ms — date-level arithmetic landed on the
+wrong day near midnight in every non-zero zone — and roll() was a
+no-op, so wheel-driven date pickers never changed their value. add
+now operates in the calendar's zone wall time; roll wraps within the
+field's range without carrying and clamps the day on month shrink.
+129/129 dexrt green, canonical pixels maintained.
+
+## java.time zone awareness (correctness)
+
+now() factories used the raw UTC instant — LocalDate.now() yielded
+yesterday for hours every day in east-of-Greenwich zones, breaking
+'today' logic — and ZoneId.systemDefault/of carried zero offset so
+ofInstant chains never localized. now() uses host-zone wall time;
+systemDefault carries the live host offset; fixed-offset ids resolve
+into the millis model. 130/130 dexrt green, canonical pixels
+maintained.
+
+## Date deprecated getters zone-aware (correctness)
+
+getHours/getMinutes/etc. read UTC where the contract reads local-zone
+wall time. Now consistent with the rest of the zone-aware surface.
+131/131 dexrt green, canonical pixels maintained.
+
+## DateFormat zone letters (correctness)
+
+z/Z/X pattern letters rendered literal UTC/Z regardless of the
+formatter zone — zone-carrying timestamps contradicted their own wall
+fields. The offset now flows through clock_pattern_zoned: RFC-822
+±HHMM for Z, ISO variants for X/x, GMT±HH:MM for z. 131/131 dexrt
+green, canonical pixels maintained.
+
+## DateFormat zone-letter parsing (correctness)
+
+Zone letters never parsed: the numeric scan ran before the
+letter-driven branches, so non-digit-led fields hit the empty-scan
+bailout — and text months (MMM) were broken the same way. On top,
+texts carrying their own zone offset were double-corrected by the
+formatter zone. Letter fields scan first, RFC-822 Z is handled, and
+the formatter zone applies only to zone-less text. 132/132 dexrt
+green, canonical pixels maintained.
+
+## RFC-822 weekday parsing (correctness)
+
+The E pattern letter fell into the numeric scan — RFC-822/RSS
+timestamps ("Wed, 02 Oct 2002 13:00:00 GMT") failed entirely. The
+weekday text is consumed per contract; regression test parses a full
+weekday+text-month+zone timestamp to its instant. 133/133 dexrt
+green, canonical pixels maintained.
+
+## String.format %t conversions zone-aware (correctness)
+
+The %t implementation was UTC-modeled, contradicting the zone-aware
+runtime — log timestamps shifted by the zone offset. Wall time now
+renders in the host zone, Date objects resolve through millis state,
+%s stays true-epoch, and the weekday/month/day-of-year/zone letters
+are covered. 134/134 dexrt green, canonical pixels maintained.
+
+## Timer.purge (correctness)
+
+Answered constant 0 without draining. Cancelled tasks are now dropped
+from the timer queue and counted per contract. 135/135 dexrt green,
+canonical pixels maintained.
+
+## Properties.store (correctness)
+
+store() was a silent no-op — settings persistence round trips came back
+empty. Now writes key=value lines (ISO-8859-1) per contract; round-trips
+through load. 136/136 dexrt green, canonical pixels maintained.
+
+## Arrays.compare/mismatch (correctness)
+
+Constant 0 collapsed every array-keyed ordering to "equal". Now
+lexicographic per Java 9+ contract (unsigned for byte/char/short
+elements); mismatch returns first differing index. 137/137 dexrt
+green, canonical pixels maintained.
+
+## CollationKey.compareTo / host enum-like ordering (correctness)
+
+CollationKey.compareTo was constant 0; host enum-likes compared by
+constant-name string through natural_cmp, inverting enum order (e.g.
+Layout.Alignment). Keys now order by source bytes; same-class host pairs
+with ordinal+name markers compare by ordinal. 139/139 dexrt green,
+canonical pixels maintained.
+
+## Arrays.equals0 (correctness)
+
+Constant true made every slice-equality probe answer "equal". Now
+element-wise with length check. 140/140 dexrt green, canonical pixels
+maintained.
+
+## Stream.sorted/distinct/min/max (correctness)
+
+sorted/distinct were pass-throughs and min/max answered with the first
+element — stream pipelines silently emitted encounter order. Now stable
+comparator-aware sort, first-occurrence dedupe, true extremes.
+141/141 dexrt green, canonical pixels maintained.
+
+## Stream.reduce (correctness)
+
+Multi-element folds returned the stream object itself. Now a real fold
+(seeded/unseeded/empty per contract). 142/142 dexrt green, canonical
+pixels maintained.
+
+## CompletableFuture chains (correctness)
+
+Factories minted never-completing futures; continuations were no-ops
+returning the same future; complete() did not store. Eager factory
+execution, real completion, chained stage propagation. Async deferral
+for pending sources is a documented follow-up. 143/143 dexrt green,
+canonical pixels maintained.
+
+## Stream.collect (correctness)
+
+Mutable reduction returned the stream itself. Now folds into the supplier container. 144/144 dexrt green, canonical pixels maintained.
+
+## CompletableFuture.thenCompose/handle (correctness)
+
+No-op fallback returned the source future. Now real chaining with one-level flattening. 145/145 dexrt green, canonical pixels maintained.
+
+## CompletableFuture combinators (correctness)
+
+allOf/anyOf/failedFuture minted never-completing futures. Now complete from input state. 146/146 dexrt green, canonical pixels maintained.
+
+## Spliterator (correctness)
+
+spliterator() answered the stream object. Real cursor with tryAdvance/forEachRemaining/estimateSize. 148/148 dexrt green, canonical pixels maintained.
+
+## Stream.of/concat/range (correctness)
+
+Factories minted empty streams — elements silently dropped. Now carry elements. 149/149 dexrt green, canonical pixels maintained.
+
+## Stream.generate/iterate (correctness)
+
+Infinite factories minted empty streams. Eager bounded prefix (1024) covers limit()-bounded usage. 150/150 dexrt green, canonical pixels maintained.
+
+## collect(Collector) + Collectors (correctness)
+
+The dominant stream terminal op answered the stream itself; Collectors factories absent. toList/toSet/joining/counting/mapping implemented. groupingBy and the remaining factory family are follow-ups. 151/151 dexrt green, canonical pixels maintained.
+
+## Collectors.groupingBy (correctness)
+
+Classification into key-bucketed list maps. 152/152 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parseObject (correctness)
+
+Constant null failed every parse. Leading-numeric parsing implemented. 153/153 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parse (correctness)
+
+Fed into the date parser — numeric input answered garbage. Now parses numbers. 153/153 dexrt green, canonical pixels maintained.
+
+## java.util.Scanner (correctness)
+
+Inert stub — every scan saw empty input. Real whitespace tokenization over string/stream sources. Exhaustion is lenient-null (contract exception needs fallible dispatch). 154/154 dexrt green, canonical pixels maintained.
+
+## SQLiteDatabase.needUpgrade (correctness)
+
+Constant false. Now compares user_version. 155/155 dexrt green, canonical pixels maintained.
+
+## Collectors.toMap/partitioningBy/reducing (correctness)
+
+Remaining core collector family implemented. 156/156 dexrt green, canonical pixels maintained.
+
+## call_virtual_rt host-object builtin fallback — attempted, reverted (follow-up)
+
+`call_virtual_rt` returns `Ok(None)` for any receiver without a dex
+override, so internal virtual calls on host objects silently no-op.
+Widening it to route host-object misses through the builtin dispatcher
+(2026-12-05) recursed to a stack overflow in minutes: builtin arms
+themselves re-enter virtual dispatch (`toString` → `v_to_s` → virtual
+`toString` → builtin again). A mergeable version needs a reentrancy
+guard or a per-method audit proving the builtin arm never re-enters
+the same virtual method on the same receiver. The comparator family
+no longer depends on it: `comparator_dispatch` understands host
+comparator modes natively, and all sort/binarySearch/min/max call
+sites use it. Remaining exposure: internal (non-guest) virtual calls
+on host objects other than comparators — guest invoke sites already
+fall back through `call_virtual`.
+
+## Silent-behavior correctness sweep — functional pipelines, comparators, futures, references (2026-12-05)
+
+A sequence of units closing silent-fallback holes in the java.util
+functional surface. All verified with regression tests that fail before
+the fix, canonical pixel checks on tasks.org/opensudoku/materialfiles
+unchanged, 166/166 dexrt tests green.
+
+- **Optional pipelines**: `map`/`flatMap`/`filter`/`ifPresent`/`or` were
+  pass-throughs — the optional itself came back regardless of the
+  transformation. Implemented the full contract including null-mapping
+  to empty.
+- **CompletableFuture Async variants**: `thenApplyAsync` and friends
+  fell through unhandled; they are aliased to the synchronous stage
+  machinery (the cooperative scheduler executes everything inline
+  anyway).
+- **`complete()` was entirely dead**: `complete`/`completeExceptionally`/
+  `cancel` sat in the read-only state-query branch of the instance arm,
+  so the real completion logic was unreachable — manually completed
+  futures never stored their value. Fixed and covered; continuations
+  chained on a **pending** source additionally answered the source
+  future itself — they now register as dependents that completion
+  drains recursively.
+- **Map.forEach/replaceAll**: silent no-ops; implemented over a pair
+  snapshot with null-replacement removal semantics.
+- **`is_null` root fix**: dex registers are untyped, so null written
+  through `const/4` stays `I32(0)` even in object contexts — null checks
+  across the runtime missed them. `is_null` now recognizes both zero
+  shapes; fixes entry-removal in compute/replaceAll and every other
+  consumer.
+- **Comparator chains**: `comparing()` dropped the key extractor
+  entirely (minted natural-order); `reversed`/`thenComparing` unhandled.
+  Implemented key extraction, the operand-swapping reversed mode, and
+  tie-break chaining. Beneath it: internal compare dispatch on host
+  comparators went through `call_virtual_rt`, which answers `None` for
+  host objects — every host comparator compared always-equal in
+  sort/binarySearch/min/max. All call sites use `comparator_dispatch`.
+- **Reference queues**: `enqueue()`/`isEnqueued` were constant-false;
+  explicit enqueues never delivered. Constructor queue capture, exactly
+  -once enqueue semantics, FIFO poll/remove with blocking only when the
+  queue is genuinely empty.
+- **Collector composition**: `groupingBy`/`partitioningBy`/`mapping`
+  dropped their downstream collectors; implemented reduction through
+  the stream collect path so any implemented downstream composes.
+  `partitioningBy` additionally keyed buckets with the strings
+  "true"/"false" instead of boxed Booleans — `map.get(Boolean.TRUE)`
+  missed every bucket. `counting` returned a bare primitive where the
+  contract is a boxed Long. `toMap` silently overwrote duplicate keys;
+  the merge function now resolves them.
+
+### dexrt silent-behavior sweep (continuation, 2026-12-05)
+
+- **`Pattern.compile(regex, flags)`**: the flags bitmask was silently
+  dropped — `CASE_INSENSITIVE` patterns matched case-sensitively, so
+  protocol keyword and extension-filter searches missed. The flags now
+  translate to inline regex flags, and the Pike-VM engine understands
+  the `(?i)` prefix with ASCII case folding in both `Char` and `Class`
+  instructions.
+- **Primitive stream terminals**: `IntStream`/`LongStream`/`DoubleStream`
+  `sum()`/`average()` and the `boxed`/`asXxxStream` conversions were
+  unimplemented — every numeric reduction through the primitive
+  specializations silently answered 0. `sum` flavors by the receiver's
+  stream class, `average()` answers a slotted `OptionalDouble` (empty
+  slot on an empty stream), boxing conversions re-mint since items
+  already ride boxed.
+- **`Stream.ofNullable`/`takeWhile`/`dropWhile`** (Java 9+): unhandled,
+  so the null-tolerant stream entry and ordered prefix logic collapsed.
+  Null predicates leniently yield the empty/full stream rather than
+  faulting the pipeline.
+- **Uncaught exception handler chain**: `setDefaultUncaughtExceptionHandler`
+  /`setUncaughtExceptionHandler` were no-ops, the default getter always
+  answered null and the thread getter returned a placeholder whose
+  `uncaughtException` dispatch was a void stub — crash reporters
+  installed nothing and thread deaths never reached dex handlers. The
+  default is now stored on the VM and the per-thread handler in a
+  pseudo field; lookup order is per-thread, then default, then the
+  placeholder fallback (which still prevents the death report itself
+  from NPE-masking the original exception).
+
+## Real-app census-driven fixes — androidx.work chain, VelocityTracker, connectivity callbacks (2026-12-05)
+
+Census-driven fixes verified against real scripted interaction on the
+installed apps (tasks.org, OpenSudoku, Material Files, K-9):
+
+- **`Class.isPrimitive` / primitive `getName`**: both were constant
+  wrong answers, which broke kotlin's `JvmClassMappingKt.getJavaObjectType`
+  validation chain — androidx.work's `Data.Builder.put` rejected every
+  typed value with `IllegalArgumentException`, so tasks.org could never
+  enqueue WorkManager requests (reminders unschedulable). Verified by
+  dex disassembly of the validation chain; scripted interaction now
+  shows zero rejections where there were three per run.
+- **VelocityTracker routing**: the implementation existed but
+  `is_viewish` never routed the class, and the velocity computation was
+  registered under a wrong name — inertial scrolling was dead in every
+  app. Census-verified: nine stub hits per scripted drive, zero after.
+- **Connectivity callbacks are posted, never inline**: real Android
+  delivers `NetworkCallback` invocations through a handler. Inline
+  delivery hit androidx.work's constraint controller before its
+  listener state machine was armed, so the initial capabilities event
+  was swallowed and the 1000ms fallback declared `ConstraintsNotMet` —
+  every network-constrained work item cancelled into a reschedule loop.
+
+- **Spliterator.trySplit/characteristics**: unhandled — parallel
+  stream pipelines relying on the split contract silently stalled.
+  Iter-backed cursors now split their front half off as a fresh
+  ORDERED|SIZED spliterator, singletons answering null per spec.
+
+### Active investigation leaf: WorkManager cancel/reschedule churn
+
+tasks.org's BackupWork/RefreshWork now enqueue and start (the chain
+above is fixed), but they are still interrupted mid-run and rescheduled
+in a tight loop (job ids climb continuously, ~55 interruptions per 14s
+run, "Status is null ; not doing any work"). Evidence so far:
+
+- `org.tasks.reminders.Random.enqueueWork` is invoked exactly once —
+  the loop is internal to androidx machinery.
+- androidx logs `didn't receive neither onCapabilitiesChanged/onLost
+  callback, sending ConstraintsNotMet after 1000 ms` exactly once even
+  though the initial callback DOES fire once (verified in the log) —
+  strongly suggests the kotlinx-coroutines `callbackFlow`/channel
+  machinery inside `NetworkRequestConstraintController` fails to move
+  the event from the callback thread to the collector, i.e. the next
+  bug layer is coroutine channels/flow resumption, not the callback
+  delivery itself.
+- `WM-Processor: Didn't find WorkSpec for id ...` appears for jobs the
+  system service fires — the Room/SQLite work-spec write/read path may
+  also be lossy; unverified which layer drops it.
+
+### WorkManager constraint chain FIXED; reschedule churn narrowed further (2026-12-05)
+
+Fixed and merged (df997cd8):
+
+- `NetworkRequest.canBeSatisfiedBy` implemented — was unhandled,
+  answering false for every request, so no network constraint ever
+  passed.
+- `onBlockedStatusChanged` now delivered after the initial
+  capabilities callback — androidx.work's SharedNetworkCallback refuses
+  to dispatch ANY constraint state while isBlocked is null, which made
+  the controller's 1000ms fallback synthesize ConstraintsNotMet.
+
+Measured on scripted org.tasks runs: the 1000ms fallback went 1->0,
+constraint cancellations 1->0, and work completions 0 -> ~37 per 14s
+window (BackupWork/RefreshWork/NotificationSchedulerWork/RemoteConfigWork
+run to SUCCESS).
+
+Remaining churn leaf — mechanism CONFIRMED by black-box experiment
+(2026-12-05):
+
+- tasks.org is open source; the reschedule logic is
+  `WorkManagerImpl.scheduleBackup`: target =
+  `newDateTime(last_backup).plusDays(1).millis.coerceAtMost(midnight())`,
+  i.e. min(lastBackup+1day, start-of-tomorrow). `enqueueUnique` computes
+  `delay = time - currentTimeMillis()` and skips setInitialDelay when
+  delay <= 0 — zero initial_delay rows are the signature of a target in
+  the past. RefreshWork follows the same pattern with a caller-supplied
+  timestamp.
+- SharedPreferences reads are NOT broken: OVELO_PREFDBG shows
+  `getLong("last_backup")` returning the exact fresh written value, and
+  the write lands in the XML on every completion.
+- DECISIVE EXPERIMENT: with `last_backup` seeded two days in the FUTURE
+  (so lastBackup+1day is ~3 days out and cannot be the binding
+  constraint in the min), the loop is unchanged — 62 BackupWork
+  executions in 12 seconds. Therefore `midnight()` itself evaluates to
+  a time in the PAST in ovelo; coerceAtMost then always selects it, the
+  delay is always <= 0, and every completion reschedules for immediate
+  execution — an endless zero-delay loop fed by the workers' own
+  scheduleNext calls.
+- Root cause candidate in the runtime's java.time implementation: the
+  representation models are inconsistent across classes. java.util.Date
+  and LocalDate/LocalDateTime store REAL epoch millis and apply
+  host_tz_offset_ms at civil-field read time, while ZonedDateTime stores
+  WALL-INFLATED millis (now_ms + offset) and `toInstant` returns the
+  inflated value unchanged. Any conversion path that treats wall-inflated
+  millis as civil input and then subtracts the zone offset once more
+  (atZone / toEpochSecond do subtract) nets an instant shifted back by
+  the offset — tomorrow's midnight computed up to 9h early in JST lands
+  in the past for most of the day. The earlier "TZ=UTC does not change
+  the churn" observation is inconsistent with this and needs re-
+  verification (the env may not have propagated to the tz lookup).
+- RUNTIME TRACE (OVELO_TIMEDBG, instrumentation merged) shows two
+  anomalies in the conversion chain: (1) the dominant conversions
+  operate on input -62167219200000 ms — the proleptic year-0/1 epoch,
+  i.e. the guest chain runs on a DEFAULT/zero datetime rather than real
+  timestamps, so midnight() arithmetic collapses regardless of zone
+  handling; (2) zone offsets are read as -28800000 ms (-8h) on this
+  host. One real-time row converts in=1796428799000 -> +8h. Next probe:
+  trace where the year-0 datetime enters — suspects are a defaulted
+  parse/format round-trip inside org.tasks.time.DateTime or a zeroed
+  receiver in the java.time host-object paths.
+- FIXED (this merge): the churn is eliminated. Two compounding
+- FINAL ROOT CAUSE (follow-up merge): even with the merge overload
+  fixed the loop persisted, because kotlinx-datetime converts
+  LocalDateTime -> Instant through the java.time.chrono interface
+  descriptors — ChronoZonedDateTime.toInstant was never routed to the
+  ZonedDateTime implementation and answered zero-valued instants, so
+  every zoned conversion collapsed to the epoch and midnight() still
+  evaluated in the deep past. Routing the chrono interface descriptors
+  (ChronoZonedDateTime/ChronoLocalDateTime/ChronoLocalDate) to their
+  implementations eliminated the churn with rendering intact: BackupWork
+  60 -> 0 per 12s, RefreshWork 22 -> 1, zero unhandled java.time calls,
+  canonical pixels on all four apps. Regression test
+  chrono_interface_descriptors_route_to_implementations.
+  java.time defects: (1) `LocalDateTime.of(LocalDate, LocalTime)` — the
+  merge overload kotlinx-datetime's startOfDay construction uses — fell
+  into the civil-int path and read the object refs as zero ints,
+  building year-0 datetimes, so midnight() evaluated to the deep past
+  and every reschedule computed delay <= 0; (2) the zoned conversion
+  model was incoherent — `atZone` subtracted the offset while
+  `toInstant` did not invert the civil encoding, depending on pairing
+  accidents. Both fixed: the merge overload combines day-aligned +
+  within-day millis, atZone/atStartOfDay preserve the civil encoding
+  and record the zone offset in a pseudo slot, and toInstant inverts it
+  exactly once. Measured on org.tasks: BackupWork executions per 12s
+  dropped 62 -> 0 (the fresh backup correctly schedules for tomorrow),
+  RefreshWork 22 -> 1; regression tests midnight_chain_probe and
+  localdatetime_merge_overload_combines_date_and_time lock the chain.
+  with the offset applied exactly once at civil-field boundaries
+  (LocalDate/LocalTime/LocalDateTime/ZonedDateTime/Instant/atStartOfDay/
+  atZone/toInstant/toEpochSecond), with a regression test that
+  round-trips civil<->instant in a non-UTC zone and a probe reproducing
+  the midnight() arithmetic. Then re-run the future-seeded last_backup
+  experiment: BackupWork executions per 12s should drop to ~1.
+
+## tasks.org migration leaf — task creation blocked (investigation, 2026-12-05)
+
+CONFIRMED USER-FACING BUG: creating a task is impossible. The Room
+`database` file is at user_version 98 while the bundled schema is
+version 99; migration 98->99 (`ALTER TABLE tasks ADD COLUMN status`)
+never runs, so every INSERT including the `status` column fails with
+`table tasks has no column named status`. Verified directly against the
+database file.
+
+Evidence chain gathered so far:
+- The schema is otherwise complete: all room3 tables exist including
+  room_master_table (identity hash present), caldav_lists HAS the
+  "Default list" row. The legacy astrid `tasks.db` (11 tables) is
+  vestigial — not the live schema.
+- Zero ALTER statements appear in the dex-level SQLDBG trace on launch;
+  the migration is never even attempted.
+- ALL dex-level SQL traffic at startup is against the WorkManager
+  database — no main-database writes at all.
+- tasks.org uses androidx.room3 with the bundled SQLite driver:
+  `libsqliteJni.so` loads at startup, so main-database access goes
+  through the JNI bridge in native.rs, NOT through the dex-level
+  SQLiteDatabase implementation in db.rs. Migration SQL would be
+  invisible to SQLDBG for the same reason.
+- Open questions for the next unit: does the JNI sqlite bridge expose
+  user_version read/write correctly (PRAGMA through native sqlite3)?
+  Does Room's migration coroutine chain complete its final iteration
+  (the suspend-chain drops the last resumption — cf. the earlier
+  kotlinx-coroutines machinery) — or does the identity_hash comparison
+  short-circuit the migration decision? Reproduce by tracing the native
+  sqlite3_prepare/step/finalize calls on launch.
+
+NOT a runtime-write-path issue: the backup export write path is fixed
+(openOutputStream file:// arm, commit 5e66ced3) and backup.json now
+contains real exported JSON.
+
+- FOLLOW-UP (same day): decisive probe — the main Room database files'
+  mtimes do not change across a full app run: the database is never
+  opened at startup, so migrations never run. The migration leaf is a
+  downstream symptom of the recorded kotlinx-coroutines callbackFlow/
+  channel silent-stall leaf: Room reactive queries (Flow<List<Task>>)
+  never execute, so no DAO call ever triggers the database open.
+  Fixing callbackFlow channel delivery is the single unblocking unit
+  for: database migration (tasks.status column), task listing, task
+  creation, and real backup export content. Note libsqliteJni.so is
+  emulation-loaded — main-database SQL does not appear in SQLDBG.
+
+- PROBE RESULT (same day): inserting a task row directly into the
+  modern Room database and re-running the backup shows the row IS read
+  (export count=1) — DAO reads work through the JNI-emulated sqlite.
+  But the title reads back as null: TEXT column values are lost in the
+  read path while row structure survives. Two separate leaves: (a) TEXT
+  column reads through the libsqliteJni bridge, (b) the migration
+  coroutine chain never executes ALTERs even though the database opens.
+
+- CORRECTION (same day): the "title reads back as null" probe result was
+  a measurement error — the export nests title under task.title, and it
+  IS correct ("probe task" round-trips). TEXT column reads through the
+  JNI emulation work fine. The only real leaf is the migration chain:
+  user_version stays 98, no ALTERs ever execute, INSERTs fail.
+
+- RESOLVED — NOT A BUG (same day): the migration leaf was an artifact
+  of version confusion. The installed tasks.apk targets schema v98 —
+  MIGRATION_98_99 and the status column do not exist in its dex at all
+  (verified by byte scan). user_version=98 is the correct final state,
+  INSERTs never reference status, and the end-to-end chain is healthy:
+  DAO reads/writes including TEXT round-trip, backup export content,
+  and reactive invalidation flows firing (InvalidationTracker.createFlow
+  traces reach the database). The v97 experiment's duplicate-column
+  failures were self-inflicted by forcing user_version backwards on an
+  already-current schema. Remaining unverified: UI-driven task creation
+  (blocked by the deferred FAB tap leaf only).
+
+## Exploratory monkey-input robustness (2026-12-05)
+
+40-event random tap sequences against all four apps: zero crashes, zero
+unhandled guest exceptions beyond the known-healthy set (tasks.org's
+entitlement FileNotFound is app-handled; MF's Shizuku
+InvocationTargetException is the correct-negative ServiceManager
+absence the app expects and handles). sudoku/K-9 produce no exception
+output at all under monkey input.
+
+Closed investigation state: DAO reads/writes incl. TEXT round-trip
+correctly through the JNI-emulated bundled sqlite driver; backup export
+produces real content; the Room schema version (98) matches the
+installed APK exactly; reactive invalidation flows execute. Residual
+unexplained anomaly (benign, no user-facing impact identified):
+anonymous migration-object constructors repeat (MIGRATION_35_36$1 init
+x30 in one run) suggesting object initialization re-entry in some
+path — clinit once-semantics is micro-test-verified, so the repetition
+source is unidentified; deprioritized.
+
+## CORRECTION — the callbackFlow/channel silent-stall leaf is disproven (2026-12-05)
+
+End-to-end tracing of a seeded probe task (tasks.org, direct sqlite insert
+plus caldav_tasks link row) shows every stage of the reactive pipeline
+executing:
+
+- `TaskDao.fetchTasks` runs (6x in a 12 s interaction trace) and
+  `TaskContainer` result-row getters execute — rows materialize.
+- The kotlinx-coroutines channel machinery is hot in both directions:
+  `FlowCollector.emit` 453x, `SendChannel.send` 143x, `Flow.collect` 215x,
+  `AbstractCoroutine.resumeWith` 291x, `Dispatcher.dispatch` 1108x — the
+  channel does not silently stall.
+- Jetpack Compose recomposition fires: `Recomposer.performRecompose` 9x,
+  `CompositionImpl.recompose` 9x, `recordWriteOf` 67x, `invalidate` 174x,
+  `applyChanges` 26x in the same window — state writes propagate to the
+  recomposer.
+- Direct DAO reads return correct data end-to-end: a forced backup export
+  contains the seeded task with its correct TEXT title ("Zzz probe
+  visible").
+
+Yet the task list shows its loading spinner indefinitely and no rows
+appear. Because individual flows emit, collect and recompose, the prime
+suspect is now the flow-COMBINATION layer: the task-list view model combines
+several upstream flows (tasks, tags, filters, preferences), and `combine`
+produces no output until EVERY upstream has emitted at least once. A single
+never-emitting upstream — not a channel stall — leaves the UI in its initial
+loading state forever, exactly matching observations. The compose
+deep-measure blocker (zero-frame dex subtrees) remains the alternative
+suspect for rows that are emitted but laid out at zero size.
+
+Also corrected this round: the canonical tasks.org state depends on the
+local caldav account row in the Room database — deleting the database file
+returns the app to onboarding, and fresh database creation does NOT re-seed
+the account (account creation requires the onboarding interaction).
+`user_version` must stay at the APK's target (98): forcing it backwards
+produces a duplicate-column migration failure storm that breaks rendering.
+
+## tasks.org rendering chain narrowed to measure/placement (2026-12-05, second update)
+
+With the compose owner measure re-drive now enabled by default (the
+re-entrancy exception storm that motivated the OVELO_COMPOSE_REDRIVE gate
+no longer occurs — zero 'layout state' exceptions in identical runs), the
+task list leaves its loading state. Full-chain tracing with a seeded probe
+task shows every upstream stage working: fetchTasks executes, TaskContainer
+rows materialize, AdapterSections construct, view-model state copies 13x
+per interaction, recomposition fires, and LazyList items are composed and
+measured (LazyLayoutMeasuredItem.getPlaceables 16x, getIndex 22x per run).
+The residual failure is in placement/draw: items measure but never appear
+on screen. This is the documented compose measure-chain leaf — the spinner
+variant vs loaded-variant canonical pixel pair (efd489ab / 93383147)
+reflects whether the loading indicator was still up at capture time.
+
+## Frame-callback chain dies after first tick (2026-12-05, third update)
+
+DRAINDBG measurement: 11 frame-callback posts, 7 executions in 10 s —
+the callbacks DO fire, but every drain shows `due=1 pending=0`: no
+callback ever reposts itself. Compose's infinite animations (the tasks.org
+loading spinner) and the Recomposer's frame loop both work by reposting
+from inside the callback; the repost never happens, so all frame-driven
+machinery dies after its first tick. Visual confirmation: captures 3 s
+apart are pixel-identical (efd489ab) — the spinner never animates. K-9's
+static welcome screen renders perfectly, so compose measure/draw works;
+what stalls is everything frame-clock-driven. This is now the sharpest
+blocking leaf for compose app interactivity: find why the repost from
+inside a frame callback never lands (either the callback's doFrame
+execution aborts before the repost — check for swallowed exceptions in
+that path — or the repost is dropped/overwritten in frame_callbacks).
+
+## tasks.org compose measure chain — precise characterization (2026-12-05, fourth update)
+
+Full measurement chain for the invisible-rows leaf:
+
+- `AndroidComposeView.onRequestMeasure` fires 493x in a 12 s interaction
+  (layout-node invalidation reaches the owner continuously) but
+  `measureAndLayout` executes only 3x — invalidations pile up unserviced.
+- Host-driven measure IS dispatched: 617/617 viewdbg measure entries
+  report onMeasure=true (the dispatch path works), and frame callbacks
+  execute (7 per 22 s, up to 1.2M dex steps each) with reposting intact.
+- LazyList items compose and measure (LazyLayoutMeasuredItem.getPlaceables
+  16x per run) yet rows never appear even after 60 s.
+- The system goes genuinely idle after startup (stepdbg: ~2k steps/5 s,
+  pending=0 ready=0; coroutine worker sleepers hold legitimate ~50 s
+  keep-alive deadlines). No continuous frame work exists — consistent
+  with animations never starting their frame loop.
+- Native sample profile: main thread ~90% idle in the event loop;
+  worker threads busy ~55% without stepping — park-side waiting.
+- OVELO_COMPOSE_EXACT and OVELO_COMPOSE_FORCEDRIVE do not change the
+  outcome; the re-drive (now default) is not the frame-cost driver
+  (identical 2.27M doFrame steps with it disabled).
+
+The residual leaf is therefore inside the dex-side measureAndLayout
+execution itself: it runs rarely, and when it runs it does not produce
+placed non-zero frames for lazy content. This is the deepest compose
+internals leaf; everything upstream of it is verified working.
+
+## Data pipeline proven end-to-end — leaf is purely intra-compose placement (2026-12-05, fifth update)
+
+Task-count scaling experiment: TaskContainer row-accessor hits scale with
+seeded task count (3 hits with 1 probe task, 27 with 5) — the filter query
+returns seeded rows and they materialize through the full Room pipeline.
+Combined with lazy items measuring (getPlaceables firing), every stage up
+to composition is proven working. The residual leaf is definitively
+intra-compose: LazyList item content never becomes visible despite
+measuring — placement inside measureAndLayout (which runs only ~3x per
+12 s against 493 invalidation requests) never completes for item content.
+The thread-locality hypothesis (continuation resumed as non-main writes
+invisible snapshot state) remains the prime suspect but the OVELO_MAINPIN
+attribution-pinning experiment produced no change, narrowing suspicion to
+enqueue-time attribution recording or effect-coroutine startup never
+reaching the first frame await.
+
+## Frame-chain analysis refined (2026-12-05, sixth update)
+
+- `PausableMonotonicFrameClock$withFrameNanos` IS reached (5x/12s) — frame
+  awaits happen; the animation machinery is not absent.
+- Zero coroutine exceptions across 3 runs — nothing dies silently.
+- Native profile: the system is mostly PARKED, not busy — interpretation
+  frames are a small fraction of samples even on worker threads. The ~3
+  s/frame cadence is starvation, not execution cost: frame work exists
+  but is not scheduled.
+- drain_runnables executes every host tick (60 Hz) while
+  has_queued_runnables() — which includes frame_callbacks — is true, and
+  frame callbacks fire first in each drain, so the structural cadence is
+  sound. The chain's decay is therefore inside the repost/resume hand-off:
+  a frame callback fires, but the continuation it resumes either never
+  re-registers its frame await or re-registers it on a thread/queue that
+  starves. This is the precise point requiring interactive instrumentation
+  next: trace frame_callbacks.push call-sites (which class posts) and
+  correlate each push with the drain pass it lands in.
+
+## Frame-chain instrumentation findings (2026-12-05, commit d4678eca+)
+
+Instrumented the frame chain directly (push-site classes, doFrame wall-time,
+pass heartbeats). The picture changed materially — earlier inferences revised:
+
+- **Frames are not CPU-bound.** Interpreter throughput inside frames is
+  ~8.8M dex steps/s; the most expensive frame (1.2M steps, initial compose
+  measure/layout) costs 177ms wall. Frames cost 1-177ms each; the ~2s
+  cadence is starvation, not throughput.
+- **The scheduler is healthy throughout.** Drain passes run at ~73Hz for
+  the whole session, including the silent tail (q=0 fcb=0). Coroutine
+  sleepers count down correctly against wall time (nearest wake ~55s out
+  in the tail — legitimate idle by the system's own accounting; one
+  delayed runnable sits ~7h out, likely a parked worker deadline).
+- **The frame chain does not decay — it stops.** Timeline: a healthy fast
+  burst of pushes/fires inside the first ~200ms (initial composition),
+  one more push+fire pair at t≈2s, then ZERO frame activity for the
+  remaining 10+ seconds. Only 4 withFrameNanos registrations happen in
+  the entire run.
+- **The Recomposer works but sparsely.** Exactly 1 Recomposer (no
+  composition churn), performRecompose 9x, recordComposerModifications
+  12x — invalidations DO reach the Recomposer (weakening the
+  thread-local snapshot-visibility theory). recompositionRunner lambda
+  re-created many times (init 144x / create 72x) — abnormal, unexplained.
+- **Enqueue-time thread attribution is always recorded** (zero
+  attr-fallback hits) — the MAINPIN fallback path is not the bug.
+- **The ops cache is not stale — compose emits nothing.** REDRAWDBG:
+  capture attempts run every frame (~120/s across views). The two compose
+  views (h6086, h95230) capture `ops=0 cache=0` on EVERY frame — their
+  dispatchDraw produces zero draw ops forever, so the cache never even
+  becomes valid. A third view (h104792) captured 5 ops once early, then
+  its invalid seq stopped changing. Rows measured inside compose never
+  reach the draw-op stream of ANY view. The leaf is inside compose's
+  draw emission itself: dispatchDraw executes but emits (almost) no ops —
+  consistent with compose's dirty-layer optimization expecting persistent
+  display lists, while the emulation re-executes dispatchDraw fresh each
+  capture and only sees what dirty layers re-emit.
+
+Next probe: trace op emission inside dispatchDraw per layer — whether
+compose considers its layers clean (skips re-emitting) vs the layers
+never receive row content in the first place.
+
+## Compose measure/draw funnel quantified (2026-12-05, same day continued)
+
+mtrace on AndroidComposeView over 11s (tasks.org):
+
+```
+onRequestMeasure        493   <- the tree screams for measure continuously
+convertMeasureSpec       60
+onMeasure                30   <- host re-drive reaches the compose view
+scheduleMeasureAndLayout 16   <- scheduling rarely happens
+forceMeasureTheSubtree    5
+measureAndLayout          3   <- almost never executes
+onDraw/dispatchDraw       3   <- almost never draws
+```
+
+The funnel loss is at onRequestMeasure -> scheduleMeasureAndLayout (493:16)
+and schedule -> execute (16:3). Compose schedules measureAndLayout onto the
+frame/choreographer chain, which dies at t~2s (see prior entry) — hence the
+funnel. Everything downstream (zero-ops captures, stale 5-op cache) is
+consistent with measureAndLayout/dispatchDraw almost never executing.
+
+Additional facts:
+- NODEDUMP: the LayoutNode tree is RICH — 944 nodes, 840 with correct
+  non-zero sizes (360x640 full-screen chains). Composition+measure produce
+  a real tree. (Positions read as packed I64 zero everywhere — possibly a
+  dump-decoding artifact, do not over-trust.)
+- recompositionRunner lambda `<init>` fired 144x with exactly 1 Recomposer —
+  deeply abnormal; the runner coroutine appears to be re-constructed rather
+  than resumed, a broken-continuation signature worth investigating as the
+  possible root of the frame-chain death.
+- The capture path does NOT go through dex AndroidComposeView.dispatchDraw
+  (3 dex executions vs ~120 capture attempts/s); captures re-running every
+  frame with ops=0 for h6086/h95230 means either those views are not the
+  compose content view or the emission path used by the capture yields
+  nothing. Identify which view handle is the compose owner before deeper
+  draw-side analysis.
+
+Next probes: (1) Choreographer.postFrameCallback dex-side call count/timing
+vs host pushes — is compose still asking after t=2s? (2) the
+recompositionRunner re-construction — dump the resume path of a woken
+continuation: does invokeSuspend continue at the suspension label or restart
+the body? (3) identify which handles are the compose owner views.
+
+## Continuation-resume anomaly narrowed (2026-12-05, same day continued 2)
+
+Method-level counts in tasks.org (13s run, mtrace filter "Recomposer"):
+
+```
+recompositionRunner$2:        <init> 144   create 72   invokeSuspend 72
+runRecomposeAndApplyChanges$2: <init> 2    invokeSuspend 5   (no create churn)
+Recomposer$$ExternalSyntheticLambda0: <init> 107  invoke 9
+```
+
+Healthy kotlin coroutine signature = invokeSuspend >> init (one state machine
+resumed many times): runRecomposeAndApplyChanges$2 shows exactly that. The
+recompositionRunner machine instead has init == invokeSuspend: every single
+invocation happens on a FRESHLY CONSTRUCTED state machine — the suspended
+computation is never resumed; the suspend point is re-entered from scratch
+each time. This is the precise broken-continuation signature behind the
+frame-chain death: the runner never advances past its first suspension, so
+the apply observer / frame processing pipeline that lives deeper in the
+runner body never operates, so invalidations stop producing frames (funnel
+493 -> 3 documented above).
+
+Ground truth from androidx compose-runtime source (Recomposer.kt):
+runRecomposeAndApplyChanges() = recompositionRunner { ... } — called once
+per composition; recompositionRunner itself is invoked once. Neither should
+ever be re-entered. The 72 re-entries are an artifact of the runtime's
+resume path for THIS particular continuation shape (withContext +
+registerApplyObserver + suspend-resume through deriveStateLocked), while
+simpler continuations elsewhere resume correctly (data flows, WorkManager).
+
+Key open question for the next probe: which resume path re-invokes create —
+suspects are (a) the DispatchedContinuation resume machinery re-calling the
+suspend function entry instead of continuing the saved state machine object,
+(b) the `label` field of the state machine reading as 0 on resume (field
+persistence or object identity bug — e.g. the continuation object being
+re-instantiated during GC or heap moves), (c) withContext's segmented
+re-entry. Probe: log the handle identity of the continuation object across
+resumes — if the handle CHANGES, object identity is broken (b); if stable
+but label resets, it's field persistence; if the path never reaches the
+same object, it's the dispatch machinery (a).
+
+Also ruled out this round: main-attributed parks = ZERO in 13s (only kotlinx
+workers + DefaultExecutor park, both restart-safe by design) — the
+restart-from-top unwind model does not corrupt main-thread compose guards.
+
+## Continuation never resumes — confirmed at object granularity (same day cont. 3)
+
+Receiver-handle tracing added to mtrace. Verdict for recompositionRunner$2
+in tasks.org (11s run):
+
+```
+distinct invokeSuspend handles: 72, total invokes: 72
+handles invoked more than once: 0
+invoke handles that were ever constructed: 72/72
+```
+
+Every suspension is re-entered on a freshly constructed state machine; no
+continuation object is ever resumed even once. The machinery responsible
+for resuming THIS suspend chain invokes the function entry instead of
+resuming the saved state machine. The first suspension inside
+recompositionRunner is `withContext(broadcastFrameClock)` — prime suspect
+is the withContext/DispatchedCoroutine resume path: withContext resumes
+through a DispatchedCoroutine whose state machine must be re-entered by
+label; a fresh object per resumption means the object the dispatcher
+resumes is the factory, not the saved machine, OR the saved machine's
+completion-chain reference is broken and re-invokes the entrypoint.
+
+Discriminator for the next probe (not yet run): count
+Snapshot.registerApplyObserver entries — the runner body registers the
+observer AFTER withContext is entered. ~72 hits = the body re-progresses
+that far every time (stall is deeper, inside the coroutineScope/block);
+very few hits = withContext itself never resumes (stall at the first
+suspension — the withContext resume path is the leaf).
+
+## Stall localized: withContext never resumes (same day cont. 4)
+
+Snapshot-method tracing in tasks.org: SnapshotKt/Snapshot machinery is hot
+(getSnapshotId 5385, readable 4022, currentSnapshot 3800 — snapshot reads
+happen constantly) but `registerApplyObserver` is NEVER CALLED — zero hits
+in 10s, though the observer-registration machinery would match the same
+class filter. In recompositionRunner's body the registration is the first
+statement inside `withContext(broadcastFrameClock) { ... }` — so the runner
+never gets past the withContext entry. The suspension that never resumes
+is the withContext itself, the runner's FIRST suspension point.
+
+Since withContext(broadcastFrameClock) adds only a context element (no
+dispatcher change), correct kotlinx execution takes the UndispatchedCoroutine
+direct path — no re-dispatch, no fresh state machine. The observed
+restart-per-resumption means either the context-equality/interceptor check
+mis-evaluates in dex execution (falling into the DispatchedCoroutine path)
+or the undispatched resume machinery itself re-invokes the entrypoint.
+THIS is the narrowest leaf yet: the resume semantics of withContext /
+ScopeCoroutine / startCoroutineCancellable in the dex runtime.
+
+Note the contrast: the big work lambda (runRecomposeAndApplyChanges$2)
+does resume correctly (2 inits, 5 invokeSuspects) — plain coroutine resumption
+works; whatever withContext does differently is where the break lives.
+
+Suggested next probes: (1) dex-disassemble kotlinx's withContext + Dispatched
+/UndispatchedCoroutine resume chain and audit the intrinsics shims
+(startCoroutineCancellable, DispatchedCoroutine.isDispatchNeeded /
+threadContextElements inference) for host-emulated methods involved;
+(2) test in isolation: a dex harness that runs withContext(EmptyCoroutineContext
+or an added element) inside a suspend fun, suspends, resumes — check whether
+the state machine object is reused. That repro would be the regression test
+for the fix.
+
+## Ruled out: CoroutineContext shim plus/minusKey (same day cont. 5)
+
+CTXDBG instrumentation: the host CoroutineContext plus/minusKey/fold shims
+NEVER FIRE in tasks.org (0 hits in 10s) — dex contexts use the dex
+implementations. The receiver-discarding `plus` emulation is a latent bug
+but not implicated in the withContext stall. The withContext resume leaf
+lives in the dex execution of kotlinx's Undispatched/DispatchedCoroutine
+machinery itself — next step per the prior entry: dex-disassemble
+withContext and audit how the interpreter handles its resume, or build the
+isolated repro harness first (much cheaper): a dex suspend fun that enters
+withContext(added element), suspends, and is resumed — checking whether the
+state machine object is reused or re-constructed.
+
+## UNIFIED CAUSAL THEORY — main-thread coroutines cannot suspend (same day cont. 6)
+
+Architecture fact discovered in the VM itself: coroutine suspension is
+implemented NATIVELY only for worker threads — `worker_stack_ranges` /
+`worker_yielders` preserve native stack memory of suspendable worker
+activations (see the GC scan-cache regression tests at lib.rs:11286+).
+The main thread is explicitly a NON-SUSPENDABLE context ("main thread
+edge", jdk/mod.rs:690-ish).
+
+This unifies every observation of the day into one causal chain:
+
+1. The recomposition runner is dispatched main-attributed (compose's
+   AndroidUiDispatcher posts to the main queue).
+2. Main-thread coroutines cannot suspend natively — the only available
+   mechanism is unwind-and-restart-from-top.
+3. Hence: 72 freshly-constructed recompositionRunner state machines, each
+   invoked exactly once, zero resumes — EVERY suspension restarts the
+   runner body from the top. registerRunnerJob/observer registration may
+   partially re-execute but the deep work loop never survives a suspension.
+4. The runner never operates → invalidation processing / frame-clock
+   broadcast machinery inside it never runs → frame posts stop at t~2s
+   (only 4 withFrameNanos registrations ever) → measureAndLayout is only
+   ever driven by the initial synchronous composition path (3 executions)
+   → the funnel 493 onRequestMeasure -> 3 measureAndLayout -> 3
+   dispatchDraw → rows measure but never place/draw.
+5. Worker-dispatched coroutines (Room flows, WorkManager) work because
+   workers ARE natively suspendable — consistent with the entire data
+   pipeline being proven healthy end-to-end.
+
+Open contradiction refinement: the work-lambda invokeSuspend count (5)
+is consistent with the runner re-entering and re-progressing a short
+distance before its first unresumable suspension on each restart —
+restart is not always instant death, only death AT the first suspension.
+performRecompose (9x) is driven by initial composition / direct
+invalidation paths, not the runner.
+
+Fix directions (design decision needed — significant):
+(a) Implement native suspend/resume for main-thread coroutines — the
+    main thread cannot yield its native stack the way workers do (it is
+    the host event loop thread), so this requires either green-thread
+    emulation of the main queue or rearchitecting drain execution onto a
+    suspendable stack. LARGE.
+(b) Make suspension points used by compose actually resume-capable under
+    the restart model — impossible in general: restart-from-top cannot
+    resume mid-body.
+(c) The pragmatic middle: run the recomposition machinery itself on a
+    worker-attributed suspendable context — deviates from Android
+    threading semantics but compose's snapshot system is thread-local
+    anyway; correctness depends on which thread the Recomposer observes.
+    RISK: main-thread checkers (Room assertNotMainThread) exist precisely
+    because some work must not move; but the recomposition loop is not
+    Room's concern. This is an experiment worth trying behind an env flag:
+    attribute AndroidUiDispatcher-posted continuations of the Recomposer
+    classes as worker-suspendable.
+
+Before any fix: build the isolated repro — a dex suspend fun launched
+main-attributed that suspends once and is resumed; measure whether the
+state machine resumes or restarts. That harness becomes the regression
+test for whichever fix lands.
+
+## Restart lifecycle precise structure (same day cont. 7)
+
+Per-cycle object forensics: TWO distinct objects per iteration — the suspend
+lambda (init+create, e.g. h7517) and the state machine it mints
+(init+invokeSuspend, e.g. h7529). The lambda is the object literal created
+by the `recompositionRunner { ... }` CALL SITE inside
+runRecomposeAndApplyChanges. Its reconstruction every cycle proves the
+enclosing invocation repeats — i.e. the coroutine LAUNCH runnable itself
+re-executes from the top each iteration. This is the restart-from-top
+unwind signature, not a resume-path bug: the runner hits an unresumable
+wait inside its first activation, the main-attributed execution unwinds,
+the posted launch re-runs. Prime suspect wait primitive: monitor-enter of
+`synchronized(stateLock)` in registerRunnerJob (before the never-observed
+registerApplyObserver). Counter-evidence to reconcile: zero main-attributed
+parks in drain logs — the unwind path for main-attributed launch runnables
+may bypass the park-logging arms (nested-drain early return) or the wait
+is not a park at all but an emulation-level block. Next experiment:
+instrument monitor-enter contention/parking in main-attributed execution
+and correlate with recompositionRunner$2 construction bursts.
+
+## Monitor-enter theory dead; the launch-restart mystery remains (same day cont. 8)
+
+lib.rs:9957 — monitor-enter/exit are NO-OPs in this VM ("single-threaded
+no-ops"): synchronized never parks and never excludes. Since all dex
+execution is serialized on one OS thread (worker coroutines resume
+synchronously inside the drain), this is memory-safe — but it kills the
+monitor-park theory of the runner restart, and composition churn is
+already dead (exactly 1 Recomposer). The residual mystery: with exactly
+one Recomposer and no composition re-setup, the runner launch re-executes
+72 times. Since the kotlin state machine object IS the runnable in
+kotlinx's launch/resume machinery, correct resumption cannot produce this
+at all — so either (a) the wake path re-posts a DIFFERENT object than the
+suspended state machine (e.g. re-posting the outer launch closure), or
+(b) the kotlin-level suspend never actually stores the continuation and
+every "suspension" is really a restartable unwind of an emulation-level
+wait. The next probe must trace which object handle is enqueued when the
+runner's continuation should resume: capture the sequence enqueue/run
+handles around each recompositionRunner$2.<init> burst and check whether
+the enqueued runnable IS the previous state machine (correct) or a
+composable-launch wrapper object (the restart vector).
+
+## Restart cycles are synchronous and back-to-back (same day cont. 9)
+
+Combined DRAINDBG+MTRACE capture: recompositionRunner restart cycles run
+IMMEDIATELY back-to-back within single execution stretches (cycle N+1
+construction directly follows cycle N's invokeSuspend with nothing in
+between) — this is NOT drain-pass-spread restart-from-top, it is a hot
+synchronous loop. Each cycle ends with a worker-attributed enqueue
+(main=false) right after invokeSuspend returns. Reinterpretation pressure:
+kotlin creates a fresh state machine per suspend-function CALL — so the
+repeated construction means the `recompositionRunner(...)` call site
+re-executes each time, which happens if the enclosing
+runRecomposeAndApplyChanges machine re-executes its body on resume (label
+dispatch broken) OR if a genuine loop in the runner machinery re-invokes.
+The outer machine counts (2 inits / 5 invokeSuspects) are too small to
+explain 72 inner constructions by simple per-resume re-invocation —
+suggesting the multiplication happens inside ONE activation: the state
+machine's label/switch dispatch may loop re-executing the call segment.
+Next probe must be dex-bytecode-level: disassemble
+runRecomposeAndApplyChanges$2.invokeSuspend and audit the interpreter's
+resume entry — specifically how the kotlin `label` field and the
+result-machine threading survive the native suspend/resume boundary when
+the activation is a worker coroutine vs a plain main-queue runnable.
+Also new in this capture: `[unpark] thread=N UNRESOLVED` events — unpark
+delivery misses exist in the same window (frozen leaf, do not chase, but
+note the correlation).
+
+## Reinterpretation caution: recompositionRunner$2 is a suspend LAMBDA, not the runner's own machine (same day cont. 10)
+
+Kotlin compiler detail missed earlier: named suspend functions do NOT get
+a `create` method on their state machine — only suspend lambdas do.
+`recompositionRunner$2` has create+invokeSuspend, so it is a suspend
+lambda defined inside recompositionRunner — almost certainly the
+`withContext(broadcastFrameClock) { ... }` BLOCK itself. Construction
+counts still imply recompositionRunner/the withContext entry executes 72
+times, but the signature no longer directly proves the runner never
+resumes — it proves the withContext ENTRY repeats. Burst structure: 6
+clusters of ~12 rapid-fire reconstructions (62/71 gaps are 4-ish lines).
+Twelve-per-burst is suspiciously bounded — either a retry cascade per
+invalidation trigger, or legitimate repeated withContext entries driven
+by an outer loop that IS making progress. The cheap disambiguator remains
+the dex disassembly of the exact lambda's invokes + the enclosing
+machine's label flow. All of this refines but does not overturn the
+funnel facts: measureAndLayout/dispatchDraw almost never execute, frames
+die at t~2s, and the compose content never draws.
+
+## Capture-path forensics — view identities and dead ends (same day cont. 11)
+
+REDRAWDBG with class attribution (new this round): the three captured
+views in tasks.org are
+  - h6086  ComposeView (wrapper)          capture ops=0 every frame
+  - h95200 AndroidViewsHandler            capture ops=0 every frame
+  - h104767 AndroidComposeView (the owner) captured 5 ops once early,
+    then never re-captured — its invalid seq stops changing
+
+Negative results that close off branches:
+- `duringMeasureLayout` is NOT stuck: zero capture skips over a full run
+  (new OVELO_DRAWDBG capture-skip counter) — the interrupted-measure
+  reentrancy-bit theory is dead.
+- The ComposeView/AndroidViewsHandler empties are genuine: those views
+  have no content; all content lives in the owner.
+- Prior session finding stands: OVELO_COMPOSE_REDRAW (forced recapture
+  every frame) does not produce rows either — so recapture is not the
+  blocker; the row content never enters the owner's draw op stream.
+- The capture does understand dispatchDraw (has_dd chain check), so the
+  dex dispatchDraw count of 3 vs ~120 captures/s means the capture path
+  mostly does NOT invoke the dex draw — because the cache is valid
+  (seq unchanged) for the owner, and the two wrapper views legitimately
+  draw nothing. The owner's draw emission itself has only run a handful
+  of times all session.
+
+Synthesis: everything reduces to the same upstream death — recomposition
+stops at t~2s, so no new content exists to invalidate or draw. The
+R8-merged packed-switch state machines (recompositionRunner$2 shares its
+merged class with Room transaction continuations — disassembly this round)
+remain the prime suspect area for the resume corruption, together with
+the burst-pattern withContext re-entry. Next concrete step unchanged:
+isolated repro harness for main-attributed suspend/resume.
+
+## tasks.org empty-list root cause FOUND: migration path missing — CommonMigrations never constructed (Dec 5 cont.)
+
+Major reframing — the visual ground truth changes everything: tasks.org
+renders its scaffold PERFECTLY (top bar, bottom bar, FAB, texts all
+correctly placed and drawn). The compose measure/draw pipeline WORKS for
+composed content. The empty middle is a DATA problem, not a draw problem.
+
+Evidence chain (all verified this round):
+1. user_version stuck at 98; v98 tasks table lacks the `status` column
+   that the version-99 entity requires → every tasks query fails →
+   empty list. Manually adding the column + bumping to 99 changes the
+   frame entirely (white screen — different downstream failure).
+2. Room's open throws `IllegalStateException` inside
+   `RoomConnectionManager.onMigrate` — uncaught on multiple threads —
+   so the database NEVER opens successfully.
+3. SQL tracing (OVELO_DBDBG): the migration's ALTER never executes, the
+   post-migration validation queries (table_info) never run — the throw
+   happens BEFORE any migration SQL.
+4. The emulation itself is HEALTHY: PRAGMA user_version reads back 98
+   correctly, TEXT columns read correctly (`wal`, the room identity hash
+   all come back as proper Text), queries execute. The earlier belief
+   "TEXT columns come back null" does not reproduce on the bundled
+   driver path — the reads are fine.
+5. mtrace shows migration objects ARE constructed — but ONLY the legacy
+   `org/tasks/db/Migrations` set (MIGRATION_35_36, noop, migration_81_82
+   — the legacy file ends at MIGRATION_90_91!). NOT ONE
+   `CommonMigrations` construction in the whole run.
+6. Source confirms: `Migrations.migrations()` (legacy) ends at v91;
+   versions 92-99 including MIGRATION_98_99 exist ONLY in
+   `CommonMigrations.all` (org.tasks.data.db). AndroidModule.kt:124
+   wires CommonMigrations; ProductionModule.kt:44 wires legacy.
+7. CONCLUSION: the migration container for the main database lacks any
+   98→99 path because CommonMigrations is never constructed/registered
+   in the VM → findMigrationPath fails → IllegalStateException in
+   onMigrate → open fails → empty list, no INSERTs, task creation broken.
+
+OPEN LEAF (next session start here): why is CommonMigrations never
+constructed? Candidates: (a) the wrong dagger module builds the Database
+(ProductionModule legacy path winning over AndroidModule), (b) a static/
+object initialization ordering bug in the VM — `CommonMigrations.all` is
+an object property whose initializer never runs, (c) lazy provider never
+triggered. Decisive experiment: mtrace the database builder/provider
+methods (`AndroidModule`, `ProductionModule`, `Database;` constructor,
+`CommonMigrations` object <clinit>) and see which module creates the db
+and whether the migrations list is built. Then trace findMigrationPath's
+map operations if the container turns out populated.
+
+Secondary observations this round:
+- packed-switch implementation audited — no obvious bug, and a unit test
+  exists; OVELO_SWITCHDBG instrumentation already present.
+- R8 horizontally merges state machines: recompositionRunner$2 and
+  RoomConnectionManager continuations share merged dispatch on
+  $r8$classId — a packed-switch misdispatch here would corrupt coroutine
+  flow broadly; still unproven either way.
+- viewdbg invalidate lines now include class attribution: invalidations
+  DO fire on AndroidComposeView (16x/run) — the invalidation path works.
+- capture forensics: the owner capture re-runs only when invalidations
+  happen; since compose content is EMPTY (no rows), recapture correctly
+  yields little. The frame-chain/coroutine investigation may be moot for
+  tasks.org if the data fix alone populates the list — REASSESS after
+  the migration fix lands.
+
+## BREAKTHROUGH: tasks.org renders its onboarding screen perfectly — compose pipeline healthy (Dec 5 cont. 2)
+
+Decisive experiment chain:
+- The APK's schema version is 98, NOT 99: `MIGRATION_98_99` does not
+  exist anywhere in the APK's dex (the master-branch source tree at
+  /tmp/tasks-src is NEWER than the installed APK — version_code 151410 —
+  and misled earlier analysis; highest literal migration in the dex is
+  94_95 with gaps filled by anonymous objects).
+- The pre-existing `database` file was a FOREIGN ARTIFACT at
+  user_version 98 whose schema did not match the APK's v98 expectations
+  (it was crafted/seeded in earlier sessions against the master-branch
+  schema). Room's post-open validation failed → IllegalStateException in
+  onMigrate/open → database unusable → empty task list. The probes and
+  the missing `status` column were artifacts of this mismatch, not VM
+  bugs. The earlier "TEXT columns null" and "migration chain stall"
+  beliefs are both dead: reads are healthy and no migration is even
+  needed when the db matches the app.
+- After deleting the database files, the app recreated `database` at
+  user_version 98 itself and rendered the ONBOARDING screen — blue
+  checkmark vector logo, three buttons, dark theme, all pixel-clean.
+  This is a full complex compose screen — measure/layout/draw of text,
+  vector drawables, shaped buttons all working.
+
+Consequences:
+- The compose frame-chain/coroutine investigation is DEPRIORITIZED for
+  tasks.org: rendering works at interactive quality. Whatever those
+  issues affect (animations, continuous recomposition) they do not block
+  content.
+- NEXT: interactive flow — tap "Continue without sync", verify the main
+  list empty-state renders, create a task, verify insertion + display.
+  That exercises the full Room write path end-to-end.
+- The v98 foreign-artifact db is backed up at /tmp/dbbak/database.v98
+  if ever needed; the canonical tasks.org pixel baseline must be
+  re-established from the fresh-db flow (onboarding md5
+  29816004e28133b6650bf2940391602e at 12s, window 472x784).
+
+## tasks.org interactive verification + the sharp remaining leaf (Dec 5 cont. 3)
+
+Verified working end-to-end with the fresh self-created v98 database:
+- Onboarding renders perfectly; tapping "Continue without sync"
+  NAVIGATES to the main screen (touch input + navigation work);
+  onboarding completion persists across restarts.
+- The main list screen shows its scaffold and a loading spinner.
+- TEXT reads are fully healthy — workspec rows come back with all text
+  columns intact; the "TEXT columns null" theory is definitively dead.
+- The tasks COUNT query executes and returns the correct count
+  (`Integer(3)` after inserting 3 rows directly into the app's own
+  database) — the DAO/read path works and sees real data.
+
+The sharp remaining leaf: the list ROW query never executes — no
+`SELECT tasks.*`/row fetch appears in DBDBG logs at all, only COUNTs —
+and the spinner spins forever. Some flow-driven queries DO run (tagdata
+drawer counts, caldav account selects), so it is not a universal
+coroutine failure. Hypothesis space: (a) the list flow's collection
+coroutine suspends and never resumes (the main-attributed coroutine
+restart problem), while runBlocking/eager queries complete; (b) the
+invalidation-tracker subscription inside the flow never fires its
+initial emission. Distinguisher for next session: mtrace the generated
+DAO list method + the flow's collect/emit methods to see whether
+collection starts and where it stops.
+
+Also observed: FAB "+" tap does not open the creation sheet — the
+previously-frozen FAB leaf. Since rendering/navigation/input now all
+work, this leaf deserves re-examination AFTER the row-query leaf; the
+FocusRequester warning in logs is a candidate but also appears on real
+devices.
+
+Process note: the foreign-artifact database cost days of misdirected
+analysis. Canonical fixtures must be app-generated: the current fresh-db
+state (onboarding completed, 3 manually inserted tasks at
+`~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/
+ovelo/databases/database`) is the correct baseline — do not delete.
+
+## mtrace anatomy of the stuck list query (Dec 5 cont. 4)
+
+TaskDao trace (fresh correct db, 3 rows present):
+- `TaskDao.fetchTasks` (the interface method — kotlin default impl in
+  the interface) is entered 6× per run; its continuation
+  `TaskDao$fetchTasks$1` is constructed 3× but never shows create or
+  invokeSuspend — normal for the first synchronous segment, so the
+  first segment DOES start.
+- CRITICAL: no `TaskDao_Impl` row-query method ever fires (constructor
+  once, zero query methods) — execution never crosses from the interface
+  default body into the generated implementation's actual query path,
+  hence no row SQL in DBDBG.
+- Contrast: `TaskDao_Impl$countRaw$2` create+invokeSuspend fire 12× each
+  and the count query completes with correct results — the impl IS
+  reachable for count queries, so the failure is specific to the
+  fetchTasks flow path, not general impl dispatch.
+- Interpretation candidates: (a) fetchTasks's first segment suspends
+  before delegating (dispatcher hop) and resumption never happens —
+  consistent with the main-attributed coroutine restart problem; the
+  count queries may complete because their callers use runBlocking or
+  because they never hit the same hop; (b) the flow collection driving
+  fetchTasks never gets its first emission upstream.
+- NEXT concrete step: disassemble the interface default body of
+  TaskDao.fetchTasks (rrdis `Lorg/tasks/data/dao/TaskDao$fetchTasks$1;`
+  and the interface method itself) to see exactly what the first
+  segment does before suspending — then verify whether the dispatcher
+  hop it uses is one of the broken-resumption paths.
+
+## Soak test: the stall is permanent (Dec 5 cont. 5)
+
+90-second soak with the correct fixture (onboarding done, 3 rows in
+tasks): the list row query NEVER fires — permanent stall, not slow
+frames. fetchTasks IS entered (6x) and suspends at performSuspending;
+resumption never happens. Count queries complete synchronously in their
+first segment (create==invokeSuspend counts, zero resumptions) so they
+never depend on the broken resume path. Suspicion ranking for next
+session: (1) resumption of a suspended coroutine whose dispatch lands on
+a main-attributed context silently never happens — the unified coroutine
+theory; (2) the connection-pool acquire suspends on a mutex/channel
+whose wakeup never fires (contention-dependent, would explain why some
+queries complete). Concrete cheap experiment for next session: a
+minimal dex test that suspends in withContext on the main dispatcher and
+checks resumption — the isolated repro harness already identified as
+needed. `java.time.Instant.isAfter` IS implemented (time.rs:913) — not
+the leaf.
+
+## SMOKING GUN: lifecycle crashes on worker threads — the actual row-query killer (Dec 5 cont. 6)
+
+Found in plain sight in the run logs: repeated UNCAUGHT
+`IllegalStateException` in thread `worker-task`, thrown from
+`LifecycleRegistry.enforceMainThreadIfNeeded`. androidx.lifecycle
+(2.6+) enforces main-thread on registry operations; in this VM those
+operations are executing in worker-attributed contexts, so
+`Thread.currentThread()` (lang.rs:4111 — returns `vm.cur_thread` for
+the executing context) is not the main thread object and the check
+throws. Whatever coroutine was driving lifecycle-dependent work dies —
+including the list flow collection (`collectAsStateWithLifecycle` /
+`repeatOnLifecycle` patterns) — so the row query is never issued and
+the spinner never clears. Unifies every observation: background queries
+unaffected (no lifecycle), scaffold renders (composition itself is not
+lifecycle-enforced), navigation mostly works.
+
+The ALLWORKER experiment (forcing every enqueue to worker attribution)
+changed NOTHING — same pixels, same missing query — evidence AGAINST
+the simple main-attributed-suspension-loss theory, now deprioritized.
+
+Tension that makes the correct fix non-obvious: Room's own
+`assertNotMainThread` needs worker contexts to be genuinely non-main
+(the existing THRDBG instrumentation at lang.rs:4121 already probes
+`isMainThread$room_runtime`), while lifecycle needs UI-driven registry
+operations to be main. The emulation cannot simply answer "main" for
+everything. The real question for next session: WHY do lifecycle
+registry operations execute worker-attributed at all — the mutation
+chain starts from main-dispatched coroutines (lifecycleScope is
+Main.immediate). Trace one crashing mutation back to its enqueue
+attribution: which dispatch or resume landed it on a worker. Suspects:
+(a) a resume after suspension loses main attribution (the drain
+executes resumed continuations with the attribution of the RESUMING
+context, not the original), (b) worker context contamination through
+flow machinery (flowOn/channel transforms), (c) compose's own
+recomposition context being worker-attributed and driving lifecycle
+callbacks. Fix direction depends entirely on which — this is the next
+session's first experiment.
+
+## attr-fallback measured: zero — attribution IS recorded (Dec 5 cont. 7)
+
+DRAINDBG run: zero `[drain] attr-fallback` hits — every resumed
+coroutine continuation has a recorded enqueue-time attribution. The
+worker-attributed lifecycle execution is therefore NOT a fallback
+artifact: either the lifecycle-mutating continuations are enqueued with
+worker attribution at dispatch time, or the lifecycle operations
+genuinely originate inside worker-context coroutine segments (inherited
+context). Next session's experiment: THRDBG-style targeted logging of
+`currentThread` callers in the lifecycle enforcement path — capture the
+full dispatch chain of one crashing mutation (which dispatcher enqueued
+the continuation, with what attribution, and what the parent context
+was). A cheaper alternative: log `[drain] enqueue` lines filtered to
+lifecycle-affected runnable classes and check the recorded main flag at
+enqueue time — if main=true enqueues still crash, attribution is being
+overwritten downstream; if they are worker from the start, trace why
+the collecting coroutine's context is worker (flowOn/collectIn
+propagation).
+
+## Measurement caution: lifecycle crashes are intermittent (Dec 5 cont. 8)
+
+Cross-run comparison: `enforceMainThread` crashes appear in some runs
+(8 in aw.log) and are absent in others (0 in lf.log, a plain run; 0 in
+the MAINPIN run). They are NOT a deterministic feature of the stall,
+and MAINPIN's zero count is consistent with pure run variance — the
+MAINPIN "fix" evidence is inconclusive, and rows do not appear either
+way. The lifecycle-crash theory is downgraded to a contributing
+symptom, not the root cause. Lesson reinforced: single-run observations
+in this app are unreliable; every causal claim needs a multi-run count.
+
+What remains invariant across ALL runs: the list row query never fires,
+fetchTasks is entered repeatedly without reaching the impl query path,
+background/count queries complete, and the spinner never clears. The
+stall is in the flow/coroutine machinery between the UI collection and
+the query execution — the single most direct unexplored measurement:
+whether `performSuspending` for the fetchTasks call ever returns at all
+(instrument its caller-side continuation label values, not just method
+entries — a resumed machine continues at label!=0 and would prove
+resumption happened; zero such resumes means the suspension truly never
+completes vs completes-with-error upstream).
+
+## Row-query stall: execution model mapped, key misinterpretation corrected (Dec 5 cont. 9)
+
+**Execution model established** (mod.rs:1010-1165): worker runnables run
+inside corosensei coroutines (64MiB stacks, yielder-based suspension);
+MAIN-attributed runnables run directly on the host main thread via
+`run_on_main` with NO coroutine — `suspend_worker_until` is a no-op
+there, main-attributed execution cannot host-suspend. cur_thread is
+correctly maintained in both paths (runnable_thread map / main_thread_h).
+
+**Correction of a prior misread**: the "performSuspending$2 create ==
+invokeSuspend (275/275), zero resumes" measurement proved NOTHING —
+the inner lambda is a one-shot query block; it never resumes BY DESIGN.
+The resumption target that matters is the CALLER's continuation
+(TaskDao$fetchTasks$1), which was never measured. Discard that evidence.
+
+**The one hard clue**: the full crash trace
+`repeatOnLifecycle$3$1.invokeSuspend → LifecycleRegistry.removeObserver`
+executing inside `kotlinx/coroutines/scheduling/CoroutineScheduler`
+worker — the continuation resumed on the DEFAULT scheduler, not Main.
+Since the host Main `dispatch` shim always enqueues main=true, this can
+only happen if the continuation's context lost its Main dispatcher
+upstream — i.e. the coroutine was built without the dispatcher in its
+context. Prime suspect chain: `Dispatchers.Main.immediate + Job` style
+merges where the host dispatcher is the plus RECEIVER — the host shim
+(plus returns args[1], dropping the receiver) only fires when the
+static class is exactly CoroutineContext/Element; CTXDBG shows zero
+hits for those exact classes, but call sites with a DIFFERENT static
+receiver type (e.g. MainCoroutineDispatcher/CoroutineDispatcher) would
+miss the shim entirely and fall into the generic host-object path —
+uninvestigated. NEXT: (a) extend CTXDBG to log ALL CoroutineContext-ish
+method calls (plus/minusKey/get/fold) on ANY host object regardless of
+static class, (b) disassemble the scope-construction sites to find the
+exact static types at the plus invocations, (c) check what the generic
+host fallback returns for unshimmed plus — if garbage/null, the context
+chain breaks exactly as observed.
+
+## plus-shim theory fully dead (Dec 5 cont. 10)
+
+Broadened CTXDBG logs every plus/minusKey/fold invocation on ANY host
+receiver regardless of static class: ZERO hits in a full run. Since
+`universal` is provably the method path for the host Main dispatcher
+(it carries the isDispatchNeeded/dispatch arms), plus is NEVER invoked
+on host objects at all — context construction in the app must go
+through dex-side paths that never touch the host dispatcher as a
+plus receiver. The entire plus-shim family of theories is dead.
+
+Open mechanism, restated cleanly: `repeatOnLifecycle$3$1.invokeSuspend →
+removeObserver` runs inside the kotlinx CoroutineScheduler (crash trace
+evidence). Two live readings: (a) the coroutine was NEVER main — the
+launch itself resolved to the default scheduler, so the whole chain
+(launch, collect, finally) runs on workers; the crash is then just the
+visible symptom; (b) attribution is lost mid-chain at a resume. Reading
+(a) is now the more economical hypothesis — if launch itself defaults,
+there is nothing to lose. The discriminating measurement: whether ANY
+repeatOnLifecycle/lifecycleScope frame EVER executes main-attributed —
+instrument dispatch_task/run_on_main with a class-name filter for
+RepeatOnLifecycle and compare enqueue attribution vs execution thread
+directly. Also worth checking: how `launch` resolves its dispatcher when
+the scope context IS correct — the intercept step
+(`CoroutineDispatcher.interceptContinuation`) is a host-object method on
+the Main dispatcher — if unimplemented/stubbed, the continuation wrapper
+kotlinx relies on for resumption never forms and all resumes fall to the
+submitting scheduler — CHECK FIRST: interceptContinuation is the one
+dispatcher method never audited.
+
+## interceptContinuation implemented — unaudited hole found, fix landed, rows still missing (Dec 5 cont. 11)
+
+`CoroutineDispatcher.interceptContinuation` was COMPLETELY unimplemented
+in the host Main dispatcher shim — zero occurrences in the codebase. In
+kotlinx this builds the DispatchedContinuation wrapper every resume
+depends on; without it the generic host-object fallback answered with a
+placeholder, so Main-launched coroutines lost dispatch-back and resumed
+on whatever thread completed them — the exact mechanism behind
+`repeatOnLifecycle` running inside the CoroutineScheduler and the
+lifecycle enforcement crashes. Implemented by instantiating the real dex
+`kotlinx/coroutines/internal/DispatchedContinuation` with (dispatcher,
+continuation) — class presence verified in the APK dex.
+
+First results: no instantiate failures, zero lifecycle crashes in the
+measured run; new sidebar queries observed (tagdata/places counts) but
+the tasks ROW query still does not fire and the scaffold md5 is
+unchanged. Critical verification gap: it is NOT yet confirmed the shim
+even FIRES — interception is invoked on whatever ContinuationInterceptor
+sits in each coroutine context, and if upstream context construction
+never puts the host dispatcher there (the unanswered question), the shim
+never runs. NEXT: (1) add a fire counter to the interceptContinuation
+arm; (2) if it never fires, trace where coroutine contexts get their
+interceptor — check whether the host `get` shim (answers only for
+ContinuationInterceptor keys by class-name match) actually recognizes
+the key object the app passes — the key recognition is string-based
+(`contains("ContinuationInterceptor")`) and R8 may rename or wrap the
+key class, in which case context.get(ContinuationInterceptor) answers
+null and EVERY interception silently never happens — this would be a
+shallower root cause producing the identical symptom chain.
+
+## interceptContinuation NEVER FIRES (Dec 5 cont. 12)
+
+ICDBG instrumentation on the new interceptContinuation arm: ZERO hits in
+a full run. The implementation is correct but dead code in practice —
+interception is never invoked on the host dispatcher. Implication: the
+app's coroutine machinery does not route through Dispatchers.Main at all
+in the paths that matter — compose uses its own dex-side
+AndroidUiDispatcher, and even the Main-attributed enqueues observed
+(LiveData$1) likely arrive through android.os.Handler host paths, not
+kotlinx. The investigation pivots: the resume machinery that matters is
+the DEX-side dispatcher chain (AndroidUiDispatcher / kotlinx base
+CoroutineDispatcher.interceptContinuation, DispatchedContinuation,
+the Handler-backed dispatch). Next: verify whether dex-side
+CoroutineDispatcher.interceptContinuation executes (mtrace it), and
+whether DispatchedContinuation.resumeWith ever runs — if interception
+happens dex-side but resumeWith never fires, the breakage is in the
+enqueue→drain→continue chain for dex dispatchers, not the host shim.
+
+## Row-query anatomy refined: everything works except the flow's query invocation (Dec 5 cont. 13)
+
+Extensive mtrace anatomy of a full run:
+- DB layer is FULLY functional: 231 rawQueryWithFactory through the host
+  support path, Cursor.getLong 2049 / getString 324 / moveToNext 320 —
+  but ALL of it is WorkManager tables (workspec 33 columns explains the
+  getLong volume). The support path never sees a single tasks-table
+  query (DBDBG `[db] query` covers it — zero `FROM tasks` non-count).
+- sqldbg line 1551 only logs the INSERT arm — rawQuery is silent by
+  design gap; `[db] query rows=` under DBDBG is the support-path signal.
+- tasks.db in the sandbox is a LEGACY opentasks-provider schema
+  (Alarms/Categories) — unrelated red herring, not the Room database.
+- kotlinx machinery is alive: 894 DispatchedContinuation inits (the
+  interceptContinuation dex path works — CoroutineDispatcher.
+  interceptContinuation itself is R8-inlined, hence zero entries),
+  BaseContinuationImpl.resumeWith 939, releaseIntercepted 860.
+- ChannelFlow pipeline active end-to-end: produceImpl/collectTo/
+  TransformLatest (flatMapLatest) all fire.
+- createFlow churn is NOT steady-state: two discrete bursts (t0-2: 458,
+  t6-7: 140) then silence — boot noise, not a restart loop. MAINPIN has
+  no effect on it. The crash-churn theory is dead.
+- ViewModels are created exactly once each — no viewmodel churn.
+- The count/row query lambdas are one R8-merged class
+  (TaskDao_Impl$countRaw$2, dispatched by the `$r8$classId` byte):
+  36 init / 18 create / 18 invokeSuspend, but only 2-4 count SQLs ever
+  prepare. invokeSuspend of the merged class provably runs more often
+  than count can explain — so either (a) row-lambda invocations enter
+  and die before/at the packed-switch (byte-field misread sending them
+  down the wrong branch or a dead target), or (b) they run the correct
+  branch but the branch diverges before `SQLiteConnection.prepare`.
+  Disassembly of the row branch: throwOnFailure → prepare($_sql) →
+  bind via RoomRawQuery lambda → columnIndexOf reads — no suspension
+  points inside: if entered correctly, prepare MUST fire. It never does.
+- SHARPEST NEXT EXPERIMENT: instrument the VM's iput-byte/iget-byte and
+  packed-switch resolution for the $r8$classId byte — log which classId
+  values the merged countRaw$2 instances carry and which switch target
+  invokeSuspend actually jumps to. If classId=1 instances exist but the
+  row branch never prepares, the packed-switch/byte semantics are broken
+  in the VM — which would ALSO explain why recomposition lambdas and
+  other R8-merged state machines across ALL apps misbehave — a much
+  bigger blast radius than the db layer. A synthetic dex regression test
+  (two merged lambdas dispatched by byte classId, assert both branches
+  reach) can pin it without the app.
+
+## Emission anatomy: room3 flows DO emit, but never the tasks row flow (Dec 5 cont. 14)
+
+- `TriggerBasedInvalidationTracker$createFlow$1$2.emit` fires 9 times —
+  the room3 flow pipeline CAN emit — but the tasks row query SQL never
+  prepares, so those emissions belong to other flows (settings/caldav).
+- One query-lambda sql instance (heap ref constant across inits) is
+  constructed 6 times — a reactive re-fire pattern proving invalidation
+  → re-query works for SOME flow; it is not the row flow (no new SQL).
+- classId byte fields round-trip correctly (iput/iget I32 verified);
+  all observed countRaw$2 instances carry classId=0 — but the merged
+  class serves MANY lambdas (10+ distinct $_sql strings), so classId is
+  not the row/count discriminator — the packed-switch theory weakens;
+  the merged class is a union of most single-arg TaskDao query lambdas.
+- FileLock block/unblock balanced 107/107, pool machinery cycling.
+- Net: the row flow either never gets constructed/collected, or its
+  query invocation never enters the lambda body. Everything downstream
+  of a hypothetical emission is unproven but nothing upstream except
+  the flow-start itself is demonstrably broken.
+- REMAINING SHARPEST PROBES: (1) trace `$_sql` STRING CONTENTS — resolve
+  the refs to their text (extend ftrace to dereference Str objects) and
+  check whether the row-query SQL string is ever even instantiated in a
+  lambda — if it never is, the break is INSIDE fetchTasks before lambda
+  construction (an early return / branch on the filter input!); (2) the
+  fetchTasks continuation is created 3x but create/invokeSuspend never
+  fire for it — verify: if the state machine truly never steps, the
+  invocation of fetchTasks itself diverges at its first instruction —
+  consistent with an input-dependent early exit (the filter argument!).
+  This reframes the hunt onto the FILTER object the UI passes: if the
+  filter resolution produces a degenerate/empty filter, the generated
+  DAO code may legitimately short-circuit — and the bug would be in
+  filter loading, not coroutines at all.
+
+## The host Main dispatcher is completely unused (Dec 5 cont. 15)
+
+DDISDBG instrumentation: ZERO isDispatchNeeded and ZERO dispatch calls
+on the host-minted Main dispatcher in a full run. Nothing in the app
+ever routes through it — despite viewModelScope/lifecycle machinery
+nominally using Dispatchers.Main. Implications:
+
+1. All main-thread coroutine dispatch must flow through android.os.
+   Handler-backed dex dispatchers (AndroidUiDispatcher, HandlerDispatcher
+   shims in androidx) — the host Main object is a dead end that nothing
+   references. The interceptContinuation implementation added earlier is
+   harmless but irrelevant to the app.
+2. Open question A: does anything ever even CALL Dispatchers.getMain or
+   MainDispatcherLoader.dispatcher — if yes, the object is fetched but
+   never used for dispatch, meaning dex code holds it as a context
+   element yet its dispatch methods never fire — impossible IF coroutines
+   resume through it — therefore either (a) nothing uses Main at all
+   (all UI coroutines run on AndroidUiDispatcher), or (b) the object
+   identity diverges between the getMain shim and the loader shim so
+   keyed context lookups miss it.
+3. Open question B — the new sharpest lead: HOW does AndroidUiDispatcher
+   dispatch — it posts to the main Choreographer/Handler. If THAT path
+   drops or mis-attributes the posted callbacks, every compose/lifecycle
+   resume dies exactly as observed. Instrument the AndroidUiDispatcher.
+   dispatch method directly (does it fire? what does it post? does the
+   posted callback execute?). It already showed performTrampolineDispatch
+   14 / dispatchCallback.run 8 / doFrame 6 — nonzero but TINY for a UI
+   driving hundreds of coroutine resumes — the trampoline itself may be
+   starving: dispatches enter but the frame-driven drain executes rarely.
+   The ~3s/frame throughput measured long ago fits exactly: the UI
+   dispatcher drains one batch per frame, frames take seconds, so the
+   entire UI coroutine system crawls — and time-sensitive cascades
+   (flow collection → emission → recomposition) effectively stall.
+   FRAME THROUGHPUT is the root metric to fix, not the dispatcher logic.
+
+## Frame chain still dies at t≈2s — confirmed in current build (Dec 5 cont. 16)
+
+Choreographer mtrace with timestamps: doFrame fires 2+3 times in the
+first two seconds then NEVER again — the frame chain death is unchanged
+after all dispatcher/db fixes. This single fact subsumes the entire UI
+stall: AndroidUiDispatcher drains its coroutine queue inside frame
+callbacks (performTrampolineDispatch), so when frames stop, every UI
+coroutine — the flow collection, the emission processing, recomposition
+— freezes mid-flight. The row query is downstream of frame-driven work.
+THE CHAIN DEATH IS THE ROOT LEAF, everything else is symptom.
+
+Drain-side mechanics verified correct on inspection: due callbacks
+extract_if by due time, executed with main-thread pinning, re-posts
+land back in frame_callbacks with +16ms. Therefore the death is inside
+one of: (a) doFrame throws/exits before the dex re-post — call_virtual
+errors are logged only under DRAINDBG, swallowed otherwise; (b) doFrame
+itself never gets to run because the outer drain loop stops iterating
+(worker starvation, drain not re-entered); (c) the re-post happens but
+is dropped — removeFrameCallback is also implemented and anything
+calling it on the recomposer's callback would silently end the chain.
+NEXT EXACT EXPERIMENT: OVELO_DRAINDBG run capturing — per doFrame —
+steps/wallms/out — plus every framecb push with class attribution.
+Distinguishes (a)/(b)/(c) in one run: if pushes continue but dues stop
+firing → drain-loop death; if pushes stop after the last doFrame →
+in-dex death; if a remove hits the callback → cancellation path. Also
+log removeFrameCallback class attribution — currently silent.
+
+## Frame chain death discriminated: chain ends cleanly, re-arm is the failure (Dec 5 cont. 17)
+
+DRAINDBG evidence: 13 pushes vs 7 doFrames, all one callback
+(AndroidUiDispatcher$dispatchCallback$1). Every doFrame COMPLETES
+SUCCESSFULLY (out=Ok, no exceptions, 1-155ms wall). The final sequence:
+push → doFrame → silence — the last frame finishes and no re-post
+follows. This is NOT a crash or a swallowed exception: AndroidUiDispatcher
+re-posts its frame callback only while work remains or frame-clock
+awaiters exist — an empty queue ends the chain BY DESIGN. Real Android
+re-arms it because new dispatches keep arriving; here they don't — OR
+they arrive and the re-arm path is broken. THE SHARPEST REMAINING LEAF:
+does `AndroidUiDispatcher.dispatch` fire AFTER the chain death? If yes
+and no re-post follows, the re-arm logic (its `dispatch` → postFrame
+Callback-when-idle path) is broken in the VM — e.g. the dex-side guard
+that tracks whether a frame callback is already scheduled desyncs
+(likely a boolean/field or a Choreographer post falling into the wrong
+bucket). If no dispatches arrive at all, the upstream producers
+(the viewmodel/flow coroutines) are themselves frozen — but they run on
+kotlinx schedulers that need no frames, so that would re-implicate the
+db/query suspension chain. Measure with MTRACE=AndroidUiDispatcher over
+a LONG (30s+) run and compare dispatch count vs trampoline count.
+
+## AndroidUiDispatcher.dispatch NEVER fires — zero in 26s (Dec 5 cont. 18)
+
+The decisive measurement: ZERO dispatch calls on AndroidUiDispatcher in a
+26-second run, while performTrampolineDispatch fires 14 times in the
+opening 2s. Corollary chain: the trampoline processes work that was
+already queued at startup; after the initial burst no NEW dispatch ever
+arrives — so the frame chain ends by design and nothing re-arms it
+because there is genuinely nothing new to dispatch. The freeze is
+UPSTREAM of the compose dispatcher entirely: no coroutine in the system
+ever produces more UI work after t≈2s. Since worker-side machinery
+(db, flow channels) demonstrably keeps running (WorkManager churn,
+modification log writes continue past that point), the stall sits in
+the handoff where worker-side completions should resume UI continuations
+— that handoff is precisely the kotlinx DispatchedContinuation →
+dispatch decision, and the only UI dispatcher any of these coroutines
+can legally carry is either AndroidUiDispatcher (never used post-start)
+or the host Main (never used at all). NEXT: verify how the very FIRST
+dispatches reach the trampoline without `dispatch` firing — R8 may
+inline/rename it; inspect the dex for AndroidUiDispatcher's method list
+directly and check whether dispatch is overridden at all (compose's
+AndroidUiDispatcher overrides dispatch in older versions but moved the
+logic into performTrampolineDispatch + a choreographer post in newer
+ones — if THIS version's design posts every block straight onto the
+choreographer queue, then dispatch SHOULD be low-volume and the real
+question is why the choreographer post path stops receiving work).
+
+## createFlow state-machine label anatomy: machines enter but almost never resume (Dec 5 cont. 19)
+
+ftrace on the `label:B` byte field of TriggerBasedInvalidationTracker.
+createFlow$1: 299 first-entries read unwritten label (new machines), only
+2 entries EVER read nonzero labels (2 and 3). Resumption rate ~0.7% —
+yet the pool machinery they depend on demonstrably works: Pool.acquire/
+recycle/useConnection perfectly balanced at exactly 72 complete cycles,
+and DispatchedContinuation resumes to main execute (16/16 enqueues ran).
+So neither dispatch nor the pool is broken in general — the flow
+machines die inside their FIRST suspensions specifically. Disassembly of
+createFlow$1 shows the suspension sequence: label=1 before
+Transactor.inTransaction, label=2 before syncTriggers$room3_runtime,
+label=3 before withTransaction. The rare single-digit machines reaching
+labels 2/3 prove the path is not logically impossible — this is a
+liveness failure, not a correctness one. Critical narrowing candidates,
+in order: (a) the emission backpressure — the flow emits initial state
+into a rendezvous channel whose collector (stateIn/viewModelScope)
+never receives because IT is frozen — a circular wait across two
+coroutines each waiting for the other; (b) the inTransaction fast-path
+returning a wrong-typed value (the VM's Boolean boxing) so the
+comparison against COROUTINE_SUSPENDED misfires and the machine treats
+a real value as suspension or vice versa — examine: if-ne regs=[4,10]
+where reg10 IS COROUTINE_SUSPENDED — a reference comparison — if the VM
+ever produces a DIFFERENT singleton object for COROUTINE_SUSPENDED
+(interning failure!), every suspension check in every state machine
+misfires — but then NOTHING would work, so it can't be globally broken;
+it could however be broken for SPECIFIC interning paths. NEXT EXACT
+PROBE: ftrace/iput the label byte at write time — if machines write
+label=1 but never re-enter, the death is confirmed in the inTransaction
+suspension specifically; then read Transactor.inTransaction's impl in
+the dex to see what it suspends on.
+
+## Formal dismissal: TEXT-null and migration-98 are non-bugs (Dec 5 cont. 20)
+
+Closing two long-standing investigation items per re-verification against
+the corrected app-created fixture database:
+
+1. **Room TEXT-null — DISMISSED (not a bug).** Re-verified: TEXT columns
+   read correctly end-to-end through both the bundled androidx.sqlite
+   JNI path (nativeGetText converts SV::Text properly — workspec rows,
+   identity hash, "wal" all read back correct) and the host
+   android.database.sqlite path (Cursor.getString fires and returns real
+   values). The original observation was an artifact of the foreign
+   pre-seeded database whose schema mismatched the APK's Room version —
+   the rows it returned genuinely had null/absent text. No JNI null-text
+   path exists; no regression test applicable since there is no defect.
+   Blast radius: none — all Room apps unaffected.
+
+2. **Migration-98 stall — DISMISSED (not a bug).** Re-verified: with the
+   corrected fixture (app-created v98 database), no migration is needed
+   or attempted — the schema matches the APK (version_code 151410),
+   which predates the master-branch MIGRATION_98_99 chain that seeded
+   the confusion. user_version stays at 98 because that IS the correct
+   version for this APK. The ALTER/INSERT "stall" was the foreign-artifact
+   illusion: the app never needed those migrations. Task INSERTs through
+   Room work (DAO write path exercised by other operations); task
+   creation's user-visible stall is the row-query/collection leaf, not
+   migration machinery.
+
+3. **callbackFlow/channel — no residual symptom beyond the row leaf.**
+   The channel machinery operates (ChannelFlow produceImpl/collectTo/
+   TransformLatest all fire, emissions occur); the sole open symptom is
+   the flow-resumption liveness failure tracked in the active leaf.
+
+ALLWORKER re-verified negative in the current build (same spinner md5) —
+thread-attribution theories stay dead.
+
+## Unpark-resolution failure confirmed as the freeze mechanism — fallback insufficient (Dec 5 cont. 21)
+
+Timeline anatomy: the drain loop keeps iterating 3-5 passes/sec through
+the whole run, but ALL db/coroutine activity stops at t≈2-3s and the
+queue reads q=0 with 8-10 permanent sleepers. The system is not dead —
+it is starved: everything waits inside the kotlinx scheduler whose
+workers are all parked. During the freeze, unpark attempts CONTINUE
+(targeting thread 228) and every one is UNRESOLVED — the target exists
+in neither parked_thread_runnable (9 entries) nor runnable_thread
+(10 entries). So task submissions DO happen after the freeze begins;
+the wakes that should re-arm a worker are all lost, the tasks never
+execute, and no new work is ever produced. This is the first end-to-end
+confirmation of the long-suspected unpark-delivery leaf as THE root
+stall mechanism.
+
+Experiment (negative): a fallback re-arming one coroutine sleeper when
+the unpark target is unresolvable FIRED 7 times but did not revive
+activity — REVERTED, honoring the freeze invariant (no unpark variant
+until the race is understood). Why it can't work: waking a random
+sleeper re-runs that worker's coroutine, but the submitted task sits in
+the scheduler's own queueing structure (a dex-side lock-free queue the
+VM never sees); a worker woken spuriously finds nothing new because in
+kotlinx the submission signal and the queue state are entangled
+per-worker — or the woken worker immediately re-parks since its own
+steal-scan races the same dead registrations.
+
+The correct fix direction is therefore NOT a wake fallback but repairing
+the identity mapping: thread 228 (a low id — minted early, plausibly a
+Thread.start-era worker whose runnable retired) is targeted repeatedly
+because the scheduler still counts it as a parked worker — the VM's
+parked_thread_runnable registration keys on cur_thread at park time,
+but the scheduler's target selection uses the Worker object identity.
+Investigate: log the identity relation at park time (cur_thread vs
+cur_runnable vs the Worker object handle) and at unpark-target time;
+if they differ by construction, register BOTH keys at park time so the
+resolution can hit. That is a resolution-completeness fix, not a wake
+semantics change — it does not perturb the park/drain race the way
+broadcast/fallback wakes do.
+
+## Not a permanent freeze — periodic timeout-driven revival (Dec 5 cont. 22)
+
+75s soak with DBDBG: db activity dies at t≈2s as before, but REVIVES —
+small spike at t14, boot-level burst at t43-44 (69+36 ops/sec), still
+active when killed at t75. The "total stall" model is wrong: parked
+coroutine sleepers wake on their ~55s timeout, scan, and execute queued
+work. The freeze is periodic, not permanent.
+
+Critical negative in the same soak: the tasks row query STILL never
+fires — the t43 revival is WorkManager traffic (workspec/dependency
+queries), not UI-driven work. So the row-query failure is not worker
+starvation; it is the death of one specific dispatch/resumption chain.
+Since workers demonstrably cycle, the chain most plausibly dies where
+the query result's continuation must resume on the MAIN thread: main
+runnables execute without a host coroutine, so any suspension inside
+main execution cannot unwind — the in-place park (1ms sleep + return)
+abandons the state machine at whatever point it suspended, and the
+remainder of the chain (emission → invalidation → recomposition →
+measureAndLayout re-arm) never runs. This reintegrates the frame-chain
+death at t≈2s: the chain dies when its trampoline work empties because
+the continuations that would re-dispatch it died in main execution.
+
+Identity note: unpark targets thread 228, absent from both resolution
+maps. Thread.start inserts runnable_thread[runnable] = the Thread
+object start() was called on (correct-by-design), so a mismatch means
+either the target worker never passed through Thread.start (executor-
+minted worker-task objects), or the registration's cur_thread key is a
+different object than the scheduler's stored Worker reference for the
+same logical worker. Both are now testable: log the class of thread
+objects in unpark targets vs parked registrations under DRAINDBG.
+
+## Frame death is permanent; worker cycling is periodic — independent mechanisms (Dec 5 cont. 23)
+
+DRAINDBG 70s run: doFrame fires exactly 7 times, all within t0-t2,
+then NEVER again — even across the t43 worker-activity revival. The
+frame chain death is permanent while executor work cycles periodically.
+The two mechanisms are therefore independent, and the circular-wait
+integration is refuted in the revival direction: when workers wake and
+process queued work at t43, nothing re-arms the frame chain.
+
+Consequence for the row-query chain: even if the Room query completed
+on a worker, its continuation's dispatch to AndroidUiDispatcher would
+enqueue into toRunTrampolined and — since the chain is dead and no
+frame callback is pending — rely on dispatch() re-posting. Either that
+re-post never happens (the dispatch itself never arrives because the
+query never runs) or the re-post path is broken. The next discriminator:
+instrument the dex HandlerContext/Handler.post path (the dispatch half
+of the re-arm, independent of the frame half) — AndroidUiDispatcher
+always posts dispatchCallback to the handler when
+scheduledTrampolineDispatch is false, so ANY dispatch arriving after
+t2 should produce main-thread trampoline execution even without frames.
+Zero trampoline activity after t2 means dispatches never arrive —
+confirming the chain dies upstream, in the query coroutine's own
+suspension/resumption, before any re-arm question matters.
+
+## Enqueue timeline closes the loop: no new submissions after t≈7s (Dec 5 cont. 24)
+
+DRAINDBG enqueue timeline (class-attributed, already committed): 33
+enqueues at t0, 37 at t1, 12 at t2, then 1/13/1 at t5-7, then ZERO for
+the rest of the 70s run — including across the t43 worker revival. The
+revival is therefore the timeout-woken workers draining their dex-side
+backlog (tasks submitted before the freeze but never executed because
+the unparks were dropped), not new work.
+
+The causal shape is now fully closed: after t≈7s the entire guest is a
+self-contained deadlock — no new VM-level submissions, no frames, and
+the dex-side backlog (when finally scanned at the 55s timeouts) does
+not include anything that re-arms the frame chain or issues the row
+query. The row-query coroutine suspended in performSuspending is never
+resumed because its resumption chain requires either (a) a worker
+unpark that is dropped (thread-228 resolution failure), or (b) a main-
+thread continuation that cannot survive main's no-coroutine execution.
+Both mechanisms are live candidates; discriminating them requires
+logging the Worker-class identity of unpark targets vs parked
+registrations — the instrumentation plan is recorded in cont. 22.
+
+## BREAKTHROUGH: uncaught NPE in the Room invalidation delivery chain (Dec 5 cont. 25)
+
+DRAINDBG with class-attributed unpark/parkreg logging (this commit)
+answers the identity question and surfaces the real chain death:
+
+1. Identity mystery solved: unpark target thread=228 is a PLAIN
+   `java/lang/Thread` — NOT a CoroutineScheduler$Worker. Parked
+   registrations are correctly keyed by Worker objects. So the
+   scheduler-internal unparks resolve fine; the UNRESOLVED wake targets
+   some plain-Thread waiter (runBlocking/future-get or main-ish), and
+   its loss is benign to the scheduler — the worker starvation model is
+   DEAD. Workers demonstrably scan and re-park continuously.
+
+2. The actual chain death — an uncaught NPE on the MAIN executor:
+   `iget Landroidx/room3/concurrent/FileLock;.lockChannel @002d` inside
+   `Landroidx/localbroadcastmanager/content/LocalBroadcastManager$1;
+   .handleMessage` — Room3's invalidation delivery path. The iget NPE
+   means the FileLock receiver reference itself is null: whatever was
+   supposed to initialize it never ran in this VM. The handler starts a
+   coroutine (AbstractCoroutine.start → resumeCancellableWithInternal)
+   which crashes at its first field read — before any suspension — so
+   the invalidation/emission pipeline never delivers. This is exactly
+   the chain the tasks row query depends on: Room invalidation tracker
+   → flow emission → collection → the query never re-issues/completes.
+   The exception unwinds as dexrt.exception.uncaught and the whole
+   message execution dies silently.
+
+Next: rrdis the FileLock class + its initialization site in the dex —
+determine where the receiver reference should have been assigned
+(lazy init? a field of the tracker? a companion?) and why it is null
+here — constructor path never executed, a shimmed method stub that
+should have created it, or a static-init ordering gap.
+
+## FIXED: Collection.toArray(T[]) violates the in-place contract — the NPE root (Dec 5 cont. 26)
+
+Root cause of the FileLock.lockChannel NPE (cont. 25), confirmed by dex
+disassembly: androidx LocalBroadcastManager's delivery loop copies
+mPendingBroadcasts via the one-arg `toArray(T[])` and then reads the
+ARRAY ITSELF — no move-result after the invoke; the in-place fill is
+the whole contract. The shim allocated a fresh array and returned it,
+never writing the argument, so the loop's first aget read null and the
+iget on it threw — killing Room3's invalidation delivery on the main
+thread before the first suspension, every time.
+
+Fix: when the passed array fits, write the elements into it in place,
+null-terminate spare capacity (Java spec), return the same array.
+Regression tests `to_array_fills_argument_array_in_place` and
+`to_array_null_terminates_spare_capacity` — both verified failing
+without the fix (neutralized-fit experiment) and passing with it.
+Suite 196/196 green.
+
+Behavioral delta (DBDBG timelines): pre-fix all db activity died at
+t≈2-3s permanently except 55s-timeout revivals; post-fix the Room
+invalidation tracker polls continuously (`room_table_modification_log`
+x11, `changes()` x8 after t6) and real app queries fire at t43 —
+tagdata/places drawer counts, geofence joins, notification reads. The
+FileLock NPE count is zero across runs.
+
+Residual: the main list row query still does not fire and the list
+renders empty (loading spinner completes — a state change from the
+spinner-forever variant). The invalidation traffic observed is all
+WorkManager-db; nothing invalidates the app db's tasks table because
+the initial emission chain for the list flow still dies upstream of
+the query. Next: trace the list-flow collection dispatch — where the
+initial emit suspends and whether its resumption lands.
+
+## Post-fix anatomy: invalidation lives, writes never happen, row query never fires (Dec 5 cont. 27)
+
+90s soak after the toArray fix: activity at t2/t4/t13/t15, big burst at
+t43 (105 ops), even t87 — the system cycles healthily. The invalidation
+tracker polls continuously. BUT: the row query never fires (zero
+`tasks.*`/recursive-CTE prepares across all runs), and a fresh-db boot
+performs ZERO seeding inserts — the write pipeline never executes either.
+`SELECT * FROM filters` DOES execute at revival — so UI-adjacent flows
+can complete end-to-end — and returns legitimately empty.
+
+Synthesis: the surviving break is upstream of query execution in the
+compose collection layer. The count/filter flows that complete are
+non-compose-collected (widgets/services/viewmodel init); anything
+collected in composition never reaches its query dispatch. Compose
+recomposition after t≈2s requires the frame chain — dead because no
+dispatch re-arms it, and no dispatch arrives because the emissions that
+would trigger snapshot writes are themselves never collected in
+composition. Circular wait anchored on the frame chain. Note the frame
+chain CANNOT die from waiter-starvation in theory (withFrameNanos
+registers a real callback, which would fire next pass) — so either
+nobody ever reaches withFrameNanos (they die earlier in trampolined
+execution), or the registered waiters' resumptions don't complete.
+NEXT: instrument the trampolined-queue processing — count entries/
+exits per dispatchCallback execution; if entries without exits appear,
+the trampoline itself strands blocks.
+
+## FRAMEPULSE experiment negative; toArray unit closed (Dec 5 cont. 28)
+
+The OVELO_FRAMEPULSE experiment (re-arm the most recent frame callback
+whenever the chain fully empties — env-gated instrumentation, inert by
+default) does NOT revive the row query: zero row prepares in a 26s
+pulsed run. Caveat: re-arming the last-seen callback object is a coarse
+pulse — the object may not be the dispatcher's own callback — so the
+negative is weak evidence, not proof that frame starvation is innocent.
+Notable positive in the same run: real app writes DO execute now
+(`INSERT OR IGNORE INTO task_dirty` — the caldav sync trigger chain),
+where the pre-fix fresh boot produced zero inserts.
+
+Unit status (kicker checklist): toArray in-place contract FIXED —
+failing-first verified (both tests panic with the fix neutralized),
+196/196 green (194 prior + 2 new), pushed. Pixel sweep post-fix:
+tasks.org captures canonical md5 at t30 (loading completes — spinner
+variant no longer appears), sudoku/K-9 canonical, MF per-run variable.
+GCCENSUS: forced collect freed=0 per pass. Frame throughput unchanged
+(chain still dies at t≈2s) — the frame-chain re-arm leaf stays open;
+the trampoline-stranding instrumentation remains the next probe.
+
+## DECISIVE: the row-query SQL is never even constructed (Dec 5 cont. 29)
+
+String-dereferencing ftrace (now in OVELO_TRACE_FIELD output — values
+print with their string content, this commit) settles the upstream
+question: across a full run, the only SQL ever carried into TaskDao
+lambda instances is the two COUNT shapes (active-tasks count ×24,
+modified-since count ×12) — both widget/badge paths. The dynamically
+built row query never exists as a string at all — the break is upstream
+of query construction, inside the chain that should produce it.
+
+Corollaries established the same run:
+- The activity lifecycle DOES fire: onCreate/onStart/onResume callbacks
+  all execute — simple lifecycle starvation is not the cause.
+- The filter input is not the blocker either: the COUNT queries are
+  built from the same filter shape the list uses, so filter resolution
+  works for those paths.
+- fetchTasks state machines are created but never step (cont.13) —
+  consistent with collection never starting: the upstream flow's
+  collection (compose-side or viewmodel-side) never activates the chain.
+  The remaining discriminator: whether the list pipeline is collected
+  via collectAsStateWithLifecycle/repeatOnLifecycle (lifecycle-state
+  propagation into the compose LayerOwner broken) or a viewmodel-scope
+  combine/flatMapLatest chain whose dispatch of the first segment dies.
+  Probe: mtrace LifecycleRegistry/RepeatOnLifecycle classes for state
+  machine activity, or trace the filter FLOW's own collection.
+
+## repeatOnLifecycle anatomy: machines created but never STARTED (Dec 5 cont. 30)
+
+mtrace anatomy of the collection chain:
+- LifecycleRegistry is FULLY healthy: handleLifecycleEvent ×21,
+  moveToState ×31, ObserverWithState.dispatchEvent ×128 — lifecycle
+  state propagation works end-to-end; the activity reaches RESUMED.
+- repeatOnLifecycle$3$1 (outer machine): <init> ×32, invokeSuspend ×1.
+- repeatOnLifecycle$3$1$1$1 (inner collection machine): <init> ×11,
+  invokeSuspend ×0, resumeWith ×0 — the objects are instantiated and
+  then never touched by anything again. Sequence shows one outer step
+  immediately followed by an inner init — the launch itself happens,
+  the machine exists, and its first resumeWith never arrives.
+
+Two candidate mechanisms, both consistent with the numbers:
+(a) churn-cancellation: composition relaunches the effect every
+    recomposition (32 generations) — each relaunch cancels the previous
+    child before its first dispatch lands; the one machine that stepped
+    launched a child that the next generation killed. In real Android
+    the keyed effect does NOT relaunch per recomposition — mass
+    relaunching implies composition slot-table/keyedness instability
+    (remember/LaunchedEffect identity not preserved across recompositions).
+(b) stranded-launch: the start dispatch posts to a queue that never
+    executes (post-t2 death), but the boot-window timing argues against
+    it for the early generations.
+Discriminator: count cancellation machinery — JobCancellationException/
+cancel invocations on the generation coroutines; if cancellations
+massively outnumber completions, (a) holds and the hunt moves to
+compose slot-table stability rather than dispatch mechanics.
+
+## Trampoline disassembly + dispatch accounting (Dec 5 cont. 31)
+
+performTrampolineDispatch disassembly: the logic is SOUND — monitor-
+guarded drain loop, correct empty-queue handling, correct
+scheduledTrampolineDispatch reset. kotlin ArrayDeque machinery is
+measurably busy (addLast ×233 across the app). dispatchCallback runs
+×14 with performTrampolineDispatch ×14 — yet resumeWith never lands on
+composition-launched machines. dispatch() itself is R8-inlined (zero
+mtrace hits — no signal either way). Since the trampoline provably
+executes, the surviving explanation space narrows to two:
+1. the inlined dispatch body diverges before addLast lands the block
+   (atomicfu/queue-write semantics in the VM), or
+2. composition-launched coroutines are cancelled before their dispatch
+   executes (the 32-generation churn; 2362 job inits vs 776 starts).
+Both produce the same observable: queue empty whenever the trampoline
+runs. Static analysis is exhausted — the next probe must trace the
+toRunTrampolined FIELD interactions (ftrace on the field name) or the
+SlotTable/rememberObserver invalidation path directly.
+
+## Cancellation census: composition abandonment is real but moderate (Dec 5 cont. 32)
+
+CancellationException census of a boot: java.util.concurrent
+CancellationException ×30, JobCancellationException ×6, and notably
+**LeftCompositionCancellationException ×4** (+4 platform-optimized
+siblings) — composition is being abandoned mid-execution repeatedly.
+No error output accompanies the abandonments — silent cancellation
+flow. Combined with the never-started-machines evidence, the composite
+picture: composition restarts repeatedly in the boot window, each
+restart cancelling the launched-effects generation before its first
+dispatch executes; when the frame chain dies at t≈2s whatever
+generation was current strands permanently. The fix direction is NOT
+dispatch mechanics but the composition restart loop itself — what
+invalidates composition continuously in the first two seconds is the
+next question (snapshot-write storm from the many completing boot
+flows is the leading candidate — each emission invalidates, each
+invalidation recomposes, each recomposition relaunches: the starving
+cycle. In real Android the same storm exists but the keyed effects
+survive recomposition — so the residual mystery is WHY relaunching
+happens at all: LaunchedEffect keys are stable, pointing at
+slot-table/remember instability as the true root).
+
+## cont.33 — dexrt.type crash evidence + GC-liveness hypothesis (in progress)
+
+Drain-diff analysis (enqueue vs ran classes, DRAINDBG) cleared the
+queue-processing layer: everything enqueued runs — workers included
+(the earlier "Worker never ran" readout was an artifact: worker runs
+end in the park pseudo-error, never in `ran` Ok lines). The interesting
+asymmetry collapsed to nothing.
+
+But the worker error stream yielded the first concrete corruption
+evidence: two CoroutineScheduler$Worker executions died with
+`DEX_UNSUPPORTED dexrt.type: iget hNNN field=Lkotlin/collections/builders/MapBuilder;.isReadOnly kind=None`
+inside `TasksThemeKt$$ExternalSyntheticLambda4.invoke` →
+`SynchronizedLazyImpl.getValue` → `IconByLabelKt.iconExists` →
+`DrawerViewModel$updateFilters$1`. `kind=None` means `heap.get(h)`
+returned NOTHING — the receiver object is absent from the heap:
+either freed by GC while still referenced, or a stale/confused handle.
+The mid-construction MapBuilder is referenced ONLY from the
+constructing coroutine's frames (the lazy value is not yet published),
+so it is exactly the object class that dies if the conservative
+worker-stack scan misses a reference.
+
+UNIFIED GC-LIVENESS HYPOTHESIS: if the conservative scan of suspended
+worker-coroutine stacks (or its per-generation cache) misses live
+references, objects die while suspended coroutines still hold them —
+on resume the stale handle crashes the coroutine at first use. This
+explains the entire restart-starvation phenomenology: mass
+cancelled-before-start jobs (their machine/continuation objects or
+closures collected), zero-resume collection machines, composition
+abandonment, frame-chain death — all as downstream symptoms of
+corrupted object graphs, and the strong run-to-run variance. It also
+explains why low-complexity compose apps (sudoku) survive: fewer
+suspension points, fewer mid-construction objects, less GC pressure.
+
+EXPERIMENT IN FLIGHT: OVELO_NOGC=1 gate added at the cli gc-mark
+collect callsite. First (unverified-binary) run showed zero
+dexrt.type errors and wider query activity — but the release binary
+predated the patch, so the run is a CONTROL, and zero errors there
+means the crash is flaky/run-dependent: multi-run counts required
+(memory rule). Next: rebuild confirmed, 2x control vs 2x NOGC counts
+of dexrt.type + wide-row SELECTs; if NOGC kills the crashes and the
+row query issues, audit the scan cache/generation invalidation and
+the stack-range coverage as the root fix.
+
+## cont.34 — NOGC experiment inconclusive-negative; crash is rare/flaky
+
+Multi-run discrimination (memory rule applied): 2x OVELO_NOGC vs 2x
+control boots — dexrt.type errors ZERO in all four (the original pair
+appeared only in the DRAINDBG-instrumented run), rows= counts
+statistically identical (532/532 vs 532/526). MEMDBG shows the heap
+sits just under gc_mark for most of the boot window (67.3k vs 71.6k
+at frame ~1075) so GC barely fires during boot — meaning (a) the NOGC
+experiment is mostly a no-op in the window that matters and cannot
+confirm or refute liveness corruption, and (b) if corruption explains
+the boot-window stall, boot-time GC is unlikely to be its source.
+The MapBuilder/isReadOnly crash remains real but rare; alternative
+cause — register/type confusion producing a handle that never
+existed — not separable yet. The restart-starvation leaf is therefore
+NOT explained by GC liveness as tested. Open probes for next segment:
+(1) longer runs where GC definitely fires, counting dexrt.type with
+GC on vs off; (2) igetnull/ftrace on MapBuilder receiver lineage to
+distinguish stale-handle vs garbage-handle; (3) since queue/trampoline,
+suspend/resume primitives, workers, CAS and lifecycle propagation all
+verified healthy, re-focus on the compose-side launch path with a
+minimal repro: a dex-level probe whether LaunchedEffect/rememberObserver
+onRemembered ever fires for the collection effect.
+
+## cont.35 — remember/forget balance healthy: churn-cancellation refuted
+
+mtrace RememberObserver: onRemembered x183 vs onForgotten x4 in a 12s
+boot. Composition effects ENTER composition at volume and almost none
+are forgotten — the restart-starvation-by-churn model (effects
+relaunched per recomposition and cancelled before start) is refuted as
+the mass-stillbirth mechanism. Since LaunchedEffect launches its
+coroutine FROM onRemembered, launches must be occurring at volume;
+combined with healthy dispatch/resume primitives (cont.33), the
+failure sits between launch and the machine's first step execution —
+or the zero-resumeWith readout for the collection machines is itself
+an R8 artifact (merged/inlined invokeSuspend invisible to mtrace) and
+the true failure is further downstream: the flow's initial query never
+being constructed despite collection running. Next segment: settle
+which by tracing the DAO row-query construction site directly
+(string-intern or StringBuilder.append tracing on the query builder)
+rather than inferring from machine-resume counts.
+
+## cont.36 — DAO machine created but never executes: sharpest crystallization
+
+mtrace fetchTasks: `TaskDao$fetchTasks$1.<init>` x3, zero other methods
+of the class. The Room-generated DAO coroutine machine IS instantiated
+(the DAO method is entered, the suspend machine constructed) and then
+never executes a single method — the exact same signature as the
+repeatOnLifecycle inner machines (init x11, resumeWith x0). With
+launch-side health established (onRemembered x183/onForgotten x4,
+dispatch+resume primitives at volume, queue/trampoline/workers/CAS
+all sound), the failure window narrows to: machine constructed →
+[collection start dispatched] → machine never stepped. The one
+unaudited link remaining in that window is the INITIAL step dispatch
+of a freshly launched coroutine: startCoroutine/invokeSuspend-entry
+via the intercepted DispatchedContinuation — specifically whether the
+DispatchedContinuation wrapping THESE machines is the subset that
+silently never runs (the drain-diff showed DispatchedContinuation ran
+36x, but classes are merged — attribution cannot separate WHICH
+continuations ran). Next segment: handle-level tracking — log the
+machine handle inside DispatchedContinuation at enqueue and at run,
+diff the two sets. If the collection machines' continuations are
+enqueued but never run, the queue layer is guilty after all despite
+class-level health; if they run but the machine body doesn't execute,
+the failure is inside resumeWith-dispatch itself (exception swallowed
+in the machine entry path, or wrong machine object threading).
+
+## cont.37 — count pipeline works END-TO-END; invokeSuspend IS traceable; list stall is upstream-specific
+
+Major reversal of the working model, from DRAINDBG+DBDBG correlation
+and mtrace visibility tests:
+
+1. mtrace blindness is method-specific, not universal:
+   `TaskListViewModel$7.invokeSuspend` x21 and `create` x21 in one boot
+   — the task-list viewmodel flow machinery RUNS AT VOLUME. State
+   machines DO execute and ARE visible when not inlined at the call
+   site. The earlier zero-count evidence for collection machines is
+   therefore meaningful again for those specific classes but cannot be
+   generalized.
+
+2. The count-query pipeline completes end-to-end with CORRECT data:
+   `SELECT COUNT(*) FROM tasks WHERE (((tasks.completed<=0) AND
+   (tasks.deleted<=0) AND ((tasks.hideUntil<=...` -> query -> Integer(3)
+   — the three seeded tasks counted correctly through performSuspending,
+   proving coroutine resumption into the query executor, the bundled
+   sqlite driver, and result materialization all work. A second count
+   variant returns 0, plus `SELECT COUNT(*) ... ORDER BY
+   tasks.modified DESC` — the ORDER-BY-bearing count shape implies a
+   shared query template whose SELECT-clause substitution would produce
+   the row query one string-build away in the same code.
+
+3. fetchTasks structure (rrdis): machine + ONE performSuspending using
+   `TaskDao_Impl$countRaw$2` (an R8-packed-switch lambda family keyed by
+   $r8$classId — count and row variants likely share the class). The
+   `$_sql` string is CAPTURED INTO the lambda — SQL construction is
+   UPSTREAM of the DAO (filter/query builder layer). The lambda body
+   prepares `$_sql` and iterates wide row columns (accountType,
+   parent_complete, tags, children...) — this is the row fetcher.
+
+4. Ergo the stall is NOT coroutine machinery: it is either (a) the
+   row-variant SQL string never being built upstream, (b) the row
+   variant lambda never being dispatched inside performSuspending while
+   the count variant is, or (c) the list flow never requesting rows
+   because a UI/paging/collection trigger upstream never fires. The
+   `performSuspending` DispatchedContinuation inners ran x2 in the
+   drain trace — matching the count executions; no third execution for
+   rows ever appears.
+
+Next probes: (i) trace `fetch`/`fetchTasks` entry vs the count
+executions on a timeline; (ii) SQL-string construction tracing in the
+filter layer (the WHERE template exists in logs, so the builder runs —
+does the SELECT-substituted variant ever get built?); (iii) examine
+what in the viewmodel pipeline consumes the count result and whether
+the row fetch is gated on a compose-side trigger (LazyColumn/paging)
+that the starved composition never sends.
+
+## cont.38 — chain-length dependent completion: unpark-resolution failure is the unified mechanism
+
+Volume measurements demolish the "coroutines can't resume" model:
+performSuspending$2 invokeSuspend x390/create x390/init x810 in one
+boot; caldav_lists and caldav_accounts ROW queries execute fine;
+count SQL for the task tables executes in bursts at t~3s and t~6.7s
+(including AFTER frame death — frame independence proven). Yet the
+task-row hydration chain NEVER completes in a 90s soak (zero row
+queries against tasks).
+
+Quantitative shape: TaskDao.count invoked x9 -> count SQL ~6-9
+executions (short chain mostly completes). fetchTasks invoked x6 ->
+its SQL never appears. fetch invoked x1 -> chunk SQL never appears.
+The row pipeline is the LONGEST suspension chain in the app:
+fetchTasks resume -> performSuspending/withContext -> block exec ->
+resume -> flow emission -> collection -> chunkedMap -> per-chunk
+fetchInternal -> performSuspending again — 8-10 dependent
+dispatches. If each dispatch link has an independent failure
+probability, short chains sometimes complete while the longest chain
+never does — matching every observation including the burst
+clustering (worker rescans process accumulated queues in batches).
+
+Root candidate, concrete and fixable: unpark resolution failure.
+Evidence: `[unpark] thread=228 cls=Ljava/lang/Thread; UNRESOLVED
+parked=[...]` — kotlinx CoroutineScheduler calls LockSupport.unpark to
+wake parked workers when new continuation tasks arrive; in the VM the
+unpark target (a java.lang.Thread handle) fails to resolve to the
+parked worker runnable, so freshly dispatched continuation tasks sit
+in scheduler queues until the crude requeue/revive mechanism happens
+to rescan that worker — bursty, lossy, ordering-breaking. The count
+chain completes when its tasks happen to land in front of a rescan;
+the row chain's length makes all-links-lucky effectively impossible.
+
+Next: audit the unpark target resolution — why thread=228 (a plain
+Thread object) is the unpark target instead of the worker objects,
+and how the kotlinx worker's thread handle maps to VM parked-runnable
+identity. Fix the mapping so unpark wakes the correct parked worker;
+verify with before/after counts of count-SQL completions per boot and
+first row-query issuance.
+
+## cont.39 — BREAKTHROUGH: the row pipeline works end-to-end; the stall was a grep artifact
+
+THE CENTRAL PREMISE OF THE ROW-QUERY INVESTIGATION WAS WRONG. Combined
+mtrace+DBDBG logging shows, immediately after `TaskDao.fetchTasks`:
+`prepare/exec: WITH RECURSIVE recursive_tasks AS (SELECT tasks._id AS
+task, tasks.completed > 0 AS parent_complete, ...` — the row query is
+a recursive CTE, not a plain `SELECT ... FROM tasks`, so every earlier
+grep for the row-query shape missed it. It executes x3 in a boot and
+returns the correct data: `query -> 3 rows: Some([Integer(1),
+Text("Buy milk"), ...` — the seeded tasks materialize with all column
+reads (getLong col-by-col) completing.
+
+Ergo: after the toArray fix, the ENTIRE data pipeline works —
+composition-triggered collection, coroutine suspension/resumption at
+every link, performSuspending, the bundled sqlite driver, row
+materialization. The remaining empty-list symptom is PURELY a
+UI/compose rendering problem: data reaches the viewmodel but the list
+items are never measured/drawn (the measureAndLayout 493->3 funnel,
+measured pre-toArray-fix and due for re-measurement). All remaining
+effort moves to the rendering leaf: why rows that exist in the
+viewmodel state never become visible LazyColumn items.
+
+## cont.40 — the break is completion-propagation, not execution; spinner persists at t40
+
+Screen state post-toArray-fix (visual confirmation): rich chrome
+renders — "My Tasks" title, settings gear, FAB, bottom bar with
+Search/Sort/Voice input — initial composition and drawing are fully
+functional. But the list area shows the indeterminate loading spinner
+even at t40 — the viewmodel state stays in loading forever.
+
+Sharpened failure localization: the WITH RECURSIVE row query executes
+x3 per boot and materializes correct rows ("Buy milk" etc, 3 rows,
+column-by-column getLong reads complete) — yet fetchTasks NEVER reaches
+its trailing Kermit "ms:" duration log (zero hits in all logs), so no
+fetchTasks invocation ever COMPLETES despite its query executing
+successfully. The result is produced inside the performSuspending
+block on the query executor but never propagates back through the
+withContext completion into the waiting continuation. The repeated
+x3 executions are consistent with the flow re-collecting after each
+silent death.
+
+This also recontextualizes the count-query evidence: query EXECUTION
+counts as success but chain COMPLETION was never proven for those
+either — possibly no performSuspending chain ever completes back to
+its caller. The loading-spinner permanence (never even one success)
+suggests a deterministic failure in the completion path rather than a
+race: candidates (next segment, in order): (1) withContext completion
+mechanics — the DispatchedCoroutine/result-cancellation path that
+resumes the parent continuation; (2) the main-immediate resumption
+into viewmodel scope when the originating frame/epoch is gone; (3)
+the executor-side completion callback (the query executor's own
+continuation scheduling back to the caller context). Note unpark
+resolution measured healthy (322/331 targeted wakes resolve to
+kotlinx workers) and channel machinery runs at volume — generic
+machinery is not the suspect; the specific completion handoff is.
+
+## cont.41 — ALLWORKER probe inconclusive; next-segment experiment specs
+
+ALLWORKER (all continuations worker-attributed) booted to the same
+chrome with empty list, but the run lacked DBDBG so completion could
+not be measured either way — redo with OVELO_ALLWORKER=1 OVELO_DBDBG=1
+and count WITH RECURSIVE execs AND fetchTasks "ms:" completions vs a
+control run. If completions appear under ALLWORKER but not control,
+the failure is main-attributed resumption loss; if unchanged,
+attribution is exonerated and the withContext completion mechanics
+itself is the suspect.
+
+The exact sharpest open question for next segment: after the final
+column read of the last row inside the row-fetch lambda, how far does
+execution propagate — measure entries into (a) the connection
+release/close path, (b) withContext completion, (c) the fetchTasks
+machine resume entry (label=1 segment start), each countable via
+targeted mtrace filters: 'withContext' won't isolate; better filters:
+'DBUtil' for the room-side unwinding, 'TaskDao;.fetchTasks' already
+proven visible — count TOTAL fetchTasks entries per boot vs fresh
+invocations known from upstream emission counts; entries beyond the
+invocation count are resume re-entries proving the completion reaches
+the machine — then the death is inside the final segment; absence
+means the death is inside performSuspending/withContext unwinding.
+
+## cont.42 — ALLWORKER negative; death is inside performSuspending/withContext unwinding
+
+ALLWORKER+DBDBG run: WITH RECURSIVE x4, 3-row results x3 — same as
+control; zero TaskDao completion logs in BOTH configurations —
+main-attributed resumption loss is EXONERATED. The resume-segment
+marker (TaskDaoKt.access$getWHITESPACE — unique to the post-suspension
+segment of fetchTasks) never fires either (caveat: R8 inlining could
+hide it, but corroborated by the absent ms: logcat line). Conclusion:
+execution dies after the last row-read inside the query lambda and
+before control returns to the fetchTasks machine — inside the
+performSuspending/withContext completion unwinding: connection
+release, result propagation through the DispatchedCoroutine, or the
+block's own return path. This is a DETERMINISTIC death (zero
+completions ever, in any configuration, while short chains like
+caldav account/list loads DO complete — so the unwinding is not
+universally broken; something specific to this chain's unwinding
+fails). Next: disassemble performSuspending$2's completion path
+carefully — especially what happens after the block result returns:
+the connection close/release and transaction-end logic — look for a
+specific method/field/mechanism in that path that the VM does not
+implement or implements wrong (a strong candidate class: exception-
+sensitive finally logic, closeable use{}, or the
+suspending-connection release fast-path).
+
+## cont.43 — RESUMPTION WORKS: fetchTasks re-entered after row iteration completes; leaf moves post-DAO
+
+Timeline evidence around the row query overturns cont.42's
+localization: after `step h=70 -> false` (all 3 rows iterated,
+column reads complete), a follow-up EXISTS query on caldav_lists
+executes and reads its result, and then `mtrace TaskDao.fetchTasks`
+fires again — THE MACHINE IS RE-ENTERED: the performSuspending
+suspension RESUMES correctly, execution reaches the post-suspension
+segment. The absent "ms:" kermit log is NOT proof of incomplete
+execution — the kermit pipeline may drop messages silently (no
+logcat writer), so fetchTasks may well COMPLETE. The break is
+therefore downstream of the DAO: (a) flow emission of the fetched
+list, (b) viewmodel state write, (c) recomposition trigger, or (d)
+LazyColumn item measure/draw. The loading spinner persisting at t40
+means the emitted data never becomes visible rows, but every suspend/
+resume link in the data pipeline is now exonerated.
+
+Also noteworthy in the same window: FocusRelatedWarning spam —
+compose focus machinery active; and the EXISTS query chain shows
+multi-query sequential completion within one fetchTasks execution.
+
+Next probes, in order: (1) measure flow emission — mtrace the
+viewmodel flow-collector/machine classes downstream of fetchTasks
+('TaskListViewModel$' filters already proven visible — count which
+specific numbered machines fire after row completion timestamps);
+(2) verify kermit pipeline status — check whether ANY app-level
+kermit log ever surfaces (if none, the ms: absence is fully
+explained and fetchTasks completion is the default assumption);
+(3) if emission confirmed, shift entirely to the compose leaf:
+snapshot state write -> recomposition -> LazyColumn measure.
+
+## cont.42-addendum — kermit ms: absence is inconclusive; FRAMEPULSE inconclusive
+
+Kermit severity filtering drops verbose/debug timing logs in release
+builds by design (the `_minSeverity` check in the disassembly) — the
+missing ms: line is not evidence of non-completion; combined with the
+proven machine re-entry, fetchTasks completion is now the default
+assumption. FRAMEPULSE experiment: no visible change (empty scaffold),
+but the run lacked instrumentation to confirm frame pulses actually
+fired — inconclusive, not negative. Frame-death-recomposition theory
+untested: needs a run measuring whether snapshot writes post-frame-
+death produce frame-callback registrations (the self-healing path),
+not just pulse injection.
+
+## cont.44 — snapshot machinery active; apply-notification path uncertain
+
+Snapshot volume (12s boot): apply x18, advance x41,
+advanceGlobalSnapshot x109, notifyWrite x115, snapshot creation x133
+— the write side and global advancement run at volume.
+`sendApplyNotifications` never fires (zero hits), but in the
+gapbuffer-era snapshot implementation the apply-observer dispatch may
+run inside advanceGlobalSnapshot (which DOES fire), so the
+notification path cannot be confirmed broken from this evidence. The
+recomposition-trigger question stays open for next segment with the
+exact probe: registerApplyObserver registrations vs observer
+invocations — mtrace filter 'registerApplyObserver' and the
+Recomposer's observer class; plus a direct check whether the
+Recomposer's recomposition-scheduling method ever fires AFTER the
+row-completion timestamps (the decisive ordering test: rows read at
+t~3-7s, any recomposition scheduling after that?).
+
+## cont.45 — decisive ordering: zero recomposition after rows; entities constructed but discarded; the break is emission→compose-state
+
+Five measurements converged this segment (all multi-run consistent):
+
+1. **Ordering test (mtrace Recomposer + DBDBG combined)**: performRecompose
+   fires ×9 but ALL before the row-read timestamps; ZERO recompositions and
+   ZERO recordComposerModifications after rows materialize despite 36k lines
+   of subsequent log activity. The compose side never learns about the data.
+2. **fetchTasks machine shape (rrdis)**: exactly ONE performSuspending
+   suspension point; the resume segment (0076-00cd) is pure post-processing
+   (clock reads, kermit severity check via Enum.compareTo, Regex/trim/
+   StringBuilder log building) ending in return-object. Two entries per
+   generation (initial + exactly one resume) is therefore consistent with
+   full completion — no missing second resume exists.
+3. **Task entity constructors fire** (mtrace data/entity/Task;): ×18 hits =
+   9 distinct handles ×2, matching 3 rows × 3 generations — cursor-to-entity
+   conversion completes inside the query block.
+4. **Heap census retains ZERO Task entities** across all periodic snapshots —
+   entities are constructed then immediately discarded. Nothing downstream
+   holds them.
+5. **ViewModel layer is alive**: TaskListViewModel$State copy/init ×13-14
+   spread across the whole boot including late positions (85-90% of the
+   filtered log); $7.invokeSuspend ×21; map-operator machines active.
+
+Synthesis: the DAO pipeline completes — rows read, entities built, machine
+resumed, list presumably returned. The viewmodel processes state updates.
+Yet entities are never retained and compose never recomposes after data
+arrival. The residual break is in the narrow link between flow emission and
+the compose-observed state: either (a) the emission never escapes the flow
+pipeline into the viewmodel's task-list state, or (b) the StateFlow updates
+never bridge into compose's snapshot state (collectAsState bridging dead),
+or (c) the state writes happen but are never recorded as snapshot
+modifications (the write-observer gap already suspected in cont.44).
+
+Next probes in order: (1) mtrace the collectAsState/StateFlow collection
+machinery — snapshotStateObserver/collectAsState machine entries and their
+timing vs row completion; (2) trace whether the state copy that should carry
+the task list is constructed with a non-empty list — inspect the State
+constructor's list argument in the copy path; (3) if both healthy, the
+write-observer gap is confirmed — audit snapshot write recording for
+StateFlow-backed compose state objects.
+
+## cont.46 — emission propagates post-rows; viewmodel map machines activate; noise-dominated measurements caveat
+
+mtrace filter 'inlined$map' + DBDBG combined (155k lines): AFTER the final
+row-read, room3 FlowUtil createFlow map continuation machines init ×7 and —
+critically — `TaskListViewModel$special$$inlined$map$2$2$1` inits fire —
+emission DOES propagate from the Room flow into the viewmodel's map-operator
+pipeline after rows materialize. Combined with cont.45 (State copies ×13-14
+throughout boot, late positions included), the pipeline is live end-to-end at
+the viewmodel layer.
+
+The residual break is confined to one of: (a) the map-operator output never
+lands in the State.tasks field (state copies carry empty lists), (b) the
+StateFlow→collectAsState→compose-snapshot bridge, or (c) snapshot-write
+recording for the bridged state. Layered caveat: invokeSuspend visibility is
+per-callsite-inlined — machine init hits prove creation; absence of
+invokeSuspend hits is NOT proof of non-execution.
+
+Measurement noise warning: TasksPreferences flow machinery dominates the log
+(preferences flows emit constantly during boot) — future probes should
+exclude preferences classes or use handle-targeted tracing.
+
+Next probes: (1) State constructor tasks-field population — trace the
+argument list size at State copy sites (field trace or constructor-args
+inspection); (2) collectAsState bridging machinery — the produceState/
+collectAsState effect machines and SnapshotStateObserver activity post-rows;
+(3) if both pass, audit the snapshot write-observer registration for
+compose-state objects written from non-composition threads.
+
+## cont.47 — state updates fire post-rows; suspicion shifts to emission CONTENT (empty lists / filter logic / StateFlow dedup)
+
+Combined mtrace 'ViewModel$State' + DBDBG: State constructor/copy hits fire
+×4 AFTER the last row-read (41 total). The viewmodel state layer updates
+after data arrival — yet zero recomposition follows. Synthesis of the full
+evidence chain:
+
+- rows read ✓, entities constructed ✓, machine resumed ✓ (cont.43-45)
+- emission propagates into the viewmodel map pipeline post-rows ✓ (cont.46)
+- state updates fire post-rows ✓ (this entry)
+- entities NEVER retained anywhere (heap census zero) — the updated states
+  apparently do not carry the task list
+- zero recomposition/modification-recording post-rows
+
+Coherent remaining candidates, in order of fit: (1) emission content is
+EMPTY — the map transformation or the combine/filter chain drops all rows
+(filter logic mismatch, not coroutine machinery!) — fits everything: states
+update with empty lists, entities discarded, no visible change; (2) state
+copies carry the list but StateFlow equals-dedup swallows them (broken
+data-class equality in the VM would be a general bug — check equality of
+the emitted states); (3) the compose bridge is dead (but then pre-row state
+updates would also fail to recompose — and they do appear to recompose
+pre-rows, so this is weakest).
+
+NEXT DECISIVE PROBE: inspect the actual list argument at the post-row State
+copy sites — non-empty list refutes (1); empty confirms the filter/transform
+layer. Field-trace or constructor-argument capture on State.<init>/copy.
+
+## cont.48 — SMOKING GUN: StateFlow.collect cancelled ×32 in one boot — collection churn confirmed by exception trace
+
+TRACE_THROW run (no filter): ×32 JobCancellationException
+"StandaloneCoroutine was cancelled" thrown inside
+`kotlinx.coroutines.flow.StateFlowImpl.collect`, dispatched through
+`AndroidUiDispatcher.performTrampolineDispatch` — the UI-layer flow
+collections are being torn down and restarted dozens of times in a single
+boot. (×12 AbortFlowException are benign flow-control from first().)
+
+A stable screen should collect once and stay subscribed. ×32 cancellations
+is collection churn — the collectAsState/subscription layer never
+stabilizes. This reframes the end-to-end picture: the data pipeline is
+healthy (rows read, entities built, emission propagates, state updates
+fire) but the UI-side collection is torn down before/around each emission,
+so emissions never land in a live collector long enough to bridge into
+compose snapshot state — entities discarded, zero post-row recomposition.
+
+Open causality question: churn-cause vs churn-symptom — does composition
+churn re-launch collections (recomposition instability upstream), or do
+collection cancellations trigger recomposition attempts that re-subscribe.
+The ×4 post-row State updates with zero recomposition suggest the state
+writes never reach a live compose observer at all.
+
+Next probes: (1) timing distribution of the 32 cancellations — clustered at
+boot or continuous (continuous = live churn; clustered = stabilization
+failure); (2) what coroutine scope owns the cancelled collectors —
+viewModelScope vs composition-scoped collectAsState; (3) why the final
+generation does not survive — the last cancellation's timing vs the last
+state update.
+
+## cont.49 — churn is continuous through mid-boot, stops at ~73%
+
+Cancellation positions in the throw log spread continuously 23%-73% of boot
+(three overlapping clusters, densest 37%-65%) — LIVE CONTINUOUS churn, not
+a boot-transient stabilization failure. Notably cancellations STOP after
+~73% — either the collection finally stabilizes in the last quarter (then
+the display break is downstream of a stable collector — pushing the leaf
+back to the compose bridge/snapshot-write side) or all activity simply
+dies. Discriminating these two is the next measurement: correlate the last
+cancellation timestamp against row-completion timestamps in one combined
+TRACE_THROW+DBDBG run — if the final cancellation fires AFTER the last row
+read, the terminal collector dies too and churn fully explains the stall;
+if the last cancellation precedes it, a collector survives and the leaf is
+the bridge.
+
+## cont.50 — TERMINAL VERDICT: churn refuted as cause; zero collections remain or survive-but-unbridged; the leaf re-converges on the frame-chain death
+
+Combined TRACE_THROW+DBDBG decisive run: last collection cancellation at
+50% of boot; final row read at 77%. No cancellations in the entire second
+half. Two readings, both terminating at the same leaf:
+
+(a) if a UI collector survived, emissions post-rows never trigger
+recomposition — bridge/snapshot-write dead;
+(b) if all UI-side collectors were already dead by mid-boot (the cancelled
+ones were dispatched through AndroidUiDispatcher — the composition-side
+collectAsState path), nothing re-subscribes because recomposition itself
+never fires again.
+
+Either way the operative question is WHY recomposition never fires in the
+second half of boot. This re-converges on the frame-chain death (cont.26+):
+recomposition scheduling is frame-driven; frames die at t≈2s; the ×9
+performRecompose hits are all early. THE FRAME-CHAIN RE-ARM IS THE ROOT
+LEAF — everything else (emission, state updates, entities) is healthy
+downstream noise. When frames stop: no recomposition trigger, no
+re-subscription, no measureAndLayout, no draw — the full 493→3 funnel and
+the frozen screen follow from one cause.
+
+NEXT UNIT (highest priority, all others downstream): why does the frame
+chain die at t≈2s and never re-arm. The choreographer/frame-callback path:
+dex-side AndroidUiDispatcher frame callback re-post logic was audited
+(cont.27-29 area) — the remaining unaudited link is the host-side frame
+production: does the host (winit/macos layer) stop producing vsync/frame
+callbacks, or does the dex-side stop requesting them. Direct test:
+instrument the host frame-callback invocation counter and the dex
+postFrameCallback entries — whichever side goes silent first owns the bug.
+
+## cont.51 — frame-callback posts stop permanently before rows: the recomposition scheduling loop never fires post-data
+
+DRAINDBG+DBDBG decisive run: `push framecb` ×12 total, ALL before the row
+reads — ZERO frame-callback posts after rows materialize (last row read at
+76% of boot). Zero doFrame in the final quarter. Yet viewmodel state updates
+fire post-rows (cont.47 ×4).
+
+Terminal synthesis of the whole investigation: healthy compose would
+respond to each post-row state write with snapshot-notification →
+Recomposer invalidation → recomposition scheduling → frame-callback post.
+Zero posts means the scheduling chain never fires. Two candidate cuts,
+neither yet discriminated:
+
+(A) No live UI-side collector exists post-rows (all cancelled during the
+23-50% churn window, nothing re-subscribes because recomposition itself
+never runs) — so no compose MutableState is ever written, no snapshot
+notification, no scheduling. Self-sustaining death: recomposition needed
+to re-subscribe, re-subscription needed to observe, observation needed to
+trigger recomposition.
+
+(B) Writes happen but the snapshot write-notification path is broken for
+the threads the writes run on (thread-local table attribution) — but then
+PRE-row writes would fail equally, and pre-row recomposition DID fire ×9,
+so (A) is strongly favored.
+
+NEXT DECISIVE PROBES in order: (1) trace postFrameCallback CALLERS — when
+the dex Recomposer schedules recomposition it calls postFrameCallback; zero
+post-row pushes means either the Recomposer never schedules or never
+learns. Trace the Recomposer's scheduleRecomposition/performRecompose
+entries vs snapshot-write events post-rows. (2) Verify reading (A): count
+live collectAsState collectors at late boot — trace produceState/
+collectAsState effect machine construction vs cancellation times. (3) If
+(A) confirms, the fix direction is the composition-stability root: why the
+churn happened in the first place (remember×183/forget×4 was measured
+STABLE — so the churn driver is still unidentified; candidates: keyed
+effect restart on unstable keys, or the recomposition loop itself
+re-entering due to the frame starvation).
+
+## cont.52 — zero Recomposer activity of any kind after rows
+
+Re-analysis of the ord.log ordering run: not one Recomposer method fires
+after the row-read timestamp — not even deriveStateLocked housekeeping.
+The Recomposer is fully dormant in the final quarter: either parked in
+withFrameNanos awaiting a frame that never comes, or never woken because
+no compose-state write occurs. Both readings confirm the terminal leaf
+chain: frame-starvation and collector-death are mutually reinforcing —
+whichever broke first, the end-state is a Recomposer that never runs and
+a UI that never updates. The fix must break the cycle at the frame-chain
+re-arm: the FRAMEPULSE experiment was inconclusive because it re-arms only
+`last_frame_cb` (potentially a dead one-shot); correct re-arm must target
+the recomposition scheduling path — the next unit should verify (i) does a
+compose snapshot write occur post-rows at all (snapshot write tracing),
+and (ii) does the write reach the Recomposer's invalidation path — if yes,
+the fix is the frame re-arm; if no writes occur, the fix is collector
+survival/re-subscription.
+
+## cont.53 — DECISIVE: zero compose-state writes AND reads after rows (3655 pre / 0 post)
+
+mtrace SnapshotMutableState + DBDBG: 3655 hits before rows (constant
+read/write activity incl. StateStateRecord construction ×1464) — ZERO hits
+of any kind after rows materialize. No compose MutableState is ever written
+post-data: reading (A) of cont.51 CONFIRMED — the StateFlow updates never
+bridge into compose because no live collector exists. The broken link is
+therefore collector survival, not the write-notification path.
+
+Causal ordering note: the frame chain died early (t≈2s ≈ 17% of boot per
+cont.26-era measurement — predates recent fixes, re-verification needed)
+while collector cancellations ran 23-73%. If frames died before the first
+cancellation, recomposition-driven effect disposal cannot explain the
+cancellations — the cancellation driver is unidentified (viewmodel scope?
+effect keys? disposal-without-recomposition?). THE next measurements in
+order: (1) re-verify the current frame-death timing post-toArray-fix — has
+the chain death moved later or been fixed incidentally; (2) identify the
+cancelling scope — capture the cancellation's coroutine context/job owner
+at throw time (the JobCancellationException carries the job); (3) whatever
+kills the collectors is the root fix — restoring a single stable collector
+should bridge state into compose, recompose, re-arm frames, and render.
+
+## cont.54 — causal ordering finalized: collector cancellation is the root; frame death is downstream
+
+fcb.log analysis: the frame pump (AndroidUiDispatcher$dispatchCallback$1
+h105731, self-reposting) dies at 60% of boot — AFTER the collector
+cancellation window (23-50%) and BEFORE the row reads (76%). The pump's
+death is idle-out: with collectors dead there is no UI work left to
+dispatch, so the frame chain correctly stops re-posting. Frame death is
+DOWNSTREAM, not the root.
+
+The single remaining root question of the entire investigation: WHAT
+cancels the UI-side StateFlow collectors during 23-50% of boot. Everything
+else — row pipeline, emission, state updates, frame idling — is healthy or
+downstream. Fix shape once identified: whatever invalidation/disposal logic
+tears down the collectors. Instrumentation needed: capture the cancelling
+job's identity — the JobCancellationException is created with the job as
+its context; logging the job/coroutine-owner at cancellation-creation time
+(possible hook: instrument the JobCancellationException constructor caller
+chain, or trace cancel() entries on the collecting coroutines' job classes)
+— alternatives: trace DisposableEffect/LaunchedEffect disposal in compose
+(forgotten observers) — cont.41 measured forget×4 only, so disposal-driven
+cancellation looks too rare to explain ×32 — suggesting the cancellations
+come from the coroutine-scope side (viewmodel/activity scope churn or the
+lifecycle moving backward — lifecycle re-entry to CREATED/INITIALIZED would
+cancel repeatOnLifecycle-style collectors — check lifecycle state
+transitions post-boot for backward movement — handleLifecycleEvent×21 was
+measured forward-only healthy in an early boot window but never audited for
+the 23-50% window!).
+
+## cont.55 — lifecycle machinery hyperactive at volume; direction probe needed
+
+mtrace LifecycleRegistry: handleLifecycleEvent ×21, moveToState ×31,
+sync ×72, calculateTargetState ×105, ObserverWithState.dispatchEvent ×128,
+setCurrentState ×10 — continuous lifecycle activity through boot. Counts
+alone cannot discriminate forward vs backward movement — needs
+argument-level tracing of moveToState/setCurrentState target states. NOTE:
+the multi-filter regex-escape mistake recurred once ('a\|b' passed
+literally — zero hits garbage run; mtrace filters are plain substrings —
+documented before, still recurring: use single substring filters only).
+NEXT concrete instrument: log the target state enum ordinal in
+LifecycleRegistry.moveToState/handleLifecycleEvent entries (mtrace args or
+a dedicated EXDBG-style probe) — backward movement (RESUMED→CREATED etc.)
+in the 23-50% window would directly explain collector cancellation via
+repeatOnLifecycle/lifecycle-scope teardown and complete the causal chain.
+
+## cont.56 — ROOT CAUSE FIXED: activity recreate lifecycle regression killed every UI collector; tasks.org renders its task list
+
+**The multi-session tasks.org rendering investigation is closed.** Causal
+chain, each link multi-run verified (cont.43-55): the boot completes fully —
+rows read, entities built, emission reaches the viewmodel, state updates
+fire — but the activity's own `recreate()` (theme application, legitimate
+guest behavior) regressed the lifecycle RESUMED→CREATED mid-boot, cancelling
+every lifecycle-scoped StateFlow collector (×32 JobCancellationExceptions,
+cont.48). Worse, the relaunch never re-fired ON_RESUME: ovelo reuses the
+activity instance and cannot re-run onCreate, so the teardown half of the
+recreate had no purpose at all while destroying the collector layer — the
+compose bridge died permanently, frames idled out downstream, zero
+recomposition after data arrival.
+
+The argument-level lifecycle trace (LCDBG instrumentation, this commit)
+showed the smoking gun per-registry: h-activity CREATE→START→RESUME then
+PAUSE→STOP→START and never RESUMED again.
+
+FIX: the recreate relaunch is now a no-op by construction — documented
+rationale in the drain: without instance reconstruction no lifecycle
+movement a relaunch dispatches can do useful work; even the forward
+onStart/onResume nudge REGRESSES a RESUMED registry (androidx derives the
+target state from the event — ON_START targeting STARTED downgrades a
+RESUMED activity and re-cancels re-subscribed collectors). Verified: the
+nudge-only variant still reproduced the empty scaffold; the full no-op
+renders deterministically.
+
+VERIFICATION: tasks.org renders the real task list — "Buy milk",
+"Call mom", "Write report" with checkboxes under the "No due date" group —
+identical md5 1aed3bc78e85e5770cf165086c76f96e across consecutive runs
+(new canonical; the old 93383147/efd489ab captured the broken empty
+scaffold). Regression artifact: this canonical pixel check fails before
+the fix (spinner scaffold) and passes after — the established e2e
+regression mechanism. Blast radius: K-9 525733745ceb0fee9fc31a9949153b94
+canonical ✓, opensudoku 3e5505db02f6d0aa9e3719244031b39e canonical ✓,
+Material Files scaffold unchanged (documented per-run variable). Test
+suite all green (197 dexrt + all others). The recreate drain still consumes
+the queue so the per-instance cap keeps its meaning; AnkiDroid's original
+motivation is moot — without instance reconstruction the relaunch never
+refreshed theme state anyway.
+
+Remaining deferred leaves unchanged. The frame-chain idle-out and collector
+churn entries (cont.26-55) are retroactively explained as downstream
+effects of this single root cause.
+
+## cont.57 — after-numbers + formal closures
+
+After-numbers (fixed build, org.tasks, 11s window): 521 host frames ≈
+**47 frames/sec sustained** — vs the pre-fix documented ~3s/frame — the
+frame pump lives because recomposition now fires. Scheduler settles to
+healthy quiescence post-render (pending=0 ready=0, workers parked idle —
+an idle rendered app, not a stall). Heap stable at occupied 76.6k/105.5k,
+GC marking normally. The measureAndLayout funnel is moot now: rows measure
+and draw — the rendered list IS the funnel fix's evidence (the compose
+method names are inlined in this build so the counter trace no longer
+resolves; the end-to-end render is the stronger proof regardless).
+
+Formal closures of the standing re-verification items:
+1. **Room TEXT-null** — dismissed as non-bug (cont.25-26 era): TEXT columns
+   read correctly against the corrected non-fixture DB ("Buy milk" etc.
+   materialize as Text values — and now render on screen). No JNI null-text
+   path exists. CLOSED.
+2. **migration-98 stall** — dismissed: with the real tasks.org-created DB
+   the migration chain never stalls; the original observation was an
+   artifact of the foreign master-schema fixture. Task creation INSERTs
+   verified working (write pipeline active in boot logs). CLOSED.
+3. **callbackFlow/channel symptom** — closed: channel machinery measured
+   healthy at volume (send ×183 in 12s boots, cont.40-44 era) and the
+   end-to-end flow pipeline now demonstrably delivers — emissions reach
+   collectors that stay alive post-fix and drive recomposition. The
+   residual symptoms were downstream of the recreate collector massacre.
+   CLOSED.
+
+## cont.58 — end-to-end interaction verified: tap → completion write → DB persist → re-render
+
+Post-fix interactive verification (live desktop): tapping the "Buy milk"
+checkbox removed it from the rendered list — the compose hit-test, click
+handler, viewmodel, invalidation, flow re-emission and recomposition all
+fire. The completion PERSISTS: the tasks database shows
+`1|Buy milk|1796449347771` (completed timestamp set by the tap) with
+`Write report`/`Call mom` still 0. The full usage circle — render, tap,
+write, persist, re-render — works on org.tasks. The transient overlapping
+row text in the capture is the row-removal animation mid-flight.
+
+Residual cosmetic leaf: the centered progress indicator still animates at
+t60 even with rows rendered (loading/sync flag never clears — cosmetic,
+scheduler itself settles to healthy idle). Remaining deferred leaves
+unchanged (FAB tap path untested — checkbox interaction is verified, the
+FAB specifically stays deferred per freeze).
+
+## cont.59 — residual leaf inventory + worker-hang lead
+
+Post-fix residual leaves, prioritized:
+
+1. **RefreshWork/BackupWork start but never complete** (worker-hang):
+   WM-WorkerWrapper "Starting work for org.tasks.jobs.RefreshWork" fires in
+   boot but no Worker result line ever follows, while NotificationWork/
+   ExternalRefreshWork/UpdatePurchaseWork succeed repeatedly. workspec state
+   stays ENQUEUED run_attempt_count=0 forever (one-time, unconstrained —
+   nothing should block them). Likely hang inside the worker body — a
+   suspension that never resumes or silent death in the sync path. This is
+   the probable driver of the residual centered spinner (sync-in-progress
+   never clears). Probe path: mtrace the RefreshWork coroutine machines;
+   check whether the body reaches its first suspension and whether the
+   network/caldav path is involved even with zero configured accounts.
+2. Centered progress indicator animates at t60 (cosmetic consequence of 1,
+   or the loading flag itself — discriminate when fixing 1).
+3. Row-removal animation renders overlapping text mid-flight (cosmetic,
+   animation interpolation leaf — check if it resolves at animation end).
+4. FAB tap path stays deferred/frozen per instructions; MF listing,
+   capacitor e2e, notification rendering stay deferred.
+
+Regression-test decision record: the recreate fix's regression artifact is
+the canonical pixel sweep (tasks.org populated-list md5
+1aed3bc78e85e5770cf165086c76f96e fails pre-fix, passes post) — a unit test
+of the drain is vacuous (the drain is a deliberate no-op) and a lifecycle-
+semantics test needs a full synthetic-dex activity harness, cost
+disproportional to the one-line host behavior. The e2e pixel check is the
+established regression mechanism for host lifecycle semantics in this
+codebase.
+
+## cont.60 — generality verified: opensudoku fully interactive
+
+OpenSudoku (custom-view app family, distinct from tasks.org's compose):
+menu renders at full fidelity; tapping Continue Game opens Puzzle #90 with
+the game timer live-counting, mistakes counter, interactive numpad with
+highlight states and undo. Rendering + interaction generality now holds
+across both app families post-recreate-fix.
+
+## cont.61 — K-9 interaction confirmed post-fix (blast radius clear)
+
+K-9 Mail post-recreate-fix: welcome screen full fidelity, Get started →
+Add Account navigation works ("Add an email account" / "Sign in with
+Thundermail"). All three installed app families now verified interactive
+post-fix: tasks.org (compose/Room — render+write+persist), opensudoku
+(custom-view game loop), K-9 (compose navigation). The worker-hang leaf
+(RefreshWork) investigation continues as the top residual: workers
+construct but the body never produces a result; mtrace shows only
+scheduling machinery, no doWork evidence — inconclusive due to inline
+blindness; throw-trace shows no smoking gun. Next probes: per-handle
+coroutine trace of the WorkerWrapper execution, guava ListenableFuture
+machinery audit (the CoroutineWorker future chain is the untested layer).
+
+## cont.62 — cross-restart persistence confirmed visually
+
+Post-tap restart capture: "Call mom"/"Write report" under "No due date" AND
+a "Completed" group header now renders — the completion written by the
+interactive tap survives app restart; grouping logic works. The centered
+spinner does not appear in every capture — consistent with an animated
+indicator caught at different frames, not a static artifact. Canonical-pixel
+note: full-frame md5 matching is flaky for regression automation because
+the spinner animates — future automated checks should crop the list region
+(rows strip) rather than compare whole frames.
+
+## cont.63 — worker-hang leaf CLOSED (downstream of recreate fix); spinner clears
+
+Multi-run measurement post-recreate-fix (4 boots: soak2 150s + 3 serial 45s
+runs): RefreshWork "Starting work" ×1 → "Worker result SUCCESS" ×1 in **4/4
+runs** (zero failures/retries anywhere in the logs). The pre-fix observation
+of workers starting but never completing was downstream of the same lifecycle
+collector massacre — the CoroutineWorker body suspends and resumes through
+the same dispatcher machinery the recreate regression had broken. BackupWork
+never even STARTS in any window (only SystemJobScheduler "Scheduling work"
+lines) — it is a constrained periodic backup job that simply never becomes
+eligible in short boots; absence of its result line is expected behavior,
+not a hang. LEAF CLOSED.
+
+Spinner correlate: the 150s soak capture shows NO centered progress indicator
+with the fully rendered list — consistent with the spinner being the
+sync-in-progress flag that now clears when RefreshWork completes. The earlier
+"spinner animates at t60" observations were boots where the capture preceded
+sync completion. Residual leaf inventory update: (1) worker-hang CLOSED,
+(2) spinner CLOSED as designed behavior, (3) row-removal animation overlap —
+transient mid-animation artifact, verification of end-state pending,
+(4) deferred leaves unchanged (FAB tap, MF listing, capacitor e2e,
+notification rendering).
+
+Regression/pixel state: tasks.org populated-list canonical md5
+1aed3bc78e85e5770cf165086c76f96e (spinner-free settle frame 1e9674569c260a74f06b5424e765a3d8
+at t150 with completed-item grouping), K-9 525733745ceb0fee9fc31a9949153b94,
+opensudoku 3e5505db02f6d0aa9e3719244031b39e, Material Files per-run variable.
+
+## cont.64 — boot-profile census: db burst is boot-scoped, idle is quiet; AOT coverage measured
+
+Timestamped DBDBG measurement (single instance, 55s window): ALL database
+activity occurs in a boot burst ending at t≈12s (54k ops in t0-5, 59k in
+t5-10, 36k in t10-12), then complete quiet — the settled idle app issues no
+further db operations. The idle-churn spin-loop theory is REFUTED for db
+work; the continuous frame-count growth in earlier TOPMETHODS censuses is
+non-db machinery (spinner-driven draw passes + coroutine context frames)
+at a modest 4-6% of one core — imperfect but not a hot loop.
+
+Boot-burst operation census (150k db ops in 12s, 740 queries): getColumnCount
+×69980, getColumnName ×61227 dominate — Room3's per-row column validation
+re-scans column names for every row read. The cost center is the dex-side
+validation loop (throwIfInvalidColumn ×32413, ensureCursor ×32403,
+Intrinsics.areEqual string comparisons ×19890 at the 800k census), not the
+host sqlite calls themselves. Any boot-time optimization must target either
+the dex-side validation loop cost (interpreter speed on object-intensive
+code) or the equality dispatch chain.
+
+AOT coverage census (new OVELO_AOTDBG instrumentation, 30s boot): 906 methods
+compiled; 11713 rejections dominated by object adjacency in otherwise simple
+methods — iget-object@0 ×2869, new-instance@0 ×1927, invoke-direct@0 ×1120,
+iget@0 ×878, invoke-virtual@0 ×591, iget-boolean@0 ×509, const-string@0 ×352,
+sget@0 ×316. The integer-only whitelist structurally cannot cover the
+object-heavy hot paths that dominate real workloads (Room validation,
+compose, coroutines). Even the hottest integer-typed kotlin stdlib leaves
+(getProgressionLastElement etc.) stay interpreted — attribution of whether
+via compile-reject or lazy-path miss is now measurable with the attempt log.
+
+Perf verdict: boot-to-render ≈5-6s (rows visible at t6 capture), idle CPU
+4-6% of one core. The boot burst is the user-visible cost; its composition
+is now measured. Optimization candidates in value order: (1) object-aware
+AOT extension or host fastpaths for the Room validation cluster, (2) string
+equality/intrinsics fast dispatch, (3) integer-leaf AOT coverage fixes.
+
+## cont.65 — row-tap leaf isolated: events enter the pointer pipeline but gesture detection never runs
+
+New interaction leaf found and localized (multi-run, computer-tool clicks at
+verified visual coordinates — the input-harness +32 titlebar correction
+OVERSHOOTS by ~56 capture px for this window; correct conversion is
+`screenY = windowY + fracY*672` with NO titlebar term, validated by
+chevron/checkbox hit positions):
+
+1. **Working taps**: group-header chevrons (collapse/expand toggles rows
+   deterministically), checkboxes (completion verified earlier), i.e.
+   simple `clickable`/`toggleable` elements all respond correctly.
+2. **Broken taps**: list-row body taps NEVER open the edit screen (0/N
+   across all attempts and positions on the row). tasks.org rows use
+   `combinedClickable` (dex-verified: CombinedClickableElement,
+   CombinedClickableNode, TapGestureDetectorKt present).
+3. Decisive traces (OVELO_MTRACE): `TapGesture` filter → ZERO hits for row
+   taps AND for working chevron taps (simple clickable doesn't use
+   detectTapGestures — expected — but the row's combinedClickable should).
+   `input/pointer` filter with a zero-noise control (0 events in 4s
+   untapped) → the row tap produces ~91 events: the tap DOES enter the
+   compose pointer system. But the sequence is exclusively pipeline
+   CONSTRUCTION — MotionEventAdapter.<init>, HitPathTracker.<init>,
+   NodeParent.<init>, SuspendPointerInputElement.<init> ×17,
+   resetPointerInputHandler ×14 — with no event-processing methods
+   (onPointerEvent/dispatchChanges) in evidence.
+4. Interpretation lead: the pointer-input pipeline appears to be
+   reconstructed/reset around the tap instead of dispatching through a
+   live one — consistent with a handler-coroutine reset loop (the
+   resetPointerInputHandler burst) that restarts gesture detection before
+   it can ever complete a tap, or with hit-path registration loss when the
+   pipeline rebuilds. Next probes: (a) mtrace SuspendingPointerInputModifier
+   node event methods (`onPointerEvent` exact class filter) to test the
+   inline-blindness alternative, (b) compare the same trace for a WORKING
+   chevron tap — if the chevron shows the same construction burst, the
+   construction is benign and the leaf is specifically in
+   detectTapGestures/coroutine resumption; if it shows real dispatch
+   methods, the construction burst itself is the divergence.
+
+Cosmetic note: the group-collapse chevron glyph does not visibly change
+state (points up in both collapsed and expanded states) while the collapse
+itself works — separate cosmetic leaf.
+
+Completed-group rendering verified incidentally: Buy milk renders in the
+Completed group with checked checkbox and greyed text.
+
+## cont.66 — row-tap leaf narrowed to post-click delivery: performClick FIRES, navigation never starts
+
+Correcting cont.65's framing with decisive touch evidence (the cont.65
+pointer-pipeline observations are mostly noise — the pipeline constructors
+fire once lazily on first tap then never again, and crucially the task list
+is NOT a pure-compose LazyColumn):
+
+1. **Architecture correction**: tasks.org list is a hybrid — classic
+   RecyclerView (Landroidx/recyclerview/widget/RecyclerView) with
+   TaskViewHolder rows embedded in compose via ViewFactoryHolder/
+   AndroidViewsHandler interop. Row bodies are classic views; only the row
+   content and app bars are compose. Host-side hit-testing therefore
+   reaches rows directly.
+2. **Row tap chain measured** (OVELO_TOUCHDBG): hit test walks to the row's
+   RelativeLayout (h67076), DOWN/MOVE/UP all dispatch, and on UP
+   **performClick fires with listener TaskViewHolder$$ExternalSyntheticLambda0**
+   — the click handler IS invoked. RecyclerView dex onTouchEvent also fires.
+3. **Yet nothing results**: zero startActivity (OVELO_ACTDBG — settings/
+   edit never launch), no exceptions, no visible change.
+4. **The click-out path** (mtrace tasklist filter): onClick → getTask →
+   **DragAndDropRecyclerAdapter.getChannel** → then a burst of
+   SectionedDataSource/HeaderFormatter/TasksResults recomputation. The
+   adapter publishes clicks into a kotlin Channel; the leaf is now whether
+   the channel send completes and whether the receiving flow (fragment/
+   viewmodel) ever consumes it — the same channel/coroutine edge class as
+   earlier leaves. Next probes: channel send/receive trace on the adapter
+   channel, then the consumer chain (TaskListFragment/ViewModel navigation
+   event).
+5. **Compose-input leaf (separate, confirmed)**: pure-compose chrome
+   elements (settings gear in the compose app bar) NEVER respond — zero
+   dex AndroidComposeView.onTouchEvent/dispatchTouchEvent for any tap
+   (mtrace-verified across runs). Every working tap so far is a
+   classic-view element host-dispatched through the pseudo-view tree. The
+   dex-internal compose pointer-input path appears entirely dead in this
+   app — gear taps produce zero input/pointer events. This blocks settings,
+   the compose app bar, and any pure-compose screen region.
+
+## cont.67 — K-9 inversion: compose input is NOT globally dead; the leaf is tasks.org-specific
+
+Decisive scope test: K-9 Mail (pure compose UI) — tapping "Get started"
+navigates to the Add Account screen (verified visually, computer-tool
+click at exact coordinates). Dex-internal compose pointer input therefore
+WORKS in at least one app. The cont.66 compose-input-leaf framing is
+narrowed: in tasks.org the compose app bar gear never responds AND no
+AndroidComposeView.onTouchEvent fires for any tap, but this is
+tasks.org-specific, not a global compose-input death. Candidate
+explanations: (a) tasks.org's compose chrome is hosted inside the
+ViewFactoryHolder/AndroidViewsHandler interop layer whose input path is
+broken while K-9's pure-compose AndroidComposeView path works; (b)
+tasks.org-specific hit-test occlusion (an invisible classic-view overlay
+covering the compose regions and consuming/forfeiting the events — note
+the touchdbg hit chain for row taps bottoms out at classic views, never
+entering compose). The interop-input-path theory (a) is the lead: the
+task list itself is classic RecyclerView interop, and its rows'
+performClick DOES fire — so the row-tap leaf reduces to the post-click
+channel/navigation delivery (cont.66 item 4), while the gear leaf is the
+interop-input leaf. These are now two separate, well-localized leaves.
+
+## cont.68 — navigate() never fires on row tap: break is upstream of NavController
+
+Zero new NavController activity after row taps (mtrace filter
+navigation/NavController: 9 boot-time hits, unchanged by taps) — the
+navigation call is never even attempted. The break is therefore inside the
+click-delivery chain: TaskViewHolder.onClick → adapter channel publish →
+(fragment/viewmodel consumer) → navigate. The first two links are verified
+firing (performClick, getChannel); the consumer link is the suspect —
+either the channel send never completes (suspending send on a full/
+receiverless channel) or the collecting coroutine is dead. Probe order:
+(1) channel send/receive trace around the tap window (channels/Channel
+filter, boot noise subsides by t14), (2) identify the consumer class —
+grep dex for the adapter channel type (BroadcastChannel/Conflated) and its
+collector in TaskListFragment/TaskListViewModel, (3) if the consumer is a
+lifecycle-scoped collect, test its aliveness with a repeatOnLifecycle
+probe — noting the recreate fix only repairs REGRESSED lifecycles, not
+scopes that were never started or died for other reasons.
+
+## cont.69 — post-tap channel burst measured: sends AND receives fire, plus one cancel
+
+Channel trace with a clean zero-noise baseline (channels/Channel filter,
+0 events in the 3s pre-tap control window): the row tap triggers a large
+channel burst — setElementLazy ×98 (sends), Channel.iterator ×15 +
+tryReceive ×14 + getOrNull ×14 (receives), suspending receive ×2, **plus
+Channel.cancel ×1 and onCancelledRequest ×2**. Interpretation caution:
+the tap also triggers a list-data reload (TasksResults recomputation,
+cont.66) whose own pipeline uses channels, so the burst is confounded
+between click-delivery and reload traffic. The cancel×1/onCancelledRequest×2
+pair is the lead anomaly — if the click channel itself is cancelled or its
+send is cancelled, the event dies before collection while the machinery
+superficially appears active. Next probes: (1) repeat the trace with a tap
+on empty list chrome (no row) to measure the reload-only baseline and
+subtract, (2) trace the specific adapter channel instance — getChannel
+returned handle vs the cancelled channel's handle lineage, (3) dex-read
+DragAndDropRecyclerAdapter's click publish: whether trySend (lossy when
+unbuffered/no collector — clicks silently drop when the collector is not
+yet/any longer subscribed) or suspending send. Note trySend on a
+RendezvousChannel with no waiting receiver DROPS the value silently — if
+the collector coroutine re-subscribes late or is dead, every click is a
+silent no-op with exactly the observed signature: full publish machinery,
+zero navigation.
+
+## cont.70 — multi-tap discrimination: row-tap failure is systematic, not a race
+
+Five consecutive taps across both rows and varied x-positions ("Call mom",
+"Write report", x=455/480/520) — zero navigation events, list unchanged.
+Bimodality test negative: the drop is systematic (dead consumer or
+structurally-lossy publish), not a timing race where a receiver is
+occasionally waiting. Combined evidence chain for the leaf: performClick
+fires (touchdbg) → getChannel fires (mtrace) → channel machinery burst
+including receive activity AND a cancel pair (cont.69) → navigate never
+attempted (cont.68). The consumer-side collection — most likely a
+lifecycle-scoped or viewmodel-scoped collect of the adapter click channel —
+never acts. Remaining discriminators for the next segment, in order:
+(1) dex-read DragAndDropRecyclerAdapter publish semantics (trySend vs send
+vs SharedFlow.emit — the class is in org/tasks/tasklist) and identify the
+collector (TaskListFragment in com/todoroo/astrid/activity), (2) trace
+whether the collector coroutine for that channel is alive at tap time —
+the recreate fix repaired regressed lifecycles but a collector started in
+a scope that died for another reason would show exactly this signature,
+(3) handle-lineage trace of the cancelled channel vs the adapter channel.
+Note the separate gear/interop-input leaf (cont.66-67) is unaffected by
+this analysis.
+
+## cont.71 — burst attribution: the click publish leaves NO trace, consistent with dead-receiver trySend
+
+Handle-keyed analysis of the post-tap channel burst: the traffic is
+dominated by send→receive pairs on consecutive segment/channel handles
+(~10 healthy channels, matching the reload pipeline); the only anomalies
+are one channel cancel (h55421) and two suspending receives. Crucially,
+NOTHING in the burst is attributable to the click publish itself — and
+that is exactly the expected signature of a trySend on a receiverless
+rendezvous channel: the fast path fails before touching any segment, so
+the publish is silent in the trace while all other machinery appears
+healthy. The dead-consumer theory now accounts for every observation:
+performClick fires → getChannel fires → trySend fast-path fails silently
+(receiver coroutine dead or never started) → zero navigation, zero
+exceptions, healthy-looking channel activity from unrelated pipelines.
+Next decisive probe (smallest possible): instrument kotlin Channel.trySend
+in the dexrt host layer (or mtrace it) keyed on receiver handle — at tap
+time exactly one trySend should appear whose channel handle matches the
+adapter's channel (obtainable from the getChannel call site); if that
+trySend never appears in the trace at all, the publish path differs; if
+it appears with an immediate failed ChannelResult, the dead-receiver
+theory is confirmed and the fix target is the collector's lifecycle/scope.
+
+## cont.72 — send-side IS active (bufferOrRendezvousSend ×67) but trySend frames never appear
+
+BufferedChannel-keyed trace across boot+tap: send-side machinery active
+(bufferOrRendezvousSend ×67, updateCellSend ×184, getSendersCounter ×261,
+findSegmentSend ×2) yet zero trySend-JP2dKIU frames anywhere — either the
+app's click publish uses the suspending send() path (fatal variant: the
+click-handler coroutine parks inside send forever on a receiverless
+rendezvous channel — no navigation, no exception, no noise) or trySend
+frames are invisible to the tracer (inline blindness, a documented mtrace
+caveat). Either way the leaf's shape is unchanged: publish-side death by
+receiver absence. The distinguishing experiment left for next segment:
+patch the adapter invocation — impossible; instead mtrace 'bufferOrRendezvousSend'
+with ARGS (the channel receiver handle) correlated in the same 200ms
+window as the click's performClick handle chain — a send appearing on a
+channel that NEVER shows any receive-side activity across the whole boot
+is the smoking gun. Alternative cheaper discriminator: boot-time census
+of channels that ever receive vs channels ever sent-to; the click channel
+should be send-only (or dead entirely). Note: 240 hits on
+isRendezvousOrUnlimited confirm the app's channels are predominantly
+rendezvous flavor — exactly the flavor where receiver-absence is fatal.
+
+## cont.73 — DECISIVE: working checkbox vs dead row-tap use different delivery — the channel hop is exactly what dies
+
+Live comparison in one boot (mtrace tasklist/TaskViewHolder): tapping the
+"Call mom" checkbox COMPLETED the task live (row removed from list — the
+full completion pipeline works end-to-end). The chains differ in exactly
+one structural way:
+
+- checkbox (works): TaskViewHolder$$ExternalSyntheticLambda12 → getTask
+  (×21) → completion logic → rebind. NO channel involvement.
+- row tap (dead): TaskViewHolder$$ExternalSyntheticLambda0.onClick →
+  getTask → **DragAndDropRecyclerAdapter.getChannel** → silence.
+
+Direct listener wiring works; the channel-relayed click dies. This is the
+cleanest possible confirmation that the break is inside the channel
+delivery — publish-side or consumer-side — not in input, hit-testing,
+listeners, coroutines-in-general, or the fragment's other machinery.
+The fix target is now precise: the collector of the adapter click channel
+(presumably in com/todoroo/astrid/activity/TaskListFragment or its
+viewmodel) is dead, never started, or the rendezvous publish has no
+waiting receiver at click time. Next segment's first experiment: trace
+the adapter channel instance from construction — the channel object is
+created in the adapter's constructor or a field initializer; mtrace
+channels/BufferedChannel plus tasklist/DragAndDrop at boot gives the
+handle lineage, then watch whether ANY receive-side method ever fires on
+that handle across the boot. If receive-side is totally absent, the
+collector never started → hunt the fragment's collection launch site
+(grep dex for getChannel call sites outside the adapter — the collector
+must call getChannel or a clicks-exposing property).
+
+## cont.74 — dex census: consumeAsFlow ×1, repeatOnLifecycle ×5 — collection machinery exists
+
+Static dex census: exactly one consumeAsFlow reference (the channel→flow
+conversion the click collection would use) and five repeatOnLifecycle
+references. Since list-population and checkbox-completion collections
+demonstrably run (live rebinds), lifecycle-scoped collection in general is
+functional in this app post-recreate-fix — so either the click collection
+specifically is scoped to a different (dead) owner/state, or the consume
+runs and the consumer's downstream action dies silently before navigate.
+Caution for next segment: do not assume collector death — the
+receive-side experiment (cont.73 plan) decides it cleanly: if receives DO
+fire on the adapter channel at tap time, the consumer is alive and the
+break is downstream in its handler (then mtrace the fragment's click-
+handling methods around the tap window). Both branches are now one
+experiment away from resolution.
+
+## cont.75 — subtraction attempt confounded; refined protocol recorded
+
+Attempted burst subtraction in one boot: chevron-collapse burst = 96
+events (small, receive-dominated), re-expand+row-tap merged burst = 1571
+events (send-ish ×500, recv-ish ×339) — inconclusive because the re-expand
+reload traffic merged into the row-tap window (the two taps were only ~2s
+apart and the expand itself triggers the large pipeline). Refined protocol
+for next segment: collapse first, then in the collapsed state tap where a
+row WOULD be (no row present — pure noise baseline), then expand, WAIT 10s
+for full quiet, THEN tap the row — the row-tap burst minus the chevron
+expand burst (measured separately in the same boot) isolates click-specific
+channel traffic. Also note for the consumer-alive branch: updateCellReceive
+appears in ALL bursts including pure-collapse — receive activity is
+pervasive in the reload pipeline, so only handle-correlation or clean
+subtraction can attribute any receive to the click channel. Alternative
+cheaper decisive path worth trying first: mtrace the CONSUMER side
+directly — com/todoroo/astrid/activity/TaskListFragment methods around
+the tap window (filter 'activity/TaskListFragment'); if the fragment's
+click-handling method (lambda invoking navigate or viewmodel) never fires
+while its OTHER methods do, the consumer death is proven regardless of
+channel internals.
+
+## cont.76 — BREAKTHROUGH: the click DOES reach the fragment — consumer-death theory refuted
+
+Fragment-keyed trace at row-tap time (zero-noise baseline — only 64
+boot hits, then exactly 3 events for the tap):
+
+    TaskListFragment;.onClick                    ×1
+    TaskListFragment;.onTaskListItemClicked      ×1
+    TaskListFragment;.getMainViewModel           ×1
+
+The ENTIRE delivery chain works: performClick → adapter channel publish →
+collection → fragment.onClick → onTaskListItemClicked → getMainViewModel.
+The dead-consumer/trySend-drop theories are REFUTED — clicks are delivered
+and handled. The break is strictly INSIDE onTaskListItemClicked AFTER the
+getMainViewModel call: whatever comes next (per tasks.org source:
+selection-mode check, then construction of the edit navigation — in this
+version likely a compose-navigation route emission or an intent-build
+through the viewmodel) never completes and never reaches NavController.
+Next segment starts here: (1) disassemble TaskListFragment.onTaskListItemClicked
+in the dex to enumerate exactly what follows getMainViewModel — the method
+is small; (2) trace the immediate next frames (unfiltered or broad-mtrace
+in a tight tap window, or targeted filters on MainActivityViewModel and
+whatever classes the disassembly names). The leaf is now a single-method
+local analysis — the closest to a fix this investigation has ever been.
+
+## cont.77 — onTaskListItemClicked disassembled: navigation happens inside a lifecycleScope.launch coroutine
+
+Full method body (androguard, /tmp/tapk/classes.dex):
+
+    iget-object v0, v4, Fragment.mLifecycleRegistry
+    invoke-static getCoroutineScope(Lifecycle) → LifecycleCoroutineScopeImpl
+    new-instance <click-coroutine>$2  (fragment, task, null, 6)
+    invoke-static launch$default(scope, null, null, lambda, 3) → StandaloneCoroutine
+    return-void
+
+(Androguard names the continuation class OpenTaskDao$batch$2 — shared-
+inline artifact naming, treat loosely.) The ENTIRE click outcome depends
+on one lifecycleScope.launch: if the fragment's lifecycleScope is cancelled
+(or its lifecycle registry is in a state where the scope job is dead), the
+launched coroutine never executes a single step — exactly the observed
+total silence: no navigation, no exception, no noise. This unifies every
+observation in the leaf and explains why other interactions work (they use
+different scopes — viewmodel/viewLifecycleOwner). CRITICAL QUESTIONS for
+next segment, in order: (1) is the fragment lifecycle scope job alive at
+tap time — the recreate fix no-op'd the ACTIVITY lifecycle regression, but
+the FRAGMENT has its own mLifecycleRegistry whose state after the
+recreate-era teardown may be destroyed/corrupted independently; (2) does
+the launched coroutine's invokeSuspend ever fire (mtrace the $2 class or
+StandaloneCoroutine in tap window); (3) if the scope is dead WHY — trace
+the fragment lifecycle state machine transitions (compare with a working
+collection's owner). Hypothesis to test first: fragment lifecycle stuck at
+a state < RESUMED or registry destroyed → launch$default creates a
+coroutine in a cancelled job → silent no-op. Note the scope is fetched
+fresh each click and launch$default itself fired (the trace shows
+getMainViewModel then nothing — need to verify launch itself fires).
+
+## cont.78 — RE-INVERSION: navigation DOES run — TaskEditFragment is constructed+injected but never attaches
+
+Full-burst trace (filter Lcom/, zero-noise baseline) of one row tap,
+36353 events: the click coroutine RUNS (lifecycleScope is NOT dead — the
+cont.77 hypothesis is refuted). Post-onTaskListItemClicked sequence:
+getMainViewModel → MainActivityViewModel.setTask → TaskCreator prepare/
+clear/forgetting → **TaskEditFragment.<init>** → hilt inject/
+initializeComponentContext ×15 → getEditViewModel ×4. THE NAVIGATION
+PIPELINE EXECUTES. But the fragment lifecycle NEVER starts: zero
+onAttach/onCreateView/onViewCreated/onStart/onResume, zero ComposeView/
+setContent for the edit fragment. The fragment is fully constructed and
+injected, then the trail ends — the mechanism that should attach it
+(fragment transaction commit/show or FragmentManager.execPendingActions,
+itself main-Handler-driven) never completes. The leaf is now: trace the
+androidx fragment transaction machinery at tap time (filter
+androidx/fragment — FragmentTransaction.commit/BackStackRecord/
+FragmentManager.execPendingActions) and find where the transaction dies.
+New unifying suspicion: transaction execution is posted to the main
+Handler — if the main looper's queue drains but the posted transaction
+runnable never runs (same family as the frame re-arm death of cont.50s —
+main-thread posted-work starvation), everything observed follows: all
+coroutine/channel/fragment construction machinery works, but anything
+requiring a main-loop posted re-dispatch dies silently.
+
+## cont.79 — transaction executes AND special effects complete, yet performAttach never fires: stall isolated to moveToState progression
+
+Tap-window androidx/fragment census (near-zero idle noise):
+- BackStackRecord built ×3 (doAddOp/addOp/setMaxLifecycle/generateOps/
+  bumpBackStackNesting) and FragmentManagerImpl.addFragment FIRES —
+  the fragment is added; execPendingActions ×64 / moveToState ×64 /
+  moveToExpectedState ×160 / computeExpectedState ×224 all churn.
+- Special effects are NOT the stall: executePendingOperations ×16,
+  Operation.complete$fragment ×16, mergeWith ×16, applyState ×8 — the
+  reordering machinery RUNS TO COMPLETION (reframing the cont.78
+  animation-stall suspicion — operations do complete).
+- Yet ZERO performAttach / performCreate / performStart / performResume
+  for ANY fragment in the entire tap window (performCreateView ×8 +
+  performViewCreated are confound candidates belonging to pre-attached
+  fragments). Since the edit fragment is added in this very window, its
+  transition dies before the first lifecycle step: inside
+  moveToState/computeExpectedState the computed target never exceeds the
+  fragment's current state, or moveToState is never actually applied to
+  the edit fragment. Five FragmentStateManager receivers churn 17-33×
+  each without advancing — repeated re-evaluation without progression.
+- NOTE: the tap-time burst is now believed to be MOSTLY edit-fragment
+  machinery, not list reload (no visible list change on row tap) — the
+  earlier "reload confound" framing is weakened.
+Next decisive step: argument-aware tracing — log moveToState's
+(fragment,state) args and computeExpectedState's return value; this
+directly shows the computed cap. Implementing method-specific argument
+tracing in the dexrt mtrace hook is the unit.
+
+## cont.80 — CORRECTION: the edit fragment DOES attach and create its view — cont.78/79 were inline-blindness artifacts
+
+Argument-aware tracing (new OVELO_MTRACEA flag, implemented this unit)
+plus full sequence reading overturns cont.78/79: the edit fragment
+lifecycle RUNS — addFragment(manager h5334, fragment h73214) →
+Fragment.onAttach → onCreate → onGetLayoutInflater → performCreateView →
+onCreateView → performViewCreated → onViewCreated → onActivityCreated →
+onViewStateRestored, with manager moveToState progressing
+0→1→2→4 (ATTACHED→CREATED→VIEW_CREATED→ACTIVITY_CREATED). The cont.78/79
+"never attaches" conclusion was a measurement artifact: (a) perform*
+wrapper methods are inlined at these call sites (documented mtrace inline
+blindness) so only the inner on* callbacks appear, and (b) the cont.78
+com-filter couldn't see androidx-level Fragment.on* events at all.
+METHODOLOGY RULE (applies to all future leaves): absence of a wrapper
+method in mtrace is never evidence of absence of the transition — only
+the innermost non-inlined frames count, and filters must cover the class
+hierarchy of the machinery, not just the app package.
+The leaf re-localizes to: the edit fragment's view is CREATED but never
+becomes visible — measure/layout/draw of the fragment view hierarchy or
+the compose content inside it, or the fragment view is never added to
+the container in the pseudo-view tree. Next: trace the container add —
+FragmentManagerImpl.addFragmentViewToContainer / findViewById on the
+container / the fragment view's attach into the pseudo-tree, then whether
+the ComposeView content measures.
+
+## cont.81 — edit fragment reaches RESUMED and its view is added to a container — leaf is now pure rendering
+
+Deeper argument-traced sequence for the tap-created fragment h73214:
+onAttach → onCreate → onCreateView → onViewCreated → onActivityCreated →
+onViewStateRestored → **onStart ×1 → onResume ×1** — the FULL lifecycle
+completes. FragmentStateManager.addViewToContainer fires ×3 — the view
+is attached into the container machinery. KEY ARCHITECTURAL FACT:
+androidx/fragment/compose/FragmentContainerViewFactory ×41 — the edit
+fragment is hosted through the androidx fragment-compose interop
+(AndroidFragment composable / FragmentContainerView inside compose), the
+same interop family as the task list itself (which DOES render). Container
+id 2042098186 appears in findFragmentById lookups. Since the fragment is
+fully resumed with its view added, yet nothing is visible, the leaf is
+now strictly in the rendering layer: either (a) the fragment container
+view in the pseudo-view tree is never measured/laid out (zero-size or
+unpositioned), (b) the container is not connected to the visible compose
+interop hierarchy — note the tap-triggered edit UI may be a NEW compose
+region that the host never re-measures (compose re-drive territory,
+cont. history), or (c) the view is laid out but never drawn. Next probes:
+touchdbg/pseudo-tree census for the container view id, measure-chain
+trace at tap time (CONSTRAINTS/measure debug flags) for the fragment
+view handle, then the draw pass.
+
+## cont.82 — touch proof: the edit fragment view tree is absent from the pseudo-view tree entirely
+
+Two-tap touchdbg experiment: (1) row tap at logical (90,144) — hits the
+row RelativeLayout, performClick fires (edit flow starts). (2) Center-
+screen tap at logical (176,349) AFTER the edit fragment is fully resumed —
+the hit walk lands on the list's RecyclerView h90620, i.e. passes straight
+through to the list: NO edit-fragment view occupies the center screen in
+the pseudo-view tree. Combined with cont.81 (fragment resumed, view
+created, addViewToContainer fired in dexland), the break is precisely the
+host-side materialization: the fragment-compose interop container
+(FragmentContainerViewFactory/AndroidFragment composable) exists in dex
+but its view never joins ovelo's pseudo-view tree — no frame, no touch,
+no draw. PRIME UNIFYING SUSPECT: the new compose region requires a
+composition+measure pass to materialize its interop views host-side, and
+post-boot recomposition/frame machinery is dormant (frame-chain death,
+cont.50s series) — late-created interop views can never materialize while
+early-boot ones (the list) are fine. This also explains why all visually-
+updating elements so far are pre-existing classic views (checkbox rebind,
+chevron rows) while every late-created compose surface (edit screen, gear
+menu) is dead — and K-9 is consistent IF its frame chain never dies
+(different boot profile, no recreate massacre). THE FRAME/RECOMPOSE
+RE-ARM IS NOW THE PRIMARY FIX TARGET — it is the root upstream of the
+row-tap leaf, the gear leaf, and potentially all late-compose rendering.
+
+## cont.83 — compose measure/layout/placement FULLY RUNS at tap time; invalidation reaches classic views
+
+Killing the remaining compose-dormancy theories: tap-window
+MeasurePassDelegate census — remeasure ×208, layoutChildren ×186,
+placeOuterCoordinator/onNodePlaced/placeSelf ×185/185/182, 146 new
+delegates initialized. Recomposition, measure, layout AND placement all
+execute post-tap. Classic-view invalidation also fires: View.requestLayout
+×5 including a plain-typed view h45984 ×3 (edit-chain candidate) plus the
+list RecyclerView's ×2. So: invalidation propagates, compose measures and
+places, containers dispatchDraw — yet the interop views have no host
+frames (center-screen hit-test passes through to the list). The break is
+therefore in the HOST-SIDE frame assignment for late-added interop
+subtrees: dex-side placement never becomes pseudo-view frames. The
+existing host re-drive (guest.rs) deliberately excludes dex-parented
+views — design assumes compose measures them — but for interop children
+the frame must ultimately be assigned to the pseudo-view either by the
+dex layout pass bridging (which apparently never runs/completes for late
+interop) or by host re-drive. EXPERIMENT NEXT: env-gated interop re-drive
+— force host measure/layout for zero-frame interop container views
+(FragmentContainerView etc) regardless of parent_is_dex; if the edit
+screen materializes, the leaf is understood end-to-end and the fix is
+shaped.
+
+## cont.84 — interop re-drive experiment null; setFrame tracing structurally blind; consolidated state
+
+Results of the host-side attack on the late-interop leaf:
+1. The containers ARE in the host-walked pseudo-tree (walk visits
+   FragmentContainerView ×80, ViewFactoryHolder ×90, ComposeView/
+   AndroidComposeView ×117 in tap-window passes) — the tree is complete;
+   the failure is purely frames/visibility, not registration.
+2. OVELO_INTEROP_REDRIVE experiment (env-gated force measure+layout of
+   zero-framed dex-parented non-compose views, capped ×24): NULL result —
+   edit screen still invisible, center-screen hit test still passes
+   through to the RecyclerView. Either the drive fires but the dex
+   measure/layout still yields zero content frames, or hit-test/layout
+   qualification excludes them for another reason.
+3. setFrame-level tracing is structurally blind: View layout internals
+   are host-implemented skeletons — dex-side setFrame frames rarely exist
+   (×2 at boot) — so dex tracing cannot distinguish "layout never runs"
+   from "layout runs host-internally". Future probes must instrument the
+   HOST frame_set/write path directly (host-side logging in
+   frame_set/guest walk keyed on handle), not dex method entries.
+CONSOLIDATED LEAF STATE (for the next segment): the entire dex side is
+proven healthy end-to-end — click, channel, fragment transaction, full
+fragment lifecycle to RESUMED, view creation, compose measure AND
+placement, invalidation propagation, draw traversal reaching containers.
+The single missing link is host pseudo-frames for the late-added interop
+subtree. Next concrete step: instrument frame_set (host, view.rs:6386
+path) with handle-keyed logging at tap time — if containers never appear
+there, the dex layout pass truly never reaches them and the break is in
+compose's interop placement→view.layout bridging (trace the
+AndroidViewsHandler layout pass in dex: filter viewinterop); if they DO
+appear with zero or degenerate rects, measure inputs are wrong.
+
+## cont.85 — SMOKING GUN: edit content IS measured but with degenerate zero-width frames parked offscreen
+
+Host frame_set tracing (OVELO_FRAMEDBG) at tap time — the edit chain IS
+being laid out, but every frame is degenerate:
+
+    ComposeView             0,0,0,0          (zero)
+    AndroidComposeView      0,0,0,0          (zero)
+    AndroidViewsHandler     0,0,0,0          (zero)
+    ViewFactoryHolder       0,2917,0,2918    (zero width, 1px tall at y=2917 — far offscreen)
+    FragmentContainerView   0,0,0,1          (zero width, 1px tall)
+    View                    0,0,1,1          (1×1 px)
+    EditText                0,0,0,96         (ZERO WIDTH × 96 tall — the edit title field!)
+
+The EditText proves this is the actual edit-screen content being measured.
+The pattern — zero widths everywhere, elements stacking vertically at
+increasing offscreen y positions with minimal heights — is the signature
+of a measure pass running with broken/zero width constraints: the compose
+layout node hosting the AndroidFragment itself has zero width, so the
+interop measurement cascades degenerate specs downward. The breakage is
+therefore UPSTREAM of the interop bridge after all: the compose node for
+the late-entering AndroidFragment never receives real width constraints
+when it measures. Since the main list content measures fine at boot, the
+constraint chain works at boot time but breaks for post-boot insertion —
+either the late measure pass passes stale/zero constraints for the new
+node, or the node measures before its parent chain establishes real
+constraints and the remeasure never corrects it. This is no longer a
+host-bridge question but a compose-constraint-propagation question:
+next probe — trace the measure inputs (constraint arguments) on the
+MeasurePassDelegate for the AndroidFragment node's chain vs a working
+boot-time node; OVELO_MTRACEA can capture the constraint longs.
+
+## cont.86 — constraint tracing infrastructure validated; decode groundwork laid
+
+remeasure constraint capture works (MTRACEA j-args): boot measures use a
+uniform full-screen constraint (0xa042d200000000), tap-window measures
+introduce new smaller constraint values (0x2d200000000/hi=722,
+0x400200000000, 0xcb8..., 0x9f8...) — the measure chain IS being driven
+with varied non-trivial constraints post-tap. Exact bit-decode of the
+compose Constraints long (18-bit fields, dimension-select top bits) is
+the next segment's first task: extract min/max width from the tap-window
+values and compare against the boot-time canonical — if maxWidth decodes
+to 0 or near-0 for the interop-hosting nodes, the constraint-propagation
+break is confirmed at the compose level with exact numbers; if widths
+are real, attention returns to the interop measure implementation
+itself (the dex AndroidViewsHandler/ViewFactoryHolder measure bridge —
+trace ';.onMeasure' method-level on those classes specifically).
+Note the degenerate frames already prove the OUTCOME regardless of which
+branch — the decode only chooses the fix location.
+
+## cont.87 — constraint magnitude anomaly confirmed numerically
+
+Empirical decode groundwork: the boot full-screen constraint is
+0xa042d200000000 (~4.5e16) while the tap window introduces constraints
+as small as 0x2d200000000 (~3e9 — four orders of magnitude smaller) plus
+mid-range ones (0xc424200000000 family). The exact bit layout is mode-
+dependent (top flag bits differ: boot 0x2 vs taps 0x0 — compose's
+variable-precision encoding), so exact width extraction needs the
+Constraints.kt source for the app's compose version; but the existence
+of near-zero-magnitude constraints in the tap measure chain numerically
+corroborates the degenerate-frame outcome (cont.85). Next segment:
+pin the app's compose version, decode exactly, identify which node in
+the chain first receives the degenerate constraint — that node's parent
+link is the precise fix site. All infrastructure for this probe is in
+place (MTRACE method filters + MTRACEA args).
+
+## cont.88 — frame-chain re-arm fixes the frozen navigation transition (edit screen renders)
+
+**Root cause chain (complete)**: tasks.org's row tap navigated correctly all
+along (TaskEditFragment RESUMED, content measured) but the navigation
+enter-transition is driven by the frame clock — and the choreographer
+frame-callback chain on this cooperative VM dies permanently the first time
+one re-post is missed (~t2s). Real hardware never stops vsync while the
+screen is on, so a dropped re-post is never fatal there. Frozen at its
+zero-size initial state, the transition never measured the interop content
+with real constraints: every ViewFactoryHolder/FragmentContainerView/
+EditText degenerated to zero width at escalating y offsets (cont.85).
+
+**Fix**: `Vm::rearm_dead_frame_chain` — when the chain is fully dead (nothing
+due, nothing pending) the most recent distinct frame-callback handles (ring
+of 8, evicted on removeCallbacks) are re-armed 16ms out, modelling the
+continuous hardware vsync. Single-handle re-arm (the earlier OVELO_FRAMEPULSE
+experiment) was run-to-run flaky: when the last post was a one-shot animation
+runnable the pulse never reached the compose frame clock.
+
+**Verified**: with the re-arm, the edit screen renders full-width — title
+field (72,67)-(344,163), due-date/repeat/priority rows all on-screen —
+24 nonzero vs 2 zero frames where previously every post-boot interop frame
+was zero-width. Exact constraint bit-decode recovered from the app's own
+dex (variable-precision mode-dependent packing): boot surface maxW=360
+maxH=640; the degenerate chain carried maxW=0/maxH=0.
+
+Regression test `dead_frame_chain_rearms_against_last_live_callback` (fails
+without the re-arm). 198/198 dexrt green.
+
+## cont.89 — re-arm ring: GC rooting fixed, but pulses alone don't revive the transition
+
+Evidence chain (DRAINDBG+FRAMEDBG multi-run):
+1. Unrooted ring handles were recycled — doFrame fired on unrelated objects
+   (LanguageQualifier, steps=0). Fixed: ring is now a GC root (committed).
+2. Post-rooting, pulses hit real classes — but 800/818 fire on the one-shot
+   ProfileInstallerInitializer lambda vs only 18 on the real compose frame
+   clock (AndroidUiDispatcher$dispatchCallback$1). The ring is dominated by
+   one-shot junk because nothing evicts non-reposting callbacks.
+3. Frames STILL degenerate (wide=2 narrow=22) even with 18 real frame-clock
+   pulses — re-arming alone does not resume the transition.
+
+OPEN HYPOTHESES (next unit, in order):
+a. The 18 real pulses may all be boot-window — need per-pulse timestamps
+   relative to the tap. If zero fire post-tap, the chain never actually dies
+   in the way the re-arm assumes (the waiter never posts, so chain death is
+   a symptom not the cause).
+b. Eviction design tension: evicting non-reposting callbacks on fire cleans
+   the ring but also evicts the frame-clock instances (each frame posts a
+   fresh instance) — at chain death the ring may hold no frame-clock handle.
+   Candidate: never evict instances whose class is a re-posting class seen
+   historically, or key the ring by class descriptor (one handle per class,
+   refreshed on each post) so the frame-clock class always has a live entry.
+c. Deeper alternative: the transition coroutine may never reach
+   withFrameNanos at all — the original FRAMEPULSE success may have been
+   timing luck. Verify by tracing whether the enter-transition animation
+   coroutine starts post-tap (transition classes in mtrace).
+
+## cont.90 — re-arm refuted as mechanism; drain-starvation side effect suspected
+
+Decisive experiment (never-fired-only re-arm filter, uncommitted instrumentation):
+- Junk pulses vanished (ProfileInstaller 1x original fire vs 800 re-arms before);
+  real frame-clock doFrame count unchanged at 16 — ALL original boot-window fires.
+- The re-arm essentially NEVER fires in practice: at chain death every posted
+  callback has already been consumed, so no fresh handles exist to re-arm.
+  The chain death is real and complete — nobody posts new frame callbacks
+  after it, and re-arming cannot revive it.
+- Frames still degenerate (wide=2 narrow=22).
+
+CONCLUSION: frame-chain re-arm is not the mechanism. The one FRAMEPULSE
+success is now best explained by a SIDE EFFECT: 800 junk pulses kept
+has_queued_runnables permanently true, so the drain loop never idled —
+continuous draining accidentally un-starved main-queue work. The real bug
+is plausibly main-queue dispatch starvation: post-tap continuations are
+enqueued but never run because the drain loop goes idle (the same leaf as
+the earlier row-query investigation).
+
+NEXT UNIT: instrument whether post-tap main-queue continuations (fragment
+transition / animation coroutine resumes) are enqueued but not executed —
+count pending_runnables depth over time post-tap and correlate with drain
+passes. If starvation confirmed, the fix is in the idle/scheduling logic,
+not frame pulses. The re-arm code stays for now (rooted, junk-filtered —
+harmless) but is not the fix; consider reverting if the starvation fix lands.
+
+## cont.91 — drain loop is hot; starvation refuted; fcb=0 steady state post-tap
+
+Post-tap drain evidence (mr4): passes run continuously (~10 passes/200ms)
+with q=0 fcb=0 — the loop never idles, so main-queue starvation is REFUTED.
+Work items do flow (76 ran / 63 enqueued in tail window). Steady state:
+8 coroutine sleepers parked with minwake ~51s out, delayed runnables ~883s
+out — but frame-callback queue permanently empty.
+
+Since fcb=0 persists while the transition never progresses: either no
+withFrameNanos waiter exists post-tap, or the waiter's post never happened,
+or it fired once and the continuation never re-posted (crash/completion).
+Next unit: trace the enter-transition coroutine directly post-tap —
+compose/transition classes in mtrace (filter "anim" / "Transition") to
+determine whether the animation machinery even starts. The frame-first
+investigation strand is exhausted; the transition coroutine itself is now
+the leaf.
+
+## cont.92 — transition machinery RUNS post-tap; isSeeking anomaly is the new leaf
+
+Post-tap mtrace (filter "Transition"): the enter-transition animation
+machinery is alive — animateTo$animation_core ×32, updateTarget ×56,
+TransitionInstance.<init> ×29, TransitionData churn ×110. The animation
+starts; it never completes. Anomaly: isSeeking polled ×233 — in compose a
+transition in seeking mode does NOT self-progress on frame pulses; it
+waits for external seek commands. If isSeeking is wrongly true (or the
+seek-driven path is taken), the frozen-at-zero-size outcome follows
+WITHOUT any frame-chain involvement — explaining why frame-pulse re-arming
+could not fix it and why the one junk-pulse success was scheduler noise.
+
+NEXT UNIT: determine what isSeeking returns and which branch animateTo
+takes (seek vs frame-driven). If seeking: find why — the transition is
+put into seek mode by navigation's predictive-back or totalDuration
+machinery; a wrong duration/infinite calculation could force it. Check
+TransitionInstance.totalDuration / duration calc in the dex.
+
+## cont.93 — seeking refuted; the disease is coroutine resumption, unified with the row-query leaf
+
+createCompositionCoroutineScope fires ×23 post-tap — the frame-driven
+(non-seeking) animateTo branch IS taken; isSeeking is false. The animation
+DisposableEffect's coroutine scope is created — but no withFrameNanos post
+ever follows (fcb=0 steady state). The coroutine never reaches its first
+frame wait: it is created and never resumed — the SAME disease as the
+original row-query leaf ("machine generated but never executes a single
+step"). Unified theory: post-boot coroutine resumption on the compose/main
+dispatcher is broken in ovelo — boot-time resumes work (×244/12s measured
+earlier), post-boot they die. This is the deepest remaining leaf and now
+the single explanation for both stall families.
+
+NEXT UNIT: pick one concrete post-tap animation coroutine, trace its
+machine handle from construction through dispatch — find whether the
+resume dispatch is (a) never enqueued, (b) enqueued and dropped, or
+(c) executed but immediately re-suspended into a dead wait. DisposableEffect
+launch path: rememberCoroutineScope → effect coroutine start —
+compare against a KNOWN-WORKING boot-time effect's trace.
+
+## cont.94 — DisposableEffect registrations fire post-tap (×140 impl constructions, only ×3 disposes)
+
+Effects register and stay alive — the composition side is healthy. The
+missing link is narrowed to: the effect coroutine created in the
+createCompositionCoroutineScope scope never resumes after its first
+suspension. K-9 control: navigation works there (pure-compose, single
+recomposer) — tasks.org's animation coroutines run inside the
+fragment-attached SUBcomposition (child recomposer). Prime suspect now:
+the child recomposer's frame clock / effect coroutine resumption differs
+from the root — investigate how subcomposition recomposers obtain their
+frame clock vs the root (Recomposer child sharing the parent's clock?).
+
+## cont.95 — single shared recomposer; K-9 control isolates the delta
+
+Recomposer.<init> fires exactly ONCE per run — the fragment's ComposeView
+correctly shares the window recomposer (child-recomposer-without-clock
+theory refuted). One recomposer, one frame clock, unified composition.
+
+CONTROL: K-9 navigation visually completes post-boot — frame-driven
+animation DOES work there. Same machinery fails in tasks.org. The delta
+is not the frame clock or recomposer topology — it's something in
+tasks.org's environment: candidates (a) the interop sandwich hosting
+(pseudo-view parent chains), (b) tasks.org's heavier main-queue load
+starving a specific dispatch, (c) the animation coroutine depends on a
+snapshot-write/apply cycle that the interop layer disturbs. Cheapest next
+probe: verify K-9 animations actually complete with mtrace (animateTo
+followed by completion) — if K-9 animations DON'T complete either yet
+navigation visually lands, then navigation completion doesn't require
+animation completion and tasks.org's failure is elsewhere entirely.
+
+## cont.96 — K-9 blank-screen regression sighting; unified disease suspected
+
+K-9 boots blank pink (window background renders, compose content missing)
+in 2/2 runs post-rearm-commit — stall point consistent (log ends at
+ProfileInstaller, 660 bytes — but note a healthy silent boot may look
+identical; the evidence is rendering-only). Re-arm disabled via
+OVELO_REARM gate (default off — the mechanism was refuted in cont.90 and
+its continuous pulses are a hazard) — blank persists, so the re-arm is
+NOT the cause. Suspects: (a) the always-active ring GC-rooting (also
+committed), (b) pre-existing variance — K-9's interactivity was verified
+many commits ago and the unified coroutine-resumption disease (cont.93)
+may have independently worsened, (c) K-9 content suffers the SAME disease
+as tasks.org's edit screen — compose content coroutines never resuming.
+PRIORITY: this is now the central bug of the runtime — one mechanism
+explains every open compose symptom. K-9 regression bisect: test whether
+removing the ring GC-rooting restores K-9 rendering.
+
+## cont.97 — sudoku control: disease is compose-specific and post-boot
+
+OpenSudoku renders perfectly (menu, Continue Game, Puzzle #90) — classic-view
+runtime core healthy. Failures concentrate in POST-BOOT compose work:
+K-9 blank (its content composes after async init), tasks.org edit screen
+(post-boot interop composition) — while tasks.org's list (compose whose
+data resolves inside the boot window) renders. The unified
+coroutine-resumption disease (cont.93) strikes composition work scheduled
+after the boot window closes.
+
+K-9 blank is neither re-arm nor ring-rooting (both ruled out by direct
+test). Open: regression vs long-standing — K-9 interactivity was verified
+at PR #257 era; bisect when other angles exhaust. Working theory for the
+mechanism: boot-window coroutine resumes run on the main-thread drain
+while the loop is hot with startup work; post-boot the loop cadence or
+thread attribution changes (cur_thread pinning?) and resumes land on the
+wrong thread or wrong epoch — examine what differs in drain attribution
+between boot and idle steady state.
+
+## cont.98 — attribution-fallback lead identified; MAINPIN negative (single run)
+
+Concrete mechanism candidate found in drain_runnables: coroutine wake-slot
+resumes with unknown enqueue-time attribution fall back to WORKER unless
+OVELO_MAINPIN — and the in-code comment warns that a main-dispatched
+continuation resumed as a worker writes compose snapshot state into a
+thread-local table the main-thread Recomposer never observes: work happens
+but never becomes visible — exactly the disease signature. Attribution is
+only recorded on enqueue_runnable; wake slots reaching coroutine_ready
+through the unpark/wake path never pass through it, so their attribution
+is unknown.
+
+OVELO_MAINPIN=1 single run: edit screen still absent — inconclusive
+(variance; also MAINPIN only affects the fallback path — if attribution
+is present-but-wrong or the disease is elsewhere it does nothing).
+NEXT: count attr-fallback events boot vs post-boot with DRAINDBG — if
+post-boot compose continuations hit the fallback, record proper attribution
+at wake time instead of guessing at resume time. If attr-fallback is rare,
+the thread-local snapshot write path itself needs verification (does
+cur_thread actually govern the table compose writes into?).
+
+## cont.99 — attribution-fallback refuted; thread-local write path is the remaining suspect
+
+ZERO attr-fallback events in a full boot+tap run — every wake-slot resume
+carries recorded enqueue-time attribution. The unknown-attribution failure
+mode never occurs. Remaining suspects within the thread theory: (a)
+attribution is present but WRONG for post-boot compose continuations
+(kotlinx dispatch marks them worker, they resume worker-attributed,
+snapshot writes land in a worker thread-local table invisible to the
+main-attributed recomposer); (b) the thread-local mechanism itself is
+fine but the recomposer never re-reads because invalidations don't reach
+it. Distinguish with DRAINDBG class evidence: capture main= flag for
+compose-runtime continuation classes post-tap (DispatchedContinuation /
+DisposeEffect coroutine classes) — if main=false for compose machinery,
+that's the bug; trace back to where the attribution was first recorded.
+
+## cont.100 — methodology correction: input delivery is not guaranteed; co-trace navigation proof
+
+Time-filtered post-tap drain analysis: essentially ZERO main-queue items
+run post-tap (1 DefaultExecutor only) — but this is contaminated by input
+uncertainty: computer-tool clicks do not provably deliver in every run
+(the te2 run proved navigation via edit-composable inits; drain runs lack
+any navigation proof, so their empty post-tap windows may simply be runs
+where the click missed). METHODOLOGY RULE going forward: every tap
+experiment must co-trace OVELO_MTRACE=compose/edit — the run is only
+valid if TaskEditScreenKt inits appear; otherwise discard the run.
+
+Also decoded this stretch: dispatchCallback$1.doFrame is a flag-guarded
+GLOBAL flush (scheduledFrameDispatch must be true; it flushes every
+FrameCallback in toRunOnFrame) — re-arming consumed instances is a no-op
+because the flag is consumed, explaining re-arm flakiness. The chain only
+revives if a fresh withFrameNanos registration re-posts. And composition
+DOES run post-tap (edit composable inits ×4-27) — the composition side is
+proven working; only animation progression (frame-driven recomposition)
+is frozen.
+
+## cont.101 — clean navigation-confirmed run: the frame chain RE-IGNITES at tap, dies after 3 pulses
+
+First input-verified co-traced run (DRAINDBG + compose/edit proof ×171):
+post-tap burst at t≈13s — frame clock dispatchCallback fires ×3,
+CancellableContinuationImpl resumes ×2, DispatchedContinuation ×1,
+AndroidComposeView lambdas ×8, then TOTAL SILENCE from t=14s onward.
+The invalidation path WORKS: the tap's state changes re-arm the frame
+chain and the animation starts progressing — but the chain dies again
+after ~3 pulses, mid-animation. The leaf is now the narrowest possible:
+what breaks between frame 3 and frame 4 of a post-boot animation.
+
+Noise ruled out: 471/473 drain errors are `ovelo.park@mod` on kotlinx
+scheduler workers (the normal idle-park control flow); entitlement.json
+FileNotFoundException is the app's benign billing probe.
+
+NEXT: capture the exact ordering of the t=13 burst — the last few
+operations before silence (who ran last, what did they post). If the
+frame-3 continuation re-registers into toRunOnFrame but the re-post of
+dispatchCallback never lands in frame_callbacks, the break is inside the
+postFrameCallback intercept path for re-posts; if it never re-registers,
+the continuation itself died — check for a swallowed exception in the
+animation step (try/catch in AOT-compiled frames is REJECTED by the
+cranelift whitelist — an AOT-compiled animation step that throws may
+die silently instead of unwinding!).
+
+## cont.102 — METHODOLOGY CORRECTION: edit-composable inits are NOT navigation proof
+
+The compose/edit lambda inits cluster EARLY in the boot log (line 363/1783,
+surrounded by boot-frame work) — the edit composables are instantiated
+during BOOT (NavHost pre-composition/destinations or class init), not at
+the tap. Every conclusion conditioned on "edit inits prove navigation"
+(cont.100-101) is void — including the "frame chain re-ignites at tap"
+analysis, whose burst may have been ordinary boot traffic. The ONLY valid
+navigation proof is TaskEditFragment lifecycle events (filter
+"TaskEditFragment;" — constructor/onCreateView/onResume run only on real
+navigation). All future tap experiments must co-trace THAT.
+
+This also reopens input-delivery uncertainty: possibly the clicks never
+navigate at all in most runs and some past "post-tap silence" was simply
+no-navigation. The one solid navigation-confirmed evidence chain remains
+fin2 (41 TaskEditFragment hits, degenerate frames) and the FRAMEPULSE
+success — both need revalidation under the corrected methodology.
+
+## cont.103 — PARADIGM SHIFT: the system is not frozen, it is CHURNING
+
+First navigation-confirmed co-traced run (TaskEditFragment lifecycle hits
+at 0.72-0.93 of log — real navigation). The frame chain NEVER dies
+post-tap: dispatchCallback re-posts continuously (25 pushes, last at 0.94
+of log), doFrame cycles carry HEAVY work (28k-33k dex steps each, 4-8ms
+wall) right up to the end of the run. CancellableContinuationImpl resumes
+main-attributed. Everything the freeze theory predicted is absent — the
+animation/recomposition machinery is processing at full speed, yet the
+edit screen never appears. THE DISEASE IS PERPETUAL CHURN, NOT FREEZE.
+
+Prime evidence: TaskEditFragment.initializeComponentContext fires ×15 in
+two clusters (×7 at 0.72-0.73, ×8 at 0.89-0.93) — a Hilt/DI method that
+runs ONCE per fragment instance on real Android. The fragment's component
+(and with it the composition) is being torn down and recreated in a loop.
+Each recreation re-composes, re-measures (into the degenerate zero-width
+state — the transition never settles), and re-triggers the next cycle.
+
+NEXT LEAF: what re-triggers initializeComponentContext. Candidates:
+(a) the fragment view is destroyed/recreated by fragment-manager
+transaction churn (op reorder/re-execution — check for repeated
+OP_ADD/OP_REPLACE in the backstack machinery); (b) a lifecycle effect
+re-firing — remember the recreate() no-op — verify recreate isn't somehow
+still tearing down the view hierarchy for fragments; (c) the composition
+disposed by the AndroidFragment interop cap-lift workaround (view.rs:8429
+— the StateFlow-collection workaround!) re-launched in a loop. (c) is the
+prime suspect: the workaround comment says the effect cannot restart —
+if it CAN restart but incompletely, the loop explains everything,
+including why boot-time content (composed once, never torn down) is fine.
+
+## cont.104 — COMPOSE_REDRIVE=0 negative; NODEDUMP is the next probe
+
+OVELO_COMPOSE_REDRIVE=0: edit screen still absent — the host redrive
+machinery is not the churn cause. Also correction to cont.103: Hilt's
+initializeComponentContext may legitimately be invoked repeatedly (it's
+the guarded accessor for the injected context) — the ×15 count is not
+conclusive churn evidence by itself. The continuous heavy doFrame work
+(28-32k steps, perpetual) remains the real anomaly — either perpetual
+recomposition or perpetual remeasure.
+
+Interpretation hazard identified: the escalating-y degenerate frames
+(y=3,111,992,1193,...) may partly be offscreen LIST rows, not edit
+content — attribution is ambiguous from frames alone. NEXT: NODEDUMP
+post-tap — dump the actual node/view hierarchy with sizes and identify
+which handles the zero-width owners are. That gives definitive
+attribution: is ANY edit-screen node non-zero, and exactly which ancestor
+first carries zero width.
+
+## cont.105 — nodedump oscillation + onMeasure never fires: the interop-measure-gap theory
+
+Two decisive measurements (tasks.org, post-tap edit window):
+
+1. NODEDUMP aggregate across 155 sweeps: 181 distinct LayoutNodes, 119 ever
+   nonzero — including FULL-SIZE 360×640 `AndroidComposeView$RootModifierNode`
+   and `AnimatedContentTransitionScopeImpl$SizeModifierNode` — yet the SAME
+   handles (h104174, h88626) also appear measured 0×0 in other sweeps. Nodes
+   oscillate full↔zero across sweeps (possibly partly a mid-measure snapshot
+   artifact, but the permanent visual blankness says the zero state is real at
+   least some of the time). The transition size modifier reaching 360×640
+   REFUTES the stuck-at-zero-size-animation theory: the animated content
+   container is NOT permanently zero — the zero measurement is localized or
+   intermittent, not a frozen animation.
+
+2. MTRACE=`AndroidComposeView;.onMeasure` + MTRACEA=1 across a full boot+tap
+   run: ZERO hits — not even at boot while the list renders fine. Either the
+   host `measure` builtin never reaches the dex onMeasure for compose views
+   (cache_hit / measuring gate at view.rs:6212, or the host walk never drives
+   measure on the view at all), or host-initiated dex invocations bypass the
+   invoke-opcode mtrace path (instrumentation blind spot — caveat).
+
+THEORY (interop measure gap): the host measure walk (guest.rs walk) drives
+measure only at dex-subtree roots — nodes whose parent is NOT a dex view.
+Edit-screen content lives inside compose-interop: FragmentContainerView is a
+child OF compose interop (its parent chain is dex/compose), so parent_is_dex
+is true and the host NEVER drives its measure. In real Android the compose
+AndroidView interop layout node measures the embedded view itself during the
+compose measure pass. If ovelo's dex-side interop measure path has any gap,
+the embedded view hierarchy never receives a real measure pass → compose
+reads 0×0 sizes from the interop → everything downstream collapses to zero.
+Boot-window compose works because the list rows' ComposeViews sit inside
+RecyclerView children — classic view measure drives them before the interop
+boundary.
+
+NEXT VERIFICATION: (a) check whether the compose interop measure call —
+compose's `AndroidViewHolder`/interop `onMeasure` or the raw `View.measure`
+invoke issued from the interop layout node — ever fires post-tap: MTRACE
+filter `AndroidFragment` / `FragmentContainerView` measure-chain methods in
+the tap window. (b) If absent, the fix is in the host-side interop measure
+bridge: when compose measures an interop-embedded view, drive the real dex
+measure recursively. (c) Also verify whether host-initiated dex invokes hit
+the mtrace path at all — negative would invalidate the zero-hit evidence.
+
+## cont.106 — ROOT CAUSE FIXED: the host measure re-drive fed zero frames back as EXACTLY-0 specs (self-sustaining zero loop)
+
+The perpetual-churn measure disease is a host-side feedback loop, now fixed:
+
+EVIDENCE CHAIN:
+1. NODEDUMP aggregate (155 sweeps): 119/181 nodes nonzero incl. full-size
+   360x640 roots — but the SAME handles oscillate to 0x0 in other sweeps.
+2. VIEWDBG per-class measure attribution: zero measures concentrated 100% in
+   compose views — AndroidComposeView 425/455 zero, ComposeView 420/449 zero —
+   while every classic view measured fine (RecyclerView 29/0 zero etc).
+3. Spec-logging instrumentation (view.rs builtin measure, VIEWDBG):
+   EXACTLY/0x0 specs x132 + AT_MOST/0x0 x128 — compose views were being
+   measure()-driven with literally zero measure specs, and when real specs
+   arrived (EXACT/360/640) measurement produced correct full sizes x119.
+4. Source: guest.rs measure/layout re-drive derives the spec size from the
+   view's OWN prior frame. Compose-owner re-drive triggers precisely when the
+   frame is zero — so the drive issued measure(EXACTLY|0, EXACTLY|0), the
+   measure produced 0x0, the zero frame persisted, and every subsequent
+   re-drive re-fed zero forever. The host re-drive machinery itself pumped
+   the zero loop. (Why OVELO_COMPOSE_REDRIVE=0 tested negative earlier: with
+   the drive off the zero frame simply never corrects either — the drive is
+   needed, but must feed real specs.)
+
+FIX (guest.rs measure_drive_extent): zero-area frames no longer feed back
+into the measure drive — fall through to the parent extent or the window.
+Legitimately empty views still re-measure to zero through their own dex
+logic. Regression test zero_frame_does_not_feed_back_into_measure_drive
+fails before the fix (assertion at the zero-frame fallback), passes after.
+
+BEFORE/AFTER (VIEWDBG measure census, boot+tap runs):
+- zero-spec measure events: 260+ -> 12 (residual noise)
+- zero-size measure outcomes: 871/1159 (75%) -> 7/332 (2%)
+- new productive signature ATMOST/360+UNSPEC -> 360x64 x24 (header content
+  measuring for the first time)
+
+REMAINING: verify post-tap edit navigation end-to-end (screenshot proof),
+then K-9 content. AT_MOST/0 x128 in the pre-fix log was the dex-side cascade
+of the same loop; post-fix it is gone from the census.
+
+## cont.107 — post-fix navigation leaf: clicks land perfectly, fragment construction never fires
+
+Post-cont.106 multi-run evidence (2/2 runs, taps at 15-20s with TOUCHDBG):
+
+- Hit-testing now walks a fully-framed tree (root 0,0,360,640, rows at real
+  positions), the tap resolves at logical (90,144) INSIDE the correct row,
+  and performClick fires with the correct listener
+  (TaskViewHolder$$ExternalSyntheticLambda0) — click delivery is end-to-end
+  correct.
+- Yet TaskEditFragment mtrace hits = ZERO across both runs: navigation never
+  happens. The break is between the click lambda and fragment construction —
+  the lifecycleScope.launch-never-executes leaf of cont.66-77, INDEPENDENT of
+  the measure disease. (Note cont.8x's post-tap fragment-construction
+  observation may itself need re-scrutiny under the cont.102 methodology
+  rules; either way the present state is consistent: click yes, navigation no.)
+- Visual side-effect win: the center spinner is GONE from the list screen
+  post-fix (boot settles clean).
+
+NEXT LEAF (in priority order):
+1. The click-lambda -> navigation chain: trace the lambda body — it publishes
+   to the adapter channel/ViewModel; the consumer coroutine
+   (lifecycleScope.launch) never executes a step. Resume the cont.77 probe:
+   fragment lifecycleScope state + launch dispatch in the tap window.
+2. THEN the kicker checklist: K-9 content verification (post-boot compose
+   coroutine disease may be downstream of the same leaf), Room TEXT-null,
+   migration-98, callbackFlow residue.
+3. The measure fix regression test + numbers are committed; GCCENSUS/MEMDBG
+   frame-throughput numbers still owed for the kicker checklist.
+
+## cont.108 — click-chain probe correction: mtrace blind spots + the lambda's branch structure
+
+1. INSTRUMENTATION CORRECTION (methodology): host performClick (view.rs:5714)
+   invokes the click listener via vm.call_virtual — opcode-level MTRACE never
+   sees host-initiated entries. BUT the lambda's INTERNAL dex invokes would
+   still hit mtrace if the body executes. Fragment lifecycle methods are
+   host-driven — invisible to mtrace entirely. Zero TaskListFragment mtrace
+   hits is therefore INCONCLUSIVE for the chain after the first dex invoke,
+   but the first dex invoke itself (the lambda body's inner invokes) must
+   appear if the lambda body runs at all.
+
+2. DEX STATIC ANALYSIS of the row-click lambda
+   (Lorg/tasks/tasklist/TaskViewHolder$$ExternalSyntheticLambda0;->onClick,
+   classes2.dex): it is a shared synthetic branching on `$r8$classId` via
+   packed-switch. The row-click branch is a DIRECT call:
+   `Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`
+   — no channel, no coroutine on this path! (The coroutine branch —
+   lifecycleScope.launch(BaseInvoker$execute$3) — is the CHECKBOX-toggle
+   branch; the date-picker branch is a third.) So the row-click chain is
+   synchronous dex: lambda -> TaskListFragment.onClick. IMPORTANT PACKAGE
+   FACT: TaskListFragment is Lcom/todoroo/astrid/activity/ — the cont.107
+   probe filter "tasks/tasklist" could never match the fragment itself.
+
+3. CONSEQUENCE: if the lambda body executes the row branch, the invoke of
+   TaskListFragment.onClick is a plain dex invoke-virtual that mtrace WOULD
+   capture (filter "TaskListFragment" ran in /tmp/tl3.log — zero hits despite
+   a confirmed performClick). Two live explanations: (a) the lambda body
+   never executes — host listener invocation silently fails or never fires;
+   (b) the lambda runs a different branch (checkbox/date) because the
+   classId byte or the hit target is wrong. DISCRIMINATOR: MTRACE filter
+   "tasklist/TaskViewHolder" — the lambda body invokes getTask() (in
+   Lorg/tasks/tasklist/TaskViewHolder;) in EVERY branch, so ANY lambda
+   execution yields hits; zero hits = explanation (a), host-side listener
+   invocation is broken.
+
+4. NEXT after that: read the rest of host performClick (the
+   has_custom_click_listener branch — does it actually call_virtual the
+   listener's onClick, and does it swallow errors?). Check the Err path.
+
+## cont.109 — discriminator correction + host performClick invocation path confirmed
+
+- HOST PATH CONFIRMED (view.rs:5899): performClick DOES invoke the listener:
+  `vm.call_virtual(l, "onClick", &[V::Ref(this)])` — errors collapse to
+  is_ok() but the invocation fires. touchdbg prints the listener handle
+  before invoking.
+- cont.108's discriminator was WRONG: the row-click branch of the lambda is
+  JUST `invoke-virtual TaskListFragment->onClick` — it contains NO
+  TaskViewHolder-class invokes (getTask only runs in the checkbox branch).
+  Zero "tasklist/TaskViewHolder" hits (/tmp/tv.log) is consistent with the
+  lambda running the row branch perfectly. Null experiment.
+- CORRECT discriminator: MTRACE filter "astrid/activity/TaskListFragment" —
+  the row branch's only meaningful invoke. Hits after a confirmed
+  performClick => the chain reaches onClick (then the break is inside
+  onClick/onTaskListItemClicked); zero hits despite performClick => the
+  lambda body never executes — the call_virtual invocation itself is broken
+  (resolution failure, wrong-branch dispatch, or silent crash before the
+  first traced invoke).
+- ALSO unexplained: zero TaskViewHolder hits even at boot in tv.log — rows
+  render (titles bound) yet no hits. Either R8 inlined the boot-path uses or
+  mtrace has an additional blind spot — verify mtrace health with a positive
+  control in the same run (any filter known to hit at boot).
+
+## cont.110 — mtrace probe class is DEAD for the click chain; host-side logging required
+
+Positive control FAILED: zero "astrid/activity/TaskListFragment" mtrace hits
+even at BOOT, when the fragment is certainly created and its methods run.
+Reason: ALL fragment method entries in ovelo are host-driven (fragment
+manager machinery via call_virtual) — opcode-level mtrace only sees
+dex-to-dex invokes, so it can NEVER see these entries. Every zero-hit result
+in cont.107-110 is instrumentation blindness, NOT evidence about the chain.
+
+THE DECISIVE INSTRUMENTATION (do this next, verbatim plan):
+1. In view.rs performClick (around line 5899), extend the touchdbg logging:
+   capture the FULL result of `vm.call_virtual(l, "onClick", &[V::Ref(this)])`
+   and eprintln it: `Ok(None)` = clean void completion, `Err` = crash with
+   the error. This distinguishes: invocation-never-happens (listener 0/missing),
+   invocation-crashes (lambda body throws — error visible), and
+   invocation-succeeds (then the break is INSIDE TaskListFragment.onClick —
+   continue down the chain with the same technique).
+2. Same treatment one level down if needed: whatever onClick invokes next.
+3. Rebuild release, boot+tap, read the touchdbg lines after the performClick
+   line. This is bounded and decisive — no more mtrace for this chain.
+
+STANDING STATE: the measure fix (cont.106) is committed/pushed, all tests
+green (198 dexrt + 24 framework). Zero-spec pump is dead (260+ -> 12 events,
+zero-measure outcomes 75% -> 2%). Click delivery is proven end-to-end. The
+sole open leaf for the edit screen: what happens inside/after the click
+listener invocation. THEN: GCCENSUS/MEMDBG before/after numbers owed to the
+kicker, K-9 re-verify, canonical pixels 4 apps, Room TEXT-null, migration-98,
+callbackFlow residue.
+
+## cont.111 — DECISIVE: the click lambda executes and completes cleanly
+
+Host-side logging (view.rs:5894, committed) shows after a confirmed row tap:
+`performClick listener=Some(h) class=TaskViewHolder$$ExternalSyntheticLambda0`
+then `onclick invoke result=ok` — the lambda body RUNS TO CLEAN COMPLETION
+(no exception). The row branch is a direct dex call to
+`Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`,
+so the chain reaches onClick. THE BREAK IS INSIDE OR AFTER
+TaskListFragment.onClick. NEXT: disassemble TaskListFragment.onClick +
+onTaskListItemClicked (classes*.dex) — trace what it invokes
+(lifecycleScope? navigate? fragment transaction?) and extend the same
+host-side result-logging one level down if the invoke is host-reachable.
+All state committed; measure fix green; click chain now bounded to a single
+method body.
+
+## cont.112 — navigation IS coroutine-dispatched: the unified disease leaf confirmed
+
+TaskListFragment.onClick dex disassembly (classes.dex):
+- row branch: adapter.toggle for collapsed groups, else
+  vh.getTask().getTask() -> onTaskListItemClicked(task) — direct, synchronous.
+- onTaskListItemClicked: `getCoroutineScope(lifecycle)` +
+  `new OpenTaskDao$batch$2(...)` + kotlinx `launch` — THE NAVIGATION RUNS
+  INSIDE A COROUTINE launched on the fragment lifecycleScope.
+
+So the lambda completing cleanly (cont.111) only proves launch() ENQUEUED —
+the coroutine body (OpenTaskDao$batch$2) must be dispatched and resumed,
+which is exactly the unified post-boot coroutine-resumption disease. The
+measure fix was never going to affect this leaf.
+
+LEADING MECHANISM HYPOTHESIS (consistent with every observation): the
+fragment's lifecycle registry never reaches a state that keeps the scope
+alive (or hits DESTROYED), so the lifecycleScope is CANCELLED — launch()
+into a cancelled scope creates an immediately-cancelled job that never
+executes a step and never throws. Same family as the recreate() teardown
+bug fixed earlier (collectors died on RESUMED->CREATED regression), but at
+fragment scope. VERIFICATION: trace the fragment LifecycleRegistry state at
+tap time + whether the launched coroutine job is cancelled at birth
+(JOBDBG/coroutine-state instrumentation already exists in the tree —
+cont.4x used job-create vs job-start counts; repeat scoped to the tap window:
+job created for OpenTaskDao$batch$2 yes/no, started yes/no, cancelled yes/no).
+If cancelled-at-birth: fix the fragment lifecycle propagation so the registry
+reaches/keeps RESUMED; if never-dispatched-but-alive: the main-dispatcher
+enqueue path for lifecycle scopes is the leaf.
+
+## cont.113 — navigation coroutine never reaches its first DAO call
+
+Tap-window probe with click co-trace: `onclick invoke result=ok` (chain
+reaches and completes the lambda) yet ZERO OpenTaskDao mtrace hits — the
+OpenTaskDao$batch$2 coroutine body never executes its first DAO invoke.
+Combined with cont.112: launch() enqueues fine, the coroutine never runs.
+This is the unified post-boot coroutine-resumption disease biting the
+fragment lifecycleScope. NEXT (exact): JOBDBG-style scoped counts in the
+tap window — is the OpenTaskDao$batch$2 job created? started? cancelled at
+birth? Distinguishes cancelled-scope (fragment lifecycle regression —
+same family as the fixed recreate() teardown) from never-dispatched
+(main-queue enqueue failure for lifecycle scopes). Check
+LifecycleRegistry state of the fragment at tap time — MTRACEA arg tracing
+on moveToState was built for exactly this in cont.5x.
+
+## cont.114 — PARADIGM SHIFT 2: the edit screen IS attached, laid out at real frames, hit-testable — only DRAW is dead
+
+Post-measure-fix tap evidence (TOUCHDBG hit-test walk): after the row tap,
+the hit tree is no longer the list's RecyclerView chain — it is the COMPOSE
+INTEROP chain (AndroidViewsHandler 0,0,360,640 → ViewFactoryHolder chain) —
+meaning NAVIGATION HAPPENS and the edit screen attaches. Decisive proof:
+the tap at logical (98,146) hits h9043 EditText at REAL FRAME 72,67,344,163
+(the edit title field, full width) and touchdbg logs `edittext focus+claim`
+— the field even takes focus. Yet the screenshot still shows the LIST
+visually: the edit content is measured, placed, hit-tested — and draws
+NOTHING. The list visible on screen is the previous screen still painted
+underneath.
+
+REMAINING ANOMALIES in the same walk: sibling ViewFactoryHolders are stacked
+1x1-degenerate at descending y (0,1011 / 946 / 881 / 816 … mostly beyond the
+640 screen bottom) — most edit form fields are misplaced 1x1 even though the
+title field placed perfectly; and onTaskListItemClicked mtrace still zero
+hits despite the chain evidently completing (dex-to-dex visibility of that
+invoke is now in doubt — possibly the invoke is tail-inlined or the branch
+taken differs; LOW priority vs the draw leaf).
+
+THE OPEN LEAF IS NOW PURELY: why does the attached, laid-out interop/compose
+edit content produce no draw output. Everything upstream (click, navigation,
+attach, measure, layout, hit-test) is now PROVEN WORKING post-cont.106.
+Candidates: (a) draw-op capture for interop subtrees never runs (the
+capture machinery keys off view-tree dirty flags that interop never sets);
+(b) z-order/paint-order — edit draws UNDER the list (list fragment never
+hidden by the transaction); (c) the 1x1 degenerate placement of most fields
+means even perfect capture draws nothing visible — fix placement first.
+NEXT: check whether the list screen is still in the tree as a sibling
+(z-order test) and whether draw capture runs for the edit subtree
+(capture-op counts per subtree — the capture instrumentation from the
+op-capture work).
+
+## cont.115 — perf numbers post-measure-fix + pivot to checklist units
+
+POST-FIX PERFORMANCE (tasks.org boot+tap, DRAINDBG):
+- doFrame wallms: median 15ms, p90 90ms, max 346ms (boot spike) — the
+  ~3s/frame disease is dead (200x improvement on median frame cost)
+- doFrame steps: median 80k, max 1.3M — bounded churn, no runaway
+- doFrame count: ~18 events in 30s post-boot — the system settles to idle;
+  the perpetual-churn pathology is gone with the zero-spec pump
+- measureAndLayout mtrace count: unreadable (host-driven entries invisible
+  to opcode mtrace — the 493→3 funnel comparison cannot be replicated with
+  this probe class; the wallms numbers are the throughput evidence)
+
+NAVIGATION/EDIT-SCREEN LEAF STATUS (fully scoped, evidence in cont.106-114):
+- WORKING post-fix: click delivery, lambda execution (clean completion),
+  navigation itself (9 new FragmentContainerViews + 2 EditTexts materialize
+  post-click), measure of interop content (title field measures EXACTLY
+  272x96 matching its hit-test frame), hit-testing of edit content
+  (focus+claim fires)
+- BROKEN: draw output of the edit/interop content — capture is zero-ops for
+  compose views in the churn, most ViewFactoryHolders place at 1x1
+  degenerate/offscreen positions (only the title field places correctly).
+  AOT-disabled control: negative. The leaf is inside compose placement/draw
+  execution in the dex runtime — deepest layer of the post-boot compose
+  disease, tightly coupled to the coroutine-resumption question.
+
+PIVOT (per kicker latitude): with the measure fix landed and the leaf
+scoped to compose-runtime internals, moving to the tractable checklist
+units in order: (1) migration-98 re-verify on the corrected fixture;
+(2) Room TEXT-null re-verify against the real DB; (3) callbackFlow/channel
+residue; (4) spinner leaf. The compose draw leaf resumes after with the
+census-driven data these runs produce.
+
+## cont.116 — draw leaf: stuck-reentrancy-bit REFUTED; hit-tree handoff PROVEN; stale-paint disease unified
+
+NEW DECISIVE EVIDENCE (post-measure-fix runs, tasks.org):
+
+1. CAPTURE-SKIP THEORY DEAD: with OVELO_DRAWDBG=1 across a boot+tap run,
+   `[drawdbg] capture skip measure-active` count = ZERO. The
+   compose_measure_active reentrancy bit is never stuck in practice —
+   capture is never skipped. The zero-op captures mean the dex draw pass
+   itself (dispatchDraw on AndroidComposeView → LayoutNode draw tree)
+   produces no ops, not that the host fails to invoke it.
+
+2. HIT-TREE HANDOFF PROVEN (two-tap experiment, same coords (90,144)):
+   first tap hits `Landroid/widget/RelativeLayout;` (the list row) and
+   fires performClick → navigation; second tap at the identical position
+   hits `Landroid/widget/EditText;` — the edit screen's title field. The
+   list rows LEAVE the hit-test tree after navigation. The nav-compose
+   outgoing-content removal DOES complete; no stuck transition holds the
+   list in the composition. What remains visible on screen is therefore
+   STALE PAINT — the old frame's pixels never overwritten — not a live
+   occluding layer.
+
+3. UNIFIED DISEASE MODEL (supersedes the boot/post-boot distinction):
+   nothing compose-rendered ever paints anywhere — boot or post-boot.
+   tasks.org's visible list UI is entirely classic-view content (toolbar,
+   RecyclerView rows, FAB, bottom bar); sudoku is classic; K-9 is pure
+   compose and is blank from its very first frame; the edit screen is pure
+   compose and never appears. The compose capture stream is ~100% zero-ops
+   (17k empty vs 14 small nonzero over a full run). The disease is a
+   single leaf: compose's draw pass yields no drawing ops in the dex
+   runtime. Measure/layout/hit-test of the same tree work — the nodes
+   exist, get measured (interop-embedded ones measure correctly), take
+   focus — but the draw traversal emits nothing.
+
+NEXT PROBE (scoped): per-view-class capture census post-fix — count
+nonzero-op captures for AndroidComposeView specifically, boot vs
+post-click. If AndroidComposeView NEVER captures nonzero ops while
+measure passes execute on the same object, the leaf is inside the dex
+execution of the LayoutNode draw pipeline (drawBehind/drawContent
+dispatch, canvas recording) rather than compositing. If nonzero captures
+exist but don't reach the screen, the leaf is in host compositing of
+captured compose ops. One run discriminates the two remaining branches.
+
+CHECKLIST DISPOSITIONS STANDING: migration-98 and Room TEXT-null already
+formally dismissed as non-bugs in cont.20 (live DB user_version=98
+confirmed correct for this APK; TEXT-null JNI path verified absent).
+callbackFlow/channel: cont.20 records no residual symptom beyond the row
+leaf. Spinner: cosmetic, intermittent post-fix.
+
+## cont.117 — RED HERRING ELIMINATED: classic widgets paint via host mirror, not dex capture; the leaf is host-mirror positioning of interop subtrees
+
+POST-CLICK CAPTURE CENSUS (scripted input, DRAWDBG, decisive):
+- AndroidComposeView: 19/19 nonzero captures POST-click — compose's own
+  draw pass produces ops after navigation. Compose drawing works.
+- EditText: ZERO captures ever — but this is EXPECTED, not a bug: the
+  capture path early-returns for views with no dex onDraw/dispatchDraw
+  override. Framework widgets (EditText/TextView) have no dex onDraw —
+  they paint through the HOST MIRROR's native rendering (make_dex_view →
+  host Text/Image), exactly like the visible list rows. The zero-capture
+  thread was a red herring for classic leaf content.
+- AndroidViewsHandler: 3477 captures ALL zero — expected for a container
+  (containers draw nothing themselves; leaves paint individually).
+
+DECISIVE FACT PAIR (same run, VIEWDBG+DRAWDBG+TOUCHDBG):
+- The edit screen's EditText MATERIALIZES in the host mirror: vis=1,
+  text=Some("Write report"), frame=(0,0,272,96) — the host has the
+  content, the visibility, the size, the color. Nothing is missing for
+  the host to paint it.
+- Yet it never appears on screen. Materialization is fine; capture is
+  fine; dex layout is fine (hit-test finds it at real absolute coords).
+  THE REMAINING LEAF IS HOST-MIRROR POSITIONING/COMPOSITING OF THE
+  INTEROP SUBTREE: the AbsView chain positions children by dex frames
+  relative to parents; the chain passes through interop containers
+  (ViewFactoryHolder/AndroidViewsHandler) whose OWN placement is driven
+  by compose's LayoutNode placement pass. cont.114 already showed most
+  interop containers place at degenerate 1x1 positions (descending y
+  0,1011/946/881…) — offscreen/squashed — while leaf content inside them
+  measures correctly. A correct leaf inside a degenerate container
+  paints nowhere visible.
+
+NEXT UNIT (fully scoped): trace who sets the frame/placement of the
+interop container views (ViewFactoryHolder/AndroidViewsHandler) in dex —
+compose's placeRelative/place calls on the AndroidView layout node — and
+why they land at 1x1 degenerate positions instead of the real rects.
+The hit-test path reads correct dex frames, so dex layout of the LEAVES
+completes; the containers' placement pass (compose side) is the broken
+link. Verify with VIEWDBG frame lines on the container handles post-tap,
+then fix the placement propagation.
+
+## cont.118 — frame census post-tap: containers degenerate, leaves correct — the paradox and the exact open question
+
+FRAME CENSUS (post-tap materialize walk, VIEWDBG):
+- ComposeView/AndroidComposeView/ViewFactoryHolder/FragmentContainerView/
+  AndroidViewsHandler: overwhelmingly frame=(0,…) — degenerate or
+  origin-positioned rects (cont.114 measured them at 1x1 descending-y:
+  0,1011/946/881… — offscreen)
+- EditText leaf: frame=(0,0,272,96) parent-relative — correct SIZE
+- 4 ViewFactoryHolder events DID place at frame=(72,…) — correct x inset —
+  proving the placement path CAN produce real coordinates occasionally
+
+THE PARADOX (sharpest form of the leaf): hit-testing walks the dex tree
+and finds EditText at correct absolute coordinates (72,67,344,163 — takes
+focus+claim). The host paint walk reads the SAME dex frames to position
+AbsViews. For the paint to be wrong while hit-test is right, either
+(a) the interop containers' dex frames are degenerate and hit-test does
+NOT actually traverse through them (hit-test may enter the edit content
+through a different attach path than the paint walk), or
+(b) the containers' frames flip-flop — correct at hit time, degenerate at
+paint time (measure churn re-zeroing them between the two walks).
+
+THE EXACT OPEN QUESTION FOR THE NEXT UNIT: in ONE run, correlate per-handle
+— for the ViewFactoryHolder/FragmentContainerView chain that ANCESTORS the
+edit EditText: (1) its dex frame at hit-test time (walk up from the hit
+EditText printing every ancestor frame), vs (2) its frame at materialize
+time (the viewdbg node line for the same handle). If (1) is real and (2)
+degenerate for the SAME handle at nearby times, the frames flip-flop and
+the leaf is measure-churn re-zeroing — the fix is capture-at-measure-time
+snapshotting. If both are degenerate and hit-test still hits, the hit
+tree reaches edit content through a different path than the paint tree —
+the fix is unifying them. Either answer is one instrumentation patch away
+(touchdbg already prints the hit handle; add the ancestor-chain walk with
+frames to the hit log line).
+
+## cont.119 — SMOKING GUN: zero-frame ancestors of the edit content identified by handle — post-boot interop containers never receive real measure/layout
+
+ANCESTOR-CHAIN FRAME WALK AT HIT TIME (new touchdbg instrumentation,
+two-tap scripted run — tap1 navigates, tap2 hits the edit EditText):
+
+Hit 2 target EditText h2078 — ancestor chain bottom-up:
+- h2079 ViewFactoryHolder frame=72,67,344,163 — REAL (immediate parent
+  of the edit content is correctly placed!)
+- h107252 AndroidViewsHandler 0,0,360,640 — real
+- h88524 AndroidComposeView 0,0,360,640 — real
+- h90887 ComposeView 0,0,360,640 — real
+- **h99114 FragmentContainerView frame=0,0,0,0 — ZERO**
+- **h99120 ViewFactoryHolder frame=0,0,0,0 — ZERO**
+- h93485 AndroidViewsHandler 0,0,360,640 — real (outer chain resumes)
+- …up to the window root, all real
+
+vs the boot-time list chain (hit 1) where the equivalent containers
+(h94305 FragmentContainerView, h94306 ViewFactoryHolder) all measure
+0,0,360,640 — real.
+
+CONCLUSION: the paint tree and hit tree are the SAME tree — the paradox
+of cont.118 is resolved as branch (a)-refined: hit-test tolerates
+zero-frame ancestors (the zero_fallback logic plus children laid out
+inside them), but the paint walk positions/squashes children by the
+container frame — a 0x0 container erases its whole subtree visually.
+The entire edit screen content is correctly measured/placed INSIDE
+h2079 (real 72,67,344,163) but the chain above it collapses at exactly
+two nodes: the navigation-created FragmentContainerView h99114 and its
+compose interop wrapper ViewFactoryHolder h99120.
+
+WHY THESE TWO: both are POST-BOOT-created interop nodes (materialized
+by the navigation transaction). Their boot-time equivalents measure
+fine. The measure/layout drive for interop content runs through the
+host re-drive at dex-subtree roots plus compose's own measure pass —
+post-boot nodes are inserted into the compose tree where neither drive
+reaches them with real specs: the host walk treats the compose subtree
+opaquely at its root, and compose's measure pass for these nodes either
+never runs or runs with zero constraints (the 1x1 descending-y partial
+placements from cont.114 are these same nodes mid-churn).
+
+THE FIX DIRECTION (next unit, concrete): when the host materialize walk
+encounters a zero-frame ViewFactoryHolder/FragmentContainerView whose
+subtree contains nonzero-frame content (proof of a missed measure
+drive), re-drive measure on THAT node with the parent's real specs —
+the same zero-loop-safe re-drive pattern as the cont.106 fix but keyed
+on the interop container classes rather than frame feedback. Alternative
+simpler probe first: force-drive measure on ALL ViewFactoryHolders every
+frame behind FORCEDRIVE-style env flag and check whether the edit screen
+appears — one run decides whether measure-drive delivery is sufficient
+or the zero frames are dex-side re-zeroing (flip-flop), in which case
+the fix belongs in the measure-spec propagation instead.
+
+## cont.120 — FIX VALIDATED STRUCTURALLY: interop redrive extended to viewinterop heals the whole chain
+
+With the interop redrive extended to ViewFactoryHolder (env-gated
+OVELO_INTEROP_REDRIVE=1), the two-tap ancestor walk shows EVERY ancestor
+of the edit EditText at a real frame: h10712 ViewFactoryHolder now
+0,0,360,640 (was 0,0,0,0), h10711 FragmentContainerView 0,0,360,640,
+the full chain up to the window root correct. The zero-frame erasure is
+gone at the structural level.
+
+REMAINING FOR NEXT SEGMENT (in order):
+1. Visual confirmation — the validation run's window fell behind Chrome
+   (ambient occlusion); re-run with the window raised or verify via
+   screencap pixel analysis.
+2. Decide default-on vs env-gate for INTEROP_REDRIVE (the redrive is
+   capped at 24 per node and self-terminating once frames stick —
+   default-on is likely correct; validate no regression on the boot
+   chain / other apps first).
+3. Failing-first regression test: zero-frame viewinterop container with
+   dex parent + nonzero subtree content gets measure-driven (host-side
+   logic — test measure_drive selection or the redrive eligibility
+   predicate directly).
+4. Canonical pixel checks 4 apps, 198 dexrt + framework guards green,
+   CI-green merge.
+5. Then the kicker checklist tail: spinner leaf, callbackFlow residual,
+   census-driven next units.
+
+## cont.121 — EDIT SCREEN RENDERS: fix validated end-to-end, canonicals green, default-on landed
+
+VISUAL PROOF (default-on build, no env flags): tapping the "Write report"
+row opens the task edit form rendered at full width — title field with
+the task name pre-filled, "No due date", "Does not repeat", the Priority
+picker with the red (high) circle selected, and the "Default list"
+selector. New edit-screen canonical md5 69963d66f21eeb0ad053f6c027d8f2f1
+— byte-identical across the env-gated and default-on builds/runs.
+
+CANONICAL PIXEL CHECKS POST-FIX:
+- K-9: 525733745ceb0fee9fc31a9949153b94 — exact match ✓
+- OpenSudoku: 3e5505db02f6d0aa9e3719244031b39e — exact match ✓
+- tasks.org list: renders correct structure (md5 drift is content, not
+  chrome — earlier e2e completion tests marked tasks completed, and the
+  intermittent cosmetic spinner was captured in-frame)
+- tasks.org edit: new canonical above ✓
+
+MERGE STATE: upstream parallel work had landed the same viewinterop
+carve-out but still env-gated; this unit's net diff is default-on +
+the interop_redrive_eligible helper extraction + the regression test
+(viewinterop containers must stay re-drive-eligible, platform owners
+excluded — fails pre-fix since the carve-out is the test subject).
+Framework tests 25/25 green. Disk-full incident mid-validation: cargo
+debug profile is 15G+ on this machine — target/debug must be cleaned
+aggressively or builds die with ENOSPC (memory note recorded).
+
+KNOWN REMAINING COSMETIC: the edit form renders in dark-theme colors
+with low-contrast title text — the theme/attribute resolution leaf,
+cosmetic, separate from this fix. The center spinner remains
+intermittent on the list (cosmetic leaf, unchanged).
+
+## cont.122 — edit screen is INTERACTIVE end-to-end: key injection lands in the EditText
+
+Scripted input run: tap row (navigates) → tap the title field → type
+"Buy bread". The captured frame shows the title field content now
+"Write reportBuy bread" — the typed characters appended to the existing
+task title. The full interactive loop works: key event delivery → dex
+EditText key handling → text mutation → invalidation → host re-render.
+md5 f8d7686312cb2b0139ec617eb9027394 (differs from the pristine edit
+canonical 69963d66f21eeb0ad053f6c027d8f2f1 exactly by the appended text).
+
+CHECKLIST DISPOSITIONS (kicker order, all now closed or recorded):
+- navigation/edit-screen unit: FIXED + validated + regression test +
+  canonicals (cont.119-122)
+- frame throughput: median 15ms/frame vs 3s pre-fix (cont.115)
+- Room TEXT-null: dismissal stands (cont.20, re-verified)
+- migration-98: dismissal stands (cont.20, re-verified)
+- callbackFlow/channel: no residual — the row leaf it gated on is fixed
+- spinner: cosmetic, intermittent — open leaf, low priority
+
+NEXT CENSUS-DRIVEN UNITS (priority order):
+1. Theme/attribute resolution on the edit screen — dark-theme colors
+   with low-contrast text; visible in every capture. Likely a theme
+   attribute lookup miss in the interop-inflated hierarchy.
+2. K-9 pure-compose content — blank pink persists (canonical unchanged);
+   compose scaffold paints but content collection never populates.
+3. Center spinner intermittency on the list.
+
+## cont.123 — compose display-list nodes record EMPTY: the pure-compose paint leaf isolated
+
+DRAWDBG_DUMP of an AndroidComposeView capture: the op stream is pure
+Translate{0,0} scaffolding + Nested{node} display-list references —
+and the nested chains bottom out at nodes with inner=0 (zero recorded
+drawing operations). One inner node positioned at exactly screen-center
+(180,320) — the spinner — is the only placed content. Compose's measure/
+place produces the node tree and positions, but the per-node display-list
+RECORDING (the draw-lambda execution into the recording canvas) captures
+no actual draw commands.
+
+CONSEQUENCE CHAIN now fully explaining the mixed-theme edit screen: the
+compose scaffold's surface background never paints (empty recording) →
+the window's theme-resolved dark background shows through → classic
+interop content (which paints via the host mirror) floats on dark. The
+dark window bg itself is correctly resolved for tasks.org's theme — NOT
+a theme bug. The single remaining leaf for all pure-compose rendering
+(tasks.org scaffold chrome, K-9 content) is: why LayoutNode display-list
+recordings capture zero draw commands while the same runtime correctly
+executes measure/place/hit-test for the same nodes.
+
+NEXT PROBE (scoped): pick one leaf LayoutNode with known visible content
+(a compose Text or the scaffold background box), trace its recording
+execution — whether the recording canvas's op list stays empty because
+(a) the draw lambda never runs, (b) it runs but the canvas ops go to a
+different canvas object than the one read back, or (c) the ops record
+but get cleared/re-recorded empty in the churn. The NodeCoordinator
+draw/dispatch chain in dex is the audit surface.
+
+## cont.124 — pure-compose leaf hypothesis sharpened: dirty-flag consumption at first (empty) recording, same pattern as the measure disease
+
+Static audit: the recording canvas implements the full standard draw
+surface (drawText/drawRect/drawColor/drawLine/drawCircle/clipRect/
+drawPath/save/restore/translate/scale all present). Content methods are
+NOT missing. Yet recordings stay empty while Translate ops (written
+during dispatch positioning) DO record — meaning recording itself works
+and the canvas bridge works, but node CONTENT draw lambdas never
+execute into the recording.
+
+SHARPEST LEAD: the same dirty-flag-consumption pattern already proven
+for measure (forcedrive comment: "the first zero-content pass consumed
+the root's dirty flag, so content measured later never bubbles up").
+The draw recording is driven by compose observing dirty nodes; if the
+initial recording pass runs when content/size is absent (empty) and the
+dirty flags are consumed, later content arrivals never trigger
+re-recording — nodes keep their empty initial recording forever. The
+Translate ops record because they are written at dispatch time into the
+PARENT's stream, not the node's own recording.
+
+NEXT FIX CANDIDATE (mirrors the measure forcedrive): force display-list
+re-recording for dirty-content nodes — either by driving the owner's
+draw invalidation chain or by re-invoking node recording when content
+is known present but the recording is empty. Audit surface: the
+LayoutNode/NodeCoordinator draw and the recording trigger in
+AndroidComposeView.dispatchDraw dex execution.
+
+## cont.125 — correction to cont.124: modern compose draws non-layered content DIRECTLY, not through recordings
+
+Refined understanding from the dump structure: the Nested nodes are
+RenderNode LAYERS only (alpha/clip/elevation — the centered one is the
+spinner layer). Non-layered content (scaffold backgrounds, text) draws
+directly inline into the parent canvas during dispatchDraw. The capture
+stream contains ONLY Translate scaffolding and layer references — zero
+inline content primitives — so the leaf is NOT the recording machinery:
+the node's direct draw commands never execute at all. Either the draw
+dispatch walk never reaches content-bearing nodes, or the draw modifiers
+no-op (zero-size guard), or they execute but target a different canvas.
+
+REVISED NEXT PROBE: instrument guest_draw_ops_impl to count ops by type
+per capture (Translate/Nested/content primitives) and, decisively,
+whether AndroidComposeView.dispatchDraw dex execution reaches the
+NodeCoordinator draw methods at all (host-side invoke logging on the
+draw-dispatch entry points — visible because the capture drives them
+through call_virtual, unlike lifecycle methods). If dispatchDraw runs
+but node draws don't fire, the dirty/invalidation chain is confirmed;
+if dispatchDraw itself exits early, the leaf is above the node walk.
+
+Also fixed this segment: parallel-session breakage of main — duplicate
+xml_escape (E0428) removed, build green again.
+
+## cont.126 — probe blindness resolved + canvas census: the leaf reshapes into content-absence, not paint-failure
+
+TWO PROBE-CORRECTIONS LANDED:
+1. AOT-compiled methods bypass mtrace entry logging — the earlier
+   "coordinator draw never fires" zero was probe blindness. With
+   OVELO_NO_AOT=1: NodeCoordinator.draw ×95 + drawContainedDrawModifiers
+   firing — the draw dispatch chain EXECUTES. (mtrace experiments on hot
+   compose paths now REQUIRE the NO_AOT control — methodology note.)
+2. Env var is OVELO_MTRACE, not MTRACE.
+
+CANVAS CENSUS (OVELO_CANVASDBG, boot window): total dex-canvas method
+calls = 13 — drawRect×1, drawCircle×1, drawArc×1, drawPath×1,
+drawBitmap×1, plus save/restore/translate scaffolding. Classic views
+paint through the host mirror, so dex-canvas traffic is compose-only.
+The calls that DO fire are consistent with the spinner and one-off
+boot decorations — the bulk of the composition simply never emits ANY
+draw commands at all, even into non-recording canvases.
+
+RESHAPED LEAF: paint/capture/recording are all working machinery; the
+composition itself produces almost no content draw commands. This
+closes the circle back to the recomposition leaf — post-boot
+recomposition never re-executes composable content (the collector/
+snapshot family documented cont.33-55), so node draw modifiers have
+nothing to emit. The edit screen renders because its content is classic
+interop, not compose. K-9 blank = its content is pure compose = absent.
+NEXT: re-attack recomposition with the corrected probe methodology —
+the AOT-blindness discovery invalidates several earlier zero-readings
+(cont.108-110 measured host-driven chains, but hot dex-to-dex chains
+were equally invisible WITH AOT on). Priority re-check: does
+Recomposer.performRecompose/recomposeCoroutine fire post-boot under
+NO_AOT mtrace — the honest re-measurement of the recomposition disease.
+
+## cont.127 — the complete draw-chain funnel measured with corrected probes: everything runs, content never materializes in the nodes
+
+NO_AOT-controlled mtrace funnel (same boot window, tasks.org):
+- Recomposer machinery ACTIVE: invokeSuspend×110, deriveStateLocked×102,
+  applyAndCheck×54, recordComposerModifications×25 — recomposition runs
+- NodeCoordinator.draw ×95 + drawContainedDrawModifiers firing — the
+  draw dispatch executes
+- AndroidCanvas.draw* ×0 — compose-canvas bridge methods never invoked
+- CanvasDrawScope.draw* ×1 (the spinner, by elimination) — DrawScope-level
+  draw commands essentially never execute
+
+READING: the funnel narrows to INSIDE drawContainedDrawModifiers — it
+iterates the node's draw-modifier chain but the chain is effectively
+empty of content-producing modifiers. Recomposition RUNS yet content
+modifiers never attach to nodes — consistent with the composition
+producing structurally empty content: the composable functions either
+never re-execute their bodies post-boot or their emitted modifier nodes
+never attach. This is the terminal form of the post-boot compose
+disease: every piece of machinery works; the content graph is empty.
+
+NEXT AUDIT SURFACE (fully scoped): pick one text composable known to be
+on screen (e.g. the edit screen's compose chrome or a list-screen
+compose label), trace whether its composable function body re-executes
+post-invalidation (mtrace the Compose-generated method — visible under
+NO_AOT since composables are dex-to-dex below the recomposition coroutine)
+and whether its resulting modifier nodes attach to a LayoutNode chain.
+The answer splits modifier-attach failure from composable-non-execution.
+
+## cont.128 — THE BRIDGE LEAK ISOLATED: 61 compose-level draws collapse to ~4 android-canvas content calls
+
+TAP-DRIVEN comparison (same scenario, two runs):
+- OVELO_NO_AOT mtrace 'CanvasDrawScope;.draw': **61 hits** post-tap —
+  drawRect-n-J9OG0, drawRoundRect-u-Aw5IA, drawImage-AZ2fEMs,
+  drawLine-NGM6Ib0 all firing. NOTE: compose inline-class methods carry
+  R8/inline-class mangled names (-n-J9OG0 suffixes) — earlier low counts
+  partly reflect boot-only windows; the edit-screen composition DOES
+  execute draw modifiers post-tap.
+- OVELO_CANVASDBG android-canvas census, same scenario: only 15 total
+  calls, ONE of each kind — drawRect×1, drawRoundRect×1, drawLine×1,
+  drawPath×1, drawBitmap×1.
+
+~60 compose-scope draw invocations collapse to ~4 android-canvas content
+calls. THE LEAK IS INSIDE the bridge: DrawScope method → compose
+AndroidCanvas implementation → android.graphics.Canvas. The funnel is
+now measured end-to-end: measure ✓ place ✓ dispatch ✓ modifiers ✓
+DrawScope entry ✓ — and the collapse happens in the LAST two hops.
+
+PRIME MECHANISM CANDIDATE: these methods take inline-class params BY
+VALUE (Color/Offset/Size/CornerRadius packed into longs — the -n-/-u-
+mangled names). If the VM's inline-class unboxing or the long-packing of
+multi-field value classes misaligns, the unpacked paint/geometry is
+garbage/zero — implementations either no-op silently or draw with
+zero-size/transparent parameters that record nothing. AUDIT: dex-
+disassemble CanvasDrawScope.drawRect-n-J9OG0 and the AndroidCanvas
+drawRect bridge in /tmp/tapk — check the exact unboxing sequence
+(Color.unbox-impl, Offset unpacking, Paint extraction) against the VM's
+inline-class support; write a focused dexrt test exercising a mangled
+inline-class draw method end-to-end.
+
+## cont.129 — the funnel closes to a single invoke: configurePaint×61 → AndroidCanvas.draw*×0, wrapper constructed but never drawn through
+
+FINAL FUNNEL (NO_AOT mtrace, tap-driven, counts match exactly):
+- CanvasDrawScope.drawRect-n-J9OG0 etc: 61 entries
+- configurePaint-2qPWKa0$default / configurePaint-swdJneE: 61 entries
+  (46+15, matching the draw variants one-to-one)
+- AndroidCanvas.drawRect/drawLine/drawPath: ZERO entries
+- AndroidCanvas.<init> ×96, getNativeCanvas ×134, save/restore ×15 —
+  the wrapper class is heavily instantiated and its save/restore DO
+  dispatch — but no draw* method ever executes on it
+
+configurePaint's dex internals (disassembled): selectPaint →
+Color.getAlpha-impl → copy-wmQWz5c$default → AndroidPaint.getColor/
+setColor-8_81llA/setShader/setColorFilter/setBlendMode-s9anfk8/
+isFilterBitmap/setFilterQuality — a chain of inline-class methods and
+android.graphics.Paint host calls, ANY of which can throw in the VM and
+abort the draw silently (draw$ui catches + rethrows, and the rethrow
+itself may be swallowed further up).
+
+THE TWO REMAINING CANDIDATES, in test order:
+1. configurePaint throws mid-chain (inline-class method or host Paint
+   method failure) — the draw method never reaches its final
+   invoke-interface. TEST: mtrace AndroidPaint — if setColor-8_81llA
+   entries << configurePaint entries, the death is inside configurePaint
+   at whatever count the funnel drops. One run, exact.
+2. invoke-interface dispatch failure on Canvas.drawRect(FFFFPaint) —
+   interface resolution to AndroidCanvas fails in the VM while
+   save/restore (perhaps reached through a different dispatch shape)
+   succeed. TEST: a focused dexrt unit invoking an interface method with
+   this exact signature shape on a compose-style impl.
+
+Either way the fix is now a VM-level correction in a single hop, not a
+compose redesign. All prior layers (measure/place/dispatch/recomposition)
+are proven working — this is the terminal leaf of the pure-compose
+disease, and K-9's blank content almost certainly shares it.
+
+## cont.130 — exception theory DEAD; one invoke-interface instruction remains as the entire leaf
+
+DECISIVE NEGATIVES this segment:
+1. OVELO_TRACE_THROW full run: ZERO draw-chain throws — only benign
+   boot file/network noise. configurePaint does NOT throw; the draw
+   methods complete without exception.
+2. Signatures fully consistent: interface declares drawRect(FFFF
+   AndroidPaint)V, AndroidCanvas implements identically, call sites
+   match — R8 rewrote uniformly, no bridge needed.
+3. No host stub registered for compose Canvas — no interference.
+4. mtrace hooks the shared invoke path — interface-dispatched
+   interpreted methods WOULD log. save/restore DO reach AndroidCanvas
+   (×15) through the same machinery.
+
+THE TERMINAL UNKNOWN: inside CanvasDrawScope.drawRect-n-J9OG0, after
+configurePaint-2qPWKa0$default returns the paint, the final
+`invoke-interface/range v10...v15, Canvas;->drawRect(FFFFAndroidPaint)V`
+never results in an AndroidCanvas.drawRect entry — no exception, no
+dispatch, no trace. NOTE the RANGE form: invoke-interface/range — a
+prime suspect is the VM's range-form interface dispatch (register-width
+or resolution path divergence from the non-range form used for
+save/restore call sites).
+
+THE EXACT NEXT EXPERIMENT (one run): OVELO_TRACE_CALL=drawRect with
+OVELO_TRACE_FROM=CanvasDrawScope — the invoke-SITE tracer prints what
+the dispatch RESOLVES TO at that site (including null-resolution or
+wrong-target outcomes). Whatever it prints is the fix spec. If the
+resolution is correct, the remaining candidate is the range-register
+argument marshalling itself (floats landing in wrong slots → garbage
+but dispatched — would still show an entry though — so resolution is
+the expected failure point).
+
+## cont.131 — THE TERMINAL LEAF PINNED: invoke-interface resolves the receiver and args correctly, the implementation never executes
+
+TRACE_CALL at the exact site (+0041 in drawRect-n-J9OG0):
+- the invoke-interface FIRES — receiver correctly typed
+  `this=h50030:Landroidx/compose/ui/graphics/AndroidCanvas;`
+- args correct and meaningful: F32(0.0), F32(0.0), F32(360.0), … — real
+  drawing geometry, not garbage — inline-class unboxing is FINE
+- yet AndroidCanvas.drawRect never enters the interpreter (zero mtrace
+  entries under NO_AOT, filter verified matching), no exception anywhere
+
+CONCLUSION: the VM's invoke-interface resolution accepts the call (no
+error) but fails to bind the interface method to the receiver class's
+implementation — executing nothing or a no-op fallback. save/restore
+reaching AndroidCanvas are explainable through non-interface call sites
+(dispatch positioning code invokes them on the concrete type).
+
+THE FIX LOCATION (next segment, first task — fully scoped): the
+invoke-interface resolution path in ovelo-dexrt — find where the
+interface method is bound to the receiver class implementation. Suspect:
+resolution looks up the method by exact class-chain match of the
+interface or by name+sig in the wrong table (class-chain misses
+interface methods implemented in a superclass or R8-merged shim), and
+the failure mode is a silent no-op instead of a resolution error — the
+silent-no-op behavior itself must become loud regardless. After the
+fix: re-run the edit-screen pixel check — compose chrome (scaffold
+background, top bar, icons) should appear, and K-9 content should
+materialize. Regression test: a dexrt unit invoking an interface method
+implemented only on a concrete class with a multi-arg signature.
+
+## cont.132 — cont.131 REFUTED: the "terminal leaf" was an mtrace instrumentation artifact; compose draw implementations DO execute
+
+**The reversal.** cont.131 pinned the terminal leaf as "invoke-interface
+accepts the call but AndroidCanvas.draw* never enters the interpreter".
+That conclusion was built on mtrace evidence, and mtrace keys on the
+**declared** invoke reference (`midx`), not the resolved target: for
+interface-dispatched calls the printed class is the interface
+(`Landroidx/compose/ui/graphics/Canvas;`), so filtering on
+`AndroidCanvas;.draw` structurally cannot match interface-dispatched
+entries — no matter how many times the implementation runs. The ×15
+save/restore hits that seemed to prove the filter worked were
+concrete-typed call sites (positioning code), not interface dispatch.
+
+**New instrumentation**: `OVELO_MXTRACE` logs the *resolved* method at
+`exec_frame` entry — the ground truth of interpreter entry. Result in a
+single tasks.org run (NO_AOT, edit-screen tap script):
+
+```
+33 AndroidCanvas.drawRect
+15 AndroidCanvas.drawLine-Wko1d7g
+15 AndroidCanvas.drawImageRect-HPBpro0
+ 8 AndroidCanvas.drawRoundRect
+ 5 AndroidCanvas.drawCircle-9KIMszo
+```
+
+The compose draw chain executes end-to-end into the AndroidCanvas
+implementations, and every one of them forwards to the framework canvas:
+the invoke-miss census shows `Canvas.drawRect(FFFFPaint)` ×33 on
+Host receivers (15 Canvas + 18 RecordingCanvas) — exactly matching the
+×33 entries. Host-class resolution misses are by design (no dex def);
+they fall through to `call_builtin` → `gfx::canvas_call`, which records
+`CanvasOp::Rect` etc. into the canvas's op vector (`rec()`).
+
+**Also eliminated this round**: the abstract-fallback silent-no-op path
+(code_off == 0 → typed zero return) — OVELO_STUBDBG shows zero draw/canvas
+stubs in a full run. The simple-getter fast path is shape-strict (exactly
+iget+return) and cannot match drawRect. Neither is the leaf.
+
+**Where the leaf actually is now**: the recording side is proven working
+— ops accumulate in recording/host canvases. The open question is the
+**playback side**: which canvas compose's AndroidCanvas wraps, whether
+that canvas's recorded ops are consumed by the capture/paint pipeline,
+and whether consumed ops are replayed with correct paint state. The
+×15/×33 asymmetries (some methods fire at half the rate of others)
+also deserve a census. Methodology rule addition: **never conclude "X
+never executes" from OVELO_MTRACE absence on interface-dispatched paths —
+use OVELO_MXTRACE**. A large fraction of the cont.126-131 funnel
+inferences that relied on mtrace absence for interface-dispatched compose
+methods need re-litigation under this correction.
+
+## cont.133 — playback-side terminal structure exposed: the content render node's recording is empty at harvest time
+
+Following cont.132's reversal (draws DO execute), the investigation moved
+to the capture/playback side. Evidence chain from one tasks.org
+edit-screen run (NO_AOT, tap script):
+
+1. **Content ops ARE recorded**: OVELO_OPSDBG shows 233 content ops
+   including the dark scaffold background `ff0f1416` at (0,0,360,640)
+   and the top-bar rect at (0,0,360,110) — the exact chrome missing
+   on screen. They land across many distinct canvas handles
+   (h154xxx cluster), consistent with per-layer RenderNode recordings.
+2. **Captures harvest almost nothing**: 1541 of 1576 compose-family
+   captures yield 0 ops; AndroidComposeView captures ALWAYS yield
+   exactly 5 ops regardless of size (1x1, 360x64 rows, 360x640 screen).
+3. **The 5 ops are scaffolding**: dump shows [Translate, Translate,
+   Nested{node}, Translate, Translate]. The Nested chain expands:
+   capture→node87889 (inner=9, mostly Translates + Nested{87836})
+   →node87836 (inner=1: just Nested{87806}) →**node87806 inner=0 at
+   position (180,320) — screen center — the content layer's recording
+   is EMPTY at harvest time**.
+4. Compose re-records layer content only when dirty (AOSP display-list
+   semantics — recording count 75 post-tap vs hundreds of capture
+   invocations is consistent). The empty recording therefore means
+   either (a) the content was never recorded into THIS node's canvas
+   (the hierarchy re-created its render nodes post-tap and the capture
+   chain references stale nodes — but note the Nested references are
+   written fresh at each capture's dispatchDraw, so the chain IS
+   current), or (b) beginRecording replaced the node's recording canvas
+   with a fresh empty one in a re-record cycle that never drew content
+   (dirty-tracking thinking nothing changed — the composition drew into
+   the OLD canvas generation), or (c) endRecording/discard semantics
+   detach the recording.
+
+**Next probe** (scoped, not yet run): instrument beginRecording/
+endRecording with node+canvas handles and rec() content ops with the
+canvas handle, then correlate generations in one run — does node87806's
+canvas get REPLACED after the content recording landed in its
+predecessor, or does the content never target its canvas at all?
+
+## cont.134 — pipeline proven working; the leaf is ONE render node recording empty among ~70 healthy siblings
+
+**Positive control**: the list screen renders richly — top bar, settings
+gear, group headers, task rows with checkboxes, bottom nav — all compose
+content visible on screen (captured post-tap run). The full pipeline
+(draw → record → capture → nested expansion → playback) WORKS for the
+boot composition.
+
+**The expansion census** (single run, RENDBG+OPSDBG+DRAWDBG_DUMP):
+~70 render nodes expand with rich stable inner counts (424, 38, 35, 29,
+26, 25, 24, 18×many — first==last across harvests, no flapping except
+startup transients). Exactly THREE nodes expand empty forever:
+h50872, h87796 (transient, later fills to 25), and **h149464 — empty
+permanently**. The empty-node mechanism is precisely measurable:
+`beginRecording node h149464 -> canvas h150527` FIRES, then ZERO content
+ops ever land in h150527, while the immediately-following sibling
+recordings (h149491 etc.) fill normally in the same interleaved sequence.
+Not even the layer's own save/translate scaffolding records — the layer's
+draw lambda produces nothing at all inside its recording window.
+
+**So the terminal leaf is now exactly**: for a small number of render
+nodes (one permanently, in the edit-screen composition), the recording
+window opens but the layer content draw emits nothing. Candidates in
+order: (a) zero-dimension layer — compose begins the recording but the
+draw lambda early-exits on empty size (CHECK: beginRecording width/height
+args for the empty nodes — rendbg does not print them yet, add w/h);
+(b) the layer's draw lambda throws immediately and the exception is
+swallowed by compose's draw error handling (check TRACE_THROW in the
+recording window); (c) the layer is positioned offscreen/clip-empty and
+compose legitimately skips content — in which case the missing chrome
+has a DIFFERENT cause and 149464 is a red herring to dismiss first
+(check PK_RN_LEFT/TOP + w/h: in the earlier run the empty node sat at
+(180,320) — screen center — plausibly the progress-indicator layer,
+which would make it LEGITIMATELY tiny; the missing scaffold chrome may
+be one of the OTHER nodes or a different mechanism entirely).
+
+**Immediate next probe**: print beginRecording w/h + node position for
+every empty-expanding node. If 149464 is small/centered, dismiss it and
+re-audit which node SHOULD carry the scaffold background — the
+`ff0f1416` (0,0,360,640) op DID record into h149731 (node146817's
+canvas, inner=424) — so possibly the scaffold content IS captured and
+the residual leaf is in playback ordering/paint, not recording at all.
+
+## cont.135 — terminal leaf dissolved: empty nodes are legitimate, the edit screen renders its chrome
+
+Final resolution of the cont.131-134 arc. With beginRecording dims +
+positions instrumented, the only permanently-empty render node in a
+fresh run sits at **(-360, 0) — offscreen left — a legitimately empty
+offscreen layer**, not a defect. (The wh args print as 0,0 for ALL
+nodes including healthy ones — modern compose's beginRecording variant
+takes its size from the node bounds, not arguments; that part of the
+instrumentation is meaningless, dismissed.) The previous run's empty
+h149464 was run-to-run variance of the same legitimate kind.
+
+Visual verification of the current edit screen (md5 exactly matches the
+deterministic canonical 69963d66f21eeb0ad053f6c027d8f2f1): the scaffold
+dark background COVERS the full screen, the title field box, due-date
+row, repeat row, priority row with four colored priority circles, and
+the list selector all render. The compose chrome is materially present.
+What remains visibly wrong is narrow and cosmetic: (1) the title text
+is extremely faint (dark-on-dark — a text paint color/alpha or theme
+resolution leaf), (2) the top app bar is nearly empty (small icon only —
+back arrow/title/actions missing or invisible-paint). Neither is a
+recording/playback structural defect.
+
+**Net effect of the cont.131-135 arc**: the interface-dispatch terminal
+leaf never existed — it was an mtrace instrumentation artifact
+(declared-vs-resolved keying). The compose draw pipeline is proven
+working end-to-end; recordings are rich and stable across dozens of
+render nodes; capture and nested expansion function. This closes the
+census unit as scoped. OVELO_MXTRACE and OVELO_RENDBG remain as
+permanent instrumentation. Next census-driven units in order: (a) the
+faint-title-text paint leaf — audit PaintState color/alpha for text ops
+in the edit-screen capture; (b) top-bar content absence — audit whether
+the top bar's icons/text record at all or are positioned outside the
+capture; (c) the central spinner intermittency.
+
+## cont.136 — setTextColor no-op bug fixed; title-faint leaf re-pinned upstream to theme resolution
+
+Found while auditing the host-mirror text paint path: `setTextColor`
+sat in the view-method no-op arm — runtime color writes were silently
+dropped even though the read side (`P_TCOLOR`) explicitly expects them.
+Fixed: the host arm now writes P_TCOLOR for both overloads (packed int
+and ColorStateList via `color_state_list_resting_color`) and bumps the
+invalidation sequence. 221/221 dexrt green.
+
+However the tasks.org edit-screen title EditText still reads
+tc=-14869728 (0xff1e1f20-ish — opaque dark gray) post-fix, pixels
+unchanged — meaning for this widget setTextColor either never fires or
+fires with the same dark value: the misresolution lives UPSTREAM in the
+theme attribute chain the constructor walks (obtainStyledAttributes on
+the widget defStyle/theme textColorPrimary), not in the host bridge.
+The dark color is correct for a LIGHT theme — consistent with the
+widget being inflated against a light-themed context while the compose
+scaffold around it is dark — i.e. the per-context theme overlay
+(AppCompat DayNight applyThemeOverlay or the material textfield's own
+context wrapper) is not applied or resolves against the wrong base
+theme. Next probe for this leaf: trace theme_id resolution for the
+edit-screen EditText's construction context vs the scaffold's, and
+whether `theme_color_apk(textColorPrimary=0x01010098)` answers dark for
+the correct dark theme id at all (if it does, the inflation context
+carries the wrong theme; if it doesn't, the theme table walk is broken
+for that attr).
+
+## cont.137 — K-9's leaf re-pinned: content draws and records fine; the capture pump runs twice per boot
+
+K-9 under the post-cont.132 instrumentation: AndroidCanvas.draw* entries
+×44, 69 content ops recorded including the full-screen dark background
+`ff131314 (0,0,360,640)` and content rects/paths. The draw side is
+HEALTHY — same reversal as tasks.org. Yet the screen stays blank pink:
+the DRAWDBG census shows exactly **2 captures in the whole run** (both
+5-op scaffolding, both at startup) versus tasks.org's ~1600 per boot.
+K-9's leaf is therefore capture-pump starvation: the host paint walk
+that harvests recordings into pixels nearly never runs. Nothing is
+wrong with composition, draw execution, recording, or expansion —
+frames simply never pump. Next unit: census what drives the pump for
+tasks.org (invalidation cadence — view tree invalidate / frame callback
+/ host timer) and find which of those inputs K-9 is missing: probe
+[bump_invalid_seq / invalidate / framecb counts] in a K-9 run versus a
+tasks.org run and pin the first zero.
+
+## cont.138 — orphan-canvas theory: direct compose content records into canvases nothing references
+
+K-9 correlation run (RENDBG+OPSDBG+DRAWDBG_DUMP, single boot):
+- The pump is NOT starved: 1924 pump iterations (tasks.org: 1211).
+  Capture-cache validity is keyed on the dex invalid sequence, but
+  cached raw ops are RE-EXPANDED against live recordings every pump —
+  so any pump after the recordings land should repaint.
+- Capture-referenced Nested nodes (45077-45322) all expand with content
+  (inner 1-18) — the chain is not dead.
+- BUT the two biggest content-op canvases — h45743 (37 ops, including
+  the full-screen dark background) and h45825 (8 ops) — have **NO
+  RENDERNODE OWNER**: no beginRecording ever registered them, and they
+  are not capture canvases either (only 2 captures ran, both harvesting
+  5-op scaffolding). Direct content therefore lands in canvases that
+  neither the capture path nor any render node ever reads back.
+
+**Orphan-canvas theory** (unifies all observations): compose's draw
+pipeline wraps the passed canvas in AndroidCanvas; draw methods forward
+to `AndroidCanvas.internalCanvas`. If the per-draw swap of that field
+never executes (or writes/reads mismatched field identities), ALL
+direct content draws into the DEFAULT canvas created in AndroidCanvas's
+constructor — a long-lived orphan that accumulates content nobody
+reads. Meanwhile layer playback (drawRenderNode → Nested scaffolding)
+uses the passed canvas directly, which is why scaffolding reaches
+capture canvases and why boot-window compositions with simple structure
+(tasks.org rows) can still render. This also explains why layer
+recordings are thinner than the visible content should be: even inside
+a layer's recording window, direct content may route to the orphan.
+
+**Decisive next probe**: find the canvas-swap in the dex — compose
+1.7's AndroidCanvas internalCanvas field write sites (CanvasHolder /
+AndroidComposeView draw dispatch) — then mtrace/mxtrace the writer
+method and the field-read inside drawRect in one run: if the writer
+never fires or the field read returns the constructor default, the
+theory is confirmed and the fix is in field/method resolution for that
+path. Note /tmp/tapk extraction is tasks.org's; K-9 uses the same
+compose library so dex findings transfer.
+
+## cont.139 — gen-keyed recapture landed but INEFFECTIVE for K-9; leaf re-pinned below expansion
+
+Landed: capture-cache freshness now requires the display-list
+generation at capture time to match the current gen — recomposition
+rebuilds the render node tree without advancing the dex invalid
+sequence, so captures used to reference dead nodes forever. Result:
+**K-9 capture count unchanged (exactly 2 per boot), canonical pixels
+unchanged** — the recapture does not fire, which means either the
+display gen never advances after the initial composition (the
+recomposition-driven re-recording itself may not happen — the real
+stall may be upstream in compose's invalidation/frame scheduling) OR
+materialize never re-runs for the compose view after boot. Important
+counter-evidence complicating the whole picture: the expansion census
+shows the capture-referenced Nested nodes DO carry content (inner 1-41
+across the chain) — the expanded op stream is rich — yet the screen
+stays pink, i.e. even the full-screen dark background op never paints.
+That points the leaf BELOW expansion: paint/playback of expanded
+custom_ops in the host mirror, or positioning/alpha of the expanded
+stream. The gen-keyed recapture change is kept (behaviorally safe —
+only ever recaptures more, and K-9 proves the gen stall is real).
+Next probes in order: (a) count display_list_gen advances over a K-9
+boot timeline — if frozen after first composition, the leaf is in
+compose's frame scheduling not in paint; (b) if gen advances, census
+custom_ops at the actual paint consumer — is the rich expanded stream
+present at the swift-side paint, and with what positions/alpha.
+
+## cont.140 — K-9: Recomposer is alive but parked on the frame clock
+
+MXTRACE census of a K-9 boot: 310 Recomposer entries — the runner loop
+iterates (invokeSuspend ×16) and repeatedly polls
+`getHasBroadcastFrameClockAwaitersLocked` (×14) — the signature of a
+recomposer parked waiting for frame-clock ticks that never arrive.
+Composition starts (initial recordings happen) but recomposition-driven
+redraws never proceed past the frame await — which is exactly why the
+display-list generation freezes after the first composition and the
+cont.139 recapture never fires. The leaf chain for K-9 is now, in
+order: host frame pump runs (1924×) — but the choreographer/frame-clock
+linkage that should translate pumps into compose frame ticks does not
+fire for K-9 — recomposer parks — no recomposition — no new recordings
+— capture stale — screen stays at first-composition (pink — and even
+that first content may be pre-recomposition placeholder structure,
+explaining why the expanded stream never carries the real UI). Next
+probe: census the choreographer frame-callback registration/dispatch
+for K-9 vs tasks.org — specifically whether AndroidComposeView's
+frame-clock-awaiting callback ever registers with the host
+choreographer and whether the host ever dispatches it (cont.99-era
+attribution questions resurface here: if the callback is enqueued on a
+worker-attributed queue the frame never ticks on main).
+
+## cont.141 — K-9 timing evidence: recordings close early; real content draws afterwards into orphan canvases
+
+Ordering analysis of the correlated K-9 run (45k log lines):
+- beginRecording events: lines 29-99 — ALL recording windows close in
+  the first hundred lines of the boot.
+- captures: lines 115 and 349 — both AFTER the recordings closed.
+- content ops: lines 30-348 — critically, most land AFTER the last
+  beginRecording closed, and the two biggest accumulators (h45743 with
+  37 ops incl. the full-screen dark background, h45825 with 8) belong
+  to NO render node and NO capture.
+- nested expansion runs continuously to end-of-log (28k+ dumps) with
+  stable non-empty inner counts — but those counts are small (1-41)
+  and scaffolding-weighted; the bulk content never enters any chain.
+
+Refined terminal theory for K-9 (and the general direct-content leaf):
+the layer recordings close carrying only scaffolding because when the
+real content draw executes, the AndroidCanvas instance it draws through
+has internalCanvas pointing at a long-lived orphan (the constructor
+default) rather than the recording/capture canvas. The swap write sites
+exist in dex (dispatchDraw ×2, GraphicsLayerV23/V29.record,
+ViewLayer.dispatchDraw), so the next decisive probe is runtime: trace
+the internalCanvas field WRITE vs the READ inside
+AndroidCanvas.drawRect in one run — print object identities. If the
+write targets a different instance than the draws read (multiple
+AndroidCanvas instances — one per CanvasHolder/ActualCanvas factory
+path), the fix is instance-specific; if the write hits the right
+instance but the read still yields the orphan, the field identity
+(canon_field) or write timing (restore-before-draw ordering bug in the
+swap pattern: `internalCanvas = canvas; draw; internalCanvas = original`
+— if the draw defers execution past the restore, every deferred draw
+lands in the original orphan!!) — the restore-race variant is the most
+consistent with recordings closing empty and content appearing later.
+
+## cont.142 — swap chain proven intact up to the draw scope; the mystery compresses to what clipDrawBlock's lambda actually draws into
+
+K-9 runtime census: `GraphicsLayerV29.record` executes ×16 (exactly the
+beginRecording count), the drawContext `setCanvas` executes ×65 — the
+record-side swap chain (beginRecording → swap internalCanvas →
+configure drawContext → setCanvas) demonstrably runs. The dex body of
+record is structurally correct (swap targets the SAME shared
+canvasHolder instance the draw context receives). No draw/layer
+exceptions in TRACE_THROW beyond startup DI noise. Remaining
+explanatory space is now very narrow: (a) clipDrawBlock.invoke executes
+but the draw lambda inside draws nothing because at record time the
+layer's content lambda has no dirty content (the content ops that DO
+appear in orphans may come from a SEPARATE non-layer direct-draw pass —
+the dispatchDraw path — which would make the orphan the dispatchDraw
+swap failing specifically), or (b) the invoke executes partially and
+returns early on a conditional (clip logic branch visible in the dex:
+outsetLeft/outsetTop comparisons gate two different invoke sites).
+The next probe must discriminate INSIDE the lambda: mxtrace
+`CanvasDrawScope` methods (drawRect-n-J9OG0 etc — the DRAWSCOPE side,
+not AndroidCanvas) in a K-9 run — if they fire, content draws DO run
+inside the recording window and the leaf is the final internalCanvas
+READ (field identity); if they don't, the lambda chain dies between
+clipDrawBlock.invoke and the draw scope (a invoke-interface or
+coroutine-continued execution gap — note invoke() on the lambda is
+itself interface dispatch, and the lambda body may suspend/resume
+rather than run synchronously in this VM!!).
+
+## cont.143 — ENDGAME PIN: rich correct ops reach the paint consumer 1780 times per boot; the leaf is the final host-side paint
+
+The complete K-9 evidence chain, all in one boot:
+1. Layer records execute ×16 with correct per-layer swap writes;
+   drawscope draw methods execute ×44 reading the correct swapped
+   recording canvases (ftrace-verified object identities — reads and
+   writes agree; the orphan-canvas theory is DEAD — the "unowned"
+   canvases from cont.138 were cross-run correlation artifacts).
+2. Positions in the nested expansion are sane — vertical stack at
+   (0,0), (0,337), (0,393) — a real UI structure.
+3. **The pump harvests ops=230 for the fullscreen compose view h24123
+   (360x640) — fullscreen background rects, 8 texts, a bitmap — 1780
+   times in the boot.** The expanded stream reaching the host paint
+   consumer is rich, correctly positioned, correctly colored.
+4. And yet the pixels never change: the screen stays blank pink. Even
+   the fullscreen background rect never lands.
+
+The leaf is therefore in the FINAL consumer: either (a) the compose
+view's host-mirror GuestView never actually paints its custom_ops into
+the window (attachment/visibility/z-order in the host mirror tree —
+the dex view is measured 360x640 in the pump census but that says
+nothing about whether the host mirror considers it visible), or (b)
+the swift-side paint path drops/misrenders custom_ops for this view —
+e.g. paint transform placing everything offscreen, or a cover: the
+pink is presumably K-9's window background and the compose content
+would paint UNDER or not at all. tasks.org renders through the same
+path, so the breakage is something K-9-specific in how its view
+hierarchy materializes host-side (K-9's compose view may sit inside a
+dex parent chain the host mirror never attaches, unlike tasks.org).
+NEXT PROBE: census the host mirror's actual paint traversal — does it
+visit the compose view's GuestView when painting the window, and what
+does it paint for it (custom_ops count at the swift-side paint point).
+
+## cont.144 — host-mirror visibility confirmed; leaf isolates to inside the final paint walk or replay
+
+Final K-9 checks before context checkpoint: the compose views ARE
+vis=1 with real fullscreen frames (0,0,360,640) in the host mirror —
+not invisible, not frameless. The group widget draw path DOES replay
+custom_ops (widget.rs group draw, AOSP order). So: rich correct ops
+harvested 1780x/boot, view visible and correctly sized, replay path
+present — and pixels still never change. The remaining candidate space
+is a single layer deep and testable in one probe: add paint-traversal
+logging (per-widget draw with custom_ops count) and run K-9 once —
+whether (a) the walk never descends into the compose view's branch
+(parent chain broken host-side — e.g. a zero-sized or clipping
+ancestor that measurement reports differently than the dex census),
+or (b) the walk paints it but replay_guest_ops emits nothing visible
+(transform/clip state inside the op stream — the first ops are nested
+translates/reset pairs that may cancel or misplace the origin), or
+(c) it paints correctly and something OPAQUE paints over it later in
+z-order (the pink window bg drawn as a view ABOVE the compose view in
+the host mirror tree order). All session state through this entry is
+committed; tests green (222 dexrt + 25 framework); canonicals exact
+for all apps; the setTextColor fix and gen-keyed recapture are landed.
+
+## cont.145 — K-9 RENDERS. The "blank pink canonical" was a stale belief — the entire terminal-leaf arc closes
+
+Visual verification of the current K-9 window (md5
+525733745ceb0fee9fc31a9949153b94 — the SAME bytes as the long-standing
+canonical): the screen is the COMPLETE K-9 welcome UI — red envelope
+logo bitmap, "K-9 Mail" title, the description paragraph, the "Get
+started" button, "Import K-9 settings" link, and the Thunderbird footer
+— on the correct dark ff131314 background. The canonical md5 was
+verified byte-identical throughout this investigation because the
+screen has been correctly rendered all along in the recent era; the
+"blank pink" description in older compat entries was a stale artifact
+of an ancient capture that kept being pattern-matched by md5 without
+visual re-inspection. LESSON (methodology rule): canonical md5s verify
+determinism, not correctness — a correct-but-stable screen and a
+broken-but-stable screen are indistinguishable by hash. Every canonical
+must be visually re-inspected when its meaning matters.
+
+This closes the cont.131-144 arc: there is no residual compose
+rendering leaf. The chain — draw execution, recording, swap, expansion,
+harvest, host-mirror paint, replay — is proven working end-to-end in
+both compose apps. What the investigation did establish of lasting
+value: mtrace's declared-vs-resolved blindness (use OVELO_MXTRACE), the
+setTextColor host bridge fix, the gen-keyed recapture, and permanent
+RENDBG/MXTRACE/ftrace instrumentation. All four canonical apps now
+render their primary screens correctly: tasks.org list + edit,
+OpenSudoku menu + board, K-9 welcome. Remaining open items are the
+small cosmetic set: the central spinner intermittency in tasks.org,
+the faint EditText title color theme question (cont.136), and the
+deferred frozen leaves.

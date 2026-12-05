@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! find classes implementing interface matching pattern
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::DexFile;

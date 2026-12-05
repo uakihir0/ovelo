@@ -2,10 +2,11 @@
 //! enough for calculator-style arithmetic and formatting, while keeping
 //! Java's value-object semantics rather than identity-only host stubs.
 
+use crate::jdk::io::byte_arr;
 use crate::value::{HostState, Obj, V};
 use crate::{Rt, Vm};
 
-use super::{host, jdynstr, sv};
+use super::{host, i64v, jdynstr, sv};
 
 const ROUND_UP: i32 = 0;
 const ROUND_DOWN: i32 = 1;
@@ -203,6 +204,61 @@ fn bi_parts(vm: &Vm, h: u32) -> Option<(i32, Vec<u8>)> {
     }
 }
 
+fn h_of(v: V) -> u32 {
+    match v {
+        V::Ref(h) => h,
+        _ => 0,
+    }
+}
+
+fn bi_to_big(vm: &Vm, h: u32) -> Option<num_bigint::BigInt> {
+    let (sign, mag) = bi_parts(vm, h)?;
+    let s = match sign {
+        x if x < 0 => num_bigint::Sign::Minus,
+        0 => num_bigint::Sign::NoSign,
+        _ => num_bigint::Sign::Plus,
+    };
+    Some(num_bigint::BigInt::from_bytes_be(s, &mag))
+}
+
+fn big_to_bi(vm: &mut Vm, v: num_bigint::BigInt) -> V {
+    let (sign, mag) = v.to_bytes_be();
+    let signum = match sign {
+        num_bigint::Sign::Minus => -1,
+        num_bigint::Sign::NoSign => 0,
+        num_bigint::Sign::Plus => 1,
+    };
+    let mut parts = vec![V::I32(signum)];
+    parts.extend(mag.iter().map(|b| V::I32(*b as i32)));
+    host(vm, "Ljava/math/BigInteger;", HostState::List(parts))
+}
+
+// FFI to arc4random_buf is unavoidable; the call is memory-safe for
+// any valid slice buffer.
+#[allow(unsafe_code)]
+fn fill_random(bytes: &mut [u8]) {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
+        }
+        arc4random_buf(bytes.as_mut_ptr() as *mut std::ffi::c_void, bytes.len());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as u64 ^ d.as_secs())
+            .unwrap_or(0x9e3779b97f4a7c15);
+        for b in bytes.iter_mut() {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            *b = s as u8;
+        }
+    }
+}
+
 fn trim_mag(mut bytes: Vec<u8>) -> Vec<u8> {
     let first_zero = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
     bytes.drain(..first_zero);
@@ -364,27 +420,98 @@ pub(crate) fn call(
             );
         }
         return Ok(match name {
+            "valueOf" => {
+                // valueOf(long) — magnitude bytes big-endian, zero sign for
+                // zero; negative values carry sign -1 with the magnitude of
+                // the absolute value (Java's sign-magnitude model).
+                // valueOf is STATIC: the long is args[0] — reading
+                // args[1] used to yield 0 for every input, so every
+                // `BigInteger.valueOf(n)` constant (BouncyCastle's
+                // ECConstants ONE/TWO/…/EIGHT) silently collapsed to
+                // ZERO, corrupting all downstream modular reduction.
+                let x = i64v(args.first().copied().unwrap_or(V::I64(0)));
+                let sign = if x > 0 {
+                    1
+                } else if x < 0 {
+                    -1
+                } else {
+                    0
+                };
+                let mag = x.unsigned_abs().to_be_bytes().to_vec();
+                let mag = trim_mag(mag);
+                let mut parts: Vec<V> = vec![V::I32(sign)];
+                parts.extend(mag.iter().map(|b| V::I32(*b as i32)));
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/math/BigInteger;",
+                    HostState::List(parts),
+                ))));
+            }
+            // bitLength of the magnitude (excludes sign) — zero for zero.
+            "bitLength" => {
+                let bl = match bi_parts(
+                    vm,
+                    match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                ) {
+                    Some((sign, mag)) if sign != 0 => {
+                        let mag = trim_mag(mag);
+                        if mag.is_empty() {
+                            0
+                        } else {
+                            (mag.len() - 1) as i32 * 8 + (8 - mag[0].leading_zeros() as i32)
+                        }
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(bl))));
+            }
             "<init>" => {
                 if let V::Ref(h) = this {
                     let (sign, mag) = match args.get(1).copied() {
                         Some(V::I32(signum)) => {
-                            let bytes = match args.get(2).copied() {
-                                Some(V::Ref(ah)) => match vm.heap.get(ah) {
-                                    Some(Obj::Array { data, .. }) => {
-                                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
-                                    }
-                                    _ => Vec::new(),
-                                },
-                                _ => Vec::new(),
-                            };
-                            if signum < 0 {
-                                let mag = trim_mag(bytes);
-                                (if mag.is_empty() { 0 } else { -1 }, mag)
-                            } else if signum == 0 {
-                                (0, Vec::new())
-                            } else {
+                            let third = args.get(2).copied();
+                            let third_is_array = matches!(
+                                third,
+                                Some(V::Ref(ah)) if matches!(vm.heap.get(ah), Some(Obj::Array { .. }))
+                            );
+                            if !third_is_array && third.is_some() {
+                                // `BigInteger(int numBits, Random rnd)` —
+                                // same (int, ref) shape as the sign-magnitude
+                                // constructor. Random field elements drive
+                                // BouncyCastle's F2m quadratic-equation
+                                // solver; zero here cascaded into wrong-typed
+                                // field elements downstream.
+                                let bits = signum.max(0) as usize;
+                                let nbytes = bits.div_ceil(8);
+                                let mut bytes = vec![0u8; nbytes];
+                                fill_random(&mut bytes);
+                                if !bits.is_multiple_of(8) && !bytes.is_empty() {
+                                    bytes[0] &= 0xffu8 >> (8 - bits % 8);
+                                }
                                 let mag = trim_mag(bytes);
                                 (if mag.is_empty() { 0 } else { 1 }, mag)
+                            } else {
+                                let bytes = match third {
+                                    Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                                        Some(Obj::Array { data, .. }) => {
+                                            data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
+                                        }
+                                        _ => Vec::new(),
+                                    },
+                                    _ => Vec::new(),
+                                };
+                                if signum < 0 {
+                                    let mag = trim_mag(bytes);
+                                    (if mag.is_empty() { 0 } else { -1 }, mag)
+                                } else if signum == 0 {
+                                    (0, Vec::new())
+                                } else {
+                                    let mag = trim_mag(bytes);
+                                    (if mag.is_empty() { 0 } else { 1 }, mag)
+                                }
                             }
                         }
                         Some(V::Ref(ah)) if matches!(vm.heap.get(ah), Some(Obj::Array { .. })) => {
@@ -437,6 +564,208 @@ pub(crate) fn call(
                     _ => "0".into(),
                 };
                 Some(Some(jdynstr(vm, &text)))
+            }
+            "add" | "subtract" | "multiply" | "divide" | "remainder" | "gcd" | "pow" | "min"
+            | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let b = args
+                    .get(1)
+                    .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                    .unwrap_or_default();
+                use num_bigint::BigInt;
+                let out = match name {
+                    "add" => a + b,
+                    "subtract" => a - b,
+                    "multiply" => a * b,
+                    "divide" => {
+                        if b == BigInt::default() {
+                            return Err(
+                                vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero")
+                            );
+                        } else {
+                            a / b
+                        }
+                    }
+                    "remainder" => a % b.clone(),
+                    "mod" => {
+                        if b.sign() == num_bigint::Sign::Minus || b == BigInt::default() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArithmeticException;",
+                                "modulus not positive",
+                            ));
+                        }
+                        let r = a.clone() % b.clone();
+                        if r.sign() == num_bigint::Sign::Minus {
+                            r + b
+                        } else {
+                            r
+                        }
+                    }
+                    "gcd" => num_integer::Integer::gcd(&a, &b),
+                    "pow" => {
+                        let e = b.to_u32_digits().1.first().copied().unwrap_or(0);
+                        a.pow(e)
+                    }
+                    "modPow" => {
+                        // modPow(exponent, modulus) — three args
+                        let m = args
+                            .get(2)
+                            .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                            .unwrap_or_default();
+                        if m == BigInt::default() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArithmeticException;",
+                                "modulus not positive",
+                            ));
+                        }
+                        a.modpow(&b, &m)
+                    }
+                    "min" => a.min(b),
+                    "max" => a.max(b),
+                    "and" => a & b,
+                    "or" => a | b,
+                    "xor" => a ^ b,
+                    "andNot" => a & !b,
+                    _ => unreachable!(),
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "negate" | "abs" | "not" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let out = match name {
+                    "negate" => -a,
+                    "abs" => num_bigint::BigInt::from(a.magnitude().clone()),
+                    _ => !a,
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "shiftLeft" | "shiftRight" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+                let sh = n.unsigned_abs() as usize;
+                let out = if (name == "shiftLeft") == (n >= 0) {
+                    a << sh
+                } else {
+                    a >> sh
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "compareTo" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let b = args
+                    .get(1)
+                    .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                    .unwrap_or_default();
+                let r = match a.cmp(&b) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                };
+                if crate::dbg_flag("OVELO_MATHDBG") {
+                    eprintln!(
+                        "[mathdbg] compareTo h{} vs {:?} -> {r}",
+                        h_of(args[0]),
+                        args.get(1)
+                    );
+                }
+                Some(Some(V::I32(r)))
+            }
+            "equals" => {
+                let eq = match args.get(1) {
+                    Some(V::Ref(bh)) if *bh != 0 => bi_to_big(vm, h_of(args[0]))
+                        .zip(bi_to_big(vm, *bh))
+                        .is_some_and(|(a, b)| a == b),
+                    _ => false,
+                };
+                Some(Some(V::I32(eq as i32)))
+            }
+            "hashCode" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, digits) = a.to_u32_digits();
+                let mut h: i32 = 0;
+                for d in digits {
+                    h = h.wrapping_mul(31).wrapping_add(d as i32);
+                }
+                if a.sign() == num_bigint::Sign::Minus {
+                    h = h.wrapping_neg();
+                }
+                Some(Some(V::I32(h)))
+            }
+            "signum" => {
+                let parts = bi_parts(vm, h_of(args[0]));
+                let (sign, _) = parts.clone().unwrap_or((0, Vec::new()));
+                if crate::dbg_flag("OVELO_MATHDBG") {
+                    eprintln!(
+                        "[mathdbg] signum h{} -> {sign} (parts={})",
+                        h_of(args[0]),
+                        parts.is_some()
+                    );
+                }
+                Some(Some(V::I32(sign)))
+            }
+            "testBit" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
+                Some(Some(V::I32(a.bit(n) as i32)))
+            }
+            "setBit" | "clearBit" | "flipBit" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
+                let mask = num_bigint::BigInt::from(1u32) << n;
+                let out = match name {
+                    "setBit" => a | mask,
+                    "clearBit" => a & !mask,
+                    _ => a ^ mask,
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "bitCount" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, mag) = a.to_bytes_be();
+                let count: u32 = mag.iter().map(|b| b.count_ones()).sum();
+                Some(Some(V::I32(count as i32)))
+            }
+            "toByteArray" => {
+                // Two's-complement big-endian, minimal length.
+                let (sign, mag) = bi_parts(vm, h_of(args[0])).unwrap_or((0, Vec::new()));
+                let bytes: Vec<u8> = if sign >= 0 {
+                    let mut b = mag.clone();
+                    if b.first().is_some_and(|x| x & 0x80 != 0) {
+                        b.insert(0, 0);
+                    }
+                    if b.is_empty() {
+                        vec![0]
+                    } else {
+                        b
+                    }
+                } else {
+                    // two's complement of the magnitude
+                    let mut b: Vec<u8> = mag.iter().map(|x| !x).collect();
+                    for x in b.iter_mut().rev() {
+                        let (nv, c) = x.overflowing_add(1);
+                        *x = nv;
+                        if !c {
+                            break;
+                        }
+                    }
+                    if b.first().is_some_and(|x| x & 0x80 == 0) {
+                        b.insert(0, 0xff);
+                    }
+                    b
+                };
+                Some(Some(byte_arr(vm, &bytes)))
+            }
+            "doubleValue" | "floatValue" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, digits) = a.to_u64_digits();
+                let mut f = 0f64;
+                for d in digits.iter().rev() {
+                    f = f * 18446744073709551616.0 + *d as f64;
+                }
+                if a.sign() == num_bigint::Sign::Minus {
+                    f = -f;
+                }
+                Some(Some(V::F64(f)))
             }
             "intValue" => {
                 let (sign, mag) = match this {
@@ -621,5 +950,185 @@ fn i32v(v: V) -> i32 {
         V::F32(f) => f as i32,
         V::F64(f) => f as i32,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+    use crate::V;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn uc(r: Rt<Option<Option<V>>>) -> V {
+        r.ok().flatten().flatten().expect("bigint op failed")
+    }
+
+    fn bi(vm: &mut Vm, val: i64) -> V {
+        uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            "valueOf",
+            "(J)Ljava/math/BigInteger;",
+            &[V::I64(val)],
+        ))
+    }
+
+    fn biop(vm: &mut Vm, name: &str, a: V, b: V) -> V {
+        uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            name,
+            "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+            &[a, b],
+        ))
+    }
+
+    fn cmp(vm: &mut Vm, a: V, b: V) -> i32 {
+        match uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            "compareTo",
+            "(Ljava/math/BigInteger;)I",
+            &[a, b],
+        )) {
+            V::I32(i) => i,
+            other => panic!("expected I32, got {other:?}"),
+        }
+    }
+
+    fn int1(vm: &mut Vm, name: &str, a: V) -> i32 {
+        match uc(call(vm, "Ljava/math/BigInteger;", name, "()I", &[a])) {
+            V::I32(i) => i,
+            other => panic!("expected I32, got {other:?}"),
+        }
+    }
+
+    fn long_val(vm: &mut Vm, v: V) -> i64 {
+        match uc(call(vm, "Ljava/math/BigInteger;", "longValue", "()J", &[v])) {
+            V::I64(i) => i,
+            other => panic!("expected I64, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn bigint_add_subtract_with_borrows() {
+        let mut vm = mkvm();
+        // Build 2^64-1 via multiply+add, then check borrow behavior
+        // across the i64 boundary both ways.
+        let ff = bi(&mut vm, 0xff);
+        let mut acc = ff;
+        for _ in 0..7 {
+            let c256 = bi(&mut vm, 256);
+            let m = biop(&mut vm, "multiply", acc, c256);
+            acc = biop(&mut vm, "add", m, ff);
+        }
+        let one = bi(&mut vm, 1);
+        let two64 = biop(&mut vm, "add", acc, one);
+        let back = biop(&mut vm, "subtract", two64, one);
+        assert_eq!(cmp(&mut vm, back, acc), 0);
+        let minus_one = biop(&mut vm, "subtract", back, two64);
+        let neg1 = bi(&mut vm, -1);
+        assert_eq!(cmp(&mut vm, minus_one, neg1), 0);
+    }
+
+    #[test]
+    fn bigint_negative_arithmetic() {
+        let mut vm = mkvm();
+        let neg7 = bi(&mut vm, -7);
+        let three = bi(&mut vm, 3);
+        let prod = biop(&mut vm, "multiply", neg7, three);
+        assert_eq!(long_val(&mut vm, prod), -21);
+        assert_eq!(cmp(&mut vm, neg7, three), -1);
+        assert_eq!(cmp(&mut vm, three, neg7), 1);
+        assert_eq!(int1(&mut vm, "signum", neg7), -1);
+        assert_eq!(int1(&mut vm, "signum", three), 1);
+    }
+
+    #[test]
+    fn bigint_divide_remainder_exact() {
+        let mut vm = mkvm();
+        let a = bi(&mut vm, 1_000_000_007);
+        let b = bi(&mut vm, 999_983);
+        let prod = biop(&mut vm, "multiply", a, b);
+        let q = biop(&mut vm, "divide", prod, a);
+        assert_eq!(cmp(&mut vm, q, b), 0);
+        let r = biop(&mut vm, "remainder", prod, a);
+        assert_eq!(long_val(&mut vm, r), 0);
+    }
+
+    #[test]
+    fn bigint_shift_roundtrip_and_bitlength() {
+        let mut vm = mkvm();
+        let one = bi(&mut vm, 1);
+        let sh = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(192)],
+        ));
+        let back = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftRight",
+            "(I)Ljava/math/BigInteger;",
+            &[sh, V::I32(192)],
+        ));
+        assert_eq!(cmp(&mut vm, back, one), 0);
+        // bitLength(2^192) == 193 — the BC reduction loop terminator.
+        assert_eq!(int1(&mut vm, "bitLength", sh), 193);
+    }
+
+    #[test]
+    fn bigint_bc_reduction_converges() {
+        // The exact calculateResidue shape: r = 2^192 - q for the
+        // secp192r1 prime q = 2^192 - 2^64 - 1, then repeated conditional
+        // subtraction reduces a shifted value below q. Verifies the loop
+        // primitives BC depends on terminate with correct values.
+        let mut vm = mkvm();
+        let one = bi(&mut vm, 1);
+        let two64 = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(64)],
+        ));
+        let two192 = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(192)],
+        ));
+        // q = 2^192 - 2^64 - 1
+        let inner = biop(&mut vm, "subtract", two192, two64);
+        let q = biop(&mut vm, "subtract", inner, one);
+        assert_eq!(int1(&mut vm, "bitLength", q), 192);
+        // residue = 2^192 - q = 2^64 + 1
+        let residue = biop(&mut vm, "subtract", two192, q);
+        let expect = biop(&mut vm, "add", two64, one);
+        assert_eq!(cmp(&mut vm, residue, expect), 0);
+        // reduction: q + 5 must reduce to 5 by one subtraction
+        let five = bi(&mut vm, 5);
+        let x = biop(&mut vm, "add", q, five);
+        assert!(cmp(&mut vm, x, q) >= 0);
+        let red = biop(&mut vm, "subtract", x, q);
+        assert_eq!(cmp(&mut vm, red, five), 0);
+        assert!(cmp(&mut vm, red, q) < 0);
     }
 }

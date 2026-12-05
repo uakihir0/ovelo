@@ -478,6 +478,10 @@ pub struct ManifestInfo {
     pub is_feature_split: bool,
     /// `application/@android:name` — the custom Application class.
     pub application_class: Option<String>,
+    /// `application/@android:appComponentFactory` — the component factory
+    /// class used by AppComponentFactory-aware apps (often AndroidX's
+    /// CoreComponentFactory).
+    pub app_component_factory: Option<String>,
     /// `application/@android:theme` resource id.
     pub theme: Option<u32>,
     /// `activity/@android:theme` resource ids by qualified activity name.
@@ -489,6 +493,13 @@ pub struct ManifestInfo {
     /// `application/@android:label` — a string resource reference or a
     /// literal string (PackageItemInfo.loadLabel's app name).
     pub label: Option<Value>,
+    /// `application/@android:debuggable` — controls ApplicationInfo's
+    /// FLAG_DEBUGGABLE bit (used by package inspectors as a star badge).
+    pub debuggable: bool,
+    /// `<meta-data>` entries: (owner, name, value) — owner is the
+    /// qualified activity name for activity-scoped entries, "" for
+    /// application-scoped ones. Provider meta-data is not collected.
+    pub meta_data: Vec<(String, String, Value)>,
     /// androidx.startup initializers: `meta-data` names under the
     /// `androidx.startup.InitializationProvider` whose value is
     /// `androidx.startup` (e.g. `androidx.work.WorkManagerInitializer`).
@@ -678,6 +689,9 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
             }
             "application" => {
                 info.application_class = el.android_str("name").map(|n| qualify(&info.package, n));
+                info.app_component_factory = el
+                    .android_str("appComponentFactory")
+                    .map(|n| qualify(&info.package, n));
                 if std::env::var("OVELO_MANIFESTDBG").is_ok() {
                     for a in &el.attrs {
                         eprintln!(
@@ -694,6 +708,14 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     Some(Value::Reference(r)) => Some(*r),
                     _ => None,
                 };
+                info.debuggable = el
+                    .android("debuggable")
+                    .and_then(|v| match v {
+                        Value::Int(i) => Some(*i != 0),
+                        Value::Str(s) => Some(s == "true"),
+                        _ => None,
+                    })
+                    .unwrap_or(false);
                 info.label = el.android("label").and_then(|v| match v {
                     Value::Reference(r) => Some(Value::Reference(*r)),
                     Value::Str(s) => Some(Value::Str(s.clone())),
@@ -728,6 +750,17 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     });
                     component_is_activity = true;
                     component_is_receiver = false;
+                    if std::env::var("OVELO_MANIFESTDBG").is_ok() {
+                        eprintln!(
+                            "[manifestdbg] activity {q} theme-lookup={:?} attrs={}",
+                            el.android("theme"),
+                            el.attrs
+                                .iter()
+                                .map(|a| a.name.clone())
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        );
+                    }
                     if let Some(Value::Reference(t)) = el.android("theme") {
                         info.activity_themes.insert(q.clone(), *t);
                     }
@@ -782,6 +815,24 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
             {
                 if let Some(n) = el.android_str("name") {
                     info.startup_initializers.push(n.to_string());
+                }
+            }
+            "meta-data" if cur_provider.is_none() => {
+                if let Some(n) = el.android_str("name") {
+                    // `android:value` carries literals; resource
+                    // references arrive through `android:resource`.
+                    let value = el
+                        .android("value")
+                        .or_else(|| el.android("resource"))
+                        .cloned();
+                    if let Some(value) = value {
+                        let owner = if component_is_activity {
+                            cur_activity_for_filter.clone().unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        info.meta_data.push((owner, n.to_string(), value));
+                    }
                 }
             }
             "intent-filter" => {
@@ -1059,5 +1110,72 @@ mod tests {
         assert_eq!(filter.categories, ["android.intent.category.DEFAULT"]);
         assert_eq!(filter.mime_types, ["text/*"]);
         assert_eq!(filter.schemes, ["content"]);
+    }
+
+    #[test]
+    fn parses_application_and_activity_meta_data() {
+        let strings = [
+            "manifest",      // 0
+            "package",       // 1
+            "com.test.app",  // 2
+            "application",   // 3
+            "activity",      // 4
+            "name",          // 5
+            ".MainActivity", // 6
+            "meta-data",     // 7
+            "value",         // 8
+            "app.key",       // 9
+            "app-secret",    // 10
+            "act.key",       // 11
+            "42",            // 12 (unused literal)
+        ];
+        let mut doc = Vec::new();
+        doc.extend(RES_XML_TYPE.to_le_bytes());
+        doc.extend(8u16.to_le_bytes());
+        doc.extend(8u32.to_le_bytes());
+        doc.extend(str_pool_utf8(&strings));
+        doc.extend(start_elem(0, &[(0xffff_ffff, 1, 2, TYPE_STRING, 2)]));
+        doc.extend(start_elem(3, &[]));
+        // application-scoped: <meta-data name="app.key" value="app-secret"/>
+        doc.extend(start_elem(
+            7,
+            &[
+                (0xffff_ffff, 5, 9, TYPE_STRING, 9),
+                (0xffff_ffff, 8, 10, TYPE_STRING, 10),
+            ],
+        ));
+        doc.extend(end_elem(7));
+        doc.extend(start_elem(4, &[(0xffff_ffff, 5, 6, TYPE_STRING, 6)]));
+        // activity-scoped: <meta-data name="act.key" value=42/>
+        doc.extend(start_elem(
+            7,
+            &[
+                (0xffff_ffff, 5, 11, TYPE_STRING, 11),
+                (0xffff_ffff, 8, 0xffff_ffff, TYPE_INT_DEC, 42),
+            ],
+        ));
+        doc.extend(end_elem(7));
+        doc.extend(end_elem(4));
+        doc.extend(end_elem(3));
+        doc.extend(end_elem(0));
+
+        let info = parse_manifest(&doc).unwrap();
+        assert_eq!(info.meta_data.len(), 2, "entries: {:?}", info.meta_data);
+        let app = info.meta_data.iter().find(|(o, _, _)| o.is_empty());
+        let act = info
+            .meta_data
+            .iter()
+            .find(|(o, _, _)| o == "com.test.app.MainActivity");
+        match app {
+            Some((_, n, Value::Str(v))) => {
+                assert_eq!(n, "app.key");
+                assert_eq!(v, "app-secret");
+            }
+            other => panic!("application meta-data missing: {other:?}"),
+        }
+        match act {
+            Some((_, n, Value::Int(42))) => assert_eq!(n, "act.key"),
+            other => panic!("activity meta-data missing: {other:?}"),
+        }
     }
 }

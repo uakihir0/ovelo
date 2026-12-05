@@ -4,6 +4,14 @@
 use super::*;
 use crate::value::{HostState, Obj, V};
 
+const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
+const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
+const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
+const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
+const P_FUTURE_DEPS: u32 = u32::MAX - 1072;
+const P_DEP_KIND: u32 = u32::MAX - 1073;
+const P_DEP_FN: u32 = u32::MAX - 1074;
+
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
 const P_TIMER_CANCELLED: u32 = u32::MAX - 829;
@@ -22,77 +30,173 @@ fn stream_items(vm: &Vm, v: V) -> Vec<V> {
     }
 }
 
+/// Numeric value of a stream item as both int and double — boxed
+/// numerics unwrap through their slot, raw scalars coerce directly.
+fn num_pair(vm: &mut Vm, v: V) -> (i64, f64) {
+    match v {
+        V::I32(i) => (i as i64, i as f64),
+        V::I64(l) => (l, l as f64),
+        V::F32(f) => (f as i64, f as f64),
+        V::F64(d) => (d as i64, d),
+        V::Ref(h) if h != 0 => {
+            if let Some(Obj::Host {
+                state: HostState::Slot(inner),
+                ..
+            }) = vm.heap.get(h)
+            {
+                num_pair(vm, *inner)
+            } else {
+                (0, 0.0)
+            }
+        }
+        _ => (0, 0.0),
+    }
+}
+
 fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
 }
 
-fn service_binary_name(desc: &str) -> String {
-    desc.trim_start_matches('L')
-        .trim_end_matches(';')
-        .replace('/', ".")
-}
-
-fn service_descriptor(name: &str) -> String {
-    if name.starts_with('L') && name.ends_with(';') {
-        name.to_string()
-    } else {
-        format!("L{};", name.replace('.', "/"))
-    }
-}
-
-fn apk_entry_bytes(vm: &Vm, wanted: &str) -> Option<Vec<u8>> {
-    let paths: Vec<std::path::PathBuf> = if let Some(pkg) = vm.guest_package.as_ref() {
-        vm.installed_apk_paths
-            .get(pkg)
-            .cloned()
-            .into_iter()
-            .collect()
-    } else {
-        vm.installed_apk_paths.values().cloned().collect()
-    };
-    for path in paths {
-        let Ok(bytes) = std::fs::read(path) else {
-            continue;
-        };
-        let Ok(entries) =
-            ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default())
-        else {
-            continue;
-        };
-        for entry in entries.1 {
-            if entry.name == wanted {
-                return ovelo_apk::zip::read_entry(&bytes, &entry).ok();
+/// Execute one CompletableFuture continuation stage against a source
+/// value. Mirrors the stage contract of the synchronous chaining arm.
+fn exec_cf_stage(vm: &mut Vm, name: &str, f: V, src_val: Option<V>) -> Rt<V> {
+    Ok(match name {
+        "thenApply" => match (f, src_val) {
+            (V::Ref(fh), Some(val)) if fh != 0 => vm
+                .call_virtual_rt(fh, "apply", &[val])?
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        },
+        "thenAccept" => {
+            if let (V::Ref(c), Some(val)) = (f, src_val) {
+                if c != 0 {
+                    let _ = vm.call_virtual_rt(c, "accept", &[val])?;
+                }
             }
+            V::Ref(0)
         }
-    }
-    None
+        "thenRun" => {
+            if let V::Ref(r) = f {
+                if r != 0 {
+                    let _ = vm.call_virtual_rt(r, "run", &[])?;
+                }
+            }
+            V::Ref(0)
+        }
+        "whenComplete" => {
+            if let V::Ref(c) = f {
+                if c != 0 {
+                    let _ = vm.call_virtual_rt(
+                        c,
+                        "accept",
+                        &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                    )?;
+                }
+            }
+            src_val.unwrap_or(V::Ref(0))
+        }
+        "thenCompose" => match (f, src_val) {
+            (V::Ref(fh), Some(val)) if fh != 0 => match vm.call_virtual_rt(fh, "apply", &[val])? {
+                Some(V::Ref(ih)) => slot_of(vm, ih).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            },
+            _ => V::Ref(0),
+        },
+        "handle" => match f {
+            V::Ref(fh) if fh != 0 => vm
+                .call_virtual_rt(fh, "apply", &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)])?
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        },
+        // exceptionally without an exception in flight: pass through.
+        _ => src_val.unwrap_or(V::Ref(0)),
+    })
 }
 
-fn service_loader_providers(vm: &mut Vm, service: V) -> Vec<V> {
-    let desc = match service {
-        V::Ref(h) if h != 0 => class_desc_of(vm, h).unwrap_or_default(),
-        _ => String::new(),
+/// Drain the deferred continuations registered on a just-completed
+/// future: execute each stage against the completed value and complete
+/// the dependent (recursively waking ITS dependents).
+fn drain_cf_dependents(vm: &mut Vm, h: u32) -> Rt<()> {
+    let deps = match pseudo_get(vm, h, P_FUTURE_DEPS) {
+        Some(V::Ref(lh)) if lh != 0 => match vm.heap.get(lh) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => l.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
     };
-    if desc.is_empty() {
-        return Vec::new();
+    if deps.is_empty() {
+        return Ok(());
     }
-    let entry = format!("META-INF/services/{}", service_binary_name(&desc));
-    let Some(bytes) = apk_entry_bytes(vm, &entry) else {
-        return Vec::new();
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let name = line.split('#').next().unwrap_or("").trim();
-        if name.is_empty() {
+    // Detach first — stages may register new dependents on this future's
+    // dependents, and re-entrancy must not re-run the drained batch.
+    if let Some(V::Ref(lh)) = pseudo_get(vm, h, P_FUTURE_DEPS) {
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(lh)
+        {
+            l.clear();
+        }
+    }
+    let src_val = slot_of(vm, h);
+    for dep in deps {
+        let V::Ref(dh) = dep else { continue };
+        let kind = pseudo_get(vm, dh, P_DEP_KIND)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        let f = pseudo_get(vm, dh, P_DEP_FN).unwrap_or(V::Ref(0));
+        if kind.is_empty() {
             continue;
         }
-        let desc = service_descriptor(name);
-        if let Ok(h) = vm.instantiate(&desc) {
-            out.push(V::Ref(h));
+        let result = exec_cf_stage(vm, &kind, f, src_val)?;
+        slot_put(vm, dh, result);
+        pseudo_set(vm, dh, P_FUTURE_DONE, V::I32(1));
+        drain_cf_dependents(vm, dh)?;
+    }
+    Ok(())
+}
+
+/// groupingBy/partitioningBy downstream reduction: replace each bucket
+/// list in the map with the downstream collector's reduction of it.
+fn reduce_buckets_downstream(vm: &mut Vm, map: V, downstream: Option<V>) {
+    let (V::Ref(mh), Some(V::Ref(dh))) = (map, downstream) else {
+        return;
+    };
+    if dh == 0 {
+        return;
+    }
+    let entries: Vec<(V, V)> = match vm.heap.get(mh) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.clone(),
+        _ => vec![],
+    };
+    for (key, bucket) in entries {
+        let bucket_items = match bucket {
+            V::Ref(bh) => match vm.heap.get(bh) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l.clone(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        let stream = stream_obj(vm, bucket_items);
+        if let Ok(Some(Some(reduced))) = crate::jdk::call(
+            vm,
+            "Ljava/util/stream/Stream;",
+            "collect",
+            "",
+            &[stream, V::Ref(dh)],
+        ) {
+            map_put(vm, mh, key, reduced);
         }
     }
-    out
 }
 
 fn i64num(v: V) -> i64 {
@@ -216,15 +320,146 @@ pub(crate) fn call(
                     }
                     Some(None)
                 }
-                "purge" => Some(Some(V::I32(0))),
+                "purge" => {
+                    // purge() drops cancelled tasks from the timer's
+                    // queue and returns how many — the constant-0
+                    // answer hid whether cancellation backpressure was
+                    // draining at all (apps purge to bound memory on
+                    // long-lived timers).
+                    let mut purged = 0i32;
+                    if let Some(V::Ref(timer_h)) = args.first().copied() {
+                        if let Some(V::Ref(list_h)) = pseudo_get(vm, timer_h, P_DATA) {
+                            let cancelled: Vec<V> = match vm.heap.get(list_h) {
+                                Some(Obj::Host {
+                                    state: HostState::List(items),
+                                    ..
+                                }) => items
+                                    .iter()
+                                    .filter(|v| {
+                                        matches!(v, V::Ref(w) if pseudo_get(vm, *w, P_TIMER_CANCELLED).is_some())
+                                    })
+                                    .copied()
+                                    .collect(),
+                                _ => vec![],
+                            };
+                            purged = cancelled.len() as i32;
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list_h)
+                            {
+                                items.retain(|v| !cancelled.contains(v));
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(purged)))
+                }
                 "scheduledExecutionTime" => Some(Some(V::I64(now_ms()))),
                 _ => None,
             }
         } else if class == "Ljava/util/Observable;" {
+            // Real observer state: the inert stub meant every
+            // Observable-based callback (legacy data binding, observer
+            // -mediated model updates) silently never fired. Observers
+            // live in a host list on the object; notifyObservers
+            // delivers update(observable, arg) through virtual dispatch
+            // only when the changed flag is set, then clears it — the
+            // exact JDK contract.
+            let h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let observers = |vm: &mut Vm| -> u32 {
+                if let Some(V::Ref(l)) = pseudo_get(vm, h, P_COMPONENT) {
+                    if l != 0 {
+                        return l;
+                    }
+                }
+                let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                let V::Ref(l) = v else { unreachable!() };
+                pseudo_set(vm, h, P_COMPONENT, V::Ref(l));
+                l
+            };
+            let obs_items = |vm: &Vm, list: u32| -> Vec<V> {
+                match vm.heap.get(list) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => vec![],
+                }
+            };
+            let changed = |vm: &Vm| matches!(pseudo_get(vm, h, P_DATA), Some(V::I32(1)));
             match name {
-                "addObserver" | "deleteObserver" | "deleteObservers" | "setChanged"
-                | "clearChanged" | "notifyObservers" => Some(None),
-                "hasChanged" | "countObservers" => Some(Some(V::I32(0))),
+                "addObserver" => {
+                    let l = observers(vm);
+                    if let V::Ref(o) = args.get(1).copied().unwrap_or(V::Ref(0)) {
+                        if o != 0 {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(l)
+                            {
+                                if !items.contains(&V::Ref(o)) {
+                                    items.push(V::Ref(o));
+                                }
+                            }
+                        }
+                    }
+                    Some(None)
+                }
+                "deleteObserver" => {
+                    let l = observers(vm);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(l)
+                    {
+                        items.retain(|v| *v != args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                }
+                "deleteObservers" => {
+                    let l = observers(vm);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(l)
+                    {
+                        items.clear();
+                    }
+                    Some(None)
+                }
+                "setChanged" => {
+                    pseudo_set(vm, h, P_DATA, V::I32(1));
+                    Some(None)
+                }
+                "clearChanged" => {
+                    pseudo_set(vm, h, P_DATA, V::I32(0));
+                    Some(None)
+                }
+                "hasChanged" => Some(Some(V::I32(changed(vm) as i32))),
+                "countObservers" => {
+                    let l = observers(vm);
+                    Some(Some(V::I32(obs_items(vm, l).len() as i32)))
+                }
+                "notifyObservers" => {
+                    // Contract: delivery happens only when changed, and
+                    // the flag clears after the round. Argument defaults
+                    // to null for the no-arg overload.
+                    if changed(vm) {
+                        let l = observers(vm);
+                        let items = obs_items(vm, l);
+                        let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                        for o in items {
+                            if let V::Ref(oh) = o {
+                                let _ = vm.call_virtual_rt(oh, "update", &[args[0], arg])?;
+                            }
+                        }
+                        pseudo_set(vm, h, P_DATA, V::I32(0));
+                    }
+                    Some(None)
+                }
                 _ => None,
             }
         } else if class == "Ljava/util/EventObject;" {
@@ -288,25 +523,98 @@ pub(crate) fn call(
                         HostState::Iter(std::rc::Rc::new(items), 0),
                     )))
                 }
-                "load" | "loadInstalled" => {
-                    let service = args.first().copied().unwrap_or(V::Ref(0));
-                    let providers = service_loader_providers(vm, service);
-                    Some(Some(host(
-                        vm,
-                        "Ljava/util/ServiceLoader;",
-                        HostState::List(providers),
-                    )))
+                "load" | "loadInstalled" | "stream" => {
+                    // ServiceLoader backed by the APK's META-INF/services
+                    // metadata: resolve the service type from the Class
+                    // argument, instantiate each provider eagerly, and
+                    // hand back a List-backed loader that the `iterator`
+                    // arm above drains. kotlinx-coroutines-android's
+                    // MainDispatcherFactory is the critical discovery —
+                    // without it Dispatchers.Main degrades and every
+                    // coroutine UI app dies in clinit.
+                    if class == "Ljava/util/ServiceLoader;" && name != "stream" {
+                        let svc = args
+                            .iter()
+                            .filter_map(|a| match a {
+                                V::Ref(h) if *h != 0 => vm.class_descriptor_of(*h),
+                                _ => None,
+                            })
+                            .next();
+                        let items = svc
+                            .and_then(|d| {
+                                let dotted = d
+                                    .trim_start_matches('L')
+                                    .trim_end_matches(';')
+                                    .replace('/', ".");
+                                vm.apk_res.as_ref().map(|r| r.service_providers(&dotted))
+                            })
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter_map(|pn| {
+                                let desc = format!("L{};", pn.replace('.', "/"));
+                                vm.instantiate(&desc).ok()
+                            })
+                            .map(V::Ref)
+                            .collect::<Vec<_>>();
+                        Some(Some(host(vm, class, HostState::List(items))))
+                    } else {
+                        Some(Some(host(vm, class, HostState::Empty)))
+                    }
                 }
-                "stream" => {
-                    let items = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
-                    Some(Some(stream_obj(vm, items)))
+                "toList" | "toSet" | "toUnmodifiableList" | "toUnmodifiableSet" | "joining"
+                | "counting" | "mapping" | "toCollection" | "groupingBy" | "partitioningBy"
+                | "toMap" | "reducing"
+                    if class == "Ljava/util/stream/Collectors;" =>
+                {
+                    // Static factories: mint a collector host recording
+                    // the kind in pseudo fields; collect(Collector)
+                    // executes it. Static args carry no receiver.
+                    let c = host(vm, "Ljava/util/stream/Collector;", HostState::Empty);
+                    if let V::Ref(ch) = c {
+                        let kn = jstr(vm, name);
+                        pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
+                        if name == "joining" {
+                            // joining(delimiter?) — empty when absent
+                            let sep = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                            let sv2 = jstr(vm, &sep);
+                            pseudo_set(vm, ch, P_COLLECTOR_ARG, sv2);
+                        } else if matches!(name, "mapping" | "groupingBy" | "partitioningBy") {
+                            if let Some(f) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
+                            // groupingBy(classifier, downstream): the
+                            // second argument is the downstream collector
+                            // reducing each bucket.
+                            if matches!(name, "groupingBy" | "partitioningBy" | "mapping") {
+                                if let Some(d) = args.get(1).copied() {
+                                    pseudo_set(vm, ch, P_COLLECTOR_ARG2, d);
+                                }
+                            }
+                        } else if name == "toMap" {
+                            // toMap(keyMapper, valueMapper[, mergeFn]) —
+                            // the merge function resolves duplicate keys.
+                            if let Some(f) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
+                            if let Some(f) = args.get(1).copied() {
+                                let kn = jstr(vm, "toMap");
+                                pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG2, f);
+                            }
+                            if let Some(f) = args.get(2).copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG3, f);
+                            }
+                        }
+                    }
+                    Some(Some(c))
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
                 | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble"
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
-                | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
-                | "iterator0" | "spliterator" => {
+                | "close" | "isParallel" | "sequential" | "parallel" | "unordered" | "sum"
+                | "average" | "boxed" | "asLongStream" | "asDoubleStream" | "takeWhile"
+                | "dropWhile" | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
                     let items = stream_items(vm, this);
                     match name {
@@ -362,6 +670,92 @@ pub(crate) fn call(
                                 i64num(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as usize;
                             Some(Some(stream_obj(vm, items.into_iter().skip(n).collect())))
                         }
+                        // Primitive-specialized terminals were missing
+                        // entirely — IntStream.sum() hit the placeholder
+                        // and silently answered 0 for every numeric
+                        // reduction. The stream flavor comes from the
+                        // receiver's class; items are boxed numerics or
+                        // raw scalars in the runtime model.
+                        "sum" => {
+                            let mut isum: i64 = 0;
+                            let mut fsum: f64 = 0.0;
+                            for it in &items {
+                                let (iv, fv) = num_pair(vm, *it);
+                                isum += iv;
+                                fsum += fv;
+                            }
+                            if class.contains("IntStream") {
+                                Some(Some(V::I32(isum as i32)))
+                            } else if class.contains("DoubleStream") {
+                                Some(Some(V::F64(fsum)))
+                            } else {
+                                Some(Some(V::I64(isum)))
+                            }
+                        }
+                        "average" => {
+                            let mut fsum: f64 = 0.0;
+                            for it in &items {
+                                fsum += num_pair(vm, *it).1;
+                            }
+                            let v = if items.is_empty() {
+                                V::Ref(0)
+                            } else {
+                                V::F64(fsum / items.len() as f64)
+                            };
+                            Some(Some(host(
+                                vm,
+                                "Ljava/util/OptionalDouble;",
+                                HostState::Slot(v),
+                            )))
+                        }
+                        // boxed/asXxxStream: items already ride as boxed
+                        // numerics in the runtime model — the conversion
+                        // is the identity stream re-minted.
+                        "boxed" | "asLongStream" | "asDoubleStream" => {
+                            Some(Some(stream_obj(vm, items)))
+                        }
+                        // Java 9+ takeWhile/dropWhile — silently
+                        // unhandled, so ordered-stream prefix logic
+                        // collapsed to a null stream downstream.
+                        "takeWhile" | "dropWhile" => {
+                            let mut out = Vec::new();
+                            // dropWhile: skip while the predicate holds,
+                            // keep unconditionally once it fails. A null
+                            // predicate leniently yields the empty/full
+                            // stream rather than faulting the pipeline.
+                            let mut dropping = name == "dropWhile";
+                            let pred = args.get(1).copied().filter(|v| !crate::jdk::is_null(*v));
+                            for item in items {
+                                let keep = match pred {
+                                    Some(V::Ref(p)) => vm
+                                        .call_virtual_rt(p, "test", &[item])?
+                                        .map(|v| i32v(v) != 0)
+                                        .unwrap_or(false),
+                                    _ => false,
+                                };
+                                if pred.is_none() {
+                                    // no predicate: takeWhile drops all,
+                                    // dropWhile keeps all
+                                    if name == "dropWhile" {
+                                        out.push(item);
+                                    }
+                                    continue;
+                                }
+                                if name == "takeWhile" {
+                                    if !keep {
+                                        break;
+                                    }
+                                    out.push(item);
+                                } else {
+                                    if dropping && keep {
+                                        continue;
+                                    }
+                                    dropping = false;
+                                    out.push(item);
+                                }
+                            }
+                            Some(Some(stream_obj(vm, out)))
+                        }
                         "count" => Some(Some(V::I64(items.len() as i64))),
                         "toList" => {
                             Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
@@ -401,14 +795,480 @@ pub(crate) fn call(
                             HostState::Iter(std::rc::Rc::new(items), 0),
                         ))),
                         "isParallel" => Some(Some(V::I32(0))),
-                        "close" | "onClose" | "sequential" | "parallel" | "unordered"
-                        | "sorted" | "distinct" => Some(Some(args[0])),
+                        "close" | "onClose" | "sequential" | "parallel" | "unordered" => {
+                            Some(Some(args[0]))
+                        }
+                        "sorted" => {
+                            // Pass-through emitted UNSORTED items —
+                            // every .sorted() pipeline silently kept
+                            // encounter order. Sort stably, consulting
+                            // the comparator argument when present.
+                            let mut out = items;
+                            let cmp = args.get(1).copied();
+                            match cmp {
+                                Some(V::Ref(ch)) if ch != 0 => {
+                                    let mut err = None;
+                                    out.sort_by(|x, y| {
+                                        if err.is_some() {
+                                            return std::cmp::Ordering::Equal;
+                                        }
+                                        match vm.call_virtual_rt(ch, "compare", &[*x, *y]) {
+                                            Ok(Some(v)) => {
+                                                let s = i64num(v).signum();
+                                                match s.cmp(&0) {
+                                                    std::cmp::Ordering::Less => {
+                                                        std::cmp::Ordering::Less
+                                                    }
+                                                    std::cmp::Ordering::Equal => {
+                                                        std::cmp::Ordering::Equal
+                                                    }
+                                                    std::cmp::Ordering::Greater => {
+                                                        std::cmp::Ordering::Greater
+                                                    }
+                                                }
+                                            }
+                                            _ => {
+                                                err = Some(());
+                                                std::cmp::Ordering::Equal
+                                            }
+                                        }
+                                    });
+                                }
+                                _ => {
+                                    out.sort_by(|x, y| {
+                                        match collect::natural_cmp(vm, *x, *y).cmp(&0) {
+                                            std::cmp::Ordering::Less => std::cmp::Ordering::Less,
+                                            std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
+                                            std::cmp::Ordering::Greater => {
+                                                std::cmp::Ordering::Greater
+                                            }
+                                        }
+                                    });
+                                }
+                            }
+                            Some(Some(stream_obj(vm, out)))
+                        }
+                        "distinct" => {
+                            // Pass-through never deduplicated. Equality
+                            // follows natural_cmp for orderables and
+                            // handle identity otherwise.
+                            let mut out: Vec<V> = Vec::new();
+                            'items: for item in items {
+                                for kept in out.iter().copied() {
+                                    let same = match (kept, item) {
+                                        (V::Ref(a), V::Ref(b)) => {
+                                            a == b || collect::natural_cmp(vm, kept, item) == 0
+                                        }
+                                        _ => kept == item,
+                                    };
+                                    if same {
+                                        continue 'items;
+                                    }
+                                }
+                                out.push(item);
+                            }
+                            Some(Some(stream_obj(vm, out)))
+                        }
                         "min" | "max" | "reduce" | "collect" | "spliterator" => {
                             if matches!(name, "min" | "max") {
-                                let v = items.first().copied().unwrap_or(V::Ref(0));
+                                // First-element fallback returned the
+                                // head regardless of ordering — min/max
+                                // pipelines answered with whatever
+                                // arrived first.
+                                let cmp = args.get(1).copied();
+                                let mut best: Option<V> = None;
+                                for item in items.iter().copied() {
+                                    best = Some(match best {
+                                        None => item,
+                                        Some(cur) => {
+                                            let c = match cmp {
+                                                Some(V::Ref(ch)) if ch != 0 => {
+                                                    match vm.call_virtual_rt(
+                                                        ch,
+                                                        "compare",
+                                                        &[cur, item],
+                                                    )? {
+                                                        Some(v) => i64num(v).signum() as i32,
+                                                        None => 0,
+                                                    }
+                                                }
+                                                _ => collect::natural_cmp(vm, cur, item),
+                                            };
+                                            let take_new =
+                                                if name == "min" { c > 0 } else { c < 0 };
+                                            if take_new {
+                                                item
+                                            } else {
+                                                cur
+                                            }
+                                        }
+                                    });
+                                }
+                                let v = best.unwrap_or(V::Ref(0));
                                 Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(v))))
-                            } else if name == "reduce" && items.len() == 1 {
-                                Some(Some(items[0]))
+                            } else if name == "reduce" {
+                                // Only the single-element case folded
+                                // correctly — multi-element pipelines
+                                // returned the stream itself. Real fold:
+                                // reduce(identity, accumulator) seeds with
+                                // identity; reduce(accumulator) seeds with
+                                // the first element and wraps in Optional.
+                                let (mut acc, rest, seeded) = if args.len() >= 3 {
+                                    (args[1], items.as_slice(), true)
+                                } else {
+                                    match items.split_first() {
+                                        Some((first, tail)) => (*first, tail, false),
+                                        None => {
+                                            // Empty without identity →
+                                            // empty Optional.
+                                            let v = host(
+                                                vm,
+                                                "Ljava/util/Optional;",
+                                                HostState::Slot(V::Ref(0)),
+                                            );
+                                            return Ok(Some(Some(v)));
+                                        }
+                                    }
+                                };
+                                if let Some(V::Ref(f)) =
+                                    args.get(if args.len() >= 3 { 2 } else { 1 }).copied()
+                                {
+                                    for item in rest.iter().copied() {
+                                        if let Some(next) =
+                                            vm.call_virtual_rt(f, "apply", &[acc, item])?
+                                        {
+                                            acc = next;
+                                        }
+                                    }
+                                }
+                                if seeded {
+                                    Some(Some(acc))
+                                } else {
+                                    Some(Some(host(
+                                        vm,
+                                        "Ljava/util/Optional;",
+                                        HostState::Slot(acc),
+                                    )))
+                                }
+                            } else if name == "collect" && args.len() == 2 {
+                                // collect(Collector): execute the
+                                // collector kind recorded by the
+                                // Collectors factories — previously fell
+                                // to the head fallback answering the
+                                // stream itself.
+                                let coll = args.get(1).copied();
+                                let (kind, arg) = match coll {
+                                    Some(V::Ref(ch)) => (
+                                        pseudo_get(vm, ch, P_COLLECTOR_KIND)
+                                            .and_then(|v| sv(vm, v))
+                                            .unwrap_or_default(),
+                                        pseudo_get(vm, ch, P_COLLECTOR_ARG),
+                                    ),
+                                    _ => (String::new(), None),
+                                };
+                                match kind.as_str() {
+                                    "toList" | "toUnmodifiableList" => Some(Some(host(
+                                        vm,
+                                        "Ljava/util/ArrayList;",
+                                        HostState::List(items),
+                                    ))),
+                                    "toSet" | "toUnmodifiableSet" => {
+                                        let mut out: Vec<V> = Vec::new();
+                                        for it in items {
+                                            if !out.contains(&it) {
+                                                out.push(it);
+                                            }
+                                        }
+                                        Some(Some(host(
+                                            vm,
+                                            "Ljava/util/HashSet;",
+                                            HostState::List(out),
+                                        )))
+                                    }
+                                    "counting" => {
+                                        // collect() answers Object — the
+                                        // count must be a boxed Long or
+                                        // the guest's unboxing cast breaks.
+                                        let n = items.len() as i64;
+                                        Some(Some(crate::jdk::boxed_long(vm, n)))
+                                    }
+                                    "joining" => {
+                                        let sep = arg.and_then(|v| sv(vm, v)).unwrap_or_default();
+                                        let parts: Vec<String> = items
+                                            .iter()
+                                            .map(|v| sv(vm, *v).unwrap_or_default())
+                                            .collect();
+                                        Some(Some(jstr(vm, &parts.join(&sep))))
+                                    }
+                                    "mapping" => {
+                                        // arg carries the mapper function.
+                                        // The downstream collector was
+                                        // silently dropped — everything
+                                        // answered a list — so
+                                        // groupingBy(c, mapping(f, counting()))
+                                        // and friends never reduced.
+                                        let mut out = Vec::new();
+                                        if let Some(V::Ref(f)) = arg {
+                                            for it in items {
+                                                if let Some(m) =
+                                                    vm.call_virtual_rt(f, "apply", &[it])?
+                                                {
+                                                    out.push(m);
+                                                }
+                                            }
+                                        }
+                                        let downstream = match coll {
+                                            Some(V::Ref(ch)) => {
+                                                pseudo_get(vm, ch, P_COLLECTOR_ARG2)
+                                            }
+                                            _ => None,
+                                        };
+                                        if let Some(V::Ref(dh)) = downstream {
+                                            if dh != 0 {
+                                                let stream = stream_obj(vm, out.clone());
+                                                if let Ok(Some(Some(reduced))) = crate::jdk::call(
+                                                    vm,
+                                                    "Ljava/util/stream/Stream;",
+                                                    "collect",
+                                                    "",
+                                                    &[stream, V::Ref(dh)],
+                                                ) {
+                                                    return Ok(Some(Some(reduced)));
+                                                }
+                                            }
+                                        }
+                                        Some(Some(host(
+                                            vm,
+                                            "Ljava/util/ArrayList;",
+                                            HostState::List(out),
+                                        )))
+                                    }
+                                    "toMap" | "partitioningBy" | "reducing" => {
+                                        let map =
+                                            host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+                                        let mut reduce_acc: Option<V> = None;
+                                        let arg2 = match coll {
+                                            Some(V::Ref(ch)) => {
+                                                pseudo_get(vm, ch, P_COLLECTOR_ARG2)
+                                            }
+                                            _ => None,
+                                        };
+                                        for it in items.iter().copied() {
+                                            if kind == "reducing" {
+                                                // reducing(identity?, op)
+                                                reduce_acc = Some(match reduce_acc {
+                                                    None => it,
+                                                    Some(acc) => match arg.or(arg2) {
+                                                        Some(V::Ref(f)) if f != 0 => vm
+                                                            .call_virtual_rt(
+                                                                f,
+                                                                "apply",
+                                                                &[acc, it],
+                                                            )?
+                                                            .unwrap_or(acc),
+                                                        _ => acc,
+                                                    },
+                                                });
+                                                continue;
+                                            }
+                                            let key = match kind.as_str() {
+                                                "toMap" => match arg {
+                                                    Some(V::Ref(f)) if f != 0 => vm
+                                                        .call_virtual_rt(f, "apply", &[it])?
+                                                        .unwrap_or(V::Ref(0)),
+                                                    _ => V::Ref(0),
+                                                },
+                                                _ => {
+                                                    // partitioningBy: predicate → "true"/"false" keys
+                                                    match arg {
+                                                        Some(V::Ref(f)) if f != 0 => {
+                                                            let r = vm
+                                                                .call_virtual_rt(f, "test", &[it])?
+                                                                .map(|v| i32v(v) != 0)
+                                                                .unwrap_or(false);
+                                                            // Boolean.TRUE/FALSE keys per the
+                                                            // contract — string keys made
+                                                            // map.get(Boolean.TRUE) miss.
+                                                            boxed_boolean(vm, r)
+                                                        }
+                                                        _ => V::Ref(0),
+                                                    }
+                                                }
+                                            };
+                                            let val = if kind == "toMap" {
+                                                match arg2 {
+                                                    Some(V::Ref(f)) if f != 0 => vm
+                                                        .call_virtual_rt(f, "apply", &[it])?
+                                                        .unwrap_or(it),
+                                                    _ => it,
+                                                }
+                                            } else {
+                                                it
+                                            };
+                                            if kind == "toMap" {
+                                                if let V::Ref(mh) = map {
+                                                    // Duplicate keys apply
+                                                    // the merge function when
+                                                    // one was supplied — was a
+                                                    // silent overwrite.
+                                                    let dup = map_get(vm, mh, key);
+                                                    let arg3 = match coll {
+                                                        Some(V::Ref(ch)) => {
+                                                            pseudo_get(vm, ch, P_COLLECTOR_ARG3)
+                                                        }
+                                                        _ => None,
+                                                    };
+                                                    let val = match (dup, arg3) {
+                                                        (Some(oldv), Some(V::Ref(mf)))
+                                                            if mf != 0 =>
+                                                        {
+                                                            vm.call_virtual_rt(
+                                                                mf,
+                                                                "apply",
+                                                                &[oldv, val],
+                                                            )?
+                                                            .unwrap_or(val)
+                                                        }
+                                                        _ => val,
+                                                    };
+                                                    map_put(vm, mh, key, val);
+                                                }
+                                            } else {
+                                                // partitioningBy: bucket lists
+                                                let existing = match map {
+                                                    V::Ref(mh) => map_get(vm, mh, key),
+                                                    _ => None,
+                                                };
+                                                match existing {
+                                                    Some(V::Ref(bh)) => {
+                                                        if let Some(Obj::Host {
+                                                            state: HostState::List(l),
+                                                            ..
+                                                        }) = vm.heap.get_mut(bh)
+                                                        {
+                                                            l.push(val);
+                                                        }
+                                                    }
+                                                    _ => {
+                                                        let bucket = host(
+                                                            vm,
+                                                            "Ljava/util/ArrayList;",
+                                                            HostState::List(vec![val]),
+                                                        );
+                                                        if let V::Ref(mh) = map {
+                                                            map_put(vm, mh, key, bucket);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if kind == "partitioningBy" {
+                                            if let Some(V::Ref(coll)) = args.get(1).copied() {
+                                                let downstream =
+                                                    pseudo_get(vm, coll, P_COLLECTOR_ARG2);
+                                                reduce_buckets_downstream(vm, map, downstream);
+                                            }
+                                        }
+                                        if kind == "reducing" {
+                                            Some(Some(reduce_acc.unwrap_or(V::Ref(0))))
+                                        } else {
+                                            Some(Some(map))
+                                        }
+                                    }
+                                    "groupingBy" => {
+                                        // Classify each item; keys map to
+                                        // item lists in encounter order.
+                                        let map =
+                                            host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+                                        if let Some(V::Ref(f)) = arg {
+                                            for it in items {
+                                                if let Some(key) =
+                                                    vm.call_virtual_rt(f, "apply", &[it])?
+                                                {
+                                                    // append to the key's
+                                                    // bucket, creating it
+                                                    let existing = match map {
+                                                        V::Ref(mh) => map_get(vm, mh, key),
+                                                        _ => None,
+                                                    };
+                                                    match existing {
+                                                        Some(V::Ref(bh))
+                                                            if matches!(
+                                                                vm.heap.get(bh),
+                                                                Some(Obj::Host {
+                                                                    state: HostState::List(..),
+                                                                    ..
+                                                                })
+                                                            ) =>
+                                                        {
+                                                            if let Some(Obj::Host {
+                                                                state: HostState::List(l),
+                                                                ..
+                                                            }) = vm.heap.get_mut(bh)
+                                                            {
+                                                                l.push(it);
+                                                            }
+                                                        }
+                                                        _ => {
+                                                            let bucket = host(
+                                                                vm,
+                                                                "Ljava/util/ArrayList;",
+                                                                HostState::List(vec![it]),
+                                                            );
+                                                            if let V::Ref(mh) = map {
+                                                                map_put(vm, mh, key, bucket);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        // groupingBy(classifier, downstream):
+                                        // reduce each bucket through the
+                                        // downstream collector — was dropped,
+                                        // so counting()/mapping() downstreams
+                                        // answered raw item lists.
+                                        if let Some(V::Ref(coll)) = args.get(1).copied() {
+                                            let downstream = pseudo_get(vm, coll, P_COLLECTOR_ARG2);
+                                            reduce_buckets_downstream(vm, map, downstream);
+                                        }
+                                        Some(Some(map))
+                                    }
+                                    _ => Some(Some(args[0])),
+                                }
+                            } else if name == "collect" && args.len() >= 4 {
+                                // Mutable reduction collect(supplier,
+                                // accumulator, combiner) returned the
+                                // stream itself — the container never
+                                // materialized. Real fold into the
+                                // supplier's container.
+                                if let Some(V::Ref(sup)) = args.get(1).copied() {
+                                    if let Some(container) = vm.call_virtual_rt(sup, "get", &[])? {
+                                        if let Some(V::Ref(acc)) = args.get(2).copied() {
+                                            for item in items.iter().copied() {
+                                                let _ = vm.call_virtual_rt(
+                                                    acc,
+                                                    "accept",
+                                                    &[container, item],
+                                                )?;
+                                            }
+                                        }
+                                        Some(Some(container))
+                                    } else {
+                                        Some(Some(args[0]))
+                                    }
+                                } else {
+                                    Some(Some(args[0]))
+                                }
+                            } else if name == "spliterator" {
+                                // Head fallback answered the STREAM —
+                                // tryAdvance/forEachRemaining on it hit
+                                // nothing. Real cursor over the items.
+                                Some(Some(host(
+                                    vm,
+                                    "Ljava/util/Spliterator;",
+                                    HostState::Iter(std::rc::Rc::new(items), 0),
+                                )))
                             } else {
                                 Some(Some(args[0]))
                             }
@@ -416,29 +1276,211 @@ pub(crate) fn call(
                         _ => Some(Some(args[0])),
                     }
                 }
-                "of" | "empty" | "concat" | "builder" | "generate" | "iterate" | "range"
-                | "rangeClosed" => Some(Some(host(
+                "of" | "ofNullable" | "empty" | "concat" | "range" | "rangeClosed" => {
+                    // Empty-minted streams dropped every element —
+                    // Stream.of(1,2,3) yielded nothing and concat/range
+                    // produced empty pipelines. Static args carry no
+                    // receiver.
+                    let items: Vec<V> = match name {
+                        "empty" => vec![],
+                        // ofNullable(t): empty stream on null, singleton
+                        // otherwise — was unhandled, so the common
+                        // null-tolerant stream entry collapsed.
+                        "ofNullable" => {
+                            let items = match args.first().copied() {
+                                Some(v) if !crate::jdk::is_null(v) => vec![v],
+                                _ => vec![],
+                            };
+                            return Ok(Some(Some(stream_obj(vm, items))));
+                        }
+                        "of" => {
+                            // of(T...) arrives as a single array; of(t)
+                            // as the bare element.
+                            match args.first().copied() {
+                                Some(V::Ref(ah)) if args.len() == 1 => match vm.heap.get(ah) {
+                                    Some(Obj::Array { data, .. }) => data.clone(),
+                                    _ => vec![V::Ref(ah)],
+                                },
+                                _ => args.to_vec(),
+                            }
+                        }
+                        "concat" => {
+                            let mut out =
+                                stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                            out.extend(stream_items(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+                            out
+                        }
+                        _ => {
+                            // range/rangeClosed(start, end)
+                            let lo = i64num(args.first().copied().unwrap_or(V::I64(0)));
+                            let mut hi = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                            if name == "rangeClosed" {
+                                hi += 1;
+                            }
+                            let mut out = Vec::new();
+                            let mut x = lo;
+                            while x < hi && out.len() < 1_000_000 {
+                                out.push(V::I32(x as i32));
+                                x += 1;
+                            }
+                            out
+                        }
+                    };
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/stream/Stream;",
+                        HostState::List(items),
+                    )))
+                }
+                "generate" | "iterate" => {
+                    // Infinite factories minted EMPTY streams — even
+                    // bounded usage via limit() yielded nothing. Eagerly
+                    // realize a bounded prefix (1024 — covers the
+                    // limit()-bounded usage that dominates real code).
+                    let mut out = Vec::new();
+                    if name == "generate" {
+                        if let Some(V::Ref(sup)) = args.first().copied() {
+                            for _ in 0..1024 {
+                                match vm.call_virtual_rt(sup, "get", &[])? {
+                                    Some(v) => out.push(v),
+                                    None => break,
+                                }
+                            }
+                        }
+                    } else {
+                        // iterate(seed, next) or iterate(seed, hasNext, next)
+                        if let Some(seed) = args.first().copied() {
+                            let f = args.last().copied();
+                            let mut cur = seed;
+                            for _ in 0..1024 {
+                                out.push(cur);
+                                if let Some(V::Ref(fh)) = f {
+                                    if fh != 0 {
+                                        match vm.call_virtual_rt(fh, "apply", &[cur])? {
+                                            Some(next) => cur = next,
+                                            None => break,
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/stream/Stream;",
+                        HostState::List(out),
+                    )))
+                }
+                "builder" => Some(Some(host(
                     vm,
                     "Ljava/util/stream/Stream;",
                     HostState::Empty,
                 ))),
-                "supplyAsync" | "runAsync" | "completedFuture" | "allOf" | "anyOf"
-                | "failedFuture" => Some(Some(host(
-                    vm,
-                    "Ljava/util/concurrent/CompletableFuture;",
-                    HostState::Empty,
-                ))),
+                "supplyAsync" | "runAsync" | "completedFuture" => {
+                    // Empty-stub futures never completed and chained
+                    // continuations never ran — the whole CompletableFuture
+                    // pipeline idiom silently corroded. Eager execution:
+                    // the supplier runs now and the future completes
+                    // completed (the common case in practice is immediate
+                    // consumption; true async deferral is a follow-up).
+                    let fut = host(
+                        vm,
+                        "Ljava/util/concurrent/CompletableFuture;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(fh) = fut {
+                        // Static factories: args carry no receiver.
+                        let val = match name {
+                            "completedFuture" => args.first().copied().unwrap_or(V::Ref(0)),
+                            "supplyAsync" => match args.first().copied() {
+                                Some(V::Ref(sup)) if sup != 0 => {
+                                    vm.call_virtual_rt(sup, "get", &[])?.unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            },
+                            _ => {
+                                // runAsync
+                                if let Some(V::Ref(r)) = args.first().copied() {
+                                    if r != 0 {
+                                        let _ = vm.call_virtual_rt(r, "run", &[])?;
+                                    }
+                                }
+                                V::Ref(0)
+                            }
+                        };
+                        slot_put(vm, fh, val);
+                        pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                    }
+                    Some(Some(fut))
+                }
+                "allOf" | "anyOf" | "failedFuture" => {
+                    // Empty futures never completed — joins on combinator
+                    // results observed the future itself. Static args
+                    // carry no receiver: allOf/anyOf take the array in
+                    // args[0], failedFuture the throwable.
+                    let fut = host(
+                        vm,
+                        "Ljava/util/concurrent/CompletableFuture;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(fh) = fut {
+                        let (mut done, mut val) = (false, V::Ref(0));
+                        if name == "failedFuture" {
+                            // Completes exceptionally — track the failure
+                            // in P_DATA so exceptionally() can recover.
+                            pseudo_set(vm, fh, P_DATA, args.first().copied().unwrap_or(V::Ref(0)));
+                            done = true;
+                        } else if let Some(V::Ref(arr_h)) = args.first().copied() {
+                            let members = match vm.heap.get(arr_h) {
+                                Some(Obj::Array { data, .. }) => data.clone(),
+                                _ => vec![],
+                            };
+                            let states: Vec<(bool, V)> = members
+                                .iter()
+                                .map(|m| match m {
+                                    V::Ref(mh) => (
+                                        matches!(
+                                            pseudo_get(vm, *mh, P_FUTURE_DONE),
+                                            Some(V::I32(1))
+                                        ),
+                                        slot_of(vm, *mh).unwrap_or(V::Ref(0)),
+                                    ),
+                                    _ => (false, V::Ref(0)),
+                                })
+                                .collect();
+                            if name == "allOf" && states.iter().all(|(d, _)| *d) {
+                                done = true;
+                            } else if name == "anyOf" {
+                                if let Some((_, v)) = states.iter().find(|(d, _)| *d) {
+                                    done = true;
+                                    val = *v;
+                                }
+                            }
+                        }
+                        if done {
+                            slot_put(vm, fh, val);
+                            pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                        }
+                    }
+                    Some(Some(fut))
+                }
                 "get"
                 | "join"
                 | "getNow"
                 | "complete"
                 | "thenApply"
+                | "thenApplyAsync"
                 | "thenAccept"
+                | "thenAcceptAsync"
                 | "thenRun"
+                | "thenRunAsync"
                 | "thenCompose"
+                | "thenComposeAsync"
                 | "exceptionally"
                 | "handle"
+                | "handleAsync"
                 | "whenComplete"
+                | "whenCompleteAsync"
                 | "completeExceptionally"
                 | "isDone"
                 | "isCompletedExceptionally"
@@ -447,30 +1489,15 @@ pub(crate) fn call(
                 | "obtrudeValue"
                 | "newIncompleteFuture"
                 | "delayedExecutor" => {
-                    if matches!(
-                        name,
-                        "isDone"
-                            | "isCompletedExceptionally"
-                            | "isCancelled"
-                            | "complete"
-                            | "completeExceptionally"
-                            | "cancel"
-                    ) {
-                        // A libgdx-style `while (!future.isDone())` loop
-                        // never reaches the event-loop drain that would
-                        // execute the cooperative worker. Completion
-                        // probes are blocking synchronization points in
-                        // practice, so pump worker runnables before
-                        // reading the pending bit.
-                        if name == "isDone" {
-                            if let Some(V::Ref(h)) = args.first() {
-                                if matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(0)))
-                                    && !super::drive_host_future(vm, *h)
-                                {
-                                    vm.drain_worker_runnables(32);
-                                }
-                            }
-                        }
+                    // Async variants are aliased to their synchronous
+                    // counterparts — they previously fell through
+                    // unhandled, answering null for every Async chain.
+                    let name = name.strip_suffix("Async").unwrap_or(name);
+                    // complete/completeExceptionally/cancel must NOT be in
+                    // this list — they were, which made the real completion
+                    // logic below dead code: complete() answered constant-0
+                    // and never stored the value.
+                    if matches!(name, "isDone" | "isCompletedExceptionally" | "isCancelled") {
                         let done = args.first().and_then(|v| match v {
                             V::Ref(h) => pseudo_get(vm, *h, P_FUTURE_DONE),
                             _ => None,
@@ -481,7 +1508,55 @@ pub(crate) fn call(
                             _ => 0,
                         })))
                     } else if name == "complete" {
-                        Some(Some(V::I32(1)))
+                        // Constant-true without storing: the value vanished
+                        // and dependents never saw completion.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already =
+                                matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                slot_put(vm, *h, args.get(1).copied().unwrap_or(V::Ref(0)));
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                // Deferred continuations registered while
+                                // pending fire now.
+                                drain_cf_dependents(vm, *h)?;
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
+                    } else if name == "completeExceptionally" {
+                        // Store the throwable in P_DATA — exceptionally()
+                        // recovers from it — and mark done so chained
+                        // exception handlers fire.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already =
+                                matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                pseudo_set(
+                                    vm,
+                                    *h,
+                                    P_DATA,
+                                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                                );
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                drain_cf_dependents(vm, *h)?;
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
+                    } else if name == "cancel" {
+                        // Cancellation completes the future — isCancelled
+                        // reads the cancel marker.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already =
+                                matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                let cm = jstr(vm, "cancelled");
+                                pseudo_set(vm, *h, P_DATA, cm);
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
                     } else if matches!(name, "get" | "join" | "getNow") {
                         if let Some(V::Ref(h)) = args.first() {
                             // ExecutorService.submit futures start pending.
@@ -558,8 +1633,161 @@ pub(crate) fn call(
                             _ => None,
                         }) {
                             Some(Some(v))
+                        } else if name == "getNow" {
+                            Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
                         } else {
                             Some(Some(args[0]))
+                        }
+                    } else if matches!(
+                        name,
+                        "thenApply"
+                            | "thenAccept"
+                            | "thenRun"
+                            | "exceptionally"
+                            | "whenComplete"
+                            | "thenCompose"
+                            | "handle"
+                    ) {
+                        // Chain continuations were silent no-ops returning
+                        // the SAME future — downstream stages observed the
+                        // upstream value instead of the transformed one.
+                        // Completed-source chaining: run the stage now and
+                        // answer with a completed future carrying its
+                        // result. Pending sources yield a pending future
+                        // (async deferral is a follow-up).
+                        let done = args.first().is_some_and(|v| match v {
+                            V::Ref(h) => {
+                                matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)))
+                            }
+                            _ => false,
+                        });
+                        let src_val = args.first().and_then(|v| match v {
+                            V::Ref(h) => slot_of(vm, *h),
+                            _ => None,
+                        });
+                        if done {
+                            let fut = host(
+                                vm,
+                                "Ljava/util/concurrent/CompletableFuture;",
+                                HostState::Empty,
+                            );
+                            let result = match name {
+                                "thenApply" => match (args.get(1).copied(), src_val) {
+                                    (Some(V::Ref(f)), Some(val)) if f != 0 => {
+                                        vm.call_virtual_rt(f, "apply", &[val])?.unwrap_or(V::Ref(0))
+                                    }
+                                    _ => V::Ref(0),
+                                },
+                                "thenAccept" => {
+                                    if let (Some(V::Ref(c)), Some(val)) =
+                                        (args.get(1).copied(), src_val)
+                                    {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(c, "accept", &[val])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "thenRun" => {
+                                    if let Some(V::Ref(r)) = args.get(1).copied() {
+                                        if r != 0 {
+                                            let _ = vm.call_virtual_rt(r, "run", &[])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "whenComplete" => {
+                                    if let Some(V::Ref(c)) = args.get(1).copied() {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(
+                                                c,
+                                                "accept",
+                                                &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                                            )?;
+                                        }
+                                    }
+                                    src_val.unwrap_or(V::Ref(0))
+                                }
+                                "thenCompose" => {
+                                    // The function answers a NEW future —
+                                    // flatten one level: answer its value
+                                    // when already complete.
+                                    match (args.get(1).copied(), src_val) {
+                                        (Some(V::Ref(f)), Some(val)) if f != 0 => {
+                                            match vm.call_virtual_rt(f, "apply", &[val])? {
+                                                Some(V::Ref(ih)) => {
+                                                    slot_of(vm, ih).unwrap_or(V::Ref(0))
+                                                }
+                                                _ => V::Ref(0),
+                                            }
+                                        }
+                                        _ => V::Ref(0),
+                                    }
+                                }
+                                "handle" => match args.get(1).copied() {
+                                    Some(V::Ref(f)) if f != 0 => vm
+                                        .call_virtual_rt(
+                                            f,
+                                            "apply",
+                                            &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                                        )?
+                                        .unwrap_or(V::Ref(0)),
+                                    _ => V::Ref(0),
+                                },
+                                // exceptionally: no exception in flight —
+                                // the value passes through untouched.
+                                _ => src_val.unwrap_or(V::Ref(0)),
+                            };
+                            if let V::Ref(fh) = fut {
+                                slot_put(vm, fh, result);
+                                pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                            }
+                            Some(Some(fut))
+                        } else {
+                            // Pending source — was answered with the SOURCE
+                            // future itself: downstream stages observed the
+                            // untransformed upstream value. Register the
+                            // stage as a dependent; complete() drains it.
+                            let fut = host(
+                                vm,
+                                "Ljava/util/concurrent/CompletableFuture;",
+                                HostState::Empty,
+                            );
+                            if let (V::Ref(sh), V::Ref(dh)) =
+                                (args.first().copied().unwrap_or(V::Ref(0)), fut)
+                            {
+                                if sh != 0 {
+                                    let kn = jstr(vm, name);
+                                    pseudo_set(vm, dh, P_DEP_KIND, kn);
+                                    // Explicitly pending — unset isDone
+                                    // defaults to completed.
+                                    pseudo_set(vm, dh, P_FUTURE_DONE, V::I32(0));
+                                    if let Some(f) = args.get(1).copied() {
+                                        pseudo_set(vm, dh, P_DEP_FN, f);
+                                    }
+                                    let list = match pseudo_get(vm, sh, P_FUTURE_DEPS) {
+                                        Some(V::Ref(lh)) if lh != 0 => lh,
+                                        _ => {
+                                            let lv = host(
+                                                vm,
+                                                "Ljava/util/ArrayList;",
+                                                HostState::List(vec![]),
+                                            );
+                                            let V::Ref(lh) = lv else { unreachable!() };
+                                            pseudo_set(vm, sh, P_FUTURE_DEPS, lv);
+                                            lh
+                                        }
+                                    };
+                                    if let Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) = vm.heap.get_mut(list)
+                                    {
+                                        l.push(fut);
+                                    }
+                                }
+                            }
+                            Some(Some(fut))
                         }
                     } else {
                         Some(Some(args[0]))
