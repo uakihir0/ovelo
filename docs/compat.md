@@ -10358,3 +10358,36 @@ same composable, and a recomposition must update slots in place rather than
 re-remember.** NEXT: failing-first dexrt unit — drive a composable that remembers
 a mutableStateOf, mutates it, forces recomposition, and asserts object identity
 of the remembered state plus visibility of the mutation in the recomposed read.
+
+## cont.285 — refinement: in-place recomposition confirmed intact; two visibility artifacts bounded; snapshot read-recording is the remaining leaf
+
+Deeper analysis of /tmp/k9rw.log before the creation-attribution probe lands:
+
+1. IN-PLACE RECOMPOSITION IS INTACT: the recomposition at log line 2956-2959
+   re-reads/re-writes the SAME slot objects as the initial composition at
+   2348-2351 (h72988 read, h73090/h73094/h73098 written in both). Slot identity
+   across recompositions is correct — the naive re-remember theory is DEAD.
+   Same-handle reuse persists through the typing window (h73069/h73074 written
+   16× each, same objects).
+2. METHODOLOGY BOUND: the "zero reads of h72910" fact is bounded by the mtrace
+   static-target filter — reads dispatched through callsites whose static target
+   spelling lacks "MutableState;.getValue" (R8-renamed bridges) are invisible.
+   However reads of h72988 DO appear under `ParcelableSnapshotMutableState;.getValue`,
+   so ordinary compose read paths are visible; the asymmetry still stands as evidence.
+3. h72910/h72988 handle proximity (78 apart, same startup window) plus in-place
+   recomposition leaves two live candidates: (a) two distinct field instances
+   (K-9 screen hierarchy) with the session attached to the wrong one's state —
+   but then the correct field's reads should show writes nowhere, and h72910's
+   zero initial reads remain anomalous; (b) snapshot read-recording/visibility:
+   the parent composable's initial read of the app state was never recorded with
+   the RecomposeScope observer, so writes never invalidate it, the parent never
+   recomposes, and the input parameter never refreshes — while sibling states
+   (selection previews etc.) DO invalidate because their reads were recorded.
+   (b) predicts: takeSnapshot/readObserver bookkeeping broken in ovelo's threading
+   of snapshot observers.
+NEXT (probe running, /tmp/k9gen.log): creation attribution of the state objects
+— which composable/callsite creates the h72910-family vs h72988-family objects —
+discriminates (a) from (b) by showing whether one or two CoreTextField value
+states exist per field. FOLLOW-UP probe designed: trace Snapshot machinery
+(`SnapshotKt` takeSnapshot/advanceGlobalSnapshot/readObserver invocations) during
+the first composition and one keypress.
