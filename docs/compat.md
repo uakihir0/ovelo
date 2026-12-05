@@ -6599,3 +6599,29 @@ Discrimination: capture OVELO_OPSDBG/DRAWDBG evidence post-nav — if
 content ops exist for the new destination, the leaf is downstream
 paint/capture (b); if zero composition activity references the
 destination, the leaf is the transition lifecycle (a).
+
+## cont.149 — K-9 post-nav leaf PINNED: destination content composes (with correct ops) into a node measured 1x1
+
+The discrimination run settles candidate (a) vs (b) from cont.148:
+post-navigation the op-capture stream contains the DESTINATION content
+— "Add Account", "Add an email account" texts alongside the welcome
+residue, 224 ops — so navigation composition completes and recording
+works. The capture size for the new content node is **1x1** (h24122),
+against the welcome node's healthy 360x640. The blank screen is
+therefore a MEASURE-propagation leaf in the same family as the
+tasks.org edit-screen zero-frame defect: the post-navigation compose
+content lives under a container chain that never receives a real
+measure spec, so every primitive renders into 1x1 and nothing is
+visible — while its background (the lavender window/decor) paints
+normally. The tasks.org fix (interop re-drive on viewinterop
+containers) does not cover this chain — the compose-navigation
+container is a different shape (likely the pure-compose nav host inside
+the single ComposeView, i.e. no viewinterop node at all — the content
+moves INSIDE one compose tree rather than across view containers).
+Next unit: trace the measure specs delivered to the post-nav compose
+node's layout lineage (CONSTRAINTDBG scoped to the nav window), find
+where the 1x1 or zero constraint originates — prime suspect: the nav
+transition's animation-driven layout never receives its post-animation
+final measure, or the incoming-spec chain degenerates through the
+compose-view host the same way the interop chain did, but one level
+higher (the ComposeView itself measured by the decor).
