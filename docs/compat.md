@@ -4216,3 +4216,17 @@ menu renders at full fidelity; tapping Continue Game opens Puzzle #90 with
 the game timer live-counting, mistakes counter, interactive numpad with
 highlight states and undo. Rendering + interaction generality now holds
 across both app families post-recreate-fix.
+
+## cont.61 — K-9 interaction confirmed post-fix (blast radius clear)
+
+K-9 Mail post-recreate-fix: welcome screen full fidelity, Get started →
+Add Account navigation works ("Add an email account" / "Sign in with
+Thundermail"). All three installed app families now verified interactive
+post-fix: tasks.org (compose/Room — render+write+persist), opensudoku
+(custom-view game loop), K-9 (compose navigation). The worker-hang leaf
+(RefreshWork) investigation continues as the top residual: workers
+construct but the body never produces a result; mtrace shows only
+scheduling machinery, no doWork evidence — inconclusive due to inline
+blindness; throw-trace shows no smoking gun. Next probes: per-handle
+coroutine trace of the WorkerWrapper execution, guava ListenableFuture
+machinery audit (the CoroutineWorker future chain is the untested layer).
