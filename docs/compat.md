@@ -9158,3 +9158,44 @@ composition. The next instrument must observe INSIDE dex: log the identity
 of the TextFieldValue state object written by the edit ops vs the one read
 at draw — requires dex-level tracing of the compose session, not host-shim
 experiments. dexrt 265/265 green; canonical byte-exact throughout.
+
+## cont.243 — BREAKTHROUGH: writes land in the session but never propagate to composition state; reset-per-connection-restart evidence
+
+Decisive instrumentation (KEYDBG-gated, kept): after each successful
+commitText the runtime now reads back `getTextBeforeCursor(100, 0)` on the
+same connection and logs it. K-9 run with /tmp/k9det3.txt (16/16 commits
+handled=true) produced this event interleaving:
+
+```
+rb:e commit rb:es OFFER commit rb:t OFFER commit rb:@ OFFER commit rb:e
+commit rb:ex OFFER commit rb:a OFFER commit rb:m commit rb:mp OFFER commit
+rb:l OFFER commit rb:e commit rb:e. OFFER commit rb:c OFFER commit rb:o
+OFFER commit rb:m OFFER
+```
+
+Reading: text ACCUMULATES within one connection epoch (commit 'e' → "e",
+then commit 'x' → "ex") but RESETS to empty every time a new input
+connection is offered — and a new connection IS offered between nearly every
+pair of keystrokes (conn handles differ per key: h56264, h55688, h54733,
+h53851; OFFER lines interleave the commits). Interpretation: compose's
+recording input connection keeps a session-local copy of the text, which is
+what readback sees; the propagation of edit commands into the composition's
+MutableState NEVER happens — so each new session initializes from the still
+-empty composition state. This is fully consistent with every observation
+since cont.230, including the cont.240 empty-placeholder proof.
+
+Root-cause direction, now strongly motivated: compose applies session edits
+into the composition state through a coroutine-driven path in current
+compose versions. The runtime has a KNOWN kotlinx suspension-resumption
+defect class (cont.278: tasks.org `SeekableTransitionState.waitForComposition`
+park — suspensions whose resumptions never fire). If edit application
+resumes through the same broken machinery, ops are accepted into the session
+but their application never runs — exactly the observed split. This would
+make the kotlinx resumption defect the shared root cause of BOTH the K-9
+typing failure AND the tasks.org rendering failure — the two largest open
+app-correctness defects — and the highest-value target in the project.
+
+Verification shape: trace a keyboard-commit edit op into the kotlinx
+coroutine machinery and observe whether the resumption is enqueued and
+whether it ever runs (the cont.278 instrumentation already covers part of
+this machinery).

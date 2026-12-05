@@ -15360,6 +15360,23 @@ pub(crate) fn dispatch_key(
                         &["Ljava/lang/CharSequence;", "I"],
                         &[text, V::I32(1)],
                     )? {
+                        if crate::dbg_flag("OVELO_KEYDBG") {
+                            if let Ok(conn) = input_connection(vm, ime_view, false) {
+                                if conn != 0 {
+                                    if let Ok(Some(t)) = vm.call_virtual_sig(
+                                        conn,
+                                        "getTextBeforeCursor",
+                                        &["I", "I"],
+                                        &[V::I32(100), V::I32(0)],
+                                    ) {
+                                        eprintln!(
+                                            "[keydbg] readback conn h{conn} text={}",
+                                            super::cs_text_arg(vm, t)
+                                        );
+                                    }
+                                }
+                            }
+                        }
                         return Ok(true);
                     }
                 }
