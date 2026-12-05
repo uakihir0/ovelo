@@ -7851,6 +7851,28 @@ impl Vm {
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") && name.contains("ransform") {
+                        let desc: Vec<String> = args
+                            .iter()
+                            .map(|a| match a {
+                                V::I32(i) => format!("i{i}"),
+                                V::I64(l) => format!("l{l}"),
+                                V::Ref(h) => match self.heap.get(*h) {
+                                    Some(Obj::Array { data, .. }) => {
+                                        let hex: String = data
+                                            .iter()
+                                            .take(8)
+                                            .map(|v| format!("{:02x}", crate::jdk::i32v(*v) as u8))
+                                            .collect();
+                                        format!("arr[{}]{}", data.len(), hex)
+                                    }
+                                    _ => format!("ref{h}"),
+                                },
+                                _ => "other".into(),
+                            })
+                            .collect();
+                        eprintln!("[cryptodbg] native {class}.{name} args={}", desc.join(","));
+                    }
                     let r = jni::dispatch_native(
                         self,
                         addr,
