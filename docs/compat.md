@@ -9016,3 +9016,29 @@ compose snapshot state written by the input connection's edit ops fails to
 trigger recomposition (or the ops apply to a stale TextFieldValue), since
 everything else in K-9 renders — including the cursor animation, which is
 frame-clock driven rather than state driven.
+
+## cont.237 — typing probe iteration: state-vs-render split narrowed, vertical calibration corrected
+
+Follow-up probes on the cont.236 deterministic repro:
+
+1. **Vertical input calibration corrected**: the capture-to-input conversion is
+   NOT a pure −35 shift. Content spans capture y 35..718 (683px for logical
+   640, scale ~1.067) while horizontal is exactly 472/360 = 1.311. Practical
+   consequence: `input_y = (capture_y − 35) / 1.067` — the Next button at
+   capture y≈682 maps to input y≈606, not 647 (which is outside the 640
+   content height and hits the fallback chain — exactly what happened to the
+   first Next-tap probe, making it inconclusive).
+
+2. **Next-tap probe at corrected coords (267, 606)**: no navigation, no
+   validation error text, field cursor gone (focus moved). Ambiguous: either
+   the tap missed Next, or K-9 validation ran against committed state with an
+   outcome that did not render. The state-vs-render split remains open —
+   decisive next probe needs hit-verified touch lines (TOUCHDBG) confirming
+   the Next tap attribution before interpreting the outcome.
+
+3. **New hypothesis (untested, cheap to check next)**: the committed text may
+   render in a near-invisible color (black-on-black) if the editable text
+   color state resolution differs from static compose text. Static text
+   renders correctly everywhere in K-9, but editable field text color comes
+   through the field's own text style. Discriminator: pixel-diff the field
+   interior against pure background in a typed vs untyped capture pair.
