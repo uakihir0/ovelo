@@ -301,7 +301,12 @@ fn layout_lines(vm: &Vm, this: u32) -> Vec<(String, f32)> {
         let mut break_w = 0f32;
         for ch in seg.chars() {
             let cw = gfx::measure_text(&ch.to_string(), size);
-            if !cur.is_empty() && cur_w + cw > maxw {
+            // The wrap test measures the candidate line as one shaped
+            // run — summing per-char advances ignores kerning pairs and
+            // overestimates the width, wrapping short words mid-word
+            // (jotdown "Trash", chompass "Today").
+            let candidate_w = gfx::measure_text(&format!("{cur}{ch}"), size);
+            if !cur.is_empty() && candidate_w > maxw {
                 if break_ix > 0 && break_ix < cur.chars().count() {
                     let mut it: Vec<char> = cur.chars().collect();
                     let rest: String = it.split_off(break_ix).iter().collect();
