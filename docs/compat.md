@@ -4407,3 +4407,21 @@ task list itself is classic RecyclerView interop, and its rows'
 performClick DOES fire — so the row-tap leaf reduces to the post-click
 channel/navigation delivery (cont.66 item 4), while the gear leaf is the
 interop-input leaf. These are now two separate, well-localized leaves.
+
+## cont.68 — navigate() never fires on row tap: break is upstream of NavController
+
+Zero new NavController activity after row taps (mtrace filter
+navigation/NavController: 9 boot-time hits, unchanged by taps) — the
+navigation call is never even attempted. The break is therefore inside the
+click-delivery chain: TaskViewHolder.onClick → adapter channel publish →
+(fragment/viewmodel consumer) → navigate. The first two links are verified
+firing (performClick, getChannel); the consumer link is the suspect —
+either the channel send never completes (suspending send on a full/
+receiverless channel) or the collecting coroutine is dead. Probe order:
+(1) channel send/receive trace around the tap window (channels/Channel
+filter, boot noise subsides by t14), (2) identify the consumer class —
+grep dex for the adapter channel type (BroadcastChannel/Conflated) and its
+collector in TaskListFragment/TaskListViewModel, (3) if the consumer is a
+lifecycle-scoped collect, test its aliveness with a repeatOnLifecycle
+probe — noting the recreate fix only repairs REGRESSED lifecycles, not
+scopes that were never started or died for other reasons.
