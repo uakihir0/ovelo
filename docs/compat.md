@@ -4177,3 +4177,34 @@ t60 even with rows rendered (loading/sync flag never clears — cosmetic,
 scheduler itself settles to healthy idle). Remaining deferred leaves
 unchanged (FAB tap path untested — checkbox interaction is verified, the
 FAB specifically stays deferred per freeze).
+
+## cont.59 — residual leaf inventory + worker-hang lead
+
+Post-fix residual leaves, prioritized:
+
+1. **RefreshWork/BackupWork start but never complete** (worker-hang):
+   WM-WorkerWrapper "Starting work for org.tasks.jobs.RefreshWork" fires in
+   boot but no Worker result line ever follows, while NotificationWork/
+   ExternalRefreshWork/UpdatePurchaseWork succeed repeatedly. workspec state
+   stays ENQUEUED run_attempt_count=0 forever (one-time, unconstrained —
+   nothing should block them). Likely hang inside the worker body — a
+   suspension that never resumes or silent death in the sync path. This is
+   the probable driver of the residual centered spinner (sync-in-progress
+   never clears). Probe path: mtrace the RefreshWork coroutine machines;
+   check whether the body reaches its first suspension and whether the
+   network/caldav path is involved even with zero configured accounts.
+2. Centered progress indicator animates at t60 (cosmetic consequence of 1,
+   or the loading flag itself — discriminate when fixing 1).
+3. Row-removal animation renders overlapping text mid-flight (cosmetic,
+   animation interpolation leaf — check if it resolves at animation end).
+4. FAB tap path stays deferred/frozen per instructions; MF listing,
+   capacitor e2e, notification rendering stay deferred.
+
+Regression-test decision record: the recreate fix's regression artifact is
+the canonical pixel sweep (tasks.org populated-list md5
+1aed3bc78e85e5770cf165086c76f96e fails pre-fix, passes post) — a unit test
+of the drain is vacuous (the drain is a deliberate no-op) and a lifecycle-
+semantics test needs a full synthetic-dex activity harness, cost
+disproportional to the one-line host behavior. The e2e pixel check is the
+established regression mechanism for host lifecycle semantics in this
+codebase.
