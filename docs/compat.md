@@ -3285,3 +3285,1478 @@ WorkManager-db; nothing invalidates the app db's tasks table because
 the initial emission chain for the list flow still dies upstream of
 the query. Next: trace the list-flow collection dispatch — where the
 initial emit suspends and whether its resumption lands.
+
+## Post-fix anatomy: invalidation lives, writes never happen, row query never fires (Dec 5 cont. 27)
+
+90s soak after the toArray fix: activity at t2/t4/t13/t15, big burst at
+t43 (105 ops), even t87 — the system cycles healthily. The invalidation
+tracker polls continuously. BUT: the row query never fires (zero
+`tasks.*`/recursive-CTE prepares across all runs), and a fresh-db boot
+performs ZERO seeding inserts — the write pipeline never executes either.
+`SELECT * FROM filters` DOES execute at revival — so UI-adjacent flows
+can complete end-to-end — and returns legitimately empty.
+
+Synthesis: the surviving break is upstream of query execution in the
+compose collection layer. The count/filter flows that complete are
+non-compose-collected (widgets/services/viewmodel init); anything
+collected in composition never reaches its query dispatch. Compose
+recomposition after t≈2s requires the frame chain — dead because no
+dispatch re-arms it, and no dispatch arrives because the emissions that
+would trigger snapshot writes are themselves never collected in
+composition. Circular wait anchored on the frame chain. Note the frame
+chain CANNOT die from waiter-starvation in theory (withFrameNanos
+registers a real callback, which would fire next pass) — so either
+nobody ever reaches withFrameNanos (they die earlier in trampolined
+execution), or the registered waiters' resumptions don't complete.
+NEXT: instrument the trampolined-queue processing — count entries/
+exits per dispatchCallback execution; if entries without exits appear,
+the trampoline itself strands blocks.
+
+## FRAMEPULSE experiment negative; toArray unit closed (Dec 5 cont. 28)
+
+The OVELO_FRAMEPULSE experiment (re-arm the most recent frame callback
+whenever the chain fully empties — env-gated instrumentation, inert by
+default) does NOT revive the row query: zero row prepares in a 26s
+pulsed run. Caveat: re-arming the last-seen callback object is a coarse
+pulse — the object may not be the dispatcher's own callback — so the
+negative is weak evidence, not proof that frame starvation is innocent.
+Notable positive in the same run: real app writes DO execute now
+(`INSERT OR IGNORE INTO task_dirty` — the caldav sync trigger chain),
+where the pre-fix fresh boot produced zero inserts.
+
+Unit status (kicker checklist): toArray in-place contract FIXED —
+failing-first verified (both tests panic with the fix neutralized),
+196/196 green (194 prior + 2 new), pushed. Pixel sweep post-fix:
+tasks.org captures canonical md5 at t30 (loading completes — spinner
+variant no longer appears), sudoku/K-9 canonical, MF per-run variable.
+GCCENSUS: forced collect freed=0 per pass. Frame throughput unchanged
+(chain still dies at t≈2s) — the frame-chain re-arm leaf stays open;
+the trampoline-stranding instrumentation remains the next probe.
+
+## DECISIVE: the row-query SQL is never even constructed (Dec 5 cont. 29)
+
+String-dereferencing ftrace (now in OVELO_TRACE_FIELD output — values
+print with their string content, this commit) settles the upstream
+question: across a full run, the only SQL ever carried into TaskDao
+lambda instances is the two COUNT shapes (active-tasks count ×24,
+modified-since count ×12) — both widget/badge paths. The dynamically
+built row query never exists as a string at all — the break is upstream
+of query construction, inside the chain that should produce it.
+
+Corollaries established the same run:
+- The activity lifecycle DOES fire: onCreate/onStart/onResume callbacks
+  all execute — simple lifecycle starvation is not the cause.
+- The filter input is not the blocker either: the COUNT queries are
+  built from the same filter shape the list uses, so filter resolution
+  works for those paths.
+- fetchTasks state machines are created but never step (cont.13) —
+  consistent with collection never starting: the upstream flow's
+  collection (compose-side or viewmodel-side) never activates the chain.
+  The remaining discriminator: whether the list pipeline is collected
+  via collectAsStateWithLifecycle/repeatOnLifecycle (lifecycle-state
+  propagation into the compose LayerOwner broken) or a viewmodel-scope
+  combine/flatMapLatest chain whose dispatch of the first segment dies.
+  Probe: mtrace LifecycleRegistry/RepeatOnLifecycle classes for state
+  machine activity, or trace the filter FLOW's own collection.
+
+## repeatOnLifecycle anatomy: machines created but never STARTED (Dec 5 cont. 30)
+
+mtrace anatomy of the collection chain:
+- LifecycleRegistry is FULLY healthy: handleLifecycleEvent ×21,
+  moveToState ×31, ObserverWithState.dispatchEvent ×128 — lifecycle
+  state propagation works end-to-end; the activity reaches RESUMED.
+- repeatOnLifecycle$3$1 (outer machine): <init> ×32, invokeSuspend ×1.
+- repeatOnLifecycle$3$1$1$1 (inner collection machine): <init> ×11,
+  invokeSuspend ×0, resumeWith ×0 — the objects are instantiated and
+  then never touched by anything again. Sequence shows one outer step
+  immediately followed by an inner init — the launch itself happens,
+  the machine exists, and its first resumeWith never arrives.
+
+Two candidate mechanisms, both consistent with the numbers:
+(a) churn-cancellation: composition relaunches the effect every
+    recomposition (32 generations) — each relaunch cancels the previous
+    child before its first dispatch lands; the one machine that stepped
+    launched a child that the next generation killed. In real Android
+    the keyed effect does NOT relaunch per recomposition — mass
+    relaunching implies composition slot-table/keyedness instability
+    (remember/LaunchedEffect identity not preserved across recompositions).
+(b) stranded-launch: the start dispatch posts to a queue that never
+    executes (post-t2 death), but the boot-window timing argues against
+    it for the early generations.
+Discriminator: count cancellation machinery — JobCancellationException/
+cancel invocations on the generation coroutines; if cancellations
+massively outnumber completions, (a) holds and the hunt moves to
+compose slot-table stability rather than dispatch mechanics.
+
+## Trampoline disassembly + dispatch accounting (Dec 5 cont. 31)
+
+performTrampolineDispatch disassembly: the logic is SOUND — monitor-
+guarded drain loop, correct empty-queue handling, correct
+scheduledTrampolineDispatch reset. kotlin ArrayDeque machinery is
+measurably busy (addLast ×233 across the app). dispatchCallback runs
+×14 with performTrampolineDispatch ×14 — yet resumeWith never lands on
+composition-launched machines. dispatch() itself is R8-inlined (zero
+mtrace hits — no signal either way). Since the trampoline provably
+executes, the surviving explanation space narrows to two:
+1. the inlined dispatch body diverges before addLast lands the block
+   (atomicfu/queue-write semantics in the VM), or
+2. composition-launched coroutines are cancelled before their dispatch
+   executes (the 32-generation churn; 2362 job inits vs 776 starts).
+Both produce the same observable: queue empty whenever the trampoline
+runs. Static analysis is exhausted — the next probe must trace the
+toRunTrampolined FIELD interactions (ftrace on the field name) or the
+SlotTable/rememberObserver invalidation path directly.
+
+## Cancellation census: composition abandonment is real but moderate (Dec 5 cont. 32)
+
+CancellationException census of a boot: java.util.concurrent
+CancellationException ×30, JobCancellationException ×6, and notably
+**LeftCompositionCancellationException ×4** (+4 platform-optimized
+siblings) — composition is being abandoned mid-execution repeatedly.
+No error output accompanies the abandonments — silent cancellation
+flow. Combined with the never-started-machines evidence, the composite
+picture: composition restarts repeatedly in the boot window, each
+restart cancelling the launched-effects generation before its first
+dispatch executes; when the frame chain dies at t≈2s whatever
+generation was current strands permanently. The fix direction is NOT
+dispatch mechanics but the composition restart loop itself — what
+invalidates composition continuously in the first two seconds is the
+next question (snapshot-write storm from the many completing boot
+flows is the leading candidate — each emission invalidates, each
+invalidation recomposes, each recomposition relaunches: the starving
+cycle. In real Android the same storm exists but the keyed effects
+survive recomposition — so the residual mystery is WHY relaunching
+happens at all: LaunchedEffect keys are stable, pointing at
+slot-table/remember instability as the true root).
+
+## cont.33 — dexrt.type crash evidence + GC-liveness hypothesis (in progress)
+
+Drain-diff analysis (enqueue vs ran classes, DRAINDBG) cleared the
+queue-processing layer: everything enqueued runs — workers included
+(the earlier "Worker never ran" readout was an artifact: worker runs
+end in the park pseudo-error, never in `ran` Ok lines). The interesting
+asymmetry collapsed to nothing.
+
+But the worker error stream yielded the first concrete corruption
+evidence: two CoroutineScheduler$Worker executions died with
+`DEX_UNSUPPORTED dexrt.type: iget hNNN field=Lkotlin/collections/builders/MapBuilder;.isReadOnly kind=None`
+inside `TasksThemeKt$$ExternalSyntheticLambda4.invoke` →
+`SynchronizedLazyImpl.getValue` → `IconByLabelKt.iconExists` →
+`DrawerViewModel$updateFilters$1`. `kind=None` means `heap.get(h)`
+returned NOTHING — the receiver object is absent from the heap:
+either freed by GC while still referenced, or a stale/confused handle.
+The mid-construction MapBuilder is referenced ONLY from the
+constructing coroutine's frames (the lazy value is not yet published),
+so it is exactly the object class that dies if the conservative
+worker-stack scan misses a reference.
+
+UNIFIED GC-LIVENESS HYPOTHESIS: if the conservative scan of suspended
+worker-coroutine stacks (or its per-generation cache) misses live
+references, objects die while suspended coroutines still hold them —
+on resume the stale handle crashes the coroutine at first use. This
+explains the entire restart-starvation phenomenology: mass
+cancelled-before-start jobs (their machine/continuation objects or
+closures collected), zero-resume collection machines, composition
+abandonment, frame-chain death — all as downstream symptoms of
+corrupted object graphs, and the strong run-to-run variance. It also
+explains why low-complexity compose apps (sudoku) survive: fewer
+suspension points, fewer mid-construction objects, less GC pressure.
+
+EXPERIMENT IN FLIGHT: OVELO_NOGC=1 gate added at the cli gc-mark
+collect callsite. First (unverified-binary) run showed zero
+dexrt.type errors and wider query activity — but the release binary
+predated the patch, so the run is a CONTROL, and zero errors there
+means the crash is flaky/run-dependent: multi-run counts required
+(memory rule). Next: rebuild confirmed, 2x control vs 2x NOGC counts
+of dexrt.type + wide-row SELECTs; if NOGC kills the crashes and the
+row query issues, audit the scan cache/generation invalidation and
+the stack-range coverage as the root fix.
+
+## cont.34 — NOGC experiment inconclusive-negative; crash is rare/flaky
+
+Multi-run discrimination (memory rule applied): 2x OVELO_NOGC vs 2x
+control boots — dexrt.type errors ZERO in all four (the original pair
+appeared only in the DRAINDBG-instrumented run), rows= counts
+statistically identical (532/532 vs 532/526). MEMDBG shows the heap
+sits just under gc_mark for most of the boot window (67.3k vs 71.6k
+at frame ~1075) so GC barely fires during boot — meaning (a) the NOGC
+experiment is mostly a no-op in the window that matters and cannot
+confirm or refute liveness corruption, and (b) if corruption explains
+the boot-window stall, boot-time GC is unlikely to be its source.
+The MapBuilder/isReadOnly crash remains real but rare; alternative
+cause — register/type confusion producing a handle that never
+existed — not separable yet. The restart-starvation leaf is therefore
+NOT explained by GC liveness as tested. Open probes for next segment:
+(1) longer runs where GC definitely fires, counting dexrt.type with
+GC on vs off; (2) igetnull/ftrace on MapBuilder receiver lineage to
+distinguish stale-handle vs garbage-handle; (3) since queue/trampoline,
+suspend/resume primitives, workers, CAS and lifecycle propagation all
+verified healthy, re-focus on the compose-side launch path with a
+minimal repro: a dex-level probe whether LaunchedEffect/rememberObserver
+onRemembered ever fires for the collection effect.
+
+## cont.35 — remember/forget balance healthy: churn-cancellation refuted
+
+mtrace RememberObserver: onRemembered x183 vs onForgotten x4 in a 12s
+boot. Composition effects ENTER composition at volume and almost none
+are forgotten — the restart-starvation-by-churn model (effects
+relaunched per recomposition and cancelled before start) is refuted as
+the mass-stillbirth mechanism. Since LaunchedEffect launches its
+coroutine FROM onRemembered, launches must be occurring at volume;
+combined with healthy dispatch/resume primitives (cont.33), the
+failure sits between launch and the machine's first step execution —
+or the zero-resumeWith readout for the collection machines is itself
+an R8 artifact (merged/inlined invokeSuspend invisible to mtrace) and
+the true failure is further downstream: the flow's initial query never
+being constructed despite collection running. Next segment: settle
+which by tracing the DAO row-query construction site directly
+(string-intern or StringBuilder.append tracing on the query builder)
+rather than inferring from machine-resume counts.
+
+## cont.36 — DAO machine created but never executes: sharpest crystallization
+
+mtrace fetchTasks: `TaskDao$fetchTasks$1.<init>` x3, zero other methods
+of the class. The Room-generated DAO coroutine machine IS instantiated
+(the DAO method is entered, the suspend machine constructed) and then
+never executes a single method — the exact same signature as the
+repeatOnLifecycle inner machines (init x11, resumeWith x0). With
+launch-side health established (onRemembered x183/onForgotten x4,
+dispatch+resume primitives at volume, queue/trampoline/workers/CAS
+all sound), the failure window narrows to: machine constructed →
+[collection start dispatched] → machine never stepped. The one
+unaudited link remaining in that window is the INITIAL step dispatch
+of a freshly launched coroutine: startCoroutine/invokeSuspend-entry
+via the intercepted DispatchedContinuation — specifically whether the
+DispatchedContinuation wrapping THESE machines is the subset that
+silently never runs (the drain-diff showed DispatchedContinuation ran
+36x, but classes are merged — attribution cannot separate WHICH
+continuations ran). Next segment: handle-level tracking — log the
+machine handle inside DispatchedContinuation at enqueue and at run,
+diff the two sets. If the collection machines' continuations are
+enqueued but never run, the queue layer is guilty after all despite
+class-level health; if they run but the machine body doesn't execute,
+the failure is inside resumeWith-dispatch itself (exception swallowed
+in the machine entry path, or wrong machine object threading).
+
+## cont.37 — count pipeline works END-TO-END; invokeSuspend IS traceable; list stall is upstream-specific
+
+Major reversal of the working model, from DRAINDBG+DBDBG correlation
+and mtrace visibility tests:
+
+1. mtrace blindness is method-specific, not universal:
+   `TaskListViewModel$7.invokeSuspend` x21 and `create` x21 in one boot
+   — the task-list viewmodel flow machinery RUNS AT VOLUME. State
+   machines DO execute and ARE visible when not inlined at the call
+   site. The earlier zero-count evidence for collection machines is
+   therefore meaningful again for those specific classes but cannot be
+   generalized.
+
+2. The count-query pipeline completes end-to-end with CORRECT data:
+   `SELECT COUNT(*) FROM tasks WHERE (((tasks.completed<=0) AND
+   (tasks.deleted<=0) AND ((tasks.hideUntil<=...` -> query -> Integer(3)
+   — the three seeded tasks counted correctly through performSuspending,
+   proving coroutine resumption into the query executor, the bundled
+   sqlite driver, and result materialization all work. A second count
+   variant returns 0, plus `SELECT COUNT(*) ... ORDER BY
+   tasks.modified DESC` — the ORDER-BY-bearing count shape implies a
+   shared query template whose SELECT-clause substitution would produce
+   the row query one string-build away in the same code.
+
+3. fetchTasks structure (rrdis): machine + ONE performSuspending using
+   `TaskDao_Impl$countRaw$2` (an R8-packed-switch lambda family keyed by
+   $r8$classId — count and row variants likely share the class). The
+   `$_sql` string is CAPTURED INTO the lambda — SQL construction is
+   UPSTREAM of the DAO (filter/query builder layer). The lambda body
+   prepares `$_sql` and iterates wide row columns (accountType,
+   parent_complete, tags, children...) — this is the row fetcher.
+
+4. Ergo the stall is NOT coroutine machinery: it is either (a) the
+   row-variant SQL string never being built upstream, (b) the row
+   variant lambda never being dispatched inside performSuspending while
+   the count variant is, or (c) the list flow never requesting rows
+   because a UI/paging/collection trigger upstream never fires. The
+   `performSuspending` DispatchedContinuation inners ran x2 in the
+   drain trace — matching the count executions; no third execution for
+   rows ever appears.
+
+Next probes: (i) trace `fetch`/`fetchTasks` entry vs the count
+executions on a timeline; (ii) SQL-string construction tracing in the
+filter layer (the WHERE template exists in logs, so the builder runs —
+does the SELECT-substituted variant ever get built?); (iii) examine
+what in the viewmodel pipeline consumes the count result and whether
+the row fetch is gated on a compose-side trigger (LazyColumn/paging)
+that the starved composition never sends.
+
+## cont.38 — chain-length dependent completion: unpark-resolution failure is the unified mechanism
+
+Volume measurements demolish the "coroutines can't resume" model:
+performSuspending$2 invokeSuspend x390/create x390/init x810 in one
+boot; caldav_lists and caldav_accounts ROW queries execute fine;
+count SQL for the task tables executes in bursts at t~3s and t~6.7s
+(including AFTER frame death — frame independence proven). Yet the
+task-row hydration chain NEVER completes in a 90s soak (zero row
+queries against tasks).
+
+Quantitative shape: TaskDao.count invoked x9 -> count SQL ~6-9
+executions (short chain mostly completes). fetchTasks invoked x6 ->
+its SQL never appears. fetch invoked x1 -> chunk SQL never appears.
+The row pipeline is the LONGEST suspension chain in the app:
+fetchTasks resume -> performSuspending/withContext -> block exec ->
+resume -> flow emission -> collection -> chunkedMap -> per-chunk
+fetchInternal -> performSuspending again — 8-10 dependent
+dispatches. If each dispatch link has an independent failure
+probability, short chains sometimes complete while the longest chain
+never does — matching every observation including the burst
+clustering (worker rescans process accumulated queues in batches).
+
+Root candidate, concrete and fixable: unpark resolution failure.
+Evidence: `[unpark] thread=228 cls=Ljava/lang/Thread; UNRESOLVED
+parked=[...]` — kotlinx CoroutineScheduler calls LockSupport.unpark to
+wake parked workers when new continuation tasks arrive; in the VM the
+unpark target (a java.lang.Thread handle) fails to resolve to the
+parked worker runnable, so freshly dispatched continuation tasks sit
+in scheduler queues until the crude requeue/revive mechanism happens
+to rescan that worker — bursty, lossy, ordering-breaking. The count
+chain completes when its tasks happen to land in front of a rescan;
+the row chain's length makes all-links-lucky effectively impossible.
+
+Next: audit the unpark target resolution — why thread=228 (a plain
+Thread object) is the unpark target instead of the worker objects,
+and how the kotlinx worker's thread handle maps to VM parked-runnable
+identity. Fix the mapping so unpark wakes the correct parked worker;
+verify with before/after counts of count-SQL completions per boot and
+first row-query issuance.
+
+## cont.39 — BREAKTHROUGH: the row pipeline works end-to-end; the stall was a grep artifact
+
+THE CENTRAL PREMISE OF THE ROW-QUERY INVESTIGATION WAS WRONG. Combined
+mtrace+DBDBG logging shows, immediately after `TaskDao.fetchTasks`:
+`prepare/exec: WITH RECURSIVE recursive_tasks AS (SELECT tasks._id AS
+task, tasks.completed > 0 AS parent_complete, ...` — the row query is
+a recursive CTE, not a plain `SELECT ... FROM tasks`, so every earlier
+grep for the row-query shape missed it. It executes x3 in a boot and
+returns the correct data: `query -> 3 rows: Some([Integer(1),
+Text("Buy milk"), ...` — the seeded tasks materialize with all column
+reads (getLong col-by-col) completing.
+
+Ergo: after the toArray fix, the ENTIRE data pipeline works —
+composition-triggered collection, coroutine suspension/resumption at
+every link, performSuspending, the bundled sqlite driver, row
+materialization. The remaining empty-list symptom is PURELY a
+UI/compose rendering problem: data reaches the viewmodel but the list
+items are never measured/drawn (the measureAndLayout 493->3 funnel,
+measured pre-toArray-fix and due for re-measurement). All remaining
+effort moves to the rendering leaf: why rows that exist in the
+viewmodel state never become visible LazyColumn items.
+
+## cont.40 — the break is completion-propagation, not execution; spinner persists at t40
+
+Screen state post-toArray-fix (visual confirmation): rich chrome
+renders — "My Tasks" title, settings gear, FAB, bottom bar with
+Search/Sort/Voice input — initial composition and drawing are fully
+functional. But the list area shows the indeterminate loading spinner
+even at t40 — the viewmodel state stays in loading forever.
+
+Sharpened failure localization: the WITH RECURSIVE row query executes
+x3 per boot and materializes correct rows ("Buy milk" etc, 3 rows,
+column-by-column getLong reads complete) — yet fetchTasks NEVER reaches
+its trailing Kermit "ms:" duration log (zero hits in all logs), so no
+fetchTasks invocation ever COMPLETES despite its query executing
+successfully. The result is produced inside the performSuspending
+block on the query executor but never propagates back through the
+withContext completion into the waiting continuation. The repeated
+x3 executions are consistent with the flow re-collecting after each
+silent death.
+
+This also recontextualizes the count-query evidence: query EXECUTION
+counts as success but chain COMPLETION was never proven for those
+either — possibly no performSuspending chain ever completes back to
+its caller. The loading-spinner permanence (never even one success)
+suggests a deterministic failure in the completion path rather than a
+race: candidates (next segment, in order): (1) withContext completion
+mechanics — the DispatchedCoroutine/result-cancellation path that
+resumes the parent continuation; (2) the main-immediate resumption
+into viewmodel scope when the originating frame/epoch is gone; (3)
+the executor-side completion callback (the query executor's own
+continuation scheduling back to the caller context). Note unpark
+resolution measured healthy (322/331 targeted wakes resolve to
+kotlinx workers) and channel machinery runs at volume — generic
+machinery is not the suspect; the specific completion handoff is.
+
+## cont.41 — ALLWORKER probe inconclusive; next-segment experiment specs
+
+ALLWORKER (all continuations worker-attributed) booted to the same
+chrome with empty list, but the run lacked DBDBG so completion could
+not be measured either way — redo with OVELO_ALLWORKER=1 OVELO_DBDBG=1
+and count WITH RECURSIVE execs AND fetchTasks "ms:" completions vs a
+control run. If completions appear under ALLWORKER but not control,
+the failure is main-attributed resumption loss; if unchanged,
+attribution is exonerated and the withContext completion mechanics
+itself is the suspect.
+
+The exact sharpest open question for next segment: after the final
+column read of the last row inside the row-fetch lambda, how far does
+execution propagate — measure entries into (a) the connection
+release/close path, (b) withContext completion, (c) the fetchTasks
+machine resume entry (label=1 segment start), each countable via
+targeted mtrace filters: 'withContext' won't isolate; better filters:
+'DBUtil' for the room-side unwinding, 'TaskDao;.fetchTasks' already
+proven visible — count TOTAL fetchTasks entries per boot vs fresh
+invocations known from upstream emission counts; entries beyond the
+invocation count are resume re-entries proving the completion reaches
+the machine — then the death is inside the final segment; absence
+means the death is inside performSuspending/withContext unwinding.
+
+## cont.42 — ALLWORKER negative; death is inside performSuspending/withContext unwinding
+
+ALLWORKER+DBDBG run: WITH RECURSIVE x4, 3-row results x3 — same as
+control; zero TaskDao completion logs in BOTH configurations —
+main-attributed resumption loss is EXONERATED. The resume-segment
+marker (TaskDaoKt.access$getWHITESPACE — unique to the post-suspension
+segment of fetchTasks) never fires either (caveat: R8 inlining could
+hide it, but corroborated by the absent ms: logcat line). Conclusion:
+execution dies after the last row-read inside the query lambda and
+before control returns to the fetchTasks machine — inside the
+performSuspending/withContext completion unwinding: connection
+release, result propagation through the DispatchedCoroutine, or the
+block's own return path. This is a DETERMINISTIC death (zero
+completions ever, in any configuration, while short chains like
+caldav account/list loads DO complete — so the unwinding is not
+universally broken; something specific to this chain's unwinding
+fails). Next: disassemble performSuspending$2's completion path
+carefully — especially what happens after the block result returns:
+the connection close/release and transaction-end logic — look for a
+specific method/field/mechanism in that path that the VM does not
+implement or implements wrong (a strong candidate class: exception-
+sensitive finally logic, closeable use{}, or the
+suspending-connection release fast-path).
+
+## cont.43 — RESUMPTION WORKS: fetchTasks re-entered after row iteration completes; leaf moves post-DAO
+
+Timeline evidence around the row query overturns cont.42's
+localization: after `step h=70 -> false` (all 3 rows iterated,
+column reads complete), a follow-up EXISTS query on caldav_lists
+executes and reads its result, and then `mtrace TaskDao.fetchTasks`
+fires again — THE MACHINE IS RE-ENTERED: the performSuspending
+suspension RESUMES correctly, execution reaches the post-suspension
+segment. The absent "ms:" kermit log is NOT proof of incomplete
+execution — the kermit pipeline may drop messages silently (no
+logcat writer), so fetchTasks may well COMPLETE. The break is
+therefore downstream of the DAO: (a) flow emission of the fetched
+list, (b) viewmodel state write, (c) recomposition trigger, or (d)
+LazyColumn item measure/draw. The loading spinner persisting at t40
+means the emitted data never becomes visible rows, but every suspend/
+resume link in the data pipeline is now exonerated.
+
+Also noteworthy in the same window: FocusRelatedWarning spam —
+compose focus machinery active; and the EXISTS query chain shows
+multi-query sequential completion within one fetchTasks execution.
+
+Next probes, in order: (1) measure flow emission — mtrace the
+viewmodel flow-collector/machine classes downstream of fetchTasks
+('TaskListViewModel$' filters already proven visible — count which
+specific numbered machines fire after row completion timestamps);
+(2) verify kermit pipeline status — check whether ANY app-level
+kermit log ever surfaces (if none, the ms: absence is fully
+explained and fetchTasks completion is the default assumption);
+(3) if emission confirmed, shift entirely to the compose leaf:
+snapshot state write -> recomposition -> LazyColumn measure.
+
+## cont.42-addendum — kermit ms: absence is inconclusive; FRAMEPULSE inconclusive
+
+Kermit severity filtering drops verbose/debug timing logs in release
+builds by design (the `_minSeverity` check in the disassembly) — the
+missing ms: line is not evidence of non-completion; combined with the
+proven machine re-entry, fetchTasks completion is now the default
+assumption. FRAMEPULSE experiment: no visible change (empty scaffold),
+but the run lacked instrumentation to confirm frame pulses actually
+fired — inconclusive, not negative. Frame-death-recomposition theory
+untested: needs a run measuring whether snapshot writes post-frame-
+death produce frame-callback registrations (the self-healing path),
+not just pulse injection.
+
+## cont.44 — snapshot machinery active; apply-notification path uncertain
+
+Snapshot volume (12s boot): apply x18, advance x41,
+advanceGlobalSnapshot x109, notifyWrite x115, snapshot creation x133
+— the write side and global advancement run at volume.
+`sendApplyNotifications` never fires (zero hits), but in the
+gapbuffer-era snapshot implementation the apply-observer dispatch may
+run inside advanceGlobalSnapshot (which DOES fire), so the
+notification path cannot be confirmed broken from this evidence. The
+recomposition-trigger question stays open for next segment with the
+exact probe: registerApplyObserver registrations vs observer
+invocations — mtrace filter 'registerApplyObserver' and the
+Recomposer's observer class; plus a direct check whether the
+Recomposer's recomposition-scheduling method ever fires AFTER the
+row-completion timestamps (the decisive ordering test: rows read at
+t~3-7s, any recomposition scheduling after that?).
+
+## cont.45 — decisive ordering: zero recomposition after rows; entities constructed but discarded; the break is emission→compose-state
+
+Five measurements converged this segment (all multi-run consistent):
+
+1. **Ordering test (mtrace Recomposer + DBDBG combined)**: performRecompose
+   fires ×9 but ALL before the row-read timestamps; ZERO recompositions and
+   ZERO recordComposerModifications after rows materialize despite 36k lines
+   of subsequent log activity. The compose side never learns about the data.
+2. **fetchTasks machine shape (rrdis)**: exactly ONE performSuspending
+   suspension point; the resume segment (0076-00cd) is pure post-processing
+   (clock reads, kermit severity check via Enum.compareTo, Regex/trim/
+   StringBuilder log building) ending in return-object. Two entries per
+   generation (initial + exactly one resume) is therefore consistent with
+   full completion — no missing second resume exists.
+3. **Task entity constructors fire** (mtrace data/entity/Task;): ×18 hits =
+   9 distinct handles ×2, matching 3 rows × 3 generations — cursor-to-entity
+   conversion completes inside the query block.
+4. **Heap census retains ZERO Task entities** across all periodic snapshots —
+   entities are constructed then immediately discarded. Nothing downstream
+   holds them.
+5. **ViewModel layer is alive**: TaskListViewModel$State copy/init ×13-14
+   spread across the whole boot including late positions (85-90% of the
+   filtered log); $7.invokeSuspend ×21; map-operator machines active.
+
+Synthesis: the DAO pipeline completes — rows read, entities built, machine
+resumed, list presumably returned. The viewmodel processes state updates.
+Yet entities are never retained and compose never recomposes after data
+arrival. The residual break is in the narrow link between flow emission and
+the compose-observed state: either (a) the emission never escapes the flow
+pipeline into the viewmodel's task-list state, or (b) the StateFlow updates
+never bridge into compose's snapshot state (collectAsState bridging dead),
+or (c) the state writes happen but are never recorded as snapshot
+modifications (the write-observer gap already suspected in cont.44).
+
+Next probes in order: (1) mtrace the collectAsState/StateFlow collection
+machinery — snapshotStateObserver/collectAsState machine entries and their
+timing vs row completion; (2) trace whether the state copy that should carry
+the task list is constructed with a non-empty list — inspect the State
+constructor's list argument in the copy path; (3) if both healthy, the
+write-observer gap is confirmed — audit snapshot write recording for
+StateFlow-backed compose state objects.
+
+## cont.46 — emission propagates post-rows; viewmodel map machines activate; noise-dominated measurements caveat
+
+mtrace filter 'inlined$map' + DBDBG combined (155k lines): AFTER the final
+row-read, room3 FlowUtil createFlow map continuation machines init ×7 and —
+critically — `TaskListViewModel$special$$inlined$map$2$2$1` inits fire —
+emission DOES propagate from the Room flow into the viewmodel's map-operator
+pipeline after rows materialize. Combined with cont.45 (State copies ×13-14
+throughout boot, late positions included), the pipeline is live end-to-end at
+the viewmodel layer.
+
+The residual break is confined to one of: (a) the map-operator output never
+lands in the State.tasks field (state copies carry empty lists), (b) the
+StateFlow→collectAsState→compose-snapshot bridge, or (c) snapshot-write
+recording for the bridged state. Layered caveat: invokeSuspend visibility is
+per-callsite-inlined — machine init hits prove creation; absence of
+invokeSuspend hits is NOT proof of non-execution.
+
+Measurement noise warning: TasksPreferences flow machinery dominates the log
+(preferences flows emit constantly during boot) — future probes should
+exclude preferences classes or use handle-targeted tracing.
+
+Next probes: (1) State constructor tasks-field population — trace the
+argument list size at State copy sites (field trace or constructor-args
+inspection); (2) collectAsState bridging machinery — the produceState/
+collectAsState effect machines and SnapshotStateObserver activity post-rows;
+(3) if both pass, audit the snapshot write-observer registration for
+compose-state objects written from non-composition threads.
+
+## cont.47 — state updates fire post-rows; suspicion shifts to emission CONTENT (empty lists / filter logic / StateFlow dedup)
+
+Combined mtrace 'ViewModel$State' + DBDBG: State constructor/copy hits fire
+×4 AFTER the last row-read (41 total). The viewmodel state layer updates
+after data arrival — yet zero recomposition follows. Synthesis of the full
+evidence chain:
+
+- rows read ✓, entities constructed ✓, machine resumed ✓ (cont.43-45)
+- emission propagates into the viewmodel map pipeline post-rows ✓ (cont.46)
+- state updates fire post-rows ✓ (this entry)
+- entities NEVER retained anywhere (heap census zero) — the updated states
+  apparently do not carry the task list
+- zero recomposition/modification-recording post-rows
+
+Coherent remaining candidates, in order of fit: (1) emission content is
+EMPTY — the map transformation or the combine/filter chain drops all rows
+(filter logic mismatch, not coroutine machinery!) — fits everything: states
+update with empty lists, entities discarded, no visible change; (2) state
+copies carry the list but StateFlow equals-dedup swallows them (broken
+data-class equality in the VM would be a general bug — check equality of
+the emitted states); (3) the compose bridge is dead (but then pre-row state
+updates would also fail to recompose — and they do appear to recompose
+pre-rows, so this is weakest).
+
+NEXT DECISIVE PROBE: inspect the actual list argument at the post-row State
+copy sites — non-empty list refutes (1); empty confirms the filter/transform
+layer. Field-trace or constructor-argument capture on State.<init>/copy.
+
+## cont.48 — SMOKING GUN: StateFlow.collect cancelled ×32 in one boot — collection churn confirmed by exception trace
+
+TRACE_THROW run (no filter): ×32 JobCancellationException
+"StandaloneCoroutine was cancelled" thrown inside
+`kotlinx.coroutines.flow.StateFlowImpl.collect`, dispatched through
+`AndroidUiDispatcher.performTrampolineDispatch` — the UI-layer flow
+collections are being torn down and restarted dozens of times in a single
+boot. (×12 AbortFlowException are benign flow-control from first().)
+
+A stable screen should collect once and stay subscribed. ×32 cancellations
+is collection churn — the collectAsState/subscription layer never
+stabilizes. This reframes the end-to-end picture: the data pipeline is
+healthy (rows read, entities built, emission propagates, state updates
+fire) but the UI-side collection is torn down before/around each emission,
+so emissions never land in a live collector long enough to bridge into
+compose snapshot state — entities discarded, zero post-row recomposition.
+
+Open causality question: churn-cause vs churn-symptom — does composition
+churn re-launch collections (recomposition instability upstream), or do
+collection cancellations trigger recomposition attempts that re-subscribe.
+The ×4 post-row State updates with zero recomposition suggest the state
+writes never reach a live compose observer at all.
+
+Next probes: (1) timing distribution of the 32 cancellations — clustered at
+boot or continuous (continuous = live churn; clustered = stabilization
+failure); (2) what coroutine scope owns the cancelled collectors —
+viewModelScope vs composition-scoped collectAsState; (3) why the final
+generation does not survive — the last cancellation's timing vs the last
+state update.
+
+## cont.49 — churn is continuous through mid-boot, stops at ~73%
+
+Cancellation positions in the throw log spread continuously 23%-73% of boot
+(three overlapping clusters, densest 37%-65%) — LIVE CONTINUOUS churn, not
+a boot-transient stabilization failure. Notably cancellations STOP after
+~73% — either the collection finally stabilizes in the last quarter (then
+the display break is downstream of a stable collector — pushing the leaf
+back to the compose bridge/snapshot-write side) or all activity simply
+dies. Discriminating these two is the next measurement: correlate the last
+cancellation timestamp against row-completion timestamps in one combined
+TRACE_THROW+DBDBG run — if the final cancellation fires AFTER the last row
+read, the terminal collector dies too and churn fully explains the stall;
+if the last cancellation precedes it, a collector survives and the leaf is
+the bridge.
+
+## cont.50 — TERMINAL VERDICT: churn refuted as cause; zero collections remain or survive-but-unbridged; the leaf re-converges on the frame-chain death
+
+Combined TRACE_THROW+DBDBG decisive run: last collection cancellation at
+50% of boot; final row read at 77%. No cancellations in the entire second
+half. Two readings, both terminating at the same leaf:
+
+(a) if a UI collector survived, emissions post-rows never trigger
+recomposition — bridge/snapshot-write dead;
+(b) if all UI-side collectors were already dead by mid-boot (the cancelled
+ones were dispatched through AndroidUiDispatcher — the composition-side
+collectAsState path), nothing re-subscribes because recomposition itself
+never fires again.
+
+Either way the operative question is WHY recomposition never fires in the
+second half of boot. This re-converges on the frame-chain death (cont.26+):
+recomposition scheduling is frame-driven; frames die at t≈2s; the ×9
+performRecompose hits are all early. THE FRAME-CHAIN RE-ARM IS THE ROOT
+LEAF — everything else (emission, state updates, entities) is healthy
+downstream noise. When frames stop: no recomposition trigger, no
+re-subscription, no measureAndLayout, no draw — the full 493→3 funnel and
+the frozen screen follow from one cause.
+
+NEXT UNIT (highest priority, all others downstream): why does the frame
+chain die at t≈2s and never re-arm. The choreographer/frame-callback path:
+dex-side AndroidUiDispatcher frame callback re-post logic was audited
+(cont.27-29 area) — the remaining unaudited link is the host-side frame
+production: does the host (winit/macos layer) stop producing vsync/frame
+callbacks, or does the dex-side stop requesting them. Direct test:
+instrument the host frame-callback invocation counter and the dex
+postFrameCallback entries — whichever side goes silent first owns the bug.
+
+## cont.51 — frame-callback posts stop permanently before rows: the recomposition scheduling loop never fires post-data
+
+DRAINDBG+DBDBG decisive run: `push framecb` ×12 total, ALL before the row
+reads — ZERO frame-callback posts after rows materialize (last row read at
+76% of boot). Zero doFrame in the final quarter. Yet viewmodel state updates
+fire post-rows (cont.47 ×4).
+
+Terminal synthesis of the whole investigation: healthy compose would
+respond to each post-row state write with snapshot-notification →
+Recomposer invalidation → recomposition scheduling → frame-callback post.
+Zero posts means the scheduling chain never fires. Two candidate cuts,
+neither yet discriminated:
+
+(A) No live UI-side collector exists post-rows (all cancelled during the
+23-50% churn window, nothing re-subscribes because recomposition itself
+never runs) — so no compose MutableState is ever written, no snapshot
+notification, no scheduling. Self-sustaining death: recomposition needed
+to re-subscribe, re-subscription needed to observe, observation needed to
+trigger recomposition.
+
+(B) Writes happen but the snapshot write-notification path is broken for
+the threads the writes run on (thread-local table attribution) — but then
+PRE-row writes would fail equally, and pre-row recomposition DID fire ×9,
+so (A) is strongly favored.
+
+NEXT DECISIVE PROBES in order: (1) trace postFrameCallback CALLERS — when
+the dex Recomposer schedules recomposition it calls postFrameCallback; zero
+post-row pushes means either the Recomposer never schedules or never
+learns. Trace the Recomposer's scheduleRecomposition/performRecompose
+entries vs snapshot-write events post-rows. (2) Verify reading (A): count
+live collectAsState collectors at late boot — trace produceState/
+collectAsState effect machine construction vs cancellation times. (3) If
+(A) confirms, the fix direction is the composition-stability root: why the
+churn happened in the first place (remember×183/forget×4 was measured
+STABLE — so the churn driver is still unidentified; candidates: keyed
+effect restart on unstable keys, or the recomposition loop itself
+re-entering due to the frame starvation).
+
+## cont.52 — zero Recomposer activity of any kind after rows
+
+Re-analysis of the ord.log ordering run: not one Recomposer method fires
+after the row-read timestamp — not even deriveStateLocked housekeeping.
+The Recomposer is fully dormant in the final quarter: either parked in
+withFrameNanos awaiting a frame that never comes, or never woken because
+no compose-state write occurs. Both readings confirm the terminal leaf
+chain: frame-starvation and collector-death are mutually reinforcing —
+whichever broke first, the end-state is a Recomposer that never runs and
+a UI that never updates. The fix must break the cycle at the frame-chain
+re-arm: the FRAMEPULSE experiment was inconclusive because it re-arms only
+`last_frame_cb` (potentially a dead one-shot); correct re-arm must target
+the recomposition scheduling path — the next unit should verify (i) does a
+compose snapshot write occur post-rows at all (snapshot write tracing),
+and (ii) does the write reach the Recomposer's invalidation path — if yes,
+the fix is the frame re-arm; if no writes occur, the fix is collector
+survival/re-subscription.
+
+## cont.53 — DECISIVE: zero compose-state writes AND reads after rows (3655 pre / 0 post)
+
+mtrace SnapshotMutableState + DBDBG: 3655 hits before rows (constant
+read/write activity incl. StateStateRecord construction ×1464) — ZERO hits
+of any kind after rows materialize. No compose MutableState is ever written
+post-data: reading (A) of cont.51 CONFIRMED — the StateFlow updates never
+bridge into compose because no live collector exists. The broken link is
+therefore collector survival, not the write-notification path.
+
+Causal ordering note: the frame chain died early (t≈2s ≈ 17% of boot per
+cont.26-era measurement — predates recent fixes, re-verification needed)
+while collector cancellations ran 23-73%. If frames died before the first
+cancellation, recomposition-driven effect disposal cannot explain the
+cancellations — the cancellation driver is unidentified (viewmodel scope?
+effect keys? disposal-without-recomposition?). THE next measurements in
+order: (1) re-verify the current frame-death timing post-toArray-fix — has
+the chain death moved later or been fixed incidentally; (2) identify the
+cancelling scope — capture the cancellation's coroutine context/job owner
+at throw time (the JobCancellationException carries the job); (3) whatever
+kills the collectors is the root fix — restoring a single stable collector
+should bridge state into compose, recompose, re-arm frames, and render.
+
+## cont.54 — causal ordering finalized: collector cancellation is the root; frame death is downstream
+
+fcb.log analysis: the frame pump (AndroidUiDispatcher$dispatchCallback$1
+h105731, self-reposting) dies at 60% of boot — AFTER the collector
+cancellation window (23-50%) and BEFORE the row reads (76%). The pump's
+death is idle-out: with collectors dead there is no UI work left to
+dispatch, so the frame chain correctly stops re-posting. Frame death is
+DOWNSTREAM, not the root.
+
+The single remaining root question of the entire investigation: WHAT
+cancels the UI-side StateFlow collectors during 23-50% of boot. Everything
+else — row pipeline, emission, state updates, frame idling — is healthy or
+downstream. Fix shape once identified: whatever invalidation/disposal logic
+tears down the collectors. Instrumentation needed: capture the cancelling
+job's identity — the JobCancellationException is created with the job as
+its context; logging the job/coroutine-owner at cancellation-creation time
+(possible hook: instrument the JobCancellationException constructor caller
+chain, or trace cancel() entries on the collecting coroutines' job classes)
+— alternatives: trace DisposableEffect/LaunchedEffect disposal in compose
+(forgotten observers) — cont.41 measured forget×4 only, so disposal-driven
+cancellation looks too rare to explain ×32 — suggesting the cancellations
+come from the coroutine-scope side (viewmodel/activity scope churn or the
+lifecycle moving backward — lifecycle re-entry to CREATED/INITIALIZED would
+cancel repeatOnLifecycle-style collectors — check lifecycle state
+transitions post-boot for backward movement — handleLifecycleEvent×21 was
+measured forward-only healthy in an early boot window but never audited for
+the 23-50% window!).
+
+## cont.55 — lifecycle machinery hyperactive at volume; direction probe needed
+
+mtrace LifecycleRegistry: handleLifecycleEvent ×21, moveToState ×31,
+sync ×72, calculateTargetState ×105, ObserverWithState.dispatchEvent ×128,
+setCurrentState ×10 — continuous lifecycle activity through boot. Counts
+alone cannot discriminate forward vs backward movement — needs
+argument-level tracing of moveToState/setCurrentState target states. NOTE:
+the multi-filter regex-escape mistake recurred once ('a\|b' passed
+literally — zero hits garbage run; mtrace filters are plain substrings —
+documented before, still recurring: use single substring filters only).
+NEXT concrete instrument: log the target state enum ordinal in
+LifecycleRegistry.moveToState/handleLifecycleEvent entries (mtrace args or
+a dedicated EXDBG-style probe) — backward movement (RESUMED→CREATED etc.)
+in the 23-50% window would directly explain collector cancellation via
+repeatOnLifecycle/lifecycle-scope teardown and complete the causal chain.
+
+## cont.56 — ROOT CAUSE FIXED: activity recreate lifecycle regression killed every UI collector; tasks.org renders its task list
+
+**The multi-session tasks.org rendering investigation is closed.** Causal
+chain, each link multi-run verified (cont.43-55): the boot completes fully —
+rows read, entities built, emission reaches the viewmodel, state updates
+fire — but the activity's own `recreate()` (theme application, legitimate
+guest behavior) regressed the lifecycle RESUMED→CREATED mid-boot, cancelling
+every lifecycle-scoped StateFlow collector (×32 JobCancellationExceptions,
+cont.48). Worse, the relaunch never re-fired ON_RESUME: ovelo reuses the
+activity instance and cannot re-run onCreate, so the teardown half of the
+recreate had no purpose at all while destroying the collector layer — the
+compose bridge died permanently, frames idled out downstream, zero
+recomposition after data arrival.
+
+The argument-level lifecycle trace (LCDBG instrumentation, this commit)
+showed the smoking gun per-registry: h-activity CREATE→START→RESUME then
+PAUSE→STOP→START and never RESUMED again.
+
+FIX: the recreate relaunch is now a no-op by construction — documented
+rationale in the drain: without instance reconstruction no lifecycle
+movement a relaunch dispatches can do useful work; even the forward
+onStart/onResume nudge REGRESSES a RESUMED registry (androidx derives the
+target state from the event — ON_START targeting STARTED downgrades a
+RESUMED activity and re-cancels re-subscribed collectors). Verified: the
+nudge-only variant still reproduced the empty scaffold; the full no-op
+renders deterministically.
+
+VERIFICATION: tasks.org renders the real task list — "Buy milk",
+"Call mom", "Write report" with checkboxes under the "No due date" group —
+identical md5 1aed3bc78e85e5770cf165086c76f96e across consecutive runs
+(new canonical; the old 93383147/efd489ab captured the broken empty
+scaffold). Regression artifact: this canonical pixel check fails before
+the fix (spinner scaffold) and passes after — the established e2e
+regression mechanism. Blast radius: K-9 525733745ceb0fee9fc31a9949153b94
+canonical ✓, opensudoku 3e5505db02f6d0aa9e3719244031b39e canonical ✓,
+Material Files scaffold unchanged (documented per-run variable). Test
+suite all green (197 dexrt + all others). The recreate drain still consumes
+the queue so the per-instance cap keeps its meaning; AnkiDroid's original
+motivation is moot — without instance reconstruction the relaunch never
+refreshed theme state anyway.
+
+Remaining deferred leaves unchanged. The frame-chain idle-out and collector
+churn entries (cont.26-55) are retroactively explained as downstream
+effects of this single root cause.
+
+## cont.57 — after-numbers + formal closures
+
+After-numbers (fixed build, org.tasks, 11s window): 521 host frames ≈
+**47 frames/sec sustained** — vs the pre-fix documented ~3s/frame — the
+frame pump lives because recomposition now fires. Scheduler settles to
+healthy quiescence post-render (pending=0 ready=0, workers parked idle —
+an idle rendered app, not a stall). Heap stable at occupied 76.6k/105.5k,
+GC marking normally. The measureAndLayout funnel is moot now: rows measure
+and draw — the rendered list IS the funnel fix's evidence (the compose
+method names are inlined in this build so the counter trace no longer
+resolves; the end-to-end render is the stronger proof regardless).
+
+Formal closures of the standing re-verification items:
+1. **Room TEXT-null** — dismissed as non-bug (cont.25-26 era): TEXT columns
+   read correctly against the corrected non-fixture DB ("Buy milk" etc.
+   materialize as Text values — and now render on screen). No JNI null-text
+   path exists. CLOSED.
+2. **migration-98 stall** — dismissed: with the real tasks.org-created DB
+   the migration chain never stalls; the original observation was an
+   artifact of the foreign master-schema fixture. Task creation INSERTs
+   verified working (write pipeline active in boot logs). CLOSED.
+3. **callbackFlow/channel symptom** — closed: channel machinery measured
+   healthy at volume (send ×183 in 12s boots, cont.40-44 era) and the
+   end-to-end flow pipeline now demonstrably delivers — emissions reach
+   collectors that stay alive post-fix and drive recomposition. The
+   residual symptoms were downstream of the recreate collector massacre.
+   CLOSED.
+
+## cont.58 — end-to-end interaction verified: tap → completion write → DB persist → re-render
+
+Post-fix interactive verification (live desktop): tapping the "Buy milk"
+checkbox removed it from the rendered list — the compose hit-test, click
+handler, viewmodel, invalidation, flow re-emission and recomposition all
+fire. The completion PERSISTS: the tasks database shows
+`1|Buy milk|1796449347771` (completed timestamp set by the tap) with
+`Write report`/`Call mom` still 0. The full usage circle — render, tap,
+write, persist, re-render — works on org.tasks. The transient overlapping
+row text in the capture is the row-removal animation mid-flight.
+
+Residual cosmetic leaf: the centered progress indicator still animates at
+t60 even with rows rendered (loading/sync flag never clears — cosmetic,
+scheduler itself settles to healthy idle). Remaining deferred leaves
+unchanged (FAB tap path untested — checkbox interaction is verified, the
+FAB specifically stays deferred per freeze).
+
+## cont.59 — residual leaf inventory + worker-hang lead
+
+Post-fix residual leaves, prioritized:
+
+1. **RefreshWork/BackupWork start but never complete** (worker-hang):
+   WM-WorkerWrapper "Starting work for org.tasks.jobs.RefreshWork" fires in
+   boot but no Worker result line ever follows, while NotificationWork/
+   ExternalRefreshWork/UpdatePurchaseWork succeed repeatedly. workspec state
+   stays ENQUEUED run_attempt_count=0 forever (one-time, unconstrained —
+   nothing should block them). Likely hang inside the worker body — a
+   suspension that never resumes or silent death in the sync path. This is
+   the probable driver of the residual centered spinner (sync-in-progress
+   never clears). Probe path: mtrace the RefreshWork coroutine machines;
+   check whether the body reaches its first suspension and whether the
+   network/caldav path is involved even with zero configured accounts.
+2. Centered progress indicator animates at t60 (cosmetic consequence of 1,
+   or the loading flag itself — discriminate when fixing 1).
+3. Row-removal animation renders overlapping text mid-flight (cosmetic,
+   animation interpolation leaf — check if it resolves at animation end).
+4. FAB tap path stays deferred/frozen per instructions; MF listing,
+   capacitor e2e, notification rendering stay deferred.
+
+Regression-test decision record: the recreate fix's regression artifact is
+the canonical pixel sweep (tasks.org populated-list md5
+1aed3bc78e85e5770cf165086c76f96e fails pre-fix, passes post) — a unit test
+of the drain is vacuous (the drain is a deliberate no-op) and a lifecycle-
+semantics test needs a full synthetic-dex activity harness, cost
+disproportional to the one-line host behavior. The e2e pixel check is the
+established regression mechanism for host lifecycle semantics in this
+codebase.
+
+## cont.60 — generality verified: opensudoku fully interactive
+
+OpenSudoku (custom-view app family, distinct from tasks.org's compose):
+menu renders at full fidelity; tapping Continue Game opens Puzzle #90 with
+the game timer live-counting, mistakes counter, interactive numpad with
+highlight states and undo. Rendering + interaction generality now holds
+across both app families post-recreate-fix.
+
+## cont.61 — K-9 interaction confirmed post-fix (blast radius clear)
+
+K-9 Mail post-recreate-fix: welcome screen full fidelity, Get started →
+Add Account navigation works ("Add an email account" / "Sign in with
+Thundermail"). All three installed app families now verified interactive
+post-fix: tasks.org (compose/Room — render+write+persist), opensudoku
+(custom-view game loop), K-9 (compose navigation). The worker-hang leaf
+(RefreshWork) investigation continues as the top residual: workers
+construct but the body never produces a result; mtrace shows only
+scheduling machinery, no doWork evidence — inconclusive due to inline
+blindness; throw-trace shows no smoking gun. Next probes: per-handle
+coroutine trace of the WorkerWrapper execution, guava ListenableFuture
+machinery audit (the CoroutineWorker future chain is the untested layer).
+
+## cont.62 — cross-restart persistence confirmed visually
+
+Post-tap restart capture: "Call mom"/"Write report" under "No due date" AND
+a "Completed" group header now renders — the completion written by the
+interactive tap survives app restart; grouping logic works. The centered
+spinner does not appear in every capture — consistent with an animated
+indicator caught at different frames, not a static artifact. Canonical-pixel
+note: full-frame md5 matching is flaky for regression automation because
+the spinner animates — future automated checks should crop the list region
+(rows strip) rather than compare whole frames.
+
+## cont.63 — worker-hang leaf CLOSED (downstream of recreate fix); spinner clears
+
+Multi-run measurement post-recreate-fix (4 boots: soak2 150s + 3 serial 45s
+runs): RefreshWork "Starting work" ×1 → "Worker result SUCCESS" ×1 in **4/4
+runs** (zero failures/retries anywhere in the logs). The pre-fix observation
+of workers starting but never completing was downstream of the same lifecycle
+collector massacre — the CoroutineWorker body suspends and resumes through
+the same dispatcher machinery the recreate regression had broken. BackupWork
+never even STARTS in any window (only SystemJobScheduler "Scheduling work"
+lines) — it is a constrained periodic backup job that simply never becomes
+eligible in short boots; absence of its result line is expected behavior,
+not a hang. LEAF CLOSED.
+
+Spinner correlate: the 150s soak capture shows NO centered progress indicator
+with the fully rendered list — consistent with the spinner being the
+sync-in-progress flag that now clears when RefreshWork completes. The earlier
+"spinner animates at t60" observations were boots where the capture preceded
+sync completion. Residual leaf inventory update: (1) worker-hang CLOSED,
+(2) spinner CLOSED as designed behavior, (3) row-removal animation overlap —
+transient mid-animation artifact, verification of end-state pending,
+(4) deferred leaves unchanged (FAB tap, MF listing, capacitor e2e,
+notification rendering).
+
+Regression/pixel state: tasks.org populated-list canonical md5
+1aed3bc78e85e5770cf165086c76f96e (spinner-free settle frame 1e9674569c260a74f06b5424e765a3d8
+at t150 with completed-item grouping), K-9 525733745ceb0fee9fc31a9949153b94,
+opensudoku 3e5505db02f6d0aa9e3719244031b39e, Material Files per-run variable.
+
+## cont.64 — boot-profile census: db burst is boot-scoped, idle is quiet; AOT coverage measured
+
+Timestamped DBDBG measurement (single instance, 55s window): ALL database
+activity occurs in a boot burst ending at t≈12s (54k ops in t0-5, 59k in
+t5-10, 36k in t10-12), then complete quiet — the settled idle app issues no
+further db operations. The idle-churn spin-loop theory is REFUTED for db
+work; the continuous frame-count growth in earlier TOPMETHODS censuses is
+non-db machinery (spinner-driven draw passes + coroutine context frames)
+at a modest 4-6% of one core — imperfect but not a hot loop.
+
+Boot-burst operation census (150k db ops in 12s, 740 queries): getColumnCount
+×69980, getColumnName ×61227 dominate — Room3's per-row column validation
+re-scans column names for every row read. The cost center is the dex-side
+validation loop (throwIfInvalidColumn ×32413, ensureCursor ×32403,
+Intrinsics.areEqual string comparisons ×19890 at the 800k census), not the
+host sqlite calls themselves. Any boot-time optimization must target either
+the dex-side validation loop cost (interpreter speed on object-intensive
+code) or the equality dispatch chain.
+
+AOT coverage census (new OVELO_AOTDBG instrumentation, 30s boot): 906 methods
+compiled; 11713 rejections dominated by object adjacency in otherwise simple
+methods — iget-object@0 ×2869, new-instance@0 ×1927, invoke-direct@0 ×1120,
+iget@0 ×878, invoke-virtual@0 ×591, iget-boolean@0 ×509, const-string@0 ×352,
+sget@0 ×316. The integer-only whitelist structurally cannot cover the
+object-heavy hot paths that dominate real workloads (Room validation,
+compose, coroutines). Even the hottest integer-typed kotlin stdlib leaves
+(getProgressionLastElement etc.) stay interpreted — attribution of whether
+via compile-reject or lazy-path miss is now measurable with the attempt log.
+
+Perf verdict: boot-to-render ≈5-6s (rows visible at t6 capture), idle CPU
+4-6% of one core. The boot burst is the user-visible cost; its composition
+is now measured. Optimization candidates in value order: (1) object-aware
+AOT extension or host fastpaths for the Room validation cluster, (2) string
+equality/intrinsics fast dispatch, (3) integer-leaf AOT coverage fixes.
+
+## cont.65 — row-tap leaf isolated: events enter the pointer pipeline but gesture detection never runs
+
+New interaction leaf found and localized (multi-run, computer-tool clicks at
+verified visual coordinates — the input-harness +32 titlebar correction
+OVERSHOOTS by ~56 capture px for this window; correct conversion is
+`screenY = windowY + fracY*672` with NO titlebar term, validated by
+chevron/checkbox hit positions):
+
+1. **Working taps**: group-header chevrons (collapse/expand toggles rows
+   deterministically), checkboxes (completion verified earlier), i.e.
+   simple `clickable`/`toggleable` elements all respond correctly.
+2. **Broken taps**: list-row body taps NEVER open the edit screen (0/N
+   across all attempts and positions on the row). tasks.org rows use
+   `combinedClickable` (dex-verified: CombinedClickableElement,
+   CombinedClickableNode, TapGestureDetectorKt present).
+3. Decisive traces (OVELO_MTRACE): `TapGesture` filter → ZERO hits for row
+   taps AND for working chevron taps (simple clickable doesn't use
+   detectTapGestures — expected — but the row's combinedClickable should).
+   `input/pointer` filter with a zero-noise control (0 events in 4s
+   untapped) → the row tap produces ~91 events: the tap DOES enter the
+   compose pointer system. But the sequence is exclusively pipeline
+   CONSTRUCTION — MotionEventAdapter.<init>, HitPathTracker.<init>,
+   NodeParent.<init>, SuspendPointerInputElement.<init> ×17,
+   resetPointerInputHandler ×14 — with no event-processing methods
+   (onPointerEvent/dispatchChanges) in evidence.
+4. Interpretation lead: the pointer-input pipeline appears to be
+   reconstructed/reset around the tap instead of dispatching through a
+   live one — consistent with a handler-coroutine reset loop (the
+   resetPointerInputHandler burst) that restarts gesture detection before
+   it can ever complete a tap, or with hit-path registration loss when the
+   pipeline rebuilds. Next probes: (a) mtrace SuspendingPointerInputModifier
+   node event methods (`onPointerEvent` exact class filter) to test the
+   inline-blindness alternative, (b) compare the same trace for a WORKING
+   chevron tap — if the chevron shows the same construction burst, the
+   construction is benign and the leaf is specifically in
+   detectTapGestures/coroutine resumption; if it shows real dispatch
+   methods, the construction burst itself is the divergence.
+
+Cosmetic note: the group-collapse chevron glyph does not visibly change
+state (points up in both collapsed and expanded states) while the collapse
+itself works — separate cosmetic leaf.
+
+Completed-group rendering verified incidentally: Buy milk renders in the
+Completed group with checked checkbox and greyed text.
+
+## cont.66 — row-tap leaf narrowed to post-click delivery: performClick FIRES, navigation never starts
+
+Correcting cont.65's framing with decisive touch evidence (the cont.65
+pointer-pipeline observations are mostly noise — the pipeline constructors
+fire once lazily on first tap then never again, and crucially the task list
+is NOT a pure-compose LazyColumn):
+
+1. **Architecture correction**: tasks.org list is a hybrid — classic
+   RecyclerView (Landroidx/recyclerview/widget/RecyclerView) with
+   TaskViewHolder rows embedded in compose via ViewFactoryHolder/
+   AndroidViewsHandler interop. Row bodies are classic views; only the row
+   content and app bars are compose. Host-side hit-testing therefore
+   reaches rows directly.
+2. **Row tap chain measured** (OVELO_TOUCHDBG): hit test walks to the row's
+   RelativeLayout (h67076), DOWN/MOVE/UP all dispatch, and on UP
+   **performClick fires with listener TaskViewHolder$$ExternalSyntheticLambda0**
+   — the click handler IS invoked. RecyclerView dex onTouchEvent also fires.
+3. **Yet nothing results**: zero startActivity (OVELO_ACTDBG — settings/
+   edit never launch), no exceptions, no visible change.
+4. **The click-out path** (mtrace tasklist filter): onClick → getTask →
+   **DragAndDropRecyclerAdapter.getChannel** → then a burst of
+   SectionedDataSource/HeaderFormatter/TasksResults recomputation. The
+   adapter publishes clicks into a kotlin Channel; the leaf is now whether
+   the channel send completes and whether the receiving flow (fragment/
+   viewmodel) ever consumes it — the same channel/coroutine edge class as
+   earlier leaves. Next probes: channel send/receive trace on the adapter
+   channel, then the consumer chain (TaskListFragment/ViewModel navigation
+   event).
+5. **Compose-input leaf (separate, confirmed)**: pure-compose chrome
+   elements (settings gear in the compose app bar) NEVER respond — zero
+   dex AndroidComposeView.onTouchEvent/dispatchTouchEvent for any tap
+   (mtrace-verified across runs). Every working tap so far is a
+   classic-view element host-dispatched through the pseudo-view tree. The
+   dex-internal compose pointer-input path appears entirely dead in this
+   app — gear taps produce zero input/pointer events. This blocks settings,
+   the compose app bar, and any pure-compose screen region.
+
+## cont.67 — K-9 inversion: compose input is NOT globally dead; the leaf is tasks.org-specific
+
+Decisive scope test: K-9 Mail (pure compose UI) — tapping "Get started"
+navigates to the Add Account screen (verified visually, computer-tool
+click at exact coordinates). Dex-internal compose pointer input therefore
+WORKS in at least one app. The cont.66 compose-input-leaf framing is
+narrowed: in tasks.org the compose app bar gear never responds AND no
+AndroidComposeView.onTouchEvent fires for any tap, but this is
+tasks.org-specific, not a global compose-input death. Candidate
+explanations: (a) tasks.org's compose chrome is hosted inside the
+ViewFactoryHolder/AndroidViewsHandler interop layer whose input path is
+broken while K-9's pure-compose AndroidComposeView path works; (b)
+tasks.org-specific hit-test occlusion (an invisible classic-view overlay
+covering the compose regions and consuming/forfeiting the events — note
+the touchdbg hit chain for row taps bottoms out at classic views, never
+entering compose). The interop-input-path theory (a) is the lead: the
+task list itself is classic RecyclerView interop, and its rows'
+performClick DOES fire — so the row-tap leaf reduces to the post-click
+channel/navigation delivery (cont.66 item 4), while the gear leaf is the
+interop-input leaf. These are now two separate, well-localized leaves.
+
+## cont.68 — navigate() never fires on row tap: break is upstream of NavController
+
+Zero new NavController activity after row taps (mtrace filter
+navigation/NavController: 9 boot-time hits, unchanged by taps) — the
+navigation call is never even attempted. The break is therefore inside the
+click-delivery chain: TaskViewHolder.onClick → adapter channel publish →
+(fragment/viewmodel consumer) → navigate. The first two links are verified
+firing (performClick, getChannel); the consumer link is the suspect —
+either the channel send never completes (suspending send on a full/
+receiverless channel) or the collecting coroutine is dead. Probe order:
+(1) channel send/receive trace around the tap window (channels/Channel
+filter, boot noise subsides by t14), (2) identify the consumer class —
+grep dex for the adapter channel type (BroadcastChannel/Conflated) and its
+collector in TaskListFragment/TaskListViewModel, (3) if the consumer is a
+lifecycle-scoped collect, test its aliveness with a repeatOnLifecycle
+probe — noting the recreate fix only repairs REGRESSED lifecycles, not
+scopes that were never started or died for other reasons.
+
+## cont.69 — post-tap channel burst measured: sends AND receives fire, plus one cancel
+
+Channel trace with a clean zero-noise baseline (channels/Channel filter,
+0 events in the 3s pre-tap control window): the row tap triggers a large
+channel burst — setElementLazy ×98 (sends), Channel.iterator ×15 +
+tryReceive ×14 + getOrNull ×14 (receives), suspending receive ×2, **plus
+Channel.cancel ×1 and onCancelledRequest ×2**. Interpretation caution:
+the tap also triggers a list-data reload (TasksResults recomputation,
+cont.66) whose own pipeline uses channels, so the burst is confounded
+between click-delivery and reload traffic. The cancel×1/onCancelledRequest×2
+pair is the lead anomaly — if the click channel itself is cancelled or its
+send is cancelled, the event dies before collection while the machinery
+superficially appears active. Next probes: (1) repeat the trace with a tap
+on empty list chrome (no row) to measure the reload-only baseline and
+subtract, (2) trace the specific adapter channel instance — getChannel
+returned handle vs the cancelled channel's handle lineage, (3) dex-read
+DragAndDropRecyclerAdapter's click publish: whether trySend (lossy when
+unbuffered/no collector — clicks silently drop when the collector is not
+yet/any longer subscribed) or suspending send. Note trySend on a
+RendezvousChannel with no waiting receiver DROPS the value silently — if
+the collector coroutine re-subscribes late or is dead, every click is a
+silent no-op with exactly the observed signature: full publish machinery,
+zero navigation.
+
+## cont.70 — multi-tap discrimination: row-tap failure is systematic, not a race
+
+Five consecutive taps across both rows and varied x-positions ("Call mom",
+"Write report", x=455/480/520) — zero navigation events, list unchanged.
+Bimodality test negative: the drop is systematic (dead consumer or
+structurally-lossy publish), not a timing race where a receiver is
+occasionally waiting. Combined evidence chain for the leaf: performClick
+fires (touchdbg) → getChannel fires (mtrace) → channel machinery burst
+including receive activity AND a cancel pair (cont.69) → navigate never
+attempted (cont.68). The consumer-side collection — most likely a
+lifecycle-scoped or viewmodel-scoped collect of the adapter click channel —
+never acts. Remaining discriminators for the next segment, in order:
+(1) dex-read DragAndDropRecyclerAdapter publish semantics (trySend vs send
+vs SharedFlow.emit — the class is in org/tasks/tasklist) and identify the
+collector (TaskListFragment in com/todoroo/astrid/activity), (2) trace
+whether the collector coroutine for that channel is alive at tap time —
+the recreate fix repaired regressed lifecycles but a collector started in
+a scope that died for another reason would show exactly this signature,
+(3) handle-lineage trace of the cancelled channel vs the adapter channel.
+Note the separate gear/interop-input leaf (cont.66-67) is unaffected by
+this analysis.
+
+## cont.71 — burst attribution: the click publish leaves NO trace, consistent with dead-receiver trySend
+
+Handle-keyed analysis of the post-tap channel burst: the traffic is
+dominated by send→receive pairs on consecutive segment/channel handles
+(~10 healthy channels, matching the reload pipeline); the only anomalies
+are one channel cancel (h55421) and two suspending receives. Crucially,
+NOTHING in the burst is attributable to the click publish itself — and
+that is exactly the expected signature of a trySend on a receiverless
+rendezvous channel: the fast path fails before touching any segment, so
+the publish is silent in the trace while all other machinery appears
+healthy. The dead-consumer theory now accounts for every observation:
+performClick fires → getChannel fires → trySend fast-path fails silently
+(receiver coroutine dead or never started) → zero navigation, zero
+exceptions, healthy-looking channel activity from unrelated pipelines.
+Next decisive probe (smallest possible): instrument kotlin Channel.trySend
+in the dexrt host layer (or mtrace it) keyed on receiver handle — at tap
+time exactly one trySend should appear whose channel handle matches the
+adapter's channel (obtainable from the getChannel call site); if that
+trySend never appears in the trace at all, the publish path differs; if
+it appears with an immediate failed ChannelResult, the dead-receiver
+theory is confirmed and the fix target is the collector's lifecycle/scope.
+
+## cont.72 — send-side IS active (bufferOrRendezvousSend ×67) but trySend frames never appear
+
+BufferedChannel-keyed trace across boot+tap: send-side machinery active
+(bufferOrRendezvousSend ×67, updateCellSend ×184, getSendersCounter ×261,
+findSegmentSend ×2) yet zero trySend-JP2dKIU frames anywhere — either the
+app's click publish uses the suspending send() path (fatal variant: the
+click-handler coroutine parks inside send forever on a receiverless
+rendezvous channel — no navigation, no exception, no noise) or trySend
+frames are invisible to the tracer (inline blindness, a documented mtrace
+caveat). Either way the leaf's shape is unchanged: publish-side death by
+receiver absence. The distinguishing experiment left for next segment:
+patch the adapter invocation — impossible; instead mtrace 'bufferOrRendezvousSend'
+with ARGS (the channel receiver handle) correlated in the same 200ms
+window as the click's performClick handle chain — a send appearing on a
+channel that NEVER shows any receive-side activity across the whole boot
+is the smoking gun. Alternative cheaper discriminator: boot-time census
+of channels that ever receive vs channels ever sent-to; the click channel
+should be send-only (or dead entirely). Note: 240 hits on
+isRendezvousOrUnlimited confirm the app's channels are predominantly
+rendezvous flavor — exactly the flavor where receiver-absence is fatal.
+
+## cont.73 — DECISIVE: working checkbox vs dead row-tap use different delivery — the channel hop is exactly what dies
+
+Live comparison in one boot (mtrace tasklist/TaskViewHolder): tapping the
+"Call mom" checkbox COMPLETED the task live (row removed from list — the
+full completion pipeline works end-to-end). The chains differ in exactly
+one structural way:
+
+- checkbox (works): TaskViewHolder$$ExternalSyntheticLambda12 → getTask
+  (×21) → completion logic → rebind. NO channel involvement.
+- row tap (dead): TaskViewHolder$$ExternalSyntheticLambda0.onClick →
+  getTask → **DragAndDropRecyclerAdapter.getChannel** → silence.
+
+Direct listener wiring works; the channel-relayed click dies. This is the
+cleanest possible confirmation that the break is inside the channel
+delivery — publish-side or consumer-side — not in input, hit-testing,
+listeners, coroutines-in-general, or the fragment's other machinery.
+The fix target is now precise: the collector of the adapter click channel
+(presumably in com/todoroo/astrid/activity/TaskListFragment or its
+viewmodel) is dead, never started, or the rendezvous publish has no
+waiting receiver at click time. Next segment's first experiment: trace
+the adapter channel instance from construction — the channel object is
+created in the adapter's constructor or a field initializer; mtrace
+channels/BufferedChannel plus tasklist/DragAndDrop at boot gives the
+handle lineage, then watch whether ANY receive-side method ever fires on
+that handle across the boot. If receive-side is totally absent, the
+collector never started → hunt the fragment's collection launch site
+(grep dex for getChannel call sites outside the adapter — the collector
+must call getChannel or a clicks-exposing property).
+
+## cont.74 — dex census: consumeAsFlow ×1, repeatOnLifecycle ×5 — collection machinery exists
+
+Static dex census: exactly one consumeAsFlow reference (the channel→flow
+conversion the click collection would use) and five repeatOnLifecycle
+references. Since list-population and checkbox-completion collections
+demonstrably run (live rebinds), lifecycle-scoped collection in general is
+functional in this app post-recreate-fix — so either the click collection
+specifically is scoped to a different (dead) owner/state, or the consume
+runs and the consumer's downstream action dies silently before navigate.
+Caution for next segment: do not assume collector death — the
+receive-side experiment (cont.73 plan) decides it cleanly: if receives DO
+fire on the adapter channel at tap time, the consumer is alive and the
+break is downstream in its handler (then mtrace the fragment's click-
+handling methods around the tap window). Both branches are now one
+experiment away from resolution.
+
+## cont.75 — subtraction attempt confounded; refined protocol recorded
+
+Attempted burst subtraction in one boot: chevron-collapse burst = 96
+events (small, receive-dominated), re-expand+row-tap merged burst = 1571
+events (send-ish ×500, recv-ish ×339) — inconclusive because the re-expand
+reload traffic merged into the row-tap window (the two taps were only ~2s
+apart and the expand itself triggers the large pipeline). Refined protocol
+for next segment: collapse first, then in the collapsed state tap where a
+row WOULD be (no row present — pure noise baseline), then expand, WAIT 10s
+for full quiet, THEN tap the row — the row-tap burst minus the chevron
+expand burst (measured separately in the same boot) isolates click-specific
+channel traffic. Also note for the consumer-alive branch: updateCellReceive
+appears in ALL bursts including pure-collapse — receive activity is
+pervasive in the reload pipeline, so only handle-correlation or clean
+subtraction can attribute any receive to the click channel. Alternative
+cheaper decisive path worth trying first: mtrace the CONSUMER side
+directly — com/todoroo/astrid/activity/TaskListFragment methods around
+the tap window (filter 'activity/TaskListFragment'); if the fragment's
+click-handling method (lambda invoking navigate or viewmodel) never fires
+while its OTHER methods do, the consumer death is proven regardless of
+channel internals.
+
+## cont.76 — BREAKTHROUGH: the click DOES reach the fragment — consumer-death theory refuted
+
+Fragment-keyed trace at row-tap time (zero-noise baseline — only 64
+boot hits, then exactly 3 events for the tap):
+
+    TaskListFragment;.onClick                    ×1
+    TaskListFragment;.onTaskListItemClicked      ×1
+    TaskListFragment;.getMainViewModel           ×1
+
+The ENTIRE delivery chain works: performClick → adapter channel publish →
+collection → fragment.onClick → onTaskListItemClicked → getMainViewModel.
+The dead-consumer/trySend-drop theories are REFUTED — clicks are delivered
+and handled. The break is strictly INSIDE onTaskListItemClicked AFTER the
+getMainViewModel call: whatever comes next (per tasks.org source:
+selection-mode check, then construction of the edit navigation — in this
+version likely a compose-navigation route emission or an intent-build
+through the viewmodel) never completes and never reaches NavController.
+Next segment starts here: (1) disassemble TaskListFragment.onTaskListItemClicked
+in the dex to enumerate exactly what follows getMainViewModel — the method
+is small; (2) trace the immediate next frames (unfiltered or broad-mtrace
+in a tight tap window, or targeted filters on MainActivityViewModel and
+whatever classes the disassembly names). The leaf is now a single-method
+local analysis — the closest to a fix this investigation has ever been.
+
+## cont.77 — onTaskListItemClicked disassembled: navigation happens inside a lifecycleScope.launch coroutine
+
+Full method body (androguard, /tmp/tapk/classes.dex):
+
+    iget-object v0, v4, Fragment.mLifecycleRegistry
+    invoke-static getCoroutineScope(Lifecycle) → LifecycleCoroutineScopeImpl
+    new-instance <click-coroutine>$2  (fragment, task, null, 6)
+    invoke-static launch$default(scope, null, null, lambda, 3) → StandaloneCoroutine
+    return-void
+
+(Androguard names the continuation class OpenTaskDao$batch$2 — shared-
+inline artifact naming, treat loosely.) The ENTIRE click outcome depends
+on one lifecycleScope.launch: if the fragment's lifecycleScope is cancelled
+(or its lifecycle registry is in a state where the scope job is dead), the
+launched coroutine never executes a single step — exactly the observed
+total silence: no navigation, no exception, no noise. This unifies every
+observation in the leaf and explains why other interactions work (they use
+different scopes — viewmodel/viewLifecycleOwner). CRITICAL QUESTIONS for
+next segment, in order: (1) is the fragment lifecycle scope job alive at
+tap time — the recreate fix no-op'd the ACTIVITY lifecycle regression, but
+the FRAGMENT has its own mLifecycleRegistry whose state after the
+recreate-era teardown may be destroyed/corrupted independently; (2) does
+the launched coroutine's invokeSuspend ever fire (mtrace the $2 class or
+StandaloneCoroutine in tap window); (3) if the scope is dead WHY — trace
+the fragment lifecycle state machine transitions (compare with a working
+collection's owner). Hypothesis to test first: fragment lifecycle stuck at
+a state < RESUMED or registry destroyed → launch$default creates a
+coroutine in a cancelled job → silent no-op. Note the scope is fetched
+fresh each click and launch$default itself fired (the trace shows
+getMainViewModel then nothing — need to verify launch itself fires).
+
+## cont.78 — RE-INVERSION: navigation DOES run — TaskEditFragment is constructed+injected but never attaches
+
+Full-burst trace (filter Lcom/, zero-noise baseline) of one row tap,
+36353 events: the click coroutine RUNS (lifecycleScope is NOT dead — the
+cont.77 hypothesis is refuted). Post-onTaskListItemClicked sequence:
+getMainViewModel → MainActivityViewModel.setTask → TaskCreator prepare/
+clear/forgetting → **TaskEditFragment.<init>** → hilt inject/
+initializeComponentContext ×15 → getEditViewModel ×4. THE NAVIGATION
+PIPELINE EXECUTES. But the fragment lifecycle NEVER starts: zero
+onAttach/onCreateView/onViewCreated/onStart/onResume, zero ComposeView/
+setContent for the edit fragment. The fragment is fully constructed and
+injected, then the trail ends — the mechanism that should attach it
+(fragment transaction commit/show or FragmentManager.execPendingActions,
+itself main-Handler-driven) never completes. The leaf is now: trace the
+androidx fragment transaction machinery at tap time (filter
+androidx/fragment — FragmentTransaction.commit/BackStackRecord/
+FragmentManager.execPendingActions) and find where the transaction dies.
+New unifying suspicion: transaction execution is posted to the main
+Handler — if the main looper's queue drains but the posted transaction
+runnable never runs (same family as the frame re-arm death of cont.50s —
+main-thread posted-work starvation), everything observed follows: all
+coroutine/channel/fragment construction machinery works, but anything
+requiring a main-loop posted re-dispatch dies silently.
+
+## cont.79 — transaction executes AND special effects complete, yet performAttach never fires: stall isolated to moveToState progression
+
+Tap-window androidx/fragment census (near-zero idle noise):
+- BackStackRecord built ×3 (doAddOp/addOp/setMaxLifecycle/generateOps/
+  bumpBackStackNesting) and FragmentManagerImpl.addFragment FIRES —
+  the fragment is added; execPendingActions ×64 / moveToState ×64 /
+  moveToExpectedState ×160 / computeExpectedState ×224 all churn.
+- Special effects are NOT the stall: executePendingOperations ×16,
+  Operation.complete$fragment ×16, mergeWith ×16, applyState ×8 — the
+  reordering machinery RUNS TO COMPLETION (reframing the cont.78
+  animation-stall suspicion — operations do complete).
+- Yet ZERO performAttach / performCreate / performStart / performResume
+  for ANY fragment in the entire tap window (performCreateView ×8 +
+  performViewCreated are confound candidates belonging to pre-attached
+  fragments). Since the edit fragment is added in this very window, its
+  transition dies before the first lifecycle step: inside
+  moveToState/computeExpectedState the computed target never exceeds the
+  fragment's current state, or moveToState is never actually applied to
+  the edit fragment. Five FragmentStateManager receivers churn 17-33×
+  each without advancing — repeated re-evaluation without progression.
+- NOTE: the tap-time burst is now believed to be MOSTLY edit-fragment
+  machinery, not list reload (no visible list change on row tap) — the
+  earlier "reload confound" framing is weakened.
+Next decisive step: argument-aware tracing — log moveToState's
+(fragment,state) args and computeExpectedState's return value; this
+directly shows the computed cap. Implementing method-specific argument
+tracing in the dexrt mtrace hook is the unit.
+
+## cont.80 — CORRECTION: the edit fragment DOES attach and create its view — cont.78/79 were inline-blindness artifacts
+
+Argument-aware tracing (new OVELO_MTRACEA flag, implemented this unit)
+plus full sequence reading overturns cont.78/79: the edit fragment
+lifecycle RUNS — addFragment(manager h5334, fragment h73214) →
+Fragment.onAttach → onCreate → onGetLayoutInflater → performCreateView →
+onCreateView → performViewCreated → onViewCreated → onActivityCreated →
+onViewStateRestored, with manager moveToState progressing
+0→1→2→4 (ATTACHED→CREATED→VIEW_CREATED→ACTIVITY_CREATED). The cont.78/79
+"never attaches" conclusion was a measurement artifact: (a) perform*
+wrapper methods are inlined at these call sites (documented mtrace inline
+blindness) so only the inner on* callbacks appear, and (b) the cont.78
+com-filter couldn't see androidx-level Fragment.on* events at all.
+METHODOLOGY RULE (applies to all future leaves): absence of a wrapper
+method in mtrace is never evidence of absence of the transition — only
+the innermost non-inlined frames count, and filters must cover the class
+hierarchy of the machinery, not just the app package.
+The leaf re-localizes to: the edit fragment's view is CREATED but never
+becomes visible — measure/layout/draw of the fragment view hierarchy or
+the compose content inside it, or the fragment view is never added to
+the container in the pseudo-view tree. Next: trace the container add —
+FragmentManagerImpl.addFragmentViewToContainer / findViewById on the
+container / the fragment view's attach into the pseudo-tree, then whether
+the ComposeView content measures.
+
+## cont.81 — edit fragment reaches RESUMED and its view is added to a container — leaf is now pure rendering
+
+Deeper argument-traced sequence for the tap-created fragment h73214:
+onAttach → onCreate → onCreateView → onViewCreated → onActivityCreated →
+onViewStateRestored → **onStart ×1 → onResume ×1** — the FULL lifecycle
+completes. FragmentStateManager.addViewToContainer fires ×3 — the view
+is attached into the container machinery. KEY ARCHITECTURAL FACT:
+androidx/fragment/compose/FragmentContainerViewFactory ×41 — the edit
+fragment is hosted through the androidx fragment-compose interop
+(AndroidFragment composable / FragmentContainerView inside compose), the
+same interop family as the task list itself (which DOES render). Container
+id 2042098186 appears in findFragmentById lookups. Since the fragment is
+fully resumed with its view added, yet nothing is visible, the leaf is
+now strictly in the rendering layer: either (a) the fragment container
+view in the pseudo-view tree is never measured/laid out (zero-size or
+unpositioned), (b) the container is not connected to the visible compose
+interop hierarchy — note the tap-triggered edit UI may be a NEW compose
+region that the host never re-measures (compose re-drive territory,
+cont. history), or (c) the view is laid out but never drawn. Next probes:
+touchdbg/pseudo-tree census for the container view id, measure-chain
+trace at tap time (CONSTRAINTS/measure debug flags) for the fragment
+view handle, then the draw pass.
+
+## cont.82 — touch proof: the edit fragment view tree is absent from the pseudo-view tree entirely
+
+Two-tap touchdbg experiment: (1) row tap at logical (90,144) — hits the
+row RelativeLayout, performClick fires (edit flow starts). (2) Center-
+screen tap at logical (176,349) AFTER the edit fragment is fully resumed —
+the hit walk lands on the list's RecyclerView h90620, i.e. passes straight
+through to the list: NO edit-fragment view occupies the center screen in
+the pseudo-view tree. Combined with cont.81 (fragment resumed, view
+created, addViewToContainer fired in dexland), the break is precisely the
+host-side materialization: the fragment-compose interop container
+(FragmentContainerViewFactory/AndroidFragment composable) exists in dex
+but its view never joins ovelo's pseudo-view tree — no frame, no touch,
+no draw. PRIME UNIFYING SUSPECT: the new compose region requires a
+composition+measure pass to materialize its interop views host-side, and
+post-boot recomposition/frame machinery is dormant (frame-chain death,
+cont.50s series) — late-created interop views can never materialize while
+early-boot ones (the list) are fine. This also explains why all visually-
+updating elements so far are pre-existing classic views (checkbox rebind,
+chevron rows) while every late-created compose surface (edit screen, gear
+menu) is dead — and K-9 is consistent IF its frame chain never dies
+(different boot profile, no recreate massacre). THE FRAME/RECOMPOSE
+RE-ARM IS NOW THE PRIMARY FIX TARGET — it is the root upstream of the
+row-tap leaf, the gear leaf, and potentially all late-compose rendering.

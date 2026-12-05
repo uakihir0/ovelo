@@ -514,6 +514,38 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 .map(|e| text_code(&e))
                 .unwrap_or(END_DOCUMENT),
         ))),
+        "nextText" => {
+            // KXmlParser contract: on END_TAG answer "" without moving;
+            // on START_TAG consume the text content and land ON the
+            // element's END_TAG, returning the text. keepassdx's
+            // safeNextText drives every protected value through this —
+            // unimplemented, the KDBX parse starved on empty strings.
+            let cur = text_cur(vm, h);
+            match cur {
+                Some(TextXmlEvent::End(_)) => Some(Some(jdynstr(vm, ""))),
+                Some(TextXmlEvent::Start(_)) => {
+                    let first = text_advance(vm, h);
+                    match first {
+                        Some(TextXmlEvent::Text(t)) => {
+                            // Adjacent text events merge; stop on the
+                            // element END_TAG, which stays current.
+                            let mut acc = t;
+                            loop {
+                                let nxt = text_advance(vm, h);
+                                match nxt {
+                                    Some(TextXmlEvent::Text(more)) => acc.push_str(&more),
+                                    _ => break,
+                                }
+                            }
+                            Some(Some(jdynstr(vm, &acc)))
+                        }
+                        // Empty element: already on its END_TAG.
+                        _ => Some(Some(jdynstr(vm, ""))),
+                    }
+                }
+                _ => Some(Some(jdynstr(vm, ""))),
+            }
+        }
         "nextTag" => {
             let mut event = text_advance(vm, h);
             while matches!(

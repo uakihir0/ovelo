@@ -735,6 +735,10 @@ pub struct Vm {
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
+    /// EXPERIMENT (OVELO_FRAMEPULSE): the most recent frame callback
+    /// handle — re-armed whenever the chain empties to test whether the
+    /// total UI stall is frame starvation.
+    pub(crate) last_frame_cb: u32,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1491,6 +1495,7 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
+            last_frame_cb: 0,
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -1935,6 +1940,44 @@ impl Vm {
     }
 
     /// Runtime class descriptor for any heap object handle (debug use).
+
+    /// Debug: for a kotlinx DispatchedContinuation runnable, the class
+    /// and handle of the continuation machine it wraps (the state
+    /// machine whose first step the dispatch would run). Returns a
+    /// short "cls@h" tag, empty for non-dispatched runnables.
+    pub(crate) fn dbg_dispatched_inner(&self, h: u32) -> String {
+        if !self.dbg_class_contains(h, "DispatchedContinuation") {
+            return String::new();
+        }
+        let Some(Obj::Instance { class_idx, fields, .. }) = self.heap.get(h) else {
+            return String::new();
+        };
+        let ci = *class_idx;
+        let fid = self.find_field_by_name(ci, "continuation", false, None);
+        let mut inner = String::new();
+        if let Some(f) = fid {
+            if let Some(V::Ref(ih)) = fields.get(&f).copied() {
+                if ih != 0 {
+                    inner = format!(" inner={}@{}", self.dbg_class_of(ih), ih);
+                }
+            }
+        }
+        // Fall back to scanning any ref-typed field when the named
+        // lookup misses (R8 may rename or merge).
+        if inner.is_empty() {
+            for (_, v) in fields.iter() {
+                if let V::Ref(ih) = v {
+                    if *ih != 0 && self.dbg_class_contains(*ih, "ContinuationImpl") {
+                        inner = format!(" inner={}@{}", self.dbg_class_of(*ih), ih);
+                        break;
+                    }
+                }
+            }
+        }
+        inner
+    }
+
+    /// Return the runtime class descriptor of a heap object for diagnostics.
     pub fn dbg_class_of(&self, h: u32) -> String {
         jdk::class_of(self, V::Ref(h))
     }
@@ -3213,7 +3256,7 @@ impl Vm {
             }
         }
         if crate::dbg_flag("OVELO_DRAINDBG") {
-            eprintln!("[drain] enqueue h{} main={} {}", r, on_main, self.dbg_class_of(r));
+            eprintln!("[drain] enqueue h{} main={} {}{}", r, on_main, self.dbg_class_of(r), self.dbg_dispatched_inner(r));
         }
         self.runnable_main.insert(r, on_main);
         self.reparked.clear();
@@ -3398,6 +3441,9 @@ impl Vm {
                     .map(|(r, _)| *r)
             });
         if let Some(r) = target {
+            if crate::dbg_flag("OVELO_DRAINDBG") {
+                eprintln!("[unpark] thread={thread} cls={} RESOLVED r={r}", self.dbg_class_of(thread));
+            }
             self.wake_runnable(r);
         } else if crate::dbg_flag("OVELO_DRAINDBG") {
             let cls = self.dbg_class_of(thread);
@@ -4110,28 +4156,22 @@ impl Vm {
             jdk::android::drain_frag_tx(self);
             jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
-            // Deferred recreate relaunches: AOSP tears the activity down
-            // and rebuilds it after the current dispatch completes. The
-            // pause/stop half runs first so config persisted there is
-            // re-read by the relaunched onCreate.
-            for act in std::mem::take(&mut self.pending_recreate) {
-                let _ = self.call_virtual(act, "onPause", &[]);
-                let _ = self.call_virtual(act, "onStop", &[]);
-                // Do NOT re-run onCreate on the recycled instance. AOSP
-                // constructs a fresh activity object for a recreate;
-                // ovelo reuses the same one, and re-running onCreate is
-                // strictly harmful there: androidx's
-                // SavedStateRegistry.performRestore is not idempotent, so
-                // the re-entry throws "already restored" at the first
-                // statement of the chain — nothing of the second onCreate
-                // executes anyway, and the crash plus the re-injected
-                // ReportFragment/lifecycle observers corrupt the observer
-                // chains (every observer fires twice; the second
-                // consumeRestoredStateForKey throws). onStart/onResume
-                // still re-run so the resumed-state machine advances.
-                let _ = self.call_virtual(act, "onStart", &[]);
-                let _ = self.call_virtual(act, "onResume", &[]);
-            }
+            // Deferred recreate relaunches: in this runtime a recreate is a
+            // no-op by construction. AOSP reconstructs the activity object;
+            // ovelo reuses the instance and cannot re-run onCreate (androidx
+            // SavedStateRegistry.performRestore is not idempotent — the
+            // re-entry throws and corrupts the observer chains). Every
+            // lifecycle movement a relaunch would dispatch is pure loss
+            // here: the pause/stop half tears down repeatOnLifecycle and
+            // lifecycle-scoped StateFlow collectors, and even the forward
+            // onStart/onResume nudge REGRESSES a RESUMED registry — androidx
+            // computes the target state from the event, so dispatching
+            // ON_START to a RESUMED activity moves it back to STARTED and
+            // re-cancels every collector that just re-subscribed (tasks.org:
+            // the compose bridge dies permanently, UI frozen with data
+            // fully loaded). The drain still consumes the queue so the
+            // per-instance cap keeps its meaning.
+            for _act in std::mem::take(&mut self.pending_recreate) {}
             // Retry host calls that lost the borrow race during the last
             // pass — the outer callback has released by now, so the bridge
             // runs its host-side effects (GuestUi wiring etc.). attach_at
@@ -4206,6 +4246,20 @@ impl Vm {
                 .frame_callbacks
                 .extract_if(.., |(_, t)| *t <= now)
                 .collect();
+            // EXPERIMENT (OVELO_FRAMEPULSE): when the chain has fully
+            // died — nothing due and nothing pending — re-arm the most
+            // recent callback. AndroidUiDispatcher coroutines waiting in
+            // withFrameNanos can only resume on a frame pulse; if the
+            // stall is frame starvation this revives the UI pipeline.
+            if crate::dbg_flag("OVELO_FRAMEPULSE")
+                && due_cbs.is_empty()
+                && self.frame_callbacks.is_empty()
+                && self.last_frame_cb != 0
+                && matches!(self.heap.get(self.last_frame_cb), Some(Obj::Instance { .. } | Obj::Host { .. }))
+            {
+                let cb = self.last_frame_cb;
+                self.frame_callbacks.push((cb, now + 16));
+            }
             if dbg && !due_cbs.is_empty() {
                 eprintln!(
                     "[drain] framecb due={} pending={}",
@@ -4329,7 +4383,7 @@ impl Vm {
                     .and_then(|ci| self.type_desc_of(ci).ok())
                     .unwrap_or_default();
                 match &out {
-                    Ok(_) => eprintln!("[drain] ran h={r} {cls} main={on_main}"),
+                    Ok(_) => eprintln!("[drain] ran h={r} {cls}{} main={on_main}", self.dbg_dispatched_inner(r)),
                     Err(e) => {
                         eprintln!("[drain] h={r} {cls} main={on_main} err={:?}", e)
                     }
@@ -7400,6 +7454,13 @@ impl Vm {
     }
 
     fn invoke(&mut self, midx: GIdx, args: Vec<V>, kind: InvokeKind) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("avax/crypto") {
+                    println!("[cryptodbg] invoke-outer {}.{}", ms.0, ms.1);
+                }
+            }
+        }
         self.invoke_inner(midx, args, kind, false)
     }
 
@@ -7421,6 +7482,56 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            use std::cell::Cell;
+            thread_local! {
+                static DEPTH: Cell<u32> = const { Cell::new(0) };
+            }
+            let d = DEPTH.with(|c| {
+                let v = c.get() + 1;
+                c.set(v);
+                v
+            });
+            struct Reset;
+            impl Drop for Reset {
+                fn drop(&mut self) {
+                    DEPTH.with(|c| c.set(c.get().saturating_sub(1)));
+                }
+            }
+            let _reset = Reset;
+            {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static INVK: AtomicU64 = AtomicU64::new(0);
+                let n = INVK.fetch_add(1, Ordering::Relaxed);
+                if n % 50000 == 49999 {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
+                    }
+                }
+            }
+            if (150..156).contains(&d) {
+                if let Ok(ms) = self.method_sig(midx) {
+                    println!("[cryptodbg] DEPTH-{} at {}.{}", d, ms.0, ms.1);
+                }
+            }
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("ipher") || ms.0.contains("KeySpec") || ms.0.contains("ParameterSpec") {
+                    println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
+                    if ms.1 == "processBytes" {
+                        let lens: Vec<String> = args.iter().map(|v| match v {
+                            V::I32(x) => format!("i{x}"),
+                            V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Array { data, .. }) => format!("arr{}", data.len()),
+                                Some(Obj::Host { .. }) => "host".to_string(),
+                                _ => format!("ref{h}"),
+                            },
+                            other => format!("{other:?}"),
+                        }).collect();
+                        println!("[cryptodbg] processBytes args={lens:?}");
+                    }
+                }
+            }
+        }
         static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *IDBG.get_or_init(|| std::env::var_os("OVELO_INVDBG").is_some()) {
             static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -7444,7 +7555,26 @@ impl Vm {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
                                 };
-                                eprintln!("[mtrace] {td}.{n}{recv}");
+                                // OVELO_MTRACEA: also append the first few
+                                // argument slots so state-machine integers
+                                // (moveToState target state, expected state)
+                                // become visible in the trace.
+                                let argstr = if std::env::var_os("OVELO_MTRACEA").is_some() {
+                                    let mut s = String::new();
+                                    for a in args.iter().skip(1).take(4) {
+                                        match a {
+                                            V::I32(i) => s.push_str(&format!(" i{i}")),
+                                            V::I64(i) => s.push_str(&format!(" j{i}")),
+                                            V::Ref(h) => s.push_str(&format!(" h{h}")),
+                                            V::F32(x) => s.push_str(&format!(" f{x}")),
+                                            V::F64(x) => s.push_str(&format!(" d{x}")),
+                                        }
+                                    }
+                                    s
+                                } else {
+                                    String::new()
+                                };
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")
@@ -7575,6 +7705,9 @@ impl Vm {
                         if let Some(r) = self.scalar_virtual(midx, *v, &args)? {
                             return Ok(Some(r));
                         }
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            println!("[cryptodbg] NULL-RECEIVER {}", self.describe_method(midx));
+                        }
                         return Err(self.throw_builtin(
                             "Ljava/lang/NullPointerException;",
                             &format!(
@@ -7596,6 +7729,17 @@ impl Vm {
                     Some(V::Ref(_))
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
+                }
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "getCipher" {
+                            println!("[cryptodbg] vinvoke {} recv={}", ms.1, match self.heap.get(recv) {
+                                Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                                Some(Obj::Instance { .. }) => "instance".to_string(),
+                                _ => "other".to_string(),
+                            });
+                        }
+                    }
                 }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
                 // NOTE: an earlier guard routed cross-family invokes on
@@ -7672,6 +7816,31 @@ impl Vm {
                             return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
                                 self, recv, which,
                             ))));
+                        }
+                    }
+                }
+                // Resolution-independent cipher routing: virtual invokes of
+                // javax.crypto.Cipher methods on host cipher receivers never
+                // reach the io bridge — resolution lands on decls whose
+                // owner string misses the exact-class dispatch arm, and the
+                // dex catch-all in keepassdx's CipherFactory wraps the
+                // resulting failure as InvalidAlgorithmDatabaseException.
+                // Key on the receiver's host state instead (same pattern as
+                // the DigestInputStream/CipherInputStream stream hooks).
+                if let Some(Obj::Host { state: crate::value::HostState::Cipher { .. }, .. }) = self.heap.get(recv) {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            println!("[cryptodbg] cipher-recv invoke {}", ms.1);
+                        }
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if matches!(ms.1.as_str(), "init" | "update" | "doFinal" | "getInstance") {
+                            if let Ok(Some(r)) = jdk::io::cipher_call(self, &ms.1, &args) {
+                                if let Some(v) = r {
+                                    return Ok(Some(v));
+                                }
+                                return Ok(None);
+                            }
                         }
                     }
                 }
@@ -8070,6 +8239,9 @@ impl Vm {
                 // `Aot` so each method is attempted at most once.
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
                     let eligible = self.sig_int_typed(loc.midx);
+                    if eligible && std::env::var_os("OVELO_AOTDBG").is_some() {
+                        eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
+                    }
                     if eligible {
                         let code = self
                             .dex_of(loc.midx)
@@ -9436,6 +9608,20 @@ impl Vm {
                 eprintln!("[exec] enter {eff}");
             }
         }
+        if crate::dbg_flag("OVELO_LCDBG") {
+            let eff = self.describe_method(loc.midx);
+            if eff.contains("LifecycleRegistry;.moveToState")
+                || eff.contains("LifecycleRegistry;.handleLifecycleEvent")
+                || eff.contains("LifecycleRegistry;.setCurrentState")
+            {
+                let ord = args
+                    .get(1)
+                    .map(|v| crate::jdk::lang::enum_ordinal(self, *v))
+                    .unwrap_or(-1);
+                let thish = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                eprintln!("[lc] {} h{thish} arg-ordinal={ord}", eff.split('(').next().unwrap_or(""));
+            }
+        }
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
             thread_local! {
@@ -10510,11 +10696,13 @@ impl Vm {
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = stored.and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iget {} obj={} -> {:?} in {}",
+                        "[ftrace] iget {} obj={} -> {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
+                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -10554,11 +10742,13 @@ impl Vm {
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = r(0).ok().and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iput {} obj={} <- {:?} in {}",
+                        "[ftrace] iput {} obj={} <- {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
+                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }

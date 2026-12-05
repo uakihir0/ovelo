@@ -2741,7 +2741,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         vm.gc_mark
                     );
                 }
-                if vm.heap.occupied() >= vm.gc_mark {
+                if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
                     vm.collect_garbage(&mut roots);
                 }

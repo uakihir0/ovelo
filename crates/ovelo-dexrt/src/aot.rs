@@ -140,6 +140,9 @@ impl Aot {
         }
         let ptr = module.get_finalized_function(fid);
         if !ptr.is_null() {
+            if aotdbg() {
+                eprintln!("[aot] compiled m{midx}");
+            }
             self.fns.insert(
                 midx,
                 #[allow(unsafe_code)]
@@ -178,6 +181,12 @@ impl Aot {
 }
 
 /// IR-build one method. `None` = stay on the interpreter.
+/// Whether OVELO_AOTDBG rejection tracing is enabled.
+fn aotdbg() -> bool {
+    static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *D.get_or_init(|| std::env::var_os("OVELO_AOTDBG").is_some())
+}
+
 fn build_function(
     midx: u64,
     code: &CodeItem,
@@ -185,9 +194,20 @@ fn build_function(
     cfg: TargetFrontendConfig,
 ) -> Option<Function> {
     if !code.tries.is_empty() {
+        if aotdbg() {
+            eprintln!("[aot] reject m{midx} tries={}", code.tries.len());
+        }
         return None; // guest catch handlers stay interpreted
     }
-    let table = decode_all(&code.insns).ok()?;
+    let table = match decode_all(&code.insns) {
+        Ok(t) => t,
+        Err(_) => {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} decode");
+            }
+            return None;
+        }
+    };
     let last = table.last()?;
     if !matches!(last.opcode, 0x0e..=0x10) {
         return None; // method must end in a return
@@ -230,6 +250,9 @@ fn build_function(
 
     for (i, ins) in table.iter().enumerate() {
         if ins.is_payload() || !whitelisted(ins.opcode) {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} op{:#04x}@{}", ins.opcode, ins.offset);
+            }
             return None;
         }
         if i > 0 {

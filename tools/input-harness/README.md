@@ -23,11 +23,15 @@ pixels scale to logical window points by the capture fraction:
 
 ```
 screenX = windowX + (captureFracX * logicalWidth)
-screenY = windowY + 32 + (captureFracY * logicalHeight)
+screenY = windowY + (captureFracY * logicalHeight)
 ```
 
-The ovelo window is logical 360x672 unless resized. Getting this wrong
-lands clicks 32pt high — the historical "touch unhandled" artifact.
+The ovelo window is logical 360x672 unless resized. Note: the +32 title-bar
+term was measured WRONG for the current frameless chrome — including it
+overshoots by ~56 capture px (aiming at the settings gear hit the group
+collapse chevron instead). Validated empirically against chevron/checkbox
+hit positions 2026-12-05. Prefer computer-tool clicks at visual coordinates
+when available; they need no conversion.
 
 ## Timing
 
