@@ -2861,10 +2861,8 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // need the same host re-drive as any other interop view. Only
         // compose/platform owners (AndroidComposeView itself) stay
         // excluded — those are measured by compose's own pass.
-        let interop_zero = dbg_flag("OVELO_INTEROP_REDRIVE")
-            && parent_is_dex
-            && (!info.desc.contains("compose") || info.desc.contains("viewinterop"))
-            && !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
+        let interop_zero = std::env::var("OVELO_INTEROP_REDRIVE").map(|v| v != "0").unwrap_or(true)
+            && interop_redrive_eligible(parent_is_dex, &info.desc, info.frame)
             && ovelo_dexrt::zero_redrives(vm, h) < 24;
         if interop_zero {
             ovelo_dexrt::bump_zero_redrives(vm, h);
@@ -3138,6 +3136,20 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
 
 /// Extent a measure/layout re-drive uses for a dex subtree root: the view's
 /// own prior frame when it has one, else its parent's, else the window.
+/// Whether a zero-framed interop view qualifies for the host measure
+/// re-drive. viewinterop containers (ViewFactoryHolder) are classic-view
+/// bridges: compose delegates their measurement to the embedded classic
+/// hierarchy, and when that delegation never arrives the container sits
+/// at 0x0 forever — visually erasing its whole subtree even though the
+/// content inside measures and hit-tests correctly. compose/platform
+/// owners (AndroidComposeView itself) stay excluded: those are measured
+/// by compose's own pass and the re-drive would fight it.
+fn interop_redrive_eligible(parent_is_dex: bool, desc: &str, frame: Option<(i32, i32, i32, i32)>) -> bool {
+    parent_is_dex
+        && (!desc.contains("compose") || desc.contains("viewinterop"))
+        && !matches!(frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
+}
+
 fn measure_drive_extent(
     own: Option<(i32, i32, i32, i32)>,
     parent: Option<(i32, i32, i32, i32)>,
@@ -3492,6 +3504,26 @@ mod tests {
     /// landed a zero frame would otherwise be re-measured with EXACTLY 0x0
     /// forever (self-sustaining zero loop; the parent extent is the correct
     /// fallback because zero frames never reflect real measured content).
+    #[test]
+    fn viewinterop_containers_are_interop_redrive_eligible() {
+        // Regression for the edit-screen erasure (compat.md cont.119-120):
+        // the navigation-created ViewFactoryHolder sat at 0x0 forever —
+        // the compose exclusion in the re-drive filter swallowed it even
+        // though its measurement is classic-view business. Pre-fix this
+        // test fails: the viewinterop carve-out is absent.
+        let zero = Some((0, 0, 0, 0));
+        let real = Some((0, 0, 360, 640));
+        let vfh = "Landroidx/compose/ui/viewinterop/ViewFactoryHolder;";
+        assert!(interop_redrive_eligible(true, vfh, zero));
+        assert!(interop_redrive_eligible(true, "Landroidx/fragment/app/FragmentContainerView;", zero));
+        // compose platform owners stay excluded — compose measures them
+        assert!(!interop_redrive_eligible(true, "Landroidx/compose/ui/platform/AndroidComposeView;", zero));
+        assert!(!interop_redrive_eligible(true, "Landroidx/compose/ui/platform/ComposeView;", zero));
+        // non-dex parent / already-laid-out / nonzero frame: no redrive
+        assert!(!interop_redrive_eligible(false, vfh, zero));
+        assert!(!interop_redrive_eligible(true, vfh, real));
+    }
+
     #[test]
     fn zero_frame_does_not_feed_back_into_measure_drive() {
         let zero = Some((0, 0, 0, 0));
