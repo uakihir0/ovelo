@@ -2774,3 +2774,32 @@ static class, (b) disassemble the scope-construction sites to find the
 exact static types at the plus invocations, (c) check what the generic
 host fallback returns for unshimmed plus — if garbage/null, the context
 chain breaks exactly as observed.
+
+## plus-shim theory fully dead (Dec 5 cont. 10)
+
+Broadened CTXDBG logs every plus/minusKey/fold invocation on ANY host
+receiver regardless of static class: ZERO hits in a full run. Since
+`universal` is provably the method path for the host Main dispatcher
+(it carries the isDispatchNeeded/dispatch arms), plus is NEVER invoked
+on host objects at all — context construction in the app must go
+through dex-side paths that never touch the host dispatcher as a
+plus receiver. The entire plus-shim family of theories is dead.
+
+Open mechanism, restated cleanly: `repeatOnLifecycle$3$1.invokeSuspend →
+removeObserver` runs inside the kotlinx CoroutineScheduler (crash trace
+evidence). Two live readings: (a) the coroutine was NEVER main — the
+launch itself resolved to the default scheduler, so the whole chain
+(launch, collect, finally) runs on workers; the crash is then just the
+visible symptom; (b) attribution is lost mid-chain at a resume. Reading
+(a) is now the more economical hypothesis — if launch itself defaults,
+there is nothing to lose. The discriminating measurement: whether ANY
+repeatOnLifecycle/lifecycleScope frame EVER executes main-attributed —
+instrument dispatch_task/run_on_main with a class-name filter for
+RepeatOnLifecycle and compare enqueue attribution vs execution thread
+directly. Also worth checking: how `launch` resolves its dispatcher when
+the scope context IS correct — the intercept step
+(`CoroutineDispatcher.interceptContinuation`) is a host-object method on
+the Main dispatcher — if unimplemented/stubbed, the continuation wrapper
+kotlinx relies on for resumption never forms and all resumes fall to the
+submitting scheduler — CHECK FIRST: interceptContinuation is the one
+dispatcher method never audited.

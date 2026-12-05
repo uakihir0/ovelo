@@ -2562,6 +2562,14 @@ pub(crate) fn call(
 
 /// Methods that mean the same thing on every object.
 fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CTXDBG") && matches!(name, "plus" | "minusKey" | "fold") {
+        let recv_host = matches!(args.first(), Some(V::Ref(h)) if matches!(
+            vm.heap.get(*h), Some(Obj::Host { .. })
+        ));
+        if recv_host {
+            eprintln!("[ctxdbg] {name} class={class} recv={}", class_of(vm, args[0]));
+        }
+    }
     // Static/interface dispatch through Object must still observe the
     // receiver's concrete Point implementation.
     if matches!(name, "toString" | "hashCode") {
