@@ -3428,3 +3428,69 @@ cycle. In real Android the same storm exists but the keyed effects
 survive recomposition — so the residual mystery is WHY relaunching
 happens at all: LaunchedEffect keys are stable, pointing at
 slot-table/remember instability as the true root).
+
+## cont.33 — dexrt.type crash evidence + GC-liveness hypothesis (in progress)
+
+Drain-diff analysis (enqueue vs ran classes, DRAINDBG) cleared the
+queue-processing layer: everything enqueued runs — workers included
+(the earlier "Worker never ran" readout was an artifact: worker runs
+end in the park pseudo-error, never in `ran` Ok lines). The interesting
+asymmetry collapsed to nothing.
+
+But the worker error stream yielded the first concrete corruption
+evidence: two CoroutineScheduler$Worker executions died with
+`DEX_UNSUPPORTED dexrt.type: iget hNNN field=Lkotlin/collections/builders/MapBuilder;.isReadOnly kind=None`
+inside `TasksThemeKt$$ExternalSyntheticLambda4.invoke` →
+`SynchronizedLazyImpl.getValue` → `IconByLabelKt.iconExists` →
+`DrawerViewModel$updateFilters$1`. `kind=None` means `heap.get(h)`
+returned NOTHING — the receiver object is absent from the heap:
+either freed by GC while still referenced, or a stale/confused handle.
+The mid-construction MapBuilder is referenced ONLY from the
+constructing coroutine's frames (the lazy value is not yet published),
+so it is exactly the object class that dies if the conservative
+worker-stack scan misses a reference.
+
+UNIFIED GC-LIVENESS HYPOTHESIS: if the conservative scan of suspended
+worker-coroutine stacks (or its per-generation cache) misses live
+references, objects die while suspended coroutines still hold them —
+on resume the stale handle crashes the coroutine at first use. This
+explains the entire restart-starvation phenomenology: mass
+cancelled-before-start jobs (their machine/continuation objects or
+closures collected), zero-resume collection machines, composition
+abandonment, frame-chain death — all as downstream symptoms of
+corrupted object graphs, and the strong run-to-run variance. It also
+explains why low-complexity compose apps (sudoku) survive: fewer
+suspension points, fewer mid-construction objects, less GC pressure.
+
+EXPERIMENT IN FLIGHT: OVELO_NOGC=1 gate added at the cli gc-mark
+collect callsite. First (unverified-binary) run showed zero
+dexrt.type errors and wider query activity — but the release binary
+predated the patch, so the run is a CONTROL, and zero errors there
+means the crash is flaky/run-dependent: multi-run counts required
+(memory rule). Next: rebuild confirmed, 2x control vs 2x NOGC counts
+of dexrt.type + wide-row SELECTs; if NOGC kills the crashes and the
+row query issues, audit the scan cache/generation invalidation and
+the stack-range coverage as the root fix.
+
+## cont.34 — NOGC experiment inconclusive-negative; crash is rare/flaky
+
+Multi-run discrimination (memory rule applied): 2x OVELO_NOGC vs 2x
+control boots — dexrt.type errors ZERO in all four (the original pair
+appeared only in the DRAINDBG-instrumented run), rows= counts
+statistically identical (532/532 vs 532/526). MEMDBG shows the heap
+sits just under gc_mark for most of the boot window (67.3k vs 71.6k
+at frame ~1075) so GC barely fires during boot — meaning (a) the NOGC
+experiment is mostly a no-op in the window that matters and cannot
+confirm or refute liveness corruption, and (b) if corruption explains
+the boot-window stall, boot-time GC is unlikely to be its source.
+The MapBuilder/isReadOnly crash remains real but rare; alternative
+cause — register/type confusion producing a handle that never
+existed — not separable yet. The restart-starvation leaf is therefore
+NOT explained by GC liveness as tested. Open probes for next segment:
+(1) longer runs where GC definitely fires, counting dexrt.type with
+GC on vs off; (2) igetnull/ftrace on MapBuilder receiver lineage to
+distinguish stale-handle vs garbage-handle; (3) since queue/trampoline,
+suspend/resume primitives, workers, CAS and lifecycle propagation all
+verified healthy, re-focus on the compose-side launch path with a
+minimal repro: a dex-level probe whether LaunchedEffect/rememberObserver
+onRemembered ever fires for the collection effect.
