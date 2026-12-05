@@ -13230,11 +13230,17 @@ mod format_tests {
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
         // grouping edge cases: negative numbers keep the sign outside the
         // grouped magnitude; small values are unchanged; zero groups.
-        assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(-1234567)]), "-1,234,567");
+        assert_eq!(
+            simple_format(&mut vm, "%,d", &[V::I32(-1234567)]),
+            "-1,234,567"
+        );
         assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(999)]), "999");
         assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(0)]), "0");
         // literal percent and mixed plaintext pass through untouched
-        assert_eq!(simple_format(&mut vm, "100%% of %,d", &[V::I32(1000)]), "100% of 1,000");
+        assert_eq!(
+            simple_format(&mut vm, "100%% of %,d", &[V::I32(1000)]),
+            "100% of 1,000"
+        );
         // Quantity-string grouping regression: the exact Material Files
         // volume template — non-positional `%,d` with multiple sequential
         // args must format every substitution with thousands grouping.
