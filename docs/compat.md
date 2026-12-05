@@ -5230,3 +5230,47 @@ post-tap — dump the actual node/view hierarchy with sizes and identify
 which handles the zero-width owners are. That gives definitive
 attribution: is ANY edit-screen node non-zero, and exactly which ancestor
 first carries zero width.
+
+## cont.105 — nodedump oscillation + onMeasure never fires: the interop-measure-gap theory
+
+Two decisive measurements (tasks.org, post-tap edit window):
+
+1. NODEDUMP aggregate across 155 sweeps: 181 distinct LayoutNodes, 119 ever
+   nonzero — including FULL-SIZE 360×640 `AndroidComposeView$RootModifierNode`
+   and `AnimatedContentTransitionScopeImpl$SizeModifierNode` — yet the SAME
+   handles (h104174, h88626) also appear measured 0×0 in other sweeps. Nodes
+   oscillate full↔zero across sweeps (possibly partly a mid-measure snapshot
+   artifact, but the permanent visual blankness says the zero state is real at
+   least some of the time). The transition size modifier reaching 360×640
+   REFUTES the stuck-at-zero-size-animation theory: the animated content
+   container is NOT permanently zero — the zero measurement is localized or
+   intermittent, not a frozen animation.
+
+2. MTRACE=`AndroidComposeView;.onMeasure` + MTRACEA=1 across a full boot+tap
+   run: ZERO hits — not even at boot while the list renders fine. Either the
+   host `measure` builtin never reaches the dex onMeasure for compose views
+   (cache_hit / measuring gate at view.rs:6212, or the host walk never drives
+   measure on the view at all), or host-initiated dex invocations bypass the
+   invoke-opcode mtrace path (instrumentation blind spot — caveat).
+
+THEORY (interop measure gap): the host measure walk (guest.rs walk) drives
+measure only at dex-subtree roots — nodes whose parent is NOT a dex view.
+Edit-screen content lives inside compose-interop: FragmentContainerView is a
+child OF compose interop (its parent chain is dex/compose), so parent_is_dex
+is true and the host NEVER drives its measure. In real Android the compose
+AndroidView interop layout node measures the embedded view itself during the
+compose measure pass. If ovelo's dex-side interop measure path has any gap,
+the embedded view hierarchy never receives a real measure pass → compose
+reads 0×0 sizes from the interop → everything downstream collapses to zero.
+Boot-window compose works because the list rows' ComposeViews sit inside
+RecyclerView children — classic view measure drives them before the interop
+boundary.
+
+NEXT VERIFICATION: (a) check whether the compose interop measure call —
+compose's `AndroidViewHolder`/interop `onMeasure` or the raw `View.measure`
+invoke issued from the interop layout node — ever fires post-tap: MTRACE
+filter `AndroidFragment` / `FragmentContainerView` measure-chain methods in
+the tap window. (b) If absent, the fix is in the host-side interop measure
+bridge: when compose measures an interop-embedded view, drive the real dex
+measure recursively. (c) Also verify whether host-initiated dex invokes hit
+the mtrace path at all — negative would invalidate the zero-hit evidence.
