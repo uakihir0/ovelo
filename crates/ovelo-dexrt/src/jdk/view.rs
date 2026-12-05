@@ -4557,7 +4557,19 @@ pub(crate) fn call(
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
-                    let due_at = (now_ms() + delay.max(0)) as u64;
+                    // Vsync quantization: a frame callback never runs in
+                    // the same millisecond window it was posted in — it
+                    // lands on the next 16ms frame boundary at the
+                    // earliest, like a real vsync-driven Choreographer.
+                    // Without this a re-posting Compose frame clock spins
+                    // back-to-back on this cooperative VM (thousands of
+                    // frames per second), starving the coroutine
+                    // dispatcher whose continuations drive click
+                    // handling, navigation and animation completion.
+                    let frame_ms = 16i64;
+                    let now = now_ms();
+                    let next_tick = (now / frame_ms + 1) * frame_ms;
+                    let due_at = (now + delay.max(0)).max(next_tick) as u64;
                     if crate::dbg_flag("OVELO_DRAINDBG") {
                         let cls = class_of(vm, V::Ref(cb));
                         eprintln!("[drain] push framecb h{cb} {cls} delay={delay} due_at={due_at}");

@@ -2407,7 +2407,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let mut claimed = false;
             if let Some((vm, _)) = &mut guest {
                 match sup.supervise("touch", || vm.dispatch_touch(tx, ty, a)) {
-                    worker::Outcome::Ok(Ok(b)) => claimed = b,
+                    worker::Outcome::Ok(Ok(b)) => {
+                        claimed = b;
+                        if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                            eprintln!("[inputdbg] a={a} x={tx} y={ty} claimed={b}");
+                        }
+                    }
                     worker::Outcome::Ok(Err(e)) => {
                         println!("touch crashed: {}", e.cause());
                     }
