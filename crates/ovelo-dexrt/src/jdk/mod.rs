@@ -3130,7 +3130,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             // wakeups, so wait out only a short slice while interleaving
             // other queued work, then let the caller re-check its condition
             // in the same activation.
-            if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+            // The main thread must drain too: HandlerThread-style guests
+            // (Mastodon's Ll0/q;) wait on the main thread for a worker
+            // to publish its Handler, and the publication only happens
+            // when the drain below runs the worker's queued run().
+            {
                 let timeout_ms = match args.get(1).copied() {
                     Some(V::I64(m)) => m.max(0),
                     Some(V::I32(m)) => (m as i64).max(0),

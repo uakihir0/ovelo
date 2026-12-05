@@ -3515,6 +3515,11 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
                     "Llibcore/",
+                    // AOSP-internal conscrypt classes exist on real
+                    // Android — okhttp's platform detection probes them
+                    // reflectively and expects them present (missing
+                    // methods then steer it to a fallback platform).
+                    "Lcom/android/org/conscrypt/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));
