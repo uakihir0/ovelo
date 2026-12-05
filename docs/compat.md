@@ -5342,3 +5342,42 @@ NEXT LEAF (in priority order):
    migration-98, callbackFlow residue.
 3. The measure fix regression test + numbers are committed; GCCENSUS/MEMDBG
    frame-throughput numbers still owed for the kicker checklist.
+
+## cont.108 — click-chain probe correction: mtrace blind spots + the lambda's branch structure
+
+1. INSTRUMENTATION CORRECTION (methodology): host performClick (view.rs:5714)
+   invokes the click listener via vm.call_virtual — opcode-level MTRACE never
+   sees host-initiated entries. BUT the lambda's INTERNAL dex invokes would
+   still hit mtrace if the body executes. Fragment lifecycle methods are
+   host-driven — invisible to mtrace entirely. Zero TaskListFragment mtrace
+   hits is therefore INCONCLUSIVE for the chain after the first dex invoke,
+   but the first dex invoke itself (the lambda body's inner invokes) must
+   appear if the lambda body runs at all.
+
+2. DEX STATIC ANALYSIS of the row-click lambda
+   (Lorg/tasks/tasklist/TaskViewHolder$$ExternalSyntheticLambda0;->onClick,
+   classes2.dex): it is a shared synthetic branching on `$r8$classId` via
+   packed-switch. The row-click branch is a DIRECT call:
+   `Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`
+   — no channel, no coroutine on this path! (The coroutine branch —
+   lifecycleScope.launch(BaseInvoker$execute$3) — is the CHECKBOX-toggle
+   branch; the date-picker branch is a third.) So the row-click chain is
+   synchronous dex: lambda -> TaskListFragment.onClick. IMPORTANT PACKAGE
+   FACT: TaskListFragment is Lcom/todoroo/astrid/activity/ — the cont.107
+   probe filter "tasks/tasklist" could never match the fragment itself.
+
+3. CONSEQUENCE: if the lambda body executes the row branch, the invoke of
+   TaskListFragment.onClick is a plain dex invoke-virtual that mtrace WOULD
+   capture (filter "TaskListFragment" ran in /tmp/tl3.log — zero hits despite
+   a confirmed performClick). Two live explanations: (a) the lambda body
+   never executes — host listener invocation silently fails or never fires;
+   (b) the lambda runs a different branch (checkbox/date) because the
+   classId byte or the hit target is wrong. DISCRIMINATOR: MTRACE filter
+   "tasklist/TaskViewHolder" — the lambda body invokes getTask() (in
+   Lorg/tasks/tasklist/TaskViewHolder;) in EVERY branch, so ANY lambda
+   execution yields hits; zero hits = explanation (a), host-side listener
+   invocation is broken.
+
+4. NEXT after that: read the rest of host performClick (the
+   has_custom_click_listener branch — does it actually call_virtual the
+   listener's onClick, and does it swallow errors?). Check the Err path.
