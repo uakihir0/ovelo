@@ -5182,6 +5182,12 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
     let core_start = sub.find(['0', '#', '.'])?;
     let core_end = sub.rfind(['0', '#', '.'])? + 1;
     let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
+    // Java substitutes the currency sign in the affixes: U+00A4 becomes
+    // the localized symbol and the doubled form the ISO 4217 code. The
+    // runtime's single en-US locale models USD.
+    let prefix_owned = prefix.replace("¤¤", "USD").replace('¤', "$");
+    let suffix_owned = suffix.replace("¤¤", "USD").replace('¤', "$");
+    let (prefix, suffix) = (prefix_owned.as_str(), suffix_owned.as_str());
     let (int_part, frac_part) = match core.split_once('.') {
         Some((i, f)) => (i, f),
         None => (core, ""),
@@ -13806,5 +13812,25 @@ mod locale_tests {
         assert_eq!(locale_call(&mut vm, zh, "getScript"), "Hant");
         assert_eq!(locale_call(&mut vm, zh, "getCountry"), "TW");
         assert_eq!(locale_call(&mut vm, zh, "getVariant"), "POSIX");
+    }
+}
+
+#[cfg(test)]
+mod currency_format_tests {
+    use super::decimal_format;
+
+    #[test]
+    fn currency_sign_renders_symbol_and_iso_code() {
+        assert_eq!(
+            decimal_format("¤#,##0.00", 1234.5).as_deref(),
+            Some("$1,234.50")
+        );
+        assert_eq!(
+            decimal_format("¤¤#,##0.00", 1234.5).as_deref(),
+            Some("USD1,234.50")
+        );
+        // Non-currency patterns are untouched.
+        assert_eq!(decimal_format("#,##0%", 0.85).as_deref(), Some("85%"));
+        assert_eq!(decimal_format("#,##0.00", -42.5).as_deref(), Some("-42.50"));
     }
 }
