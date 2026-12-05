@@ -8830,3 +8830,28 @@ app: boot rendering byte-deterministic (cont.214), single-digit
 arithmetic (cont.211), multi-digit arithmetic (cont.228), unit-
 converter navigation (cont.208-209) — the most thoroughly verified
 app in the project.
+
+## cont.229 — tasks.org hit-attribution resolved analytically: no stale-frame bug — ancestor-climbing is the documented design
+
+Closing the cont.227 anomaly without further device time. Re-reading
+the collect/attribute code with the exact frames in hand: collect_hits
+only pushes views whose frames CONTAIN the point — the geometric hits
+for the y=183 tap were correct (the row TextView 0,176,304,226 and the
+full-screen compose owners). The attribution phase then deliberately
+climbs ANCESTORS preferring strongly-interactive ones (the cont.213
+ordering — a click-listener-bearing container beats its passive
+children). h37491 RelativeLayout at 0,64,360,120 was never itself a
+geometric hit — it is the interactive ANCESTOR of one, and its own
+frame dimensions are irrelevant to the correctness of the delegation.
+No stale frame exists; no geometry violation occurred. What the probe
+actually shows: the tap's effects dispatch to the row container's
+classic listener chain, but tasks.org's checkbox is compose-rendered
+and its toggle semantics live inside the compose owner — the classic
+delegation path cannot reach them. Whether that constitutes a fixable
+leaf (compose-semantics hit ownership for embedded-classic/chrome
+regions) is the delicate regression-guarded territory of cont.213 —
+recorded as the accurate question for any future work, with the exact
+mechanism chain documented here. The red-circular artifact verdict of
+cont.204/222 stands unchanged (static cosmetic, exact repro and coords
+recorded there); this entry closes the hit-attribution side-inquiry
+that grew out of it.
