@@ -9514,3 +9514,19 @@ survives — cont.257 — so wholesale remember failure is unlikely).
 Discriminating probe (queued): trace the Job object lineage — the parent
 job of the MutatorMutex mutation continuations vs the job of the live
 composition coroutine scope.
+
+## cont.254 — binding-time hypothesis REFUTED: dwell BEFORE the focus tap does not help either
+
+Experiment: deterministic script reordered (/tmp/k9det5.txt) — navigate,
+waitidle 1500, then a 15s dwell BEFORE the focus tap at (204,457), then
+type. If the session were binding to a still-animating transition-remnant
+composition, settling first would bind it to the stable final composition.
+Result: identical failure — 16/16 readbacks, churn per connection
+generation (conn h55814 "o"→"om" then reset), detector 8 columns, field
+empty. Combined with cont.251 (dwell after tap), both timing orderings are
+refuted: the forgotten-scope parentage of input-session mutations is NOT a
+transition-timing artifact. The evidence now points at coroutine-context
+mis-parenting in the dex execution of the session machinery itself — the
+mutation continuation captures a job that belongs to a scope compose
+correctly forgot, meaning the capture path (input connection → session →
+mutation) threads a stale/wrong coroutine context in ovelo's execution.
