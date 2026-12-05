@@ -8601,3 +8601,19 @@ host-field/getColorLong/lenient-coercion suites). dexrt stands at 257
 green; the honest state is that further coverage must come from new
 leaves discovered through new workloads, not from retrofitting tests
 onto paths already pinned.
+
+## cont.219 — integration timing guard LANDED: byte-deterministic post-tap scenario pinned as an input-starvation regression test
+
+The guard scoped in cont.218 implemented as tools/input-timing-guard.sh
+— executable evidence: booting the calculator with a single scripted
+digit tap produces byte-identical captures across independent runs
+(md5 b44532845d6e0a7852f75ffdf0255177 twice), distinct from the boot
+canonical (0dcd863582459fe8135cb34a9169532d). The guard fails in
+exactly the starvation signature: capture == boot canonical means the
+tap never landed (input pump starved); capture == neither means
+rendering/input behavior changed. Determinism holds because the boot
+is byte-deterministic (cont.214) and the tap lands deterministically
+on the same button — the digit state machine is pure. This is the
+first integration-level regression guard in the project, closing the
+input-starvation coverage item with executable evidence rather than a
+documentation shape.
