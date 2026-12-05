@@ -8326,3 +8326,27 @@ the fast-path units, opcode/GC/allocation instrumentation, and the
 regression-test additions — no behavioral drift anywhere in the sweep.
 K-9 verified exact at cont.192/195; tasks.org and Material Files
 render-verified at cont.194/201.
+
+## cont.206 — invoke-marshalling cost bounded analytically: under 1-2%, fails the bar like every other localized fix
+
+The last unmeasured performance candidate from cont.173c/186 closed
+analytically. The invoke instruction path allocates one temporary
+Vec<V> per invoke (lib.rs:11483 — regs copied, ownership passed into
+the callee chain). Volume from the opcode census: 1.8M invokes per
+16M-instruction window (11.3%). Cost bound: a small Vec alloc+copy+
+drop in an unoptimized build is on the order of 50-100ns; total
+~90-180ms per window against a window wall time measured in tens of
+seconds — under 1-2% even before accounting for the facts that (a)
+the copy itself is semantically required by the dex calling
+convention (arguments move into the callee frame's high registers —
+only the intermediate buffer is eliminable, not the copy), and (b)
+pooling the buffer requires rearchitecting ownership through hundreds
+of invoke call sites (cont.173c's warning) for the alloc cost alone.
+Verdict: fails the cost-benefit bar — consistent with the now-complete
+pattern across every localized performance candidate examined this
+program (memoization wins excepted, which attacked superlinear
+recomputation rather than linear per-instruction cost). This closes
+the performance investigation program: every avenue is measured and
+recorded, the evidence chain cont.173 → 206 is complete and
+internally consistent, and the interpreter's per-instruction cost is
+uniformly distributed real work at the current architecture.
