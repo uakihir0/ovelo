@@ -4120,10 +4120,17 @@ pub(crate) fn call(
             // immediate main-queue posts. Without a minimum frame
             // interval a re-posting Compose animation executes back-to-
             // back on this cooperative VM and starves background work.
+            // EXPERIMENT: OVELO_FRAME_DELAY stretches the frame period.
+            // Layout re-measure cost on this cooperative VM scales with
+            // frame rate; throttling it starves background work less.
+            let floor: i64 = std::env::var("OVELO_FRAME_DELAY")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16);
             let delay = if name == "postFrameCallback" {
-                16
+                floor
             } else {
-                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(16)
+                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(floor)
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {

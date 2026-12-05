@@ -7499,6 +7499,28 @@ impl Vm {
                         println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
                     }
                 }
+                if std::env::var_os("OVELO_INVKHIST").is_some() {
+                    use std::sync::Mutex;
+                    static HIST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
+                    let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", ms.0, ms.1);
+                        let mut dump = None;
+                        if let Ok(mut m) = h.lock() {
+                            *m.entry(key).or_insert(0) += 1;
+                            if n % 2_000_000 == 1_999_999 {
+                                let mut v: Vec<(String, u64)> = m.iter().map(|(k, c)| (k.clone(), *c)).collect();
+                                v.sort_by_key(|(_, c)| u64::MAX - *c);
+                                dump = Some(v.into_iter().take(12).collect::<Vec<_>>());
+                            }
+                        }
+                        if let Some(v) = dump {
+                            for (k, c) in v {
+                                println!("[invkhist] {c}x {}", &k[..k.len().min(95)]);
+                            }
+                        }
+                    }
+                }
             }
             if (150..156).contains(&d) {
                 if let Ok(ms) = self.method_sig(midx) {
@@ -7723,6 +7745,17 @@ impl Vm {
                     Some(V::Ref(_))
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
+                }
+                if std::env::var_os("OVELO_KPDBG").is_some() {
+                    static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.0.contains("keepass/database") || ms.0.contains("kotlin/collections") || ms.0.contains("java/util/Stack") {
+                            let n = KPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if n < 600 {
+                                println!("[kpdbg] {}.{}", &ms.0[1..ms.0.len().min(80)], ms.1);
+                            }
+                        }
+                    }
                 }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
