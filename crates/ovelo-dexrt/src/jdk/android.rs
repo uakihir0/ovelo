@@ -6086,6 +6086,19 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/View$MeasureSpec;" {
         measurespec_call(vm, name, args)
+    } else if class == "Landroid/view/KeyCharacterMap;" {
+        // Key event handling loads the device character map before
+        // translating key codes. The virtual keyboard answers FULL;
+        // deviceHasKey(s) is true so guests treat the soft-keyboard
+        // host as a full keyboard — both were unimplemented stubs hit
+        // in a scripted PF Sudoku game-screen drive.
+        match name {
+            "load" => Some(Some(host(vm, "Landroid/view/KeyCharacterMap;", HostState::Empty))),
+            "getKeyboardType" => Some(Some(V::I32(4))), // KEYBOARD_TYPE_FULL
+            "deviceHasKey" | "deviceHasKeys" => Some(Some(V::I32(1))),
+            "isPrintingKey" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
     } else if class.ends_with("LayoutParams;")
