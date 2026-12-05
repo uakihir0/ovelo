@@ -5139,3 +5139,28 @@ revives if a fresh withFrameNanos registration re-posts. And composition
 DOES run post-tap (edit composable inits ×4-27) — the composition side is
 proven working; only animation progression (frame-driven recomposition)
 is frozen.
+
+## cont.101 — clean navigation-confirmed run: the frame chain RE-IGNITES at tap, dies after 3 pulses
+
+First input-verified co-traced run (DRAINDBG + compose/edit proof ×171):
+post-tap burst at t≈13s — frame clock dispatchCallback fires ×3,
+CancellableContinuationImpl resumes ×2, DispatchedContinuation ×1,
+AndroidComposeView lambdas ×8, then TOTAL SILENCE from t=14s onward.
+The invalidation path WORKS: the tap's state changes re-arm the frame
+chain and the animation starts progressing — but the chain dies again
+after ~3 pulses, mid-animation. The leaf is now the narrowest possible:
+what breaks between frame 3 and frame 4 of a post-boot animation.
+
+Noise ruled out: 471/473 drain errors are `ovelo.park@mod` on kotlinx
+scheduler workers (the normal idle-park control flow); entitlement.json
+FileNotFoundException is the app's benign billing probe.
+
+NEXT: capture the exact ordering of the t=13 burst — the last few
+operations before silence (who ran last, what did they post). If the
+frame-3 continuation re-registers into toRunOnFrame but the re-post of
+dispatchCallback never lands in frame_callbacks, the break is inside the
+postFrameCallback intercept path for re-posts; if it never re-registers,
+the continuation itself died — check for a swallowed exception in the
+animation step (try/catch in AOT-compiled frames is REJECTED by the
+cranelift whitelist — an AOT-compiled animation step that throws may
+die silently instead of unwinding!).
