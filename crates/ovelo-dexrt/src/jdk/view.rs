@@ -9611,10 +9611,28 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         }
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
+    // The theme item may itself be `?attr/x` (TYPE_ATTRIBUTE) — material3
+    // themes alias `floatingActionButtonStyle` through component-specific
+    // attrs — so chase the indirection through the theme before treating
+    // the result as a style id, the way Android's theme resolution does.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
-        if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
-            if let Some(ev) = res.style_item(style_ref, attr_id) {
-                style_hit!(ev);
+        let mut cursor = res
+            .style_item(ta_theme, a as u32)
+            .map(|ev| (ev.data_type, ev.data));
+        for _ in 0..8 {
+            match cursor {
+                Some((0x02, next)) => {
+                    cursor = res
+                        .style_item(ta_theme, next)
+                        .map(|ev| (ev.data_type, ev.data));
+                }
+                Some((_, style_ref)) => {
+                    if let Some(ev) = res.style_item(style_ref, attr_id) {
+                        style_hit!(ev);
+                    }
+                    break;
+                }
+                None => break,
             }
         }
     }
