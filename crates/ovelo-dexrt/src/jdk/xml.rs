@@ -1519,6 +1519,140 @@ pub(crate) fn pull_call(
     })
 }
 
+
+/// Pseudo slot: the serializer's output stream.
+const P_XMLSER_OUT: u32 = u32::MAX - 1101;
+/// Pseudo slot: 1 while a start tag is unclosed (attributes may follow).
+const P_XMLSER_OPEN: u32 = u32::MAX - 1102;
+
+fn xml_escape(t: &str, attr: bool) -> String {
+    let mut out = String::with_capacity(t.len());
+    for c in t.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' if attr => out.push_str("&quot;"),
+            '\'' if attr => out.push_str("&apos;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn ser_write(vm: &mut Vm, this: u32, bytes: &[u8]) {
+    let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) else {
+        return;
+    };
+    if out == 0 {
+        return;
+    }
+    let arr = crate::jdk::io::byte_arr(vm, bytes);
+    let _ = vm.call_virtual_rt(out, "write", &[arr]);
+}
+
+fn ser_close_open(vm: &mut Vm, this: u32) {
+    if crate::jdk::pseudo_get(vm, this, P_XMLSER_OPEN) == Some(V::I32(1)) {
+        ser_write(vm, this, b">");
+        crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(0));
+    }
+}
+
+/// org.xmlpull.v1.XmlSerializer — the KDBX vault writer serializes the
+/// entire database through android.util.Xml.newSerializer(); without it
+/// the content pipeline emitted zero-filled buffers and the vault was
+/// corrupt. Tag balance relies on the caller passing correct endTag
+/// names (the XmlPull contract), so no element stack is needed.
+pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "setOutput" => {
+            // (OutputStream, String encoding) or (Writer) — both resolve
+            // to the first Ref argument, the byte sink.
+            let out = args.get(1).copied().unwrap_or(V::Ref(0));
+            crate::jdk::pseudo_set(vm, this, P_XMLSER_OUT, out);
+            None
+        }
+        "startDocument" => {
+            ser_write(vm, this, b"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n");
+            None
+        }
+        "endDocument" => {
+            ser_close_open(vm, this);
+            if let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) {
+                if out != 0 {
+                    let _ = vm.call_virtual_rt(out, "flush", &[]);
+                }
+            }
+            None
+        }
+        "startTag" => {
+            ser_close_open(vm, this);
+            let tag = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            ser_write(vm, this, format!("<{tag}").as_bytes());
+            crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(1));
+            Some(V::Ref(this))
+        }
+        "endTag" => {
+            let tag = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            if crate::jdk::pseudo_get(vm, this, P_XMLSER_OPEN) == Some(V::I32(1)) {
+                ser_write(vm, this, b"/>");
+                crate::jdk::pseudo_set(vm, this, P_XMLSER_OPEN, V::I32(0));
+            } else {
+                ser_write(vm, this, format!("</{tag}>").as_bytes());
+            }
+            Some(V::Ref(this))
+        }
+        "attribute" => {
+            let aname = crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            let val = crate::jdk::sv(vm, args.get(3).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| crate::jdk::sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))))
+                .unwrap_or_default();
+            let esc = xml_escape(&val, true);
+            ser_write(vm, this, format!(" {aname}=\"{esc}\"").as_bytes());
+            Some(V::Ref(this))
+        }
+        "text" => {
+            ser_close_open(vm, this);
+            let t = crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let esc = xml_escape(&t, false);
+            ser_write(vm, this, esc.as_bytes());
+            Some(V::Ref(this))
+        }
+        "flush" => {
+            if let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) {
+                if out != 0 {
+                    let _ = vm.call_virtual_rt(out, "flush", &[]);
+                }
+            }
+            None
+        }
+        // Feature/property/configuration no-ops.
+        "setFeature" | "setProperty" | "setPrefix" | "getNamespace" | "getName"
+        | "getPosition" | "getDepth" | "getLineNumber" | "getColumnNumber"
+        | "getNamespacePrefix" | "ignorableWhitespace" | "processingInstruction"
+        | "comment" | "docdecl" | "entityRef" | "cdsect" | "getProperty"
+        | "getFeature" | "setOutputWriter" => {
+            if name == "getDepth" {
+                Some(V::I32(0))
+            } else {
+                None
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
