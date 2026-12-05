@@ -2738,6 +2738,9 @@ const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
+const P_WINDOW_ATTRS: u32 = u32::MAX - 1175;
+const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 1176;
+const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 1177;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -3204,6 +3207,19 @@ fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: b
         }
     }
     adapter_notify_views(vm, adapter);
+}
+
+fn new_window_attributes(vm: &mut Vm) -> V {
+    let attrs = host(
+        vm,
+        "Landroid/view/WindowManager$LayoutParams;",
+        HostState::Empty,
+    );
+    if let V::Ref(h) = attrs {
+        pseudo_set(vm, h, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, h, P_LP_HEIGHT, V::I32(-1));
+    }
+    attrs
 }
 
 pub(crate) fn call(
@@ -7625,13 +7641,42 @@ pub(crate) fn call(
             );
             Some(None)
         }
-        "getAttributes" => Some(Some(host(
-            vm,
-            "Landroid/view/WindowManager$LayoutParams;",
-            HostState::Empty,
-        ))),
-        "setAttributes"
-        | "setLayout"
+        "getAttributes" => {
+            let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+                .unwrap_or_else(|| new_window_attributes(vm));
+            pseudo_set(vm, this, P_WINDOW_ATTRS, attrs);
+            Some(Some(attrs))
+        }
+        "setAttributes" => {
+            let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+                .unwrap_or_else(|| new_window_attributes(vm));
+            if let (V::Ref(dst), Some(V::Ref(src))) = (attrs, args.get(1).copied()) {
+                if src != 0 && src != dst {
+                    let copied = match vm.heap.get(src) {
+                        Some(Obj::Host { fields, .. }) | Some(Obj::Instance { fields, .. }) => {
+                            fields.clone()
+                        }
+                        _ => Default::default(),
+                    };
+                    if let Some(fields) = fields_mut(vm, dst) {
+                        *fields = copied;
+                    }
+                }
+            }
+            pseudo_set(vm, this, P_WINDOW_ATTRS, attrs);
+            Some(None)
+        }
+        "setStatusBarColor" => {
+            pseudo_set(vm, this, P_WINDOW_STATUS_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "setNavigationBarColor" => {
+            pseudo_set(vm, this, P_WINDOW_NAV_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "setLayout"
         | "addFlags"
         | "clearFlags"
         | "setFlags"
@@ -7643,8 +7688,6 @@ pub(crate) fn call(
         | "setDimAmount"
         | "setWindowAnimations"
         | "setType"
-        | "setStatusBarColor"
-        | "setNavigationBarColor"
         | "setFormat"
         | "setWindowManager"
         | "setColorMode"
@@ -7755,11 +7798,15 @@ pub(crate) fn call(
             Some(Some(window_manager(vm, owner)))
         }
         "getLayoutInflater" => Some(Some(window_layout_inflater(vm, this))),
-        "getContainer"
-        | "getCurrentFocus"
-        | "getNavigationBarColor"
-        | "getStatusBarColor"
-        | "getMediaController" => Some(Some(stub_ret(vm, sig))),
+        "getStatusBarColor" => Some(Some(
+            pseudo_get(vm, this, P_WINDOW_STATUS_COLOR).unwrap_or(V::I32(0)),
+        )),
+        "getNavigationBarColor" => Some(Some(
+            pseudo_get(vm, this, P_WINDOW_NAV_COLOR).unwrap_or(V::I32(0)),
+        )),
+        "getContainer" | "getCurrentFocus" | "getMediaController" => {
+            Some(Some(stub_ret(vm, sig)))
+        }
         // AOSP `TextClock.onAttachedToWindow` registers the ticker and
         // calls updateTime(); subclasses that don't override attach
         // (fossify's MyTextClock) still expect the text to appear.
@@ -21109,4 +21156,76 @@ mod tests {
             assert_eq!(pseudo_get(&vm, rh, P_RECT_B), Some(V::I32(891)));
         }
     }
+
+    #[test]
+    fn window_attributes_and_bar_colors_are_stateful() {
+        let mut vm = test_vm();
+        let win = vm.alloc_host("Landroid/view/Window;", HostState::Empty);
+
+        for (set, get, color) in [
+            ("setStatusBarColor", "getStatusBarColor", 0xff112233u32 as i32),
+            ("setNavigationBarColor", "getNavigationBarColor", 0xff445566u32 as i32),
+        ] {
+            let _ = call(
+                &mut vm,
+                "Landroid/view/Window;",
+                set,
+                "(I)V",
+                &[V::Ref(win), V::I32(color)],
+            );
+            let got = match call(&mut vm, "Landroid/view/Window;", get, "()I", &[V::Ref(win)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{get} unresolved"),
+            };
+            assert_eq!(got, V::I32(color));
+        }
+
+        let first = match call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getAttributes",
+            "()Landroid/view/WindowManager$LayoutParams;",
+            &[V::Ref(win)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getAttributes unresolved"),
+        };
+        let second = match call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getAttributes",
+            "()Landroid/view/WindowManager$LayoutParams;",
+            &[V::Ref(win)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("second getAttributes unresolved"),
+        };
+        assert_eq!(first, second);
+
+        let V::Ref(attrs) = first else {
+            panic!("attributes are not an object")
+        };
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_WIDTH), Some(V::I32(-1)));
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_HEIGHT), Some(V::I32(-1)));
+        let replacement = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, replacement, P_DATA, V::I32(77));
+        let _ = call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "setAttributes",
+            "(Landroid/view/WindowManager$LayoutParams;)V",
+            &[V::Ref(win), V::Ref(replacement)],
+        );
+        assert_eq!(pseudo_get(&vm, attrs, P_DATA), Some(V::I32(77)));
+        pseudo_set(&mut vm, replacement, P_DATA, V::I32(88));
+        assert_eq!(
+            pseudo_get(&vm, attrs, P_DATA),
+            Some(V::I32(77)),
+            "setAttributes must copy rather than adopting the caller object"
+        );
+    }
+
 }
