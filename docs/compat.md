@@ -7862,3 +7862,58 @@ ABI-compatible design. The realistic near-term performance ceiling
 without these is the current ~1500 steps/ms; the invalidation
 granularity correctness leaf (cont.182-183) remains open but secondary
 for the same reason.
+
+## cont.187 — AOT tier-1 canonical verification: exact matches, no miscompilation on real apps
+
+Post-tier-1 canonical sweep: sudoku 3e5505db02f6d0aa9e3719244031b39e
+EXACT, K-9 welcome 525733745ceb0fee9fc31a9949153b94 EXACT — the
+reference-admission and return-object compilation paths produce
+bit-correct behavior on real workloads (a miscompiled reference move
+or return would corrupt any affected object graph visibly). Combined
+with the bit-exactness regression test this closes the tier-1 unit.
+
+## cont.188 — kicker-queue re-verification: Room TEXT-null / migration-98 / callbackFlow dismissals STAND (current-build evidence)
+
+Re-checked the three formally dismissed items (cont.20) against the
+current build rather than re-opening them: (1) Room TEXT-null — the
+live tasks.org render in cont.179 shows the "Write report" row read
+back from the app's own real database through the Room/DAO path —
+nullable TEXT handling end-to-end on the current build, consistent
+with the cont.20 JNI-path dismissal; the store DB at user_version 22
+matches this APK's schema version (the version confusion that seeded
+the original artifact). (2) migration-98 — the APK's correct schema
+version is what the database carries; no migration is needed or
+attempted, the "stall" was the foreign-fixture illusion exactly as
+dismissed. (3) callbackFlow/channel — no new symptom beyond the
+tracked flow-resumption liveness leaf; channel machinery fires as
+documented. No fixes applicable — none of the three are defects.
+
+## cont.189 — invalidation-granularity leaf DISMISSED as structural: invalidation is legitimate animation-driven recomposition; the cost floor is interpreter speed, full evidence chain
+
+Decisive long-window experiment (240s throttled K-9 focus run,
+frame-correlated invalidation tracing): only 14 frames occur in the
+whole window (vs ~160 possible at the throttle rate) — frames do NOT
+re-post continuously. Invalidation hits cluster exactly in the frames
+where transition/focus animations are actively running (up to 81 per
+frame mid-sequence) and fall to ZERO in the final settled frame,
+after which the system goes quiet. There is no self-sustaining
+invalidation loop, no cursor-blink-driven recomposition storm, and no
+idle re-execution: the recomposition that runs during animation frames
+is the SAME work real Android performs (animation values legitimately
+read in composition scopes invalidate those scopes — this is correct
+compose semantics, not a granularity bug). The user-visible pathology
+is fully explained structurally: each animation frame costs
+300k-1.2M interpreter steps (~200-800ms wall at ~1500 steps/ms), so a
+300ms nominal animation takes many wall-clock seconds of continuous
+high-cost frames, during which the main loop is saturated and input
+starves (cont.166). When the animation completes the starvation ends.
+No correctness fix exists to land — the leaf is dismissed with this
+evidence chain: (1) remember proven healthy (cont.182), (2) idle
+frames construct nothing and invalidate nothing (cont.183/188),
+(3) invalidation tracks active animations exactly (this entry),
+(4) the floor is interpreter speed — the AOT program (cont.184-186)
+is the only meaningful attack. The cosmetic spinner leaf (kicker
+queue) is the same leaf: spinner animations are infinite but each
+frame is legitimate animation-driven recomposition at interpreter
+cost — cosmetic and structural, not a defect. The MF binding-staleness
+leaf investigation continues separately.
