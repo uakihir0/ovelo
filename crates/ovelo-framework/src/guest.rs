@@ -3177,9 +3177,18 @@ fn measure_drive_extent(
     // late-attached compose owners. Fall through to the parent extent (or
     // the window) instead; legitimately empty views re-measure to zero
     // through their own dex logic regardless of the spec size they receive.
+    // The same self-sustaining loop exists at 1x1 (K-9 post-navigation
+    // blank screen, compat.md cont.149-156): a transient degenerate pass
+    // measures a subtree root at 1x1, the nonzero check accepted it, and
+    // every re-drive then re-measured at exactly 1x1 forever. A frame
+    // degenerate in BOTH dimensions (<=1px each) is never a genuine
+    // measurement for a subtree root — legitimately content-sized views
+    // re-measure to their content size through their own dex logic
+    // regardless of the spec they are fed. One-dimensional thin frames
+    // (1x640 dividers) are NOT treated as degenerate: they can be real.
     fn nonzero(f: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
         let (w, h) = (f.2 - f.0, f.3 - f.1);
-        (w > 0 && h > 0).then_some((w, h))
+        ((w > 0 && h > 0) && !(w <= 1 && h <= 1)).then_some((w, h))
     }
     own.and_then(nonzero)
         .or_else(|| parent.and_then(nonzero))
@@ -3557,6 +3566,26 @@ mod tests {
         assert_eq!(
             measure_drive_extent(Some((0, 0, 0, 280)), parent, (360, 640)),
             (360, 576)
+        );
+    }
+
+    #[test]
+    fn degenerate_one_pixel_frame_does_not_feed_back_into_measure_drive() {
+        // A 1x1 frame is never a genuine measurement for a subtree root:
+        // feeding it back as the drive spec re-measures the view at exactly
+        // 1x1 forever — the self-sustaining degenerate loop behind the K-9
+        // post-navigation blank screen (compat.md cont.149-156), where the
+        // ComposeView went 360x640 -> 1x1 during the transition and never
+        // recovered. A genuinely 1x1 content-measured view re-measures to
+        // 1x1 through its own dex logic regardless of the incoming spec.
+        let one = Some((0, 0, 1, 1));
+        let parent = Some((0, 0, 360, 576));
+        assert_eq!(measure_drive_extent(one, parent, (360, 640)), (360, 576));
+        assert_eq!(measure_drive_extent(one, None, (360, 640)), (360, 640));
+        // Larger non-degenerate frames still win over the parent.
+        assert_eq!(
+            measure_drive_extent(Some((0, 0, 2, 2)), parent, (360, 640)),
+            (2, 2)
         );
     }
 }
