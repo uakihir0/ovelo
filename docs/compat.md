@@ -3387,3 +3387,22 @@ Discriminator: count cancellation machinery — JobCancellationException/
 cancel invocations on the generation coroutines; if cancellations
 massively outnumber completions, (a) holds and the hunt moves to
 compose slot-table stability rather than dispatch mechanics.
+
+## Trampoline disassembly + dispatch accounting (Dec 5 cont. 31)
+
+performTrampolineDispatch disassembly: the logic is SOUND — monitor-
+guarded drain loop, correct empty-queue handling, correct
+scheduledTrampolineDispatch reset. kotlin ArrayDeque machinery is
+measurably busy (addLast ×233 across the app). dispatchCallback runs
+×14 with performTrampolineDispatch ×14 — yet resumeWith never lands on
+composition-launched machines. dispatch() itself is R8-inlined (zero
+mtrace hits — no signal either way). Since the trampoline provably
+executes, the surviving explanation space narrows to two:
+1. the inlined dispatch body diverges before addLast lands the block
+   (atomicfu/queue-write semantics in the VM), or
+2. composition-launched coroutines are cancelled before their dispatch
+   executes (the 32-generation churn; 2362 job inits vs 776 starts).
+Both produce the same observable: queue empty whenever the trampoline
+runs. Static analysis is exhausted — the next probe must trace the
+toRunTrampolined FIELD interactions (ftrace on the field name) or the
+SlotTable/rememberObserver invalidation path directly.
