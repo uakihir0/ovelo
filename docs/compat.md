@@ -4132,3 +4132,31 @@ refreshed theme state anyway.
 Remaining deferred leaves unchanged. The frame-chain idle-out and collector
 churn entries (cont.26-55) are retroactively explained as downstream
 effects of this single root cause.
+
+## cont.57 — after-numbers + formal closures
+
+After-numbers (fixed build, org.tasks, 11s window): 521 host frames ≈
+**47 frames/sec sustained** — vs the pre-fix documented ~3s/frame — the
+frame pump lives because recomposition now fires. Scheduler settles to
+healthy quiescence post-render (pending=0 ready=0, workers parked idle —
+an idle rendered app, not a stall). Heap stable at occupied 76.6k/105.5k,
+GC marking normally. The measureAndLayout funnel is moot now: rows measure
+and draw — the rendered list IS the funnel fix's evidence (the compose
+method names are inlined in this build so the counter trace no longer
+resolves; the end-to-end render is the stronger proof regardless).
+
+Formal closures of the standing re-verification items:
+1. **Room TEXT-null** — dismissed as non-bug (cont.25-26 era): TEXT columns
+   read correctly against the corrected non-fixture DB ("Buy milk" etc.
+   materialize as Text values — and now render on screen). No JNI null-text
+   path exists. CLOSED.
+2. **migration-98 stall** — dismissed: with the real tasks.org-created DB
+   the migration chain never stalls; the original observation was an
+   artifact of the foreign master-schema fixture. Task creation INSERTs
+   verified working (write pipeline active in boot logs). CLOSED.
+3. **callbackFlow/channel symptom** — closed: channel machinery measured
+   healthy at volume (send ×183 in 12s boots, cont.40-44 era) and the
+   end-to-end flow pipeline now demonstrably delivers — emissions reach
+   collectors that stay alive post-fix and drive recomposition. The
+   residual symptoms were downstream of the recreate collector massacre.
+   CLOSED.
