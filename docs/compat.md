@@ -10159,3 +10159,37 @@ NEXT CONCRETE STEP: write the dexrt unit test for interface dispatch
 to a synthetic lambda class implementing a Function1-like interface —
 if dispatch lands correctly, theory A dies and the packed-switch
 verification (B) becomes the primary leaf.
+
+## cont.278 — TextInputSession.updateState disassembly: session-identity gate + inner interface invoke — two new precise leaves
+
+K-9 dex TextInputSession.updateState body in full:
+  service._currentInputSession.get() → areEqual(current, this) —
+  IF NOT EQUAL the method no-ops (returns without forwarding);
+  if equal: invoke-interface platformTextInputService.updateState(old,new).
+Two consequences: (1) if the session captured in the IME consumer's
+Ref$ObjectRef is not the service's current session — exactly the
+session-orphaning phenomenon of cont.256-264 — updateState silently
+no-ops and the adapter state never advances, fully explaining the
+empty updateState-sync writes at ime-offer time (cont.271) WITHOUT
+needing any write-side failure; (2) the inner forwarding call is
+itself an invoke-interface (PlatformTextInputService.updateState),
+so the interface-dispatch-fidelity question now covers TWO nested
+interface invokes in the chain (this one, and the consumer's
+onValueChange invoke). CRITICAL UNSOLVED PARADOX: the consumer calls
+onValueChange.invoke UNCONDITIONALLY after updateState returns, and
+updateState has no throwing path in the not-current case (plain
+return) — so case-1 should fire even when sessions mismatch. It does
+not. Therefore either the consumer never reaches the invoke
+instruction (wrong-case-execution theory B of cont.277 — the packed
+evidence of apply/updateState ordering could be coincidence if another
+merged case shares that prefix), or invoke-interface dispatch into
+R8-merged lambda classes silently no-ops (theory A). THE NEXT
+EXPERIMENT IS THE PACKED-SWITCH/classId VERIFICATION: read the
+mega-lambda instance's $r8$classId at runtime (graph dump at
+endBatchEditInternal), compute the packed-switch target for that key
+from the dex payload, and compare against the expected case body
+offset — if they disagree, the root cause is packed-switch misdispatch
+in large merged lambdas (29+ cases), which would also explain why
+init-time invokes (different lambdas, small switches) work fine.
+Alternatively write the interface-dispatch unit test first (cheaper):
+a synthetic interface + implementor invoked via invoke-interface.
