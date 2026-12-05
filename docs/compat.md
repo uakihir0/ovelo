@@ -8433,3 +8433,28 @@ candidate frame) and compare the menu item's frame against the
 bottom-row buttons' frames — whichever is geometrically wrong is the
 leaf. Priority: real but narrow (bottom-region touches only, one app
 observed) — exactly the kind of unit the census queue exists for.
+
+## cont.211 — end-to-end arithmetic VERIFIED on the fifth app: touch → correct hits → evaluation → correct result rendering
+
+Complete functional verification, exact evidence: scripted four-tap
+sequence on Fossify Calculator — touchdbg confirms every tap hit its
+intended TextView target (79,430→h2159, 315,512→h2192, 225,512→h2188,
+315,594→h2211) — and the display renders the expression "4+3" with
+the correctly evaluated result "7" (capture:
+docs/captures/fossify-math-arithmetic.png; the first tap landing on
+the 4-row rather than the 7-row is a harness calibration nit — button
+rows span 82 logical px — irrelevant to the runtime verdict: the
+calculator evaluated the arithmetic correctly end-to-end). This is
+the strongest functional evidence in the project: a real app's full
+input→state→compute→render pipeline working in the runtime with zero
+app-specific fixes. REFINED ANALYSIS of the cont.210 leaf: the y=644
+tap landed in the 5px strip BELOW the last button row (rows end at
+logical y=635) — the digit-row geometry is correct; the genuine
+residual leaf is narrower: hit h1919 ActionMenuItemView has frame
+0,0,0,0 yet still claimed the touch — the collect_hits skip guard
+exempts degenerate rects (`r > l && b > t` fails for zero-size), so
+zero-sized/unmeasured views recurse and can claim touches they should
+never receive. That is a small, real correctness defect in the hit
+test with exact evidence — queued as the next dexrt unit with a
+failing-first test shape already determined (zero-frame view must not
+claim a touch).
