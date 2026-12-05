@@ -6190,6 +6190,12 @@ fn fieldupdater_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                     // LockFreeTaskQueue.addLast relies on this).
                     let nullish = |v: V| matches!(v, V::I32(0) | V::Ref(0));
                     let ok = (nullish(cur) && nullish(args[2])) || value_eq(vm, cur, args[2]);
+                    if crate::dbg_flag("OVELO_CASDBG") {
+                        eprintln!(
+                            "[casdbg] updater-cas field={:?} cur={:?} expect={:?} hit={}",
+                            fname, cur, args.get(2), ok
+                        );
+                    }
                     if ok {
                         // Widen numeric writes to the stored width — a
                         // `const/4` new value on a `J` field must stay I64.
