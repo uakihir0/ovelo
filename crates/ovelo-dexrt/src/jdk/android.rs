@@ -492,6 +492,40 @@ fn inherit_package(vm: &mut Vm, from: u32, to: u32) {
     }
 }
 
+fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
+    for _ in 0..8 {
+        if h == 0 {
+            break;
+        }
+        if let Some(pkg) = pseudo_package(vm, h) {
+            return Some(pkg);
+        }
+        match pseudo_get(vm, h, view::P_CONTEXT) {
+            Some(V::Ref(base)) if base != 0 && base != h => h = base,
+            _ => break,
+        }
+    }
+    None
+}
+
+const P_CONTEXT_ATTRIBUTION: u32 = u32::MAX - 1200;
+
+fn context_attribution_tag(vm: &Vm, mut h: u32) -> Option<V> {
+    for _ in 0..8 {
+        if h == 0 {
+            break;
+        }
+        if let Some(tag) = pseudo_get(vm, h, P_CONTEXT_ATTRIBUTION) {
+            return Some(tag);
+        }
+        match pseudo_get(vm, h, view::P_CONTEXT) {
+            Some(V::Ref(base)) if base != 0 && base != h => h = base,
+            _ => break,
+        }
+    }
+    None
+}
+
 fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources> {
     match pseudo_package(vm, h) {
         Some(pkg) => resources_for_package(vm, &pkg),
@@ -11089,7 +11123,24 @@ fn context_call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     Ok(match name {
-        "getPackageName" | "getOpPackageName" | "getAttributionTag" | "getProcessName" => {
+        "getPackageName" | "getOpPackageName" => {
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let p = context_package(vm, cx)
+                .or_else(|| vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(jstr(vm, &p)))
+        }
+        "getAttributionTag" => {
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(context_attribution_tag(vm, cx).unwrap_or(V::Ref(0))))
+        }
+        "getProcessName" => {
             let p = vm.guest_package.clone().unwrap_or_else(|| "app".into());
             Some(Some(jstr(vm, &p)))
         }
@@ -11099,7 +11150,14 @@ fn context_call(
             HostState::Empty,
         ))),
         "getPackageCodePath" | "getPackageResourcePath" => {
-            Some(Some(jstr(vm, "/data/app/base.apk")))
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let pkg = context_package(vm, cx)
+                .or_else(|| vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(jstr(vm, &format!("/data/app/{pkg}/base.apk"))))
         }
         "<init>" => {
             // ContextWrapper(Context base): the framework class itself is
@@ -12160,6 +12218,16 @@ fn context_call(
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                 }
                 Some(None)
+            } else if name == "createAttributionContext" {
+                let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+                if let V::Ref(ch) = cx {
+                    let base = args.first().copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, ch, view::P_CONTEXT, base);
+                    if let Some(tag) = args.get(1).copied() {
+                        pseudo_set(vm, ch, P_CONTEXT_ATTRIBUTION, tag);
+                    }
+                }
+                Some(Some(cx))
             } else if name == "createPackageContext" {
                 let pkg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let known = vm.guest_package.as_deref() == Some(pkg.as_str())
@@ -19308,6 +19376,110 @@ mod host_field_tests {
             _ => panic!("assets must be a host object"),
         };
         assert_eq!(pseudo_package(&vm, cah).as_deref(), Some("com.target.app"));
+    }
+
+    #[test]
+    fn package_context_identity_and_paths_follow_the_target_package() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("com.host.app".into());
+        let string_call = |vm: &mut Vm, cx: u32, name: &str| {
+            match crate::jdk::call(
+                vm,
+                "Landroid/content/ContextWrapper;",
+                name,
+                "",
+                &[V::Ref(cx)],
+            ) {
+                Ok(Some(Some(v))) => sv(vm, v),
+                _ => panic!("{name} unresolved"),
+            }
+        };
+
+        let plain = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);
+        assert_eq!(
+            string_call(&mut vm, plain, "getPackageName").as_deref(),
+            Some("com.host.app")
+        );
+        assert_eq!(
+            string_call(&mut vm, plain, "getPackageCodePath").as_deref(),
+            Some("/data/app/com.host.app/base.apk")
+        );
+
+        let target = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);
+        let pkg = jstr(&mut vm, "com.target.app");
+        pseudo_set(&mut vm, target, P_PACKAGE, pkg);
+        assert_eq!(
+            string_call(&mut vm, target, "getPackageName").as_deref(),
+            Some("com.target.app")
+        );
+        assert_eq!(
+            string_call(&mut vm, target, "getOpPackageName").as_deref(),
+            Some("com.target.app")
+        );
+        assert_eq!(
+            string_call(&mut vm, target, "getPackageCodePath").as_deref(),
+            Some("/data/app/com.target.app/base.apk")
+        );
+        assert_eq!(
+            string_call(&mut vm, target, "getPackageResourcePath").as_deref(),
+            Some("/data/app/com.target.app/base.apk")
+        );
+        assert_eq!(
+            string_call(&mut vm, target, "getProcessName").as_deref(),
+            Some("com.host.app")
+        );
+
+        let wrapped = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);
+        pseudo_set(&mut vm, wrapped, view::P_CONTEXT, V::Ref(target));
+        assert_eq!(
+            string_call(&mut vm, wrapped, "getPackageName").as_deref(),
+            Some("com.target.app")
+        );
+
+        let tag = jstr(&mut vm, "photos");
+        let attributed = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContextWrapper;",
+            "createAttributionContext",
+            "",
+            &[V::Ref(target), tag],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("attribution context");
+        let ah = match attributed {
+            V::Ref(h) if h != 0 => h,
+            _ => panic!("attribution context must be non-null"),
+        };
+        assert_eq!(
+            string_call(&mut vm, ah, "getAttributionTag").as_deref(),
+            Some("photos")
+        );
+        assert_eq!(
+            string_call(&mut vm, ah, "getPackageName").as_deref(),
+            Some("com.target.app")
+        );
+
+        match crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContextWrapper;",
+            "getAttributionTag",
+            "",
+            &[V::Ref(target)],
+        ) {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("attribution tag must be null"),
+        }
     }
 
     // invoke-virtual keys on the DECLARING class: Animator.addListener

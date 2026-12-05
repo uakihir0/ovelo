@@ -9461,7 +9461,7 @@ impl Vm {
                 c.set(n);
                 n
             });
-            if c % 4194304 == 0 {
+            if c.is_multiple_of(4194304) {
                 if let Some(d) = self.dex_of(loc.midx) {
                     if let Ok(m) = d.method(gl(loc.midx)) {
                         if let (Ok(td), Ok(n)) =
@@ -10406,7 +10406,7 @@ impl Vm {
             // thread while the aggregate spins hot.
             static PSCG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let c = PSCG.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if c % 1048576 == 0 {
+            if c.is_multiple_of(1048576) {
                 eprintln!(
                     "[psample] {:?} {} pc={pc}",
                     std::thread::current().id(),
