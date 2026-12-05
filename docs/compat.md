@@ -4003,3 +4003,21 @@ churn happened in the first place (remember×183/forget×4 was measured
 STABLE — so the churn driver is still unidentified; candidates: keyed
 effect restart on unstable keys, or the recomposition loop itself
 re-entering due to the frame starvation).
+
+## cont.52 — zero Recomposer activity of any kind after rows
+
+Re-analysis of the ord.log ordering run: not one Recomposer method fires
+after the row-read timestamp — not even deriveStateLocked housekeeping.
+The Recomposer is fully dormant in the final quarter: either parked in
+withFrameNanos awaiting a frame that never comes, or never woken because
+no compose-state write occurs. Both readings confirm the terminal leaf
+chain: frame-starvation and collector-death are mutually reinforcing —
+whichever broke first, the end-state is a Recomposer that never runs and
+a UI that never updates. The fix must break the cycle at the frame-chain
+re-arm: the FRAMEPULSE experiment was inconclusive because it re-arms only
+`last_frame_cb` (potentially a dead one-shot); correct re-arm must target
+the recomposition scheduling path — the next unit should verify (i) does a
+compose snapshot write occur post-rows at all (snapshot write tracing),
+and (ii) does the write reach the Recomposer's invalidation path — if yes,
+the fix is the frame re-arm; if no writes occur, the fix is collector
+survival/re-subscription.
