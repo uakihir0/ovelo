@@ -7770,3 +7770,16 @@ data (18-line log — the boot barely progressed in the window; the
 sampler prints every 2^22 entries which boot-phase throttled runs may
 not reach per frame); sampler-based steady-state attribution needs a
 longer or unthrottled window.
+
+## cont.183 — idle frames recompose at full cost: invalidation granularity confirmed as the live leaf
+
+Cross-correlating the ctorprobe3 frame table: the zero-construction
+idle frames still cost 466,768 and 38,468 steps (frames 13-14) — real
+composition work executes in idle frames with NO state construction,
+confirming the cont.182 inversion: the cost is invalidation-driven
+re-execution of existing scopes, not remember failure. Even the
+cheapest idle frame (38k steps) is far above any plausible draw-only
+cost for a static screen. The single open question is now exactly:
+which snapshot writes fire in idle frames and which scopes they
+invalidate. Probe in flight: MXTRACE over the snapshot-machinery
+method family frame-correlated against DRAINDBG in idle frames.
