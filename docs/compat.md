@@ -5680,3 +5680,55 @@ tree reaches edit content through a different path than the paint tree —
 the fix is unifying them. Either answer is one instrumentation patch away
 (touchdbg already prints the hit handle; add the ancestor-chain walk with
 frames to the hit log line).
+
+## cont.119 — SMOKING GUN: zero-frame ancestors of the edit content identified by handle — post-boot interop containers never receive real measure/layout
+
+ANCESTOR-CHAIN FRAME WALK AT HIT TIME (new touchdbg instrumentation,
+two-tap scripted run — tap1 navigates, tap2 hits the edit EditText):
+
+Hit 2 target EditText h2078 — ancestor chain bottom-up:
+- h2079 ViewFactoryHolder frame=72,67,344,163 — REAL (immediate parent
+  of the edit content is correctly placed!)
+- h107252 AndroidViewsHandler 0,0,360,640 — real
+- h88524 AndroidComposeView 0,0,360,640 — real
+- h90887 ComposeView 0,0,360,640 — real
+- **h99114 FragmentContainerView frame=0,0,0,0 — ZERO**
+- **h99120 ViewFactoryHolder frame=0,0,0,0 — ZERO**
+- h93485 AndroidViewsHandler 0,0,360,640 — real (outer chain resumes)
+- …up to the window root, all real
+
+vs the boot-time list chain (hit 1) where the equivalent containers
+(h94305 FragmentContainerView, h94306 ViewFactoryHolder) all measure
+0,0,360,640 — real.
+
+CONCLUSION: the paint tree and hit tree are the SAME tree — the paradox
+of cont.118 is resolved as branch (a)-refined: hit-test tolerates
+zero-frame ancestors (the zero_fallback logic plus children laid out
+inside them), but the paint walk positions/squashes children by the
+container frame — a 0x0 container erases its whole subtree visually.
+The entire edit screen content is correctly measured/placed INSIDE
+h2079 (real 72,67,344,163) but the chain above it collapses at exactly
+two nodes: the navigation-created FragmentContainerView h99114 and its
+compose interop wrapper ViewFactoryHolder h99120.
+
+WHY THESE TWO: both are POST-BOOT-created interop nodes (materialized
+by the navigation transaction). Their boot-time equivalents measure
+fine. The measure/layout drive for interop content runs through the
+host re-drive at dex-subtree roots plus compose's own measure pass —
+post-boot nodes are inserted into the compose tree where neither drive
+reaches them with real specs: the host walk treats the compose subtree
+opaquely at its root, and compose's measure pass for these nodes either
+never runs or runs with zero constraints (the 1x1 descending-y partial
+placements from cont.114 are these same nodes mid-churn).
+
+THE FIX DIRECTION (next unit, concrete): when the host materialize walk
+encounters a zero-frame ViewFactoryHolder/FragmentContainerView whose
+subtree contains nonzero-frame content (proof of a missed measure
+drive), re-drive measure on THAT node with the parent's real specs —
+the same zero-loop-safe re-drive pattern as the cont.106 fix but keyed
+on the interop container classes rather than frame feedback. Alternative
+simpler probe first: force-drive measure on ALL ViewFactoryHolders every
+frame behind FORCEDRIVE-style env flag and check whether the edit screen
+appears — one run decides whether measure-drive delivery is sufficient
+or the zero frames are dex-side re-zeroing (flip-flop), in which case
+the fix belongs in the measure-spec propagation instead.
