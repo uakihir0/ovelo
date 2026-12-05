@@ -5064,3 +5064,22 @@ as tasks.org's edit screen — compose content coroutines never resuming.
 PRIORITY: this is now the central bug of the runtime — one mechanism
 explains every open compose symptom. K-9 regression bisect: test whether
 removing the ring GC-rooting restores K-9 rendering.
+
+## cont.97 — sudoku control: disease is compose-specific and post-boot
+
+OpenSudoku renders perfectly (menu, Continue Game, Puzzle #90) — classic-view
+runtime core healthy. Failures concentrate in POST-BOOT compose work:
+K-9 blank (its content composes after async init), tasks.org edit screen
+(post-boot interop composition) — while tasks.org's list (compose whose
+data resolves inside the boot window) renders. The unified
+coroutine-resumption disease (cont.93) strikes composition work scheduled
+after the boot window closes.
+
+K-9 blank is neither re-arm nor ring-rooting (both ruled out by direct
+test). Open: regression vs long-standing — K-9 interactivity was verified
+at PR #257 era; bisect when other angles exhaust. Working theory for the
+mechanism: boot-window coroutine resumes run on the main-thread drain
+while the loop is hot with startup work; post-boot the loop cadence or
+thread attribution changes (cur_thread pinning?) and resumes land on the
+wrong thread or wrong epoch — examine what differs in drain attribution
+between boot and idle steady state.
