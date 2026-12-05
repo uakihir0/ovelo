@@ -9042,3 +9042,30 @@ Follow-up probes on the cont.236 deterministic repro:
    renders correctly everywhere in K-9, but editable field text color comes
    through the field's own text style. Discriminator: pixel-diff the field
    interior against pure background in a typed vs untyped capture pair.
+
+## cont.238 — typing bug narrowed to state-write path by zero-pixel-diff evidence
+
+Decisive pixel-diff evidence on the cont.236 deterministic repro pair:
+k9d6 (16/16 commitText handled=true) vs k9d5 (same script, keys starved by
+the pre-fix waitidle) differ by EXACTLY ZERO pixels in the field interior
+(10850 pixels scanned, capture x 120..430 × y 495..530, threshold >10/765,
+maxdiff 0). The typed text is not rendering in ANY color — the
+black-on-black/invisible-color hypothesis is refuted.
+
+Analytical narrowing: compose recomposition provably works in K-9 (screen
+navigation is state-driven and renders; the cursor blink is frame-clock
+driven and no evidence either way). Since recomposition works, a state write
+that reached the visible field's state would recompose and draw. Zero pixels
+means the write does NOT reach the visible field's state. The bug is in the
+write path: the input connection's edit ops apply to a stale/detached state
+object, or to the wrong field instance, or the compose-platform input-method
+shim layer drops the session. This is consistent with every observation since
+cont.230 (keys dispatch, commitText accepts, nothing renders).
+
+Next unit shape (exact): trace where the compose input connection's edit ops
+land — instrument the runtime's input-method service shims and the compose
+PlatformTextInput path, verify whether the editing session targets the same
+field state object that the visible composition reads. Failing-first test
+shape at integration level: deterministic repro script /tmp/k9det3.txt now
+exists; the fix is verified when the field interior pixel-diff becomes
+non-zero and the text is visible.
