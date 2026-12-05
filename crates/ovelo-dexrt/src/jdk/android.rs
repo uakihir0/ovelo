@@ -14002,6 +14002,10 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .unwrap_or_else(|| jstr(vm, "app"));
             Some(Some(v))
         }
+        // Banners are a leanback/TV asset almost no phone app defines —
+        // AOSP answers null when the manifest has no banner resource,
+        // which is the correct rendering for every enumerated package here.
+        "loadBanner" => Some(Some(V::Ref(0))),
         "loadIcon" | "loadUnbadgedIcon" => {
             // Real icon: decode the installed APK's application icon.
             // The package travels as P_COMPONENT (a package-like

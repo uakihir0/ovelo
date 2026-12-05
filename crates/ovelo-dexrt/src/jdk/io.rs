@@ -12150,7 +12150,7 @@ mod stream_forward_tests {
         let ty = jdynstr(&mut vm, "AndroidKeyStore");
         let ks = match keystore_call(&mut vm, "getInstance", &[ty]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("getInstance failed"),
+            _ => panic!("getInstance failed"),
         };
         let r = keystore_call(&mut vm, "load", &[ks, V::Ref(0), V::Ref(0)]);
         assert!(matches!(r, Ok(Some(None))), "null load must succeed");
@@ -12185,7 +12185,7 @@ mod stream_forward_tests {
         let ty = jdynstr(&mut vm, "BKS");
         let ks = match keystore_call(&mut vm, "getInstance", &[ty]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("getInstance failed"),
+            _ => panic!("getInstance failed"),
         };
         let r = keystore_call(&mut vm, "load", &[ks, V::Ref(1), V::Ref(0)]);
         assert!(r.is_err(), "non-null stream load must throw IOException");
