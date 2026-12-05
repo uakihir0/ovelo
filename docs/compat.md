@@ -3626,3 +3626,25 @@ and how the kotlinx worker's thread handle maps to VM parked-runnable
 identity. Fix the mapping so unpark wakes the correct parked worker;
 verify with before/after counts of count-SQL completions per boot and
 first row-query issuance.
+
+## cont.39 — BREAKTHROUGH: the row pipeline works end-to-end; the stall was a grep artifact
+
+THE CENTRAL PREMISE OF THE ROW-QUERY INVESTIGATION WAS WRONG. Combined
+mtrace+DBDBG logging shows, immediately after `TaskDao.fetchTasks`:
+`prepare/exec: WITH RECURSIVE recursive_tasks AS (SELECT tasks._id AS
+task, tasks.completed > 0 AS parent_complete, ...` — the row query is
+a recursive CTE, not a plain `SELECT ... FROM tasks`, so every earlier
+grep for the row-query shape missed it. It executes x3 in a boot and
+returns the correct data: `query -> 3 rows: Some([Integer(1),
+Text("Buy milk"), ...` — the seeded tasks materialize with all column
+reads (getLong col-by-col) completing.
+
+Ergo: after the toArray fix, the ENTIRE data pipeline works —
+composition-triggered collection, coroutine suspension/resumption at
+every link, performSuspending, the bundled sqlite driver, row
+materialization. The remaining empty-list symptom is PURELY a
+UI/compose rendering problem: data reaches the viewmodel but the list
+items are never measured/drawn (the measureAndLayout 493->3 funnel,
+measured pre-toArray-fix and due for re-measurement). All remaining
+effort moves to the rendering leaf: why rows that exist in the
+viewmodel state never become visible LazyColumn items.
