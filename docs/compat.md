@@ -9530,3 +9530,25 @@ mis-parenting in the dex execution of the session machinery itself — the
 mutation continuation captures a job that belongs to a scope compose
 correctly forgot, meaning the capture path (input connection → session →
 mutation) threads a stale/wrong coroutine context in ovelo's execution.
+
+## cont.255 — DECISIVE discrimination: the text field composable is ALIVE throughout typing — slot-reuse destruction of the field is refuted; the leaf is coroutine scope mis-parentage/cancellation propagation in the session machinery
+
+Joint trace (updateState + forgetting + keystrokes interleaved): pattern
+from the first keystroke is `FFKUKUKUUKUUKUKUUKUKUUKUUKUKUUKUKUUKUUKUKUU`
+— after the two pre-typing forgets, EVERY keystroke is followed by 1-2
+`PlatformTextInputService.updateState` calls (25 during 16 keystrokes vs
+1 before typing). updateState is pushed BY the field composable on each
+recomposition — the field's composition group is alive and recomposing
+correctly through the entire typing window while its mutations die in a
+forgotten scope. Therefore: (a) slot-table reuse for the field subtree
+works — wholesale composition destruction theories are dead; (b) the
+forgotten scope the mutations inherit is captured inside the input-session
+machinery itself — systematic (timing-independent, cont.251/254) coroutine
+context/job mis-parentage or broken cancellation propagation in ovelo's
+dex execution of kotlinx.coroutines. This is the single sharpest leaf for
+both major compose victims: tasks.org's JobCancellationException ×62
+during boot (cont.248) is consistent with the same cancellation-propagation
+defect. Next probe: JobSupport addChild/cancelImpl/childCancelled tracing
+to determine whether the session job is a genuine child of the forgotten
+scope (correct cancel of wrong parentage) or an unrelated job hit by
+over-propagating cancellation (broken child links).
