@@ -8617,3 +8617,31 @@ on the same button — the digit state machine is pure. This is the
 first integration-level regression guard in the project, closing the
 input-starvation coverage item with executable evidence rather than a
 documentation shape.
+
+## cont.220 — NEW REGRESSION LEAF: Material Files list rows no longer render (loader completes, rows invisible/mispositioned)
+
+Discovered during the canonical sweep, exact evidence: the MF capture
+at 55s (md5 2e577c4f598f2ef9bca1ceab35c7baaf) is byte-identical to
+the 150s capture — the loader is NOT slow, it completes: the spinner
+animates early (85s capture 6df8100f066def1098d6b789e675f24a differs
+only in spinner frame) then stops, the directory count row renders
+correctly ("Files / 5 folders, 1 file" — enumeration itself works),
+yet the list body shows only one partial row clipped at x=0
+("ted › 0" — a row fragment positioned wrong). Compare the pinned
+baseline a195e3ec1c60c88e8929b1e6e62ee941 which showed the full file
+listing. Regression window: the parallel-session batch after
+f38f39c2 (zero-frame tests) — candidates by area: 1a73f0de/99ca4933/
+7a387486 (hit-interactivity — touch-only, unlikely), bc1fd579
+(arrays-toString null), 89b73804 (uri-query-decode), ee32232c/587
+(datainputstream-eof), 0904df50 (KeyCharacterMap). EXCLUDED: the
+areEqual fastpath — OVELO_NO_AEQFAST=1 produces the identical capture
+(6df8100f…) proving independence. The clipped partial row at x=0
+suggests rows exist in the tree but are positioned or clipped wrong —
+a layout-frame regression in RecyclerView row layout, not a data or
+adapter failure. Bisect plan (each step one 60s boot + capture):
+checkout f38f39c2 → rows render? then bisect the batch; the first bad
+commit's area names the mechanism. Capture evidence:
+docs/captures/mf-listing-regression.png. Priority: HIGH — this is the
+first rendering regression observed in a canonical app since the
+sweep infrastructure stabilized; it demonstrates exactly why the
+canonical md5 pinning exists.
