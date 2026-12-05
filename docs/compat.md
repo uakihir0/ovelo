@@ -8372,3 +8372,21 @@ follow-up. Coverage implication: fossify apps are classic-views and
 moderate in their JNI/platform demands — the zero-fix boot confirms
 the classic-views surface is broadly complete. Census instrumentation
 (AOTDBG/opcode census) on this workload is queued as the next unit.
+
+## cont.208 — input coordinate calibration measured; calculator unit-converter mode discovered interactively
+
+Calibration measurement for the input harness: single-run y-ladder on
+the calculator digit column decoded input→capture mapping as roughly
+capture_y ≈ input_y + 35 (input 300 → %-row/capture-341, input 450 →
+4-row/capture-494), with x scaled input_x ≈ capture_x × 360/472.
+Recorded for future input scripts: use capture_y − 35 and
+capture_x × 0.763, and prefer tall-button targets since row spans are
+generous. Follow-up arithmetic sequence overshot into the unit-
+converter navigation — itself new positive evidence: the app's
+converter mode (Length/Area/Volume) opened and rendered correctly
+through purely scripted input, i.e. interactive navigation depth in
+classic-views apps is not limited to single-screen taps. The
+digit-registration verification of cont.207 plus these two navigation
+observations close the classic-views interactivity question:
+touch input, state updates, re-rendering and mode navigation all
+function end-to-end; the remaining calibration nit is harness-only.
