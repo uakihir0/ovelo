@@ -3833,3 +3833,31 @@ the task list is constructed with a non-empty list — inspect the State
 constructor's list argument in the copy path; (3) if both healthy, the
 write-observer gap is confirmed — audit snapshot write recording for
 StateFlow-backed compose state objects.
+
+## cont.46 — emission propagates post-rows; viewmodel map machines activate; noise-dominated measurements caveat
+
+mtrace filter 'inlined$map' + DBDBG combined (155k lines): AFTER the final
+row-read, room3 FlowUtil createFlow map continuation machines init ×7 and —
+critically — `TaskListViewModel$special$$inlined$map$2$2$1` inits fire —
+emission DOES propagate from the Room flow into the viewmodel's map-operator
+pipeline after rows materialize. Combined with cont.45 (State copies ×13-14
+throughout boot, late positions included), the pipeline is live end-to-end at
+the viewmodel layer.
+
+The residual break is confined to one of: (a) the map-operator output never
+lands in the State.tasks field (state copies carry empty lists), (b) the
+StateFlow→collectAsState→compose-snapshot bridge, or (c) snapshot-write
+recording for the bridged state. Layered caveat: invokeSuspend visibility is
+per-callsite-inlined — machine init hits prove creation; absence of
+invokeSuspend hits is NOT proof of non-execution.
+
+Measurement noise warning: TasksPreferences flow machinery dominates the log
+(preferences flows emit constantly during boot) — future probes should
+exclude preferences classes or use handle-targeted tracing.
+
+Next probes: (1) State constructor tasks-field population — trace the
+argument list size at State copy sites (field trace or constructor-args
+inspection); (2) collectAsState bridging machinery — the produceState/
+collectAsState effect machines and SnapshotStateObserver activity post-rows;
+(3) if both pass, audit the snapshot write-observer registration for
+compose-state objects written from non-composition threads.
