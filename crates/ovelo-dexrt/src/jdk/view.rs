@@ -10721,12 +10721,13 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
             Some(ev) => ev.clone(),
             None if id == 0x0101_02eb || res.entry_name(id) == Some("actionBarSize") => {
                 // AppCompat themes normally bind actionBarSize to
-                // mtrl_toolbar_default_height (56dp at the runtime's mdpi
-                // metrics). When a partially materialized theme chain lacks
-                // that item, Android still cannot treat the raw attribute id
-                // as pixels; use the platform control height rather than
+                // mtrl_toolbar_default_height — 56dp, which is 224px on
+                // this runtime's density-4.0 supersampled surface. When a
+                // partially materialized theme chain lacks that item,
+                // Android still cannot treat the raw attribute id as
+                // pixels; use the platform control height rather than
                 // collapsing the content margin/toolbar measurement.
-                return Some(56);
+                return Some(56 * 4);
             }
             None => return None,
         };
@@ -16474,7 +16475,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
         pseudo_set(vm, ab, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
-        let ab_lp = frame_layout_params(vm, -1, 56, 0);
+        let ab_lp = frame_layout_params(vm, -1, 56 * 4, 0);
         pseudo_set(vm, ab, P_LP, ab_lp);
         pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
         attach(vm, d, V::Ref(ab));
@@ -16483,7 +16484,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     pseudo_set(vm, cf, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, cf, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, cf, P_VIEW_ID, V::I32(ANDROID_ID_CONTENT));
-    let cf_lp = frame_layout_params(vm, -1, -1, if has_action_bar { 56 } else { 0 });
+    let cf_lp = frame_layout_params(vm, -1, -1, if has_action_bar { 56 * 4 } else { 0 });
     pseudo_set(vm, cf, P_LP, cf_lp);
     // The decor is not attached yet: ViewRootImpl only dispatches
     // attach after the activity lifecycle reaches the window. Keeping
@@ -16498,9 +16499,9 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     frame_set(vm, d, 0, 0, ww, wh);
     if has_action_bar {
         if let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) {
-            frame_set(vm, ab, 0, 0, ww, 56);
+            frame_set(vm, ab, 0, 0, ww, 56 * 4);
         }
-        frame_set(vm, cf, 0, 56, ww, wh);
+        frame_set(vm, cf, 0, 56 * 4, ww, wh);
     } else {
         frame_set(vm, cf, 0, 0, ww, wh);
     }
