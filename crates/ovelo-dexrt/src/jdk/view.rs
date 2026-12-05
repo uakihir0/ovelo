@@ -321,6 +321,8 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+/// Currently running view animation handle (startAnimation).
+const P_ANIMATION: u32 = u32::MAX - 602;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
@@ -7640,6 +7642,34 @@ pub(crate) fn call(
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
+        "startAnimation" => {
+            // Register the animation for drain-driven completion. The
+            // start listener fires immediately (first frame semantics);
+            // the end listener fires after the duration — androidx
+            // fragment special effects complete through it, restoring
+            // the alpha=0 initial state written when the view attached.
+            if let Some(V::Ref(anim)) = args.get(1) {
+                if *anim != 0 {
+                    let (listener, dur) = vm.anim_meta.get(anim).copied().unwrap_or((0, 300));
+                    let now = crate::jdk::now_ms() as u64;
+                    vm.view_anims
+                        .insert(*anim, (this, listener, now + dur.max(1)));
+                    pseudo_set(vm, this, P_ANIMATION, V::Ref(*anim));
+                    if listener != 0 {
+                        let _ = vm.call_virtual(listener, "onAnimationStart", &[V::Ref(*anim)]);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "clearAnimation" => {
+            if let Some(V::Ref(cur)) = pseudo_get(vm, this, P_ANIMATION) {
+                vm.view_anims.remove(&cur);
+            }
+            pseudo_set(vm, this, P_ANIMATION, V::I32(0));
+            Some(None)
+        }
+        "getAnimation" => Some(Some(pseudo_get(vm, this, P_ANIMATION).unwrap_or(V::I32(0)))),
         "setFocusable" => {
             let v = args.get(1).copied().map(i32v).unwrap_or(0);
             pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));

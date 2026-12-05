@@ -955,6 +955,10 @@ pub struct Vm {
     /// so animation-gated machinery (RecyclerView item animator alpha)
     /// completes instead of leaving views permanently invisible.
     pub(crate) animators: HashMap<u32, crate::jdk::android::AnimState>,
+    /// Running view animations: anim handle -> (view, listener, end deadline ms).
+    pub(crate) view_anims: HashMap<u32, (u32, u32, u64)>,
+    /// Animation listener/duration tracking keyed by animation handle.
+    pub(crate) anim_meta: HashMap<u32, (u32, u64)>,
     /// Last enqueue-time thread attribution per runnable handle. A
     /// coroutine continuation is the same object across suspensions, so
     /// this survives park/wake cycles: a continuation dispatched to the
@@ -1608,6 +1612,8 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             animators: HashMap::new(),
+            view_anims: HashMap::new(),
+            anim_meta: HashMap::new(),
             runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
             queue_waiters: HashMap::new(),

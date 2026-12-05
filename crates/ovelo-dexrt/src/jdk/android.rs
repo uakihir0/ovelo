@@ -1192,6 +1192,9 @@ pub(crate) struct AnimState {
     pub started_at: u64,
     /// Configured duration ms (completion deadline from started_at).
     pub duration: u64,
+    /// Child animators grouped by `play`/`playTogether`/`playSequentially`
+    /// on an AnimatorSet — the set's start/end propagates to them.
+    pub children: Vec<u32>,
 }
 
 /// Read the elements of a guest float[]/int[] array object, or None
@@ -1240,6 +1243,18 @@ fn run_animator_to_end(vm: &mut Vm, this: u32) {
     for l in &listeners {
         let _ = vm.call_virtual(*l, "onAnimationEnd", &[V::Ref(this)]);
     }
+    // AnimatorSet end propagates to children — they carry the actual
+    // animated properties (fragment transition alpha lives on them).
+    let kids = vm
+        .animators
+        .get(&this)
+        .map(|st| st.children.clone())
+        .unwrap_or_default();
+    for k in kids {
+        if k != this {
+            run_animator_to_end(vm, k);
+        }
+    }
 }
 
 /// Complete due animators — called once per drain pass. Started
@@ -1257,6 +1272,21 @@ pub(crate) fn drain_animators(vm: &mut Vm) {
         .collect();
     for h in due {
         run_animator_to_end(vm, h);
+    }
+    // View animations (androidx fragment transitions): the end listener
+    // completes the special-effects operation and restores view state
+    // (the initial alpha=0 written by FragmentStateManager.createView).
+    let vanim_due: Vec<(u32, u32, u32)> = vm
+        .view_anims
+        .iter()
+        .filter(|(_, (_, _, due))| now >= *due)
+        .map(|(a, (v, l, _))| (*a, *v, *l))
+        .collect();
+    for (a, v, l) in vanim_due {
+        vm.view_anims.remove(&a);
+        if l != 0 {
+            let _ = vm.call_virtual(l, "onAnimationEnd", &[V::Ref(a)]);
+        }
     }
 }
 
@@ -4268,6 +4298,44 @@ pub(crate) fn call(
         } else {
             Some(None)
         }
+    } else if class == "Landroid/view/animation/Animation;"
+        || class == "Landroid/view/animation/AlphaAnimation;"
+        || class == "Landroid/view/animation/AnimationSet;"
+        || class == "Landroid/view/animation/RotateAnimation;"
+        || class == "Landroid/view/animation/ScaleAnimation;"
+        || class == "Landroid/view/animation/TranslateAnimation;"
+    {
+        match name {
+            "setAnimationListener" => {
+                if let (Some(V::Ref(this)), Some(V::Ref(l))) = (args.first(), args.get(1)) {
+                    let dur = vm.anim_meta.get(this).map(|m| m.1).unwrap_or(300);
+                    vm.anim_meta.insert(*this, (*l, dur));
+                }
+                Some(None)
+            }
+            "setDuration" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    let l = vm.anim_meta.get(this).map(|m| m.0).unwrap_or(0);
+                    let d = i64v(args.get(1).copied().unwrap_or(V::I64(300))) as u64;
+                    vm.anim_meta.insert(*this, (l, d.max(1)));
+                }
+                Some(None)
+            }
+            "getDuration" => {
+                let d = match args.first() {
+                    Some(V::Ref(this)) => vm.anim_meta.get(this).map(|m| m.1).unwrap_or(300),
+                    _ => 300,
+                };
+                Some(Some(V::I64(d as i64)))
+            }
+            "hasEnded" | "hasStarted" => Some(Some(V::I32(0))),
+            "getFillAfter" | "getFillBefore" | "isFillEnabled" | "isInitialized" => {
+                Some(Some(V::I32(0)))
+            }
+            "getStartOffset" => Some(Some(V::I64(0))),
+            "getStartTime" => Some(Some(V::I64(-1))),
+            _ => Some(None),
+        }
     } else if class == "Landroid/view/animation/AnimationUtils;" {
         match name {
             "currentAnimationTimeMillis" => Some(Some(V::I64(crate::jdk::now_mono_ms()))),
@@ -5925,6 +5993,7 @@ pub(crate) fn call(
                     listeners: vec![],
                     started_at: 0,
                     duration: 300,
+                    children: vec![],
                 };
                 for a in args {
                     match a {
@@ -6000,6 +6069,7 @@ pub(crate) fn call(
                             listeners: vec![],
                             started_at: 0,
                             duration: 300,
+                            children: vec![],
                         });
                         if let Some(t) = target_v {
                             st.target = t;
@@ -6110,6 +6180,7 @@ pub(crate) fn call(
                             listeners: vec![],
                             started_at: 0,
                             duration: 300,
+                            children: vec![],
                         });
                         if name == "addUpdateListener" {
                             st.update_listeners.push(*l);
@@ -6123,8 +6194,18 @@ pub(crate) fn call(
             "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
             "start" => {
                 if let Some(V::Ref(this)) = args.first() {
-                    if let Some(st) = vm.animators.get_mut(this) {
-                        st.started_at = crate::jdk::now_ms() as u64;
+                    let kids = match vm.animators.get_mut(this) {
+                        Some(st) => {
+                            st.started_at = crate::jdk::now_ms() as u64;
+                            st.children.clone()
+                        }
+                        None => vec![],
+                    };
+                    let now = crate::jdk::now_ms() as u64;
+                    for k in kids {
+                        if let Some(cst) = vm.animators.get_mut(&k) {
+                            cst.started_at = now;
+                        }
                     }
                 }
                 Some(None)
@@ -6155,7 +6236,49 @@ pub(crate) fn call(
             // getInterpolator round-trips above.
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
-            "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
+            "play" | "playTogether" | "playSequentially" => {
+                // Record the child animator refs so the set's start/end
+                // propagates — androidx fragment transitions animate
+                // through a set whose children carry the actual alpha.
+                let mut kids: Vec<u32> = vec![];
+                for a in &args[1..] {
+                    if let V::Ref(r) = a {
+                        if *r == 0 {
+                            continue;
+                        }
+                        if matches!(vm.heap.get(*r), Some(Obj::Array { .. })) {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get(*r) {
+                                kids.extend(data.iter().filter_map(|v| match v {
+                                    V::Ref(x) if *x != 0 => Some(*x),
+                                    _ => None,
+                                }));
+                            }
+                        } else {
+                            kids.push(*r);
+                        }
+                    }
+                }
+                if !kids.is_empty() {
+                    if let Some(V::Ref(this)) = args.first() {
+                        let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
+                            values: vec![],
+                            target: 0,
+                            property: String::new(),
+                            update_listeners: vec![],
+                            listeners: vec![],
+                            started_at: 0,
+                            duration: 300,
+                            children: vec![],
+                        });
+                        for k in kids {
+                            if !st.children.contains(&k) {
+                                st.children.push(k);
+                            }
+                        }
+                    }
+                }
+                Some(Some(args[0]))
+            }
             "clone" => Some(Some(args[0])),
             _ => None,
         }
