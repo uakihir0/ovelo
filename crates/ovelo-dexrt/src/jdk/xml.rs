@@ -509,11 +509,18 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 .map(|e| text_code(&e))
                 .unwrap_or(END_DOCUMENT),
         ))),
-        "next" | "nextToken" => Some(Some(V::I32(
-            text_advance(vm, h)
-                .map(|e| text_code(&e))
-                .unwrap_or(END_DOCUMENT),
-        ))),
+        "next" | "nextToken" => {
+            let ev = text_advance(vm, h);
+            if crate::dbg_flag("RAFDBG") && matches!(ev, Some(TextXmlEvent::EndDocument)) {
+                static ENDSEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !ENDSEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    eprintln!("[raf] END_DOCUMENT reached");
+                }
+            }
+            Some(Some(V::I32(
+                ev.map(|e| text_code(&e)).unwrap_or(END_DOCUMENT),
+            )))
+        }
         "nextText" => {
             // KXmlParser contract: on END_TAG answer "" without moving;
             // on START_TAG consume the text content and land ON the
@@ -537,13 +544,38 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                                     _ => break,
                                 }
                             }
+                            if crate::dbg_flag("RAFDBG") {
+                                eprintln!("[raf] nextText len={} first20={:?}", acc.len(), acc.chars().take(20).collect::<String>());
+                            }
                             Some(Some(jdynstr(vm, &acc)))
                         }
                         // Empty element: already on its END_TAG.
-                        _ => Some(Some(jdynstr(vm, ""))),
+                        other => {
+                            if crate::dbg_flag("RAFDBG") {
+                                let k = match &other {
+                                    Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                                    Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
+                                    Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                                    _ => "other".to_string(),
+                                };
+                                eprintln!("[raf] nextText EMPTY then={k}");
+                            }
+                            Some(Some(jdynstr(vm, "")))
+                        }
                     }
                 }
-                _ => Some(Some(jdynstr(vm, ""))),
+                cur_other => {
+                    if crate::dbg_flag("RAFDBG") {
+                        let k = match &cur_other {
+                            Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                            Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                            Some(TextXmlEvent::Text(_)) => "Text".to_string(),
+                            _ => "other".to_string(),
+                        };
+                        eprintln!("[raf] nextText nonstart cur={k}");
+                    }
+                    Some(Some(jdynstr(vm, "")))
+                }
             }
         }
         "nextTag" => {
@@ -644,7 +676,22 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(TextXmlEvent::Text(t)) => t.trim().is_empty() as i32,
             _ => 0,
         }))),
-        "isEmptyElementTag" => Some(Some(V::I32(0))),
+        "isEmptyElementTag" => {
+            // True when the current START_TAG is immediately followed by
+            // its END_TAG (self-closing or empty element) — keepassdx's
+            // AutoType parse relies on this for `<DefaultSequence/>` et al.
+            let empty = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::TextXml { events, pos },
+                    ..
+                }) => {
+                    matches!(events.get(*pos), Some(TextXmlEvent::Start(_)))
+                        && matches!(events.get(*pos + 1), Some(TextXmlEvent::End(_)))
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(empty as i32)))
+        }
         "setFeature" | "setProperty" | "defineEntityReplacementText" | "close" | "require" => {
             Some(None)
         }

@@ -4382,6 +4382,11 @@ pub(crate) fn call(
                         eprintln!("[drain] push framecb h{cb} {} delay={delay}", vm.dbg_class_of(cb));
                     }
                     vm.last_frame_cb = cb;
+                    vm.recent_frame_cbs.retain(|h| *h != cb);
+                    vm.recent_frame_cbs.push_back(cb);
+                    while vm.recent_frame_cbs.len() > 8 {
+                        vm.recent_frame_cbs.pop_front();
+                    }
                     vm.frame_callbacks
                         .push((cb, (now_ms() + delay.max(0)) as u64));
                 }

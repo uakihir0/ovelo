@@ -740,10 +740,24 @@ pub struct Vm {
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
-    /// EXPERIMENT (OVELO_FRAMEPULSE): the most recent frame callback
-    /// handle — re-armed whenever the chain empties to test whether the
-    /// total UI stall is frame starvation.
+    /// The most recent frame callback handle. On real hardware the vsync
+    /// pulse is external and continuous — a suspended `withFrameNanos`
+    /// waiter always gets another chance to re-post. On this cooperative
+    /// VM a single missed re-post kills the chain permanently (observed:
+    /// navigation enter-transitions frozen at their zero-size initial
+    /// state in tasks.org, cont.88), so a fully dead chain is re-armed
+    /// against this handle — modelling the hardware vsync that never
+    /// stops while the screen is on.
     pub(crate) last_frame_cb: u32,
+    /// Ring of the most recent distinct frame-callback handles (newest
+    /// last). A suspended `withFrameNanos` waiter resumes only when a
+    /// frame pulse dispatches its continuation onto the main queue —
+    /// which precise callback object carries the pulse does not matter,
+    /// so the dead-chain re-arm fires every live handle in this ring
+    /// rather than betting on a single one (single-handle re-arm was
+    /// run-to-run flaky: when the last post was a one-shot animation
+    /// runnable the pulse never reached the compose frame clock).
+    pub(crate) recent_frame_cbs: std::collections::VecDeque<u32>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1501,6 +1515,7 @@ impl Vm {
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
             last_frame_cb: 0,
+            recent_frame_cbs: std::collections::VecDeque::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -3341,6 +3356,31 @@ impl Vm {
         self.deadline_park_cycles.remove(&r);
         self.parked_thread_runnable.retain(|_, parked| *parked != r);
         self.frame_callbacks.retain(|(h, _)| *h != r);
+        self.recent_frame_cbs.retain(|h| *h != r);
+    }
+
+    /// Hardware-vsync re-arm: when the frame-callback chain has fully
+    /// died (nothing pending), push the most recent live callback back
+    /// onto the queue 16ms out. Real devices never stop vsync while the
+    /// screen is on; a cooperative VM that drops one re-post otherwise
+    /// freezes every frame-driven animation forever. Returns true when
+    /// the chain was re-armed.
+    pub(crate) fn rearm_dead_frame_chain(&mut self, now: u64) -> bool {
+        if !self.frame_callbacks.is_empty() {
+            return false;
+        }
+        let mut armed = false;
+        let ring: Vec<u32> = self.recent_frame_cbs.iter().copied().collect();
+        for cb in ring {
+            if matches!(
+                self.heap.get(cb),
+                Some(Obj::Instance { .. } | Obj::Host { .. })
+            ) {
+                self.frame_callbacks.push((cb, now + 16));
+                armed = true;
+            }
+        }
+        armed
     }
 
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
@@ -4251,19 +4291,14 @@ impl Vm {
                 .frame_callbacks
                 .extract_if(.., |(_, t)| *t <= now)
                 .collect();
-            // EXPERIMENT (OVELO_FRAMEPULSE): when the chain has fully
-            // died — nothing due and nothing pending — re-arm the most
-            // recent callback. AndroidUiDispatcher coroutines waiting in
-            // withFrameNanos can only resume on a frame pulse; if the
-            // stall is frame starvation this revives the UI pipeline.
-            if crate::dbg_flag("OVELO_FRAMEPULSE")
-                && due_cbs.is_empty()
-                && self.frame_callbacks.is_empty()
-                && self.last_frame_cb != 0
-                && matches!(self.heap.get(self.last_frame_cb), Some(Obj::Instance { .. } | Obj::Host { .. }))
-            {
-                let cb = self.last_frame_cb;
-                self.frame_callbacks.push((cb, now + 16));
+            // Hardware-vsync re-arm: when the chain has fully died —
+            // nothing due and nothing pending — re-arm the most recent
+            // callback. AndroidUiDispatcher coroutines waiting in
+            // withFrameNanos can only resume on a frame pulse; without
+            // this the post-boot navigation transition never progresses
+            // and interop content stays frozen at zero size (cont.88).
+            if due_cbs.is_empty() {
+                self.rearm_dead_frame_chain(now);
             }
             if dbg && !due_cbs.is_empty() {
                 eprintln!(
@@ -7580,7 +7615,7 @@ impl Vm {
                         // Generic method-entry tracing: OVELO_MTRACE=<substring>
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = mtrace.as_deref() {
-                            if !f.is_empty() && td.contains(f) {
+                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f)) {
                                 let recv = match args.first() {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
@@ -7589,7 +7624,7 @@ impl Vm {
                                 // argument slots so state-machine integers
                                 // (moveToState target state, expected state)
                                 // become visible in the trace.
-                                let argstr = if std::env::var_os("OVELO_MTRACEA").is_some() {
+                                let argstr = if crate::dbg_flag("OVELO_MTRACEA") {
                                     let mut s = String::new();
                                     for a in args.iter().skip(1).take(4) {
                                         match a {
@@ -11514,6 +11549,38 @@ mod tests {
             right, 200,
             "a view mutation must re-arm the rescue sweep"
         );
+    }
+
+    // Regression test for the frame-chain re-arm (cont.88): on real
+    // hardware vsync is continuous, so a frame-callback chain that drops
+    // one re-post is not fatal. On this cooperative VM the death was
+    // permanent — tasks.org's post-boot navigation enter-transition
+    // froze at its zero-size initial state and the edit screen measured
+    // into degenerate zero-width frames. The dead chain must re-arm
+    // against the most recent live callback without any opt-in flag.
+    #[test]
+    fn dead_frame_chain_rearms_against_last_live_callback() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let cb = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        v.last_frame_cb = cb;
+        v.recent_frame_cbs.push_back(cb);
+        assert!(
+            v.rearm_dead_frame_chain(1000),
+            "dead chain with a live callback must re-arm"
+        );
+        assert_eq!(v.frame_callbacks.len(), 1);
+        assert_eq!(v.frame_callbacks[0], (cb, 1016));
+        // A live chain is never double-armed.
+        assert!(!v.rearm_dead_frame_chain(1000));
+        assert_eq!(v.frame_callbacks.len(), 1);
+        // No callback handle → nothing to arm against.
+        v.frame_callbacks.clear();
+        v.last_frame_cb = 0;
+        v.recent_frame_cbs.clear();
+        assert!(!v.rearm_dead_frame_chain(1000));
+        assert!(v.frame_callbacks.is_empty());
     }
 
     // Regression test for the int_intern retention fix: interning

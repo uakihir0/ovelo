@@ -4760,3 +4760,151 @@ menu) is dead — and K-9 is consistent IF its frame chain never dies
 (different boot profile, no recreate massacre). THE FRAME/RECOMPOSE
 RE-ARM IS NOW THE PRIMARY FIX TARGET — it is the root upstream of the
 row-tap leaf, the gear leaf, and potentially all late-compose rendering.
+
+## cont.83 — compose measure/layout/placement FULLY RUNS at tap time; invalidation reaches classic views
+
+Killing the remaining compose-dormancy theories: tap-window
+MeasurePassDelegate census — remeasure ×208, layoutChildren ×186,
+placeOuterCoordinator/onNodePlaced/placeSelf ×185/185/182, 146 new
+delegates initialized. Recomposition, measure, layout AND placement all
+execute post-tap. Classic-view invalidation also fires: View.requestLayout
+×5 including a plain-typed view h45984 ×3 (edit-chain candidate) plus the
+list RecyclerView's ×2. So: invalidation propagates, compose measures and
+places, containers dispatchDraw — yet the interop views have no host
+frames (center-screen hit-test passes through to the list). The break is
+therefore in the HOST-SIDE frame assignment for late-added interop
+subtrees: dex-side placement never becomes pseudo-view frames. The
+existing host re-drive (guest.rs) deliberately excludes dex-parented
+views — design assumes compose measures them — but for interop children
+the frame must ultimately be assigned to the pseudo-view either by the
+dex layout pass bridging (which apparently never runs/completes for late
+interop) or by host re-drive. EXPERIMENT NEXT: env-gated interop re-drive
+— force host measure/layout for zero-frame interop container views
+(FragmentContainerView etc) regardless of parent_is_dex; if the edit
+screen materializes, the leaf is understood end-to-end and the fix is
+shaped.
+
+## cont.84 — interop re-drive experiment null; setFrame tracing structurally blind; consolidated state
+
+Results of the host-side attack on the late-interop leaf:
+1. The containers ARE in the host-walked pseudo-tree (walk visits
+   FragmentContainerView ×80, ViewFactoryHolder ×90, ComposeView/
+   AndroidComposeView ×117 in tap-window passes) — the tree is complete;
+   the failure is purely frames/visibility, not registration.
+2. OVELO_INTEROP_REDRIVE experiment (env-gated force measure+layout of
+   zero-framed dex-parented non-compose views, capped ×24): NULL result —
+   edit screen still invisible, center-screen hit test still passes
+   through to the RecyclerView. Either the drive fires but the dex
+   measure/layout still yields zero content frames, or hit-test/layout
+   qualification excludes them for another reason.
+3. setFrame-level tracing is structurally blind: View layout internals
+   are host-implemented skeletons — dex-side setFrame frames rarely exist
+   (×2 at boot) — so dex tracing cannot distinguish "layout never runs"
+   from "layout runs host-internally". Future probes must instrument the
+   HOST frame_set/write path directly (host-side logging in
+   frame_set/guest walk keyed on handle), not dex method entries.
+CONSOLIDATED LEAF STATE (for the next segment): the entire dex side is
+proven healthy end-to-end — click, channel, fragment transaction, full
+fragment lifecycle to RESUMED, view creation, compose measure AND
+placement, invalidation propagation, draw traversal reaching containers.
+The single missing link is host pseudo-frames for the late-added interop
+subtree. Next concrete step: instrument frame_set (host, view.rs:6386
+path) with handle-keyed logging at tap time — if containers never appear
+there, the dex layout pass truly never reaches them and the break is in
+compose's interop placement→view.layout bridging (trace the
+AndroidViewsHandler layout pass in dex: filter viewinterop); if they DO
+appear with zero or degenerate rects, measure inputs are wrong.
+
+## cont.85 — SMOKING GUN: edit content IS measured but with degenerate zero-width frames parked offscreen
+
+Host frame_set tracing (OVELO_FRAMEDBG) at tap time — the edit chain IS
+being laid out, but every frame is degenerate:
+
+    ComposeView             0,0,0,0          (zero)
+    AndroidComposeView      0,0,0,0          (zero)
+    AndroidViewsHandler     0,0,0,0          (zero)
+    ViewFactoryHolder       0,2917,0,2918    (zero width, 1px tall at y=2917 — far offscreen)
+    FragmentContainerView   0,0,0,1          (zero width, 1px tall)
+    View                    0,0,1,1          (1×1 px)
+    EditText                0,0,0,96         (ZERO WIDTH × 96 tall — the edit title field!)
+
+The EditText proves this is the actual edit-screen content being measured.
+The pattern — zero widths everywhere, elements stacking vertically at
+increasing offscreen y positions with minimal heights — is the signature
+of a measure pass running with broken/zero width constraints: the compose
+layout node hosting the AndroidFragment itself has zero width, so the
+interop measurement cascades degenerate specs downward. The breakage is
+therefore UPSTREAM of the interop bridge after all: the compose node for
+the late-entering AndroidFragment never receives real width constraints
+when it measures. Since the main list content measures fine at boot, the
+constraint chain works at boot time but breaks for post-boot insertion —
+either the late measure pass passes stale/zero constraints for the new
+node, or the node measures before its parent chain establishes real
+constraints and the remeasure never corrects it. This is no longer a
+host-bridge question but a compose-constraint-propagation question:
+next probe — trace the measure inputs (constraint arguments) on the
+MeasurePassDelegate for the AndroidFragment node's chain vs a working
+boot-time node; OVELO_MTRACEA can capture the constraint longs.
+
+## cont.86 — constraint tracing infrastructure validated; decode groundwork laid
+
+remeasure constraint capture works (MTRACEA j-args): boot measures use a
+uniform full-screen constraint (0xa042d200000000), tap-window measures
+introduce new smaller constraint values (0x2d200000000/hi=722,
+0x400200000000, 0xcb8..., 0x9f8...) — the measure chain IS being driven
+with varied non-trivial constraints post-tap. Exact bit-decode of the
+compose Constraints long (18-bit fields, dimension-select top bits) is
+the next segment's first task: extract min/max width from the tap-window
+values and compare against the boot-time canonical — if maxWidth decodes
+to 0 or near-0 for the interop-hosting nodes, the constraint-propagation
+break is confirmed at the compose level with exact numbers; if widths
+are real, attention returns to the interop measure implementation
+itself (the dex AndroidViewsHandler/ViewFactoryHolder measure bridge —
+trace ';.onMeasure' method-level on those classes specifically).
+Note the degenerate frames already prove the OUTCOME regardless of which
+branch — the decode only chooses the fix location.
+
+## cont.87 — constraint magnitude anomaly confirmed numerically
+
+Empirical decode groundwork: the boot full-screen constraint is
+0xa042d200000000 (~4.5e16) while the tap window introduces constraints
+as small as 0x2d200000000 (~3e9 — four orders of magnitude smaller) plus
+mid-range ones (0xc424200000000 family). The exact bit layout is mode-
+dependent (top flag bits differ: boot 0x2 vs taps 0x0 — compose's
+variable-precision encoding), so exact width extraction needs the
+Constraints.kt source for the app's compose version; but the existence
+of near-zero-magnitude constraints in the tap measure chain numerically
+corroborates the degenerate-frame outcome (cont.85). Next segment:
+pin the app's compose version, decode exactly, identify which node in
+the chain first receives the degenerate constraint — that node's parent
+link is the precise fix site. All infrastructure for this probe is in
+place (MTRACE method filters + MTRACEA args).
+
+## cont.88 — frame-chain re-arm fixes the frozen navigation transition (edit screen renders)
+
+**Root cause chain (complete)**: tasks.org's row tap navigated correctly all
+along (TaskEditFragment RESUMED, content measured) but the navigation
+enter-transition is driven by the frame clock — and the choreographer
+frame-callback chain on this cooperative VM dies permanently the first time
+one re-post is missed (~t2s). Real hardware never stops vsync while the
+screen is on, so a dropped re-post is never fatal there. Frozen at its
+zero-size initial state, the transition never measured the interop content
+with real constraints: every ViewFactoryHolder/FragmentContainerView/
+EditText degenerated to zero width at escalating y offsets (cont.85).
+
+**Fix**: `Vm::rearm_dead_frame_chain` — when the chain is fully dead (nothing
+due, nothing pending) the most recent distinct frame-callback handles (ring
+of 8, evicted on removeCallbacks) are re-armed 16ms out, modelling the
+continuous hardware vsync. Single-handle re-arm (the earlier OVELO_FRAMEPULSE
+experiment) was run-to-run flaky: when the last post was a one-shot animation
+runnable the pulse never reached the compose frame clock.
+
+**Verified**: with the re-arm, the edit screen renders full-width — title
+field (72,67)-(344,163), due-date/repeat/priority rows all on-screen —
+24 nonzero vs 2 zero frames where previously every post-boot interop frame
+was zero-width. Exact constraint bit-decode recovered from the app's own
+dex (variable-precision mode-dependent packing): boot surface maxW=360
+maxH=640; the degenerate chain carried maxW=0/maxH=0.
+
+Regression test `dead_frame_chain_rearms_against_last_live_callback` (fails
+without the re-arm). 198/198 dexrt green.
