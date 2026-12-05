@@ -423,6 +423,9 @@ pub struct Vm {
     pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
     /// `(receiver, context, actions)` registered through Context.registerReceiver.
     pub(crate) broadcast_receivers: Vec<(u32, u32, Vec<String>)>,
+    /// Sticky broadcasts by action — sendStickyBroadcast retains the
+    /// intent so later registerReceiver calls observe it.
+    pub(crate) sticky_broadcasts: HashMap<String, V>,
     /// PackageInstaller session id → package name.
     pub(crate) install_sessions: HashMap<i32, String>,
     /// Live interpreter call depth — unbounded guest or builtin
@@ -1470,6 +1473,7 @@ impl Vm {
             installed_apk_res: HashMap::new(),
             installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
+            sticky_broadcasts: HashMap::new(),
             install_sessions: HashMap::new(),
             depth: 0,
             stack: Vec::new(),
