@@ -9937,3 +9937,39 @@ lambda is downstream of cancellation (e.g. a snapshot or scope read
 inside the window); if it still fails, the bug is pure synchronous
 dex execution divergence in the lambda body — a much smaller leaf
 than everything ruled out so far.
+
+## cont.270 — NOCANCEL counterfactual NEGATIVE: scope cancellation exonerated; the death is synchronous dex divergence inside the edit lambda
+
+The decisive counterfactual executed: OVELO_SCOPE_NOCANCEL=1 skips
+RememberedCoroutineScope.cancelIfCreated entirely (4 skips logged,
+all before typing), typing script ran to completion (16/16 readbacks),
+capture /tmp/k9nocancel.png — the field is STILL EMPTY (focused,
+cursor visible, zero text). Conclusion: the scope cancellation is NOT
+the causal mechanism of the write-path death. This exonerates the
+entire coroutine-cancellation line of investigation (cont.248-268's
+cancellation theories) and confirms cont.269's branch (c): the death
+is straight-line synchronous dex execution divergence inside the
+edit-application lambda, in the narrow window between the highlight
+setter pair (provably fires) and onValueChangeOriginal.invoke
+(provably never fires — composition state never updates). Sharpest
+remaining leaf, exact bytecode window (disassembly offsets): 0x0c8
+setSelectionPreviewHighlightRange → 0x0d2 setDeletionPreviewHighlight
+Range → 0x0d8 iget onValueChangeOriginal → 0x0dc invoke-interface — a
+handful of straight-line instructions with no branches between the
+setters and the invoke. CRITICAL OPEN QUESTION this raises: if the
+setters fire but the invoke four instructions later does not, either
+(a) the setter observations are NOT actually inside the edit-lambda
+chain (coincidental triggers — they also fire from selection/focus
+machinery), or (b) the interpreter diverges on straight-line bytecode
+— which would be a far more severe execution-fidelity bug class.
+DISCRIMINATING PROBE (next): trace with class-exact filters inside
+the window — the app-callback lambda class (K-9's onValueChange) is
+the strongest signal: if the invoke fires but the callback body
+doesn't execute, the divergence is at invoke-interface dispatch; if
+the invoke never fires, trace whether execution even enters the edit
+lambda (filter CoreTextFieldKt lambda invoke) — settling whether the
+highlight setters are in-chain or coincidental. ALSO notable: the
+orphaned-scope phenomenon itself remains real and unexplained (the
+scope IS created and forgotten deterministically) — but it is now
+exonerated for the write path; it may still matter for other input
+machinery (cursor sync, selection sync).
