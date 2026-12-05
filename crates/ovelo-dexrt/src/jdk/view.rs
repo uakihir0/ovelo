@@ -6673,6 +6673,17 @@ pub(crate) fn call(
                     .map(|(w, h)| {
                         pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                         pseudo_set(vm, this, P_MEAS_H, V::I32(h));
+                        if crate::dbg_flag("OVELO_MEASDBG") {
+                            static MHIT: std::sync::atomic::AtomicU64 =
+                                std::sync::atomic::AtomicU64::new(0);
+                            let n = MHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if n.is_multiple_of(500) {
+                                eprintln!(
+                                    "[measdbg] memo-hit h{this} serves {w}x{h} {}",
+                                    crate::jdk::class_of(vm, V::Ref(this))
+                                );
+                            }
+                        }
                         true
                     })
                     .unwrap_or(false);
