@@ -19578,8 +19578,38 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
         }
     }
     frag_list_push(vm, fm, frag);
-    let _ = vm.call_virtual_rt(frag, "onStart", &[]);
-    let _ = vm.call_virtual_rt(frag, "onResume", &[]);
+    // Real Android caps fragment lifecycle progression at the host
+    // activity's state: a fragment committed during the activity's
+    // onCreate must NOT see onStart/onResume inside that onCreate —
+    // its events arrive once the activity itself gets there. Driving
+    // them synchronously here let legacy ReportFragments dispatch
+    // ON_START/ON_RESUME into the activity's LifecycleRegistry before
+    // performRestore ran, and savedstate's initialization-stage check
+    // threw (simplemobiletools calculator). Defer the lifecycle tail to
+    // the frame loop — post-onCreate ordering matches the platform.
+    if !vm.pending_frag_lifecycle.contains(&frag) {
+        vm.pending_frag_lifecycle.push(frag);
+    }
+}
+
+/// Deliver the deferred lifecycle tail for freshly attached fragments.
+/// Runs from the frame loop — after the activity's own callbacks — so
+/// fragment events never precede the host activity stage they mirror.
+/// onActivityCreated rides first: legacy ReportFragment dispatches the
+/// owner's ON_CREATE from it, which is the only ON_CREATE source on
+/// pre-2.2 androidx (no ALC registration in those versions).
+pub fn flush_fragment_lifecycle(vm: &mut Vm) {
+    let pending: Vec<u32> = std::mem::take(&mut vm.pending_frag_lifecycle);
+    for frag in pending {
+        // Fragments detached in the meantime skip the tail entirely —
+        // same as the platform dropping events for removed fragments.
+        if vm.heap.get(frag).is_none() {
+            continue;
+        }
+        let _ = vm.call_virtual_rt(frag, "onActivityCreated", &[V::Ref(0)]);
+        let _ = vm.call_virtual_rt(frag, "onStart", &[]);
+        let _ = vm.call_virtual_rt(frag, "onResume", &[]);
+    }
 }
 
 fn fragment_detach(vm: &mut Vm, fm: u32, frag: u32) {

@@ -16,6 +16,7 @@ mod res_attrs;
 mod value;
 
 pub use aot::Aot;
+pub use jdk::android::flush_fragment_lifecycle;
 pub use jdk::view::{
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root,
     mark_content_frame_layout_done, mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
@@ -788,6 +789,10 @@ pub struct Vm {
     /// by `FragmentTransaction.commit` (AOSP posts them to the main
     /// loop; running them inside the commit frame corrupts the caller).
     pub pending_frag_tx: Vec<u32>,
+    /// Fragments whose attach finished but whose lifecycle tail
+    /// (onActivityCreated/onStart/onResume) must fire after the current
+    /// activity callback completes — see flush_fragment_lifecycle.
+    pub pending_frag_lifecycle: Vec<u32>,
     /// AsyncTaskLoader instances owed a background-load pass on the next
     /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
     /// results can arrive before the activity's own onCreate finishes.
@@ -1600,6 +1605,7 @@ impl Vm {
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
+            pending_frag_lifecycle: Vec::new(),
             pending_loaders: std::collections::VecDeque::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
