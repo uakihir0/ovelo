@@ -80,6 +80,8 @@ pub(crate) fn call(
         digest_call(vm, name, args)?
     } else if class == "Ljava/security/DigestInputStream;" {
         digest_stream_call(vm, name, args)?
+    } else if class == "Ljava/security/DigestOutputStream;" {
+        digest_output_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Cipher;" {
@@ -213,6 +215,11 @@ pub(crate) fn call(
                 }
                 "write" => {
                     use std::io::Write as _;
+                    if crate::dbg_flag("OVELO_FILEDBG") {
+                        let zeros = write_bytes.iter().filter(|b| **b == 0).count();
+                        let hex: String = write_bytes.iter().take(12).map(|b| format!("{b:02x}")).collect();
+                        eprintln!("[filedbg] file-write len={} zeros={} hex={}", write_bytes.len(), zeros, hex);
+                    }
                     if let Err(e) = f.write_all(&write_bytes) {
                         return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
                     }
@@ -2034,6 +2041,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                     Some(v) => chunk.push(i64v(*v) as u8),
                     _ => {}
+                }
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    let zeros = chunk.iter().filter(|b| **b == 0).count();
+                    let hex: String = chunk.iter().take(12).map(|b| format!("{b:02x}")).collect();
+                    eprintln!("[filedbg] shared-write len={} zeros={} hex={}", chunk.len(), zeros, hex);
                 }
                 if let Err(e) = shared.borrow_mut().write_all(&chunk) {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
@@ -8641,6 +8653,87 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             Some(rv)
         }
+        _ => return Ok(None),
+    }))
+}
+
+/// java.security.DigestOutputStream — a FilterOutputStream that feeds
+/// every written byte into its MessageDigest before forwarding. The KDBX
+/// header writer chains MacOutputStream -> DigestOutputStream -> file and
+/// finalizes hashOfHeader from it; without the write-side feed the header
+/// hash is sha256(empty) and the payload write chain drops bytes through
+/// unresolved fallbacks.
+fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_DATA, wrapped);
+            field_set(vm, this, "Ljava/io/FilterOutputStream;", "out", wrapped);
+            let dg = args.get(2).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_STREAM_DIGEST, dg);
+            field_set(vm, this, "Ljava/security/DigestOutputStream;", "digest", dg);
+            None
+        }
+        "write" => {
+            let inner = pseudo_get(vm, this, P_DATA)
+                .or_else(|| field_get(vm, this, "Ljava/io/FilterOutputStream;", "out"))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 && h != this => Some(h),
+                    _ => None,
+                });
+            let Some(inner) = inner else {
+                return Ok(None);
+            };
+            // Collect the bytes for both the digest feed and the forward.
+            let bytes: Vec<u8> = match args.get(1).copied() {
+                Some(V::I32(b)) => vec![b as u8],
+                Some(arr @ V::Ref(_)) => {
+                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    array_bytes(vm, arr, off, len)
+                }
+                _ => Vec::new(),
+            };
+            if !bytes.is_empty() {
+                if let Some(V::Ref(dh)) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                    if let Some(Obj::Host {
+                        state: HostState::Digest(state),
+                        ..
+                    }) = vm.heap.get_mut(dh)
+                    {
+                        digest_update(state, &bytes);
+                    }
+                }
+            }
+            // Forward in the same shape the caller used.
+            let fwd: Vec<V> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
+                vec![args[1]]
+            } else {
+                args[1..].to_vec()
+            };
+            let _ = vm.call_virtual_rt(inner, "write", &fwd)?;
+            None
+        }
+        "flush" | "close" => {
+            if let Some(inner) = pseudo_get(vm, this, P_DATA).and_then(|v| match v {
+                V::Ref(h) if h != 0 && h != this => Some(h),
+                _ => None,
+            }) {
+                let _ = vm.call_virtual_rt(inner, name, &[])?;
+            }
+            None
+        }
+        "getMessageDigest" => Some(pseudo_get(vm, this, P_STREAM_DIGEST).unwrap_or(V::Ref(0))),
+        "setMessageDigest" => {
+            let dg = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_STREAM_DIGEST, dg);
+            None
+        }
+        "on" => None,
         _ => return Ok(None),
     }))
 }

@@ -5646,3 +5646,115 @@ The hit-test path reads correct dex frames, so dex layout of the LEAVES
 completes; the containers' placement pass (compose side) is the broken
 link. Verify with VIEWDBG frame lines on the container handles post-tap,
 then fix the placement propagation.
+
+## cont.118 — frame census post-tap: containers degenerate, leaves correct — the paradox and the exact open question
+
+FRAME CENSUS (post-tap materialize walk, VIEWDBG):
+- ComposeView/AndroidComposeView/ViewFactoryHolder/FragmentContainerView/
+  AndroidViewsHandler: overwhelmingly frame=(0,…) — degenerate or
+  origin-positioned rects (cont.114 measured them at 1x1 descending-y:
+  0,1011/946/881… — offscreen)
+- EditText leaf: frame=(0,0,272,96) parent-relative — correct SIZE
+- 4 ViewFactoryHolder events DID place at frame=(72,…) — correct x inset —
+  proving the placement path CAN produce real coordinates occasionally
+
+THE PARADOX (sharpest form of the leaf): hit-testing walks the dex tree
+and finds EditText at correct absolute coordinates (72,67,344,163 — takes
+focus+claim). The host paint walk reads the SAME dex frames to position
+AbsViews. For the paint to be wrong while hit-test is right, either
+(a) the interop containers' dex frames are degenerate and hit-test does
+NOT actually traverse through them (hit-test may enter the edit content
+through a different attach path than the paint walk), or
+(b) the containers' frames flip-flop — correct at hit time, degenerate at
+paint time (measure churn re-zeroing them between the two walks).
+
+THE EXACT OPEN QUESTION FOR THE NEXT UNIT: in ONE run, correlate per-handle
+— for the ViewFactoryHolder/FragmentContainerView chain that ANCESTORS the
+edit EditText: (1) its dex frame at hit-test time (walk up from the hit
+EditText printing every ancestor frame), vs (2) its frame at materialize
+time (the viewdbg node line for the same handle). If (1) is real and (2)
+degenerate for the SAME handle at nearby times, the frames flip-flop and
+the leaf is measure-churn re-zeroing — the fix is capture-at-measure-time
+snapshotting. If both are degenerate and hit-test still hits, the hit
+tree reaches edit content through a different path than the paint tree —
+the fix is unifying them. Either answer is one instrumentation patch away
+(touchdbg already prints the hit handle; add the ancestor-chain walk with
+frames to the hit log line).
+
+## cont.119 — SMOKING GUN: zero-frame ancestors of the edit content identified by handle — post-boot interop containers never receive real measure/layout
+
+ANCESTOR-CHAIN FRAME WALK AT HIT TIME (new touchdbg instrumentation,
+two-tap scripted run — tap1 navigates, tap2 hits the edit EditText):
+
+Hit 2 target EditText h2078 — ancestor chain bottom-up:
+- h2079 ViewFactoryHolder frame=72,67,344,163 — REAL (immediate parent
+  of the edit content is correctly placed!)
+- h107252 AndroidViewsHandler 0,0,360,640 — real
+- h88524 AndroidComposeView 0,0,360,640 — real
+- h90887 ComposeView 0,0,360,640 — real
+- **h99114 FragmentContainerView frame=0,0,0,0 — ZERO**
+- **h99120 ViewFactoryHolder frame=0,0,0,0 — ZERO**
+- h93485 AndroidViewsHandler 0,0,360,640 — real (outer chain resumes)
+- …up to the window root, all real
+
+vs the boot-time list chain (hit 1) where the equivalent containers
+(h94305 FragmentContainerView, h94306 ViewFactoryHolder) all measure
+0,0,360,640 — real.
+
+CONCLUSION: the paint tree and hit tree are the SAME tree — the paradox
+of cont.118 is resolved as branch (a)-refined: hit-test tolerates
+zero-frame ancestors (the zero_fallback logic plus children laid out
+inside them), but the paint walk positions/squashes children by the
+container frame — a 0x0 container erases its whole subtree visually.
+The entire edit screen content is correctly measured/placed INSIDE
+h2079 (real 72,67,344,163) but the chain above it collapses at exactly
+two nodes: the navigation-created FragmentContainerView h99114 and its
+compose interop wrapper ViewFactoryHolder h99120.
+
+WHY THESE TWO: both are POST-BOOT-created interop nodes (materialized
+by the navigation transaction). Their boot-time equivalents measure
+fine. The measure/layout drive for interop content runs through the
+host re-drive at dex-subtree roots plus compose's own measure pass —
+post-boot nodes are inserted into the compose tree where neither drive
+reaches them with real specs: the host walk treats the compose subtree
+opaquely at its root, and compose's measure pass for these nodes either
+never runs or runs with zero constraints (the 1x1 descending-y partial
+placements from cont.114 are these same nodes mid-churn).
+
+THE FIX DIRECTION (next unit, concrete): when the host materialize walk
+encounters a zero-frame ViewFactoryHolder/FragmentContainerView whose
+subtree contains nonzero-frame content (proof of a missed measure
+drive), re-drive measure on THAT node with the parent's real specs —
+the same zero-loop-safe re-drive pattern as the cont.106 fix but keyed
+on the interop container classes rather than frame feedback. Alternative
+simpler probe first: force-drive measure on ALL ViewFactoryHolders every
+frame behind FORCEDRIVE-style env flag and check whether the edit screen
+appears — one run decides whether measure-drive delivery is sufficient
+or the zero frames are dex-side re-zeroing (flip-flop), in which case
+the fix belongs in the measure-spec propagation instead.
+
+## cont.120 — FIX VALIDATED STRUCTURALLY: interop redrive extended to viewinterop heals the whole chain
+
+With the interop redrive extended to ViewFactoryHolder (env-gated
+OVELO_INTEROP_REDRIVE=1), the two-tap ancestor walk shows EVERY ancestor
+of the edit EditText at a real frame: h10712 ViewFactoryHolder now
+0,0,360,640 (was 0,0,0,0), h10711 FragmentContainerView 0,0,360,640,
+the full chain up to the window root correct. The zero-frame erasure is
+gone at the structural level.
+
+REMAINING FOR NEXT SEGMENT (in order):
+1. Visual confirmation — the validation run's window fell behind Chrome
+   (ambient occlusion); re-run with the window raised or verify via
+   screencap pixel analysis.
+2. Decide default-on vs env-gate for INTEROP_REDRIVE (the redrive is
+   capped at 24 per node and self-terminating once frames stick —
+   default-on is likely correct; validate no regression on the boot
+   chain / other apps first).
+3. Failing-first regression test: zero-frame viewinterop container with
+   dex parent + nonzero subtree content gets measure-driven (host-side
+   logic — test measure_drive selection or the redrive eligibility
+   predicate directly).
+4. Canonical pixel checks 4 apps, 198 dexrt + framework guards green,
+   CI-green merge.
+5. Then the kicker checklist tail: spinner leaf, callbackFlow residual,
+   census-driven next units.

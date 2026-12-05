@@ -2855,9 +2855,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // compose placement runs but nothing bridges frames into the
         // pseudo-view — so force-drive measure/layout for zero-framed
         // dex-parented non-compose views, capped like the root scan.
+        // viewinterop containers (ViewFactoryHolder) are classic-view
+        // bridges: compose delegates their measurement to the embedded
+        // classic hierarchy, so when that delegation never arrives they
+        // need the same host re-drive as any other interop view. Only
+        // compose/platform owners (AndroidComposeView itself) stay
+        // excluded — those are measured by compose's own pass.
         let interop_zero = dbg_flag("OVELO_INTEROP_REDRIVE")
             && parent_is_dex
-            && !info.desc.contains("compose")
+            && (!info.desc.contains("compose") || info.desc.contains("viewinterop"))
             && !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
             && ovelo_dexrt::zero_redrives(vm, h) < 24;
         if interop_zero {
