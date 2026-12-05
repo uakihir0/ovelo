@@ -3912,8 +3912,21 @@ impl Vm {
             static PASS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let p = PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if p.is_multiple_of(20) {
+                let minwake = self
+                    .coroutine_sleepers
+                    .values()
+                    .copied()
+                    .min()
+                    .map(|d| d as i64 - now as i64)
+                    .unwrap_or(-1);
+                let mindelayed = self
+                    .delayed_runnables
+                    .iter()
+                    .map(|(_, _, t)| *t as i64 - now as i64)
+                    .min()
+                    .unwrap_or(-1);
                 eprintln!(
-                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={}",
+                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={} minwake={minwake} mindelayed={mindelayed}",
                     self.pending_runnables.len(),
                     self.frame_callbacks.len(),
                     self.coroutine_sleepers.len()

@@ -2096,3 +2096,45 @@ reaching the first frame await.
   starves. This is the precise point requiring interactive instrumentation
   next: trace frame_callbacks.push call-sites (which class posts) and
   correlate each push with the drain pass it lands in.
+
+## Frame-chain instrumentation findings (2026-12-05, commit d4678eca+)
+
+Instrumented the frame chain directly (push-site classes, doFrame wall-time,
+pass heartbeats). The picture changed materially — earlier inferences revised:
+
+- **Frames are not CPU-bound.** Interpreter throughput inside frames is
+  ~8.8M dex steps/s; the most expensive frame (1.2M steps, initial compose
+  measure/layout) costs 177ms wall. Frames cost 1-177ms each; the ~2s
+  cadence is starvation, not throughput.
+- **The scheduler is healthy throughout.** Drain passes run at ~73Hz for
+  the whole session, including the silent tail (q=0 fcb=0). Coroutine
+  sleepers count down correctly against wall time (nearest wake ~55s out
+  in the tail — legitimate idle by the system's own accounting; one
+  delayed runnable sits ~7h out, likely a parked worker deadline).
+- **The frame chain does not decay — it stops.** Timeline: a healthy fast
+  burst of pushes/fires inside the first ~200ms (initial composition),
+  one more push+fire pair at t≈2s, then ZERO frame activity for the
+  remaining 10+ seconds. Only 4 withFrameNanos registrations happen in
+  the entire run.
+- **The Recomposer works but sparsely.** Exactly 1 Recomposer (no
+  composition churn), performRecompose 9x, recordComposerModifications
+  12x — invalidations DO reach the Recomposer (weakening the
+  thread-local snapshot-visibility theory). recompositionRunner lambda
+  re-created many times (init 144x / create 72x) — abnormal, unexplained.
+- **Enqueue-time thread attribution is always recorded** (zero
+  attr-fallback hits) — the MAINPIN fallback path is not the bug.
+- **The ops cache is not stale — compose emits nothing.** REDRAWDBG:
+  capture attempts run every frame (~120/s across views). The two compose
+  views (h6086, h95230) capture `ops=0 cache=0` on EVERY frame — their
+  dispatchDraw produces zero draw ops forever, so the cache never even
+  becomes valid. A third view (h104792) captured 5 ops once early, then
+  its invalid seq stopped changing. Rows measured inside compose never
+  reach the draw-op stream of ANY view. The leaf is inside compose's
+  draw emission itself: dispatchDraw executes but emits (almost) no ops —
+  consistent with compose's dirty-layer optimization expecting persistent
+  display lists, while the emulation re-executes dispatchDraw fresh each
+  capture and only sees what dirty layers re-emit.
+
+Next probe: trace op emission inside dispatchDraw per layer — whether
+compose considers its layers clean (skips re-emitting) vs the layers
+never receive row content in the first place.
