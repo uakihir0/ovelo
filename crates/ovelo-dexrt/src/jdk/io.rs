@@ -1720,9 +1720,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
         }
         if buf.len() < nbytes {
-            // EOF or no readable source: mirror the JDK contract loosely
-            // with zeros rather than trapping — callers length-check.
-            buf.resize(nbytes, 0);
+            // JDK contract: every primitive read throws EOFException when
+            // the stream ends before the value is complete — even a
+            // partial read discards the bytes. Binary-format parsers loop
+            // until this exception; silently zero-filling either spun
+            // them forever or fed them phantom trailing zeros.
+            return Err(vm.throw_builtin(
+                "Ljava/io/EOFException;",
+                "stream ended before primitive read completed",
+            ));
         }
         let arr8: [u8; 8] = {
             let mut a = [0u8; 8];
@@ -13948,5 +13954,59 @@ mod currency_format_tests {
         // Non-currency patterns are untouched.
         assert_eq!(decimal_format("#,##0%", 0.85).as_deref(), Some("85%"));
         assert_eq!(decimal_format("#,##0.00", -42.5).as_deref(), Some("-42.50"));
+    }
+}
+
+#[cfg(test)]
+mod data_input_eof_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn dis_over(vm: &mut Vm, data: &[u8]) -> u32 {
+        let bais = vm.alloc_host("Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let payload = arr(vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "", &[V::Ref(bais), payload]);
+        let dis = vm.alloc_host("Ljava/io/DataInputStream;", HostState::Empty);
+        let _ = call(vm, "Ljava/io/DataInputStream;", "<init>", "", &[V::Ref(dis), V::Ref(bais)]);
+        dis
+    }
+
+    #[test]
+    fn primitive_reads_throw_eofexception_at_stream_end() {
+        let mut vm = test_vm();
+        // Two bytes available: two readByte calls succeed, the third
+        // throws; a readInt needing four bytes throws immediately even
+        // though two bytes remain — partial reads must not zero-fill.
+        let dis = dis_over(&mut vm, &[0x12, 0x34]);
+        for _ in 0..2 {
+            let r = stream_call(&mut vm, "readByte", &[V::Ref(dis)]);
+            assert!(matches!(r, Ok(Some(Some(_)))));
+        }
+        let r = stream_call(&mut vm, "readByte", &[V::Ref(dis)]);
+        assert!(r.is_err(), "readByte past end must throw EOFException");
+
+        let dis2 = dis_over(&mut vm, &[0x12, 0x34]);
+        let r = stream_call(&mut vm, "readInt", &[V::Ref(dis2)]);
+        assert!(r.is_err(), "readInt with only two bytes must throw EOFException");
+
+        // In-range reads still return correct values.
+        let dis3 = dis_over(&mut vm, &[0xDE, 0xAD, 0xBE, 0xEF]);
+        let r = stream_call(&mut vm, "readInt", &[V::Ref(dis3)]);
+        match r {
+            Ok(Some(Some(V::I32(v)))) => assert_eq!(v, 0xDEADBEEFu32 as i32),
+            _ => panic!("readInt failed"),
+        }
     }
 }
