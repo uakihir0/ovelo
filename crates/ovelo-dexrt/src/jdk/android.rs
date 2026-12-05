@@ -6107,6 +6107,28 @@ pub(crate) fn call(
             "snapshot" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/hardware/fingerprint/FingerprintManager;"
+        || class == "Landroid/hardware/biometrics/BiometricManager;"
+    {
+        match name {
+            // No biometric hardware in the host model — apps fall back
+            // to PIN/password paths, which is the honest answer.
+            "isHardwareDetected" | "hasEnrolledFingerprints" | "canAuthenticate" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/hardware/usb/UsbManager;" {
+        match name {
+            "getDeviceList" => {
+                // No USB devices attached — an empty map, not null,
+                // per the platform contract.
+                Some(Some(host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()))))
+            }
+            "getAccessoryList" => Some(Some(V::Ref(0))),
+            "hasPermission" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class.starts_with("Landroid/graphics/")
         || class.starts_with("Landroid/util/Patterns")
         || class == "Landroid/util/Size;"
@@ -17814,6 +17836,13 @@ fn graphics_call(
                     pseudo_set(vm, *this, P_LAYERS, l);
                 }
             }
+            Some(None)
+        }
+        ("Landroid/graphics/drawable/TransitionDrawable;", "startTransition")
+        | ("Landroid/graphics/drawable/TransitionDrawable;", "resetTransition")
+        | ("Landroid/graphics/drawable/TransitionDrawable;", "reverseTransition") => {
+            // Crossfade frames are not animated; the layered drawables
+            // remain composited in order, which is the settled end state.
             Some(None)
         }
         ("Landroid/graphics/drawable/LayerDrawable;", "findDrawableByLayerId") => {
