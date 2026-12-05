@@ -7920,10 +7920,18 @@ impl Vm {
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.
                                 if crate::dbg_flag("OVELO_MTRACEDUMP") {
-                                    if let Some(V::Ref(h)) = args.first() {
-                                        if *h != 0 {
-                                            let h = *h;
-                                            self.dbg_dump_graph(h, 6);
+                                    // OVELO_MTRACEDUMPFILTER=<substr> restricts
+                                    // dumps to matching classes; default dumps all.
+                                    let dfil = crate::dbg_value("OVELO_MTRACEDUMPFILTER");
+                                    let dok = dfil.as_deref().is_none_or(|f| {
+                                        f.split(',').any(|p| !p.is_empty() && td.contains(p))
+                                    });
+                                    if dok {
+                                        if let Some(V::Ref(h)) = args.first() {
+                                            if *h != 0 {
+                                                let h = *h;
+                                                self.dbg_dump_graph(h, 6);
+                                            }
                                         }
                                     }
                                 }
