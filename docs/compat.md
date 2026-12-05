@@ -5404,3 +5404,32 @@ NEXT LEAF (in priority order):
   render (titles bound) yet no hits. Either R8 inlined the boot-path uses or
   mtrace has an additional blind spot — verify mtrace health with a positive
   control in the same run (any filter known to hit at boot).
+
+## cont.110 — mtrace probe class is DEAD for the click chain; host-side logging required
+
+Positive control FAILED: zero "astrid/activity/TaskListFragment" mtrace hits
+even at BOOT, when the fragment is certainly created and its methods run.
+Reason: ALL fragment method entries in ovelo are host-driven (fragment
+manager machinery via call_virtual) — opcode-level mtrace only sees
+dex-to-dex invokes, so it can NEVER see these entries. Every zero-hit result
+in cont.107-110 is instrumentation blindness, NOT evidence about the chain.
+
+THE DECISIVE INSTRUMENTATION (do this next, verbatim plan):
+1. In view.rs performClick (around line 5899), extend the touchdbg logging:
+   capture the FULL result of `vm.call_virtual(l, "onClick", &[V::Ref(this)])`
+   and eprintln it: `Ok(None)` = clean void completion, `Err` = crash with
+   the error. This distinguishes: invocation-never-happens (listener 0/missing),
+   invocation-crashes (lambda body throws — error visible), and
+   invocation-succeeds (then the break is INSIDE TaskListFragment.onClick —
+   continue down the chain with the same technique).
+2. Same treatment one level down if needed: whatever onClick invokes next.
+3. Rebuild release, boot+tap, read the touchdbg lines after the performClick
+   line. This is bounded and decisive — no more mtrace for this chain.
+
+STANDING STATE: the measure fix (cont.106) is committed/pushed, all tests
+green (198 dexrt + 24 framework). Zero-spec pump is dead (260+ -> 12 events,
+zero-measure outcomes 75% -> 2%). Click delivery is proven end-to-end. The
+sole open leaf for the edit screen: what happens inside/after the click
+listener invocation. THEN: GCCENSUS/MEMDBG before/after numbers owed to the
+kicker, K-9 re-verify, canonical pixels 4 apps, Room TEXT-null, migration-98,
+callbackFlow residue.
