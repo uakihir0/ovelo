@@ -485,6 +485,8 @@ pub struct Vm {
     /// call for the same file must see the same map, so intern the host
     /// objects per file name.
     pub(crate) prefs_files: HashMap<String, u32>,
+    /// SharedPreferences object handle → registered change listeners.
+    pub(crate) pref_listeners: HashMap<u32, Vec<u32>>,
     /// Activity currently being dispatched — owns any content/decor
     /// roots attached while it runs, so a second activity's trees
     /// never leak into the first's lookups.
@@ -1496,6 +1498,7 @@ impl Vm {
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
             prefs_files: HashMap::new(),
+            pref_listeners: HashMap::new(),
             cur_activity: 0,
             content_views: HashMap::new(),
             decor_roots: HashMap::new(),
@@ -3809,6 +3812,9 @@ impl Vm {
         ]);
         roots.extend(self.view_roots.iter().copied());
         roots.extend(self.prefs_files.values().copied());
+        for v in self.pref_listeners.values() {
+            roots.extend(v.iter().copied());
+        }
         roots.extend(self.clipboard_clip);
         // Interned enum constants are VM-lifetime singletons (like JVM
         // enum consts) — leaving them unrooted lets the sweep reclaim
@@ -7914,12 +7920,13 @@ impl Vm {
             InvokeKind::Static | InvokeKind::Direct => match self.resolve_defined(midx) {
                 Ok(l) => l,
                 Err(_) => {
-                    if crate::dbg_flag("OVELO_STUBDBG") {
-                        eprintln!(
-                            "[stubdbg] unresolved direct/static {}",
-                            self.describe_method(midx)
-                        );
-                    }
+                    // No log here: resolution missing in the guest dex is
+                    // the *normal* path for every host-implemented method
+                    // (HashMap.<init>, Looper.getMainLooper, …) — a census
+                    // run measured 863 of these lines in one Sudoku boot
+                    // with not a single real gap among them. The genuine
+                    // signal fires later, in stub_placeholder, when the
+                    // whole builtin cascade has also missed.
                     return self.call_builtin(midx, &args, matches!(kind, InvokeKind::Direct));
                 }
             },

@@ -893,6 +893,24 @@ fn send_action_broadcast(vm: &mut Vm, action: &str, intent: V) {
     }
 }
 
+/// Fire a PendingIntent exactly as its direct `send()` would — shared by
+/// the send arm and the AlarmManager pump. Broadcast-kind pendings
+/// deliver through the receiver machinery; other kinds stay inert.
+pub(crate) fn fire_pending_intent(vm: &mut Vm, ph: u32) {
+    let kind = pseudo_get(vm, ph, P_ACTION).and_then(|k| sv(vm, k));
+    if kind.as_deref() != Some("broadcast") {
+        return;
+    }
+    let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
+    let action = match intent {
+        V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
+        _ => None,
+    };
+    if let Some(action) = action {
+        send_action_broadcast(vm, &action, intent);
+    }
+}
+
 fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
     let pending = pseudo_get(vm, sender, P_DATA).unwrap_or(V::Ref(0));
     let intent = match pending {
@@ -2836,6 +2854,112 @@ pub(crate) fn call(
             // correct-negative no-op.
             "addApplicationStartInfoCompletionListener"
             | "removeApplicationStartInfoCompletionListener" => Some(None),
+            // Contract: a list, possibly empty — never null. F-Droid's
+            // privileged-extension probe iterates it; a stub null NPEs.
+            "getRunningAppProcesses" | "getRunningServices" | "getRunningTasks"
+            | "getProcessesInErrorState" | "getProcessMemoryInfo" => {
+                if name == "getProcessMemoryInfo" {
+                    // int[] pids -> MemoryInfo[] of the same length
+                    let n = match args.get(1).copied() {
+                        Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len(),
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let vals: Vec<V> = (0..n)
+                        .map(|_| host(vm, "Landroid/app/ActivityManager$MemoryInfo;", HostState::Empty))
+                        .collect();
+                    Some(Some(arr(vm, "Landroid/app/ActivityManager$MemoryInfo;", vals)))
+                } else {
+                    Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
+                }
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/os/PowerManager;" {
+        match name {
+            // Desktop ovelo has no battery optimization at all — every
+            // package is effectively exempt, which is also what keeps
+            // apps from nagging the user into a settings screen that
+            // cannot exist here.
+            "isIgnoringBatteryOptimizations" => Some(Some(V::I32(1))),
+            // Screen is on while the host window is visible; there is no
+            // device idle/doze.
+            "isInteractive" => Some(Some(V::I32(1))),
+            "isPowerSaveMode" | "isDeviceIdleMode" | "isDeviceLightIdleMode"
+            | "isSustainedPerformanceModeSupported" => Some(Some(V::I32(0))),
+            "isWakeLockLevelSupported" => Some(Some(V::I32(1))),
+            "newWakeLock" => {
+                let wl = host(vm, "Landroid/os/PowerManager$WakeLock;", HostState::Empty);
+                Some(Some(wl))
+            }
+            "reboot" | "setPowerSaveModeEnabled" | "setDeviceIdleMode" => Some(None),
+            "getLocationPowerSaveMode" | "getPowerSaveModeTrigger" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/os/PowerManager$WakeLock;" {
+        match name {
+            "acquire" | "release" | "setReferenceCounted" | "setWorkSource" => Some(None),
+            "isHeld" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/util/CloseGuard;" {
+        // CloseGuard is a strict-mode debugging aid — tracking open/close
+        // is correct-negative on a host that does not report them.
+        match name {
+            "get" => Some(Some(host(vm, "Landroid/util/CloseGuard;", HostState::Empty))),
+            "open" | "close" | "warnIfOpen" | "setReporter" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/telephony/TelephonyManager;" {
+        match name {
+            // No SIM/no telephony on the host: empty-string answers for
+            // the country/operator strings, zero for state/type probes.
+            "getSimCountryIso" | "getSimOperator" | "getSimOperatorName"
+            | "getNetworkCountryIso" | "getNetworkOperator" | "getNetworkOperatorName"
+            | "getDeviceId" | "getImei" | "getMeid" | "getSubscriberId" | "getLine1Number"
+            | "getSimSerialNumber" | "getVoiceMailNumber" => {
+                Some(Some(jstr(vm, "")))
+            }
+            "getSimState" => Some(Some(V::I32(1))), // SIM_STATE_ABSENT
+            "getPhoneType" | "getNetworkType" | "getDataNetworkType"
+            | "getVoiceNetworkType" | "getCallState" | "getDataActivity"
+            | "getDataState" | "getSimCarrierId" | "getCarrierIdFromSimMccMnc" => {
+                Some(Some(V::I32(0)))
+            }
+            "isNetworkRoaming" | "isSmsCapable" | "isVoiceCapable"
+            | "isDataCapable" | "hasCarrierPrivileges" => Some(Some(V::I32(0))),
+            "listen" | "registerTelephonyCallback" | "unregisterTelephonyCallback" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/extensions/WindowExtensionsProvider;" {
+        match name {
+            // The provider hands out the extensions object — minting a
+            // real one is what makes the androidx.window probe chain
+            // resolve instead of stubbing midway.
+            "getWindowExtensions" => Some(Some(host(
+                vm,
+                "Landroidx/window/extensions/WindowExtensions;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/sidecar/SidecarProvider;" {
+        match name {
+            // Sidecar is the deprecated pre-release extension mechanism;
+            // a null answer is the correct-negative — the stub's empty
+            // string made androidx.window treat sidecar as present with
+            // a bogus version and prefer it over the real extensions.
+            "getApiVersion" | "getSidecar" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/extensions/WindowExtensions;" {
+        match name {
+            // Report base extension support — enough for apps to use the
+            // baseline embedding surface without opting into features
+            // the host does not implement.
+            "getVendorApiLevel" => Some(Some(V::I32(1))),
             _ => None,
         }
     } else if class == "Landroid/os/UserManager;" {
@@ -5207,11 +5331,17 @@ pub(crate) fn call(
                 "Landroid/content/pm/PackageInstaller$SessionInfo;",
                 HostState::Empty,
             ))),
-            "mySessions" => Some(Some(host(
-                vm,
-                "Ljava/util/ArrayList;",
-                HostState::List(vec![]),
-            ))),
+            // Real Android names this getMySessions — the mismatched casing
+            // fell through to the stub path, and a null list broke F-Droid's
+            // session reconciliation. Return one SessionInfo per live
+            // session, matching the data createSession/openSession track.
+            "getMySessions" => {
+                let n = vm.install_sessions.len();
+                let infos: Vec<V> = (0..n)
+                    .map(|_| host(vm, "Landroid/content/pm/PackageInstaller$SessionInfo;", HostState::Empty))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(infos))))
+            }
             "abandonSession" => {
                 let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
                 vm.install_sessions.remove(&id);
@@ -5310,7 +5440,17 @@ pub(crate) fn call(
                     .unwrap_or_default();
                 Some(Some(V::I32((actual == wanted) as i32)))
             }
-            "send" | "sendAndReturnResult" => Some(None),
+            "send" | "sendAndReturnResult" => {
+                // The IntentSender path delivered broadcast PendingIntents,
+                // but the direct `pi.send()` most app code actually calls
+                // was a no-op — alarms, notifications and widgets fire
+                // through this entrypoint. Deliver broadcast-kind pendings
+                // through the same receiver machinery.
+                if let Some(V::Ref(ph)) = args.first().copied() {
+                    fire_pending_intent(vm, ph);
+                }
+                Some(None)
+            }
             "cancel" => Some(None),
             "getIntentSender" => {
                 let sender = host(vm, "Landroid/content/IntentSender;", HostState::Empty);
@@ -5610,14 +5750,84 @@ pub(crate) fn call(
             // apps divert into a system-settings activity that cannot exist
             // here and abandons the otherwise valid timer setup.
             "canScheduleExactAlarms" => Some(Some(V::I32(1))),
-            "<init>"
-            | "set"
-            | "setExact"
-            | "setAndAllowWhileIdle"
-            | "setExactAndAllowWhileIdle"
-            | "setAlarmClock"
-            | "setWindow"
-            | "cancel" => Some(None),
+            "<init>" => {
+                // AlarmClockInfo(triggerMs, showIntent): keep the trigger so
+                // setAlarmClock can schedule off it. AlarmManager itself is
+                // never constructed by apps — the service is handed out.
+                if class == "Landroid/app/AlarmManager$AlarmClockInfo;" {
+                    if let (Some(V::Ref(this)), Some(&t)) = (args.first().copied(), args.get(1)) {
+                        pseudo_set(vm, this, P_DATA, t);
+                    }
+                }
+                Some(None)
+            }
+            "set" | "setExact" | "setAndAllowWhileIdle" | "setExactAndAllowWhileIdle"
+            | "setWindow" | "setRepeating" | "setInexactRepeating" | "setAlarmClock" => {
+                // Alarms were inert no-ops — every reminder, timer, exact
+                // sync and snooze never fired. Schedule a tagged
+                // pseudo-runnable on the delayed queue; the pump fires the
+                // PendingIntent through the same delivery as pi.send().
+                // Signature shapes: set*(type, triggerMs, pi) carry the pi
+                // at index 3; setWindow/setRepeating add a slot so it sits
+                // at index 4; setAlarmClock reads the trigger off the info.
+                let pi_ix = if name == "setAlarmClock" {
+                    2
+                } else if matches!(name, "setWindow" | "setRepeating" | "setInexactRepeating") {
+                    4
+                } else {
+                    3
+                };
+                let pi = args.get(pi_ix).copied().unwrap_or(V::Ref(0));
+                let trigger = if name == "setAlarmClock" {
+                    match args.get(1).copied() {
+                        Some(V::Ref(info)) => pseudo_get(vm, info, P_DATA).map(i64v).unwrap_or(0),
+                        _ => 0,
+                    }
+                } else {
+                    i64v(args.get(2).copied().unwrap_or(V::I64(0)))
+                };
+                // Clock base: types 2/3 are ELAPSED_* (monotonic since
+                // boot), 0/1 are RTC (wall). Anything already past fires
+                // on the next drain — matching Android's behavior for
+                // overdue alarms.
+                let ty = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let now = if ty == 2 || ty == 3 {
+                    crate::jdk::now_mono_ms()
+                } else {
+                    crate::jdk::now_ms()
+                };
+                let delay = (trigger - now).max(0);
+                if let V::Ref(pih) = pi {
+                    if pih != 0 {
+                        let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                        if let V::Ref(th) = task {
+                            pseudo_set(vm, th, crate::jdk::P_ALARM_PI, V::Ref(pih));
+                            if matches!(name, "setRepeating" | "setInexactRepeating") {
+                                let interval = i64v(args.get(3).copied().unwrap_or(V::I64(0)));
+                                if interval > 0 {
+                                    pseudo_set(vm, th, crate::jdk::P_ALARM_INTERVAL, V::I64(interval));
+                                }
+                            }
+                            vm.enqueue_runnable_delayed(th, true, delay);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                // cancel(pi): drop every queued alarm task tagged with this
+                // pending intent. The delayed queue is scanned directly —
+                // the pi identity match is what AOSP keys on.
+                if let Some(V::Ref(pih)) = args.get(1).copied() {
+                    let queued: Vec<u32> = vm.delayed_runnables.iter().map(|(rh, _, _)| *rh).collect();
+                    let drop: Vec<u32> = queued
+                        .into_iter()
+                        .filter(|rh| pseudo_get(vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)))
+                        .collect();
+                    vm.delayed_runnables.retain(|(rh, _, _)| !drop.contains(rh));
+                }
+                Some(None)
+            }
             "getTriggerTime" => Some(Some(V::I64(0))),
             _ => Some(Some(V::Ref(0))),
         }
@@ -8250,6 +8460,15 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setNumber"
         | "setBadgeIconType"
         | "setProgress"
+        // Cosmetic/metadata setters surfaced by the cleaned stub census
+        // (Sudoku's generation notification): chainable pass-throughs —
+        // the data has no host consumer yet, but dropping the call must
+        // not stub the whole chain.
+        | "setContent"
+        | "setSortKey"
+        | "setPublicVersion"
+        | "setRemoteInputHistory"
+        | "setSettingsText"
         | "extend" => Some(Some(args[0])),
         _ => None,
     }
@@ -11283,6 +11502,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             m.clear();
                         }
                     }
+                    let mut fired_keys: Vec<V> = Vec::new();
                     for (key, value) in pending {
                         if class_of(vm, value)
                             == "Landroid/content/SharedPreferences$Editor$Remove;"
@@ -11290,6 +11510,24 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             map_remove(vm, ph, key);
                         } else {
                             map_put(vm, ph, key, value);
+                        }
+                        fired_keys.push(key);
+                    }
+                    if clear {
+                        // AOSP reports a clear as a single null-key
+                        // notification rather than per removed key.
+                        fired_keys.push(V::Ref(0));
+                    }
+                    if !fired_keys.is_empty() {
+                        let listeners = vm.pref_listeners.get(&ph).cloned().unwrap_or_default();
+                        for l in listeners {
+                            for key in &fired_keys {
+                                let _ = vm.call_virtual(
+                                    l,
+                                    "onSharedPreferenceChanged",
+                                    &[V::Ref(ph), *key],
+                                );
+                            }
                         }
                     }
                     if let Some((file, _)) = vm
@@ -11378,8 +11616,31 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 pseudo_set(vm, eh, P_EDIT_PARENT, args[0]);
                 Some(Some(V::Ref(eh)))
             }
-            "registerOnSharedPreferenceChangeListener"
-            | "unregisterOnSharedPreferenceChangeListener" => Some(None),
+            "registerOnSharedPreferenceChangeListener" => {
+                // Settings observers are how preference writes propagate
+                // (a settings screen writes, the main screen reloads) —
+                // the registration used to vanish, so no listener ever
+                // fired. Listeners key off the per-file interned prefs
+                // object, so registrations and writes meet regardless of
+                // which getSharedPreferences handle either side holds.
+                if let (V::Ref(ph), Some(V::Ref(l))) = (args[0], args.get(1).copied()) {
+                    if ph != 0 && l != 0 {
+                        let list = vm.pref_listeners.entry(ph).or_default();
+                        if !list.contains(&l) {
+                            list.push(l);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "unregisterOnSharedPreferenceChangeListener" => {
+                if let (V::Ref(ph), Some(V::Ref(l))) = (args[0], args.get(1).copied()) {
+                    if let Some(list) = vm.pref_listeners.get_mut(&ph) {
+                        list.retain(|x| *x != l);
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     })
@@ -12227,6 +12488,31 @@ fn context_call(
             if let Some(V::Ref(nh)) = args.get(2).copied() {
                 if nh != 0 {
                     view::notification_show(vm, nh, id);
+                }
+            }
+            // Remember the foreground notification id on the service so
+            // stopForeground(true) can cancel exactly it.
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_FLAGS, V::I32(id));
+            }
+            Some(None)
+        }
+        "stopForeground" => {
+            // stopForeground(removeNotification): true cancels the
+            // notification startForeground posted. The boolean arrives
+            // as the only argument; legacy no-arg/removeAll forms treat
+            // missing as true.
+            let remove = match args.get(1).copied() {
+                Some(v) => i32v(v) != 0,
+                None => true,
+            };
+            if remove {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(id) = pseudo_get(vm, this, P_FLAGS).map(i32v) {
+                        if id != 0 {
+                            view::notification_cancel(vm, id);
+                        }
+                    }
                 }
             }
             Some(None)
@@ -22374,5 +22660,204 @@ mod send_broadcast_tests {
             vm.sticky_broadcasts.contains_key("com.example.PING"),
             "sticky broadcast must be retained for later registrations"
         );
+    }
+}
+
+#[cfg(test)]
+mod pending_intent_send_tests {
+    use super::*;
+
+    #[test]
+    fn broadcast_pending_intent_send_completes_without_error() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Build intent with action, wrap in a broadcast PendingIntent.
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let act = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act]);
+        let pi = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "getBroadcast", "",
+            &[ctx, V::I32(0), intent, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getBroadcast must mint a PendingIntent");
+        // Register a matching receiver so delivery has a target.
+        let receiver = host(&mut vm, "Landroid/content/BroadcastReceiver;", HostState::Empty);
+        let filter = host(&mut vm, "Landroid/content/IntentFilter;", HostState::Empty);
+        let act2 = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "<init>", "", &[filter, act2]);
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/content/ContextWrapper;", "registerReceiver", "",
+            &[ctx, receiver, filter],
+        );
+        // Direct send must not error — before the fix this was a no-op
+        // that silently dropped every alarm/notification/widget fire.
+        let r = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "send", "", &[pi],
+        );
+        assert!(r.is_ok(), "PendingIntent.send must not error");
+    }
+}
+
+#[cfg(test)]
+mod pref_listener_tests {
+    use super::*;
+
+    #[test]
+    fn change_listeners_register_per_interned_prefs_object() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let prefs = vm.alloc_host("Landroid/content/SharedPreferences;", HostState::Map(vec![]));
+        let listener = host(
+            &mut vm,
+            "Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;",
+            HostState::Empty,
+        );
+        // Register: stored against the prefs object handle.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "registerOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert!(r.is_ok(), "register must not error");
+        let V::Ref(lh) = listener else { panic!("listener not a ref") };
+        assert!(
+            vm.pref_listeners.get(&prefs).is_some_and(|l| l.contains(&lh)),
+            "listener must register against the prefs object"
+        );
+        // Duplicate registration is idempotent.
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "registerOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert_eq!(
+            vm.pref_listeners.get(&prefs).map(|l| l.len()),
+            Some(1),
+            "duplicate registration must not double-fire"
+        );
+        // Writes through an editor commit without error now that the
+        // listener dispatch path is live.
+        let editor = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences;", "edit", "", &[V::Ref(prefs)],
+        )
+        .ok().flatten().flatten().expect("edit must mint an editor");
+        let key = jstr(&mut vm, "theme");
+        let val = jstr(&mut vm, "dark");
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences$Editor;", "putString", "",
+            &[editor, key, val],
+        );
+        let c = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences$Editor;", "commit", "", &[editor],
+        );
+        assert!(c.is_ok(), "commit with a live listener must not error");
+        // Unregister drops exactly that listener.
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "unregisterOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert!(
+            vm.pref_listeners.get(&prefs).is_none_or(|l| !l.contains(&lh)),
+            "unregistered listener must be gone"
+        );
+    }
+}
+
+#[cfg(test)]
+mod alarm_manager_tests {
+    use super::*;
+
+    fn alarm_vm() -> (Vm, V, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let act = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act]);
+        let pi = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "getBroadcast", "",
+            &[ctx, V::I32(0), intent, V::I32(0)],
+        )
+        .ok().flatten().flatten().expect("getBroadcast must mint");
+        (vm, ctx, pi)
+    }
+
+    #[test]
+    fn set_schedules_tagged_runnable_and_cancel_drops_it() {
+        let (mut vm, _ctx, pi) = alarm_vm();
+        let am = host(&mut vm, "Landroid/app/AlarmManager;", HostState::Empty);
+        // set(type=RTC(1), trigger=now+60000, pi)
+        let trigger = crate::jdk::now_ms() + 60_000;
+        let r = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "set", "",
+            &[am, V::I32(1), V::I64(trigger), pi],
+        );
+        assert!(r.is_ok(), "set must not error");
+        let V::Ref(pih) = pi else { panic!("pi not a ref") };
+        let tagged = vm
+            .delayed_runnables
+            .iter()
+            .any(|(rh, _, _)| pseudo_get(&vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)));
+        assert!(tagged, "alarm must enqueue a PI-tagged runnable — was a no-op before");
+        // cancel(pi) drops exactly that entry.
+        let c = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "cancel", "", &[am, pi],
+        );
+        assert!(c.is_ok(), "cancel must not error");
+        let still = vm
+            .delayed_runnables
+            .iter()
+            .any(|(rh, _, _)| pseudo_get(&vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)));
+        assert!(!still, "cancel must drop the queued alarm");
+    }
+
+    #[test]
+    fn repeating_alarm_carries_its_interval() {
+        let (mut vm, _ctx, pi) = alarm_vm();
+        let am = host(&mut vm, "Landroid/app/AlarmManager;", HostState::Empty);
+        let trigger = crate::jdk::now_ms() + 60_000;
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "setRepeating", "",
+            &[am, V::I32(1), V::I64(trigger), V::I64(900_000), pi],
+        );
+        let has_interval = vm.delayed_runnables.iter().any(|(rh, _, _)| {
+            matches!(pseudo_get(&vm, *rh, crate::jdk::P_ALARM_INTERVAL), Some(v) if i64v(v) == 900_000)
+        });
+        assert!(has_interval, "repeating alarm must carry its interval for re-arming");
     }
 }

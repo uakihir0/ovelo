@@ -8976,3 +8976,251 @@ tap actually hits the input field (not just any compose row) before
 typing — hit-verified stepping, not just idle-verified. Cost note:
 each iteration is ~90s wall; this closes today's investigation budget
 with the exact reproduction state documented.
+
+## cont.236 — typing question SETTLED: real runtime bug, deterministic repro (waitidle starvation fixed)
+
+The cont.232/234/235 typing-drawing question is now settled with deterministic
+evidence. Two independent defects were layered:
+
+**Defect 1 (harness, FIXED in 58ea0781)**: waitidle starved all subsequent
+scripted events. Root cause: a focused compose text field's blinking cursor
+invalidates frames every ~500ms, so the frame generation never stays quiet for
+the 1200ms window and the hold never ends. Evidence: two 85s runs
+(OVELO_INPUT_SCRIPT=/tmp/k9det3.txt) dispatched ZERO scripted key events
+(no `[keydbg] script` lines at all) despite the field being visibly focused.
+Fix: cap the total hold at 10×quiet+5000ms and shift subsequent events by the
+full hold. Post-fix the same script logged `waitidle held 17016ms` (cap hit —
+direct confirmation of the starvation theory) followed by all 32 key events.
+
+**Defect 2 (runtime, REAL BUG, now with deterministic repro)**: with keys
+actually dispatching, commitText fires 16/16 times — one per character of
+`test@example.com` — each logging
+`input commitText conn h85509 class=Landroidx/compose/ui/text/input/NullableInputConnectionWrapperApi34; handled=true`,
+yet the captured field renders EMPTY (cursor visible, no text). Compose accepts
+committed text into its input connection but the new value never reaches the
+rendered field. This is not navigation variance and not harness noise.
+
+Repro (deterministic):
+```
+printf '14000 tap 180 425\n3000 tap 180 445\n3000 tap 180 465\n5000 tap 180 200\n3000 tap 180 215\n3000 tap 180 230\n4000 tap 204 457\n500 waitidle 1200\n300 type test@example.com\n' > /tmp/k9det3.txt
+OVELO_INPUT_SCRIPT=/tmp/k9det3.txt OVELO_KEYDBG=1 ./target/debug/ovelo run com.fsck.k9
+# wait 88s, capture window, crop the email field region
+```
+Observed: `commitText … handled=true` ×16, crop shows the empty focused field
+(cursor blinking). Expected: field shows `test@example.com` — which it did in
+the cont.191 probe, so this is a regression in the parallel-session batch or a
+latent compose state-propagation defect exposed since.
+
+Next unit: root-cause the commit→render propagation. Leading hypothesis:
+compose snapshot state written by the input connection's edit ops fails to
+trigger recomposition (or the ops apply to a stale TextFieldValue), since
+everything else in K-9 renders — including the cursor animation, which is
+frame-clock driven rather than state driven.
+
+## cont.237 — typing probe iteration: state-vs-render split narrowed, vertical calibration corrected
+
+Follow-up probes on the cont.236 deterministic repro:
+
+1. **Vertical input calibration corrected**: the capture-to-input conversion is
+   NOT a pure −35 shift. Content spans capture y 35..718 (683px for logical
+   640, scale ~1.067) while horizontal is exactly 472/360 = 1.311. Practical
+   consequence: `input_y = (capture_y − 35) / 1.067` — the Next button at
+   capture y≈682 maps to input y≈606, not 647 (which is outside the 640
+   content height and hits the fallback chain — exactly what happened to the
+   first Next-tap probe, making it inconclusive).
+
+2. **Next-tap probe at corrected coords (267, 606)**: no navigation, no
+   validation error text, field cursor gone (focus moved). Ambiguous: either
+   the tap missed Next, or K-9 validation ran against committed state with an
+   outcome that did not render. The state-vs-render split remains open —
+   decisive next probe needs hit-verified touch lines (TOUCHDBG) confirming
+   the Next tap attribution before interpreting the outcome.
+
+3. **New hypothesis (untested, cheap to check next)**: the committed text may
+   render in a near-invisible color (black-on-black) if the editable text
+   color state resolution differs from static compose text. Static text
+   renders correctly everywhere in K-9, but editable field text color comes
+   through the field's own text style. Discriminator: pixel-diff the field
+   interior against pure background in a typed vs untyped capture pair.
+
+## cont.238 — typing bug narrowed to state-write path by zero-pixel-diff evidence
+
+Decisive pixel-diff evidence on the cont.236 deterministic repro pair:
+k9d6 (16/16 commitText handled=true) vs k9d5 (same script, keys starved by
+the pre-fix waitidle) differ by EXACTLY ZERO pixels in the field interior
+(10850 pixels scanned, capture x 120..430 × y 495..530, threshold >10/765,
+maxdiff 0). The typed text is not rendering in ANY color — the
+black-on-black/invisible-color hypothesis is refuted.
+
+Analytical narrowing: compose recomposition provably works in K-9 (screen
+navigation is state-driven and renders; the cursor blink is frame-clock
+driven and no evidence either way). Since recomposition works, a state write
+that reached the visible field's state would recompose and draw. Zero pixels
+means the write does NOT reach the visible field's state. The bug is in the
+write path: the input connection's edit ops apply to a stale/detached state
+object, or to the wrong field instance, or the compose-platform input-method
+shim layer drops the session. This is consistent with every observation since
+cont.230 (keys dispatch, commitText accepts, nothing renders).
+
+Next unit shape (exact): trace where the compose input connection's edit ops
+land — instrument the runtime's input-method service shims and the compose
+PlatformTextInput path, verify whether the editing session targets the same
+field state object that the visible composition reads. Failing-first test
+shape at integration level: deterministic repro script /tmp/k9det3.txt now
+exists; the fix is verified when the field interior pixel-diff becomes
+non-zero and the text is visible.
+
+## cont.239 — typing root-cause hypothesis refined: snapshot apply vs recomposition drive
+
+Host-shim audit for the cont.238 write-path narrowing: InputMethodManager
+shims (android.rs ~1725) no-op `updateSelection`/`updateExtractedText`/
+`updateCursor*` as advisory — defensible — and route `showSoftInput`/
+`restartInput` into `offer_input_connection`. Nothing there obviously eats
+committed text, and `call_input` (view.rs 15071) retries once with a fresh
+`onCreateInputConnection` if the cached connection refuses — all 16 commits
+in the k9d6 run went through the SAME conn h85509 with handled=true, so the
+connection never refused.
+
+Refined hypothesis connecting two known facts: compose state writes are
+snapshot writes that become visible when the snapshot is applied and the
+Recomposer runs — which in compose-android is driven through kotlinx
+coroutines. The runtime has a KNOWN kotlinx-resumption defect class
+(cont.278: tasks.org `SeekableTransitionState.waitForComposition` park —
+suspensions whose resumption never fires). If K-9's recomposition drive
+shares that defect, text state writes never recompose into the visible tree
+while tap-driven navigation can still render through synchronous
+measure/layout paths. This predicts: (a) ANY compose state write not
+accompanied by a synchronous invalidation path fails to render — typing is
+just the most visible instance; (b) fixing the kotlinx resumption defect
+would fix typing as a side effect. Falsifiable check for the next unit:
+in a typed run, does the field EVER render text if a subsequent tap forces
+a full sync re-render? If yes, the state write landed and only the async
+recomposition drive is broken — direct confirmation of this hypothesis.
+That tap-forces-rerender probe is the cheapest decisive experiment
+(script: k9det3 + `2000 tap 180 300` on an empty area + capture).
+
+## cont.240 — typing root cause CONFIRMED as write-path: placeholder evidence refutes recomposition hypotheses
+
+The tap-forces-rerender probe (script: k9det3 + taps at (180,300) then
+(204,457), capture /tmp/k9f.png) produced decisive evidence. The field
+rendered in its UNFOCUSED state — outlined box with "Email address" shown as
+an INLINE PLACEHOLDER instead of the floating label. Two conclusions:
+
+1. **Compose recomposition works fine for ordinary state writes**: the
+   focus-loss visual transition rendered correctly (floating label + cursor
+   → placeholder inside box). The cont.239 kotlinx-recomposition-drive
+   hypothesis is refuted — at least for focus-driven writes, state changes
+   recompose and render.
+
+2. **The field state is genuinely EMPTY**: Material3 OutlinedTextField shows
+   the inline placeholder ONLY when the field value is empty. If the 16
+   committed characters had reached the field's state, the unfocused field
+   would show the entered text, not the placeholder. The input connection's
+   edit ops do not mutate the visible field's state — confirmed write-path
+   bug, not a rendering or recomposition bug.
+
+Root-cause direction (exact): the cached connection (h85509, created at
+first offer) belongs to a compose input session that the visible field no
+longer reads — compose recreates sessions per focus cycle and the runtime's
+`call_input` refresh only fires when commitText returns FALSE, but the stale
+wrapper keeps returning TRUE while writing into a detached session state.
+Verification shape: instrument commitText to log the field-state object
+identity the session writes vs what the composition reads; or force a fresh
+onCreateInputConnection per key batch (clear P_INPUT_CONN on every focus
+transition) and check whether text lands — cheap experiment: always recreate
+the connection instead of caching, run k9det3, pixel-check.
+
+## cont.241 — fresh-connection experiment NEGATIVE: staleness is deeper than the connection cache
+
+Tested the cont.240 cheap experiment: patched call_input to recreate the
+input connection on EVERY commitText (no caching), ran k9det3 — the field
+still rendered empty. The stale-connection-cache theory is refuted: even
+fresh connections write nowhere. The detachment is inside compose's session
+machinery itself — the edit ops never reach the field state regardless of
+connection freshness. Patch reverted (no behavioral change landed). Next
+direction: trace where RecordingInputConnection/compose edit ops are
+dropped inside dex execution — instrument ops application vs state write,
+or check whether the input session is ever truly activated (compose gates
+edit application on session state established through IMM handshake steps
+the host shims may short-circuit). dexrt 265/265 green throughout.
+
+## cont.242 — batch-termination experiment NEGATIVE: ops never apply regardless of endBatchEdit
+
+Tested the batching theory: patched the commitText path to invoke
+finishComposingText + endBatchEdit after every commit (build verified
+relinked), ran k9det3 — field still empty. The theory that compose edit ops
+sit in an unterminated batch is refuted at this level (patch reverted, no
+behavioral change). Combined with cont.241 (fresh connections negative) the
+detachment is inside compose's edit application itself: either the session's
+onEditCommand callback chain is broken in dex execution, or the recording
+connection applies to a state object graph disconnected from the visible
+composition. The next instrument must observe INSIDE dex: log the identity
+of the TextFieldValue state object written by the edit ops vs the one read
+at draw — requires dex-level tracing of the compose session, not host-shim
+experiments. dexrt 265/265 green; canonical byte-exact throughout.
+
+## cont.243 — BREAKTHROUGH: writes land in the session but never propagate to composition state; reset-per-connection-restart evidence
+
+Decisive instrumentation (KEYDBG-gated, kept): after each successful
+commitText the runtime now reads back `getTextBeforeCursor(100, 0)` on the
+same connection and logs it. K-9 run with /tmp/k9det3.txt (16/16 commits
+handled=true) produced this event interleaving:
+
+```
+rb:e commit rb:es OFFER commit rb:t OFFER commit rb:@ OFFER commit rb:e
+commit rb:ex OFFER commit rb:a OFFER commit rb:m commit rb:mp OFFER commit
+rb:l OFFER commit rb:e commit rb:e. OFFER commit rb:c OFFER commit rb:o
+OFFER commit rb:m OFFER
+```
+
+Reading: text ACCUMULATES within one connection epoch (commit 'e' → "e",
+then commit 'x' → "ex") but RESETS to empty every time a new input
+connection is offered — and a new connection IS offered between nearly every
+pair of keystrokes (conn handles differ per key: h56264, h55688, h54733,
+h53851; OFFER lines interleave the commits). Interpretation: compose's
+recording input connection keeps a session-local copy of the text, which is
+what readback sees; the propagation of edit commands into the composition's
+MutableState NEVER happens — so each new session initializes from the still
+-empty composition state. This is fully consistent with every observation
+since cont.230, including the cont.240 empty-placeholder proof.
+
+Root-cause direction, now strongly motivated: compose applies session edits
+into the composition state through a coroutine-driven path in current
+compose versions. The runtime has a KNOWN kotlinx suspension-resumption
+defect class (cont.278: tasks.org `SeekableTransitionState.waitForComposition`
+park — suspensions whose resumptions never fire). If edit application
+resumes through the same broken machinery, ops are accepted into the session
+but their application never runs — exactly the observed split. This would
+make the kotlinx resumption defect the shared root cause of BOTH the K-9
+typing failure AND the tasks.org rendering failure — the two largest open
+app-correctness defects — and the highest-value target in the project.
+
+Verification shape: trace a keyboard-commit edit op into the kotlinx
+coroutine machinery and observe whether the resumption is enqueued and
+whether it ever runs (the cont.278 instrumentation already covers part of
+this machinery).
+
+## cont.244 — churn-suppression experiment: accumulation is session-local only, propagation NEVER runs
+
+Experiment: suppressed the per-keystroke connection churn by refusing to
+replace a live cached connection on restartInput. Result — offers dropped
+from 14 to 2 and readback showed sustained accumulation epochs
+(`rb:t rb:e rb:es rb:t rb:@ rb:@e rb:x rb:a rb:m rb:mp rb:l rb:e rb:. rb:.c
+rb:o rb:m`) yet the field STILL rendered empty (capture /tmp/k9nc.png).
+Conclusions: (1) the connection churn is NOT the root cause (though it is
+abnormal behavior — real Android does not restart input per keystroke);
+(2) the session-local text accumulation never propagates to composition
+state under ANY connection lifecycle — the application of edit commands to
+the compose MutableState simply never runs. Note the readback resets every
+~2 keystrokes even without churn, consistent with the session re-syncing
+from the still-empty composition state whenever partial sync paths execute.
+
+This now firmly supports the async-application theory: in current compose
+the edit commands produced by the recording input connection are applied to
+the field state through the text-input session's coroutine machinery. If
+that resumption never fires — the same kotlinx defect class as cont.278
+(tasks.org waitForComposition park) — ops accumulate in the session forever,
+exactly as observed. The kotlinx suspension-resumption defect is now the
+top root-cause target, potentially unblocking BOTH K-9 typing AND tasks.org
+rendering. Experiment patches reverted; readback instrumentation (cont.243)
+remains as permanent KEYDBG-gated tooling.

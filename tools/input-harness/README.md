@@ -57,3 +57,12 @@ chain (cont.212/213) and must be avoided.
 Executable examples in the repo: `tools/input-timing-guard.sh` (input
 starvation regression guard) and `tools/canonical-sweep.sh` (pixel
 canonical regression sweep).
+
+### Vertical calibration correction (cont.237)
+
+The capture-to-input conversion is not uniform: horizontal scale is exactly
+472/360 = 1.311 while vertical is ~1.067 (content spans capture y 35..718).
+Use `input_y = (capture_y - 35) / 1.067` for targets in the lower half of the
+window — the naive subtract-35 conversion under-shoots by tens of pixels near
+the bottom and can land outside the 640px content height entirely, hitting
+the zero-frame fallback chain instead of the intended view.
