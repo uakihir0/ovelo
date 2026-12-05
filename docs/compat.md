@@ -10243,3 +10243,28 @@ fire with correct values (probe running: MTRACE=functions/Function1;
 the hoisting write identity; if it does not, the interface dispatch
 itself dies silently despite resolution succeeding (wrong-target
 resolution or silent stub in the resolved path).
+
+## cont.281 — BREAKTHROUGH: the case-1 onValueChange FIRES with correct accumulating values — the write-path death is downstream of it, and the setValue probe had the same invisibility flaw
+
+Function1;.invoke arg-dump probe (k9f1.log): at keystroke 1 a
+TextFieldValue with STR="t" is passed through interface invoke; at
+keystroke 2 STR="te" — the edit application AND the case-1 propagation
+both work correctly, with proper accumulation. The chain is healthy up
+to and including onValueChange. CRITICAL methodology consequence: the
+cont.272 conclusion "written values are empty" traced
+ParcelableSnapshotMutableState.setValue — but the app-side consumer
+writes through `invoke-interface MutableState.setValue`, equally
+invisible! The empty writes observed may be only the updateState-sync
+writes (which go through the concrete-class path or were otherwise
+visible), while correct writes may have been landing all along. The
+leaf is now one of: (a) correct writes DO land but in a different
+state object than the composition reads (hoisting identity / remember
+slot fidelity); (b) correct writes land then empty sync writes
+overwrite (session-mismatch updateState no-op evidence of cont.278
+says syncs should no-op — but the observed empty writes at ime-offer
+time prove SOME sync path writes empty values); (c) correct writes
+land in the right object but recomposition never reads them (snapshot
+isolation/generation). NEXT PROBE: MTRACE=MutableState;.setValue with
+MTRACEDUMP receiver+arg — classify writes by receiver handle and arg
+content in the typing window; compare correct-write receivers against
+empty-write receivers.
