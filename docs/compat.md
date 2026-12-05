@@ -8069,3 +8069,30 @@ object-layout-gated multi-session program) can move frame cost. The
 fast-path work is recorded as a completed, measured, honestly-scoped
 unit: correctness-neutral (canonical exact), dispatch-churn-negative,
 frame-cost-neutral.
+
+## cont.197 — object-layout structural project scoped with measured touch surface and decision criteria
+
+Touch surface measured on the current tree: 179 `Obj::Instance`
+construction/match sites across the runtime, ~10 direct `.fields`
+uses in lib.rs plus the accessor paths inside value.rs; the GC scan
+walks the same per-object HashMap. The flat-slot redesign therefore
+touches object construction everywhere — it is correctly classified
+multi-session. Decision criteria recorded for the unit sequence:
+(1) the redesign is justified only as the enabler of broad AOT
+coverage — it is not a win in itself, since the interpreter's field
+access cost through the HashMap is already amortized by
+canon_field_cache and simple_getter_cache on the hot paths;
+(2) the correct ordering is therefore: FIRST measure what fraction of
+frame steps sit inside field-access execution versus everything else
+(instrument exec per-opcode step attribution — cheap, one session);
+(3) if iget/iput share is below ~15% of frame steps, the layout
+redesign fails the cost-benefit bar even as an AOT enabler and the
+program should pivot to reducing recomposition volume instead;
+(4) if above, the redesign decomposes into: per-class field-count
+layout tables (one unit), flat Vec<V> object storage with HashMap
+fallback for dynamic cases (one unit), GC scan migration (small),
+AOT iget/iput compilation against flat slots (one unit), each
+independently canonical-verified. The next concrete unit per this
+plan is the per-opcode step attribution measurement — pure
+instrumentation, zero risk, decisive for the whole program's
+direction.
