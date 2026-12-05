@@ -10734,11 +10734,29 @@ fn estimated_text_width(text: &str, ts: f32) -> i32 {
 }
 
 fn direct_edit_child(vm: &Vm, h: u32) -> Option<u32> {
-    children(vm, h).into_iter().find_map(|c| {
-        let V::Ref(ch) = c else { return None };
-        let desc = class_of(vm, V::Ref(ch));
-        (desc.contains("EditText") || vm.extends_named(&desc, "EditText")).then_some(ch)
-    })
+    // Material's TextInputLayout wraps the edit field in an inner
+    // FrameLayout — a direct-child scan misses it entirely and the
+    // measure fixups never fire. Bounded depth-first descent.
+    fn descend(vm: &Vm, h: u32, depth: u32) -> Option<u32> {
+        if depth > 4 {
+            return None;
+        }
+        for c in children(vm, h) {
+            let V::Ref(ch) = c else { continue };
+            if ch == 0 {
+                continue;
+            }
+            let desc = class_of(vm, V::Ref(ch));
+            if desc.contains("EditText") || vm.extends_named(&desc, "EditText") {
+                return Some(ch);
+            }
+            if let Some(found) = descend(vm, ch, depth + 1) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    descend(vm, h, 0)
 }
 
 fn is_text_input_layout(vm: &Vm, h: u32) -> bool {
