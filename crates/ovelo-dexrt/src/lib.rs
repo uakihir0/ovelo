@@ -8289,6 +8289,14 @@ impl Vm {
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
                     Err(_) => {
+                        // invoke-interface resolution failures on lambda
+                        // receivers are the cont.275 write-path suspect —
+                        // log them without requiring the verbose RSLVDBG.
+                        if let Ok(ms) = self.method_sig(midx) {
+                            if ms.1 == "invoke" && matches!(kind, InvokeKind::Interface) {
+                                eprintln!("[rslvmiss] interface invoke unresolved on h{recv}");
+                            }
+                        }
                         if crate::dbg_flag("OVELO_RSLVDBG") {
                             let objdesc = match self.heap.get(recv) {
                                 Some(Obj::Instance { class_idx, .. }) => format!(

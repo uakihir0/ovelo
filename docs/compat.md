@@ -10104,3 +10104,122 @@ consumer disassembly in devin-remote-overflows shell-aadf43 (lines
 1346-1362 of content.txt); probe pattern: OVELO_MTRACE="<substr,comma-
 separated>" OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1 with
 tools/k9-typing-script.txt.
+
+## cont.276 — reentrancy counterfactual NEGATIVE: restartInput no-op does not restore typing; interface-resolution probe instrumented
+
+OVELO_RESTART_NOOP=1 experiment (committed, diagnostic-only flag): host
+restartInput skips the synchronous offer_input_connection dex re-entry.
+Typing still empty (visual confirmation: field focused, cursor visible,
+no text). The restartInput dex reentrancy is EXONERATED as the
+write-path killer (though the churn it causes remains a divergence
+worth fixing for other reasons — real restartInput semantics are
+connection refresh). Remaining live theories for the never-firing
+case-1 invoke (cont.275): (a) updateState never returns — death inside
+its dex body or the updateInputState/updateSelection chain, WITHOUT
+escaping as an exception visible to commitText (which logs handled=true
+AFTER the call returns — evidence the frame completes! — actually this
+weighs against (a): if commitText returns normally, either updateState
+returned or the exception was caught inside dex); (b) invoke-interface
+Function1.invoke resolution fails silently — the call_builtin fallback
+at the resolve_virtual error path is silent; rslvmiss instrumentation
+now committed to test this directly. (c) the wrong mega-lambda case
+body executes (packed-switch misdispatch) — weakened by the correct
+apply→updateState pairing but not eliminated: a wrong case could
+coincidentally contain the same prefix. NEXT: read /tmp/k9rslv.log for
+[rslvmiss] lines. If none — resolution is fine and the leaf is (a) or
+(c); then disassemble TextInputSession.updateState in the K-9 dex and
+trace its innermost calls.
+
+## cont.277 — rslvmiss probe NEGATIVE: interface resolution does not fail — sharpest remaining theory: resolution succeeds to the WRONG target (interface decl or bridge) and executes as silent no-op
+
+Zero [rslvmiss] lines across a full 16-key typing run — invoke-interface
+resolution never hits the error fallback. Combined evidence state:
+(1) commitText returns normally (handled=true prints after the call) —
+no exception escapes the consumer; (2) WeakCache.apply + updateState
+fire in exact pairing per keystroke; (3) case-1 onValueChange NEVER
+fires during typing (only 3 init-time hits, all empty values); (4)
+interface resolution does not error. Theories remaining, in priority:
+(A) resolve_virtual for the interface invoke succeeds but resolves to
+the interface DECLARATION or a bridge/merged method whose execution
+no-ops or returns early — inspect resolve_virtual's walk: does it
+prefer the concrete class implementation over interface decls for
+dex lambda receivers? Test: unit test replicating kotlin-style
+lambda-through-Function1-interface dispatch (cheap, decisive);
+(B) updateState returns but the invoke never executes because the
+CONSUMER BODY ITSELF is not what we think — the executing mega-lambda
+case may be a different merged case whose body coincidentally contains
+apply+updateState but returns before the invoke — verify by reading
+the mega-lambda's $r8$classId for the instance captured in the request
+(graph-dump the request object at endBatchEditInternal time and read
+the classId field), then check the packed-switch target mapping for
+that key in the K-9 dex; (C) updateState internally swallows an
+exception in a dex catch and returns EARLY in a way that skips nothing
+visible but corrupts subsequent register state — least likely.
+NEXT CONCRETE STEP: write the dexrt unit test for interface dispatch
+to a synthetic lambda class implementing a Function1-like interface —
+if dispatch lands correctly, theory A dies and the packed-switch
+verification (B) becomes the primary leaf.
+
+## cont.278 — TextInputSession.updateState disassembly: session-identity gate + inner interface invoke — two new precise leaves
+
+K-9 dex TextInputSession.updateState body in full:
+  service._currentInputSession.get() → areEqual(current, this) —
+  IF NOT EQUAL the method no-ops (returns without forwarding);
+  if equal: invoke-interface platformTextInputService.updateState(old,new).
+Two consequences: (1) if the session captured in the IME consumer's
+Ref$ObjectRef is not the service's current session — exactly the
+session-orphaning phenomenon of cont.256-264 — updateState silently
+no-ops and the adapter state never advances, fully explaining the
+empty updateState-sync writes at ime-offer time (cont.271) WITHOUT
+needing any write-side failure; (2) the inner forwarding call is
+itself an invoke-interface (PlatformTextInputService.updateState),
+so the interface-dispatch-fidelity question now covers TWO nested
+interface invokes in the chain (this one, and the consumer's
+onValueChange invoke). CRITICAL UNSOLVED PARADOX: the consumer calls
+onValueChange.invoke UNCONDITIONALLY after updateState returns, and
+updateState has no throwing path in the not-current case (plain
+return) — so case-1 should fire even when sessions mismatch. It does
+not. Therefore either the consumer never reaches the invoke
+instruction (wrong-case-execution theory B of cont.277 — the packed
+evidence of apply/updateState ordering could be coincidence if another
+merged case shares that prefix), or invoke-interface dispatch into
+R8-merged lambda classes silently no-ops (theory A). THE NEXT
+EXPERIMENT IS THE PACKED-SWITCH/classId VERIFICATION: read the
+mega-lambda instance's $r8$classId at runtime (graph dump at
+endBatchEditInternal), compute the packed-switch target for that key
+from the dex payload, and compare against the expected case body
+offset — if they disagree, the root cause is packed-switch misdispatch
+in large merged lambdas (29+ cases), which would also explain why
+init-time invokes (different lambdas, small switches) work fine.
+Alternatively write the interface-dispatch unit test first (cheaper):
+a synthetic interface + implementor invoked via invoke-interface.
+
+## cont.279 — interface dispatch exonerated by general evidence; leaf converges on wrong-case execution or wrong-target resolution in merged mega-lambdas
+
+invoke-interface cannot be generically broken: compose's recomposition
+machinery invokes lambdas through kotlin Function interfaces constantly
+and demonstrably works (the app renders and recomposes). Theory A of
+cont.277-278 is therefore dead without needing the unit test. What
+remains, in order: (B1) the mega-lambda's packed-switch dispatches the
+IME consumer instance (classId 8 per cont.267 graph evidence) to the
+WRONG case body — the executing body coincidentally contains
+apply+updateState (or those hits come from a DIFFERENT caller entirely:
+TextFieldKeyInput.apply also calls processor.apply — though it inserts
+FinishComposingTextCommand first and the buffer evidence doesn't
+discriminate) — RESOLUTION: trace WHO calls WeakCache.apply by dumping
+the apply receiver's referenceQueue field identity vs the connection's
+processor, or add caller-attribution tracing (describe the invoke
+frame's caller method in the mtrace line — small lib.rs patch, the
+frame stack exists); (B2) resolve_virtual for the consumer's
+invoke-interface resolves to a wrong-but-valid target within the
+merged hierarchy (e.g., a same-named bridge in the mega-lambda class
+itself if the captured object's class is confusing) — RESOLUTION:
+MTRACER=1 run with MTRACE matching ".invoke" broadly would attribute
+receiver classes of every invoke hit in the typing window and reveal
+what actually executes after updateState. NEXT SESSION START HERE:
+implement caller attribution in the mtrace hook (fr-stack parent
+method in the trace line), one probe run answers who calls apply and
+what executes after updateState. All probes use: OVELO_INPUT_SCRIPT=
+tools/k9-typing-script.txt OVELO_KEYDBG=1 OVELO_MTRACE=<comma-
+substrings> [OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1] ./target/debug/
+ovelo run com.fsck.k9 — typing completes at 16 readbacks ~75-300s.
