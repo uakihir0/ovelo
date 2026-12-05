@@ -9552,3 +9552,31 @@ defect. Next probe: JobSupport addChild/cancelImpl/childCancelled tracing
 to determine whether the session job is a genuine child of the forgotten
 scope (correct cancel of wrong parentage) or an unrelated job hit by
 over-propagating cancellation (broken child links).
+
+## cont.256 — JobSupport trace: ZERO cancellation machinery runs during typing — the mutations are launched into an already-dead job context
+
+JobSupport-filtered trace (cancelImpl/notifyCancelling/childCancelled
+interleaved with keystrokes): before typing 52× cancelImpl, 29×
+notifyCancelling, 52× childCancelled (all transition-driven); during
+typing: ZERO of each — the pattern is `XXX` then 16 bare keystrokes.
+The ForgottenCoroutineScopeExceptions thrown during typing are therefore
+NOT fresh cancellations: the mutation coroutines are created in (or resume
+into) a coroutine context whose Job was cancelled during the transition
+teardown and die immediately on first suspension/resumption check. The
+question is now purely architectural: why does the input-session mutation
+path — established AFTER the transition (cont.250: establish at line 174,
+post-burst) — execute in a context parented to a job cancelled in the
+transition. Two discriminated candidates (cont.255): wrong parentage at
+capture time vs over-propagating cancellation. The probe that decides:
+inspect the mutation continuation's context Job handle vs the forgotten
+scopes' job handles (needs dex object field readout instrumentation —
+read the `context`/`parentContext` field chain of MutatorMutex$mutate$2
+instances and the job field of RememberedCoroutineScope instances).
+
+## cont.257 — verification state checkpoint
+
+dexrt 274/274, framework 26/26, canonical sweep byte-exact on all three
+pinned apps (K-9 525733745ceb0fee9fc31a9949153b94, sudoku
+3e5505db02f6d0aa9e3719244031b39e, calculator 0dcd863582459fe8135cb34a9169532d).
+tools/typing-verify.sh is the failing-first gate for the write-path bug
+(cont.252): currently exits 1 with 16/16 committed keystrokes.
