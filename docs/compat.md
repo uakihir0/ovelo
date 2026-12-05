@@ -4581,3 +4581,27 @@ the tap window (filter 'activity/TaskListFragment'); if the fragment's
 click-handling method (lambda invoking navigate or viewmodel) never fires
 while its OTHER methods do, the consumer death is proven regardless of
 channel internals.
+
+## cont.76 — BREAKTHROUGH: the click DOES reach the fragment — consumer-death theory refuted
+
+Fragment-keyed trace at row-tap time (zero-noise baseline — only 64
+boot hits, then exactly 3 events for the tap):
+
+    TaskListFragment;.onClick                    ×1
+    TaskListFragment;.onTaskListItemClicked      ×1
+    TaskListFragment;.getMainViewModel           ×1
+
+The ENTIRE delivery chain works: performClick → adapter channel publish →
+collection → fragment.onClick → onTaskListItemClicked → getMainViewModel.
+The dead-consumer/trySend-drop theories are REFUTED — clicks are delivered
+and handled. The break is strictly INSIDE onTaskListItemClicked AFTER the
+getMainViewModel call: whatever comes next (per tasks.org source:
+selection-mode check, then construction of the edit navigation — in this
+version likely a compose-navigation route emission or an intent-build
+through the viewmodel) never completes and never reaches NavController.
+Next segment starts here: (1) disassemble TaskListFragment.onTaskListItemClicked
+in the dex to enumerate exactly what follows getMainViewModel — the method
+is small; (2) trace the immediate next frames (unfiltered or broad-mtrace
+in a tight tap window, or targeted filters on MainActivityViewModel and
+whatever classes the disassembly names). The leaf is now a single-method
+local analysis — the closest to a fix this investigation has ever been.
