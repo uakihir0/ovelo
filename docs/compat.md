@@ -2253,3 +2253,36 @@ observer AFTER withContext is entered. ~72 hits = the body re-progresses
 that far every time (stall is deeper, inside the coroutineScope/block);
 very few hits = withContext itself never resumes (stall at the first
 suspension — the withContext resume path is the leaf).
+
+## Stall localized: withContext never resumes (same day cont. 4)
+
+Snapshot-method tracing in tasks.org: SnapshotKt/Snapshot machinery is hot
+(getSnapshotId 5385, readable 4022, currentSnapshot 3800 — snapshot reads
+happen constantly) but `registerApplyObserver` is NEVER CALLED — zero hits
+in 10s, though the observer-registration machinery would match the same
+class filter. In recompositionRunner's body the registration is the first
+statement inside `withContext(broadcastFrameClock) { ... }` — so the runner
+never gets past the withContext entry. The suspension that never resumes
+is the withContext itself, the runner's FIRST suspension point.
+
+Since withContext(broadcastFrameClock) adds only a context element (no
+dispatcher change), correct kotlinx execution takes the UndispatchedCoroutine
+direct path — no re-dispatch, no fresh state machine. The observed
+restart-per-resumption means either the context-equality/interceptor check
+mis-evaluates in dex execution (falling into the DispatchedCoroutine path)
+or the undispatched resume machinery itself re-invokes the entrypoint.
+THIS is the narrowest leaf yet: the resume semantics of withContext /
+ScopeCoroutine / startCoroutineCancellable in the dex runtime.
+
+Note the contrast: the big work lambda (runRecomposeAndApplyChanges$2)
+does resume correctly (2 inits, 5 invokeSuspects) — plain coroutine resumption
+works; whatever withContext does differently is where the break lives.
+
+Suggested next probes: (1) dex-disassemble kotlinx's withContext + Dispatched
+/UndispatchedCoroutine resume chain and audit the intrinsics shims
+(startCoroutineCancellable, DispatchedCoroutine.isDispatchNeeded /
+threadContextElements inference) for host-emulated methods involved;
+(2) test in isolation: a dex harness that runs withContext(EmptyCoroutineContext
+or an added element) inside a suspend fun, suspends, resumes — check whether
+the state machine object is reused. That repro would be the regression test
+for the fix.
