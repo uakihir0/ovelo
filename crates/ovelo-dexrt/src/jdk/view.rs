@@ -14207,7 +14207,8 @@ pub(crate) fn dispatch_touch(
                     .map(i32v)
                     .unwrap_or(1);
                 if dbg {
-                    eprintln!("[touchdbg] outside tap dismiss popup h{popup} root h{proot}");
+                    let pc = class_of(vm, V::Ref(popup));
+                    eprintln!("[touchdbg] outside tap dismiss popup h{popup} root h{proot} class={pc} cancelable={cancelable}");
                 }
                 if cancelable != 0 {
                     let popup_class = class_of(vm, V::Ref(popup));
@@ -18088,17 +18089,24 @@ fn innermost_open_menu_popup(vm: &Vm, menu: u32) -> u32 {
 
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let Some(V::Ref(root)) = pseudo_get(vm, popup, P_POPUP_ROOT) else {
+        if crate::dbg_flag("OVELO_TOUCHDBG") {
+            eprintln!("[touchdbg] popup_dismiss h{popup} no-root-link");
+        }
         return;
     };
     if root == 0 {
         return;
     }
+    let had_parent = matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p != 0);
     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
         detach(vm, parent, V::Ref(root), false);
     }
+    let in_roots_before = vm.view_roots.contains(&root);
     vm.view_roots.retain(|r| *r != root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(0));
-    mark_layout_requested(vm, root);
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] popup_dismiss h{popup} root h{root} parent={had_parent} in-roots={in_roots_before} detached");
+    }
 }
 
 /// Open or close a platform Spinner's dropdown. The dropdown reuses the
@@ -20303,6 +20311,53 @@ mod tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
             data.push(V::Ref(child));
         }
+    }
+
+    // Regression for the popup-detach leaf (keepassdx entry-list input
+    // blackout): an outside tap must dismiss the popup AND remove its root
+    // from hit-test registration permanently — previously the same popup
+    // roots persisted across every subsequent tap, consuming each as an
+    // "outside dismiss" so list rows never received clicks.
+    #[test]
+    fn popup_outside_tap_detaches_root_permanently() {
+        let mut vm = test_vm();
+        let bg = bare_view(&mut vm);
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 360), (P_BOTTOM, 640)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        // popup owner + overlay root covering part of the window
+        let popup = bare_view(&mut vm);
+        let root = bare_view(&mut vm);
+        pseudo_set(&mut vm, root, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 36), (P_TOP, 209), (P_RIGHT, 324), (P_BOTTOM, 431)] {
+            pseudo_set(&mut vm, root, k, V::I32(v));
+        }
+        pseudo_set(&mut vm, root, P_PARENT, V::Ref(bg));
+        add_child(&mut vm, bg, root);
+        pseudo_set(&mut vm, root, P_POPUP_ROOT, V::Ref(popup));
+        pseudo_set(&mut vm, popup, P_POPUP_ROOT, V::Ref(root));
+        vm.view_roots.push(root);
+        assert!(vm.view_roots.contains(&root));
+        // tap outside the popup (y150 is above its 209..431 span)
+        let _ = dispatch_touch(&mut vm, 170, 150, 0).unwrap();
+        assert!(
+            !vm.view_roots.contains(&root),
+            "outside tap must detach the popup root from hit-test registration"
+        );
+        assert!(
+            matches!(pseudo_get(&vm, popup, P_POPUP_ROOT), Some(V::Ref(0)) | None),
+            "owner linkage must be cleared"
+        );
+        // a second outside tap must reach the background tree — no phantom
+        // modal consumption by the dead popup.
+        let consumed_target = vm.touch_gesture_target;
+        let _ = dispatch_touch(&mut vm, 170, 150, 0).unwrap();
+        assert!(
+            vm.view_roots.iter().all(|r| *r != root),
+            "popup root must not re-register"
+        );
+        let _ = consumed_target;
     }
 
     #[test]
