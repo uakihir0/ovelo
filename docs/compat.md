@@ -6441,3 +6441,36 @@ clipDrawBlock.invoke and the draw scope (a invoke-interface or
 coroutine-continued execution gap — note invoke() on the lambda is
 itself interface dispatch, and the lambda body may suspend/resume
 rather than run synchronously in this VM!!).
+
+## cont.143 — ENDGAME PIN: rich correct ops reach the paint consumer 1780 times per boot; the leaf is the final host-side paint
+
+The complete K-9 evidence chain, all in one boot:
+1. Layer records execute ×16 with correct per-layer swap writes;
+   drawscope draw methods execute ×44 reading the correct swapped
+   recording canvases (ftrace-verified object identities — reads and
+   writes agree; the orphan-canvas theory is DEAD — the "unowned"
+   canvases from cont.138 were cross-run correlation artifacts).
+2. Positions in the nested expansion are sane — vertical stack at
+   (0,0), (0,337), (0,393) — a real UI structure.
+3. **The pump harvests ops=230 for the fullscreen compose view h24123
+   (360x640) — fullscreen background rects, 8 texts, a bitmap — 1780
+   times in the boot.** The expanded stream reaching the host paint
+   consumer is rich, correctly positioned, correctly colored.
+4. And yet the pixels never change: the screen stays blank pink. Even
+   the fullscreen background rect never lands.
+
+The leaf is therefore in the FINAL consumer: either (a) the compose
+view's host-mirror GuestView never actually paints its custom_ops into
+the window (attachment/visibility/z-order in the host mirror tree —
+the dex view is measured 360x640 in the pump census but that says
+nothing about whether the host mirror considers it visible), or (b)
+the swift-side paint path drops/misrenders custom_ops for this view —
+e.g. paint transform placing everything offscreen, or a cover: the
+pink is presumably K-9's window background and the compose content
+would paint UNDER or not at all. tasks.org renders through the same
+path, so the breakage is something K-9-specific in how its view
+hierarchy materializes host-side (K-9's compose view may sit inside a
+dex parent chain the host mirror never attaches, unlike tasks.org).
+NEXT PROBE: census the host mirror's actual paint traversal — does it
+visit the compose view's GuestView when painting the window, and what
+does it paint for it (custom_ops count at the swift-side paint point).
