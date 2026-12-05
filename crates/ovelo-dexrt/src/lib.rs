@@ -155,6 +155,26 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
         v
     })
 }
+
+/// Cached optional debug environment value. Like `dbg_flag`, this treats
+/// diagnostic configuration as process-launch state; unlike the boolean
+/// form it preserves the value for filtered traces without copying the
+/// environment string on every interpreter invocation.
+pub(crate) fn dbg_value(name: &'static str) -> Option<std::rc::Rc<str>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, Option<std::rc::Rc<str>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return v.clone();
+        }
+        let v = std::env::var_os(name)
+            .map(|v| std::rc::Rc::from(v.to_string_lossy().as_ref()));
+        c.borrow_mut().push((key, v.clone()));
+        v
+    })
+}
 fn errd(cause: &str, detail: String) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause).with_detail(detail)
 }
@@ -341,6 +361,13 @@ pub struct Vm {
     /// `getApplicationIcon` read and decode the APK lazily, so a
     /// non-launcher app doesn't pin every installed APK in memory.
     pub installed_apk_paths: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// Lazily parsed resource indexes for installed packages other than
+    /// the currently running APK. Package contexts and their
+    /// AssetManager/Resources objects resolve against these.
+    pub installed_apk_res: HashMap<String, Box<res::ApkResources>>,
+    /// Last package-update timestamp per installed package, in Unix
+    /// epoch milliseconds, for PackageInfo.firstInstallTime/lastUpdateTime.
+    pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
     /// `(receiver, context, actions)` registered through Context.registerReceiver.
     pub(crate) broadcast_receivers: Vec<(u32, u32, Vec<String>)>,
     /// PackageInstaller session id → package name.
@@ -437,6 +464,10 @@ pub struct Vm {
     pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
+    pub(crate) touch_gesture_down_x: i32,
+    pub(crate) touch_gesture_down_y: i32,
+    pub(crate) touch_gesture_scrolling: bool,
+    pub(crate) touch_gesture_scroller: u32,
     /// Held DPAD directions used as a desktop tilt input for sensor games.
     pub(crate) sensor_key_mask: u32,
     /// Interned host enum constants, keyed (desc, ordinal) — so
@@ -649,6 +680,11 @@ pub struct Vm {
     /// changes visible through those references without re-recording
     /// the parent.
     pub(crate) display_list_gen: u64,
+    /// `view_gen` value the last popup/dialog frame sweep started from.
+    /// `u64::MAX` until the first sweep so it always runs once.
+    popup_frame_scan_gen: u64,
+    /// Order-sensitive fingerprint of `view_roots` at that sweep.
+    popup_frame_scan_roots: u64,
     /// `view_gen` value the last driven layout walk ran against —
     /// `u64::MAX` until the first pass so it always runs once.
     pub layout_gen_done: std::cell::Cell<u64>,
@@ -669,6 +705,10 @@ pub struct Vm {
     /// by `FragmentTransaction.commit` (AOSP posts them to the main
     /// loop; running them inside the commit frame corrupts the caller).
     pub pending_frag_tx: Vec<u32>,
+    /// AsyncTaskLoader instances owed a background-load pass on the next
+    /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
+    /// results can arrive before the activity's own onCreate finishes.
+    pub pending_loaders: std::collections::VecDeque<u32>,
     /// Per-instance recreate count — relaunches are capped because the
     /// same object is reused, so instance-intrinsic triggers can never
     /// resolve and would cycle once per frame tick.
@@ -1374,6 +1414,8 @@ impl Vm {
             activity_intent_filters: Vec::new(),
             service_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
+            installed_apk_res: HashMap::new(),
+            installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             install_sessions: HashMap::new(),
             depth: 0,
@@ -1411,6 +1453,10 @@ impl Vm {
             touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
+            touch_gesture_down_x: 0,
+            touch_gesture_down_y: 0,
+            touch_gesture_scrolling: false,
+            touch_gesture_scroller: 0,
             sensor_key_mask: 0,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
@@ -1463,6 +1509,7 @@ impl Vm {
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
+            pending_loaders: std::collections::VecDeque::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
@@ -1562,6 +1609,8 @@ impl Vm {
             view_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
+            popup_frame_scan_gen: u64::MAX,
+            popup_frame_scan_roots: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
             gc_mark: 65_536,
             class_mirrors: HashMap::new(),
@@ -1918,8 +1967,6 @@ impl Vm {
         }
     }
 
-    /// Runtime class descriptor for any heap object handle (debug use).
-
     /// Debug: for a kotlinx DispatchedContinuation runnable, the class
     /// and handle of the continuation machine it wraps (the state
     /// machine whose first step the dispatch would run). Returns a
@@ -1956,6 +2003,7 @@ impl Vm {
         inner
     }
 
+    /// Return the runtime class descriptor of a heap object for diagnostics.
     pub fn dbg_class_of(&self, h: u32) -> String {
         jdk::class_of(self, V::Ref(h))
     }
@@ -3226,14 +3274,14 @@ impl Vm {
         // worker-attributed (natively suspendable) context. Validates
         // whether main-attributed suspension loss is what stalls
         // UI-driven flows (tasks.org list rows).
-        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
+        let on_main = if crate::dbg_flag("OVELO_ALLWORKER") { false } else { on_main };
         if crate::dbg_flag("OVELO_LIFEDBG") {
             let cls = self.dbg_class_of(r);
             if cls.contains("Lifecycle") || cls.contains("lifecycle") {
                 eprintln!("[lifedbg] enqueue h{r} main={on_main} {cls}");
             }
         }
-        if std::env::var("OVELO_DRAINDBG").is_ok() {
+        if crate::dbg_flag("OVELO_DRAINDBG") {
             eprintln!("[drain] enqueue h{} main={} {}{}", r, on_main, self.dbg_class_of(r), self.dbg_dispatched_inner(r));
         }
         self.runnable_main.insert(r, on_main);
@@ -3268,6 +3316,7 @@ impl Vm {
     /// `delayed_runnables` between ticks) instead of on the idle cadence.
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
+            || !self.pending_loaders.is_empty()
             || !self.view_posts_after_layout.is_empty()
             || !self.delayed_runnables.is_empty()
             || !self.coroutine_sleepers.is_empty()
@@ -3636,6 +3685,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
+        roots.extend(self.pending_loaders.iter().copied());
         roots.extend(self.view_posts_after_layout.iter().map(|(h, ..)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
@@ -4162,6 +4212,7 @@ impl Vm {
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
+            jdk::android::drain_loaders(self);
             jdk::android::drain_frag_tx(self);
             jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
@@ -4839,6 +4890,12 @@ impl Vm {
         jdk::view::set_click_listener(self, view, listener);
     }
 
+    /// Translation-adjusted frame of one dex view without constructing
+    /// the full rendering snapshot.
+    pub fn dex_view_frame(&self, h: u32) -> Option<(i32, i32, i32, i32)> {
+        jdk::view::dex_view_frame(self, h)
+    }
+
     /// Snapshot one node of the dex view tree for host rendering —
     /// text, colors, layout params, visibility, listener, children.
     pub fn dex_view(&self, h: u32) -> Option<jdk::view::DexViewInfo> {
@@ -4862,6 +4919,30 @@ impl Vm {
     /// sweep each refresh tick gives eventual consistency; it no-ops on
     /// nodes the proper layout machinery already framed.
     pub fn sweep_popup_frames(&mut self) {
+        fn roots_fp(roots: &[u32]) -> u64 {
+            let mut fp = roots.len() as u64;
+            for h in roots {
+                fp = fp.rotate_left(7) ^ (*h as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            fp
+        }
+
+        // The rescue scan recursively walks every popup root and clones
+        // child lists as it goes. On a settled screen nothing it consumes
+        // has changed, so key the scan off the view mutation generation
+        // plus the root list itself instead of paying that walk per tick.
+        // Frame fixes made BY the scan bump view_gen; storing the pre-scan
+        // generation therefore permits exactly one settling rescan, after
+        // which an unchanged scan leaves the key current and steady-state
+        // frames skip the walk entirely.
+        if self.popup_frame_scan_gen == self.view_gen
+            && self.popup_frame_scan_roots == roots_fp(&self.view_roots)
+        {
+            return;
+        }
+        jdk::view::attach_pending_dialog_roots(self);
+        let scan_gen = self.view_gen;
+        let scan_roots = roots_fp(&self.view_roots);
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {
@@ -4869,6 +4950,8 @@ impl Vm {
                 changed = true;
             }
         }
+        self.popup_frame_scan_gen = scan_gen;
+        self.popup_frame_scan_roots = scan_roots;
         // frame_set is gen-silent: without this bump the materializer's
         // short-circuit never re-scans after the sweep fills frames, and
         // the dialog only appears several seconds later when some
@@ -4985,6 +5068,21 @@ impl Vm {
     /// code lands on the same store `getMenu`/`findItem` reach.
     pub fn menu_for(&mut self, activity: u32) -> V {
         jdk::view::menu_of(self, activity)
+    }
+
+    /// Fan an options-menu callback out to legacy framework fragments
+    /// registered on this activity that called setHasOptionsMenu(true).
+    pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {
+        for frag in jdk::android::legacy_options_menu_fragments(self, activity) {
+            let args = if method == "onCreateOptionsMenu" {
+                let inflater = self
+                    .alloc_host("Landroid/view/MenuInflater;", crate::value::HostState::Empty);
+                vec![menu, V::Ref(inflater)]
+            } else {
+                vec![menu]
+            };
+            let _ = self.call_virtual(frag, method, &args);
+        }
     }
 
     /// Route the androidx `MenuBuilder`/`SubMenuBuilder` and
@@ -6438,8 +6536,7 @@ impl Vm {
                     if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
-                        if std::env::var_os("OVELO_RSLVHIT").is_some()
-                            && name.as_str() == "dispatch"
+                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch"
                         {
                             let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
                             let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
@@ -7495,7 +7592,7 @@ impl Vm {
                 if std::env::var_os("OVELO_RINGDBG").is_some() {
                     use std::cell::RefCell;
                     thread_local! {
-                        static RING: RefCell<(Vec<String>, usize, u64)> = RefCell::new((Vec::new(), 0, 0));
+                        static RING: RefCell<(Vec<String>, usize, u64)> = const { RefCell::new((Vec::new(), 0, 0)) };
                     }
                     if let Ok(ms) = self.method_sig(midx) {
                         let key = format!("{}.{}", &ms.0[1..ms.0.len().min(60)], ms.1);
@@ -7583,10 +7680,8 @@ impl Vm {
                 eprintln!("[inv] {}", self.describe_method(midx));
             }
         }
-        if crate::dbg_flag("OVELO_CORDBG")
-            || crate::dbg_flag("OVELO_APPDBG")
-            || std::env::var_os("OVELO_MTRACE").is_some()
-        {
+        let mtrace = crate::dbg_value("OVELO_MTRACE");
+        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -7594,9 +7689,8 @@ impl Vm {
                     {
                         // Generic method-entry tracing: OVELO_MTRACE=<substring>
                         // logs every invoke whose class descriptor contains it.
-                        if let Some(f) = std::env::var_os("OVELO_MTRACE") {
-                            let f = f.to_string_lossy();
-                            if !f.is_empty() && (td.contains(f.as_ref()) || format!("{td}.{n}").contains(f.as_ref())) {
+                        if let Some(f) = mtrace.as_deref() {
+                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f)) {
                                 let recv = match args.first() {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
@@ -7605,7 +7699,7 @@ impl Vm {
                                 // argument slots so state-machine integers
                                 // (moveToState target state, expected state)
                                 // become visible in the trace.
-                                let argstr = if std::env::var_os("OVELO_MTRACEA").is_some() {
+                                let argstr = if crate::dbg_flag("OVELO_MTRACEA") {
                                     let mut s = String::new();
                                     for a in args.iter().skip(1).take(4) {
                                         match a {
@@ -7913,7 +8007,7 @@ impl Vm {
                         }
                     }
                 }
-                if std::env::var_os("OVELO_RSLVHIT").is_some() {
+                if crate::dbg_flag("OVELO_RSLVHIT") {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "dispatch" {
                             let hit = self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into());
@@ -9882,10 +9976,13 @@ impl Vm {
         // arrays one element per dex op — a big composition legitimately
         // clears the 20M default, so the cap is env-overrideable for
         // diagnosis/throughput trade-offs.
-        let budget: u64 = std::env::var("OVELO_BUDGET")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(20_000_000);
+        static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let budget: u64 = *BUDGET.get_or_init(|| {
+            std::env::var("OVELO_BUDGET")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(20_000_000)
+        });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let mut steps: u64 = 0;
         loop {
@@ -10735,7 +10832,7 @@ impl Vm {
                         )));
                     }
                 };
-                if std::env::var_os("OVELO_IGETNULL").is_some()
+                if crate::dbg_flag("OVELO_IGETNULL")
                     && matches!(stored, None | Some(V::Ref(0)))
                 {
                     eprintln!(
@@ -10756,7 +10853,7 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
-                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -10802,7 +10899,7 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
-                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -11508,6 +11605,8 @@ mod tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
         let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, parent, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::pseudo_set(&mut vm, child, jdk::view::P_IS_VIEW, V::I32(1));
         jdk::view::build_unframed_pair(&mut vm, parent, child);
         vm.view_roots.push(parent);
 
@@ -11522,6 +11621,19 @@ mod tests {
         assert_eq!(
             vm.draw_gen, settled,
             "idempotent sweep must not bump — steady state stays quiet"
+        );
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "settled sweep must stay generation-gated rather than rescanning every tick"
+        );
+
+        jdk::view::frame_set(&mut vm, child, 0, 0, 0, 0);
+        vm.sweep_popup_frames();
+        let right = jdk::view::dex_view_frame(&vm, child).map(|f| f.2).unwrap_or(0);
+        assert_eq!(
+            right, 200,
+            "a view mutation must re-arm the rescue sweep"
         );
     }
 

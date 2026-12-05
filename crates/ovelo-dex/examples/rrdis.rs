@@ -10,12 +10,12 @@ fn main() {
     let bytes = std::fs::read(&path).unwrap();
     let d = DexFile::parse(bytes).unwrap();
     for def in d.class_defs() {
-        let Ok(td) = d.type_descriptor(def.class_idx as u32) else { continue };
+        let Ok(td) = d.type_descriptor(def.class_idx) else { continue };
         if !td.contains(&target) { continue }
         println!("== {td}");
         let cd = d.class_data(def).unwrap();
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            let Ok(mm) = d.method(m.method_idx as u32) else { continue };
+            let Ok(mm) = d.method(m.method_idx) else { continue };
             let name = d.string(mm.name_idx).unwrap_or_default();
             println!("-- {name} (method_idx={})", m.method_idx);
             if let Ok(Some(code)) = d.code_item(m.code_off) {

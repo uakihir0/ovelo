@@ -478,6 +478,10 @@ pub struct ManifestInfo {
     pub is_feature_split: bool,
     /// `application/@android:name` — the custom Application class.
     pub application_class: Option<String>,
+    /// `application/@android:appComponentFactory` — the component factory
+    /// class used by AppComponentFactory-aware apps (often AndroidX's
+    /// CoreComponentFactory).
+    pub app_component_factory: Option<String>,
     /// `application/@android:theme` resource id.
     pub theme: Option<u32>,
     /// `activity/@android:theme` resource ids by qualified activity name.
@@ -489,6 +493,9 @@ pub struct ManifestInfo {
     /// `application/@android:label` — a string resource reference or a
     /// literal string (PackageItemInfo.loadLabel's app name).
     pub label: Option<Value>,
+    /// `application/@android:debuggable` — controls ApplicationInfo's
+    /// FLAG_DEBUGGABLE bit (used by package inspectors as a star badge).
+    pub debuggable: bool,
     /// `<meta-data>` entries: (owner, name, value) — owner is the
     /// qualified activity name for activity-scoped entries, "" for
     /// application-scoped ones. Provider meta-data is not collected.
@@ -682,6 +689,9 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
             }
             "application" => {
                 info.application_class = el.android_str("name").map(|n| qualify(&info.package, n));
+                info.app_component_factory = el
+                    .android_str("appComponentFactory")
+                    .map(|n| qualify(&info.package, n));
                 if std::env::var("OVELO_MANIFESTDBG").is_ok() {
                     for a in &el.attrs {
                         eprintln!("[manifestdbg] app-attr ns={} name={} val={:?}", a.ns, a.name, a.value);
@@ -695,6 +705,14 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     Some(Value::Reference(r)) => Some(*r),
                     _ => None,
                 };
+                info.debuggable = el
+                    .android("debuggable")
+                    .and_then(|v| match v {
+                        Value::Int(i) => Some(*i != 0),
+                        Value::Str(s) => Some(s == "true"),
+                        _ => None,
+                    })
+                    .unwrap_or(false);
                 info.label = el.android("label").and_then(|v| match v {
                     Value::Reference(r) => Some(Value::Reference(*r)),
                     Value::Str(s) => Some(Value::Str(s.clone())),

@@ -899,7 +899,7 @@ impl GuestUi {
             "throwIllegalArgumentException",
             "(Ljava/lang/String;)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                if std::env::var_os("OVELO_COMPOSEDBG").is_some() {
+                if dbg_flag("OVELO_COMPOSEDBG") {
                     let msg = match a.first() {
                         Some(V::Ref(h)) => match vm.heap().get(*h) {
                             Some(ovelo_dexrt::Obj::Str(s)) => s.clone(),
@@ -942,7 +942,7 @@ impl GuestUi {
                 Ok(Some(vm.layout_inflater(ctx)))
             })) as HostCall,
         );
-        if std::env::var_os("OVELO_VIEWDBG").is_some() {
+        if dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] fragment inflater host={fragment_inflater_registered:?}");
         }
         // The cooperative VM can deliver a frame callback while a Compose
@@ -956,7 +956,7 @@ impl GuestUi {
             "composeImmediateRuntimeError",
             "(Ljava/lang/String;)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                if std::env::var_os("OVELO_COMPOSEDBG").is_some() {
+                if dbg_flag("OVELO_COMPOSEDBG") {
                     let msg = match a.first() {
                         Some(V::Ref(h)) => match vm.heap().get(*h) {
                             Some(ovelo_dexrt::Obj::Str(s)) => s.clone(),
@@ -1220,7 +1220,7 @@ impl GuestUi {
                     // AbsView: its 0x0 rect would win every future measure
                     // and pin the child at the parent origin — the
                     // top-left overlap collapse. Host-measure it instead.
-                    let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
+                    let boxed: Box<dyn Drawable> = match vm.dex_view_frame(child) {
                         Some((l, t, r, b)) if r > l && b > t => {
                             Box::new(AbsView {
                                 inner: SharedView(cv),
@@ -1357,11 +1357,31 @@ impl GuestUi {
                     return Ok(None);
                 };
                 if let Some(cv) = ui.views.get(&v).cloned() {
-                    ui.guest_content_set = true;
-                    if viewdbg() {
-                        eprintln!("[viewdbg] guest_content_set via bridged h{v}");
+                    // Ordinary framework containers may be host-bridged
+                    // simply because the guest constructed them with
+                    // `new`, but their children are still authoritative
+                    // in the dex view tree. Treating them as a wholesale
+                    // host-backed content replacement hides adapter rows
+                    // and inflated descendants; reserve that replacement
+                    // path for custom/non-container content views.
+                    let cls = vm.dbg_class_of(v);
+                    let framework_container = matches!(
+                        cls.as_str(),
+                        "Landroid/widget/LinearLayout;"
+                            | "Landroid/widget/FrameLayout;"
+                            | "Landroid/widget/RelativeLayout;"
+                            | "Landroid/widget/ScrollView;"
+                            | "Landroid/widget/HorizontalScrollView;"
+                    );
+                    if !framework_container {
+                        ui.guest_content_set = true;
+                        if viewdbg() {
+                            eprintln!("[viewdbg] guest_content_set via bridged h{v}");
+                        }
+                        ui.root.set_content_view(Box::new(SharedView(cv)));
+                    } else if viewdbg() {
+                        eprintln!("[viewdbg] bridged container h{v} uses dex tree");
                     }
-                    ui.root.set_content_view(Box::new(SharedView(cv)));
                 }
                 Ok(None)
             },
@@ -1792,7 +1812,7 @@ impl GuestUi {
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
         vm.sweep_popup_frames();
         vm.sync_decor_frames(self.root.w, self.root.h);
-        self.pump_gl_frames(vm);
+        self.pump_gl_frames(vm, activity);
         let Some(root) = vm
             .legacy_actionbar_decor(activity)
             .or_else(|| vm.activity_content(activity))
@@ -1840,7 +1860,7 @@ impl GuestUi {
                 let Some(rc) = self.materialize_dex(vm, overlay_root) else {
                     continue;
                 };
-                let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+                let frame = vm.dex_view_frame(overlay_root);
                 let view: Box<dyn Drawable> = match frame {
                     Some((l, t, r, b)) => {
                         let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
@@ -1973,7 +1993,7 @@ impl GuestUi {
                 }
                 continue;
             };
-            let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+            let frame = vm.dex_view_frame(overlay_root);
             let view: Box<dyn Drawable> = match frame {
                 Some((l, t, r, b)) => {
                     let (pl, pt) =
@@ -1997,11 +2017,8 @@ impl GuestUi {
     /// continuous renderers produce a new frame independent of
     /// view-tree generation changes. Covers both the materialized dex
     /// tree (`dex_views`) and bridged `new` views (`views`).
-    fn pump_gl_frames(&mut self, vm: &mut Vm) {
+    fn pump_gl_frames(&mut self, vm: &mut Vm, activity: u32) {
         self.pump_captured.clear();
-        if !self.gl_active && self.gl_probe_gen == vm.view_gen {
-            return;
-        }
         let mut any_active = false;
         let mut captured_now = HashSet::new();
         // Push host-computed bounds back onto the dex view objects:
@@ -2011,13 +2028,24 @@ impl GuestUi {
         // Host layout coords are window-absolute; dex frames are
         // parent-relative (the hit test accumulates ancestors), so
         // subtract the parent's absolute origin.
+        let legacy_decor = vm.legacy_actionbar_decor(activity).is_some();
         for (&h, rc) in self.views.iter() {
             let (l, t, s) = {
                 let g = rc.borrow();
                 let v = g.view();
                 (v.left, v.top, v.measured)
             };
-            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) {
+            // A host-backed activity content view is mounted as the host
+            // window's full-screen content even when the synthetic legacy
+            // action bar owns the top 56px in dex space. Publishing that
+            // host rect back through the content frame therefore produces
+            // a negative child top (typically -56), which the dex layout
+            // driver then preserves as if it were parent-computed. Leave
+            // these roots to the dex layout pass; it already measures them
+            // against the content frame's real extent.
+            let legacy_content_root = vm.activity_content(activity) == Some(h)
+                && legacy_decor;
+            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
@@ -2039,7 +2067,52 @@ impl GuestUi {
                 }
             }
         }
+        // Materialized dex views can be visually rescued by the host
+        // layout engine even when the dex measure/layout pass left them
+        // at a zero rect (async adapter rows are the common case). Publish
+        // those rescued bounds back into dex space so hit-testing and
+        // `getWidth`/`getHeight` observe the same rows the user sees.
+        // Positive non-zero dex frames still belong to the dex hierarchy
+        // and are deliberately left untouched.
+        for (&h, rc) in self.dex_views.iter() {
+            let (l, t, s) = {
+                let g = rc.borrow();
+                let v = g.view();
+                (v.left, v.top, v.measured)
+            };
+            if s.w <= 0 || s.h <= 0 {
+                continue;
+            }
+            let dex_zero = vm
+                .dex_view_frame(h)
+                .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
+                .unwrap_or(true);
+            if !dex_zero {
+                continue;
+            }
+            let parent = vm.dex_parent(h);
+            let (pl, pt) = if parent != 0 {
+                self.dex_views
+                    .get(&parent)
+                    .or_else(|| self.views.get(&parent))
+                    .map(|prc| {
+                        let g = prc.borrow();
+                        let v = g.view();
+                        (v.left, v.top)
+                    })
+                    .unwrap_or_else(|| abs_origin(vm, &self.views, parent))
+            } else {
+                (0, 0)
+            };
+            vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
+        }
         self.drain_pending_layout_params();
+        // GL probing is the expensive optional part below. Frame and
+        // background synchronization above must run even when probing is
+        // idle — adapter rows depend on it for hit-testable bounds.
+        if !self.gl_active && self.gl_probe_gen == vm.view_gen {
+            return;
+        }
         if dbg_flag("OVELO_DRAWDBG") {
             eprintln!(
                 "[gldbg] pump views={:?} dex_views={:?}",
@@ -2078,7 +2151,7 @@ impl GuestUi {
                 if !self.dex_live.contains(&h) {
                     continue;
                 }
-                let Some((l, t, r, b)) = vm.dex_view(h).and_then(|i| i.frame) else {
+                let Some((l, t, r, b)) = vm.dex_view_frame(h) else {
                     continue;
                 };
                 (r - l, b - t)
@@ -2104,9 +2177,9 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && std::env::var_os("OVELO_COMPOSE_REDRAW").is_none();
-                let redraw = std::env::var_os("OVELO_REDRAWDBG").is_some();
-                let forced = std::env::var_os("OVELO_COMPOSE_REDRAW").is_some();
+                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && !dbg_flag("OVELO_COMPOSE_REDRAW");
+                let redraw = dbg_flag("OVELO_REDRAWDBG");
+                let forced = dbg_flag("OVELO_COMPOSE_REDRAW");
                 let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     if redraw {
@@ -2156,7 +2229,7 @@ impl GuestUi {
             } else {
                 vm.guest_draw_ops(h, w, hh)
             };
-            if std::env::var_os("OVELO_OPSDBG").is_some() && !ops.is_empty() {
+            if dbg_flag("OVELO_OPSDBG") && !ops.is_empty() {
                 use std::collections::BTreeMap;
                 let mut hist: BTreeMap<&'static str, usize> = BTreeMap::new();
                 let mut texts = 0usize;
@@ -2235,6 +2308,14 @@ impl GuestUi {
     fn materialize_dex(&mut self, vm: &mut Vm, h: u32) -> Option<Rc<RefCell<GuestView>>> {
         self.dex_live.insert(h);
         let mut info = vm.dex_view(h)?;
+        // Adapter rows are content-sized on the scroll axis even when
+        // their XML says match_parent: AbsListView measures each child
+        // as an item, not as the whole viewport. Keeping MATCH_PARENT
+        // here makes the first row swallow the entire list in host
+        // fallback layout.
+        if info.adapter_row && info.lp_h == -1 {
+            info.lp_h = -2;
+        }
         if viewdbg() {
             eprintln!(
                 "[viewdbg] node {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
@@ -2384,7 +2465,7 @@ impl GuestUi {
                 if let Some(crc) = self.materialize_dex(vm, *ch) {
                     // Dex frames are relative to the parent — position
                     // the child exactly where its `setFrame` put it.
-                    let frame = vm.dex_view(*ch).and_then(|i| i.frame);
+                    let frame = vm.dex_view_frame(*ch);
                     // The frame is part of the key: dex `onLayout`
                     // often runs after the first materialize, and a
                     // late-arriving frame must re-wrap the child into
@@ -2634,9 +2715,18 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
         .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
 }
 
+/// Process-launch cached Compose redrive setting. The upstream default is
+/// enabled; setting the variable to "0" is the explicit opt-out.
+fn compose_redrive_enabled() -> bool {
+    static COMPOSE_REDRIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COMPOSE_REDRIVE.get_or_init(|| {
+        std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true)
+    })
+}
+
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
-    if std::env::var("OVELO_MEASDBG").is_ok() { eprintln!("[measdbg] layout-pass frame{frame}"); }
+    if dbg_flag("OVELO_MEASDBG") { eprintln!("[measdbg] layout-pass frame{frame}"); }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
@@ -2771,7 +2861,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // need the same host re-drive as any other interop view. Only
         // compose/platform owners (AndroidComposeView itself) stay
         // excluded — those are measured by compose's own pass.
-        let interop_zero = std::env::var_os("OVELO_INTEROP_REDRIVE").is_some()
+        let interop_zero = dbg_flag("OVELO_INTEROP_REDRIVE")
             && parent_is_dex
             && (!info.desc.contains("compose") || info.desc.contains("viewinterop"))
             && !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
@@ -2779,7 +2869,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         if interop_zero {
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true)) || interop_zero) {
+        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);
@@ -2808,7 +2898,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // up. Force the root subtree dirty before driving measure while
             // the view still has no frame — once measurement succeeds the
             // zero-frame scan stops re-entering this path.
-            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+            if dbg_flag("OVELO_COMPOSE_FORCEDRIVE") && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
                 if let Some(V::Ref(root)) = vm.get_object_field(
                     h,
                     "Landroidx/compose/ui/platform/AndroidComposeView;",
@@ -2983,7 +3073,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         }
         vm.layout_gen_done.set(vm.view_gen);
     }
-    if std::env::var_os("OVELO_RVDBG").is_some() {
+    if dbg_flag("OVELO_RVDBG") {
         fn brief(vm: &Vm, h: u32, depth: usize, out: &mut Vec<String>) {
             if depth > 3 || out.len() >= 18 {
                 return;

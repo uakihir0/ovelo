@@ -444,15 +444,100 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
     Ok(Some(out))
 }
 
-fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
-    let installed = vm
-        .installed_apk_paths
+fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
+    vm.installed_apk_paths
         .get(pkg)
         .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| ovelo_apk::inspect_apk(&b).ok());
+        .and_then(|b| ovelo_apk::inspect_apk(&b).ok())
+}
+
+/// Resource index for an installed package. The running APK uses the
+/// already-loaded global index; other installed packages are parsed
+/// lazily and cached because manifest/resource inspection otherwise
+/// re-reads and reparses the whole APK for every lookup.
+fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
+    if pkg.is_empty() || vm.guest_package.as_deref() == Some(pkg) {
+        return vm.apk_res.as_deref();
+    }
+    if !vm.installed_apk_res.contains_key(pkg) {
+        let bytes = vm
+            .installed_apk_paths
+            .get(pkg)
+            .and_then(|p| std::fs::read(p).ok())?;
+        let res = crate::res::ApkResources::open(bytes)?;
+        vm.installed_apk_res.insert(pkg.to_string(), Box::new(res));
+    }
+    vm.installed_apk_res.get(pkg).map(Box::as_ref)
+}
+
+fn asset_file_bytes(vm: &mut Vm, asset: u32, path: &str) -> Option<Vec<u8>> {
+    let res = match pseudo_package(vm, asset) {
+        Some(pkg) => resources_for_package(vm, &pkg),
+        None => vm.apk_res.as_deref(),
+    }?;
+    res.read(&format!("assets/{path}"))
+        .or_else(|| res.read(path))
+}
+
+fn pseudo_package(vm: &Vm, h: u32) -> Option<String> {
+    pseudo_get(vm, h, P_PACKAGE).and_then(|v| sv(vm, v))
+}
+
+fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources> {
+    match pseudo_package(vm, h) {
+        Some(pkg) => resources_for_package(vm, &pkg),
+        None => vm.apk_res.as_deref(),
+    }
+}
+
+fn installed_package_names(vm: &Vm) -> Vec<String> {
+    let mut names = vm.installed_apk_paths.keys().cloned().collect::<std::collections::BTreeSet<_>>();
+    if let Some(pkg) = vm.guest_package.as_ref() {
+        names.insert(pkg.clone());
+    }
+    names.into_iter().collect()
+}
+
+fn mint_component_info(vm: &mut Vm, class: &str, pkg: &str, name: &str) -> V {
+    let out = host(vm, class, HostState::Empty);
+    let V::Ref(h) = out else { return out };
+    let pkg_v = jstr(vm, pkg);
+    let name_v = jstr(vm, name);
+    pseudo_set(vm, h, P_COMPONENT, pkg_v);
+    pseudo_set(vm, h, P_DATA, name_v);
+    named_field_write(vm, h, class, "packageName", pkg_v);
+    named_field_write(vm, h, class, "name", name_v);
+    named_field_write(vm, h, class, "taskAffinity", pkg_v);
+    named_field_write(vm, h, class, "exported", V::I32(1));
+    named_field_write(vm, h, class, "enabled", V::I32(1));
+    named_field_write(vm, h, class, "flags", V::I32(0));
+    named_field_write(vm, h, class, "launchMode", V::I32(0));
+    named_field_write(vm, h, class, "screenOrientation", V::I32(-1));
+    named_field_write(vm, h, class, "softInputMode", V::I32(0));
+    out
+}
+
+fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
+    let installed = installed_apk_info(vm, pkg);
+    let updated_ms = vm
+        .installed_apk_updated_at_ms
+        .get(pkg)
+        .copied()
+        .or_else(|| {
+            vm.installed_apk_paths
+                .get(pkg)
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+        })
+        .unwrap_or(0);
     let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
     let pv = jstr(vm, pkg);
     pseudo_set(vm, h, P_ACTION, pv);
+    pseudo_set(vm, h, P_COMPONENT, pv);
+    pseudo_set(vm, h, P_PKG_FIRST_INSTALL_MS, V::I64(updated_ms));
+    pseudo_set(vm, h, P_PKG_LAST_UPDATE_MS, V::I64(updated_ms));
     pseudo_set(
         vm,
         h,
@@ -504,15 +589,104 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     {
         pseudo_set(vm, h, fidx, vv);
     }
+    let ai = app_info_for_package(vm, pkg);
+    pseudo_set(vm, h, P_APPINFO, ai);
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "applicationInfo")
         .map(|g| vm.canon_field(g))
     {
-        let ai = host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty);
-        if let V::Ref(ah) = ai {
-            pseudo_set(vm, ah, P_COMPONENT, pv);
-        }
         pseudo_set(vm, h, fidx, ai);
+    }
+    for (class, key) in [
+        ("Landroid/content/pm/ActivityInfo;", P_PKG_ACTIVITIES),
+        ("Landroid/content/pm/ServiceInfo;", P_PKG_SERVICES),
+        ("Landroid/content/pm/ActivityInfo;", P_PKG_RECEIVERS),
+        ("Landroid/content/pm/ProviderInfo;", P_PKG_PROVIDERS),
+        ("Ljava/lang/String;", P_PKG_REQ_PERMS),
+        ("I", P_PKG_REQ_PERM_FLAGS),
+        ("Landroid/content/pm/PermissionInfo;", P_PKG_PERMISSIONS),
+        ("Landroid/content/pm/FeatureInfo;", P_PKG_FEATURES),
+        ("Landroid/content/pm/ConfigurationInfo;", P_PKG_CONFIGS),
+        ("Landroid/content/pm/Signature;", P_PKG_SIGNATURES),
+    ] {
+        let empty = arr(vm, class, vec![]);
+        pseudo_set(vm, h, key, empty);
+    }
+    if let Some(info) = installed.as_ref() {
+        let write_array = |vm: &mut Vm, field: &str, value: V| {
+            named_field_write(vm, h, "Landroid/content/pm/PackageInfo;", field, value);
+        };
+        let activities = info
+            .manifest
+            .activities
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ActivityInfo;", pkg, name))
+            .collect();
+        let av = arr(vm, "Landroid/content/pm/ActivityInfo;", activities);
+        pseudo_set(vm, h, P_PKG_ACTIVITIES, av);
+        write_array(vm, "activities", av);
+        let services = info
+            .manifest
+            .services
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ServiceInfo;", pkg, name))
+            .collect();
+        let svcs = arr(vm, "Landroid/content/pm/ServiceInfo;", services);
+        pseudo_set(vm, h, P_PKG_SERVICES, svcs);
+        write_array(vm, "services", svcs);
+        let receivers = info
+            .manifest
+            .receivers
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ActivityInfo;", pkg, name))
+            .collect();
+        let rv = arr(vm, "Landroid/content/pm/ActivityInfo;", receivers);
+        pseudo_set(vm, h, P_PKG_RECEIVERS, rv);
+        write_array(vm, "receivers", rv);
+        let providers = info
+            .manifest
+            .providers
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ProviderInfo;", pkg, name))
+            .collect();
+        let pv = arr(vm, "Landroid/content/pm/ProviderInfo;", providers);
+        pseudo_set(vm, h, P_PKG_PROVIDERS, pv);
+        write_array(vm, "providers", pv);
+        let permissions = info
+            .manifest
+            .permissions
+            .iter()
+            .map(|p| jstr(vm, p))
+            .collect::<Vec<_>>();
+        let granted = info
+            .manifest
+            .permissions
+            .iter()
+            .map(|p| V::I32(if vm.granted_permissions.contains(p) { 2 } else { 0 }))
+            .collect::<Vec<_>>();
+        let pa = arr(vm, "Ljava/lang/String;", permissions);
+        pseudo_set(vm, h, P_PKG_REQ_PERMS, pa);
+        write_array(vm, "requestedPermissions", pa);
+        let pf = arr(vm, "I", granted);
+        pseudo_set(vm, h, P_PKG_REQ_PERM_FLAGS, pf);
+        write_array(vm, "requestedPermissionsFlags", pf);
+        let features = info
+            .manifest
+            .features
+            .iter()
+            .map(|name| {
+                let fv = host(vm, "Landroid/content/pm/FeatureInfo;", HostState::Empty);
+                if let V::Ref(fh) = fv {
+                    let nv = jstr(vm, name);
+                    pseudo_set(vm, fh, P_DATA, nv);
+                    named_field_write(vm, fh, "Landroid/content/pm/FeatureInfo;", "name", nv);
+                }
+                fv
+            })
+            .collect();
+        let fvals = arr(vm, "Landroid/content/pm/FeatureInfo;", features);
+        pseudo_set(vm, h, P_PKG_FEATURES, fvals);
+        write_array(vm, "reqFeatures", fvals);
     }
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "signingInfo")
@@ -554,6 +728,10 @@ fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String
         vm.installed_launchers.retain(|(p, _)| *p != pkg);
         vm.installed_launchers.push((pkg, act));
     }
+    vm.installed_apk_updated_at_ms.insert(
+        info.manifest.package.clone(),
+        i64::try_from(rec.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+    );
     vm.installed_apk_paths
         .insert(info.manifest.package.clone(), rec.apk_path);
     Ok(())
@@ -1480,6 +1658,7 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/app/ListFragment;"
         || class == "Landroid/app/DialogFragment;"
         || class == "Landroid/preference/PreferenceFragment;"
     {
@@ -2367,6 +2546,14 @@ pub(crate) fn call(
         || class == "Landroid/app/Notification$MediaStyle;"
     {
         notification_call(vm, class, name, args)
+    } else if class == "Landroid/app/usage/UsageStatsManager;" {
+        match name {
+            // ovelo does not put installed packages into standby buckets;
+            // every app is active, which is also the correct state before
+            // the user grants usage access.
+            "isAppInactive" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/LocaleManager;" {
         match name {
             "getApplicationLocales" => {
@@ -3564,6 +3751,10 @@ pub(crate) fn call(
                 })
             }
         }
+    } else if desc_is_a(class, "Landroid/content/Loader;") {
+        loader_call(vm, name, args)?
+    } else if class == "Landroid/app/LoaderManager;" {
+        loader_manager_call(vm, name, args)?
     } else if class == "Landroid/content/ContentProvider;"
         || vm.assignable_desc(class, "Landroid/content/ContentProvider;")
     {
@@ -3617,6 +3808,8 @@ pub(crate) fn call(
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
         xml::factory_call(vm, name, args)
     } else if class.starts_with("Ljavax/xml/parsers/")
+        || class.starts_with("Ljavax/xml/transform/")
+        || class.starts_with("Ljavax/xml/xpath/")
         || class.starts_with("Lorg/xml/sax/")
         || class.starts_with("Lorg/w3c/dom/")
     {
@@ -4434,9 +4627,14 @@ pub(crate) fn call(
             "getMediaStoreVolumeName" => Some(Some(jstr(vm, "external_primary"))),
             _ => Some(None),
         }
-    } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
+    } else if desc_is_a(class, "Landroid/os/AsyncTask;")
+        || vm.assignable_desc(class, "Landroid/os/AsyncTask;")
+    {
         match name {
             "execute" | "executeOnExecutor" => {
+                if crate::dbg_flag("OVELO_ASYNCDDBG") {
+                    eprintln!("[asyncdbg] execute class={class} args={}", args.len());
+                }
                 let this = match args.first() {
                     Some(V::Ref(h)) if *h != 0 => *h,
                     _ => return Ok(Some(Some(args[0]))),
@@ -5747,7 +5945,11 @@ pub(crate) fn call(
         measurespec_call(vm, name, args)
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if class.ends_with("LayoutParams;") || view::is_viewish(vm, class, args) {
+    } else if class.ends_with("LayoutParams;")
+        || view::is_viewish(vm, class, args)
+        || class == "Landroid/widget/Filter;"
+        || matches!(args.first(), Some(V::Ref(h)) if *h != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*h)), "Landroid/widget/Filter;"))
+    {
         view::call(vm, class, name, sig, args)?
     } else {
         return Ok(None);
@@ -8726,6 +8928,19 @@ fn intent_map_handle(vm: &mut Vm, h: u32) -> Option<u32> {
             state: HostState::Map(_),
             ..
         }) => Some(h),
+        // Framework Intent objects are host materializations. Their extras
+        // bundle is logically part of the object even when construction
+        // started as HostState::Empty; upgrade it in place or every
+        // putExtra silently evaporates before startActivity cloning.
+        Some(Obj::Host {
+            state: HostState::Empty,
+            ..
+        }) => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Map(Vec::new());
+            }
+            Some(h)
+        }
         Some(Obj::Instance { .. }) => {
             if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_MAP_BACKING) {
                 if matches!(
@@ -9191,6 +9406,21 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         .unwrap_or(false)
 }
 
+fn component_name_for(vm: &mut Vm, pkg: Option<String>, cls: Option<String>) -> V {
+    let cn = host(vm, "Landroid/content/ComponentName;", HostState::Empty);
+    if let V::Ref(ch) = cn {
+        if let Some(pkg) = pkg.filter(|p| !p.is_empty()) {
+            let pv = jstr(vm, &pkg);
+            pseudo_set(vm, ch, P_COMPONENT, pv);
+        }
+        if let Some(cls) = cls.filter(|c| !c.is_empty()) {
+            let cv = jstr(vm, &cls);
+            pseudo_set(vm, ch, P_DATA, cv);
+        }
+    }
+    cn
+}
+
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -9272,9 +9502,24 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         // configuration noise, not a missing feature.
         "setExtrasClassLoader" => Some(None),
         "setClass" | "setClassName" => {
-            // (Context|package, Class|name): the target is the second
-            // arg, not the context in args[1].
-            pseudo_set(vm, h, P_COMPONENT, args.get(2).copied().unwrap_or(args[1]));
+            // Both overloads identify a ComponentName: the first argument
+            // supplies the package (directly as a String, or indirectly as
+            // a Context) and the second supplies the class/name. Keeping
+            // only the bare class string loses the package, which makes
+            // cross-package exported-activity launches unresolvable.
+            let pkg = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| vm.guest_package.clone());
+            let cls = match args.get(2).copied().unwrap_or(V::Ref(0)) {
+                V::Ref(ch) if ch != 0 => sv(vm, V::Ref(ch)).or_else(|| {
+                    class_desc_of(vm, ch).map(|d| dotted(&d))
+                }),
+                _ => None,
+            };
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] {name} h{h} pkg={pkg:?} cls={cls:?}");
+            }
+            let component = component_name_for(vm, pkg, cls);
+            pseudo_set(vm, h, P_COMPONENT, component);
             Some(Some(args[0]))
         }
         "getComponent" => Some(Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))),
@@ -9311,6 +9556,9 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         | "putStringArrayListExtra"
         | "putIntegerArrayListExtra"
         | "putParcelableArrayListExtra" => {
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] putExtra h{h} key={:?}", sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+            }
             intent_map_put(vm, h, args[1], args[2]);
             Some(Some(args[0]))
         }
@@ -9318,7 +9566,17 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         | "getCharSequenceExtra"
         | "getSerializableExtra"
         | "getParcelableExtra"
-        | "getBundleExtra" => Some(Some(intent_map_get(vm, h, args[1]).unwrap_or(V::Ref(0)))),
+        | "getBundleExtra" => {
+            let out = intent_map_get(vm, h, args[1]).unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_INTENTDBG") && name == "getStringExtra" {
+                eprintln!(
+                    "[intentdbg] getStringExtra key={:?} -> {:?}",
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))),
+                    sv(vm, out)
+                );
+            }
+            Some(Some(out))
+        }
         n if n.starts_with("get") && n.ends_with("Extra") => {
             // getIntExtra/getBooleanExtra/…: map get with default arg
             let v = intent_map_get(vm, h, args[1])
@@ -10961,11 +11219,20 @@ fn context_call(
             // int is what the reflective caller expects.
             Some(Some(boxed_integer(vm, vm.theme_id as i32)))
         }
-        "getAssets" => Some(Some(host(
-            vm,
-            "Landroid/content/res/AssetManager;",
-            HostState::Empty,
-        ))),
+        "getAssets" => {
+            let assets = host(
+                vm,
+                "Landroid/content/res/AssetManager;",
+                HostState::Empty,
+            );
+            if let (Some(V::Ref(cx)), V::Ref(ah)) = (args.first().copied(), assets) {
+                if let Some(pkg) = pseudo_package(vm, cx) {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, ah, P_PACKAGE, pkg_v);
+                }
+            }
+            Some(Some(assets))
+        }
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
             Some(Some(prefs_file(vm, &file)))
@@ -11089,6 +11356,9 @@ fn context_call(
                 Some("storage") => "Landroid/os/storage/StorageManager;",
                 Some("telephony") => "Landroid/telephony/TelephonyManager;",
                 Some("uimode") => "Landroid/app/UiModeManager;",
+                Some("usagestats") | Some("Landroid/app/usage/UsageStatsManager;") => {
+                    "Landroid/app/usage/UsageStatsManager;"
+                }
                 Some("vibrator") | Some("vibrator_manager") => "Landroid/os/Vibrator;",
                 Some("wifi") => "Landroid/net/wifi/WifiManager;",
                 Some("window") => "Landroid/view/WindowManager;",
@@ -11383,7 +11653,38 @@ fn context_call(
                 if desc.is_none() {
                     desc = resolve_implicit_activity(vm, ih);
                 }
+                if crate::dbg_flag("OVELO_INTENTDBG") {
+                    eprintln!(
+                        "[intentdbg] {name} intent=h{ih} desc={desc:?} target_package={target_package:?} component={:?}",
+                        pseudo_get(vm, ih, P_COMPONENT)
+                    );
+                }
                 if let Some(d) = desc {
+                    if let Some(pkg) = target_package.as_deref() {
+                        let foreign = vm.guest_package.as_deref() != Some(pkg);
+                        let target_class = d
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let missing_foreign_target = foreign
+                            && installed_apk_info(vm, pkg)
+                                .map(|info| {
+                                    !info.manifest.activities.iter().any(|a| a == &target_class)
+                                })
+                                .unwrap_or(true);
+                        if missing_foreign_target {
+                            // Android resolves explicit cross-package
+                            // components synchronously. A missing package or
+                            // missing activity must reach the caller's catch
+                            // block immediately; deferring the failure to the
+                            // activity drain makes error paths (and their
+                            // Toast feedback) unreachable.
+                            return Err(vm.throw_builtin(
+                                "Landroid/content/ActivityNotFoundException;",
+                                "No Activity found to handle Intent",
+                            ));
+                        }
+                    }
                     let request = match name {
                         "startActivityForResult" => args.get(2).map(|v| i32v(*v)),
                         "startActivityFromChild" | "startActivityFromFragment" => {
@@ -11407,6 +11708,36 @@ fn context_call(
                     // Desktop integration: when no guest activity can view
                     // shared-storage content, hand the resolved file to the
                     // host OS rather than reporting a spurious missing app.
+                } else if action.as_deref() == Some("android.intent.action.UNINSTALL_PACKAGE")
+                    || (action.as_deref() == Some("android.intent.action.DELETE")
+                        && pseudo_get(vm, ih, P_DATA)
+                            .and_then(|v| sv(vm, v))
+                            .as_deref()
+                            .is_some_and(|u| uri_scheme(u) == "package"))
+                {
+                    // The platform package installer owns uninstall
+                    // confirmation on Android. ovelo cannot present that
+                    // system UI inside the guest process; treating it as a
+                    // cancelled uninstall is the non-destructive faithful
+                    // outcome and prevents callers from dying with
+                    // ActivityNotFoundException.
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] package uninstall intent treated as cancelled");
+                    }
+                } else if action
+                    .as_deref()
+                    .is_some_and(|a| a.starts_with("android.settings."))
+                {
+                    // Platform Settings is part of Android, so these intents
+                    // resolve on-device even though ovelo has no separate
+                    // com.android.settings activity to swap in. Treat the
+                    // system panel as a completed no-op rather than throwing
+                    // ActivityNotFoundException into callers (Applications
+                    // Info's usage-access positive button otherwise dies
+                    // inside its dialog click listener).
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] platform settings intent no-op {:?}", action);
+                    }
                 } else if matches!(
                     action.as_deref(),
                     Some(
@@ -11426,7 +11757,7 @@ fn context_call(
                     // that don't catch ActivityNotFoundException (tiny
                     // music players opening SAF at startup) otherwise
                     // crash inside onCreate before drawing anything.
-                    let dbg = std::env::var("OVELO_STUBDBG").is_ok();
+                    let dbg = crate::dbg_flag("OVELO_STUBDBG");
                     if dbg {
                         eprintln!("stub: implicit picker intent no-op {:?}", action);
                     }
@@ -11793,6 +12124,23 @@ fn context_call(
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                 }
                 Some(None)
+            } else if name == "createPackageContext" {
+                let pkg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let known = vm.guest_package.as_deref() == Some(pkg.as_str())
+                    || vm.installed_apk_paths.contains_key(&pkg);
+                if !known {
+                    return Err(vm.throw_builtin(
+                        "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                        &pkg,
+                    ));
+                }
+                let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+                if let V::Ref(ch) = cx {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, ch, P_PACKAGE, pkg_v);
+                    pseudo_set(vm, ch, P_TARGET, args.first().copied().unwrap_or(V::Ref(0)));
+                }
+                Some(Some(cx))
             } else if name.starts_with("create") || name == "getDisplay" {
                 Some(Some(V::Ref(0)))
             } else {
@@ -12202,8 +12550,25 @@ fn context_call(
             V::Ref(h) => pseudo_get(vm, h, P_IMMERSIVE).unwrap_or(V::I32(0)),
             _ => V::I32(0),
         })),
+        "getLoaderManager" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let existing = pseudo_get(vm, act, P_LOADER_MANAGER);
+            if let Some(v @ V::Ref(h)) = existing {
+                if h != 0 {
+                    return Ok(Some(Some(v)));
+                }
+            }
+            let lm = host(vm, "Landroid/app/LoaderManager;", HostState::Empty);
+            if let V::Ref(lh) = lm {
+                pseudo_set(vm, act, P_LOADER_MANAGER, V::Ref(lh));
+                pseudo_set(vm, lh, P_LOADER_CONTEXT, V::Ref(act));
+            }
+            Some(Some(lm))
+        }
         "getWindowManager"
-        | "getLoaderManager"
         | "getMediaController"
         | "getSearchEvent"
         | "getCallingActivity"
@@ -12609,6 +12974,26 @@ fn context_call(
             _ => V::I32(0),
         })),
         "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
+        "onOptionsItemSelected" => {
+            // Framework Activity dispatch reaches fragments that called
+            // setHasOptionsMenu. Applications Info handles only About in
+            // MainActivity and delegates sort/refresh actions through
+            // super to MainListFragment.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            let handled = legacy_options_menu_fragments(vm, this)
+                .into_iter()
+                .any(|frag| {
+                    matches!(
+                        vm.call_virtual(frag, "onOptionsItemSelected", &[item]),
+                        Ok(Some(rv)) if i32v(rv) != 0
+                    )
+                });
+            Some(Some(V::I32(handled as i32)))
+        }
         "onCreate"
         | "onStart"
         | "onResume"
@@ -12622,7 +13007,6 @@ fn context_call(
         | "onNewIntent"
         | "onRequestPermissionsResult"
         | "onCreateOptionsMenu"
-        | "onOptionsItemSelected"
         | "onCreateContextMenu"
         | "onContextItemSelected"
         | "onOptionsMenuClosed"
@@ -12672,6 +13056,33 @@ fn perm_arg(vm: &Vm, args: &[V]) -> Option<String> {
         .find(|s| s.contains("permission"))
 }
 
+
+/// Application label lookup keyed by the installed APK's path and file
+/// identity. `PackageItemInfo.loadLabel` is called once per component row
+/// by package inspectors; re-reading and reparsing a multi-megabyte APK for
+/// every row otherwise dominates expandable detail generation.
+fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
+    let path = vm.installed_apk_paths.get(pkg)?.clone();
+    let meta = std::fs::metadata(&path).ok()?;
+    let key = (
+        path.clone(),
+        meta.len(),
+        meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0),
+    );
+    thread_local! {
+        static LABEL_CACHE: std::cell::RefCell<hashbrown::HashMap<(std::path::PathBuf, u64, u128), Option<String>>> =
+            std::cell::RefCell::new(hashbrown::HashMap::new());
+    }
+    if let Some(hit) = LABEL_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let out = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| crate::package_label(&bytes));
+    LABEL_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
+    out
+}
+
 /// `PackageItemInfo` family (ResolveInfo, *Info, AppWidgetProviderInfo)
 /// — `loadLabel`/`loadIcon` over the pseudo fields `mint_info` fills.
 fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -12707,11 +13118,7 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 found
             };
-            if let Some(label) = pkg
-                .and_then(|p| vm.installed_apk_paths.get(&p).cloned())
-                .and_then(|b| std::fs::read(b).ok())
-                .and_then(|b| crate::package_label(&b))
-            {
+            if let Some(label) = pkg.and_then(|p| package_label_for_package(vm, &p)) {
                 return Ok(Some(Some(jstr(vm, &label))));
             }
             // App label: the *Info's name (P_DATA), else its package —
@@ -12911,6 +13318,29 @@ fn html_text(input: &str) -> String {
         .join("\n")
 }
 
+
+fn path_size(path: &std::path::Path, depth: u8) -> u64 {
+    if depth > 16 {
+        return 0;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|e| path_size(&e.path(), depth + 1))
+        .sum()
+}
+
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getSystemAvailableFeatures" => {
@@ -12933,6 +13363,9 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(arr(vm, "Landroid/content/pm/FeatureInfo;", vals)))
         }
         "getPackageInfo" => {
+            if crate::dbg_flag("OVELO_PKGDBG") {
+                eprintln!("[pkgdbg] getPackageInfo args={args:?} guest={:?} installed={:?}", vm.guest_package, vm.installed_apk_paths.keys().collect::<Vec<_>>());
+            }
             // Unknown package names must throw NameNotFoundException —
             // callers like fossify's isPackageInstalled probe sibling
             // apps this way and branch on the catch.
@@ -12954,9 +13387,76 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .clone()
                 .or(vm.guest_package.clone())
                 .unwrap_or_else(|| "app".into());
-            Some(Some(mint_package_info(vm, &pkg)))
+            let out = mint_package_info(vm, &pkg);
+            if crate::dbg_flag("OVELO_PKGDBG") {
+                eprintln!("[pkgdbg] getPackageInfo pkg={pkg} -> {out:?}");
+            }
+            Some(Some(out))
         }
-        "getApplicationInfo" => Some(Some(app_info(vm))),
+        "getApplicationInfo" => {
+            let want = args.iter().skip(1).find_map(|a| sv(vm, *a));
+            let mine = vm.guest_package.clone().unwrap_or_default();
+            if let Some(w) = want.as_deref() {
+                if w != mine
+                    && !vm.installed_apk_paths.contains_key(w)
+                    && !w.starts_with("android")
+                    && !w.starts_with("com.android")
+                {
+                    return Err(vm.throw_builtin(
+                        "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                        w,
+                    ));
+                }
+            }
+            let pkg = want
+                .clone()
+                .or(vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(app_info_for_package(vm, &pkg)))
+        }
+        "getPackageSizeInfo" => {
+            let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+            let observer = args
+                .iter()
+                .skip(1)
+                .find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            let stats = host(vm, "Landroid/content/pm/PackageStats;", HostState::Empty);
+            if let V::Ref(sh) = stats {
+                let pv = jstr(vm, &pkg);
+                pseudo_set(vm, sh, P_COMPONENT, pv);
+                let code = vm
+                    .installed_apk_paths
+                    .get(&pkg)
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let (data, cache) = if vm.guest_package.as_deref() == Some(pkg.as_str()) {
+                    let base = vm.guest_root.parent().map(|p| p.to_path_buf());
+                    (
+                        base.as_ref().map(|p| path_size(&p.join("files"), 0)).unwrap_or(0),
+                        base.as_ref().map(|p| path_size(&p.join("cache"), 0)).unwrap_or(0),
+                    )
+                } else {
+                    (0, 0)
+                };
+                pseudo_set(vm, sh, P_STATS_CODE_SIZE, V::I64(code as i64));
+                pseudo_set(vm, sh, P_STATS_DATA_SIZE, V::I64(data as i64));
+                pseudo_set(vm, sh, P_STATS_CACHE_SIZE, V::I64(cache as i64));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_CODE_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_DATA_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_CACHE_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_MEDIA_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_OBB_SIZE, V::I64(0));
+            }
+            if observer != 0 {
+                let _ = vm.call_virtual(observer, "onGetStatsCompleted", &[stats, V::I32(1)]);
+            }
+            Some(None)
+        }
         "getActivityInfo"
         | "getServiceInfo"
         | "getReceiverInfo"
@@ -13094,6 +13594,47 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let pkg = vm.guest_package.clone().unwrap_or_default();
                 Some(Some(jstr(vm, &pkg)))
             }
+            "getResourcesForActivity" | "getResourcesForApplication" => {
+                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let known = pkg == "android"
+                    || pkg.starts_with("com.android.")
+                    || vm.installed_apk_paths.contains_key(&pkg)
+                    || vm.guest_package.as_deref() == Some(pkg.as_str());
+                if known {
+                    Some(Some(host(vm, "Landroid/content/res/Resources;", HostState::Empty)))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            "getPermissionInfo" => {
+                let perm = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let dangerous = matches!(
+                    perm.as_str(),
+                    "android.permission.READ_CONTACTS"
+                        | "android.permission.WRITE_CONTACTS"
+                        | "android.permission.GET_ACCOUNTS"
+                        | "android.permission.ACCESS_FINE_LOCATION"
+                        | "android.permission.ACCESS_COARSE_LOCATION"
+                        | "android.permission.RECORD_AUDIO"
+                        | "android.permission.CAMERA"
+                        | "android.permission.READ_EXTERNAL_STORAGE"
+                        | "android.permission.WRITE_EXTERNAL_STORAGE"
+                        | "android.permission.POST_NOTIFICATIONS"
+                        | "android.permission.READ_CALENDAR"
+                        | "android.permission.WRITE_CALENDAR"
+                        | "android.permission.SEND_SMS"
+                        | "android.permission.READ_SMS"
+                        | "android.permission.CALL_PHONE"
+                        | "android.permission.READ_PHONE_STATE"
+                );
+                let h = host(vm, "Landroid/content/pm/PermissionInfo;", HostState::Empty);
+                if let V::Ref(ph) = h {
+                    let nv = jstr(vm, &perm);
+                    pseudo_set(vm, ph, P_DATA, nv);
+                    pseudo_set(vm, ph, P_FLAGS, V::I32(dangerous as i32));
+                }
+                Some(Some(h))
+            }
             "getInstallerPackageName"
             | "getDrawable"
             | "getActivityIcon"
@@ -13101,10 +13642,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getActivityBanner"
             | "getApplicationBanner"
             | "getPermissionGroupInfo"
-            | "getPermissionInfo"
             | "getPackageArchiveInfo"
-            | "getResourcesForActivity"
-            | "getResourcesForApplication"
             | "getText"
             | "getXml"
             | "getSystemSharedLibraryNames"
@@ -13139,13 +13677,16 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             "getApplicationLabel" => Some(Some(jstr(vm, "app"))),
             "getInstalledPackages" => {
-                let vals = vm
-                    .installed_apk_paths
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
+                let vals = installed_package_names(vm)
                     .into_iter()
                     .map(|pkg| mint_package_info(vm, &pkg))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
+            }
+            "getInstalledApplications" => {
+                let vals = installed_package_names(vm)
+                    .into_iter()
+                    .map(|pkg| app_info_for_package(vm, &pkg))
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
             }
@@ -13154,7 +13695,6 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "queryIntentServices"
             | "queryIntentContentProviders"
             | "queryBroadcastReceivers"
-            | "getInstalledApplications"
             | "getPackagesHoldingPermissions"
             | "getPreferredPackages" => {
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
@@ -13207,10 +13747,29 @@ fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let res_id = || -> u32 { i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32 };
     Ok(match name {
+        "<init>" => {
+            // Resources(AssetManager, DisplayMetrics, Configuration):
+            // package contexts mint package-aware AssetManagers; keep the
+            // package association on the Resources wrapper too so manifest
+            // inspection resolves the target APK's string table.
+            if let (Some(V::Ref(this)), Some(V::Ref(assets))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                if let Some(pkg) = pseudo_package(vm, assets) {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, this, P_PACKAGE, pkg_v);
+                }
+            }
+            Some(None)
+        }
         "getString" | "getText" => Some(Some(
-            match vm
-                .apk_res
-                .as_ref()
+            match args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .and_then(|h| resources_for_object(vm, h))
                 .and_then(|r| r.string_of(res_id()).map(|s| s.to_string()))
             {
                 Some(s) => {
@@ -13614,9 +14173,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceEntryName" => {
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) if *h != 0 => Some(*h),
+                        _ => None,
+                    })
+                    .and_then(|h| resources_for_object(vm, h))
                     .and_then(|r| {
                         r.entry_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -13635,9 +14198,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceTypeName" => {
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) if *h != 0 => Some(*h),
+                        _ => None,
+                    })
+                    .and_then(|h| resources_for_object(vm, h))
                     .and_then(|r| {
                         r.type_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -14375,12 +14942,25 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 let vals: Vec<V> = names.iter().map(|n| jstr(vm, n)).collect();
                 return Ok(Some(Some(arr(vm, STRING, vals))));
             }
+            let asset_h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let file_arg = if matches!(args.get(1), Some(V::I32(_))) { 2 } else { 1 };
+            let fname = sv(vm, args.get(file_arg).copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            if name == "openXmlResourceParser" {
+                let elements = asset_file_bytes(vm, asset_h, &fname)
+                    .and_then(|b| ovelo_apk::manifest::parse_axml(&b).ok())
+                    .map(std::rc::Rc::new);
+                return Ok(Some(match elements {
+                    Some(elements) => Some(xml::parser_for_elements(vm, elements)),
+                    None => {
+                        return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname))
+                    }
+                }));
+            }
             // Asset reads serve real bytes out of the APK's assets/ dir.
-            let fname = sv(vm, args.get(1).copied().unwrap_or(V::I32(0))).unwrap_or_default();
-            let bytes = vm.apk_res.as_ref().and_then(|r| {
-                r.read(&format!("assets/{fname}"))
-                    .or_else(|| r.read(&fname))
-            });
+            let bytes = asset_file_bytes(vm, asset_h, &fname);
             if crate::dbg_flag("OVELO_ASSETDBG") {
                 match &bytes {
                     Some(b) => {
@@ -16703,44 +17283,124 @@ fn gravity_apply(
 /// `ApplicationInfo` with the path fields populated — guests read
 /// `dataDir`/`sourceDir`/`nativeLibraryDir` directly (Korgw seeds its
 /// VFS root from `dataDir`) and null paths poison downstream caches.
-fn app_info(vm: &mut Vm) -> V {
+fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
+    let installed = installed_apk_info(vm, pkg);
     let h = match host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty) {
         V::Ref(h) => h,
         _ => unreachable!(),
     };
-    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
     let data = jstr(vm, &format!("/data/data/{pkg}"));
     let src = jstr(vm, &format!("/data/app/{pkg}/base.apk"));
     let libs = jstr(vm, &format!("/data/app/{pkg}/lib/arm64"));
-    let pkg_v = jstr(vm, &pkg);
+    let pkg_v = jstr(vm, pkg);
     pseudo_set(vm, h, P_COMPONENT, pkg_v);
     pseudo_set(vm, h, P_PROCESS, pkg_v);
+    // Android assigns every installed package a nonzero kernel-style
+    // application uid. Persisting real uids is outside the install
+    // store, but a deterministic nonzero value keeps legacy package
+    // inspectors truthful instead of rendering root-like `uid0`.
+    let uid_hash = pkg
+        .bytes()
+        .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(u32::from(b)));
+    pseudo_set(vm, h, P_APP_UID, V::I32(10_000 + (uid_hash % 90_000) as i32));
     pseudo_set(vm, h, P_DATA, data);
     pseudo_set(vm, h, P_META, src);
     pseudo_set(vm, h, P_FLAGS, libs);
-    // ApplicationInfo.name is the Application subclass from the
-    // manifest (null when undeclared) — NOT the package name; guests
-    // Class.forName it to reach their app class.
-    if let Some(cls) = vm.guest_app_class.clone() {
+    let app_class = if vm.guest_package.as_deref() == Some(pkg) {
+        vm.guest_app_class.clone()
+    } else {
+        None
+    }
+    .or_else(|| {
+        installed
+            .as_ref()
+            .and_then(|i| i.manifest.application_class.clone())
+    });
+    if let Some(cls) = app_class {
         let cv = jstr(vm, &cls);
         pseudo_set(vm, h, crate::jdk::P_APPCLASS, cv);
     }
-    let bundle = meta_bundle(vm, "");
+    if let Some(cls) = installed
+        .as_ref()
+        .and_then(|i| i.manifest.app_component_factory.clone())
+    {
+        let cv = jstr(vm, &cls);
+        pseudo_set(vm, h, P_APP_COMPONENT_FACTORY, cv);
+    }
+    if let Some(info) = installed.as_ref() {
+        let flags = if info.manifest.debuggable { 0x2 } else { 0 };
+        named_field_write(
+            vm,
+            h,
+            "Landroid/content/pm/ApplicationInfo;",
+            "flags",
+            V::I32(flags),
+        );
+        if let Some(min) = info.manifest.min_sdk {
+            pseudo_set(vm, h, P_APP_MIN_SDK, V::I32(min as i32));
+        }
+        if let Some(target) = info.manifest.target_sdk {
+            pseudo_set(vm, h, P_APP_TARGET_SDK, V::I32(target as i32));
+        }
+        if let Some(icon) = info.manifest.icon {
+            pseudo_set(vm, h, P_APP_ICON_RES, V::I32(icon as i32));
+        }
+        match info.manifest.label.clone() {
+            Some(ovelo_apk::Value::Reference(r)) => {
+                pseudo_set(vm, h, P_APP_LABEL_RES, V::I32(r as i32));
+            }
+            Some(ovelo_apk::Value::Str(s)) => {
+                let sv = jstr(vm, &s);
+                pseudo_set(vm, h, P_APP_LABEL_TEXT, sv);
+            }
+            _ => {}
+        }
+    }
+    let bundle = if let Some(info) = installed.as_ref() {
+        meta_bundle_entries(vm, "", &info.manifest.meta_data)
+    } else if vm.guest_package.as_deref() == Some(pkg) {
+        meta_bundle(vm, "")
+    } else {
+        host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]))
+    };
     pseudo_set(vm, h, P_METABUNDLE, bundle);
     V::Ref(h)
+}
+
+fn app_info(vm: &mut Vm) -> V {
+    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+    app_info_for_package(vm, &pkg)
 }
 
 /// Pseudo key for the manifest `<meta-data>` Bundle attached to
 /// ApplicationInfo/ActivityInfo host objects.
 pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
+pub(crate) const P_APP_UID: u32 = u32::MAX - 1175;
+pub(crate) const P_APP_COMPONENT_FACTORY: u32 = u32::MAX - 1176;
+pub(crate) const P_STATS_CODE_SIZE: u32 = u32::MAX - 1177;
+pub(crate) const P_STATS_DATA_SIZE: u32 = u32::MAX - 1178;
+pub(crate) const P_STATS_CACHE_SIZE: u32 = u32::MAX - 1179;
+pub(crate) const P_STATS_EXTERNAL_CODE_SIZE: u32 = u32::MAX - 1180;
+pub(crate) const P_STATS_EXTERNAL_DATA_SIZE: u32 = u32::MAX - 1181;
+pub(crate) const P_STATS_EXTERNAL_CACHE_SIZE: u32 = u32::MAX - 1182;
+pub(crate) const P_STATS_EXTERNAL_MEDIA_SIZE: u32 = u32::MAX - 1183;
+pub(crate) const P_STATS_EXTERNAL_OBB_SIZE: u32 = u32::MAX - 1184;
 
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).
 pub(crate) fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
+    let entries = vm.manifest_meta_data.clone();
+    meta_bundle_entries(vm, owner, &entries)
+}
+
+fn meta_bundle_entries(
+    vm: &mut Vm,
+    owner: &str,
+    manifest_entries: &[(String, String, ovelo_apk::manifest::Value)],
+) -> V {
     use ovelo_apk::manifest::Value as MV;
     let mut entries: Vec<(V, V)> = Vec::new();
-    let owned: Vec<(String, MV)> = vm
-        .manifest_meta_data
+    let owned: Vec<(String, MV)> = manifest_entries
         .iter()
         .filter(|(o, _, _)| o == owner)
         .map(|(_, n, v)| (n.clone(), v.clone()))
@@ -17271,15 +17931,73 @@ pub(crate) const P_TAB_DESC: u32 = u32::MAX - 1164;
 pub(crate) const P_AB_TABS: u32 = u32::MAX - 1165;
 pub(crate) const P_AB_SELECTED: u32 = u32::MAX - 1166;
 pub(crate) const P_TAB_POSITION: u32 = u32::MAX - 1167;
+pub(crate) const P_FRAG_HAS_MENU: u32 = u32::MAX - 1168;
+const P_FRAG_ARGUMENTS: u32 = u32::MAX - 1169;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
 /// Preference XML resource id captured by addPreferencesFromResource.
 pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
+const P_LOADER_MANAGER: u32 = u32::MAX - 1035;
+const P_LOADER_CALLBACK: u32 = u32::MAX - 1036;
+const P_LOADER_STARTED: u32 = u32::MAX - 1037;
+const P_LOADER_CONTEXT: u32 = u32::MAX - 1038;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
-const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
+pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
+
+pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
+    if activity == 0 {
+        return 0;
+    }
+    if let Some(V::Ref(fm)) = pseudo_get(vm, activity, P_FRAG_MANAGER) {
+        if fm != 0 {
+            return fm;
+        }
+    }
+    let fm = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+    pseudo_set(vm, fm, P_FRAG_ACTIVITY, V::Ref(activity));
+    pseudo_set(vm, activity, P_FRAG_MANAGER, V::Ref(fm));
+    fm
+}
+
+pub(crate) fn register_static_legacy_fragment(
+    vm: &mut Vm,
+    frag: u32,
+    activity: u32,
+    container_id: i32,
+    tag: V,
+) {
+    if frag == 0 || activity == 0 {
+        return;
+    }
+    let desc = class_of(vm, V::Ref(frag));
+    if !vm.assignable_desc(&desc, "Landroid/app/Fragment;") {
+        return;
+    }
+    let fm = ensure_legacy_fragment_manager(vm, activity);
+    if fm == 0 {
+        return;
+    }
+    pseudo_set(vm, frag, P_FRAG_ACTIVITY, V::Ref(activity));
+    pseudo_set(vm, frag, P_FRAG_MANAGER, V::Ref(fm));
+    pseudo_set(vm, frag, P_FRAG_CONTAINER, V::I32(container_id));
+    if !matches!(tag, V::Ref(0)) {
+        pseudo_set(vm, frag, P_FRAG_TAG, tag);
+    }
+    frag_list_push(vm, fm, frag);
+}
+
+pub(crate) fn legacy_options_menu_fragments(vm: &mut Vm, activity: u32) -> Vec<u32> {
+    let Some(V::Ref(fm)) = pseudo_get(vm, activity, P_FRAG_MANAGER) else {
+        return Vec::new();
+    };
+    frag_entries(vm, fm)
+        .into_iter()
+        .filter(|frag| pseudo_get(vm, *frag, P_FRAG_HAS_MENU) == Some(V::I32(1)))
+        .collect()
+}
 
 fn frag_entries(vm: &Vm, fm: u32) -> Vec<u32> {
     match vm.heap.get(fm) {
@@ -17512,7 +18230,14 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     if !matches!(tag, V::Ref(0)) {
         crate::jdk::pseudo_set(vm, frag, P_FRAG_TAG, tag);
     }
-    let _ = vm.call_virtual_rt(frag, "onCreate", &[V::Ref(0)]);
+    let create_r = vm.call_virtual_rt(frag, "onCreate", &[V::Ref(0)]);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        match &create_r {
+            Err(crate::E::Throw(h)) => eprintln!("[fragdbg]   onCreate THROW h{h}"),
+            Err(crate::E::Vm(e)) => eprintln!("[fragdbg]   onCreate VMERR {e}"),
+            Ok(_) => eprintln!("[fragdbg]   onCreate ok"),
+        }
+    }
     let container = if container_id != 0 {
         find_container(vm, container_id)
     } else {
@@ -17912,6 +18637,161 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
+pub(crate) fn is_list_fragment(vm: &mut Vm, frag: u32) -> bool {
+    let desc = class_of(vm, V::Ref(frag));
+    desc == "Landroid/app/ListFragment;" || vm.assignable_desc(&desc, "Landroid/app/ListFragment;")
+}
+
+pub(crate) fn list_fragment_view(vm: &mut Vm, frag: u32) -> V {
+    if let Some(v @ V::Ref(h)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW) {
+        if h != 0 {
+            return v;
+        }
+    }
+    let list = host(vm, "Landroid/widget/ListView;", HostState::Empty);
+    if let V::Ref(h) = list {
+        pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, h, view::P_VIEW_ID, V::I32(0x0102_000a));
+        pseudo_set(vm, h, view::P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, h, view::P_LP_HEIGHT, V::I32(-1));
+        crate::jdk::pseudo_set(vm, frag, P_FRAG_VIEW, V::Ref(h));
+    }
+    list
+}
+
+fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => 0,
+    };
+    Ok(match name {
+        "<init>" => {
+            if let Some(ctx) = args.get(1).copied() {
+                pseudo_set(vm, this, P_LOADER_CONTEXT, ctx);
+            }
+            Some(None)
+        }
+        "getContext" => Some(Some(pseudo_get(vm, this, P_LOADER_CONTEXT).unwrap_or(V::Ref(0)))),
+        "isStarted" => Some(Some(pseudo_get(vm, this, P_LOADER_STARTED).unwrap_or(V::I32(0)))),
+        "isReset" | "isAbandoned" => Some(Some(V::I32(0))),
+        "takeContentChanged" => Some(Some(V::I32(0))),
+        "forceLoad" => {
+            let desc = crate::jdk::class_of(vm, V::Ref(this));
+            if desc.contains("AsyncTaskLoader")
+                || vm.assignable_desc(&desc, "Landroid/content/AsyncTaskLoader;")
+            {
+                if !vm.pending_loaders.contains(&this) {
+                    vm.pending_loaders.push_back(this);
+                }
+                if crate::dbg_flag("OVELO_LOADERDBG") {
+                    eprintln!("[loaderdbg] forceLoad queued h{this}");
+                }
+            }
+            Some(None)
+        }
+        "deliverResult" => {
+            let data = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(V::Ref(cb)) = pseudo_get(vm, this, P_LOADER_CALLBACK) {
+                if cb != 0 {
+                    let finished = vm.call_virtual(cb, "onLoadFinished", &[V::Ref(this), data]);
+                    if crate::dbg_flag("OVELO_LOADERDBG") {
+                        match &finished {
+                            Ok(_) => eprintln!("[loaderdbg] onLoadFinished cb h{cb} ok"),
+                            Err(e) => eprintln!("[loaderdbg] onLoadFinished cb h{cb} err {e}"),
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        "onStartLoading" => {
+            let desc = crate::jdk::class_of(vm, V::Ref(this));
+            if desc.contains("AsyncTaskLoader")
+                || vm.assignable_desc(&desc, "Landroid/content/AsyncTaskLoader;")
+            {
+                let forced = vm.call_virtual(this, "forceLoad", &[]);
+                if crate::dbg_flag("OVELO_LOADERDBG") {
+                    eprintln!("[loaderdbg] start-force h{this} result={}", if forced.is_ok() { "ok" } else { "err" });
+                }
+            }
+            Some(None)
+        }
+        "onReleaseResources" | "onStopLoading" | "onReset" => Some(None),
+        _ => None,
+    })
+}
+
+pub(crate) fn drain_loaders(vm: &mut Vm) {
+    for _ in 0..vm.pending_loaders.len() {
+        let Some(loader) = vm.pending_loaders.pop_front() else {
+            break;
+        };
+        if pseudo_get(vm, loader, P_LOADER_STARTED) != Some(V::I32(1)) {
+            continue;
+        }
+        let loaded = vm.call_virtual(loader, "loadInBackground", &[]);
+        if crate::dbg_flag("OVELO_LOADERDBG") {
+            match &loaded {
+                Ok(v) => eprintln!("[loaderdbg] loadInBackground h{loader} ok {v:?}"),
+                Err(e) => eprintln!("[loaderdbg] loadInBackground h{loader} err {e}"),
+            }
+        }
+        let Ok(Some(data)) = loaded else {
+            continue;
+        };
+        let delivered = vm.call_virtual(loader, "deliverResult", &[data]);
+        if crate::dbg_flag("OVELO_LOADERDBG") {
+            match &delivered {
+                Ok(_) => eprintln!("[loaderdbg] deliver h{loader} data={data:?} ok"),
+                Err(e) => eprintln!("[loaderdbg] deliver h{loader} data={data:?} err {e}"),
+            }
+        }
+    }
+}
+
+fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "initLoader" | "restartLoader" => {
+            let cb = args.get(3).copied().unwrap_or(V::Ref(0));
+            let id = args.get(1).copied().unwrap_or(V::I32(0));
+            let bundle = args.get(2).copied().unwrap_or(V::Ref(0));
+            let cbh = match cb {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let loader = vm
+                .call_virtual_rt(cbh, "onCreateLoader", &[id, bundle])
+                .ok()
+                .flatten()
+                .unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_LOADERDBG") {
+                eprintln!("[loaderdbg] initLoader cb={cb:?} loader={loader:?}");
+            }
+            if let V::Ref(h) = loader {
+                if h != 0 {
+                    pseudo_set(vm, h, P_LOADER_CALLBACK, cb);
+                    pseudo_set(vm, h, P_LOADER_STARTED, V::I32(1));
+                    if pseudo_get(vm, h, P_LOADER_CONTEXT).is_none() {
+                        if let Some(V::Ref(manager)) = args.first().copied() {
+                            if let Some(ctx) = pseudo_get(vm, manager, P_LOADER_CONTEXT) {
+                                pseudo_set(vm, h, P_LOADER_CONTEXT, ctx);
+                            }
+                        }
+                    }
+                    let started = vm.call_virtual(h, "onStartLoading", &[]);
+                    if crate::dbg_flag("OVELO_LOADERDBG") {
+                        eprintln!("[loaderdbg] onStartLoading h{h} result={}", if started.is_ok() { "ok" } else { "err" });
+                    }
+                }
+            }
+            Some(Some(loader))
+        }
+        "destroyLoader" => Some(None),
+        _ => None,
+    })
+}
+
 fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let V::Ref(frag) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return None;
@@ -17926,6 +18806,19 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         return Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))));
     }
     match name {
+        "onCreateView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
+        "getListView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
+        "setListAdapter" if is_list_fragment(vm, frag) => {
+            let adapter = args.get(1).copied().unwrap_or(V::Ref(0));
+            crate::jdk::pseudo_set(vm, frag, P_DATA, adapter);
+            if let V::Ref(h) = list_fragment_view(vm, frag) {
+                let _ = vm.call_virtual(h, "setAdapter", &[adapter]);
+            }
+            Some(None)
+        }
+        "getListAdapter" if is_list_fragment(vm, frag) => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_DATA).unwrap_or(V::Ref(0)),
+        )),
         "getView" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW).unwrap_or(V::Ref(0)),
         )),
@@ -17970,11 +18863,107 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 as i32,
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
+        "setArguments" => {
+            crate::jdk::pseudo_set(
+                vm,
+                frag,
+                P_FRAG_ARGUMENTS,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "getArguments" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_ARGUMENTS).unwrap_or(V::Ref(0)),
+        )),
+        "setHasOptionsMenu" => {
+            let enabled = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_HAS_MENU, V::I32((enabled != 0) as i32));
+            Some(None)
+        }
+        "setRetainInstance" | "setUserVisibleHint" => Some(None),
+        "startActivity" | "startActivityForResult" => {
+            // Legacy Fragment.startActivity is not a no-op base method:
+            // it forwards through the host Context/Activity. Detail
+            // inspectors use this path for exported component launch
+            // buttons, so dropping it makes enabled buttons look dead.
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] fragment {name} frag={frag} act={act:?} args={args:?}");
+            }
+            match act {
+                V::Ref(h) if h != 0 => {
+                    // call_virtual supplies the receiver itself; the
+                    // low-level fragment compatibility args still carry
+                    // the fragment in slot 0, so forward only the real
+                    // method parameters. Duplicating the receiver makes
+                    // Context.startActivity read the Activity as its
+                    // Intent and silently drop the launch.
+                    let forwarded: Vec<V> = args.iter().skip(1).copied().collect();
+                    let out = vm
+                        .call_virtual(h, name, &forwarded)
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::I32(0));
+                    Some(Some(out))
+                }
+                _ => Some(None),
+            }
+        }
+        "getLoaderManager" => {
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            match act {
+                V::Ref(h) if h != 0 => {
+                    let lm = vm
+                        .call_virtual(h, "getLoaderManager", &[])
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::Ref(0));
+                    Some(Some(lm))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
+        "getResources" => {
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            let out = match act {
+                V::Ref(h) if h != 0 => vm
+                    .call_virtual(h, "getResources", &[])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            let out = if matches!(out, V::Ref(0)) {
+                host(vm, "Landroid/content/res/Resources;", HostState::Empty)
+            } else {
+                out
+            };
+            Some(Some(out))
+        }
+        "getString" | "getText" => {
+            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            let base = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id))
+                .unwrap_or("")
+                .to_string();
+            let formatted = format_resource_string(vm, base, args, 2);
+            Some(Some(jstr(vm, &formatted)))
+        }
         // Lifecycle callbacks: the framework base implementations are
         // empty — dex subclasses override them, and explicit super.onX()
         // calls correctly execute nothing.
+        "onAttach" => {
+            if let Some(v @ V::Ref(h)) = args.get(1).copied() {
+                if h != 0 {
+                    crate::jdk::pseudo_set(vm, frag, P_FRAG_ACTIVITY, v);
+                }
+            }
+            Some(None)
+        }
         "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
-        | "onAttach" | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
+        | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
         | "onViewStateRestored" | "onSaveInstanceState" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
@@ -18612,6 +19601,231 @@ mod host_field_tests {
         let copied = io::fspath(&vm, &format!("/sdcard/{rel}"));
         assert_eq!(std::fs::read(&copied).ok().as_deref(), Some(&payload[..]));
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[test]
+    fn intent_set_class_name_preserves_component_package() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "org.fdroid.fdroid");
+        let class = crate::jdk::jstr(&mut vm, "org.fdroid.fdroid.nearby.SwapWorkflowActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::Ref(h)))) if h == intent));
+        let Some(V::Ref(component)) = crate::jdk::pseudo_get(&vm, intent, P_COMPONENT) else {
+            panic!("setClassName did not store a component")
+        };
+        let pkg_v = crate::jdk::pseudo_get(&vm, component, P_COMPONENT)
+            .and_then(|v| crate::jdk::sv(&vm, v));
+        let class_v = crate::jdk::pseudo_get(&vm, component, P_DATA)
+            .and_then(|v| crate::jdk::sv(&vm, v));
+        assert_eq!(pkg_v.as_deref(), Some("org.fdroid.fdroid"));
+        assert_eq!(
+            class_v.as_deref(),
+            Some("org.fdroid.fdroid.nearby.SwapWorkflowActivity")
+        );
+        let flags = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setFlags",
+            "(I)Landroid/content/Intent;",
+            &[V::Ref(intent), V::I32(0x1000_0000)],
+        );
+        assert!(matches!(flags, Ok(Some(Some(V::Ref(h)))) if h == intent));
+        assert!(
+            crate::jdk::pseudo_get(&vm, intent, P_COMPONENT).is_some(),
+            "setFlags must not discard the component"
+        );
+    }
+
+    #[test]
+    fn fragment_start_activity_forwards_intent_to_host_activity() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/HostActivity;",
+                sup: Some("Landroid/app/Activity;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/TargetActivity;",
+                sup: Some("Landroid/app/Activity;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("test".into());
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
+        pseudo_set(&mut vm, frag, P_FRAG_ACTIVITY, V::Ref(activity));
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "test");
+        let class = crate::jdk::jstr(&mut vm, "test.TargetActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(r.is_ok());
+
+        let out = fragment_call(&mut vm, "startActivity", &[V::Ref(frag), V::Ref(intent)]);
+        assert!(out.is_some());
+        let Some((desc, _, target_package)) = vm.pending_activity.as_ref() else {
+            panic!("fragment startActivity did not queue an activity launch")
+        };
+        assert_eq!(desc, "Ltest/TargetActivity;");
+        assert_eq!(target_package.as_deref(), Some("test"));
+    }
+
+    #[test]
+    fn platform_settings_intent_does_not_throw_without_settings_apk() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.settings.USAGE_ACCESS_SETTINGS");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))));
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn missing_foreign_component_throws_to_caller() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("test.host".into());
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "missing.package");
+        let class = crate::jdk::jstr(&mut vm, "missing.package.MissingActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(r.is_ok());
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(r.is_err());
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn package_uninstall_intent_is_cancelled_not_missing() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.intent.action.DELETE");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let data = crate::jdk::jstr(&mut vm, "package:test");
+        pseudo_set(&mut vm, intent, P_DATA, data);
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))));
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn usage_stats_service_reports_apps_active() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let service_name = crate::jdk::jstr(&mut vm, "usagestats");
+        let service = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[V::Ref(activity), service_name],
+        );
+        let Ok(Some(Some(V::Ref(service)))) = service else {
+            panic!("usagestats service was not handed out")
+        };
+        assert_ne!(service, 0);
+        let pkg = crate::jdk::jstr(&mut vm, "test");
+        let inactive = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/usage/UsageStatsManager;",
+            "isAppInactive",
+            "(Ljava/lang/String;)Z",
+            &[V::Ref(service), pkg],
+        );
+        assert!(matches!(inactive, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]
@@ -19274,6 +20488,226 @@ mod host_field_tests {
         }
     }
 
+    #[test]
+    fn static_legacy_fragment_registers_with_activity_manager() {
+        let mut vm = pm_test_vm();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let frag = vm.alloc_host("Landroid/app/ListFragment;", HostState::Empty);
+
+        register_static_legacy_fragment(&mut vm, frag, activity, 16_908_290, V::Ref(0));
+
+        let fm = match pseudo_get(&vm, activity, P_FRAG_MANAGER) {
+            Some(V::Ref(fm)) => fm,
+            _ => panic!("static fragment inflation must mint a legacy manager"),
+        };
+        assert!(frag_entries(&vm, fm).contains(&frag));
+        assert_eq!(
+            pseudo_get(&vm, frag, P_FRAG_MANAGER),
+            Some(V::Ref(fm)),
+            "fragment must point back at the owning manager"
+        );
+        assert_eq!(
+            pseudo_get(&vm, frag, P_FRAG_CONTAINER),
+            Some(V::I32(16_908_290))
+        );
+    }
+
+    #[test]
+    fn legacy_fragment_options_menu_flag_is_tracked() {
+        let mut vm = pm_test_vm();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let frag = vm.alloc_host("Landroid/app/ListFragment;", HostState::Empty);
+        register_static_legacy_fragment(&mut vm, frag, activity, 0, V::Ref(0));
+
+        assert!(legacy_options_menu_fragments(&mut vm, activity).is_empty());
+        fragment_call(&mut vm, "setHasOptionsMenu", &[V::Ref(frag), V::I32(1)]);
+        assert_eq!(legacy_options_menu_fragments(&mut vm, activity), vec![frag]);
+        fragment_call(&mut vm, "setHasOptionsMenu", &[V::Ref(frag), V::I32(0)]);
+        assert!(legacy_options_menu_fragments(&mut vm, activity).is_empty());
+    }
+
+    #[test]
+    fn loader_force_load_is_deferred_to_the_drain() {
+        let mut vm = pm_test_vm();
+        let loader = vm.alloc_host("Landroid/content/AsyncTaskLoader;", HostState::Empty);
+
+        let r = loader_call(&mut vm, "forceLoad", &[V::Ref(loader)]);
+
+        assert!(matches!(r, Ok(Some(None))));
+        assert!(vm.pending_loaders.contains(&loader));
+    }
+
+    fn pm_test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn installed_applications_enumerate_store_packages() {
+        let mut vm = pm_test_vm();
+        vm.guest_package = Some("com.example.current".into());
+        vm.installed_apk_paths.insert(
+            "com.example.two".into(),
+            std::path::PathBuf::from("/missing/two.apk"),
+        );
+        vm.installed_apk_paths.insert(
+            "com.example.one".into(),
+            std::path::PathBuf::from("/missing/one.apk"),
+        );
+        let r = match pm_call(
+            &mut vm,
+            "getInstalledApplications",
+            &[V::Ref(0), V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("getInstalledApplications must not throw"),
+        };
+        let Some(Some(V::Ref(list))) = r else {
+            panic!("getInstalledApplications must answer a list");
+        };
+        let Some(Obj::Host {
+            state: HostState::List(vals),
+            ..
+        }) = vm.heap.get(list)
+        else {
+            panic!("getInstalledApplications must answer a host list");
+        };
+        assert_eq!(vals.len(), 3);
+        for (v, pkg) in vals.iter().zip([
+            "com.example.current",
+            "com.example.one",
+            "com.example.two",
+        ]) {
+            let V::Ref(ah) = v else {
+                panic!("each entry must be an ApplicationInfo object");
+            };
+            let pv = pseudo_get(&vm, *ah, P_COMPONENT).unwrap();
+            assert_eq!(sv(&vm, pv).as_deref(), Some(pkg));
+            for key in [P_DATA as u64, P_META, P_FLAGS as u64] {
+                assert!(
+                    matches!(pseudo_get(&vm, *ah, key), Some(V::Ref(x)) if x != 0),
+                    "ApplicationInfo path pseudo-field {key:#x} must be populated"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn application_info_honors_requested_package_and_rejects_unknown() {
+        let mut vm = pm_test_vm();
+        vm.guest_package = Some("com.example.current".into());
+        vm.installed_apk_paths.insert(
+            "com.example.installed".into(),
+            std::path::PathBuf::from("/missing/installed.apk"),
+        );
+        let want = crate::jdk::jstr(&mut vm, "com.example.installed");
+        let r = match pm_call(
+            &mut vm,
+            "getApplicationInfo",
+            &[V::Ref(0), want, V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("installed package lookup must not throw"),
+        };
+        let Some(Some(V::Ref(ai))) = r else {
+            panic!("getApplicationInfo must answer an object");
+        };
+        let pv = pseudo_get(&vm, ai, P_COMPONENT).unwrap();
+        assert_eq!(sv(&vm, pv).as_deref(), Some("com.example.installed"));
+        let missing = crate::jdk::jstr(&mut vm, "com.example.missing");
+        assert!(
+            pm_call(
+                &mut vm,
+                "getApplicationInfo",
+                &[V::Ref(0), missing, V::I32(0)],
+            )
+            .is_err(),
+            "unknown package must throw NameNotFoundException"
+        );
+    }
+
+    #[test]
+    fn package_info_links_full_application_info() {
+        let mut vm = pm_test_vm();
+        vm.installed_apk_paths.insert(
+            "com.example.installed".into(),
+            std::path::PathBuf::from("/missing/installed.apk"),
+        );
+        vm.installed_apk_updated_at_ms
+            .insert("com.example.installed".into(), 123_456);
+        let pi = mint_package_info(&mut vm, "com.example.installed");
+        let V::Ref(ph) = pi else {
+            panic!("mint_package_info must answer an object");
+        };
+        let Some(V::Ref(ai)) = pseudo_get(&vm, ph, P_APPINFO) else {
+            panic!("PackageInfo must link ApplicationInfo");
+        };
+        assert_ne!(ai, 0);
+        let pv = pseudo_get(&vm, ai, P_COMPONENT).unwrap();
+        assert_eq!(sv(&vm, pv).as_deref(), Some("com.example.installed"));
+        assert_eq!(
+            crate::jdk::ifield(
+                &vm,
+                ph,
+                "Landroid/content/pm/PackageInfo;",
+                "applicationInfo"
+            ),
+            Some(V::Ref(ai))
+        );
+        let pp = crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", "packageName")
+            .unwrap();
+        assert_eq!(sv(&vm, pp).as_deref(), Some("com.example.installed"));
+        for field in ["firstInstallTime", "lastUpdateTime"] {
+            assert_eq!(
+                crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", field),
+                Some(V::I64(123_456)),
+                "{field} must use the install-store timestamp"
+            );
+        }
+        for field in [
+            "activities",
+            "services",
+            "receivers",
+            "providers",
+            "requestedPermissions",
+            "requestedPermissionsFlags",
+            "permissions",
+            "reqFeatures",
+            "configPreferences",
+            "signatures",
+        ] {
+            assert!(
+                matches!(
+                    crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", field),
+                    Some(V::Ref(array)) if array != 0
+                ),
+                "{field} must expose a real array rather than null"
+            );
+        }
+        let perm = crate::jdk::jstr(&mut vm, "android.permission.CAMERA");
+        let pi = pm_call(&mut vm, "getPermissionInfo", &[V::Ref(0), perm, V::I32(0)]);
+        let Ok(Some(Some(V::Ref(permission)))) = pi else {
+            panic!("getPermissionInfo must answer an object");
+        };
+        assert_eq!(
+            crate::jdk::ifield(
+                &vm,
+                permission,
+                "Landroid/content/pm/PermissionInfo;",
+                "protectionLevel"
+            ),
+            Some(V::I32(1))
+        );
+    }
+
     // IntentFilter dropped every action after the first and answered
     // matchAction/hasAction/hasCategory constant true — receiver
     // resolution and launcher queries matched everything. Actions and
@@ -19341,4 +20775,5 @@ mod host_field_tests {
             _ => panic!("hasCategory must reject an unregistered category"),
         }
     }
+
 }

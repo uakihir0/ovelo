@@ -16,6 +16,24 @@ fn err(cause: &str) -> OveloError {
     OveloError::new(ErrorCategory::PkgInvalid, Phase::Install, cause)
 }
 
+/// Cached debug flag for the frame loop. These are diagnostic process
+/// settings; avoiding an environment lookup/copy every tick keeps idle
+/// frames cheap without changing opt-in behavior.
+fn cli_dbg_flag(name: &'static str) -> bool {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return *v;
+        }
+        let v = std::env::var_os(name).is_some();
+        c.borrow_mut().push((key, v));
+        v
+    })
+}
+
 /// The default install store root: `~/.ovelo/store`.
 fn store_root() -> Result<PathBuf, OveloError> {
     let home = std::env::var_os("HOME").ok_or_else(|| err("cli.home.missing"))?;
@@ -476,14 +494,39 @@ fn verify_dexes(
     info: &ApkInfo,
 ) -> Result<(Vec<DexReport>, Vec<(String, DexFile)>), OveloError> {
     let (_cd, entries) = parse_central_directory(bytes, &ZipLimits::default())?;
-    let mut out = Vec::new();
-    let mut parsed = Vec::new();
+    let mut jobs = Vec::new();
     for d in &info.dex_entries {
         let e = entries
             .iter()
             .find(|e| &e.name == d)
             .ok_or_else(|| err("cli.dex.missing"))?;
-        let raw = read_entry(bytes, e)?;
+        jobs.push((d.clone(), e));
+    }
+    let mut raws = Vec::new();
+    if jobs.len() <= 1 {
+        for (_, e) in &jobs {
+            raws.push(read_entry(bytes, e)?);
+        }
+    } else {
+        // Multi-dex APKs pay cold-start ZIP decompression once per dex.
+        // Those reads are independent and can be large, while DexFile is
+        // deliberately single-threaded because of its lazy Rc caches — so
+        // parallelize only the IO/decompression stage, then parse serially
+        // in manifest order and reuse the parsed files below as before.
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = jobs
+                .iter()
+                .map(|(_, e)| scope.spawn(move || read_entry(bytes, e)))
+                .collect();
+            for handle in handles {
+                raws.push(handle.join().expect("dex zip reader panicked")?);
+            }
+            Ok::<(), OveloError>(())
+        })?;
+    }
+    let mut out = Vec::new();
+    let mut parsed = Vec::new();
+    for ((d, _), raw) in jobs.iter().zip(raws) {
         // Parse once, verify once — the parsed files are reused for the
         // runtime below instead of a second full parse per dex.
         let r = DexFile::open(raw);
@@ -498,6 +541,7 @@ fn verify_dexes(
     }
     Ok((out, parsed))
 }
+
 
 /// Disassemble the methods of `class` (descriptor like
 /// `Lpkg/Foo;`) in the APK's dexes — debugging aid for guest crashes.
@@ -1344,12 +1388,19 @@ fn drain_pending_activity(
                             .filter(|(pkg, act)| *pkg != manifest.package && *act == target);
                         let first = matches.next().map(|(pkg, _)| pkg.clone());
                         (first.is_some() && matches.next().is_none()).then_some(first?)
+                    })
+                    .or_else(|| {
+                        target_package
+                            .as_deref()
+                            .filter(|pkg| vm.installed_apk_paths.contains_key(*pkg))
+                            .map(str::to_string)
                     });
                 if let Some(pkg) = external {
                     match std::env::current_exe().map(|exe| {
                         std::process::Command::new(exe)
                             .arg("run")
                             .arg(&pkg)
+                            .env("OVELO_LAUNCH_ACTIVITY", &target)
                             .stdin(std::process::Stdio::null())
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
@@ -1457,6 +1508,7 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                 vm.call_virtual(this, menu_cb, &[menu])
                     .inspect_err(|e| println!("callback {menu_cb} crashed: {e}"))
                     .ok();
+                vm.dispatch_legacy_options_menu(this, menu, menu_cb);
             }
             vm.sync_legacy_action_bar(this);
         }
@@ -1864,10 +1916,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         )
         .with_detail(bad.join(", ")));
     }
-    let launcher = info
-        .manifest
-        .launcher_activity
-        .clone()
+    let requested = std::env::var("OVELO_LAUNCH_ACTIVITY")
+        .ok()
+        .filter(|activity| !activity.is_empty());
+    let launcher = requested
+        .filter(|activity| info.manifest.activities.contains(activity))
+        .or_else(|| info.manifest.launcher_activity.clone())
         .or_else(|| info.manifest.activities.first().cloned())
         .unwrap_or_default();
     println!("ready   {}", disp(&rec.app.package));
@@ -2058,6 +2112,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // Icon/label readers re-read the APK lazily — keep
                     // the path, not the bytes, so non-launcher apps
                     // don't pin every installed APK in memory.
+                    v.installed_apk_updated_at_ms.insert(
+                        ai.manifest.package.clone(),
+                        i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+                    );
                     v.installed_apk_paths
                         .insert(ai.manifest.package, r.apk_path.clone());
                 }
@@ -2367,8 +2425,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut webview_pending_callbacks = std::collections::VecDeque::new();
     // Scripted input injection (OVELO_INPUT_SCRIPT): deterministic
     // verification driving that bypasses macOS event delivery entirely.
-    // Lines: `<ms> tap <x> <y>` / `<ms> type <text>` / `<ms> swipe
-    // <x1> <y1> <x2> <y2>` — ms is relative to the previous command,
+    // Lines: `<ms> tap <x> <y>` / `<ms> hold <x> <y>` / `<ms> type
+    // <text>` / `<ms> key <keycode|back>` / `<ms> swipe <x1> <y1> <x2> <y2>` — ms is
+    // relative to the previous command,
     // coordinates are logical surface pixels. Expanded to a timeline of
     // primitive events before the loop starts.
     let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
@@ -2398,6 +2457,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 0, x, y, 0, 0));
                         script_events.push((t + 90, 0, x, y, 1, 0));
                     }
+                    "hold" if parts.len() >= 4 => {
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        script_events.push((t, 0, x, y, 0, 0));
+                        // Keep the pointer down well beyond Android's
+                        // 500ms long-press timeout. The dispatch loop can
+                        // process down/up back-to-back when a frame is
+                        // busy; 700ms made scripted holds race the poll.
+                        script_events.push((t + 1400, 0, x, y, 1, 0));
+                        t += 1460;
+                    }
                     "type" if parts.len() >= 3 => {
                         let text = parts[2..].join(" ");
                         let mut kt = t;
@@ -2408,6 +2477,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             kt += 160;
                         }
                         t = kt;
+                    }
+                    "key" if parts.len() >= 3 => {
+                        let code = match parts[2].to_ascii_lowercase().as_str() {
+                            "back" => 4,
+                            "enter" => 66,
+                            "tab" => 61,
+                            "space" => 62,
+                            raw => raw.parse().unwrap_or(0),
+                        };
+                        script_events.push((t, 1, code, 0, 0, 0));
+                        script_events.push((t + 90, 1, code, 0, 1, 0));
+                        t += 120;
                     }
                     "swipe" if parts.len() >= 6 => {
                         let (x1, y1) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
@@ -2426,14 +2507,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
         }
     }
-    let script_start = std::time::Instant::now();
+    // Start scripted input when the host event loop first gains control,
+    // not when the CLI process starts. APK verification, dex loading and
+    // first-frame layout can take several seconds; counting that startup
+    // time made multi-step probes fire back-to-back before their target UI
+    // existed, especially on a cold install store.
+    let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
+        let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
         // Fire due scripted events through the identical dispatch path as
         // host-delivered input (the dex tree is authoritative either way).
         while script_pos < script_events.len()
-            && script_start.elapsed().as_millis() >= script_events[script_pos].0
+            && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, _) = script_events[script_pos];
             script_pos += 1;
@@ -2626,14 +2713,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
-            if dex_frame.is_multiple_of(60) && std::env::var_os("OVELO_FRAMEDBG").is_some() {
+            if dex_frame.is_multiple_of(60) && cli_dbg_flag("OVELO_FRAMEDBG") {
                 eprintln!("[framedbg] frame={dex_frame} t={:?}", std::time::Instant::now());
             }
             // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
-            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame.is_multiple_of(300) {
+            if cli_dbg_flag("OVELO_STEPDBG") && dex_frame.is_multiple_of(300) {
                 eprintln!("[stepdbg] frame={dex_frame} total_steps={} {}", vm.total_steps, vm.sched_state_dump());
             }
             // Drain queued background work (`Thread.start`/
@@ -2646,7 +2733,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
-                if std::env::var_os("OVELO_MEMDBG").is_some() {
+                if cli_dbg_flag("OVELO_MEMDBG") {
                     eprintln!(
                         "[mem] frame={dex_frame} heap={} occupied={} mark={}",
                         vm.heap.len(),
@@ -2668,7 +2755,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if vm.view_gen != vm.layout_gen_done.get()
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
-                    || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
+                    || (cli_dbg_flag("OVELO_RVDBG") && dex_frame.is_multiple_of(120))
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
@@ -2767,7 +2854,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 u.root.resize(bw, bh);
             }
             let posted = u.root.perform_traversals(prod);
-            if std::env::var_os("OVELO_VIEWDBG").is_some() && posted.ok().flatten().is_some() {
+            if cli_dbg_flag("OVELO_VIEWDBG") && posted.ok().flatten().is_some() {
                 if let Some(c) = &u.root.content {
                     eprintln!(
                         "[viewdbg] drew root measured={:?} lp={:?}",

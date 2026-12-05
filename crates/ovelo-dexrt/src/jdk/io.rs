@@ -3333,6 +3333,26 @@ fn canon_guest_path(path: &str) -> String {
 }
 
 pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
+    // ApplicationInfo.sourceDir exposes Android's canonical `/data/app`
+    // location to guests. The install store keeps the real APK elsewhere
+    // on the host; map the canonical per-package path back to that APK so
+    // legacy tools can open it through ordinary java.io/java.util.zip
+    // APIs exactly as they would on-device.
+    if guest == "/data/app/base.apk" {
+        if let Some(pkg) = vm.guest_package.as_deref() {
+            if let Some(path) = vm.installed_apk_paths.get(pkg) {
+                return path.clone();
+            }
+        }
+    }
+    if let Some(rest) = guest.strip_prefix("/data/app/") {
+        let mut parts = rest.split('/');
+        if let (Some(pkg), Some("base.apk"), None) = (parts.next(), parts.next(), parts.next()) {
+            if let Some(path) = vm.installed_apk_paths.get(pkg) {
+                return path.clone();
+            }
+        }
+    }
     // External-storage aliases resolve against external_root — shared
     // media the app-private guest_root has no business holding.
     for pre in [
@@ -8422,7 +8442,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // IvParameterSpec carries its iv in a Key-style host state or a
             // raw byte array — accept either.
             let iv = match args.get(3).copied() {
-                Some(v @ V::Ref(h)) if h != 0 => {
+                Some(V::Ref(h)) if h != 0 => {
                     if let Some(pv) = pseudo_get(vm, h, P_DATA3) {
                         array_bytes(vm, pv, 0, None)
                     } else {
@@ -8691,7 +8711,7 @@ fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<O
             }
             // Forward in the same shape the caller used.
             let fwd: Vec<V> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
-                vec![args[1].clone()]
+                vec![args[1]]
             } else {
                 args[1..].to_vec()
             };
@@ -12854,6 +12874,7 @@ mod sdf_tests {
         }
     }
 
+    #[test]
     fn charbuffer_wrap_encodes_the_backing_chars() {
         let c = ovelo_dex::testdex::C {
             ext: false,
