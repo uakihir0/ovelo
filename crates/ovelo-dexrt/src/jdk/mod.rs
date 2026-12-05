@@ -45,6 +45,7 @@ pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 pub const P_DATA: u32 = u32::MAX - 2;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
 pub(crate) const P_LENIENT: u32 = u32::MAX - 4;
+pub(crate) const P_GROUPING: u32 = u32::MAX - 903;
 pub(crate) const P_FIRST_DOW: u32 = u32::MAX - 5;
 pub(crate) const P_MIN_DAYS: u32 = u32::MAX - 6;
 /// The `P_TYPE` pseudo key (Intent MIME type).

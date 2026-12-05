@@ -5356,6 +5356,19 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                     Some(V::Ref(h)) if *h != 0 => slot_of(vm, *h).map(f64v),
                     _ => None,
                 };
+                let grouping_off = match args.first().copied() {
+                    Some(V::Ref(this)) => {
+                        matches!(pseudo_get(vm, this, P_GROUPING), Some(V::I32(0)))
+                    }
+                    _ => false,
+                };
+                let pat = pat.map(|p| {
+                    if grouping_off {
+                        p.replace(',', "")
+                    } else {
+                        p
+                    }
+                });
                 match (num, pat) {
                     (Some(x), Some(p)) if !p.is_empty() && p.contains(['0', '#']) => {
                         match decimal_format(&p, x) {
@@ -5485,6 +5498,16 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             }
             Some(None)
         }
+        "setGroupingUsed" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_GROUPING, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "isGroupingUsed" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, P_GROUPING).unwrap_or(V::I32(1)),
+            _ => V::I32(1),
+        })),
         "setTimeZone" => {
             if let (Some(V::Ref(this)), Some(z)) =
                 (args.first().copied(), args.get(1).copied())
@@ -14215,4 +14238,59 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
         "store" | "setKeyEntry" | "setCertificateEntry" | "deleteEntry" => None,
         _ => return Ok(None),
     }))
+}
+
+
+#[cfg(test)]
+mod grouping_tests {
+    use super::*;
+    use ovelo_dex::DexFile;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // NumberFormat.setGroupingUsed round-trips through isGroupingUsed and
+    // strips the separators from formatted output when disabled — the
+    // census-hot stub previously swallowed the write entirely.
+    #[test]
+    fn grouping_used_roundtrip_and_format_effect() {
+        let mut vm = bare_vm();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0.###".into()),
+        );
+        // default: grouping enabled per JCA
+        let r = format_call(&mut vm, "isGroupingUsed", &[fmt]).unwrap_or(None);
+        assert!(matches!(r, Some(Some(V::I32(1)))), "default grouping on");
+        // disable and verify round-trip
+        format_call(&mut vm, "setGroupingUsed", &[fmt, V::I32(0)]).ok();
+        let r = format_call(&mut vm, "isGroupingUsed", &[fmt]).unwrap_or(None);
+        assert!(matches!(r, Some(Some(V::I32(0)))), "grouping flag stored");
+        // formatting must drop the separators
+        let out = format_call(&mut vm, "format", &[fmt, V::F64(1234567.0)]).unwrap_or(None);
+        if let Some(Some(v)) = out {
+            assert_eq!(sv(&vm, v).as_deref(), Some("1234567"));
+        } else {
+            panic!("format returned nothing");
+        }
+        // re-enable: separators return
+        format_call(&mut vm, "setGroupingUsed", &[fmt, V::I32(1)]).ok();
+        let out = format_call(&mut vm, "format", &[fmt, V::F64(1234567.0)]).unwrap_or(None);
+        if let Some(Some(v)) = out {
+            assert_eq!(sv(&vm, v).as_deref(), Some("1,234,567"));
+        } else {
+            panic!("format returned nothing");
+        }
+    }
 }
