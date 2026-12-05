@@ -2641,3 +2641,21 @@ TaskDao trace (fresh correct db, 3 rows present):
   and the interface method itself) to see exactly what the first
   segment does before suspending — then verify whether the dispatcher
   hop it uses is one of the broken-resumption paths.
+
+## Soak test: the stall is permanent (Dec 5 cont. 5)
+
+90-second soak with the correct fixture (onboarding done, 3 rows in
+tasks): the list row query NEVER fires — permanent stall, not slow
+frames. fetchTasks IS entered (6x) and suspends at performSuspending;
+resumption never happens. Count queries complete synchronously in their
+first segment (create==invokeSuspend counts, zero resumptions) so they
+never depend on the broken resume path. Suspicion ranking for next
+session: (1) resumption of a suspended coroutine whose dispatch lands on
+a main-attributed context silently never happens — the unified coroutine
+theory; (2) the connection-pool acquire suspends on a mutex/channel
+whose wakeup never fires (contention-dependent, would explain why some
+queries complete). Concrete cheap experiment for next session: a
+minimal dex test that suspends in withContext on the main dispatcher and
+checks resumption — the isolated repro harness already identified as
+needed. `java.time.Instant.isAfter` IS implemented (time.rs:913) — not
+the leaf.
