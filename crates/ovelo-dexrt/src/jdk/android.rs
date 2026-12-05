@@ -2854,6 +2854,112 @@ pub(crate) fn call(
             // correct-negative no-op.
             "addApplicationStartInfoCompletionListener"
             | "removeApplicationStartInfoCompletionListener" => Some(None),
+            // Contract: a list, possibly empty — never null. F-Droid's
+            // privileged-extension probe iterates it; a stub null NPEs.
+            "getRunningAppProcesses" | "getRunningServices" | "getRunningTasks"
+            | "getProcessesInErrorState" | "getProcessMemoryInfo" => {
+                if name == "getProcessMemoryInfo" {
+                    // int[] pids -> MemoryInfo[] of the same length
+                    let n = match args.get(1).copied() {
+                        Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len(),
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let vals: Vec<V> = (0..n)
+                        .map(|_| host(vm, "Landroid/app/ActivityManager$MemoryInfo;", HostState::Empty))
+                        .collect();
+                    Some(Some(arr(vm, "Landroid/app/ActivityManager$MemoryInfo;", vals)))
+                } else {
+                    Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
+                }
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/os/PowerManager;" {
+        match name {
+            // Desktop ovelo has no battery optimization at all — every
+            // package is effectively exempt, which is also what keeps
+            // apps from nagging the user into a settings screen that
+            // cannot exist here.
+            "isIgnoringBatteryOptimizations" => Some(Some(V::I32(1))),
+            // Screen is on while the host window is visible; there is no
+            // device idle/doze.
+            "isInteractive" => Some(Some(V::I32(1))),
+            "isPowerSaveMode" | "isDeviceIdleMode" | "isDeviceLightIdleMode"
+            | "isSustainedPerformanceModeSupported" => Some(Some(V::I32(0))),
+            "isWakeLockLevelSupported" => Some(Some(V::I32(1))),
+            "newWakeLock" => {
+                let wl = host(vm, "Landroid/os/PowerManager$WakeLock;", HostState::Empty);
+                Some(Some(wl))
+            }
+            "reboot" | "setPowerSaveModeEnabled" | "setDeviceIdleMode" => Some(None),
+            "getLocationPowerSaveMode" | "getPowerSaveModeTrigger" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/os/PowerManager$WakeLock;" {
+        match name {
+            "acquire" | "release" | "setReferenceCounted" | "setWorkSource" => Some(None),
+            "isHeld" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/util/CloseGuard;" {
+        // CloseGuard is a strict-mode debugging aid — tracking open/close
+        // is correct-negative on a host that does not report them.
+        match name {
+            "get" => Some(Some(host(vm, "Landroid/util/CloseGuard;", HostState::Empty))),
+            "open" | "close" | "warnIfOpen" | "setReporter" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/telephony/TelephonyManager;" {
+        match name {
+            // No SIM/no telephony on the host: empty-string answers for
+            // the country/operator strings, zero for state/type probes.
+            "getSimCountryIso" | "getSimOperator" | "getSimOperatorName"
+            | "getNetworkCountryIso" | "getNetworkOperator" | "getNetworkOperatorName"
+            | "getDeviceId" | "getImei" | "getMeid" | "getSubscriberId" | "getLine1Number"
+            | "getSimSerialNumber" | "getVoiceMailNumber" => {
+                Some(Some(jstr(vm, "")))
+            }
+            "getSimState" => Some(Some(V::I32(1))), // SIM_STATE_ABSENT
+            "getPhoneType" | "getNetworkType" | "getDataNetworkType"
+            | "getVoiceNetworkType" | "getCallState" | "getDataActivity"
+            | "getDataState" | "getSimCarrierId" | "getCarrierIdFromSimMccMnc" => {
+                Some(Some(V::I32(0)))
+            }
+            "isNetworkRoaming" | "isSmsCapable" | "isVoiceCapable"
+            | "isDataCapable" | "hasCarrierPrivileges" => Some(Some(V::I32(0))),
+            "listen" | "registerTelephonyCallback" | "unregisterTelephonyCallback" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/extensions/WindowExtensionsProvider;" {
+        match name {
+            // The provider hands out the extensions object — minting a
+            // real one is what makes the androidx.window probe chain
+            // resolve instead of stubbing midway.
+            "getWindowExtensions" => Some(Some(host(
+                vm,
+                "Landroidx/window/extensions/WindowExtensions;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/sidecar/SidecarProvider;" {
+        match name {
+            // Sidecar is the deprecated pre-release extension mechanism;
+            // a null answer is the correct-negative — the stub's empty
+            // string made androidx.window treat sidecar as present with
+            // a bogus version and prefer it over the real extensions.
+            "getApiVersion" | "getSidecar" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroidx/window/extensions/WindowExtensions;" {
+        match name {
+            // Report base extension support — enough for apps to use the
+            // baseline embedding surface without opting into features
+            // the host does not implement.
+            "getVendorApiLevel" => Some(Some(V::I32(1))),
             _ => None,
         }
     } else if class == "Landroid/os/UserManager;" {
@@ -5225,11 +5331,17 @@ pub(crate) fn call(
                 "Landroid/content/pm/PackageInstaller$SessionInfo;",
                 HostState::Empty,
             ))),
-            "mySessions" => Some(Some(host(
-                vm,
-                "Ljava/util/ArrayList;",
-                HostState::List(vec![]),
-            ))),
+            // Real Android names this getMySessions — the mismatched casing
+            // fell through to the stub path, and a null list broke F-Droid's
+            // session reconciliation. Return one SessionInfo per live
+            // session, matching the data createSession/openSession track.
+            "getMySessions" => {
+                let n = vm.install_sessions.len();
+                let infos: Vec<V> = (0..n)
+                    .map(|_| host(vm, "Landroid/content/pm/PackageInstaller$SessionInfo;", HostState::Empty))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(infos))))
+            }
             "abandonSession" => {
                 let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
                 vm.install_sessions.remove(&id);
@@ -12376,6 +12488,31 @@ fn context_call(
             if let Some(V::Ref(nh)) = args.get(2).copied() {
                 if nh != 0 {
                     view::notification_show(vm, nh, id);
+                }
+            }
+            // Remember the foreground notification id on the service so
+            // stopForeground(true) can cancel exactly it.
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_FLAGS, V::I32(id));
+            }
+            Some(None)
+        }
+        "stopForeground" => {
+            // stopForeground(removeNotification): true cancels the
+            // notification startForeground posted. The boolean arrives
+            // as the only argument; legacy no-arg/removeAll forms treat
+            // missing as true.
+            let remove = match args.get(1).copied() {
+                Some(v) => i32v(v) != 0,
+                None => true,
+            };
+            if remove {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(id) = pseudo_get(vm, this, P_FLAGS).map(i32v) {
+                        if id != 0 {
+                            view::notification_cancel(vm, id);
+                        }
+                    }
                 }
             }
             Some(None)

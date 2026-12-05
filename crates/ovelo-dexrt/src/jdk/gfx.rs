@@ -1390,6 +1390,9 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        // Z-ordering hints for shadow elevation — the renderer composites
+        // in view-tree order already, so both are correct-negative no-ops.
+        "enableZ" | "disableZ" => Some(None),
         "setMatrix" => {
             if let (V::Ref(h), V::Ref(mh)) = (this, arg(args, 1)) {
                 if mh != 0 {
