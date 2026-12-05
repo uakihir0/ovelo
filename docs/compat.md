@@ -7533,3 +7533,30 @@ never ran at all (recomposer broken) while some-hits-then-stop means a
 crash/suspension inside; (2) check throw traces during the first
 composition frames with the existing throw tracer filtered to compose
 methods. This is the narrowest the investigation has ever been.
+
+## cont.174g — convergence: app compose content EXECUTES deeply (411 hits incl. ChipKt lambda construction) yet zero pixels — the failure is downstream of composition, in the measure/layout/draw handoff
+
+The org/tasks/compose broad trace shows 411 method hits including
+repeated ChipKt ExternalSyntheticLambda construction — the app's real
+compose screen content IS executing; composition is not dead and the
+data pipeline is not the primary blocker (how far the lambdas get —
+construction vs invocation — is not yet discriminated; construction
+alone can happen without composition). This also weakens the
+Scaffold-zero-hit evidence from cont.174f: tasks.org may simply not
+use material3 Scaffold on this screen, making that probe's filter
+inconclusive. What stands: composition machinery runs deep in app code
+while the framework-level view tree draws nothing but the white
+background. That is precisely the historical interop measure handoff
+failure shape — compose measures never propagate into the host view
+tree, leaving the ComposeView zero-sized/invisible. PRIME SUSPECT
+recorded: ovelo#258 gated the compose owner measure re-drive behind
+OVELO_COMPOSE_REDRIVE — if tasks.org's main screen depends on that
+re-drive and the gate is off by default, the symptom matches exactly.
+FIRST CHEAP TEST of the next unit: run tasks.org with
+OVELO_COMPOSE_REDRIVE=1 and capture — if the list renders, the
+regression is the gating default (or a later change that made the
+re-drive necessary-but-disabled), and the fix is either re-defaulting
+or repairing whatever the re-drive was compensating for. If it stays
+blank, the handoff failure is elsewhere (placement/visibility/layer).
+This single experiment either solves the regression or cuts the search
+space in half.
