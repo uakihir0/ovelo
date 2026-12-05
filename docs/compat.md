@@ -6134,3 +6134,42 @@ never executes" from OVELO_MTRACE absence on interface-dispatched paths —
 use OVELO_MXTRACE**. A large fraction of the cont.126-131 funnel
 inferences that relied on mtrace absence for interface-dispatched compose
 methods need re-litigation under this correction.
+
+## cont.133 — playback-side terminal structure exposed: the content render node's recording is empty at harvest time
+
+Following cont.132's reversal (draws DO execute), the investigation moved
+to the capture/playback side. Evidence chain from one tasks.org
+edit-screen run (NO_AOT, tap script):
+
+1. **Content ops ARE recorded**: OVELO_OPSDBG shows 233 content ops
+   including the dark scaffold background `ff0f1416` at (0,0,360,640)
+   and the top-bar rect at (0,0,360,110) — the exact chrome missing
+   on screen. They land across many distinct canvas handles
+   (h154xxx cluster), consistent with per-layer RenderNode recordings.
+2. **Captures harvest almost nothing**: 1541 of 1576 compose-family
+   captures yield 0 ops; AndroidComposeView captures ALWAYS yield
+   exactly 5 ops regardless of size (1x1, 360x64 rows, 360x640 screen).
+3. **The 5 ops are scaffolding**: dump shows [Translate, Translate,
+   Nested{node}, Translate, Translate]. The Nested chain expands:
+   capture→node87889 (inner=9, mostly Translates + Nested{87836})
+   →node87836 (inner=1: just Nested{87806}) →**node87806 inner=0 at
+   position (180,320) — screen center — the content layer's recording
+   is EMPTY at harvest time**.
+4. Compose re-records layer content only when dirty (AOSP display-list
+   semantics — recording count 75 post-tap vs hundreds of capture
+   invocations is consistent). The empty recording therefore means
+   either (a) the content was never recorded into THIS node's canvas
+   (the hierarchy re-created its render nodes post-tap and the capture
+   chain references stale nodes — but note the Nested references are
+   written fresh at each capture's dispatchDraw, so the chain IS
+   current), or (b) beginRecording replaced the node's recording canvas
+   with a fresh empty one in a re-record cycle that never drew content
+   (dirty-tracking thinking nothing changed — the composition drew into
+   the OLD canvas generation), or (c) endRecording/discard semantics
+   detach the recording.
+
+**Next probe** (scoped, not yet run): instrument beginRecording/
+endRecording with node+canvas handles and rec() content ops with the
+canvas handle, then correlate generations in one run — does node87806's
+canvas get REPLACED after the content recording landed in its
+predecessor, or does the content never target its canvas at all?
