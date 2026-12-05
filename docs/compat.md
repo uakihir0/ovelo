@@ -9224,3 +9224,39 @@ exactly as observed. The kotlinx suspension-resumption defect is now the
 top root-cause target, potentially unblocking BOTH K-9 typing AND tasks.org
 rendering. Experiment patches reverted; readback instrumentation (cont.243)
 remains as permanent KEYDBG-gated tooling.
+
+## cont.245 — snapshot machinery exonerated; regression predates cont.191 doc commit; detector+harness tooling landed
+
+Three findings:
+
+1. **The cont.191 verification does not reproduce at its own doc commit**:
+   e59a9e06 (the commit pinning k9-typed-text.png) shows the IDENTICAL
+   failure signature as current main — 16/16 commitText handled=true, 13
+   connection offers of churn, empty field. Either the original verification
+   ran on a still-earlier tree state, or it was a flake/misread in the
+   cont.221 family. The regression window, if any, predates e59a9e06 —
+   behavioral bisect cost no longer justifies the hunt; forward root-causing
+   is the correct strategy. Bisect tooling built and validated for future
+   use: tools/typing-detect.py (bright-column detector, calibrated good=40 /
+   bad=8, threshold 20) + tools/typing-bisect-step.sh.
+
+2. **The compose snapshot machinery is fully operational during typing**
+   (MTRACE compose/runtime/snapshots, 103k trace lines): advanceGlobalSnapshot
+   fires 413×, notifyWrite 524×, readable/current reads in the tens of
+   thousands. Writes process through the snapshot system normally. Combined
+   with cont.243 (EditCommand.applyTo ×16, updateState ×28) the ENTIRE write
+   path demonstrably executes — the leaf narrows to one of: (a) the writes
+   land in a session/buffer object graph disconnected from the composition's
+   observed state (object-identity split — the two-way sync hypothesis: the
+   composition→session direction re-syncs the session from still-empty
+   composition state, explaining the readback resets), or (b) composition
+   reads a state whose observation registration is broken specifically for
+   the TextFieldState buffer revision tracking.
+
+3. Material Files typing probe inconclusive: FAB tap missed (input x=330
+   overshoots the FAB — correct target ~(290,595) with the cont.237 vertical
+   correction); keys hit a base InputConnection instance returning
+   handled=false — notable in itself: classic-view connections resolve to
+   the BASE InputConnection class (a host fallback), never a functional
+   EditableInputConnection — worth its own leaf: classic EditText typing
+   may be broken for an entirely different reason than compose typing.
