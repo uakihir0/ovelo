@@ -4997,3 +4997,23 @@ takes (seek vs frame-driven). If seeking: find why — the transition is
 put into seek mode by navigation's predictive-back or totalDuration
 machinery; a wrong duration/infinite calculation could force it. Check
 TransitionInstance.totalDuration / duration calc in the dex.
+
+## cont.93 — seeking refuted; the disease is coroutine resumption, unified with the row-query leaf
+
+createCompositionCoroutineScope fires ×23 post-tap — the frame-driven
+(non-seeking) animateTo branch IS taken; isSeeking is false. The animation
+DisposableEffect's coroutine scope is created — but no withFrameNanos post
+ever follows (fcb=0 steady state). The coroutine never reaches its first
+frame wait: it is created and never resumed — the SAME disease as the
+original row-query leaf ("machine generated but never executes a single
+step"). Unified theory: post-boot coroutine resumption on the compose/main
+dispatcher is broken in ovelo — boot-time resumes work (×244/12s measured
+earlier), post-boot they die. This is the deepest remaining leaf and now
+the single explanation for both stall families.
+
+NEXT UNIT: pick one concrete post-tap animation coroutine, trace its
+machine handle from construction through dispatch — find whether the
+resume dispatch is (a) never enqueued, (b) enqueued and dropped, or
+(c) executed but immediately re-suspended into a dead wait. DisposableEffect
+launch path: rememberCoroutineScope → effect coroutine start —
+compare against a KNOWN-WORKING boot-time effect's trace.
