@@ -9714,3 +9714,28 @@ exact follow-up. Note K-9's setup form field layout: the email field sits
 at ~(204,457) input-corrected; whether a second focusable field exists at
 (204,520) in the rendered layout is unverified — the tap may have landed
 in dead space, which would explain the single establishment trivially.
+
+## cont.264 — CONFIRMED timing-independent and surgical: the post-establishment scope dies, pre-establishment scopes survive
+
+Same trace experiment with the 15s pre-tap dwell script (/tmp/k9det5.txt —
+composition fully settled long before the focus tap): identical micro-pattern —
+line 96 establish, line 97 RememberedCoroutineScope h74931 created, line 101
+h74931 forgotten, then 16 keystrokes of stability. Crucially, the four scopes
+created at lines 83-88 (BEFORE establishment — the field composition's own
+remember scopes) are NEVER forgotten: the drop is surgical, hitting exactly the
+scope generation created by/after the establishment sequence itself. This
+kills every residual transition/timing/residue theory: the establishment-
+triggered recomposition removes exactly the session's own scope carrier, 100%
+reproducibly, independent of all timing. Two live candidate mechanisms:
+(1) context-capture defect — session mutations are dispatched into the
+rememberCoroutineScope (which compose itself may legitimately discard in the
+establishment settling) instead of the session coroutineScope — a pure dex
+coroutine-context threading bug, meaning the surgical drop could even be
+normal compose behavior and ovelo's fault is binding mutations to the wrong
+scope object; (2) abandonment/retry misalignment in the composer dropping
+exactly the groups remembered in the abandoned pass. Discriminator for (1):
+trace the coroutine context of MutatorMutex$mutate$2 invocations — if the
+mutation's parent job belongs to the RememberedCoroutineScope rather than
+the session coroutine scope, (1) is confirmed and the fix is in ovelo's
+continuation/context fidelity. This is now the single sharpest open leaf in
+the project — the exact instrumentation is specified in cont.256.
