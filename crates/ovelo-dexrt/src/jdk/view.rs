@@ -4569,7 +4569,22 @@ pub(crate) fn call(
                     let frame_ms = 16i64;
                     let now = now_ms();
                     let next_tick = (now / frame_ms + 1) * frame_ms;
-                    let due_at = (now + delay.max(0)).max(next_tick) as u64;
+                    let mut due_at = (now + delay.max(0)).max(next_tick) as u64;
+                    // Adaptive pacing for heavy frames: Compose apps with
+                    // always-on ambient animation legitimately invalidate
+                    // every frame, and when one frame costs millions of
+                    // interpreted steps the cooperative VM degenerates to
+                    // ~2fps with input and coroutine continuations starved
+                    // in between — clicks on heavy screens never complete.
+                    // Frames that expensive gain nothing from re-firing
+                    // immediately: pace them out so the dispatcher gets
+                    // real time slices. Light frames keep full 60fps.
+                    if let Some(&cost) = vm.frame_costs.get(&cb) {
+                        if cost > 100_000 {
+                            let stretch = (cost / 20_000).clamp(30, 120) as u64;
+                            due_at = due_at.max(next_tick as u64 + stretch);
+                        }
+                    }
                     if crate::dbg_flag("OVELO_DRAINDBG") {
                         let cls = class_of(vm, V::Ref(cb));
                         eprintln!("[drain] push framecb h{cb} {cls} delay={delay} due_at={due_at}");

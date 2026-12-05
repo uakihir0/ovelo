@@ -628,6 +628,10 @@ pub struct Vm {
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
+    /// Last measured dex-step cost of each frame callback — heavy
+    /// recomposition frames pace their re-registration further out so
+    /// input handling and coroutine continuations are not starved.
+    pub(crate) frame_costs: std::collections::HashMap<u32, u64>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1361,6 +1365,7 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
+            frame_costs: std::collections::HashMap::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -3515,12 +3520,10 @@ impl Vm {
         for (cb, _) in due_cbs {
             let before_steps = self.total_steps;
             let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+            let cost = self.total_steps - before_steps;
+            self.frame_costs.insert(cb, cost);
             if dbg {
-                eprintln!(
-                    "[drain] doFrame h{cb} steps={} out={:?}",
-                    self.total_steps - before_steps,
-                    out
-                );
+                eprintln!("[drain] doFrame h{cb} steps={cost} out={out:?}");
             }
         }
         if !workers_only {
