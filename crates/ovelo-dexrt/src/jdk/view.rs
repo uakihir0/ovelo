@@ -7468,6 +7468,12 @@ pub(crate) fn call(
                 _ => None,
             };
             if let Some(c) = color {
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    eprintln!(
+                        "[tcdbg] setTextColor h{this} {} color={c:08x}",
+                        vm.dbg_class_of(this)
+                    );
+                }
                 pseudo_set(vm, this, P_TCOLOR, V::I32(c));
                 bump_invalid_seq(vm, this);
             }

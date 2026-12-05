@@ -6526,3 +6526,22 @@ OpenSudoku menu + board, K-9 welcome. Remaining open items are the
 small cosmetic set: the central spinner intermittency in tasks.org,
 the faint EditText title color theme question (cont.136), and the
 deferred frozen leaves.
+
+## cont.146 — setTextColor is never called at runtime in tasks.org; the title-color leaf is pure theme resolution
+
+Instrumented the host setTextColor bridge (OVELO_TCDBG) and ran
+tasks.org including the row-tap navigation: ZERO calls across the whole
+boot — no TextView anywhere sets its color imperatively (colors arrive
+through attribute resolution, as expected for widget construction).
+Consequence: the edit-title dark-on-dark color is decided entirely by
+the theme/attribute resolution chain; the setTextColor host bridge fix
+stands as correct hardening but is not on any live path in the
+canonical apps. Also corrected a methodology slip: `--script` is not a
+CLI flag — scripted input is `OVELO_INPUT_SCRIPT=<path>`; one earlier
+probe run silently failed on this and its zero-count conclusion was
+re-run correctly before being trusted. Separately observed: the tasks.org
+list renders in LIGHT theme when the host is in light mode (following
+AppleInterfaceStyle as designed) — "My Tasks" header, group headers,
+rows, bottom nav and the FAB all render correctly; the central red
+sync spinner was still visible at t=30s in this run (intermittent leaf
+under measurement).
