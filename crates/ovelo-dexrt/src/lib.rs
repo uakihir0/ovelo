@@ -357,6 +357,7 @@ impl BySigCache {
     }
 }
 
+/// The dex runtime: heap, threads, and interpreter state for one guest.
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
