@@ -7086,3 +7086,35 @@ frame — if the same composables recompose repeatedly within one
 doFrame, it is the loop; if the whole tree recomposes once, it is
 the granularity leaf. Either way the fix direction is visible:
 cursor-blink invalidation must only recompose the text field.
+
+## cont.164 — frame-cost discrimination: 110 mutable-state constructions per frame — remember/slot-table failure is the prime suspect
+
+The cont.163 open question is answered: one post-focus doFrame window
+contains 66 startRestartGroup/endRestartGroup pairs, 126 state writes
+— and **110 ParcelableSnapshotMutableState constructions**. Compose's
+`remember` exists precisely so state objects are constructed once and
+reused across recompositions; 110 constructions per frame means
+remembered values are NOT being reused — every recomposition
+re-creates animation and input states from scratch. That single
+failure explains the entire syndrome chain: recreated animation
+states relaunch their animations (continuous invalidation even when
+nothing changes), nothing is ever skipped (getSkipping count is low
+relative to group starts), and each frame costs ~650k dex steps
+because the whole subtree recomposes with fresh state instead of the
+cursor blink touching almost nothing. Note also that in correct
+compose the cursor blink is a draw-phase alpha animation that never
+recomposes at all — recomposition happening per frame at all is
+itself evidence the invalidation granularity is broken, but the
+remember failure is the stronger candidate because it subsumes it:
+freshly constructed animation states start new animations which
+invalidate continuously. Next unit: verify remember semantics
+directly — the slot table read/write depends on identity/equality of
+keys and on the composer's position bookkeeping; prime suspects are
+the runtime's equality semantics for the slot keys (areEqual/identity
+confusion — the same family as the Locale equality leaf fixed in
+pr#237) or recomposition always starting groups at mismatched
+positions because group-key comparison is broken. Discrimination
+probe: trace the composer slot-table hits/misses — GapComposer
+`rememberedValue` returning the sentinel vs a stored value per group;
+if rememberedValue always returns the sentinel even for stable
+positions, the leaf is in the slot table lookup, not in the write.
