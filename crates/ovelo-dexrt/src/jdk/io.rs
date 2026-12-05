@@ -11690,6 +11690,114 @@ fn socket_factory_call(
 }
 
 #[cfg(test)]
+mod stream_forward_tests {
+    use super::*;
+    use ovelo_dex::DexFile;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Regression for the KDBX write-side hole: host-initiated stream
+    // writes went through call_virtual_rt, which resolves methods by
+    // scanning dex class defs — JDK host classes have none, so every
+    // forwarded byte silently vanished (vault payload all zeros).
+    // stream_write_bytes must route host receivers through the
+    // owner-keyed io dispatch: gzip buffers plaintext, close compresses
+    // into the inner sink.
+    #[test]
+    fn stream_write_bytes_gzip_roundtrip_into_baos() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let gz = vm.alloc_host("Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        // init the gzip stream over the sink through the same arm the
+        // dex constructor dispatch hits.
+        let r = gzip_out_stream_call(
+            &mut vm,
+            "<init>",
+            &[V::Ref(gz), V::Ref(sink)],
+        );
+        assert!(matches!(r, Ok(Some(None))), "gzip init handled");
+        let payload = b"kdbx xml content repeated repeated repeated".to_vec();
+        stream_write_bytes(&mut vm, gz, &payload);
+        // plaintext must sit in the compression buffer now
+        match vm.heap.get(gz) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, pos),
+                ..
+            }) => {
+                assert_eq!(*pos, usize::MAX);
+                assert_eq!(buf.as_ref(), &payload, "write reached the gzip buffer");
+            }
+            other => panic!("gzip host state missing: {:?}", other.map(std::mem::discriminant as fn(_) -> _),),
+        }
+        stream_forward0(&mut vm, gz, "close");
+        // after close the sink holds gzip-compressed data that inflates
+        // back to the payload.
+        let compressed = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => buf.as_ref().clone(),
+            _ => panic!("sink state missing"),
+        };
+        assert!(!compressed.is_empty(), "compressed bytes reached the sink");
+        assert_ne!(compressed, payload);
+        use std::io::Read as _;
+        let mut dec = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut back = Vec::new();
+        dec.read_to_end(&mut back).expect("valid gzip stream");
+        assert_eq!(back, payload, "gzip roundtrip exact");
+    }
+
+    // The digest feed must observe the same bytes that reach the inner
+    // sink — the KDBX header hash depends on it.
+    #[test]
+    fn digest_output_stream_feeds_and_forwards() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let dg = vm.alloc_host("Ljava/security/MessageDigest;", HostState::Empty);
+        let _ = digest_call(&mut vm, "<init-or-sha256>", &[V::Ref(dg)]);
+        let dos = vm.alloc_host("Ljava/security/DigestOutputStream;", HostState::Empty);
+        let r = digest_output_stream_call(
+            &mut vm,
+            "<init>",
+            &[V::Ref(dos), V::Ref(sink), V::Ref(dg)],
+        );
+        assert!(matches!(r, Ok(Some(None))), "digest stream init");
+        let arr = byte_arr(&mut vm, b"header-bytes");
+        let r2 = digest_output_stream_call(
+            &mut vm,
+            "write",
+            &[V::Ref(dos), arr, V::I32(0), V::I32(12)],
+        );
+        assert!(matches!(r2, Ok(Some(None))), "write handled");
+        match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => assert_eq!(buf.as_ref(), b"header-bytes", "bytes forwarded to sink"),
+            _ => panic!("sink state missing"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod crypto_tests {
     #[test]
     fn aes_cbc_roundtrip_pkcs7() {
