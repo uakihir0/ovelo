@@ -9318,3 +9318,49 @@ fires but its body never reaches setValue, the leaf is inside dex execution
 of that lambda (likely a silently-swallowed exception — add exception
 tracing to the invoke path) — that is the cheapest remaining decisive
 experiment.
+
+## cont.248 — composition-lifecycle churn CONFIRMED in both big compose victims: the shared root-cause family
+
+THROWDBG evidence (new decisive dataset):
+
+**K-9 typing run** (vs boot-only baseline): 39×
+`Landroidx/compose/runtime/ForgottenCoroutineScopeException;` — ZERO in
+the boot-only control — thrown from `kotlin/ResultKt.throwOnFailure` and
+`androidx/compose/animation/core/MutatorMutex$mutate$2.invokeSuspend`
+(MutatorMutex is exactly the edit-session exclusion primitive of the text
+input machinery). Plus 11× `PointerInputResetException` and 9×
+JobCancellationException. Roughly 2-3 forgotten-scope throws per keystroke.
+Semantics: a coroutine launched in a RememberedCoroutineScope outlived the
+composition that owns it — the composition content around the field is
+being torn down and recreated during typing, forgetting scopes and
+resetting remembered state each cycle. This single mechanism explains
+EVERY typing observation since cont.230: edits die in forgotten scopes
+before applying, input sessions restart per keystroke (the abnormal OFFER
+churn), readback epochs reset, composition state reads empty.
+
+**tasks.org boot**: ZERO forgotten-scope but 15×
+`LeftCompositionCancellationException` + 62× JobCancellationException —
+the same family in a different flavor: composition coroutines cancelled as
+compositions are left/restarted during boot. Consistent with the cont.278
+waitForComposition park: the composition the transition waits on keeps
+being replaced.
+
+**Recomposer machinery itself is healthy**: a dedicated MTRACE run shows
+the Recomposer loop fully active during typing — deriveStateLocked 384×,
+recordComposerModifications 101×, applyAndCheck 73×, runRecomposeAndApplyChanges
+31×. Incremental recomposition RUNS. The defect is not the recomposer loop
+but composition IDENTITY: something disposes and recreates composable
+subtrees (or the slot-table reuse misaligns) so that remember/scopes/state
+do not survive across recompositions that should preserve them.
+
+This is now the project's highest-value root cause — potentially unblocking
+K-9 typing, tasks.org rendering, and the K-9 post-nav transition leaf
+(cont.150 family) in one fix. Exact next probes, in order of cost:
+1. MTRACE the composition disposal path — `deactivate`/`dispose`/
+   `forgetting` methods in androidx/compose/runtime during a typing run:
+   identify WHAT is being disposed and from which caller frame.
+2. Check whether the recomposition is driven with correct parent-context
+   continuity — ovelo drives frames host-side; if each frame creates a
+   fresh composition context (recomposer reuse broken), the slot table
+   never survives — inspect how the runtime's frame driver invokes
+   recomposition vs re-creating composition instances.
