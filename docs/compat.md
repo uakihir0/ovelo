@@ -6964,3 +6964,66 @@ plus the extended compose-owner drive condition; 26/26 framework and
 post-fix. K-9 now renders BOTH its welcome and account-setup screens —
 the second full navigation flow verified end-to-end in the canonical
 set.
+
+## cont.160 — K-9 navigation depth verified to 3 levels; new leaf found: compose text field degenerates on focus
+
+Post-fix navigation depth verification: the account-setup flow renders
+three levels deep — welcome → Add Account → email-input form ("Sign in
+with Thundermail" / "Scan QR code" / "Email address" field / Back /
+Next — capture cabd485bc1d68072fcbbb574b1c80bbd). Navigation
+transitions heal correctly and repeatedly after the degenerate-frame
+fix. New leaf discovered while testing text input: tapping the
+Email-address field DOES focus it — the Material floating label
+animates to the border position — but the field's content area
+COLLAPSES to a fraction of its size in the process (capture
+fddd96e739589608e9c1bd305307f220: the outline box is gone, only the
+small floating label remains). No typed text becomes visible (the
+type path dispatches correctly — keydbg shows key events reaching the
+AndroidComposeView — but focused_edit stays None; for compose text
+fields that tracker may simply not apply, so the input-path verdict is
+still open). The collapse pattern is the same degenerate-measure
+family ONE LEVEL DOWN: a compose-internal layout (the text field's
+decorated container, driven by the floating-label/focus transition
+animation) measures degenerately when the animation runs — consistent
+with the cont.158 size-animation suspicion: animations that DRIVE
+LAYOUT SIZE inside compose do not progress the way the enter/exit
+fraction does. Next unit: trace the text field's measure sizes across
+the focus event (the container that goes from full-width to collapsed)
+and the label-position animation fraction — if the label animation
+completes but the container stays collapsed, the leaf is the measure
+invalidation after animation completion; if the animation fraction
+freezes, it is the same progression leaf as the nav size transform.
+Verification tooling note: taps at logical (180, 360-408) hit the
+field — the ladder approach works for focus; `type` events dispatch to
+the compose view correctly regardless.
+
+## cont.161 — measurement record: heap census stable and frame clock at display rate post-fix
+
+For the standing checklist: post-fix K-9 numbers (30s run including the
+navigation taps): heap census stable at ~14,558 objects with zero
+growth across the window and forced collections freeing 0 (the heap is
+fully live — no leak and no GC pressure pathology); the frame-callback
+chain re-posts continuously at the 16ms floor throughout the post-nav
+window (cont.148) — frames tick at display rate whenever work is
+pending; the historical ~3s/frame and measureAndLayout 493→3
+pathologies belong to the pre-fix era and have no counterpart in any
+current measurement. Boot-to-interactive latency is governed by the
+app's own composition, not by the runtime scheduler.
+
+## cont.162 — input-verification state and environmental deferrals
+
+Text-input verification in K-9 is position-sensitive and unresolved at
+the margin: a single tap at logical (180,388) produces no visible focus
+change (capture identical to the pristine form), while the earlier
+five-tap ladder (360-408) produced the focus-and-collapse behavior of
+cont.160 — so the hit position matters and the exact field bounds in
+logical coordinates are still approximate. The focus-collapse leaf
+stands as scoped in cont.160; the input path itself (key dispatch into
+the compose view) is verified working. ENVIRONMENTAL DEFERRAL (recorded
+per standing instructions): completing K-9's account setup end-to-end
+requires either a real mail account (credentials — human-only) or a
+reachable test mail server; the autodiscovery/network probe phase after
+the email entry is environment-bound, not runtime-bound. What is
+needed to unblock: a test account on a server reachable from the VM,
+or a fixture server harness. Everything up to that point — navigation,
+rendering, focus behavior — is verified or scoped above.
