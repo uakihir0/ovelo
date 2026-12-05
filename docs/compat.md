@@ -3311,3 +3311,24 @@ execution), or the registered waiters' resumptions don't complete.
 NEXT: instrument the trampolined-queue processing — count entries/
 exits per dispatchCallback execution; if entries without exits appear,
 the trampoline itself strands blocks.
+
+## FRAMEPULSE experiment negative; toArray unit closed (Dec 5 cont. 28)
+
+The OVELO_FRAMEPULSE experiment (re-arm the most recent frame callback
+whenever the chain fully empties — env-gated instrumentation, inert by
+default) does NOT revive the row query: zero row prepares in a 26s
+pulsed run. Caveat: re-arming the last-seen callback object is a coarse
+pulse — the object may not be the dispatcher's own callback — so the
+negative is weak evidence, not proof that frame starvation is innocent.
+Notable positive in the same run: real app writes DO execute now
+(`INSERT OR IGNORE INTO task_dirty` — the caldav sync trigger chain),
+where the pre-fix fresh boot produced zero inserts.
+
+Unit status (kicker checklist): toArray in-place contract FIXED —
+failing-first verified (both tests panic with the fix neutralized),
+196/196 green (194 prior + 2 new), pushed. Pixel sweep post-fix:
+tasks.org captures canonical md5 at t30 (loading completes — spinner
+variant no longer appears), sudoku/K-9 canonical, MF per-run variable.
+GCCENSUS: forced collect freed=0 per pass. Frame throughput unchanged
+(chain still dies at t≈2s) — the frame-chain re-arm leaf stays open;
+the trampoline-stranding instrumentation remains the next probe.

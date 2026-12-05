@@ -700,6 +700,10 @@ pub struct Vm {
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
+    /// EXPERIMENT (OVELO_FRAMEPULSE): the most recent frame callback
+    /// handle — re-armed whenever the chain empties to test whether the
+    /// total UI stall is frame starvation.
+    pub(crate) last_frame_cb: u32,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1449,6 +1453,7 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
+            last_frame_cb: 0,
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -4161,6 +4166,20 @@ impl Vm {
                 .frame_callbacks
                 .extract_if(.., |(_, t)| *t <= now)
                 .collect();
+            // EXPERIMENT (OVELO_FRAMEPULSE): when the chain has fully
+            // died — nothing due and nothing pending — re-arm the most
+            // recent callback. AndroidUiDispatcher coroutines waiting in
+            // withFrameNanos can only resume on a frame pulse; if the
+            // stall is frame starvation this revives the UI pipeline.
+            if crate::dbg_flag("OVELO_FRAMEPULSE")
+                && due_cbs.is_empty()
+                && self.frame_callbacks.is_empty()
+                && self.last_frame_cb != 0
+                && matches!(self.heap.get(self.last_frame_cb), Some(Obj::Instance { .. } | Obj::Host { .. }))
+            {
+                let cb = self.last_frame_cb;
+                self.frame_callbacks.push((cb, now + 16));
+            }
             if dbg && !due_cbs.is_empty() {
                 eprintln!(
                     "[drain] framecb due={} pending={}",
