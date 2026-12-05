@@ -20161,8 +20161,12 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "(Landroid/content/Context;I)Landroid/graphics/drawable/Drawable;",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
             let res = a.get(2).copied().map(i64v).unwrap_or(0);
+            let pkg = match a.get(1) {
+                Some(V::Ref(cx)) => super::android::context_package(vm, *cx),
+                _ => None,
+            };
             Ok(Some(if res > 0 {
-                super::vector::drawable_for_res(vm, res as u32)
+                super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
             } else {
                 V::Ref(0)
             }))

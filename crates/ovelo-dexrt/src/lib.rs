@@ -3975,7 +3975,27 @@ impl Vm {
             } else {
                 None
             };
+        // GC wall-time attribution (cont.199 decision input): accumulate
+        // collection time so the census can report the GC share of total
+        // wall — decides whether the flat-slot redesign's allocation/GC-side
+        // payoff clears the cost-benefit bar.
+        let gc_start = std::time::Instant::now();
         let freed = self.heap.collect(roots);
+        {
+            static GCMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            static GCN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            static GCSTART: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let el = gc_start.elapsed().as_millis() as u64;
+            let tot = GCMS.fetch_add(el, std::sync::atomic::Ordering::Relaxed) + el;
+            let n = GCN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            let wall = GCSTART.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64;
+            if crate::dbg_flag("OVELO_GCTIME") && n.is_multiple_of(20) {
+                eprintln!(
+                    "[gc-time] collections={n} gc_ms={tot} wall_ms={wall} share={:.1}%",
+                    if wall > 0 { 100.0 * tot as f64 / wall as f64 } else { 0.0 }
+                );
+            }
+        }
         if let Some(pre) = pre {
             let mut counts: std::collections::HashMap<String, usize> =
                 std::collections::HashMap::new();
@@ -4004,7 +4024,17 @@ impl Vm {
         // let garbage accumulate proportional to the worst churn peak
         // rather than the live set, because freed slots are recycled
         // without len ever growing again.
-        self.gc_mark = (self.heap.occupied() * 3 / 2).max(16_384);
+        // Headroom ratio controllable for measurement: GC cost is 42% of
+        // wall on the K-9 focus workload (cont.200) — the time/space
+        // tradeoff knob is this growth factor.
+        static GCMULT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let mult = *GCMULT.get_or_init(|| {
+            std::env::var("OVELO_GCMULT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(3)
+        });
+        self.gc_mark = (self.heap.occupied() * mult as usize / 2).max(16_384);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",

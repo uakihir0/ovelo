@@ -8144,3 +8144,35 @@ fails the cost-benefit bar entirely and the performance program
 should be recorded as exhausted at the interpreter level, with broad
 AOT (coverage-gated) as the only remaining lever. This is the
 measure-first methodology applied to the redesign itself.
+
+## cont.200 — CRITICAL CORRECTION: the 42% GC share was a measurement artifact — OVELO_GCCENSUS forces a full collection every drain tick; real GC frequency is negligible
+
+The gc-time measurement retracted and redone correctly. The original
+42.3% share (cont.199-era measurement) was entirely self-inflicted:
+OVELO_GCCENSUS forces a full garbage collection before EVERY census
+tick inside drain_runnables (the forced-collect path documented in the
+code), so measuring GC time under GCCENSUS measures the instrument's
+own artifact — 4,800 collections in 73s were the measurement, not the
+workload. Decoupled measurement (new OVELO_GCTIME flag, no forced
+collections, identical workload): ZERO collection batches in 80
+seconds — fewer than 20 collections total, i.e. real GC frequency is
+at least 240x lower than the artifact suggested, and the true GC share
+of wall time is negligible. Consistent corroboration: the allocation
+census printed nothing even at a 200k threshold — allocation volume on
+this workload is low. CONSEQUENCES, stated honestly: (1) the flat-slot
+redesign loses its allocation/GC-side justification — only the
+lookup-side bound (~2-3% of frame cost, cont.199) ever applied, which
+fails the cost-benefit bar for a 179-site migration: the redesign is
+DISMISSED with this evidence chain; (2) the performance picture reverts
+to the cont.173/193/196 consensus — frame cost is the interpreter
+executing real compose logic, flat distribution, and only broad
+compilation (AOT coverage) can move it; (3) the methodology lesson is
+recorded: measurement flags that alter the measured behavior must be
+decoupled before numbers are believed — the GCCENSUS forced-collect
+path now has this warning in code. The AOT coverage program stands as
+the sole remaining performance lever; its feasibility boundary
+(field-access compilation blocked on layout) combined with this
+dismissal means the honest verdict is: interpreter-level performance
+work is exhausted at the current architecture, further progress
+requires the broad-compilation program measured against its real
+coverage ceiling.

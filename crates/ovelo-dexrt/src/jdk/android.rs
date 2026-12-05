@@ -455,7 +455,7 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
 /// already-loaded global index; other installed packages are parsed
 /// lazily and cached because manifest/resource inspection otherwise
 /// re-reads and reparses the whole APK for every lookup.
-fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
+pub(crate) fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
     if pkg.is_empty() || vm.guest_package.as_deref() == Some(pkg) {
         return vm.apk_res.as_deref();
     }
@@ -492,7 +492,7 @@ fn inherit_package(vm: &mut Vm, from: u32, to: u32) {
     }
 }
 
-fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
+pub(crate) fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
     for _ in 0..8 {
         if h == 0 {
             break;
@@ -11467,12 +11467,20 @@ fn context_call(
         }
         "getDrawable" => {
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            // Cross-package contexts (createPackageContext targets) must
+            // rasterize through their own package's table — the 0x7f app
+            // namespace means different entries per APK.
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let pkg = context_package(vm, cx);
             let r = if res_id > 0
-                && super::vector::rctx(vm)
+                && super::vector::rctx_pkg(vm, pkg.as_deref())
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::framework_drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -14250,19 +14258,25 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // VectorDrawableCompat so the instanceof check passes, or a
             // plain Drawable host for anything else.
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            // The receiver Resources object carries its package tag —
+            // resolve through that table, not always the guest's.
+            let pkg = match args.first() {
+                Some(V::Ref(h)) => pseudo_package(vm, *h),
+                _ => None,
+            };
             let d = if res_id > 0
-                && super::vector::rctx(vm)
+                && super::vector::rctx_pkg(vm, pkg.as_deref())
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::framework_drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             } else {
                 // Not a rasterizable bitmap/vector: `<ripple>`/`<selector>`/
                 // `<shape>`/… drawables land here. `drawable_for_res` types
                 // the host by the XML root element — minting a
                 // VectorDrawableCompat regardless made typed casts like
                 // `(RippleDrawable) getDrawable(ripple_res)` throw.
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             };
             Some(Some(d))
         }
@@ -14931,7 +14945,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // lands here too.
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
             let d = match found {
-                Some(V::I32(res)) if res > 0 => super::vector::drawable_for_res(vm, res as u32),
+                Some(V::I32(res)) if res > 0 => {
+                    let pkg =
+                        ta_index(vm, args).and_then(|(h, _)| pseudo_package(vm, h));
+                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                }
                 _ => {
                     // Framework drawable attrs (`selectableItemBackground`
                     // et al.) resolve through the platform theme, which
@@ -17063,20 +17081,31 @@ fn graphics_call(
             // (Resources, resId): vector drawables rasterize too, then
             // fall back to the packaged file's PNG/JPEG decode.
             let res_id = i32v(*args.get(1).unwrap_or(args.first().unwrap_or(&V::I32(0)))) as u32;
+            // args[0] is the Resources receiver — its package tag picks
+            // the table both for vector rasterization and for the raw
+            // PNG/JPEG byte fallback.
+            let pkg = match args.first() {
+                Some(V::Ref(h)) => pseudo_package(vm, *h),
+                _ => None,
+            };
+            let raster = super::vector::rctx_pkg(vm, pkg.as_deref())
+                .and_then(|r| super::vector::drawable_bitmap(r, res_id));
             Some(
-                match super::vector::rctx(vm)
-                    .and_then(|r| super::vector::drawable_bitmap(r, res_id))
-                {
+                match raster {
                     Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
                         "Landroid/graphics/Bitmap;",
                         HostState::Bitmap { w, h, rgba },
                     ))),
                     None => {
-                        let bytes = vm
-                            .apk_res
-                            .as_ref()
-                            .and_then(|r| r.file_path(res_id).and_then(|p| r.read(p)))
-                            .unwrap_or_default();
+                        let bytes = match pkg.as_deref() {
+                            Some(p) if !p.is_empty() => resources_for_package(vm, p)
+                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+                            _ => vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+                        }
+                        .unwrap_or_default();
                         bitmap_decode(vm, &bytes)
                     }
                 },
@@ -21915,7 +21944,7 @@ mod intent_replace_extras_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Map(vec![]));
         let old_key = jstr(&mut vm, "old");
-        crate::jdk::call(
+        let _ = crate::jdk::call(
             &mut vm,
             "Landroid/content/Intent;",
             "putExtra",
@@ -21929,7 +21958,7 @@ mod intent_replace_extras_tests {
             let new_key = jstr(&mut vm, "new");
             map_put(&mut vm, bh, new_key, V::I32(7));
         }
-        crate::jdk::call(
+        let _ = crate::jdk::call(
             &mut vm,
             "Landroid/content/Intent;",
             "replaceExtras",
