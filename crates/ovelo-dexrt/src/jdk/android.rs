@@ -10321,7 +10321,30 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         let key = jstr(vm, &desc);
         pseudo_set(vm, ph, P_TARGET, key);
         vm.last_job_runs.insert(desc.clone(), now_ms());
-        let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+        // androidx JobIntentService is a plain Service: `onStartJob`
+        // lives on the JobServiceEngineImpl it constructs in onCreate
+        // (delivered through the binder on-device), so virtual dispatch
+        // on the service itself resolves nothing. When the service
+        // carries androidx's `mJobImpl` field, dispatch on the engine
+        // instead; direct JobService subclasses take the normal path.
+        let engine = match vm.heap.get(sh) {
+            Some(Obj::Instance { class_idx, fields, .. }) => vm
+                .find_field_by_name(*class_idx, "mJobImpl", false, None)
+                .and_then(|fid| fields.get(&fid).copied())
+                .and_then(|v| match v {
+                    V::Ref(eh) if eh != 0 => Some(eh),
+                    _ => None,
+                }),
+            _ => None,
+        };
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] drain: onStartJob service={sh} engine={engine:?}");
+        }
+        if let Some(eh) = engine {
+            let _ = vm.call_virtual(eh, "onStartJob", &[V::Ref(ph)]);
+        } else {
+            let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+        }
     }
 }
 
