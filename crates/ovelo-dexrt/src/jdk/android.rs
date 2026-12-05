@@ -15261,7 +15261,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ) => match name {
             "addAssetPath" => Some(Some(V::I32(0))),
             "isUpToDate" => Some(Some(V::I32(1))),
-            "getLocales" => Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty))),
+            "getLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
             "getConfigurations" => {
                 Some(Some(arr(vm, "Landroid/content/res/Configuration;", vec![])))
             }
@@ -15340,7 +15344,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             | "getLocales"
             | "getGrammaticalGender",
         ) => match name {
-            "getLocales" => Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty))),
+            "getLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
             // AOSP updateFrom returns the diff bitmask (int), not void —
             // a void result here breaks the dex call site.
             _ if name.starts_with("is")
@@ -21729,4 +21737,60 @@ mod host_field_tests {
         }
     }
 
+}
+
+#[cfg(test)]
+mod localelist_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn configuration_locales_carry_the_default_locale() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cfg = host(&mut vm, "Landroid/content/res/Configuration;", HostState::Empty);
+        let list = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Configuration;",
+            "getLocales",
+            "",
+            &[cfg],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getLocales");
+        // The list must answer size/isEmpty/get — an Empty-backed list
+        // silently reported zero locales before.
+        let size = crate::jdk::call(&mut vm, "Landroid/os/LocaleList;", "size", "", &[list])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(size, Some(V::I32(1))), "size: {size:?}");
+        let first = crate::jdk::call(
+            &mut vm,
+            "Landroid/os/LocaleList;",
+            "get",
+            "",
+            &[list, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("get(0)");
+        let lang = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[first])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getLanguage");
+        assert_eq!(sv(&vm, lang).as_deref(), Some("en"));
+    }
 }
