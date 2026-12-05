@@ -8458,3 +8458,27 @@ never receive. That is a small, real correctness defect in the hit
 test with exact evidence — queued as the next dexrt unit with a
 failing-first test shape already determined (zero-frame view must not
 claim a touch).
+
+## cont.212 — hit-test leaf refined to its correct narrow shape: out-of-bounds input met a deliberate fallback, not a geometry bug
+
+Root-caused completely. The y=644 tap was OUTSIDE the content view
+entirely — the root LinearLayout spans logical y 64..640, so y=644 is
+below the window content (a harness aiming error: the "=" row ends at
+y=635 but the tap should have targeted its center). The hit-test
+geometry of every button row is correct (verified across the full
+`try` trace). What fired is the deliberate zero-fallback: zero-frame
+roots accept all points ("Never laid out yet — accept so early taps
+still land"), and when geometric hits are empty the fallback chain can
+attribute the touch to a zero-frame interactive view (the menu item
+with its 0,0,0,0 frame). Refined verdict: no geometry defect exists;
+the only questionable behavior is that out-of-content touches can
+activate random interactive views through the fallback. The correct
+narrow fix shape is determined and recorded for a future unit (not
+landed — it touches the delicate early-boot tap path that the
+fallback exists to serve, and needs cross-app verification): apply
+the zero-frame fallback only when the scan root itself was never
+measured; when the root has a valid frame and the point is outside it,
+drop the touch or deliver to the root instead of falling through to
+arbitrary interactive views. Until then: input scripts must target
+logical coordinates inside the content area — the calibration data of
+cont.208/211 suffices for that.
