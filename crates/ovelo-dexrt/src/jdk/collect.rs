@@ -5862,9 +5862,22 @@ fn atomic_array_call(
             }
             return Some(None);
         }
-        "get" | "getOpaque" | "getAcquire" | "getPlain" => elem(vm),
+        "get" | "getOpaque" | "getAcquire" | "getPlain" => {
+            let v = elem(vm);
+            if crate::dbg_flag("OVELO_QDBG") {
+                let cls = match v {
+                    V::Ref(r) if r != 0 => vm.dbg_class_of(r),
+                    _ => String::new(),
+                };
+                eprintln!("[qdbg] arr-get h{sh}[{idx}] -> {v:?} {cls}");
+            }
+            v
+        }
         "set" | "setOpaque" | "setRelease" | "setPlain" | "lazySet" => {
             let v = args.get(2).copied().unwrap_or(V::I32(0));
+            if crate::dbg_flag("OVELO_QDBG") {
+                eprintln!("[qdbg] arr-set h{sh}[{idx}] = {v:?}");
+            }
             set_elem(vm, v);
             return Some(None);
         }
