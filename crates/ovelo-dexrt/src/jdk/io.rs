@@ -952,6 +952,7 @@ pub(crate) fn call(
 }
 
 const P_DATA2: u32 = u32::MAX - 1009;
+const P_DATA3: u32 = u32::MAX - 1008;
 const P_URLCONN_DONE: u32 = u32::MAX - 1010;
 const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
@@ -8145,29 +8146,32 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
             let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
-            replace_host_state(
-                vm,
-                args[0],
-                "Ljavax/crypto/spec/IvParameterSpec;",
-                HostState::Bytes(std::rc::Rc::new(bytes), 0),
-            );
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                println!("[cryptodbg] ivspec init len={} nargs={}", bytes.len(), args.len());
+            }
+            if let Some(V::Ref(h)) = args.first() {
+                let h = *h;
+                let arr = byte_arr(vm, &bytes);
+                pseudo_set(vm, h, P_DATA3, arr);
+            }
             None
         }
         "getIV" => {
-            let bytes = match args.first() {
-                Some(V::Ref(h)) => match vm.heap.get(*h) {
-                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
-                    _ => Vec::new(),
-                },
-                _ => Vec::new(),
-            };
-            Some(byte_arr(vm, &bytes))
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(bv) = pseudo_get(vm, *h, P_DATA3) {
+                    return Ok(Some(Some(bv)));
+                }
+            }
+            Some(byte_arr(vm, &[]))
         }
         _ => return Ok(None),
     }))
 }
 
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        println!("[cryptodbg] key_spec_call {} nargs={}", name, args.len());
+    }
     Ok(Some(match name {
         "<init>" => {
             let (bytes, algorithm) = if args.len() >= 5 {
@@ -8287,7 +8291,10 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
     }
 }
 
-fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        println!("[cryptodbg] cipher_call {} nargs={}", name, args.len());
+    }
     Ok(Some(match name {
         "getInstance" => {
             // getInstance is STATIC — the transformation string is
@@ -8303,18 +8310,24 @@ fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let parts: Vec<&str> = upper.split('/').collect();
             let algorithm = parts.first().copied().unwrap_or("AES").to_string();
             let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
-            Some(host(
-                vm,
-                "Ljavax/crypto/Cipher;",
-                HostState::Cipher {
-                    algorithm,
-                    mode_cbc,
-                    key: Vec::new(),
-                    iv: Vec::new(),
-                    encrypt: true,
-                    buffer: Vec::new(),
-                },
-            ))
+            {
+                let hv = host(
+                    vm,
+                    "Ljavax/crypto/Cipher;",
+                    HostState::Cipher {
+                        algorithm,
+                        mode_cbc,
+                        key: Vec::new(),
+                        iv: Vec::new(),
+                        encrypt: true,
+                        buffer: Vec::new(),
+                    },
+                );
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    println!("[cryptodbg] cipher getInstance -> {:?}", hv);
+                }
+                Some(hv)
+            }
         }
         "init" => {
             let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
@@ -8328,17 +8341,26 @@ fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // IvParameterSpec carries its iv in a Key-style host state or a
             // raw byte array — accept either.
             let iv = match args.get(3).copied() {
-                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
-                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
-                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
-                    _ => array_bytes(vm, V::Ref(h), 0, None),
-                },
+                Some(v @ V::Ref(h)) if h != 0 => {
+                    if let Some(pv) = pseudo_get(vm, h, P_DATA3) {
+                        array_bytes(vm, pv, 0, None)
+                    } else {
+                        match vm.heap.get(h) {
+                            Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                            Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                            _ => array_bytes(vm, V::Ref(h), 0, None),
+                        }
+                    }
+                }
                 _ => Vec::new(),
             };
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
                 {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        println!("[cryptodbg] cipher init mode={} keylen={} ivlen={}", encrypt, key.len(), iv.len());
+                    }
                     *k = key;
                     *v = iv;
                     *e = encrypt;
@@ -12592,6 +12614,37 @@ mod sdf_tests {
     // the backing chars, so every encode of a wrapped password encoded
     // the empty string (keepassdx validated sha256 of nothing).
     #[test]
+    fn iv_parameter_spec_preserves_bytes() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let iv: Vec<V> = (0u8..16).map(|b| V::I32(b as i32)).collect();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: iv,
+        });
+        let spec = vm.heap.alloc(Obj::Instance {
+            class_idx: 0,
+            fields: Default::default(),
+        });
+        let _ = iv_spec_call(&mut vm, "<init>", &[V::Ref(spec), V::Ref(arr)]);
+        if let Ok(Some(Some(V::Ref(out)))) = iv_spec_call(&mut vm, "getIV", &[V::Ref(spec)]) {
+            let got = array_bytes(&vm, V::Ref(out), 0, None);
+            assert_eq!(got.len(), 16, "iv bytes must survive the spec round-trip");
+            assert_eq!(got[5], 5);
+        } else {
+            panic!("getIV did not resolve");
+        }
+    }
+
     fn charbuffer_wrap_encodes_the_backing_chars() {
         let c = ovelo_dex::testdex::C {
             ext: false,
