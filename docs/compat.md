@@ -2895,3 +2895,35 @@ Extensive mtrace anatomy of a full run:
   bigger blast radius than the db layer. A synthetic dex regression test
   (two merged lambdas dispatched by byte classId, assert both branches
   reach) can pin it without the app.
+
+## Emission anatomy: room3 flows DO emit, but never the tasks row flow (Dec 5 cont. 14)
+
+- `TriggerBasedInvalidationTracker$createFlow$1$2.emit` fires 9 times —
+  the room3 flow pipeline CAN emit — but the tasks row query SQL never
+  prepares, so those emissions belong to other flows (settings/caldav).
+- One query-lambda sql instance (heap ref constant across inits) is
+  constructed 6 times — a reactive re-fire pattern proving invalidation
+  → re-query works for SOME flow; it is not the row flow (no new SQL).
+- classId byte fields round-trip correctly (iput/iget I32 verified);
+  all observed countRaw$2 instances carry classId=0 — but the merged
+  class serves MANY lambdas (10+ distinct $_sql strings), so classId is
+  not the row/count discriminator — the packed-switch theory weakens;
+  the merged class is a union of most single-arg TaskDao query lambdas.
+- FileLock block/unblock balanced 107/107, pool machinery cycling.
+- Net: the row flow either never gets constructed/collected, or its
+  query invocation never enters the lambda body. Everything downstream
+  of a hypothetical emission is unproven but nothing upstream except
+  the flow-start itself is demonstrably broken.
+- REMAINING SHARPEST PROBES: (1) trace `$_sql` STRING CONTENTS — resolve
+  the refs to their text (extend ftrace to dereference Str objects) and
+  check whether the row-query SQL string is ever even instantiated in a
+  lambda — if it never is, the break is INSIDE fetchTasks before lambda
+  construction (an early return / branch on the filter input!); (2) the
+  fetchTasks continuation is created 3x but create/invokeSuspend never
+  fire for it — verify: if the state machine truly never steps, the
+  invocation of fetchTasks itself diverges at its first instruction —
+  consistent with an input-dependent early exit (the filter argument!).
+  This reframes the hunt onto the FILTER object the UI passes: if the
+  filter resolution produces a degenerate/empty filter, the generated
+  DAO code may legitimately short-circuit — and the bug would be in
+  filter loading, not coroutines at all.
