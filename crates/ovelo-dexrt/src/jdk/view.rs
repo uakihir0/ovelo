@@ -14054,14 +14054,24 @@ pub(crate) fn dispatch_touch(
                     let descs: Vec<String> = hits
                         .iter()
                         .map(|h| {
-                            let flags = if strong(*h) {
-                                "S"
+                            // Discriminate which strong condition fires:
+                            // L=click listener T=touch listener O=onClick
+                            // attr D=dialog button M=menu item C=clickable.
+                            let mut f = String::new();
+                            if matches!(pseudo_get(vm, *h, P_LISTENER), Some(V::Ref(l)) if l != 0) { f.push('L'); }
+                            if matches!(pseudo_get(vm, *h, P_TOUCH_L), Some(V::Ref(l)) if l != 0) { f.push('T'); }
+                            if attr_find(vm, *h, "onClick").is_some() { f.push('O'); }
+                            if pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some() { f.push('D'); }
+                            if pseudo_get(vm, *h, P_MENU_ITEM_OBJ).is_some() { f.push('M'); }
+                            if pint(vm, *h, P_CLICKABLE) != 0 { f.push('C'); }
+                            let flags = if !f.is_empty() {
+                                f
                             } else if interactive_view(vm, *h) {
-                                "i"
+                                "i".to_string()
                             } else {
-                                "-"
+                                "-".to_string()
                             };
-                            format!("h{h}{flags}:{}", vm.dbg_class_of(*h))
+                            format!("h{h}[{flags}]:{}", vm.dbg_class_of(*h))
                         })
                         .collect();
                     eprintln!("[touchdbg]   hits={}", descs.join(" "));
