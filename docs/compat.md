@@ -2697,3 +2697,22 @@ flow machinery (flowOn/channel transforms), (c) compose's own
 recomposition context being worker-attributed and driving lifecycle
 callbacks. Fix direction depends entirely on which — this is the next
 session's first experiment.
+
+## attr-fallback measured: zero — attribution IS recorded (Dec 5 cont. 7)
+
+DRAINDBG run: zero `[drain] attr-fallback` hits — every resumed
+coroutine continuation has a recorded enqueue-time attribution. The
+worker-attributed lifecycle execution is therefore NOT a fallback
+artifact: either the lifecycle-mutating continuations are enqueued with
+worker attribution at dispatch time, or the lifecycle operations
+genuinely originate inside worker-context coroutine segments (inherited
+context). Next session's experiment: THRDBG-style targeted logging of
+`currentThread` callers in the lifecycle enforcement path — capture the
+full dispatch chain of one crashing mutation (which dispatcher enqueued
+the continuation, with what attribution, and what the parent context
+was). A cheaper alternative: log `[drain] enqueue` lines filtered to
+lifecycle-affected runnable classes and check the recorded main flag at
+enqueue time — if main=true enqueues still crash, attribution is being
+overwritten downstream; if they are worker from the start, trace why
+the collecting coroutine's context is worker (flowOn/collectIn
+propagation).
