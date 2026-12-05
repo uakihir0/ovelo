@@ -934,6 +934,14 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         let caps = pseudo_get(vm, r, P_NETCB_CAPS).unwrap_or(V::Ref(0));
         let _ = vm.call_virtual(cb, "onAvailable", &[network]);
         let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+        // Real Android completes the initial callback state with
+        // onBlockedStatusChanged — androidx.work's SharedNetworkCallback
+        // refuses to dispatch ANY constraint state while isBlocked is
+        // still null ("Not dispatching constraint state yet"), so the
+        // 1000ms fallback synthesized ConstraintsNotMet and every
+        // network-constrained work item churned in a cancel/reschedule
+        // loop. The host is never metered/blocked: always false.
+        let _ = vm.call_virtual(cb, "onBlockedStatusChanged", &[network, V::I32(0)]);
         return Ok(None);
     }
     if let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) {
@@ -2585,6 +2593,14 @@ pub(crate) fn call(
 
 /// Methods that mean the same thing on every object.
 fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CTXDBG") && matches!(name, "plus" | "minusKey" | "fold") {
+        let recv_host = matches!(args.first(), Some(V::Ref(h)) if matches!(
+            vm.heap.get(*h), Some(Obj::Host { .. })
+        ));
+        if recv_host {
+            eprintln!("[ctxdbg] {name} class={class} recv={}", class_of(vm, args[0]));
+        }
+    }
     // Static/interface dispatch through Object must still observe the
     // receiver's concrete Point implementation.
     if matches!(name, "toString" | "hashCode") {
@@ -2651,7 +2667,15 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
-        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => {
+        // Classes with content equality implemented in their own modules
+        // (UUID bits, Uri string form) must fall through — the universal
+        // identity fallback otherwise shadows them (the compareTo shadow
+        // class of bug).
+        "equals" if class != "Ljava/util/Arrays;"
+            && class != "Ljava/util/UUID;"
+            && !desc_is_a(class, "Landroid/net/Uri;")
+            && !lang::primitive_type(class) =>
+        {
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
             // override (the class isn't in any dex) — but java.util
@@ -2937,7 +2961,40 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             main_thread(vm);
             let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
+            if crate::dbg_flag("OVELO_DDISDBG") {
+                eprintln!("[ddis] isDispatchNeeded cur={} main_h={} on_main={on_main} ans={}", vm.cur_thread, vm.main_thread_h, !on_main as i32);
+            }
             Some(Some(V::I32((!on_main) as i32)))
+        }
+        // `interceptContinuation` is what builds the DispatchedContinuation
+        // wrapper kotlinx relies on for dispatch-back on resume. Without it
+        // the generic stub minted a placeholder object, so every coroutine
+        // launched on Main lost its dispatch-back wrapper entirely: resumes
+        // executed on whatever thread completed them (the kotlinx scheduler
+        // workers), lifecycle enforcement crashed, and Main-dispatched
+        // chains died after their first suspension — the tasks.org row
+        // query never completing is the downstream symptom. Instantiate the
+        // real dex class with (dispatcher, continuation).
+        "interceptContinuation"
+            if args.len() >= 2
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h),
+                    Some(Obj::Host { desc, .. }) if desc == "Lkotlinx/coroutines/MainCoroutineDispatcher;"
+                )) =>
+        {
+            if crate::dbg_flag("OVELO_ICDBG") {
+                eprintln!("[icdbg] interceptContinuation fired class={class}");
+            }
+            match vm.instantiate_with(
+                "Lkotlinx/coroutines/internal/DispatchedContinuation;",
+                &[args[0], args[1]],
+            ) {
+                Ok(h2) => Some(Some(V::Ref(h2))),
+                Err(e) => {
+                    eprintln!("[dexrt] interceptContinuation instantiate failed: {e}");
+                    Some(Some(args[1]))
+                }
+            }
         }
         "dispatch" | "dispatchYield"
             if args.len() >= 3
@@ -2948,6 +3005,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             if let Some(&V::Ref(r)) = args.get(2) {
                 if r != 0 {
+                    if crate::dbg_flag("OVELO_DDISDBG") {
+                        eprintln!("[ddis] dispatch h{r} enqueued main=true");
+                    }
                     vm.enqueue_runnable(r, true);
                 }
             }
@@ -2982,6 +3042,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             if class == "Lkotlin/coroutines/CoroutineContext;"
                 || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
         {
+            if crate::dbg_flag("OVELO_CTXDBG") {
+                let recv = args.first().map(|v| class_of(vm, *v)).unwrap_or_default();
+                let arg = args.get(1).map(|v| class_of(vm, *v)).unwrap_or_default();
+                eprintln!("[ctxdbg] {name} recv={recv} arg={arg}");
+            }
             Some(Some(if name == "plus" {
                 args.get(1).copied().unwrap_or(args[0])
             } else {
@@ -4700,6 +4765,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Ljava/io/InputStream;",
             OBJ,
         ],
+        "Ljava/util/zip/GZIPInputStream;" => &[
+            "Ljava/util/zip/InflaterInputStream;",
+            "Ljava/io/FilterInputStream;",
+            "Ljava/io/InputStream;",
+            OBJ,
+        ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
         "Ljavax/crypto/CipherOutputStream;" => &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ],
         "Ljavax/crypto/CipherInputStream;" => &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ],
@@ -5439,11 +5510,28 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/database/MatrixCursor;"
         | "Landroid/database/CursorWrapper;"
         | "Landroid/database/sqlite/SQLiteDatabase;"
-        | "Landroid/database/sqlite/SQLiteOpenHelper;"
-        | "Landroid/database/sqlite/SQLiteStatement;"
-        | "Landroid/database/sqlite/SQLiteProgram;"
-        | "Landroid/database/sqlite/SQLiteQuery;"
-        | "Landroid/database/sqlite/SQLiteClosable;" => {
+        | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        // Real hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram
+        // extends SQLiteClosable — Room's cursor factory check-casts the
+        // query it receives to SQLiteProgram, which a flat hierarchy
+        // rejects.
+        "Landroid/database/sqlite/SQLiteQuery;"
+        | "Landroid/database/sqlite/SQLiteStatement;" => &[
+            "Landroid/database/sqlite/SQLiteProgram;",
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteProgram;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteClosable;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         "Landroid/database/DatabaseUtils;"

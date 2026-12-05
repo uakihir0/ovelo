@@ -61,7 +61,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). Creation pipeline verified deep into real crypto: service super-call, key hierarchy, AES-CBC cipher streams, BouncyCastle provider init, and secp192r1 EC arithmetic (105k+ correct BigInteger ops) all execute; final kdbx artifact completion blocked by Argon2-in-interpreter throughput (performance wall, not correctness) |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
@@ -1755,6 +1755,11 @@ installed apps (tasks.org, OpenSudoku, Material Files, K-9):
   was swallowed and the 1000ms fallback declared `ConstraintsNotMet` —
   every network-constrained work item cancelled into a reschedule loop.
 
+- **Spliterator.trySplit/characteristics**: unhandled — parallel
+  stream pipelines relying on the split contract silently stalled.
+  Iter-backed cursors now split their front half off as a fresh
+  ORDERED|SIZED spliterator, singletons answering null per spec.
+
 ### Active investigation leaf: WorkManager cancel/reschedule churn
 
 tasks.org's BackupWork/RefreshWork now enqueue and start (the chain
@@ -1775,3 +1780,1508 @@ run, "Status is null ; not doing any work"). Evidence so far:
 - `WM-Processor: Didn't find WorkSpec for id ...` appears for jobs the
   system service fires — the Room/SQLite work-spec write/read path may
   also be lossy; unverified which layer drops it.
+
+### WorkManager constraint chain FIXED; reschedule churn narrowed further (2026-12-05)
+
+Fixed and merged (df997cd8):
+
+- `NetworkRequest.canBeSatisfiedBy` implemented — was unhandled,
+  answering false for every request, so no network constraint ever
+  passed.
+- `onBlockedStatusChanged` now delivered after the initial
+  capabilities callback — androidx.work's SharedNetworkCallback refuses
+  to dispatch ANY constraint state while isBlocked is null, which made
+  the controller's 1000ms fallback synthesize ConstraintsNotMet.
+
+Measured on scripted org.tasks runs: the 1000ms fallback went 1->0,
+constraint cancellations 1->0, and work completions 0 -> ~37 per 14s
+window (BackupWork/RefreshWork/NotificationSchedulerWork/RemoteConfigWork
+run to SUCCESS).
+
+Remaining churn leaf — mechanism CONFIRMED by black-box experiment
+(2026-12-05):
+
+- tasks.org is open source; the reschedule logic is
+  `WorkManagerImpl.scheduleBackup`: target =
+  `newDateTime(last_backup).plusDays(1).millis.coerceAtMost(midnight())`,
+  i.e. min(lastBackup+1day, start-of-tomorrow). `enqueueUnique` computes
+  `delay = time - currentTimeMillis()` and skips setInitialDelay when
+  delay <= 0 — zero initial_delay rows are the signature of a target in
+  the past. RefreshWork follows the same pattern with a caller-supplied
+  timestamp.
+- SharedPreferences reads are NOT broken: OVELO_PREFDBG shows
+  `getLong("last_backup")` returning the exact fresh written value, and
+  the write lands in the XML on every completion.
+- DECISIVE EXPERIMENT: with `last_backup` seeded two days in the FUTURE
+  (so lastBackup+1day is ~3 days out and cannot be the binding
+  constraint in the min), the loop is unchanged — 62 BackupWork
+  executions in 12 seconds. Therefore `midnight()` itself evaluates to
+  a time in the PAST in ovelo; coerceAtMost then always selects it, the
+  delay is always <= 0, and every completion reschedules for immediate
+  execution — an endless zero-delay loop fed by the workers' own
+  scheduleNext calls.
+- Root cause candidate in the runtime's java.time implementation: the
+  representation models are inconsistent across classes. java.util.Date
+  and LocalDate/LocalDateTime store REAL epoch millis and apply
+  host_tz_offset_ms at civil-field read time, while ZonedDateTime stores
+  WALL-INFLATED millis (now_ms + offset) and `toInstant` returns the
+  inflated value unchanged. Any conversion path that treats wall-inflated
+  millis as civil input and then subtracts the zone offset once more
+  (atZone / toEpochSecond do subtract) nets an instant shifted back by
+  the offset — tomorrow's midnight computed up to 9h early in JST lands
+  in the past for most of the day. The earlier "TZ=UTC does not change
+  the churn" observation is inconsistent with this and needs re-
+  verification (the env may not have propagated to the tz lookup).
+- RUNTIME TRACE (OVELO_TIMEDBG, instrumentation merged) shows two
+  anomalies in the conversion chain: (1) the dominant conversions
+  operate on input -62167219200000 ms — the proleptic year-0/1 epoch,
+  i.e. the guest chain runs on a DEFAULT/zero datetime rather than real
+  timestamps, so midnight() arithmetic collapses regardless of zone
+  handling; (2) zone offsets are read as -28800000 ms (-8h) on this
+  host. One real-time row converts in=1796428799000 -> +8h. Next probe:
+  trace where the year-0 datetime enters — suspects are a defaulted
+  parse/format round-trip inside org.tasks.time.DateTime or a zeroed
+  receiver in the java.time host-object paths.
+- FIXED (this merge): the churn is eliminated. Two compounding
+- FINAL ROOT CAUSE (follow-up merge): even with the merge overload
+  fixed the loop persisted, because kotlinx-datetime converts
+  LocalDateTime -> Instant through the java.time.chrono interface
+  descriptors — ChronoZonedDateTime.toInstant was never routed to the
+  ZonedDateTime implementation and answered zero-valued instants, so
+  every zoned conversion collapsed to the epoch and midnight() still
+  evaluated in the deep past. Routing the chrono interface descriptors
+  (ChronoZonedDateTime/ChronoLocalDateTime/ChronoLocalDate) to their
+  implementations eliminated the churn with rendering intact: BackupWork
+  60 -> 0 per 12s, RefreshWork 22 -> 1, zero unhandled java.time calls,
+  canonical pixels on all four apps. Regression test
+  chrono_interface_descriptors_route_to_implementations.
+  java.time defects: (1) `LocalDateTime.of(LocalDate, LocalTime)` — the
+  merge overload kotlinx-datetime's startOfDay construction uses — fell
+  into the civil-int path and read the object refs as zero ints,
+  building year-0 datetimes, so midnight() evaluated to the deep past
+  and every reschedule computed delay <= 0; (2) the zoned conversion
+  model was incoherent — `atZone` subtracted the offset while
+  `toInstant` did not invert the civil encoding, depending on pairing
+  accidents. Both fixed: the merge overload combines day-aligned +
+  within-day millis, atZone/atStartOfDay preserve the civil encoding
+  and record the zone offset in a pseudo slot, and toInstant inverts it
+  exactly once. Measured on org.tasks: BackupWork executions per 12s
+  dropped 62 -> 0 (the fresh backup correctly schedules for tomorrow),
+  RefreshWork 22 -> 1; regression tests midnight_chain_probe and
+  localdatetime_merge_overload_combines_date_and_time lock the chain.
+  with the offset applied exactly once at civil-field boundaries
+  (LocalDate/LocalTime/LocalDateTime/ZonedDateTime/Instant/atStartOfDay/
+  atZone/toInstant/toEpochSecond), with a regression test that
+  round-trips civil<->instant in a non-UTC zone and a probe reproducing
+  the midnight() arithmetic. Then re-run the future-seeded last_backup
+  experiment: BackupWork executions per 12s should drop to ~1.
+
+## tasks.org migration leaf — task creation blocked (investigation, 2026-12-05)
+
+CONFIRMED USER-FACING BUG: creating a task is impossible. The Room
+`database` file is at user_version 98 while the bundled schema is
+version 99; migration 98->99 (`ALTER TABLE tasks ADD COLUMN status`)
+never runs, so every INSERT including the `status` column fails with
+`table tasks has no column named status`. Verified directly against the
+database file.
+
+Evidence chain gathered so far:
+- The schema is otherwise complete: all room3 tables exist including
+  room_master_table (identity hash present), caldav_lists HAS the
+  "Default list" row. The legacy astrid `tasks.db` (11 tables) is
+  vestigial — not the live schema.
+- Zero ALTER statements appear in the dex-level SQLDBG trace on launch;
+  the migration is never even attempted.
+- ALL dex-level SQL traffic at startup is against the WorkManager
+  database — no main-database writes at all.
+- tasks.org uses androidx.room3 with the bundled SQLite driver:
+  `libsqliteJni.so` loads at startup, so main-database access goes
+  through the JNI bridge in native.rs, NOT through the dex-level
+  SQLiteDatabase implementation in db.rs. Migration SQL would be
+  invisible to SQLDBG for the same reason.
+- Open questions for the next unit: does the JNI sqlite bridge expose
+  user_version read/write correctly (PRAGMA through native sqlite3)?
+  Does Room's migration coroutine chain complete its final iteration
+  (the suspend-chain drops the last resumption — cf. the earlier
+  kotlinx-coroutines machinery) — or does the identity_hash comparison
+  short-circuit the migration decision? Reproduce by tracing the native
+  sqlite3_prepare/step/finalize calls on launch.
+
+NOT a runtime-write-path issue: the backup export write path is fixed
+(openOutputStream file:// arm, commit 5e66ced3) and backup.json now
+contains real exported JSON.
+
+- FOLLOW-UP (same day): decisive probe — the main Room database files'
+  mtimes do not change across a full app run: the database is never
+  opened at startup, so migrations never run. The migration leaf is a
+  downstream symptom of the recorded kotlinx-coroutines callbackFlow/
+  channel silent-stall leaf: Room reactive queries (Flow<List<Task>>)
+  never execute, so no DAO call ever triggers the database open.
+  Fixing callbackFlow channel delivery is the single unblocking unit
+  for: database migration (tasks.status column), task listing, task
+  creation, and real backup export content. Note libsqliteJni.so is
+  emulation-loaded — main-database SQL does not appear in SQLDBG.
+
+- PROBE RESULT (same day): inserting a task row directly into the
+  modern Room database and re-running the backup shows the row IS read
+  (export count=1) — DAO reads work through the JNI-emulated sqlite.
+  But the title reads back as null: TEXT column values are lost in the
+  read path while row structure survives. Two separate leaves: (a) TEXT
+  column reads through the libsqliteJni bridge, (b) the migration
+  coroutine chain never executes ALTERs even though the database opens.
+
+- CORRECTION (same day): the "title reads back as null" probe result was
+  a measurement error — the export nests title under task.title, and it
+  IS correct ("probe task" round-trips). TEXT column reads through the
+  JNI emulation work fine. The only real leaf is the migration chain:
+  user_version stays 98, no ALTERs ever execute, INSERTs fail.
+
+- RESOLVED — NOT A BUG (same day): the migration leaf was an artifact
+  of version confusion. The installed tasks.apk targets schema v98 —
+  MIGRATION_98_99 and the status column do not exist in its dex at all
+  (verified by byte scan). user_version=98 is the correct final state,
+  INSERTs never reference status, and the end-to-end chain is healthy:
+  DAO reads/writes including TEXT round-trip, backup export content,
+  and reactive invalidation flows firing (InvalidationTracker.createFlow
+  traces reach the database). The v97 experiment's duplicate-column
+  failures were self-inflicted by forcing user_version backwards on an
+  already-current schema. Remaining unverified: UI-driven task creation
+  (blocked by the deferred FAB tap leaf only).
+
+## Exploratory monkey-input robustness (2026-12-05)
+
+40-event random tap sequences against all four apps: zero crashes, zero
+unhandled guest exceptions beyond the known-healthy set (tasks.org's
+entitlement FileNotFound is app-handled; MF's Shizuku
+InvocationTargetException is the correct-negative ServiceManager
+absence the app expects and handles). sudoku/K-9 produce no exception
+output at all under monkey input.
+
+Closed investigation state: DAO reads/writes incl. TEXT round-trip
+correctly through the JNI-emulated bundled sqlite driver; backup export
+produces real content; the Room schema version (98) matches the
+installed APK exactly; reactive invalidation flows execute. Residual
+unexplained anomaly (benign, no user-facing impact identified):
+anonymous migration-object constructors repeat (MIGRATION_35_36$1 init
+x30 in one run) suggesting object initialization re-entry in some
+path — clinit once-semantics is micro-test-verified, so the repetition
+source is unidentified; deprioritized.
+
+## CORRECTION — the callbackFlow/channel silent-stall leaf is disproven (2026-12-05)
+
+End-to-end tracing of a seeded probe task (tasks.org, direct sqlite insert
+plus caldav_tasks link row) shows every stage of the reactive pipeline
+executing:
+
+- `TaskDao.fetchTasks` runs (6x in a 12 s interaction trace) and
+  `TaskContainer` result-row getters execute — rows materialize.
+- The kotlinx-coroutines channel machinery is hot in both directions:
+  `FlowCollector.emit` 453x, `SendChannel.send` 143x, `Flow.collect` 215x,
+  `AbstractCoroutine.resumeWith` 291x, `Dispatcher.dispatch` 1108x — the
+  channel does not silently stall.
+- Jetpack Compose recomposition fires: `Recomposer.performRecompose` 9x,
+  `CompositionImpl.recompose` 9x, `recordWriteOf` 67x, `invalidate` 174x,
+  `applyChanges` 26x in the same window — state writes propagate to the
+  recomposer.
+- Direct DAO reads return correct data end-to-end: a forced backup export
+  contains the seeded task with its correct TEXT title ("Zzz probe
+  visible").
+
+Yet the task list shows its loading spinner indefinitely and no rows
+appear. Because individual flows emit, collect and recompose, the prime
+suspect is now the flow-COMBINATION layer: the task-list view model combines
+several upstream flows (tasks, tags, filters, preferences), and `combine`
+produces no output until EVERY upstream has emitted at least once. A single
+never-emitting upstream — not a channel stall — leaves the UI in its initial
+loading state forever, exactly matching observations. The compose
+deep-measure blocker (zero-frame dex subtrees) remains the alternative
+suspect for rows that are emitted but laid out at zero size.
+
+Also corrected this round: the canonical tasks.org state depends on the
+local caldav account row in the Room database — deleting the database file
+returns the app to onboarding, and fresh database creation does NOT re-seed
+the account (account creation requires the onboarding interaction).
+`user_version` must stay at the APK's target (98): forcing it backwards
+produces a duplicate-column migration failure storm that breaks rendering.
+
+## tasks.org rendering chain narrowed to measure/placement (2026-12-05, second update)
+
+With the compose owner measure re-drive now enabled by default (the
+re-entrancy exception storm that motivated the OVELO_COMPOSE_REDRIVE gate
+no longer occurs — zero 'layout state' exceptions in identical runs), the
+task list leaves its loading state. Full-chain tracing with a seeded probe
+task shows every upstream stage working: fetchTasks executes, TaskContainer
+rows materialize, AdapterSections construct, view-model state copies 13x
+per interaction, recomposition fires, and LazyList items are composed and
+measured (LazyLayoutMeasuredItem.getPlaceables 16x, getIndex 22x per run).
+The residual failure is in placement/draw: items measure but never appear
+on screen. This is the documented compose measure-chain leaf — the spinner
+variant vs loaded-variant canonical pixel pair (efd489ab / 93383147)
+reflects whether the loading indicator was still up at capture time.
+
+## Frame-callback chain dies after first tick (2026-12-05, third update)
+
+DRAINDBG measurement: 11 frame-callback posts, 7 executions in 10 s —
+the callbacks DO fire, but every drain shows `due=1 pending=0`: no
+callback ever reposts itself. Compose's infinite animations (the tasks.org
+loading spinner) and the Recomposer's frame loop both work by reposting
+from inside the callback; the repost never happens, so all frame-driven
+machinery dies after its first tick. Visual confirmation: captures 3 s
+apart are pixel-identical (efd489ab) — the spinner never animates. K-9's
+static welcome screen renders perfectly, so compose measure/draw works;
+what stalls is everything frame-clock-driven. This is now the sharpest
+blocking leaf for compose app interactivity: find why the repost from
+inside a frame callback never lands (either the callback's doFrame
+execution aborts before the repost — check for swallowed exceptions in
+that path — or the repost is dropped/overwritten in frame_callbacks).
+
+## tasks.org compose measure chain — precise characterization (2026-12-05, fourth update)
+
+Full measurement chain for the invisible-rows leaf:
+
+- `AndroidComposeView.onRequestMeasure` fires 493x in a 12 s interaction
+  (layout-node invalidation reaches the owner continuously) but
+  `measureAndLayout` executes only 3x — invalidations pile up unserviced.
+- Host-driven measure IS dispatched: 617/617 viewdbg measure entries
+  report onMeasure=true (the dispatch path works), and frame callbacks
+  execute (7 per 22 s, up to 1.2M dex steps each) with reposting intact.
+- LazyList items compose and measure (LazyLayoutMeasuredItem.getPlaceables
+  16x per run) yet rows never appear even after 60 s.
+- The system goes genuinely idle after startup (stepdbg: ~2k steps/5 s,
+  pending=0 ready=0; coroutine worker sleepers hold legitimate ~50 s
+  keep-alive deadlines). No continuous frame work exists — consistent
+  with animations never starting their frame loop.
+- Native sample profile: main thread ~90% idle in the event loop;
+  worker threads busy ~55% without stepping — park-side waiting.
+- OVELO_COMPOSE_EXACT and OVELO_COMPOSE_FORCEDRIVE do not change the
+  outcome; the re-drive (now default) is not the frame-cost driver
+  (identical 2.27M doFrame steps with it disabled).
+
+The residual leaf is therefore inside the dex-side measureAndLayout
+execution itself: it runs rarely, and when it runs it does not produce
+placed non-zero frames for lazy content. This is the deepest compose
+internals leaf; everything upstream of it is verified working.
+
+## Data pipeline proven end-to-end — leaf is purely intra-compose placement (2026-12-05, fifth update)
+
+Task-count scaling experiment: TaskContainer row-accessor hits scale with
+seeded task count (3 hits with 1 probe task, 27 with 5) — the filter query
+returns seeded rows and they materialize through the full Room pipeline.
+Combined with lazy items measuring (getPlaceables firing), every stage up
+to composition is proven working. The residual leaf is definitively
+intra-compose: LazyList item content never becomes visible despite
+measuring — placement inside measureAndLayout (which runs only ~3x per
+12 s against 493 invalidation requests) never completes for item content.
+The thread-locality hypothesis (continuation resumed as non-main writes
+invisible snapshot state) remains the prime suspect but the OVELO_MAINPIN
+attribution-pinning experiment produced no change, narrowing suspicion to
+enqueue-time attribution recording or effect-coroutine startup never
+reaching the first frame await.
+
+## Frame-chain analysis refined (2026-12-05, sixth update)
+
+- `PausableMonotonicFrameClock$withFrameNanos` IS reached (5x/12s) — frame
+  awaits happen; the animation machinery is not absent.
+- Zero coroutine exceptions across 3 runs — nothing dies silently.
+- Native profile: the system is mostly PARKED, not busy — interpretation
+  frames are a small fraction of samples even on worker threads. The ~3
+  s/frame cadence is starvation, not execution cost: frame work exists
+  but is not scheduled.
+- drain_runnables executes every host tick (60 Hz) while
+  has_queued_runnables() — which includes frame_callbacks — is true, and
+  frame callbacks fire first in each drain, so the structural cadence is
+  sound. The chain's decay is therefore inside the repost/resume hand-off:
+  a frame callback fires, but the continuation it resumes either never
+  re-registers its frame await or re-registers it on a thread/queue that
+  starves. This is the precise point requiring interactive instrumentation
+  next: trace frame_callbacks.push call-sites (which class posts) and
+  correlate each push with the drain pass it lands in.
+
+## Frame-chain instrumentation findings (2026-12-05, commit d4678eca+)
+
+Instrumented the frame chain directly (push-site classes, doFrame wall-time,
+pass heartbeats). The picture changed materially — earlier inferences revised:
+
+- **Frames are not CPU-bound.** Interpreter throughput inside frames is
+  ~8.8M dex steps/s; the most expensive frame (1.2M steps, initial compose
+  measure/layout) costs 177ms wall. Frames cost 1-177ms each; the ~2s
+  cadence is starvation, not throughput.
+- **The scheduler is healthy throughout.** Drain passes run at ~73Hz for
+  the whole session, including the silent tail (q=0 fcb=0). Coroutine
+  sleepers count down correctly against wall time (nearest wake ~55s out
+  in the tail — legitimate idle by the system's own accounting; one
+  delayed runnable sits ~7h out, likely a parked worker deadline).
+- **The frame chain does not decay — it stops.** Timeline: a healthy fast
+  burst of pushes/fires inside the first ~200ms (initial composition),
+  one more push+fire pair at t≈2s, then ZERO frame activity for the
+  remaining 10+ seconds. Only 4 withFrameNanos registrations happen in
+  the entire run.
+- **The Recomposer works but sparsely.** Exactly 1 Recomposer (no
+  composition churn), performRecompose 9x, recordComposerModifications
+  12x — invalidations DO reach the Recomposer (weakening the
+  thread-local snapshot-visibility theory). recompositionRunner lambda
+  re-created many times (init 144x / create 72x) — abnormal, unexplained.
+- **Enqueue-time thread attribution is always recorded** (zero
+  attr-fallback hits) — the MAINPIN fallback path is not the bug.
+- **The ops cache is not stale — compose emits nothing.** REDRAWDBG:
+  capture attempts run every frame (~120/s across views). The two compose
+  views (h6086, h95230) capture `ops=0 cache=0` on EVERY frame — their
+  dispatchDraw produces zero draw ops forever, so the cache never even
+  becomes valid. A third view (h104792) captured 5 ops once early, then
+  its invalid seq stopped changing. Rows measured inside compose never
+  reach the draw-op stream of ANY view. The leaf is inside compose's
+  draw emission itself: dispatchDraw executes but emits (almost) no ops —
+  consistent with compose's dirty-layer optimization expecting persistent
+  display lists, while the emulation re-executes dispatchDraw fresh each
+  capture and only sees what dirty layers re-emit.
+
+Next probe: trace op emission inside dispatchDraw per layer — whether
+compose considers its layers clean (skips re-emitting) vs the layers
+never receive row content in the first place.
+
+## Compose measure/draw funnel quantified (2026-12-05, same day continued)
+
+mtrace on AndroidComposeView over 11s (tasks.org):
+
+```
+onRequestMeasure        493   <- the tree screams for measure continuously
+convertMeasureSpec       60
+onMeasure                30   <- host re-drive reaches the compose view
+scheduleMeasureAndLayout 16   <- scheduling rarely happens
+forceMeasureTheSubtree    5
+measureAndLayout          3   <- almost never executes
+onDraw/dispatchDraw       3   <- almost never draws
+```
+
+The funnel loss is at onRequestMeasure -> scheduleMeasureAndLayout (493:16)
+and schedule -> execute (16:3). Compose schedules measureAndLayout onto the
+frame/choreographer chain, which dies at t~2s (see prior entry) — hence the
+funnel. Everything downstream (zero-ops captures, stale 5-op cache) is
+consistent with measureAndLayout/dispatchDraw almost never executing.
+
+Additional facts:
+- NODEDUMP: the LayoutNode tree is RICH — 944 nodes, 840 with correct
+  non-zero sizes (360x640 full-screen chains). Composition+measure produce
+  a real tree. (Positions read as packed I64 zero everywhere — possibly a
+  dump-decoding artifact, do not over-trust.)
+- recompositionRunner lambda `<init>` fired 144x with exactly 1 Recomposer —
+  deeply abnormal; the runner coroutine appears to be re-constructed rather
+  than resumed, a broken-continuation signature worth investigating as the
+  possible root of the frame-chain death.
+- The capture path does NOT go through dex AndroidComposeView.dispatchDraw
+  (3 dex executions vs ~120 capture attempts/s); captures re-running every
+  frame with ops=0 for h6086/h95230 means either those views are not the
+  compose content view or the emission path used by the capture yields
+  nothing. Identify which view handle is the compose owner before deeper
+  draw-side analysis.
+
+Next probes: (1) Choreographer.postFrameCallback dex-side call count/timing
+vs host pushes — is compose still asking after t=2s? (2) the
+recompositionRunner re-construction — dump the resume path of a woken
+continuation: does invokeSuspend continue at the suspension label or restart
+the body? (3) identify which handles are the compose owner views.
+
+## Continuation-resume anomaly narrowed (2026-12-05, same day continued 2)
+
+Method-level counts in tasks.org (13s run, mtrace filter "Recomposer"):
+
+```
+recompositionRunner$2:        <init> 144   create 72   invokeSuspend 72
+runRecomposeAndApplyChanges$2: <init> 2    invokeSuspend 5   (no create churn)
+Recomposer$$ExternalSyntheticLambda0: <init> 107  invoke 9
+```
+
+Healthy kotlin coroutine signature = invokeSuspend >> init (one state machine
+resumed many times): runRecomposeAndApplyChanges$2 shows exactly that. The
+recompositionRunner machine instead has init == invokeSuspend: every single
+invocation happens on a FRESHLY CONSTRUCTED state machine — the suspended
+computation is never resumed; the suspend point is re-entered from scratch
+each time. This is the precise broken-continuation signature behind the
+frame-chain death: the runner never advances past its first suspension, so
+the apply observer / frame processing pipeline that lives deeper in the
+runner body never operates, so invalidations stop producing frames (funnel
+493 -> 3 documented above).
+
+Ground truth from androidx compose-runtime source (Recomposer.kt):
+runRecomposeAndApplyChanges() = recompositionRunner { ... } — called once
+per composition; recompositionRunner itself is invoked once. Neither should
+ever be re-entered. The 72 re-entries are an artifact of the runtime's
+resume path for THIS particular continuation shape (withContext +
+registerApplyObserver + suspend-resume through deriveStateLocked), while
+simpler continuations elsewhere resume correctly (data flows, WorkManager).
+
+Key open question for the next probe: which resume path re-invokes create —
+suspects are (a) the DispatchedContinuation resume machinery re-calling the
+suspend function entry instead of continuing the saved state machine object,
+(b) the `label` field of the state machine reading as 0 on resume (field
+persistence or object identity bug — e.g. the continuation object being
+re-instantiated during GC or heap moves), (c) withContext's segmented
+re-entry. Probe: log the handle identity of the continuation object across
+resumes — if the handle CHANGES, object identity is broken (b); if stable
+but label resets, it's field persistence; if the path never reaches the
+same object, it's the dispatch machinery (a).
+
+Also ruled out this round: main-attributed parks = ZERO in 13s (only kotlinx
+workers + DefaultExecutor park, both restart-safe by design) — the
+restart-from-top unwind model does not corrupt main-thread compose guards.
+
+## Continuation never resumes — confirmed at object granularity (same day cont. 3)
+
+Receiver-handle tracing added to mtrace. Verdict for recompositionRunner$2
+in tasks.org (11s run):
+
+```
+distinct invokeSuspend handles: 72, total invokes: 72
+handles invoked more than once: 0
+invoke handles that were ever constructed: 72/72
+```
+
+Every suspension is re-entered on a freshly constructed state machine; no
+continuation object is ever resumed even once. The machinery responsible
+for resuming THIS suspend chain invokes the function entry instead of
+resuming the saved state machine. The first suspension inside
+recompositionRunner is `withContext(broadcastFrameClock)` — prime suspect
+is the withContext/DispatchedCoroutine resume path: withContext resumes
+through a DispatchedCoroutine whose state machine must be re-entered by
+label; a fresh object per resumption means the object the dispatcher
+resumes is the factory, not the saved machine, OR the saved machine's
+completion-chain reference is broken and re-invokes the entrypoint.
+
+Discriminator for the next probe (not yet run): count
+Snapshot.registerApplyObserver entries — the runner body registers the
+observer AFTER withContext is entered. ~72 hits = the body re-progresses
+that far every time (stall is deeper, inside the coroutineScope/block);
+very few hits = withContext itself never resumes (stall at the first
+suspension — the withContext resume path is the leaf).
+
+## Stall localized: withContext never resumes (same day cont. 4)
+
+Snapshot-method tracing in tasks.org: SnapshotKt/Snapshot machinery is hot
+(getSnapshotId 5385, readable 4022, currentSnapshot 3800 — snapshot reads
+happen constantly) but `registerApplyObserver` is NEVER CALLED — zero hits
+in 10s, though the observer-registration machinery would match the same
+class filter. In recompositionRunner's body the registration is the first
+statement inside `withContext(broadcastFrameClock) { ... }` — so the runner
+never gets past the withContext entry. The suspension that never resumes
+is the withContext itself, the runner's FIRST suspension point.
+
+Since withContext(broadcastFrameClock) adds only a context element (no
+dispatcher change), correct kotlinx execution takes the UndispatchedCoroutine
+direct path — no re-dispatch, no fresh state machine. The observed
+restart-per-resumption means either the context-equality/interceptor check
+mis-evaluates in dex execution (falling into the DispatchedCoroutine path)
+or the undispatched resume machinery itself re-invokes the entrypoint.
+THIS is the narrowest leaf yet: the resume semantics of withContext /
+ScopeCoroutine / startCoroutineCancellable in the dex runtime.
+
+Note the contrast: the big work lambda (runRecomposeAndApplyChanges$2)
+does resume correctly (2 inits, 5 invokeSuspects) — plain coroutine resumption
+works; whatever withContext does differently is where the break lives.
+
+Suggested next probes: (1) dex-disassemble kotlinx's withContext + Dispatched
+/UndispatchedCoroutine resume chain and audit the intrinsics shims
+(startCoroutineCancellable, DispatchedCoroutine.isDispatchNeeded /
+threadContextElements inference) for host-emulated methods involved;
+(2) test in isolation: a dex harness that runs withContext(EmptyCoroutineContext
+or an added element) inside a suspend fun, suspends, resumes — check whether
+the state machine object is reused. That repro would be the regression test
+for the fix.
+
+## Ruled out: CoroutineContext shim plus/minusKey (same day cont. 5)
+
+CTXDBG instrumentation: the host CoroutineContext plus/minusKey/fold shims
+NEVER FIRE in tasks.org (0 hits in 10s) — dex contexts use the dex
+implementations. The receiver-discarding `plus` emulation is a latent bug
+but not implicated in the withContext stall. The withContext resume leaf
+lives in the dex execution of kotlinx's Undispatched/DispatchedCoroutine
+machinery itself — next step per the prior entry: dex-disassemble
+withContext and audit how the interpreter handles its resume, or build the
+isolated repro harness first (much cheaper): a dex suspend fun that enters
+withContext(added element), suspends, and is resumed — checking whether the
+state machine object is reused or re-constructed.
+
+## UNIFIED CAUSAL THEORY — main-thread coroutines cannot suspend (same day cont. 6)
+
+Architecture fact discovered in the VM itself: coroutine suspension is
+implemented NATIVELY only for worker threads — `worker_stack_ranges` /
+`worker_yielders` preserve native stack memory of suspendable worker
+activations (see the GC scan-cache regression tests at lib.rs:11286+).
+The main thread is explicitly a NON-SUSPENDABLE context ("main thread
+edge", jdk/mod.rs:690-ish).
+
+This unifies every observation of the day into one causal chain:
+
+1. The recomposition runner is dispatched main-attributed (compose's
+   AndroidUiDispatcher posts to the main queue).
+2. Main-thread coroutines cannot suspend natively — the only available
+   mechanism is unwind-and-restart-from-top.
+3. Hence: 72 freshly-constructed recompositionRunner state machines, each
+   invoked exactly once, zero resumes — EVERY suspension restarts the
+   runner body from the top. registerRunnerJob/observer registration may
+   partially re-execute but the deep work loop never survives a suspension.
+4. The runner never operates → invalidation processing / frame-clock
+   broadcast machinery inside it never runs → frame posts stop at t~2s
+   (only 4 withFrameNanos registrations ever) → measureAndLayout is only
+   ever driven by the initial synchronous composition path (3 executions)
+   → the funnel 493 onRequestMeasure -> 3 measureAndLayout -> 3
+   dispatchDraw → rows measure but never place/draw.
+5. Worker-dispatched coroutines (Room flows, WorkManager) work because
+   workers ARE natively suspendable — consistent with the entire data
+   pipeline being proven healthy end-to-end.
+
+Open contradiction refinement: the work-lambda invokeSuspend count (5)
+is consistent with the runner re-entering and re-progressing a short
+distance before its first unresumable suspension on each restart —
+restart is not always instant death, only death AT the first suspension.
+performRecompose (9x) is driven by initial composition / direct
+invalidation paths, not the runner.
+
+Fix directions (design decision needed — significant):
+(a) Implement native suspend/resume for main-thread coroutines — the
+    main thread cannot yield its native stack the way workers do (it is
+    the host event loop thread), so this requires either green-thread
+    emulation of the main queue or rearchitecting drain execution onto a
+    suspendable stack. LARGE.
+(b) Make suspension points used by compose actually resume-capable under
+    the restart model — impossible in general: restart-from-top cannot
+    resume mid-body.
+(c) The pragmatic middle: run the recomposition machinery itself on a
+    worker-attributed suspendable context — deviates from Android
+    threading semantics but compose's snapshot system is thread-local
+    anyway; correctness depends on which thread the Recomposer observes.
+    RISK: main-thread checkers (Room assertNotMainThread) exist precisely
+    because some work must not move; but the recomposition loop is not
+    Room's concern. This is an experiment worth trying behind an env flag:
+    attribute AndroidUiDispatcher-posted continuations of the Recomposer
+    classes as worker-suspendable.
+
+Before any fix: build the isolated repro — a dex suspend fun launched
+main-attributed that suspends once and is resumed; measure whether the
+state machine resumes or restarts. That harness becomes the regression
+test for whichever fix lands.
+
+## Restart lifecycle precise structure (same day cont. 7)
+
+Per-cycle object forensics: TWO distinct objects per iteration — the suspend
+lambda (init+create, e.g. h7517) and the state machine it mints
+(init+invokeSuspend, e.g. h7529). The lambda is the object literal created
+by the `recompositionRunner { ... }` CALL SITE inside
+runRecomposeAndApplyChanges. Its reconstruction every cycle proves the
+enclosing invocation repeats — i.e. the coroutine LAUNCH runnable itself
+re-executes from the top each iteration. This is the restart-from-top
+unwind signature, not a resume-path bug: the runner hits an unresumable
+wait inside its first activation, the main-attributed execution unwinds,
+the posted launch re-runs. Prime suspect wait primitive: monitor-enter of
+`synchronized(stateLock)` in registerRunnerJob (before the never-observed
+registerApplyObserver). Counter-evidence to reconcile: zero main-attributed
+parks in drain logs — the unwind path for main-attributed launch runnables
+may bypass the park-logging arms (nested-drain early return) or the wait
+is not a park at all but an emulation-level block. Next experiment:
+instrument monitor-enter contention/parking in main-attributed execution
+and correlate with recompositionRunner$2 construction bursts.
+
+## Monitor-enter theory dead; the launch-restart mystery remains (same day cont. 8)
+
+lib.rs:9957 — monitor-enter/exit are NO-OPs in this VM ("single-threaded
+no-ops"): synchronized never parks and never excludes. Since all dex
+execution is serialized on one OS thread (worker coroutines resume
+synchronously inside the drain), this is memory-safe — but it kills the
+monitor-park theory of the runner restart, and composition churn is
+already dead (exactly 1 Recomposer). The residual mystery: with exactly
+one Recomposer and no composition re-setup, the runner launch re-executes
+72 times. Since the kotlin state machine object IS the runnable in
+kotlinx's launch/resume machinery, correct resumption cannot produce this
+at all — so either (a) the wake path re-posts a DIFFERENT object than the
+suspended state machine (e.g. re-posting the outer launch closure), or
+(b) the kotlin-level suspend never actually stores the continuation and
+every "suspension" is really a restartable unwind of an emulation-level
+wait. The next probe must trace which object handle is enqueued when the
+runner's continuation should resume: capture the sequence enqueue/run
+handles around each recompositionRunner$2.<init> burst and check whether
+the enqueued runnable IS the previous state machine (correct) or a
+composable-launch wrapper object (the restart vector).
+
+## Restart cycles are synchronous and back-to-back (same day cont. 9)
+
+Combined DRAINDBG+MTRACE capture: recompositionRunner restart cycles run
+IMMEDIATELY back-to-back within single execution stretches (cycle N+1
+construction directly follows cycle N's invokeSuspend with nothing in
+between) — this is NOT drain-pass-spread restart-from-top, it is a hot
+synchronous loop. Each cycle ends with a worker-attributed enqueue
+(main=false) right after invokeSuspend returns. Reinterpretation pressure:
+kotlin creates a fresh state machine per suspend-function CALL — so the
+repeated construction means the `recompositionRunner(...)` call site
+re-executes each time, which happens if the enclosing
+runRecomposeAndApplyChanges machine re-executes its body on resume (label
+dispatch broken) OR if a genuine loop in the runner machinery re-invokes.
+The outer machine counts (2 inits / 5 invokeSuspects) are too small to
+explain 72 inner constructions by simple per-resume re-invocation —
+suggesting the multiplication happens inside ONE activation: the state
+machine's label/switch dispatch may loop re-executing the call segment.
+Next probe must be dex-bytecode-level: disassemble
+runRecomposeAndApplyChanges$2.invokeSuspend and audit the interpreter's
+resume entry — specifically how the kotlin `label` field and the
+result-machine threading survive the native suspend/resume boundary when
+the activation is a worker coroutine vs a plain main-queue runnable.
+Also new in this capture: `[unpark] thread=N UNRESOLVED` events — unpark
+delivery misses exist in the same window (frozen leaf, do not chase, but
+note the correlation).
+
+## Reinterpretation caution: recompositionRunner$2 is a suspend LAMBDA, not the runner's own machine (same day cont. 10)
+
+Kotlin compiler detail missed earlier: named suspend functions do NOT get
+a `create` method on their state machine — only suspend lambdas do.
+`recompositionRunner$2` has create+invokeSuspend, so it is a suspend
+lambda defined inside recompositionRunner — almost certainly the
+`withContext(broadcastFrameClock) { ... }` BLOCK itself. Construction
+counts still imply recompositionRunner/the withContext entry executes 72
+times, but the signature no longer directly proves the runner never
+resumes — it proves the withContext ENTRY repeats. Burst structure: 6
+clusters of ~12 rapid-fire reconstructions (62/71 gaps are 4-ish lines).
+Twelve-per-burst is suspiciously bounded — either a retry cascade per
+invalidation trigger, or legitimate repeated withContext entries driven
+by an outer loop that IS making progress. The cheap disambiguator remains
+the dex disassembly of the exact lambda's invokes + the enclosing
+machine's label flow. All of this refines but does not overturn the
+funnel facts: measureAndLayout/dispatchDraw almost never execute, frames
+die at t~2s, and the compose content never draws.
+
+## Capture-path forensics — view identities and dead ends (same day cont. 11)
+
+REDRAWDBG with class attribution (new this round): the three captured
+views in tasks.org are
+  - h6086  ComposeView (wrapper)          capture ops=0 every frame
+  - h95200 AndroidViewsHandler            capture ops=0 every frame
+  - h104767 AndroidComposeView (the owner) captured 5 ops once early,
+    then never re-captured — its invalid seq stops changing
+
+Negative results that close off branches:
+- `duringMeasureLayout` is NOT stuck: zero capture skips over a full run
+  (new OVELO_DRAWDBG capture-skip counter) — the interrupted-measure
+  reentrancy-bit theory is dead.
+- The ComposeView/AndroidViewsHandler empties are genuine: those views
+  have no content; all content lives in the owner.
+- Prior session finding stands: OVELO_COMPOSE_REDRAW (forced recapture
+  every frame) does not produce rows either — so recapture is not the
+  blocker; the row content never enters the owner's draw op stream.
+- The capture does understand dispatchDraw (has_dd chain check), so the
+  dex dispatchDraw count of 3 vs ~120 captures/s means the capture path
+  mostly does NOT invoke the dex draw — because the cache is valid
+  (seq unchanged) for the owner, and the two wrapper views legitimately
+  draw nothing. The owner's draw emission itself has only run a handful
+  of times all session.
+
+Synthesis: everything reduces to the same upstream death — recomposition
+stops at t~2s, so no new content exists to invalidate or draw. The
+R8-merged packed-switch state machines (recompositionRunner$2 shares its
+merged class with Room transaction continuations — disassembly this round)
+remain the prime suspect area for the resume corruption, together with
+the burst-pattern withContext re-entry. Next concrete step unchanged:
+isolated repro harness for main-attributed suspend/resume.
+
+## tasks.org empty-list root cause FOUND: migration path missing — CommonMigrations never constructed (Dec 5 cont.)
+
+Major reframing — the visual ground truth changes everything: tasks.org
+renders its scaffold PERFECTLY (top bar, bottom bar, FAB, texts all
+correctly placed and drawn). The compose measure/draw pipeline WORKS for
+composed content. The empty middle is a DATA problem, not a draw problem.
+
+Evidence chain (all verified this round):
+1. user_version stuck at 98; v98 tasks table lacks the `status` column
+   that the version-99 entity requires → every tasks query fails →
+   empty list. Manually adding the column + bumping to 99 changes the
+   frame entirely (white screen — different downstream failure).
+2. Room's open throws `IllegalStateException` inside
+   `RoomConnectionManager.onMigrate` — uncaught on multiple threads —
+   so the database NEVER opens successfully.
+3. SQL tracing (OVELO_DBDBG): the migration's ALTER never executes, the
+   post-migration validation queries (table_info) never run — the throw
+   happens BEFORE any migration SQL.
+4. The emulation itself is HEALTHY: PRAGMA user_version reads back 98
+   correctly, TEXT columns read correctly (`wal`, the room identity hash
+   all come back as proper Text), queries execute. The earlier belief
+   "TEXT columns come back null" does not reproduce on the bundled
+   driver path — the reads are fine.
+5. mtrace shows migration objects ARE constructed — but ONLY the legacy
+   `org/tasks/db/Migrations` set (MIGRATION_35_36, noop, migration_81_82
+   — the legacy file ends at MIGRATION_90_91!). NOT ONE
+   `CommonMigrations` construction in the whole run.
+6. Source confirms: `Migrations.migrations()` (legacy) ends at v91;
+   versions 92-99 including MIGRATION_98_99 exist ONLY in
+   `CommonMigrations.all` (org.tasks.data.db). AndroidModule.kt:124
+   wires CommonMigrations; ProductionModule.kt:44 wires legacy.
+7. CONCLUSION: the migration container for the main database lacks any
+   98→99 path because CommonMigrations is never constructed/registered
+   in the VM → findMigrationPath fails → IllegalStateException in
+   onMigrate → open fails → empty list, no INSERTs, task creation broken.
+
+OPEN LEAF (next session start here): why is CommonMigrations never
+constructed? Candidates: (a) the wrong dagger module builds the Database
+(ProductionModule legacy path winning over AndroidModule), (b) a static/
+object initialization ordering bug in the VM — `CommonMigrations.all` is
+an object property whose initializer never runs, (c) lazy provider never
+triggered. Decisive experiment: mtrace the database builder/provider
+methods (`AndroidModule`, `ProductionModule`, `Database;` constructor,
+`CommonMigrations` object <clinit>) and see which module creates the db
+and whether the migrations list is built. Then trace findMigrationPath's
+map operations if the container turns out populated.
+
+Secondary observations this round:
+- packed-switch implementation audited — no obvious bug, and a unit test
+  exists; OVELO_SWITCHDBG instrumentation already present.
+- R8 horizontally merges state machines: recompositionRunner$2 and
+  RoomConnectionManager continuations share merged dispatch on
+  $r8$classId — a packed-switch misdispatch here would corrupt coroutine
+  flow broadly; still unproven either way.
+- viewdbg invalidate lines now include class attribution: invalidations
+  DO fire on AndroidComposeView (16x/run) — the invalidation path works.
+- capture forensics: the owner capture re-runs only when invalidations
+  happen; since compose content is EMPTY (no rows), recapture correctly
+  yields little. The frame-chain/coroutine investigation may be moot for
+  tasks.org if the data fix alone populates the list — REASSESS after
+  the migration fix lands.
+
+## BREAKTHROUGH: tasks.org renders its onboarding screen perfectly — compose pipeline healthy (Dec 5 cont. 2)
+
+Decisive experiment chain:
+- The APK's schema version is 98, NOT 99: `MIGRATION_98_99` does not
+  exist anywhere in the APK's dex (the master-branch source tree at
+  /tmp/tasks-src is NEWER than the installed APK — version_code 151410 —
+  and misled earlier analysis; highest literal migration in the dex is
+  94_95 with gaps filled by anonymous objects).
+- The pre-existing `database` file was a FOREIGN ARTIFACT at
+  user_version 98 whose schema did not match the APK's v98 expectations
+  (it was crafted/seeded in earlier sessions against the master-branch
+  schema). Room's post-open validation failed → IllegalStateException in
+  onMigrate/open → database unusable → empty task list. The probes and
+  the missing `status` column were artifacts of this mismatch, not VM
+  bugs. The earlier "TEXT columns null" and "migration chain stall"
+  beliefs are both dead: reads are healthy and no migration is even
+  needed when the db matches the app.
+- After deleting the database files, the app recreated `database` at
+  user_version 98 itself and rendered the ONBOARDING screen — blue
+  checkmark vector logo, three buttons, dark theme, all pixel-clean.
+  This is a full complex compose screen — measure/layout/draw of text,
+  vector drawables, shaped buttons all working.
+
+Consequences:
+- The compose frame-chain/coroutine investigation is DEPRIORITIZED for
+  tasks.org: rendering works at interactive quality. Whatever those
+  issues affect (animations, continuous recomposition) they do not block
+  content.
+- NEXT: interactive flow — tap "Continue without sync", verify the main
+  list empty-state renders, create a task, verify insertion + display.
+  That exercises the full Room write path end-to-end.
+- The v98 foreign-artifact db is backed up at /tmp/dbbak/database.v98
+  if ever needed; the canonical tasks.org pixel baseline must be
+  re-established from the fresh-db flow (onboarding md5
+  29816004e28133b6650bf2940391602e at 12s, window 472x784).
+
+## tasks.org interactive verification + the sharp remaining leaf (Dec 5 cont. 3)
+
+Verified working end-to-end with the fresh self-created v98 database:
+- Onboarding renders perfectly; tapping "Continue without sync"
+  NAVIGATES to the main screen (touch input + navigation work);
+  onboarding completion persists across restarts.
+- The main list screen shows its scaffold and a loading spinner.
+- TEXT reads are fully healthy — workspec rows come back with all text
+  columns intact; the "TEXT columns null" theory is definitively dead.
+- The tasks COUNT query executes and returns the correct count
+  (`Integer(3)` after inserting 3 rows directly into the app's own
+  database) — the DAO/read path works and sees real data.
+
+The sharp remaining leaf: the list ROW query never executes — no
+`SELECT tasks.*`/row fetch appears in DBDBG logs at all, only COUNTs —
+and the spinner spins forever. Some flow-driven queries DO run (tagdata
+drawer counts, caldav account selects), so it is not a universal
+coroutine failure. Hypothesis space: (a) the list flow's collection
+coroutine suspends and never resumes (the main-attributed coroutine
+restart problem), while runBlocking/eager queries complete; (b) the
+invalidation-tracker subscription inside the flow never fires its
+initial emission. Distinguisher for next session: mtrace the generated
+DAO list method + the flow's collect/emit methods to see whether
+collection starts and where it stops.
+
+Also observed: FAB "+" tap does not open the creation sheet — the
+previously-frozen FAB leaf. Since rendering/navigation/input now all
+work, this leaf deserves re-examination AFTER the row-query leaf; the
+FocusRequester warning in logs is a candidate but also appears on real
+devices.
+
+Process note: the foreign-artifact database cost days of misdirected
+analysis. Canonical fixtures must be app-generated: the current fresh-db
+state (onboarding completed, 3 manually inserted tasks at
+`~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/
+ovelo/databases/database`) is the correct baseline — do not delete.
+
+## mtrace anatomy of the stuck list query (Dec 5 cont. 4)
+
+TaskDao trace (fresh correct db, 3 rows present):
+- `TaskDao.fetchTasks` (the interface method — kotlin default impl in
+  the interface) is entered 6× per run; its continuation
+  `TaskDao$fetchTasks$1` is constructed 3× but never shows create or
+  invokeSuspend — normal for the first synchronous segment, so the
+  first segment DOES start.
+- CRITICAL: no `TaskDao_Impl` row-query method ever fires (constructor
+  once, zero query methods) — execution never crosses from the interface
+  default body into the generated implementation's actual query path,
+  hence no row SQL in DBDBG.
+- Contrast: `TaskDao_Impl$countRaw$2` create+invokeSuspend fire 12× each
+  and the count query completes with correct results — the impl IS
+  reachable for count queries, so the failure is specific to the
+  fetchTasks flow path, not general impl dispatch.
+- Interpretation candidates: (a) fetchTasks's first segment suspends
+  before delegating (dispatcher hop) and resumption never happens —
+  consistent with the main-attributed coroutine restart problem; the
+  count queries may complete because their callers use runBlocking or
+  because they never hit the same hop; (b) the flow collection driving
+  fetchTasks never gets its first emission upstream.
+- NEXT concrete step: disassemble the interface default body of
+  TaskDao.fetchTasks (rrdis `Lorg/tasks/data/dao/TaskDao$fetchTasks$1;`
+  and the interface method itself) to see exactly what the first
+  segment does before suspending — then verify whether the dispatcher
+  hop it uses is one of the broken-resumption paths.
+
+## Soak test: the stall is permanent (Dec 5 cont. 5)
+
+90-second soak with the correct fixture (onboarding done, 3 rows in
+tasks): the list row query NEVER fires — permanent stall, not slow
+frames. fetchTasks IS entered (6x) and suspends at performSuspending;
+resumption never happens. Count queries complete synchronously in their
+first segment (create==invokeSuspend counts, zero resumptions) so they
+never depend on the broken resume path. Suspicion ranking for next
+session: (1) resumption of a suspended coroutine whose dispatch lands on
+a main-attributed context silently never happens — the unified coroutine
+theory; (2) the connection-pool acquire suspends on a mutex/channel
+whose wakeup never fires (contention-dependent, would explain why some
+queries complete). Concrete cheap experiment for next session: a
+minimal dex test that suspends in withContext on the main dispatcher and
+checks resumption — the isolated repro harness already identified as
+needed. `java.time.Instant.isAfter` IS implemented (time.rs:913) — not
+the leaf.
+
+## SMOKING GUN: lifecycle crashes on worker threads — the actual row-query killer (Dec 5 cont. 6)
+
+Found in plain sight in the run logs: repeated UNCAUGHT
+`IllegalStateException` in thread `worker-task`, thrown from
+`LifecycleRegistry.enforceMainThreadIfNeeded`. androidx.lifecycle
+(2.6+) enforces main-thread on registry operations; in this VM those
+operations are executing in worker-attributed contexts, so
+`Thread.currentThread()` (lang.rs:4111 — returns `vm.cur_thread` for
+the executing context) is not the main thread object and the check
+throws. Whatever coroutine was driving lifecycle-dependent work dies —
+including the list flow collection (`collectAsStateWithLifecycle` /
+`repeatOnLifecycle` patterns) — so the row query is never issued and
+the spinner never clears. Unifies every observation: background queries
+unaffected (no lifecycle), scaffold renders (composition itself is not
+lifecycle-enforced), navigation mostly works.
+
+The ALLWORKER experiment (forcing every enqueue to worker attribution)
+changed NOTHING — same pixels, same missing query — evidence AGAINST
+the simple main-attributed-suspension-loss theory, now deprioritized.
+
+Tension that makes the correct fix non-obvious: Room's own
+`assertNotMainThread` needs worker contexts to be genuinely non-main
+(the existing THRDBG instrumentation at lang.rs:4121 already probes
+`isMainThread$room_runtime`), while lifecycle needs UI-driven registry
+operations to be main. The emulation cannot simply answer "main" for
+everything. The real question for next session: WHY do lifecycle
+registry operations execute worker-attributed at all — the mutation
+chain starts from main-dispatched coroutines (lifecycleScope is
+Main.immediate). Trace one crashing mutation back to its enqueue
+attribution: which dispatch or resume landed it on a worker. Suspects:
+(a) a resume after suspension loses main attribution (the drain
+executes resumed continuations with the attribution of the RESUMING
+context, not the original), (b) worker context contamination through
+flow machinery (flowOn/channel transforms), (c) compose's own
+recomposition context being worker-attributed and driving lifecycle
+callbacks. Fix direction depends entirely on which — this is the next
+session's first experiment.
+
+## attr-fallback measured: zero — attribution IS recorded (Dec 5 cont. 7)
+
+DRAINDBG run: zero `[drain] attr-fallback` hits — every resumed
+coroutine continuation has a recorded enqueue-time attribution. The
+worker-attributed lifecycle execution is therefore NOT a fallback
+artifact: either the lifecycle-mutating continuations are enqueued with
+worker attribution at dispatch time, or the lifecycle operations
+genuinely originate inside worker-context coroutine segments (inherited
+context). Next session's experiment: THRDBG-style targeted logging of
+`currentThread` callers in the lifecycle enforcement path — capture the
+full dispatch chain of one crashing mutation (which dispatcher enqueued
+the continuation, with what attribution, and what the parent context
+was). A cheaper alternative: log `[drain] enqueue` lines filtered to
+lifecycle-affected runnable classes and check the recorded main flag at
+enqueue time — if main=true enqueues still crash, attribution is being
+overwritten downstream; if they are worker from the start, trace why
+the collecting coroutine's context is worker (flowOn/collectIn
+propagation).
+
+## Measurement caution: lifecycle crashes are intermittent (Dec 5 cont. 8)
+
+Cross-run comparison: `enforceMainThread` crashes appear in some runs
+(8 in aw.log) and are absent in others (0 in lf.log, a plain run; 0 in
+the MAINPIN run). They are NOT a deterministic feature of the stall,
+and MAINPIN's zero count is consistent with pure run variance — the
+MAINPIN "fix" evidence is inconclusive, and rows do not appear either
+way. The lifecycle-crash theory is downgraded to a contributing
+symptom, not the root cause. Lesson reinforced: single-run observations
+in this app are unreliable; every causal claim needs a multi-run count.
+
+What remains invariant across ALL runs: the list row query never fires,
+fetchTasks is entered repeatedly without reaching the impl query path,
+background/count queries complete, and the spinner never clears. The
+stall is in the flow/coroutine machinery between the UI collection and
+the query execution — the single most direct unexplored measurement:
+whether `performSuspending` for the fetchTasks call ever returns at all
+(instrument its caller-side continuation label values, not just method
+entries — a resumed machine continues at label!=0 and would prove
+resumption happened; zero such resumes means the suspension truly never
+completes vs completes-with-error upstream).
+
+## Row-query stall: execution model mapped, key misinterpretation corrected (Dec 5 cont. 9)
+
+**Execution model established** (mod.rs:1010-1165): worker runnables run
+inside corosensei coroutines (64MiB stacks, yielder-based suspension);
+MAIN-attributed runnables run directly on the host main thread via
+`run_on_main` with NO coroutine — `suspend_worker_until` is a no-op
+there, main-attributed execution cannot host-suspend. cur_thread is
+correctly maintained in both paths (runnable_thread map / main_thread_h).
+
+**Correction of a prior misread**: the "performSuspending$2 create ==
+invokeSuspend (275/275), zero resumes" measurement proved NOTHING —
+the inner lambda is a one-shot query block; it never resumes BY DESIGN.
+The resumption target that matters is the CALLER's continuation
+(TaskDao$fetchTasks$1), which was never measured. Discard that evidence.
+
+**The one hard clue**: the full crash trace
+`repeatOnLifecycle$3$1.invokeSuspend → LifecycleRegistry.removeObserver`
+executing inside `kotlinx/coroutines/scheduling/CoroutineScheduler`
+worker — the continuation resumed on the DEFAULT scheduler, not Main.
+Since the host Main `dispatch` shim always enqueues main=true, this can
+only happen if the continuation's context lost its Main dispatcher
+upstream — i.e. the coroutine was built without the dispatcher in its
+context. Prime suspect chain: `Dispatchers.Main.immediate + Job` style
+merges where the host dispatcher is the plus RECEIVER — the host shim
+(plus returns args[1], dropping the receiver) only fires when the
+static class is exactly CoroutineContext/Element; CTXDBG shows zero
+hits for those exact classes, but call sites with a DIFFERENT static
+receiver type (e.g. MainCoroutineDispatcher/CoroutineDispatcher) would
+miss the shim entirely and fall into the generic host-object path —
+uninvestigated. NEXT: (a) extend CTXDBG to log ALL CoroutineContext-ish
+method calls (plus/minusKey/get/fold) on ANY host object regardless of
+static class, (b) disassemble the scope-construction sites to find the
+exact static types at the plus invocations, (c) check what the generic
+host fallback returns for unshimmed plus — if garbage/null, the context
+chain breaks exactly as observed.
+
+## plus-shim theory fully dead (Dec 5 cont. 10)
+
+Broadened CTXDBG logs every plus/minusKey/fold invocation on ANY host
+receiver regardless of static class: ZERO hits in a full run. Since
+`universal` is provably the method path for the host Main dispatcher
+(it carries the isDispatchNeeded/dispatch arms), plus is NEVER invoked
+on host objects at all — context construction in the app must go
+through dex-side paths that never touch the host dispatcher as a
+plus receiver. The entire plus-shim family of theories is dead.
+
+Open mechanism, restated cleanly: `repeatOnLifecycle$3$1.invokeSuspend →
+removeObserver` runs inside the kotlinx CoroutineScheduler (crash trace
+evidence). Two live readings: (a) the coroutine was NEVER main — the
+launch itself resolved to the default scheduler, so the whole chain
+(launch, collect, finally) runs on workers; the crash is then just the
+visible symptom; (b) attribution is lost mid-chain at a resume. Reading
+(a) is now the more economical hypothesis — if launch itself defaults,
+there is nothing to lose. The discriminating measurement: whether ANY
+repeatOnLifecycle/lifecycleScope frame EVER executes main-attributed —
+instrument dispatch_task/run_on_main with a class-name filter for
+RepeatOnLifecycle and compare enqueue attribution vs execution thread
+directly. Also worth checking: how `launch` resolves its dispatcher when
+the scope context IS correct — the intercept step
+(`CoroutineDispatcher.interceptContinuation`) is a host-object method on
+the Main dispatcher — if unimplemented/stubbed, the continuation wrapper
+kotlinx relies on for resumption never forms and all resumes fall to the
+submitting scheduler — CHECK FIRST: interceptContinuation is the one
+dispatcher method never audited.
+
+## interceptContinuation implemented — unaudited hole found, fix landed, rows still missing (Dec 5 cont. 11)
+
+`CoroutineDispatcher.interceptContinuation` was COMPLETELY unimplemented
+in the host Main dispatcher shim — zero occurrences in the codebase. In
+kotlinx this builds the DispatchedContinuation wrapper every resume
+depends on; without it the generic host-object fallback answered with a
+placeholder, so Main-launched coroutines lost dispatch-back and resumed
+on whatever thread completed them — the exact mechanism behind
+`repeatOnLifecycle` running inside the CoroutineScheduler and the
+lifecycle enforcement crashes. Implemented by instantiating the real dex
+`kotlinx/coroutines/internal/DispatchedContinuation` with (dispatcher,
+continuation) — class presence verified in the APK dex.
+
+First results: no instantiate failures, zero lifecycle crashes in the
+measured run; new sidebar queries observed (tagdata/places counts) but
+the tasks ROW query still does not fire and the scaffold md5 is
+unchanged. Critical verification gap: it is NOT yet confirmed the shim
+even FIRES — interception is invoked on whatever ContinuationInterceptor
+sits in each coroutine context, and if upstream context construction
+never puts the host dispatcher there (the unanswered question), the shim
+never runs. NEXT: (1) add a fire counter to the interceptContinuation
+arm; (2) if it never fires, trace where coroutine contexts get their
+interceptor — check whether the host `get` shim (answers only for
+ContinuationInterceptor keys by class-name match) actually recognizes
+the key object the app passes — the key recognition is string-based
+(`contains("ContinuationInterceptor")`) and R8 may rename or wrap the
+key class, in which case context.get(ContinuationInterceptor) answers
+null and EVERY interception silently never happens — this would be a
+shallower root cause producing the identical symptom chain.
+
+## interceptContinuation NEVER FIRES (Dec 5 cont. 12)
+
+ICDBG instrumentation on the new interceptContinuation arm: ZERO hits in
+a full run. The implementation is correct but dead code in practice —
+interception is never invoked on the host dispatcher. Implication: the
+app's coroutine machinery does not route through Dispatchers.Main at all
+in the paths that matter — compose uses its own dex-side
+AndroidUiDispatcher, and even the Main-attributed enqueues observed
+(LiveData$1) likely arrive through android.os.Handler host paths, not
+kotlinx. The investigation pivots: the resume machinery that matters is
+the DEX-side dispatcher chain (AndroidUiDispatcher / kotlinx base
+CoroutineDispatcher.interceptContinuation, DispatchedContinuation,
+the Handler-backed dispatch). Next: verify whether dex-side
+CoroutineDispatcher.interceptContinuation executes (mtrace it), and
+whether DispatchedContinuation.resumeWith ever runs — if interception
+happens dex-side but resumeWith never fires, the breakage is in the
+enqueue→drain→continue chain for dex dispatchers, not the host shim.
+
+## Row-query anatomy refined: everything works except the flow's query invocation (Dec 5 cont. 13)
+
+Extensive mtrace anatomy of a full run:
+- DB layer is FULLY functional: 231 rawQueryWithFactory through the host
+  support path, Cursor.getLong 2049 / getString 324 / moveToNext 320 —
+  but ALL of it is WorkManager tables (workspec 33 columns explains the
+  getLong volume). The support path never sees a single tasks-table
+  query (DBDBG `[db] query` covers it — zero `FROM tasks` non-count).
+- sqldbg line 1551 only logs the INSERT arm — rawQuery is silent by
+  design gap; `[db] query rows=` under DBDBG is the support-path signal.
+- tasks.db in the sandbox is a LEGACY opentasks-provider schema
+  (Alarms/Categories) — unrelated red herring, not the Room database.
+- kotlinx machinery is alive: 894 DispatchedContinuation inits (the
+  interceptContinuation dex path works — CoroutineDispatcher.
+  interceptContinuation itself is R8-inlined, hence zero entries),
+  BaseContinuationImpl.resumeWith 939, releaseIntercepted 860.
+- ChannelFlow pipeline active end-to-end: produceImpl/collectTo/
+  TransformLatest (flatMapLatest) all fire.
+- createFlow churn is NOT steady-state: two discrete bursts (t0-2: 458,
+  t6-7: 140) then silence — boot noise, not a restart loop. MAINPIN has
+  no effect on it. The crash-churn theory is dead.
+- ViewModels are created exactly once each — no viewmodel churn.
+- The count/row query lambdas are one R8-merged class
+  (TaskDao_Impl$countRaw$2, dispatched by the `$r8$classId` byte):
+  36 init / 18 create / 18 invokeSuspend, but only 2-4 count SQLs ever
+  prepare. invokeSuspend of the merged class provably runs more often
+  than count can explain — so either (a) row-lambda invocations enter
+  and die before/at the packed-switch (byte-field misread sending them
+  down the wrong branch or a dead target), or (b) they run the correct
+  branch but the branch diverges before `SQLiteConnection.prepare`.
+  Disassembly of the row branch: throwOnFailure → prepare($_sql) →
+  bind via RoomRawQuery lambda → columnIndexOf reads — no suspension
+  points inside: if entered correctly, prepare MUST fire. It never does.
+- SHARPEST NEXT EXPERIMENT: instrument the VM's iput-byte/iget-byte and
+  packed-switch resolution for the $r8$classId byte — log which classId
+  values the merged countRaw$2 instances carry and which switch target
+  invokeSuspend actually jumps to. If classId=1 instances exist but the
+  row branch never prepares, the packed-switch/byte semantics are broken
+  in the VM — which would ALSO explain why recomposition lambdas and
+  other R8-merged state machines across ALL apps misbehave — a much
+  bigger blast radius than the db layer. A synthetic dex regression test
+  (two merged lambdas dispatched by byte classId, assert both branches
+  reach) can pin it without the app.
+
+## Emission anatomy: room3 flows DO emit, but never the tasks row flow (Dec 5 cont. 14)
+
+- `TriggerBasedInvalidationTracker$createFlow$1$2.emit` fires 9 times —
+  the room3 flow pipeline CAN emit — but the tasks row query SQL never
+  prepares, so those emissions belong to other flows (settings/caldav).
+- One query-lambda sql instance (heap ref constant across inits) is
+  constructed 6 times — a reactive re-fire pattern proving invalidation
+  → re-query works for SOME flow; it is not the row flow (no new SQL).
+- classId byte fields round-trip correctly (iput/iget I32 verified);
+  all observed countRaw$2 instances carry classId=0 — but the merged
+  class serves MANY lambdas (10+ distinct $_sql strings), so classId is
+  not the row/count discriminator — the packed-switch theory weakens;
+  the merged class is a union of most single-arg TaskDao query lambdas.
+- FileLock block/unblock balanced 107/107, pool machinery cycling.
+- Net: the row flow either never gets constructed/collected, or its
+  query invocation never enters the lambda body. Everything downstream
+  of a hypothetical emission is unproven but nothing upstream except
+  the flow-start itself is demonstrably broken.
+- REMAINING SHARPEST PROBES: (1) trace `$_sql` STRING CONTENTS — resolve
+  the refs to their text (extend ftrace to dereference Str objects) and
+  check whether the row-query SQL string is ever even instantiated in a
+  lambda — if it never is, the break is INSIDE fetchTasks before lambda
+  construction (an early return / branch on the filter input!); (2) the
+  fetchTasks continuation is created 3x but create/invokeSuspend never
+  fire for it — verify: if the state machine truly never steps, the
+  invocation of fetchTasks itself diverges at its first instruction —
+  consistent with an input-dependent early exit (the filter argument!).
+  This reframes the hunt onto the FILTER object the UI passes: if the
+  filter resolution produces a degenerate/empty filter, the generated
+  DAO code may legitimately short-circuit — and the bug would be in
+  filter loading, not coroutines at all.
+
+## The host Main dispatcher is completely unused (Dec 5 cont. 15)
+
+DDISDBG instrumentation: ZERO isDispatchNeeded and ZERO dispatch calls
+on the host-minted Main dispatcher in a full run. Nothing in the app
+ever routes through it — despite viewModelScope/lifecycle machinery
+nominally using Dispatchers.Main. Implications:
+
+1. All main-thread coroutine dispatch must flow through android.os.
+   Handler-backed dex dispatchers (AndroidUiDispatcher, HandlerDispatcher
+   shims in androidx) — the host Main object is a dead end that nothing
+   references. The interceptContinuation implementation added earlier is
+   harmless but irrelevant to the app.
+2. Open question A: does anything ever even CALL Dispatchers.getMain or
+   MainDispatcherLoader.dispatcher — if yes, the object is fetched but
+   never used for dispatch, meaning dex code holds it as a context
+   element yet its dispatch methods never fire — impossible IF coroutines
+   resume through it — therefore either (a) nothing uses Main at all
+   (all UI coroutines run on AndroidUiDispatcher), or (b) the object
+   identity diverges between the getMain shim and the loader shim so
+   keyed context lookups miss it.
+3. Open question B — the new sharpest lead: HOW does AndroidUiDispatcher
+   dispatch — it posts to the main Choreographer/Handler. If THAT path
+   drops or mis-attributes the posted callbacks, every compose/lifecycle
+   resume dies exactly as observed. Instrument the AndroidUiDispatcher.
+   dispatch method directly (does it fire? what does it post? does the
+   posted callback execute?). It already showed performTrampolineDispatch
+   14 / dispatchCallback.run 8 / doFrame 6 — nonzero but TINY for a UI
+   driving hundreds of coroutine resumes — the trampoline itself may be
+   starving: dispatches enter but the frame-driven drain executes rarely.
+   The ~3s/frame throughput measured long ago fits exactly: the UI
+   dispatcher drains one batch per frame, frames take seconds, so the
+   entire UI coroutine system crawls — and time-sensitive cascades
+   (flow collection → emission → recomposition) effectively stall.
+   FRAME THROUGHPUT is the root metric to fix, not the dispatcher logic.
+
+## Frame chain still dies at t≈2s — confirmed in current build (Dec 5 cont. 16)
+
+Choreographer mtrace with timestamps: doFrame fires 2+3 times in the
+first two seconds then NEVER again — the frame chain death is unchanged
+after all dispatcher/db fixes. This single fact subsumes the entire UI
+stall: AndroidUiDispatcher drains its coroutine queue inside frame
+callbacks (performTrampolineDispatch), so when frames stop, every UI
+coroutine — the flow collection, the emission processing, recomposition
+— freezes mid-flight. The row query is downstream of frame-driven work.
+THE CHAIN DEATH IS THE ROOT LEAF, everything else is symptom.
+
+Drain-side mechanics verified correct on inspection: due callbacks
+extract_if by due time, executed with main-thread pinning, re-posts
+land back in frame_callbacks with +16ms. Therefore the death is inside
+one of: (a) doFrame throws/exits before the dex re-post — call_virtual
+errors are logged only under DRAINDBG, swallowed otherwise; (b) doFrame
+itself never gets to run because the outer drain loop stops iterating
+(worker starvation, drain not re-entered); (c) the re-post happens but
+is dropped — removeFrameCallback is also implemented and anything
+calling it on the recomposer's callback would silently end the chain.
+NEXT EXACT EXPERIMENT: OVELO_DRAINDBG run capturing — per doFrame —
+steps/wallms/out — plus every framecb push with class attribution.
+Distinguishes (a)/(b)/(c) in one run: if pushes continue but dues stop
+firing → drain-loop death; if pushes stop after the last doFrame →
+in-dex death; if a remove hits the callback → cancellation path. Also
+log removeFrameCallback class attribution — currently silent.
+
+## Frame chain death discriminated: chain ends cleanly, re-arm is the failure (Dec 5 cont. 17)
+
+DRAINDBG evidence: 13 pushes vs 7 doFrames, all one callback
+(AndroidUiDispatcher$dispatchCallback$1). Every doFrame COMPLETES
+SUCCESSFULLY (out=Ok, no exceptions, 1-155ms wall). The final sequence:
+push → doFrame → silence — the last frame finishes and no re-post
+follows. This is NOT a crash or a swallowed exception: AndroidUiDispatcher
+re-posts its frame callback only while work remains or frame-clock
+awaiters exist — an empty queue ends the chain BY DESIGN. Real Android
+re-arms it because new dispatches keep arriving; here they don't — OR
+they arrive and the re-arm path is broken. THE SHARPEST REMAINING LEAF:
+does `AndroidUiDispatcher.dispatch` fire AFTER the chain death? If yes
+and no re-post follows, the re-arm logic (its `dispatch` → postFrame
+Callback-when-idle path) is broken in the VM — e.g. the dex-side guard
+that tracks whether a frame callback is already scheduled desyncs
+(likely a boolean/field or a Choreographer post falling into the wrong
+bucket). If no dispatches arrive at all, the upstream producers
+(the viewmodel/flow coroutines) are themselves frozen — but they run on
+kotlinx schedulers that need no frames, so that would re-implicate the
+db/query suspension chain. Measure with MTRACE=AndroidUiDispatcher over
+a LONG (30s+) run and compare dispatch count vs trampoline count.
+
+## AndroidUiDispatcher.dispatch NEVER fires — zero in 26s (Dec 5 cont. 18)
+
+The decisive measurement: ZERO dispatch calls on AndroidUiDispatcher in a
+26-second run, while performTrampolineDispatch fires 14 times in the
+opening 2s. Corollary chain: the trampoline processes work that was
+already queued at startup; after the initial burst no NEW dispatch ever
+arrives — so the frame chain ends by design and nothing re-arms it
+because there is genuinely nothing new to dispatch. The freeze is
+UPSTREAM of the compose dispatcher entirely: no coroutine in the system
+ever produces more UI work after t≈2s. Since worker-side machinery
+(db, flow channels) demonstrably keeps running (WorkManager churn,
+modification log writes continue past that point), the stall sits in
+the handoff where worker-side completions should resume UI continuations
+— that handoff is precisely the kotlinx DispatchedContinuation →
+dispatch decision, and the only UI dispatcher any of these coroutines
+can legally carry is either AndroidUiDispatcher (never used post-start)
+or the host Main (never used at all). NEXT: verify how the very FIRST
+dispatches reach the trampoline without `dispatch` firing — R8 may
+inline/rename it; inspect the dex for AndroidUiDispatcher's method list
+directly and check whether dispatch is overridden at all (compose's
+AndroidUiDispatcher overrides dispatch in older versions but moved the
+logic into performTrampolineDispatch + a choreographer post in newer
+ones — if THIS version's design posts every block straight onto the
+choreographer queue, then dispatch SHOULD be low-volume and the real
+question is why the choreographer post path stops receiving work).
+
+## createFlow state-machine label anatomy: machines enter but almost never resume (Dec 5 cont. 19)
+
+ftrace on the `label:B` byte field of TriggerBasedInvalidationTracker.
+createFlow$1: 299 first-entries read unwritten label (new machines), only
+2 entries EVER read nonzero labels (2 and 3). Resumption rate ~0.7% —
+yet the pool machinery they depend on demonstrably works: Pool.acquire/
+recycle/useConnection perfectly balanced at exactly 72 complete cycles,
+and DispatchedContinuation resumes to main execute (16/16 enqueues ran).
+So neither dispatch nor the pool is broken in general — the flow
+machines die inside their FIRST suspensions specifically. Disassembly of
+createFlow$1 shows the suspension sequence: label=1 before
+Transactor.inTransaction, label=2 before syncTriggers$room3_runtime,
+label=3 before withTransaction. The rare single-digit machines reaching
+labels 2/3 prove the path is not logically impossible — this is a
+liveness failure, not a correctness one. Critical narrowing candidates,
+in order: (a) the emission backpressure — the flow emits initial state
+into a rendezvous channel whose collector (stateIn/viewModelScope)
+never receives because IT is frozen — a circular wait across two
+coroutines each waiting for the other; (b) the inTransaction fast-path
+returning a wrong-typed value (the VM's Boolean boxing) so the
+comparison against COROUTINE_SUSPENDED misfires and the machine treats
+a real value as suspension or vice versa — examine: if-ne regs=[4,10]
+where reg10 IS COROUTINE_SUSPENDED — a reference comparison — if the VM
+ever produces a DIFFERENT singleton object for COROUTINE_SUSPENDED
+(interning failure!), every suspension check in every state machine
+misfires — but then NOTHING would work, so it can't be globally broken;
+it could however be broken for SPECIFIC interning paths. NEXT EXACT
+PROBE: ftrace/iput the label byte at write time — if machines write
+label=1 but never re-enter, the death is confirmed in the inTransaction
+suspension specifically; then read Transactor.inTransaction's impl in
+the dex to see what it suspends on.
+
+## Formal dismissal: TEXT-null and migration-98 are non-bugs (Dec 5 cont. 20)
+
+Closing two long-standing investigation items per re-verification against
+the corrected app-created fixture database:
+
+1. **Room TEXT-null — DISMISSED (not a bug).** Re-verified: TEXT columns
+   read correctly end-to-end through both the bundled androidx.sqlite
+   JNI path (nativeGetText converts SV::Text properly — workspec rows,
+   identity hash, "wal" all read back correct) and the host
+   android.database.sqlite path (Cursor.getString fires and returns real
+   values). The original observation was an artifact of the foreign
+   pre-seeded database whose schema mismatched the APK's Room version —
+   the rows it returned genuinely had null/absent text. No JNI null-text
+   path exists; no regression test applicable since there is no defect.
+   Blast radius: none — all Room apps unaffected.
+
+2. **Migration-98 stall — DISMISSED (not a bug).** Re-verified: with the
+   corrected fixture (app-created v98 database), no migration is needed
+   or attempted — the schema matches the APK (version_code 151410),
+   which predates the master-branch MIGRATION_98_99 chain that seeded
+   the confusion. user_version stays at 98 because that IS the correct
+   version for this APK. The ALTER/INSERT "stall" was the foreign-artifact
+   illusion: the app never needed those migrations. Task INSERTs through
+   Room work (DAO write path exercised by other operations); task
+   creation's user-visible stall is the row-query/collection leaf, not
+   migration machinery.
+
+3. **callbackFlow/channel — no residual symptom beyond the row leaf.**
+   The channel machinery operates (ChannelFlow produceImpl/collectTo/
+   TransformLatest all fire, emissions occur); the sole open symptom is
+   the flow-resumption liveness failure tracked in the active leaf.
+
+ALLWORKER re-verified negative in the current build (same spinner md5) —
+thread-attribution theories stay dead.
+
+## Unpark-resolution failure confirmed as the freeze mechanism — fallback insufficient (Dec 5 cont. 21)
+
+Timeline anatomy: the drain loop keeps iterating 3-5 passes/sec through
+the whole run, but ALL db/coroutine activity stops at t≈2-3s and the
+queue reads q=0 with 8-10 permanent sleepers. The system is not dead —
+it is starved: everything waits inside the kotlinx scheduler whose
+workers are all parked. During the freeze, unpark attempts CONTINUE
+(targeting thread 228) and every one is UNRESOLVED — the target exists
+in neither parked_thread_runnable (9 entries) nor runnable_thread
+(10 entries). So task submissions DO happen after the freeze begins;
+the wakes that should re-arm a worker are all lost, the tasks never
+execute, and no new work is ever produced. This is the first end-to-end
+confirmation of the long-suspected unpark-delivery leaf as THE root
+stall mechanism.
+
+Experiment (negative): a fallback re-arming one coroutine sleeper when
+the unpark target is unresolvable FIRED 7 times but did not revive
+activity — REVERTED, honoring the freeze invariant (no unpark variant
+until the race is understood). Why it can't work: waking a random
+sleeper re-runs that worker's coroutine, but the submitted task sits in
+the scheduler's own queueing structure (a dex-side lock-free queue the
+VM never sees); a worker woken spuriously finds nothing new because in
+kotlinx the submission signal and the queue state are entangled
+per-worker — or the woken worker immediately re-parks since its own
+steal-scan races the same dead registrations.
+
+The correct fix direction is therefore NOT a wake fallback but repairing
+the identity mapping: thread 228 (a low id — minted early, plausibly a
+Thread.start-era worker whose runnable retired) is targeted repeatedly
+because the scheduler still counts it as a parked worker — the VM's
+parked_thread_runnable registration keys on cur_thread at park time,
+but the scheduler's target selection uses the Worker object identity.
+Investigate: log the identity relation at park time (cur_thread vs
+cur_runnable vs the Worker object handle) and at unpark-target time;
+if they differ by construction, register BOTH keys at park time so the
+resolution can hit. That is a resolution-completeness fix, not a wake
+semantics change — it does not perturb the park/drain race the way
+broadcast/fallback wakes do.
+
+## Not a permanent freeze — periodic timeout-driven revival (Dec 5 cont. 22)
+
+75s soak with DBDBG: db activity dies at t≈2s as before, but REVIVES —
+small spike at t14, boot-level burst at t43-44 (69+36 ops/sec), still
+active when killed at t75. The "total stall" model is wrong: parked
+coroutine sleepers wake on their ~55s timeout, scan, and execute queued
+work. The freeze is periodic, not permanent.
+
+Critical negative in the same soak: the tasks row query STILL never
+fires — the t43 revival is WorkManager traffic (workspec/dependency
+queries), not UI-driven work. So the row-query failure is not worker
+starvation; it is the death of one specific dispatch/resumption chain.
+Since workers demonstrably cycle, the chain most plausibly dies where
+the query result's continuation must resume on the MAIN thread: main
+runnables execute without a host coroutine, so any suspension inside
+main execution cannot unwind — the in-place park (1ms sleep + return)
+abandons the state machine at whatever point it suspended, and the
+remainder of the chain (emission → invalidation → recomposition →
+measureAndLayout re-arm) never runs. This reintegrates the frame-chain
+death at t≈2s: the chain dies when its trampoline work empties because
+the continuations that would re-dispatch it died in main execution.
+
+Identity note: unpark targets thread 228, absent from both resolution
+maps. Thread.start inserts runnable_thread[runnable] = the Thread
+object start() was called on (correct-by-design), so a mismatch means
+either the target worker never passed through Thread.start (executor-
+minted worker-task objects), or the registration's cur_thread key is a
+different object than the scheduler's stored Worker reference for the
+same logical worker. Both are now testable: log the class of thread
+objects in unpark targets vs parked registrations under DRAINDBG.
+
+## Frame death is permanent; worker cycling is periodic — independent mechanisms (Dec 5 cont. 23)
+
+DRAINDBG 70s run: doFrame fires exactly 7 times, all within t0-t2,
+then NEVER again — even across the t43 worker-activity revival. The
+frame chain death is permanent while executor work cycles periodically.
+The two mechanisms are therefore independent, and the circular-wait
+integration is refuted in the revival direction: when workers wake and
+process queued work at t43, nothing re-arms the frame chain.
+
+Consequence for the row-query chain: even if the Room query completed
+on a worker, its continuation's dispatch to AndroidUiDispatcher would
+enqueue into toRunTrampolined and — since the chain is dead and no
+frame callback is pending — rely on dispatch() re-posting. Either that
+re-post never happens (the dispatch itself never arrives because the
+query never runs) or the re-post path is broken. The next discriminator:
+instrument the dex HandlerContext/Handler.post path (the dispatch half
+of the re-arm, independent of the frame half) — AndroidUiDispatcher
+always posts dispatchCallback to the handler when
+scheduledTrampolineDispatch is false, so ANY dispatch arriving after
+t2 should produce main-thread trampoline execution even without frames.
+Zero trampoline activity after t2 means dispatches never arrive —
+confirming the chain dies upstream, in the query coroutine's own
+suspension/resumption, before any re-arm question matters.
+
+## Enqueue timeline closes the loop: no new submissions after t≈7s (Dec 5 cont. 24)
+
+DRAINDBG enqueue timeline (class-attributed, already committed): 33
+enqueues at t0, 37 at t1, 12 at t2, then 1/13/1 at t5-7, then ZERO for
+the rest of the 70s run — including across the t43 worker revival. The
+revival is therefore the timeout-woken workers draining their dex-side
+backlog (tasks submitted before the freeze but never executed because
+the unparks were dropped), not new work.
+
+The causal shape is now fully closed: after t≈7s the entire guest is a
+self-contained deadlock — no new VM-level submissions, no frames, and
+the dex-side backlog (when finally scanned at the 55s timeouts) does
+not include anything that re-arms the frame chain or issues the row
+query. The row-query coroutine suspended in performSuspending is never
+resumed because its resumption chain requires either (a) a worker
+unpark that is dropped (thread-228 resolution failure), or (b) a main-
+thread continuation that cannot survive main's no-coroutine execution.
+Both mechanisms are live candidates; discriminating them requires
+logging the Worker-class identity of unpark targets vs parked
+registrations — the instrumentation plan is recorded in cont. 22.
+
+## BREAKTHROUGH: uncaught NPE in the Room invalidation delivery chain (Dec 5 cont. 25)
+
+DRAINDBG with class-attributed unpark/parkreg logging (this commit)
+answers the identity question and surfaces the real chain death:
+
+1. Identity mystery solved: unpark target thread=228 is a PLAIN
+   `java/lang/Thread` — NOT a CoroutineScheduler$Worker. Parked
+   registrations are correctly keyed by Worker objects. So the
+   scheduler-internal unparks resolve fine; the UNRESOLVED wake targets
+   some plain-Thread waiter (runBlocking/future-get or main-ish), and
+   its loss is benign to the scheduler — the worker starvation model is
+   DEAD. Workers demonstrably scan and re-park continuously.
+
+2. The actual chain death — an uncaught NPE on the MAIN executor:
+   `iget Landroidx/room3/concurrent/FileLock;.lockChannel @002d` inside
+   `Landroidx/localbroadcastmanager/content/LocalBroadcastManager$1;
+   .handleMessage` — Room3's invalidation delivery path. The iget NPE
+   means the FileLock receiver reference itself is null: whatever was
+   supposed to initialize it never ran in this VM. The handler starts a
+   coroutine (AbstractCoroutine.start → resumeCancellableWithInternal)
+   which crashes at its first field read — before any suspension — so
+   the invalidation/emission pipeline never delivers. This is exactly
+   the chain the tasks row query depends on: Room invalidation tracker
+   → flow emission → collection → the query never re-issues/completes.
+   The exception unwinds as dexrt.exception.uncaught and the whole
+   message execution dies silently.
+
+Next: rrdis the FileLock class + its initialization site in the dex —
+determine where the receiver reference should have been assigned
+(lazy init? a field of the tracker? a companion?) and why it is null
+here — constructor path never executed, a shimmed method stub that
+should have created it, or a static-init ordering gap.
+
+## FIXED: Collection.toArray(T[]) violates the in-place contract — the NPE root (Dec 5 cont. 26)
+
+Root cause of the FileLock.lockChannel NPE (cont. 25), confirmed by dex
+disassembly: androidx LocalBroadcastManager's delivery loop copies
+mPendingBroadcasts via the one-arg `toArray(T[])` and then reads the
+ARRAY ITSELF — no move-result after the invoke; the in-place fill is
+the whole contract. The shim allocated a fresh array and returned it,
+never writing the argument, so the loop's first aget read null and the
+iget on it threw — killing Room3's invalidation delivery on the main
+thread before the first suspension, every time.
+
+Fix: when the passed array fits, write the elements into it in place,
+null-terminate spare capacity (Java spec), return the same array.
+Regression tests `to_array_fills_argument_array_in_place` and
+`to_array_null_terminates_spare_capacity` — both verified failing
+without the fix (neutralized-fit experiment) and passing with it.
+Suite 196/196 green.
+
+Behavioral delta (DBDBG timelines): pre-fix all db activity died at
+t≈2-3s permanently except 55s-timeout revivals; post-fix the Room
+invalidation tracker polls continuously (`room_table_modification_log`
+x11, `changes()` x8 after t6) and real app queries fire at t43 —
+tagdata/places drawer counts, geofence joins, notification reads. The
+FileLock NPE count is zero across runs.
+
+Residual: the main list row query still does not fire and the list
+renders empty (loading spinner completes — a state change from the
+spinner-forever variant). The invalidation traffic observed is all
+WorkManager-db; nothing invalidates the app db's tasks table because
+the initial emission chain for the list flow still dies upstream of
+the query. Next: trace the list-flow collection dispatch — where the
+initial emit suspends and whether its resumption lands.

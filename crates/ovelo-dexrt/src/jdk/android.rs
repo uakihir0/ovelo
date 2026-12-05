@@ -1685,6 +1685,23 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/location/LocationManager;" {
+        // ovelo surfaces no location hardware, so the correct-negative
+        // contract is: no providers, registration/removal are no-ops,
+        // and last-known locations are absent. A stub here previously
+        // made removeUpdates unhandled noise in the census.
+        match name {
+            "getProviders" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "isProviderEnabled" => Some(Some(V::I32(0))),
+            "getLastKnownLocation" | "getCurrentLocation" => Some(Some(V::Ref(0))),
+            "requestLocationUpdates" | "removeUpdates" | "remove"
+            | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/util/StateSet;" {
         // trimStateSet(states, newSize): copy the prefix into an exact-size
         // array — drawable state resolution depends on the length match.
@@ -2683,6 +2700,11 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::List(Vec::new()),
             ))),
+            // Start-info completion listeners never fire: ovelo has no
+            // process start records to report. Registration is a
+            // correct-negative no-op.
+            "addApplicationStartInfoCompletionListener"
+            | "removeApplicationStartInfoCompletionListener" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/os/UserManager;" {
@@ -3638,6 +3660,28 @@ pub(crate) fn call(
                         .truncate(mode != "wa" && mode != "rw")
                         .append(mode == "wa")
                         .open(&path)
+                        .ok();
+                    return Ok(Some(match f {
+                        Some(f) => Some(host(vm, "Ljava/io/FileOutputStream;", HostState::File(f))),
+                        None => Some(V::Ref(0)),
+                    }));
+                }
+                if let Some(path) = uri.strip_prefix("file://") {
+                    // file:// URIs (Uri.fromFile) — the tasks.org backup
+                    // export writes through this path; an Empty-backed
+                    // stream swallowed every write and the backup stayed
+                    // zero bytes despite the worker reporting SUCCESS.
+                    let hostpath = io::fspath(vm, path);
+                    if let Some(parent) = hostpath.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let f = std::fs::OpenOptions::new()
+                        .write(true)
+                        .read(mode.starts_with("rw"))
+                        .create(true)
+                        .truncate(mode != "wa" && mode != "rw")
+                        .append(mode == "wa")
+                        .open(&hostpath)
                         .ok();
                     return Ok(Some(match f {
                         Some(f) => Some(host(vm, "Ljava/io/FileOutputStream;", HostState::File(f))),
@@ -5620,7 +5664,8 @@ pub(crate) fn call(
             ))),
             _ => Some(None),
         }
-    } else if class == "Landroid/animation/ValueAnimator;"
+    } else if class == "Landroid/animation/Animator;"
+        || class == "Landroid/animation/ValueAnimator;"
         || class == "Landroid/animation/ObjectAnimator;"
         || class == "Landroid/animation/AnimatorSet;"
         || class == "Landroid/animation/StateListAnimator;"
@@ -8532,6 +8577,29 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     )
     .unwrap_or_default();
     Ok(match name {
+        // Content equality — Uri is a value type in every contract that
+        // matters (SAF persisted-permission comparisons, intent matching,
+        // map keys). Identity equality made two parses of the same string
+        // unequal, which keepassdx surfaces as "access revoked" when the
+        // grant list can never contain the database URI it was granted
+        // for.
+        "equals" => {
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            let other_text = match other {
+                V::Ref(h) if h != 0 => s(vm, h),
+                _ => None,
+            };
+            Some(Some(V::I32(
+                (!text.is_empty() && Some(&text) == other_text.as_ref()) as i32,
+            )))
+        }
+        "hashCode" => {
+            let mut h: i32 = 0;
+            for c in text.chars() {
+                h = h.wrapping_mul(31).wrapping_add(c as i32);
+            }
+            Some(Some(V::I32(h)))
+        }
         "parse" => Some(Some(host(
             vm,
             "Landroid/net/Uri;",
@@ -8833,21 +8901,17 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             HostState::StrBuf("".into()),
         ))),
         "writeToParcel" | "describeContents" => Some(None),
-        "equals" | "hashCode" | "compareTo" => {
+        // equals/hashCode are handled with the content-equality arms
+        // above; only compareTo is unique here.
+        "compareTo" => {
             let other = match args.get(1).copied() {
                 Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
-            Some(Some(V::I32(match name {
-                "equals" => (!other.is_empty() && text == other) as i32,
-                "hashCode" => text
-                    .encode_utf16()
-                    .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)),
-                _ => match text.cmp(&other) {
-                    std::cmp::Ordering::Less => -1,
-                    std::cmp::Ordering::Equal => 0,
-                    std::cmp::Ordering::Greater => 1,
-                },
+            Some(Some(V::I32(match text.cmp(&other) {
+                std::cmp::Ordering::Less => -1,
+                std::cmp::Ordering::Equal => 0,
+                std::cmp::Ordering::Greater => 1,
             })))
         }
         "normalizeScheme" => Some(Some(args[0])),
@@ -9785,6 +9849,9 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(args[0]))
         }
         ("Landroid/app/job/JobInfo$Builder;", "setMinimumLatency") => {
+            if crate::dbg_flag("OVELO_JOBDBG") {
+                eprintln!("[job] setMinimumLatency {:?}", args.get(1));
+            }
             pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::I64(0)));
             Some(Some(args[0]))
         }
@@ -10691,6 +10758,29 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                 .collect();
             Some(Some(arr(vm, "I", vals)))
         }
+        ("Landroid/net/NetworkRequest;", "canBeSatisfiedBy") => {
+            // AOSP: the offered capabilities satisfy the request when
+            // every required capability bit is present and, where the
+            // request constrains transports, at least one transport
+            // overlaps. androidx.work's SharedNetworkCallback gates ALL
+            // network-constrained work on this — unimplemented, it
+            // answered false for everything and ConstraintsNotMet
+            // cancelled tasks.org's BackupWork/RefreshWork into an
+            // endless reschedule loop.
+            let bits_of = |vm: &crate::Vm, v: V, key: u32, fallback: i32| match v {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, key).map(i32v).unwrap_or(fallback),
+                _ => fallback,
+            };
+            let req = args.first().copied().unwrap_or(V::Ref(0));
+            let caps = args.get(1).copied().unwrap_or(V::Ref(0));
+            let req_caps = bits_of(vm, req, P_NET_CAPS, 0);
+            let req_transports = bits_of(vm, req, P_NET_TRANSPORTS, 0);
+            let off_caps = bits_of(vm, caps, P_NET_CAPS, (1 << 11) | (1 << 12) | (1 << 16));
+            let off_transports = bits_of(vm, caps, P_NET_TRANSPORTS, 1 << 1);
+            let satisfied = (req_caps & !off_caps) == 0
+                && (req_transports == 0 || (req_transports & off_transports) != 0);
+            Some(Some(V::I32(satisfied as i32)))
+        }
         ("Landroid/net/NetworkRequest;", "getNetworkCapabilities") => {
             let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
             if let (Some(&V::Ref(req)), V::Ref(caps_h)) = (args.first(), caps) {
@@ -11389,6 +11479,24 @@ fn context_call(
             // runner drains into a real second-Activity dispatch. The
             // Intent travels with the launch so the target's getIntent
             // sees the caller's extras/URI.
+            if crate::dbg_flag("OVELO_ACTDBG") {
+                let act = args
+                    .get(1)
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_ACTION),
+                        _ => None,
+                    })
+                    .and_then(|v| sv(vm, v));
+                let comp = args
+                    .get(1)
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_COMPONENT),
+                        _ => None,
+                    });
+                eprintln!("[actdbg] {name} fired action={act:?} comp={comp:?}");
+            }
             if let Some(V::Ref(ih)) = args.get(1).copied() {
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
                 if name == "startActivityForResult"
@@ -11590,6 +11698,9 @@ fn context_call(
                             _ => (0, request_code),
                         })
                     });
+                    if crate::dbg_flag("OVELO_ACTDBG") {
+                        eprintln!("[actdbg]   pending launch -> {d}");
+                    }
                     vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
@@ -12186,6 +12297,44 @@ fn context_call(
             Some(Some(
                 pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
             ))
+        }
+        "onCreatePanelMenu" => {
+            // AOSP: the panel-menu callback delegates to the options-menu
+            // callback for FEATURE_OPTIONS_PANEL (0) and answers false
+            // otherwise. androidx/appcompat dispatches through this —
+            // unimplemented, the stub answered false and the activity's
+            // whole menu was treated as empty (Material Files hit both
+            // stubs in a scripted drive).
+            let feature = args.get(1).copied().map(i32v).unwrap_or(-1);
+            if feature == 0 {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let menu = args.get(2).copied().unwrap_or(V::Ref(0));
+                match vm.call_virtual_rt(this, "onCreateOptionsMenu", &[menu]) {
+                    Ok(Some(v)) => return Ok(Some(Some(v))),
+                    Ok(None) => return Ok(Some(Some(V::I32(1)))),
+                    Err(e) => return Err(e),
+                }
+            }
+            Some(Some(V::I32(0)))
+        }
+        "onPreparePanel" => {
+            let feature = args.get(1).copied().map(i32v).unwrap_or(-1);
+            if feature == 0 {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let menu = args.get(3).copied().unwrap_or(V::Ref(0));
+                match vm.call_virtual_rt(this, "onPrepareOptionsMenu", &[menu]) {
+                    Ok(Some(v)) => return Ok(Some(Some(v))),
+                    Ok(None) => return Ok(Some(Some(V::I32(1)))),
+                    Err(e) => return Err(e),
+                }
+            }
+            Some(Some(V::I32(0)))
         }
         "invalidateOptionsMenu" => {
             let this = match args.first() {
@@ -18893,6 +19042,218 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // Regression for the file-scheme output stream fix: the tasks.org
+    // backup export writes through ContentResolver.openOutputStream with
+    // a file:// URI — unhandled, the stream was Empty-backed and swallowed
+    // every write, leaving backup.json zero bytes despite worker SUCCESS.
+    #[test]
+    fn open_output_stream_file_scheme_persists_writes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let guest = "/data/local/ovelo-openoutputstream-test.json";
+        let _ = std::fs::remove_file(io::fspath(&vm, guest));
+        let uri = jstr(&mut vm, &format!("file://{guest}"));
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "openOutputStream",
+            "",
+            &[V::Ref(0), uri],
+        );
+        let stream = r.ok().flatten().flatten().expect("stream");
+        let sh = match stream {
+            V::Ref(h) if h != 0 => h,
+            _ => panic!("no stream"),
+        };
+        // Write bytes through the stream and close it.
+        let payload = arr(&mut vm, "B", vec![V::I32(123), V::I32(34), V::I32(125)]);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "write",
+            "",
+            &[V::Ref(sh), payload],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "close",
+            "",
+            &[V::Ref(sh)],
+        );
+        let hostpath = io::fspath(&vm, guest);
+        let written = std::fs::read(&hostpath).unwrap_or_default();
+        assert_eq!(written, vec![123u8, 34, 125], "writes must reach the host file");
+    }
+
+    // invoke-virtual keys on the DECLARING class: Animator.addListener
+    // is declared on the base Animator class, so even ObjectAnimator
+    // instances are called through Landroid/animation/Animator; — the
+    // routing must handle the base descriptor or listeners never
+    // register (census: 14 unhandled addListener + 2 cancel per run).
+    #[test]
+    fn animator_base_class_descriptor_routes_to_implementation() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Option<Option<V>>: outer Some = handled (inner None for void),
+        // outer None = unrouted stub fallthrough.
+        let jcall = |vm: &mut Vm, class: &str, name: &str, args: &[V]| {
+            crate::jdk::call(vm, class, name, "", args).ok().flatten()
+        };
+        let vals = arr(&mut vm, "F", vec![V::F32(0.0), V::F32(1.0)]);
+        let anim = jcall(&mut vm, "Landroid/animation/ValueAnimator;", "ofFloat", &[vals])
+            .and_then(|x| x)
+            .expect("animator");
+        let h = match anim {
+            V::Ref(h) => h,
+            _ => panic!("animator not a ref"),
+        };
+        let listener = host(&mut vm, "Ltest/Listener;", HostState::Empty);
+        // Register through the BASE class descriptor — the shape real
+        // bytecode uses. Unrouted this returns None (stub fallthrough).
+        let r = jcall(
+            &mut vm,
+            "Landroid/animation/Animator;",
+            "addListener",
+            &[anim, listener],
+        );
+        assert!(r.is_some(), "base-descriptor addListener must be handled");
+        let registered = vm
+            .animators
+            .get(&h)
+            .map(|st| !st.listeners.is_empty())
+            .unwrap_or(false);
+        assert!(registered, "listener must reach the animator state");
+        // cancel through the base descriptor is handled too.
+        let r = jcall(&mut vm, "Landroid/animation/Animator;", "cancel", &[anim]);
+        assert!(r.is_some(), "base-descriptor cancel must be handled");
+    }
+
+    // onCreatePanelMenu/onPreparePanel must delegate to the options-menu
+    // callbacks for feature 0 — unimplemented, the stub answered false
+    // and androidx concluded the activity menu was empty.
+    #[test]
+    fn panel_menu_delegates_to_options_menu() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Act;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "onCreateOptionsMenu",
+                ret: "Z",
+                params: &["Landroid/view/Menu;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                // const/4 v0,#1 ; return v0
+                insns: vec![0x1012, 0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let act = vm.instantiate("Ltest/Act;").expect("activity class");
+        let menu = vm.alloc_host("Landroid/view/Menu;", HostState::Empty);
+        let created = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "onCreatePanelMenu",
+            "",
+            &[V::Ref(act), V::I32(0), V::Ref(menu)],
+        );
+        match created {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("feature 0 must delegate to onCreateOptionsMenu (true)"),
+        }
+        let other = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "onCreatePanelMenu",
+            "",
+            &[V::Ref(act), V::I32(8), V::Ref(menu)],
+        );
+        match other {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("nonzero feature must answer false"),
+        }
+    }
+
+    // NetworkRequest.canBeSatisfiedBy: unimplemented, it answered false
+    // for everything — androidx.work's SharedNetworkCallback gates all
+    // network-constrained work on it, so ConstraintsNotMet cancelled
+    // tasks.org's BackupWork/RefreshWork into a reschedule loop.
+    #[test]
+    fn network_request_can_be_satisfied_by_capability_bits() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let req = vm.alloc_host("Landroid/net/NetworkRequest;", HostState::Empty);
+        // require INTERNET (12) like androidx.work's constraint controller
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(1 << 12));
+        let offered = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
+        // no pseudo bits: falls back to the host default (INTERNET+VALIDATED)
+        let satisfied = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(
+            matches!(satisfied, Some(Some(V::I32(1)))),
+            "INTERNET requirement must be satisfied by the host network"
+        );
+        // a requirement the host lacks (MMS=0) must not be satisfied
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(1));
+        let unsatisfied = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(matches!(unsatisfied, Some(Some(V::I32(0)))));
+        // transport constraint: request wifi-only, offered cellular-only fails
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(0));
+        pseudo_set(&mut vm, req, P_NET_TRANSPORTS, V::I32(1 << 1));
+        pseudo_set(&mut vm, offered, P_NET_TRANSPORTS, V::I32(1));
+        let transport_miss = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(matches!(transport_miss, Some(Some(V::I32(0)))));
     }
 
     // Connectivity callbacks must never be delivered inline inside

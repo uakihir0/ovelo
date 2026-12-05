@@ -3201,8 +3201,19 @@ impl Vm {
     }
 
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
+        // Experiment: treat every enqueued continuation as a
+        // worker-attributed (natively suspendable) context. Validates
+        // whether main-attributed suspension loss is what stalls
+        // UI-driven flows (tasks.org list rows).
+        let on_main = if crate::dbg_flag("OVELO_ALLWORKER") { false } else { on_main };
+        if crate::dbg_flag("OVELO_LIFEDBG") {
+            let cls = self.dbg_class_of(r);
+            if cls.contains("Lifecycle") || cls.contains("lifecycle") {
+                eprintln!("[lifedbg] enqueue h{r} main={on_main} {cls}");
+            }
+        }
         if crate::dbg_flag("OVELO_DRAINDBG") {
-            eprintln!("[drain] enqueue h{} main={}", r, on_main);
+            eprintln!("[drain] enqueue h{} main={} {}", r, on_main, self.dbg_class_of(r));
         }
         self.runnable_main.insert(r, on_main);
         self.reparked.clear();
@@ -3287,6 +3298,7 @@ impl Vm {
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
+        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
         self.reparked.clear();
         self.parked_runnables.remove(&r);
         // A delayed slot that represents this runnable's interrupted
@@ -3388,7 +3400,14 @@ impl Vm {
         if let Some(r) = target {
             self.wake_runnable(r);
         } else if crate::dbg_flag("OVELO_DRAINDBG") {
-            eprintln!("[unpark] thread={thread} UNRESOLVED");
+            let cls = self.dbg_class_of(thread);
+            let parked: Vec<String> = self
+                .parked_thread_runnable
+                .keys()
+                .take(6)
+                .map(|t| format!("{}:{}", t, self.dbg_class_of(*t)))
+                .collect();
+            eprintln!("[unpark] thread={thread} cls={cls} UNRESOLVED parked=[{}]", parked.join(" "));
         }
         // Unknown targets (notably the main thread) are not parked in
         // this scheduler model. Waking every worker there turns each
@@ -3952,6 +3971,31 @@ impl Vm {
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        if crate::dbg_flag("OVELO_DRAINDBG") {
+            static PASS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let p = PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if p.is_multiple_of(20) {
+                let minwake = self
+                    .coroutine_sleepers
+                    .values()
+                    .copied()
+                    .min()
+                    .map(|d| d as i64 - now as i64)
+                    .unwrap_or(-1);
+                let mindelayed = self
+                    .delayed_runnables
+                    .iter()
+                    .map(|(_, _, t)| *t as i64 - now as i64)
+                    .min()
+                    .unwrap_or(-1);
+                eprintln!(
+                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={} minwake={minwake} mindelayed={mindelayed}",
+                    self.pending_runnables.len(),
+                    self.frame_callbacks.len(),
+                    self.coroutine_sleepers.len()
+                );
+            }
+        }
         let due_coroutines: Vec<_> = self
             .coroutine_sleepers
             .iter()
@@ -4190,13 +4234,16 @@ impl Vm {
                 } else {
                     String::new()
                 };
+                let t0 = std::time::Instant::now();
                 let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+                let wallms = t0.elapsed().as_millis();
                 self.cur_thread = prev_thread;
                 self.cur_runnable = prev_runnable;
                 if dbg {
                     eprintln!(
-                        "[drain] doFrame h{cb} {cbcls} steps={} out={:?}",
+                        "[drain] doFrame h{cb} {cbcls} steps={} wallms={} out={:?}",
                         self.total_steps - before_steps,
+                        wallms,
                         out
                     );
                 }
@@ -4223,7 +4270,14 @@ impl Vm {
                 // fall back to worker for unknown handles — kotlinx
                 // dispatcher continuations must NOT run main-attributed
                 // or main-thread checkers (Room) throw.
-                let on_main = self.runnable_main.get(&r).copied().unwrap_or(false);
+                let on_main = if let Some(m) = self.runnable_main.get(&r).copied() {
+                    m
+                } else {
+                    if crate::dbg_flag("OVELO_DRAINDBG") {
+                        eprintln!("[drain] attr-fallback h{r} {}", self.dbg_class_of(r));
+                    }
+                    std::env::var_os("OVELO_MAINPIN").is_some()
+                };
                 (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
@@ -6302,7 +6356,12 @@ impl Vm {
             .resolve_virtual_uncached(midx, start_class, fallback)
             .ok();
         self.resolve_cache.borrow_mut().insert(key, out);
-        out.ok_or_else(|| E::Vm(err("dexrt.invoke.unresolved")))
+        out.ok_or_else(|| {
+            E::Vm(err(&format!(
+                "dexrt.invoke.unresolved {}",
+                self.describe_method(midx)
+            )))
+        })
     }
 
     fn resolve_virtual_uncached(&self, midx: GIdx, start_class: GIdx, fallback: bool) -> Rt<Loc> {
@@ -6935,30 +6994,45 @@ impl Vm {
                 let sig = self.proto_sig_of(midx)?;
                 // JDK/framework builtins cover real behavior for the
                 // common java.* / android.* surface.
-                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
-                    return Ok(r);
-                }
-                // Interface dispatch names the interface ref
-                // (Appendable.append) while the implementation is
-                // registered under the receiver's concrete class
-                // (StringBuilder.append). Retry `jdk::call` against the
-                // receiver's runtime descriptor before stubbing.
-                if has_receiver {
-                    if let Some(&V::Ref(h)) = args.first() {
-                        let rc = match self.heap.get(h) {
+                // Virtual-dispatch order: the receiver's runtime class
+                // implementation wins over the declared ref's class — for
+                // host objects the resolution walk has no dex defs, and the
+                // ref often names a supertype (`a.equals(b)` inside kotlin's
+                // `Intrinsics.areEqual` is `Object.equals`; the receiver is
+                // a `UUID`). Declared-first let universal Object identity
+                // answer `equals` before the receiver retry ran, so content
+                // equality never fired (keepassdx cipher-UUID compare).
+                let recv_class = if has_receiver {
+                    match args.first() {
+                        Some(&V::Ref(h)) => match self.heap.get(h) {
                             Some(Obj::Host { desc, .. }) => Some(desc.clone()),
                             Some(Obj::Instance { class_idx, .. }) => {
                                 self.type_desc_of(*class_idx).ok()
                             }
                             Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
                             _ => None,
-                        };
-                        if let Some(rc) = rc.filter(|c| *c != class) {
-                            if let Some(r) = jdk::call(self, &rc, &name, &sig, args)? {
-                                return Ok(r);
-                            }
+                        },
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    // Restrict the receiver-first retry to the universal
+                    // value methods the override exists for: an
+                    // unrestricted retry resolves framework calls through
+                    // loose receiver-class matching (app classes ending in
+                    // Fragment/Activity/etc.) ahead of the declared
+                    // framework implementation, which nulled view-inflation
+                    // results and blanked tasks.org's task list.
+                    if matches!(name.as_str(), "equals" | "hashCode" | "toString" | "compareTo") {
+                        if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
+                            return Ok(r);
                         }
                     }
+                }
+                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    return Ok(r);
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
@@ -6977,6 +7051,43 @@ impl Vm {
                         return Ok(r);
                     }
                     ancestor = self.super_desc(&desc);
+                }
+                // Declaring-class keyed dispatch misses interface and
+                // base-class virtuals whose host implementation is keyed
+                // on the concrete class: Animator.addListener is invoked
+                // through Landroid/animation/Animator;, Closeable.close
+                // through Ljava/io/Closeable; (every try-with-resources).
+                // Virtual dispatch semantics resolve through the RECEIVER's
+                // runtime class, so as a strictly additive fallback — after
+                // every declaring-side resolution has missed, before
+                // stubbing — retry through the receiver class and its host
+                // and dex superclass chains.
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    let mut chain: Vec<String> = vec![rc.clone()];
+                    let mut seen = std::collections::HashSet::new();
+                    let mut i = 0;
+                    while i < chain.len() && chain.len() < 40 {
+                        let cur = chain[i].clone();
+                        i += 1;
+                        if !seen.insert(cur.clone()) {
+                            continue;
+                        }
+                        for sup in jdk::host_supers(&cur) {
+                            if !seen.contains(*sup) {
+                                chain.push((*sup).to_string());
+                            }
+                        }
+                        if let Some(dsup) = self.super_desc(&cur) {
+                            if dsup != cur && !seen.contains(&dsup) {
+                                chain.push(dsup);
+                            }
+                        }
+                    }
+                    for desc in &chain {
+                        if let Some(r) = jdk::call(self, desc, &name, &sig, args)? {
+                            return Ok(r);
+                        }
+                    }
                 }
                 // A method whose class isn't in this DEX is a framework
                 // stub: the host models the base behavior, so return the
@@ -7323,7 +7434,11 @@ impl Vm {
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = mtrace.as_deref() {
                             if !f.is_empty() && td.contains(f) {
-                                eprintln!("[mtrace] {td}.{n}");
+                                let recv = match args.first() {
+                                    Some(V::Ref(h)) => format!(" h{h}"),
+                                    _ => String::new(),
+                                };
+                                eprintln!("[mtrace] {td}.{n}{recv}");
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")
@@ -7851,6 +7966,28 @@ impl Vm {
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") && name.contains("ransform") {
+                        let desc: Vec<String> = args
+                            .iter()
+                            .map(|a| match a {
+                                V::I32(i) => format!("i{i}"),
+                                V::I64(l) => format!("l{l}"),
+                                V::Ref(h) => match self.heap.get(*h) {
+                                    Some(Obj::Array { data, .. }) => {
+                                        let hex: String = data
+                                            .iter()
+                                            .take(8)
+                                            .map(|v| format!("{:02x}", crate::jdk::i32v(*v) as u8))
+                                            .collect();
+                                        format!("arr[{}]{}", data.len(), hex)
+                                    }
+                                    _ => format!("ref{h}"),
+                                },
+                                _ => "other".into(),
+                            })
+                            .collect();
+                        eprintln!("[cryptodbg] native {class}.{name} args={}", desc.join(","));
+                    }
                     let r = jni::dispatch_native(
                         self,
                         addr,
@@ -11470,6 +11607,78 @@ mod tests {
         let mut v = vm(b);
         let e = v.run("LT;", "f", &[]).unwrap_err();
         assert_eq!(e.cause(), "dexrt.exception.uncaught");
+    }
+
+    // Regression for the receiver-hierarchy fallback: invoke-virtual keys
+    // on the DECLARING class, so channel/stream close always targets
+    // Closeable.close (every try-with-resources) or the spi base — the
+    // implementation keyed on the concrete class never ran and channels
+    // never closed (1121 stubs per tasks.org interaction; 3 after, all
+    // intentional correct-negatives). The fallback resolves unhandled
+    // virtuals through the receiver's runtime class and host hierarchy.
+    #[test]
+    fn interface_keyed_close_resolves_through_receiver_class() {
+        let extclose = C {
+            ext: true,
+            class: "Ljava/io/Closeable;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "close",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let entry = cls(
+            "LT;",
+            vec![M {
+                name: "main",
+                ret: "V",
+                params: &["Ljava/io/Closeable;"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 1,
+                // invoke-virtual {v0},Closeable.close ; return-void
+                insns: vec![0x106e, 0x0000, 0x0000, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        );
+        let (mut b, ix) = build(&[extclose, entry]);
+        let mc = ix.m("Ljava/io/Closeable;", "close");
+        for i in (0..b.len() - 4).step_by(2) {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x106e {
+                b[i + 2..i + 4].copy_from_slice(&(mc as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        let tp = std::env::temp_dir().join("ovelo-recv-fallback-test.bin");
+        std::fs::write(&tp, b"abc").unwrap();
+        let f = std::fs::File::open(&tp).unwrap();
+        let ch = v.alloc_host(
+            "Ljava/nio/channels/FileChannel;",
+            crate::value::HostState::File(f),
+        );
+        v.run("LT;", "main", &[V::Ref(ch)]).unwrap();
+        // The FileChannel.close implementation releases backing state:
+        // reaching it through the receiver fallback is observable.
+        match v.heap.get(ch) {
+            Some(Obj::Host {
+                state: crate::value::HostState::Empty,
+                ..
+            }) => {}
+            other => panic!("close must release the backing state, got {other:?}"),
+        }
     }
 
     #[test]

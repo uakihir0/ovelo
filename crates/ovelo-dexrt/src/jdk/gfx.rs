@@ -4852,6 +4852,13 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // guard; skip this capture and let the next host frame redraw the
     // completed measurement instead.
     if compose_measure_active(vm, view) {
+        if crate::dbg_flag("OVELO_DRAWDBG") {
+            static SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 5 || n.is_multiple_of(200) {
+                eprintln!("[drawdbg] capture skip measure-active h{view} n={n}");
+            }
+        }
         return Vec::new();
     }
     if crate::dbg_flag("OVELO_NODEDUMP") {

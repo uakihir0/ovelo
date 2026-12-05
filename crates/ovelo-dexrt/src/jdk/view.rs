@@ -4352,7 +4352,7 @@ pub(crate) fn call(
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
                     if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!("[drain] push framecb h{cb} delay={delay}");
+                        eprintln!("[drain] push framecb h{cb} {} delay={delay}", vm.dbg_class_of(cb));
                     }
                     vm.frame_callbacks
                         .push((cb, (now_ms() + delay.max(0)) as u64));
@@ -5673,6 +5673,13 @@ pub(crate) fn call(
         "getText" | "getTitle" => Some(Some({
             let raw = pseudo_get(vm, this, P_TEXT);
             let edit = name == "getText" && is_edit_text(vm, this);
+            if edit && crate::dbg_flag("OVELO_KEYDBG") {
+                let cur = match raw {
+                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
+                    None => String::new(),
+                };
+                eprintln!("[keydbg] getText h{this} class={} -> {cur:?}", class_of(vm, V::Ref(this)));
+            }
             if edit {
                 let text = match raw {
                     // Android normalizes setText(null) to the empty editable;
@@ -7068,7 +7075,7 @@ pub(crate) fn call(
             // are recaptured even while the app is otherwise idle.
             bump_invalid_seq(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] invalidate h{this} seq={}", invalid_seq(vm, this));
+                eprintln!("[viewdbg] invalidate h{this} {} seq={}", vm.dbg_class_of(this), invalid_seq(vm, this));
             }
             Some(None)
         }
@@ -14560,6 +14567,25 @@ fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
     None
 }
 
+fn first_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
+    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+        return None;
+    }
+    if is_edit_text(vm, h) {
+        return Some(h);
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != 0 && ch != h {
+                if let Some(v) = first_edit_text(vm, ch, depth + 1) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Route a host key event into the top-most dex view root. Compose
 /// overrides `dispatchKeyEvent` and performs focus/key-input traversal
 /// internally; classic views can override the same method.
@@ -14677,7 +14703,10 @@ pub(crate) fn dispatch_key(
                 .map(|v| i32v(v) != 0)
                 .unwrap_or(false);
             if crate::dbg_flag("OVELO_KEYDBG") {
-                eprintln!("[keydbg] input {method} conn h{conn} handled={handled}");
+                eprintln!(
+                    "[keydbg] input {method} conn h{conn} class={} handled={handled}",
+                    vm.dbg_class_of(conn)
+                );
             }
             if handled {
                 return Ok(true);
@@ -14742,10 +14771,26 @@ pub(crate) fn dispatch_key(
     // InputConnection implementation for `input_view` to discover. Give
     // the focused editor the same visible editing behavior for host text
     // keys; `getText` already reads P_TEXT in this runtime.
-    let focused_edit = key_scan_roots(vm)
+    let mut focused_edit = key_scan_roots(vm)
         .iter()
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
+    if focused_edit.is_none() {
+        // Forms whose focus chain never engaged (hit positions that miss
+        // a compressed material layout, or apps relying on the window's
+        // initial focus) otherwise swallow every key. Android hands the
+        // first focusable view focus when a window without touch-mode
+        // interaction gains focus; falling back to the first editable in
+        // tree order is the closest useful approximation and strictly
+        // better than dropping input on the floor.
+        focused_edit = key_scan_roots(vm)
+            .iter()
+            .rev()
+            .find_map(|r| first_edit_text(vm, *r, 0));
+        if let Some(fe) = focused_edit {
+            pseudo_set(vm, fe, P_FOCUSED, V::I32(1));
+        }
+    }
     if crate::dbg_flag("OVELO_KEYDBG") {
         eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
     }
@@ -18610,6 +18655,48 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
                 && ensure_subtree_frames(vm, ch)
             {
                 changed = true;
+            }
+        }
+    }
+    // Editable rescue: material TextInputLayout measures its pieces in a
+    // dex layout pass that partially fails under interpretation, leaving
+    // the EditText zero-framed inside an otherwise laid-out subtree — the
+    // structured fallbacks above only fire when NO child is framed, so a
+    // compressed partial layout sticks forever and the field can never be
+    // hit-touched or focused (keepassdx unlock screen). An editable that
+    // stayed zero-framed while its parent has real pixels gets its
+    // measured extent inside the parent's content box; a wrong guess is
+    // still strictly more useful than an untouchable field.
+    if r - l > 0 && b - t > 0 {
+        let mut stack = children(vm, h);
+        let mut depth = 0usize;
+        while let Some(c) = stack.pop() {
+            depth += 1;
+            if depth > 400 {
+                break;
+            }
+            if let V::Ref(ch) = c {
+                if ch == 0 || view_is_gone(vm, ch) {
+                    continue;
+                }
+                let cw0 = pint(vm, ch, P_RIGHT) - pint(vm, ch, P_LEFT);
+                let ch0 = pint(vm, ch, P_BOTTOM) - pint(vm, ch, P_TOP);
+                if cw0 <= 0 && ch0 <= 0 && is_edit_text(vm, ch) {
+                    let mw = (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
+                    let mh = (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
+                    // Material edit fields are full-width in practice; the
+                    // broken measure pass that left the view zero-framed
+                    // often also produced a degenerate width (12px), which
+                    // is as untouchable as no frame at all. Fall back to
+                    // the parent's extent whenever the measurement is not
+                    // meaningfully wide.
+                    let fw = if mw > (r - l) / 2 { mw } else { r - l };
+                    let fh = if mh > 0 { mh } else { (b - t) / 4 };
+                    if frame_set(vm, ch, 0, 0, fw, fh.max(1)) {
+                        changed = true;
+                    }
+                }
+                stack.extend(children(vm, ch));
             }
         }
     }

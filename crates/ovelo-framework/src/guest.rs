@@ -2183,7 +2183,7 @@ impl GuestUi {
                 let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     if redraw {
-                        eprintln!("[redraw] h{h} capture ops={} cache={}", captured.len(), existing.as_ref().map_or(0, |r| r.len()));
+                        eprintln!("[redraw] h{h} {} capture ops={} cache={}", vm.dbg_class_of(h), captured.len(), existing.as_ref().map_or(0, |r| r.len()));
                     }
                     if !captured.is_empty() {
                         let raw = Rc::new(captured);
@@ -2699,13 +2699,29 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
     // Frame is (l, t, r, b) — a positioned empty view has positive
     // right/bottom edges, so reading them as width/height passes
     // zero-sized views as laid-out and the scan stops short.
-    match info.frame {
-        Some((l, t, r, b)) if r - l > 0 && b - t > 0 => {}
-        _ => return true,
+    let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0);
+    if zero {
+        if std::env::var_os("OVELO_ZERODBG").is_some() {
+            static ONCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 40 {
+                eprintln!("[zerodbg] zero-frame h{h} {} depth={depth} frame={:?}", info.desc, info.frame);
+            }
+        }
+        return true;
     }
     info.children
         .iter()
         .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
+}
+
+/// Process-launch cached Compose redrive setting. The upstream default is
+/// enabled; setting the variable to "0" is the explicit opt-out.
+fn compose_redrive_enabled() -> bool {
+    static COMPOSE_REDRIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COMPOSE_REDRIVE.get_or_init(|| {
+        std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true)
+    })
 }
 
 /// Run one measure/layout pass over the dex view tree for `activity`.
@@ -2834,7 +2850,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // the measure while the owner still has a zero frame.
         let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
             && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && dbg_flag("OVELO_COMPOSE_REDRIVE"))) {
+        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled())) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);

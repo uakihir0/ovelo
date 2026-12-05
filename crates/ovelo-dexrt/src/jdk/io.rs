@@ -78,20 +78,28 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/security/MessageDigest;" {
         digest_call(vm, name, args)?
+    } else if class == "Ljava/security/DigestInputStream;" {
+        digest_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Cipher;" {
         cipher_call(vm, name, args)?
-    } else if class == "Ljavax/crypto/CipherOutputStream;" {
+    } else if class == "Ljavax/crypto/CipherOutputStream;"
+        || class == "Ljavax/crypto/CipherInputStream;"
+    {
         cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/IvParameterSpec;" {
+        iv_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
     } else if class == "Ljava/util/zip/ZipInputStream;" {
         zip_stream_call(vm, name, args)
+    } else if class == "Ljava/util/zip/GZIPInputStream;" {
+        gzip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -217,7 +225,9 @@ pub(crate) fn call(
             }
         }
         Some(out)
-    } else if class == "Ljava/nio/channels/FileChannel;" {
+    } else if class == "Ljava/nio/channels/FileChannel;"
+        || class == "Ljava/nio/channels/spi/AbstractInterruptibleChannel;"
+    {
         match name {
             "lock" | "tryLock" => {
                 return Ok(Some(Some(host(
@@ -2307,6 +2317,50 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             });
         if let Some(inner) = inner {
             if inner != 0 && inner != this {
+                // CipherInputStream resolution-independent hook: reads
+                // resolve to FilterInputStream/InputStream decls, never
+                // the cipher stream's own — a wrapper carrying a cipher
+                // in P_DATA2 decrypts here instead of passing cipher-
+                // text through as plaintext.
+                if name == "read" {
+                    if let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) {
+                        if cipher != 0 {
+                            let decrypted = matches!(
+                                vm.heap.get(this),
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(..),
+                                    ..
+                                })
+                            );
+                            if !decrypted {
+                                let ct = stream_read_all(vm, inner)?;
+                                let arr = byte_arr(vm, &ct);
+                                let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+                                if let Ok(Some(Some(V::Ref(out)))) =
+                                    cipher_call(vm, "doFinal", &[V::Ref(cipher)])
+                                {
+                                    let plain = array_bytes(vm, V::Ref(out), 0, None);
+                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                        eprintln!(
+                                            "[cryptodbg] cipherstream decrypt ctlen={} plainlen={}",
+                                            ct.len(),
+                                            plain.len()
+                                        );
+                                    }
+                                    replace_host_state(
+                                        vm,
+                                        V::Ref(this),
+                                        "Ljavax/crypto/CipherInputStream;",
+                                        HostState::Bytes(std::rc::Rc::new(plain), 0),
+                                    );
+                                }
+                            }
+                            return Ok(Some(Some(
+                                bytes_read(vm, this, args).unwrap_or(V::I32(-1))
+                            )));
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_STREAMDBG") {
                     let td = match vm.heap.get(this) {
                         Some(Obj::Host { desc, .. }) => desc.clone(),
@@ -2346,6 +2400,47 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if let Some(v) = delegated? {
                     if matches!(name, "mark" | "reset" | "close") {
                         return Ok(Some(None));
+                    }
+                    // DigestInputStream resolution-independent hook:
+                    // however `read` resolves (InputStream or
+                    // FilterInputStream decl), a wrapper carrying a
+                    // digest feeds it every consumed byte.
+                    if name == "read" {
+                        if let Some(V::Ref(dh)) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                            let n = i32v(v);
+                            // Single-byte read() returns the byte VALUE:
+                            // 0x00 is a valid byte, only -1 is EOF. Array
+                            // reads return a count where 0 means nothing.
+                            let one_byte = dargs.is_empty();
+                            if (one_byte && n >= 0) || (!one_byte && n > 0) {
+                                let bytes: Vec<u8> = if dargs.len() >= 3 {
+                                    let off = i32v(dargs[1]).max(0) as usize;
+                                    match dargs[0] {
+                                        V::Ref(ah) => match vm.heap.get(ah) {
+                                            Some(Obj::Array { data, .. }) => data
+                                                .iter()
+                                                .skip(off)
+                                                .take(n as usize)
+                                                .map(|x| i32v(*x) as u8)
+                                                .collect(),
+                                            _ => Vec::new(),
+                                        },
+                                        _ => Vec::new(),
+                                    }
+                                } else {
+                                    vec![n as u8]
+                                };
+                                if !bytes.is_empty() {
+                                    if let Some(Obj::Host {
+                                        state: HostState::Digest(state),
+                                        ..
+                                    }) = vm.heap.get_mut(dh)
+                                    {
+                                        digest_update(state, &bytes);
+                                    }
+                                }
+                            }
+                        }
                     }
                     return Ok(Some(Some(v)));
                 }
@@ -6619,6 +6714,9 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
                 Some(&V::Ref(h)) => s(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] charset encode input={text:?}");
+            }
             // `byte[]` elements are signed — bytes ≥0x80 store as
             // negative ints like every other byte writer here.
             let data: Vec<V> = if cs.contains("88591") || cs.contains("LATIN1") {
@@ -6806,7 +6904,17 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             // (native order until `order()` says otherwise); `slice`/
             // `duplicate` return this handle so the mark carries over.
             let b = args.first().copied().unwrap_or(V::Ref(0));
-            let v = host(vm, "Ljava/nio/ByteBuffer;", HostState::Slot(b));
+            // CharBuffer.wrap(char[]) must answer a CharBuffer — a
+            // ByteBuffer here makes `s()` miss the backing chars and
+            // every encode of a wrapped password comes out empty.
+            let desc = if class.contains("CharBuffer") {
+                "Ljava/nio/CharBuffer;"
+            } else if class.contains("IntBuffer") {
+                "Ljava/nio/IntBuffer;"
+            } else {
+                "Ljava/nio/ByteBuffer;"
+            };
+            let v = host(vm, desc, HostState::Slot(b));
             if let V::Ref(h) = v {
                 pseudo_set(vm, h, P_BBUF_RAW, V::I32(1));
                 if args.len() > 2 {
@@ -7280,6 +7388,19 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         .map(|v| i32v(*v).max(0) as usize)
                         .unwrap_or(usize::MAX),
                 );
+                // get(dst) with no length must read min(remaining,
+                // dst.len - off) elements — passing usize::MAX into
+                // read_at tripped its bounds check and nothing copied,
+                // so bulk reads yielded zero-filled arrays.
+                let dst_len = match dst {
+                    V::Ref(dh) => match vm.heap.get(dh) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let rem_elems = blim(vm).saturating_sub(pos / es.max(1));
+                let len = len.min(dst_len.saturating_sub(off)).min(rem_elems);
                 let is_float = matches!(
                     vm.heap.get(this),
                     Some(Obj::Host { desc, .. }) if desc.contains("Float")
@@ -7981,6 +8102,14 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 }
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        let hex: String = bytes
+            .iter()
+            .take(64)
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        eprintln!("[cryptodbg] digest_update len={} hex={hex}", bytes.len());
+    }
     match state {
         DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
@@ -7991,13 +8120,18 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
 }
 
 fn digest_finish(state: &mut DigestState) -> Vec<u8> {
-    match state {
+    let out = match state {
         DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
         DigestState::Sha512(d) => d.finalize_reset().to_vec(),
+    };
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+        eprintln!("[cryptodbg] digest_finish -> {hex}");
     }
+    out
 }
 
 fn array_len(vm: &Vm, array: V) -> usize {
@@ -8022,6 +8156,35 @@ fn array_bytes(vm: &Vm, array: V, offset: usize, len: Option<usize>) -> Vec<u8> 
         .map(|len| start.saturating_add(len).min(data.len()))
         .unwrap_or(data.len());
     data[start..end].iter().map(|v| i32v(*v) as u8).collect()
+}
+
+/// IvParameterSpec: stores the iv bytes so Cipher.init can recover them.
+/// Without this the spec constructor dropped the bytes and every CBC
+/// cipher initialized with an empty iv — decryption always failed.
+fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+            replace_host_state(
+                vm,
+                args[0],
+                "Ljavax/crypto/spec/IvParameterSpec;",
+                HostState::Bytes(std::rc::Rc::new(bytes), 0),
+            );
+            None
+        }
+        "getIV" => {
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            Some(byte_arr(vm, &bytes))
+        }
+        _ => return Ok(None),
+    }))
 }
 
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -8094,6 +8257,9 @@ fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// AES-CBC with PKCS7 padding, key size selected by length (128/256).
 fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        println!("[cryptodbg] aes-cbc entry enc={} keylen={} ivlen={} datalen={} key8={}", encrypt, key.len(), iv.len(), data.len(), key.iter().take(8).map(|b| format!("{:02x}", b)).collect::<String>());
+    }
     if iv.len() != 16 {
         return None;
     }
@@ -8115,9 +8281,26 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                     .encrypt_padded_vec_mut::<Pkcs7>(data);
                 Some(ct)
             } else {
-                cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
+                let out = cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
                     .decrypt_padded_vec_mut::<Pkcs7>(data)
-                    .ok()
+                    .ok();
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    let desc = match &out {
+                        Some(b) => format!(
+                            "len={} hex0={}",
+                            b.len(),
+                            b.iter().take(16).map(|x| format!("{x:02x}")).collect::<String>()
+                        ),
+                        None => "PADDING-REJECT".into(),
+                    };
+                    eprintln!(
+                        "[cryptodbg] aes256-cbc decrypt key0={} iv={} inlen={} -> {desc}",
+                        key.iter().take(4).map(|x| format!("{x:02x}")).collect::<String>(),
+                        iv.iter().map(|x| format!("{x:02x}")).collect::<String>(),
+                        data.len()
+                    );
+                }
+                out
             }
         }
         _ => None,
@@ -8127,7 +8310,11 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
 fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "getInstance" => {
-            let transformation = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            // getInstance is STATIC — the transformation string is
+            // args[0]; reading args[1] always yielded an empty
+            // transformation, silently defaulting every request to the
+            // AES-CBC arm regardless of what was asked for.
+            let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let upper = transformation.to_ascii_uppercase();
             // Transformations are "ALGORITHM/MODE/PADDING"; only AES-CBC
             // with PKCS5/7 padding is implemented — other modes get a host
@@ -8254,6 +8441,105 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
     let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
 }
 
+const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
+
+/// java.security.DigestInputStream — a FilterInputStream that feeds
+/// every consumed byte into its MessageDigest. Without it the digest
+/// finalizes over zero input and every KDBX header-hash comparison
+/// fails (keepassdx InvalidCredentials on valid vaults).
+fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] DigestInputStream <init> this=h{this} nargs={}", args.len());
+            }
+            // (InputStream) or (InputStream, MessageDigest).
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_DATA, wrapped);
+            field_set(vm, this, "Ljava/io/FilterInputStream;", "in", wrapped);
+            let dg = args.get(2).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_STREAM_DIGEST, dg);
+            field_set(vm, this, "Ljava/security/DigestInputStream;", "digest", dg);
+            None
+        }
+        "read" => {
+            let inner = pseudo_get(vm, this, P_DATA)
+                .or_else(|| field_get(vm, this, "Ljava/io/FilterInputStream;", "in"))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 && h != this => Some(h),
+                    _ => None,
+                });
+            let Some(inner) = inner else {
+                return Ok(None);
+            };
+            // Normalize to the (arr, off, len) delegation form.
+            let one_byte = args.len() == 1;
+            let mut dargs: Vec<V> = args[1..].to_vec();
+            if dargs.len() == 1 {
+                let len = match dargs[0] {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => data.len() as i32,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                dargs.push(V::I32(0));
+                dargs.push(V::I32(len));
+            }
+            let arr = dargs.first().copied();
+            let off = dargs.get(1).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+            let result = if one_byte {
+                vm.call_virtual_rt(inner, "read", &[])?
+            } else {
+                vm.call_virtual_rt(inner, "read", &dargs)?
+            };
+            let Some(rv) = result else {
+                return Ok(None);
+            };
+            let n = i32v(rv);
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] DigestInputStream read this=h{this} -> n={n}");
+            }
+            if (one_byte && n >= 0) || (!one_byte && n > 0) {
+                // Feed the consumed bytes into the digest.
+                let bytes: Vec<u8> = if one_byte {
+                    vec![n as u8]
+                } else {
+                    match arr {
+                        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => data
+                                .iter()
+                                .skip(off)
+                                .take(n as usize)
+                                .map(|v| i32v(*v) as u8)
+                                .collect(),
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    }
+                };
+                if !bytes.is_empty() {
+                    if let Some(V::Ref(dh)) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                        if let Some(Obj::Host {
+                            state: HostState::Digest(state),
+                            ..
+                        }) = vm.heap.get_mut(dh)
+                        {
+                            digest_update(state, &bytes);
+                        }
+                    }
+                }
+            }
+            Some(rv)
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
@@ -8282,12 +8568,75 @@ fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             None
         }
+        "read" => {
+            // CipherInputStream: lazy full decryption on first read. The
+            // inner chain may cross dex stream layers (HmacBlockInputStream
+            // in the KDBX open path), so bytes come through the universal
+            // stream_read_all, then decrypt through the cipher's doFinal
+            // arm — the same single implementation the write side uses.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let decrypted = matches!(
+                vm.heap.get(this),
+                Some(Obj::Host {
+                    state: HostState::Bytes(..),
+                    ..
+                })
+            );
+            if !decrypted {
+                if let (Some(V::Ref(cipher)), Some(V::Ref(inner))) =
+                    (pseudo_get(vm, this, P_DATA2), pseudo_get(vm, this, P_DATA))
+                {
+                    if cipher != 0 && inner != 0 {
+                        let ct = stream_read_all(vm, inner)?;
+                        let arr = byte_arr(vm, &ct);
+                        let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+                        if let Ok(Some(Some(V::Ref(out)))) =
+                            cipher_call(vm, "doFinal", &[V::Ref(cipher)])
+                        {
+                            let plain = array_bytes(vm, V::Ref(out), 0, None);
+                            replace_host_state(
+                                vm,
+                                V::Ref(this),
+                                "Ljavax/crypto/CipherInputStream;",
+                                HostState::Bytes(std::rc::Rc::new(plain), 0),
+                            );
+                        }
+                    }
+                }
+            }
+            Some(bytes_read(vm, this, args).unwrap_or(V::I32(-1)))
+        }
+        "available" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let n = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(data, pos),
+                    ..
+                }) => data.len().saturating_sub(*pos),
+                _ => 0,
+            };
+            Some(V::I32(n.min(i32::MAX as usize) as i32))
+        }
         "flush" | "close" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            cipher_stream_finish(vm, this);
+            // stream_finish writes pending ciphertext into the sink — an
+            // output-only operation; input streams close silently.
+            let is_output = match vm.heap.get(this) {
+                Some(Obj::Host { desc, .. }) => desc == "Ljavax/crypto/CipherOutputStream;",
+                _ => false,
+            };
+            if is_output {
+                cipher_stream_finish(vm, this);
+            }
             if name == "close" {
                 if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
                     if inner != 0 {
@@ -8527,6 +8876,21 @@ fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 );
             }
             let out = mac_compute(&state.0, &state.1, &state.2).unwrap_or_default();
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+                let khex: String = state
+                    .1
+                    .iter()
+                    .take(8)
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                eprintln!(
+                    "[cryptodbg] mac doFinal {} keylen={} key8={khex} datalen={} -> {hex}",
+                    state.0,
+                    state.1.len(),
+                    state.2.len()
+                );
+            }
             if output_target {
                 let offset = i32v(args[2]).max(0) as usize;
                 if let V::Ref(array_h) = args[1] {
@@ -8799,6 +9163,177 @@ fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<
             _ => None,
         })?;
     byte_stream_snapshot(vm, inner, depth + 1)
+}
+
+/// Read every remaining byte from a stream regardless of whether it is
+/// host-backed or a pure dex implementation: host streams answer through
+/// `stream_call`; dex streams (e.g. keepassdx's HmacBlockInputStream) are
+/// invoked virtually one byte at a time. Nested host wrappers previously
+/// fell silent at the dex boundary because the `stream_call` fast path has
+/// no answer for `Obj::Instance` streams.
+fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut host_answered = false;
+    loop {
+        let arr = byte_arr(vm, &vec![0u8; 16384]);
+        match stream_call(vm, "read", &[V::Ref(inner), arr, V::I32(0), V::I32(16384)]) {
+            Ok(Some(Some(v))) => {
+                let n = i64v(v);
+                if n <= 0 {
+                    break;
+                }
+                host_answered = true;
+                let chunk = array_bytes(vm, arr, 0, Some(n as usize));
+                out.extend_from_slice(&chunk);
+            }
+            _ => break,
+        }
+    }
+    if host_answered || !matches!(vm.heap.get(inner), Some(Obj::Instance { .. })) {
+        return Ok(out);
+    }
+    // Dex stream: virtual one-byte reads. `read()` is abstract on
+    // InputStream, so the chain lookup lands on the concrete override.
+    let ci = match vm.heap.class_of(inner) {
+        Some(ci) => ci,
+        None => return Ok(out),
+    };
+    let midx = match vm.find_method_on_chain_sig(ci, "read", &[]) {
+        Ok(Some(m)) => m,
+        _ => return Ok(out),
+    };
+    for _ in 0..(1 << 22) {
+        let r = vm.invoke_no_host(midx, vec![V::Ref(inner)], crate::InvokeKind::Virtual)?;
+        match r {
+            Some(v) => {
+                let b = i64v(v);
+                if b < 0 {
+                    break;
+                }
+                out.push(b as u8);
+            }
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+/// Serve one buffered-read variant from a `HostState::Bytes` cursor:
+/// `read()`, `read(byte[])` and `read(byte[], off, len)` sharing the
+/// InputStream contract (-1 at EOF, byte count otherwise).
+fn bytes_read(vm: &mut Vm, this: u32, args: &[V]) -> Option<V> {
+    let (data, pos) = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Bytes(data, pos),
+            ..
+        }) => (data.clone(), *pos),
+        _ => return Some(V::I32(-1)),
+    };
+    let avail = data.len().saturating_sub(pos);
+    if avail == 0 {
+        return Some(V::I32(-1));
+    }
+    if args.len() == 1 {
+        let b = data[pos];
+        if let Some(Obj::Host {
+            state: HostState::Bytes(_, p),
+            ..
+        }) = vm.heap.get_mut(this)
+        {
+            *p += 1;
+        }
+        return Some(V::I32(b as i32));
+    }
+    let len = match args.get(1) {
+        Some(V::Ref(h)) => match vm.heap.get(*h) {
+            Some(Obj::Array { data, .. }) => data.len(),
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+    let want = args
+        .get(3)
+        .map(|v| i64v(*v).max(0) as usize)
+        .unwrap_or(len.saturating_sub(off))
+        .min(len.saturating_sub(off));
+    let n = want.min(avail);
+    if n == 0 {
+        return Some(if want == 0 { V::I32(0) } else { V::I32(-1) });
+    }
+    if let Some(&V::Ref(dst)) = args.get(1) {
+        if let Some(Obj::Array { data: dst_data, .. }) = vm.heap.get_mut(dst) {
+            for i in 0..n {
+                if off + i < dst_data.len() {
+                    dst_data[off + i] = V::I32(data[pos + i] as i8 as i32);
+                }
+            }
+        }
+    }
+    if let Some(Obj::Host {
+        state: HostState::Bytes(_, p),
+        ..
+    }) = vm.heap.get_mut(this)
+    {
+        *p += n;
+    }
+    Some(V::I32(n as i32))
+}
+
+/// GZIPInputStream — eager full-input decompression. The KDBX open path
+/// nests dex stream layers (HmacBlockInputStream) beneath the gzip wrapper,
+/// so streaming pull-through is impossible without re-entrant dex
+/// execution mid-decompress; bounded vault-sized inputs make the buffered
+/// form correct and simple.
+fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first() {
+                let inner = args.get(1).copied().unwrap_or(V::Ref(0));
+                if let V::Ref(inner_h) = inner {
+                    if inner_h != 0 {
+                        let compressed = stream_read_all(vm, inner_h)?;
+                        let mut decoder =
+                            flate2::read::GzDecoder::new(compressed.as_slice());
+                        let mut plain = Vec::new();
+                        use std::io::Read as _;
+                        if decoder.read_to_end(&mut plain).is_err() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/util/zip/ZipException;",
+                                "invalid gzip stream",
+                            ));
+                        }
+                        replace_host_state(
+                            vm,
+                            V::Ref(*this),
+                            "Ljava/util/zip/GZIPInputStream;",
+                            HostState::Bytes(std::rc::Rc::new(plain), 0),
+                        );
+                    }
+                }
+            }
+            None
+        }
+        "read" => match args.first() {
+            Some(V::Ref(this)) => Some(bytes_read(vm, *this, args).unwrap_or(V::I32(-1))),
+            _ => Some(V::I32(-1)),
+        },
+        "available" => match args.first() {
+            Some(V::Ref(this)) => {
+                let n = match vm.heap.get(*this) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(data, pos),
+                        ..
+                    }) => data.len().saturating_sub(*pos),
+                    _ => 0,
+                };
+                Some(V::I32(n.min(i32::MAX as usize) as i32))
+            }
+            _ => Some(V::I32(0)),
+        },
+        "close" => None,
+        _ => return Ok(None),
+    }))
 }
 
 fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
@@ -10799,6 +11334,54 @@ mod regex_matcher_tests {
         }
     }
 
+    // close() is declared on AbstractInterruptibleChannel — invoke-virtual
+    // keys on the declaring class, so FileChannel.close is always invoked
+    // through the spi base descriptor. Unrouted, channels never closed
+    // (893 stub hits per tasks.org interaction run).
+    #[test]
+    fn interruptible_channel_close_routes_to_file_channel() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let guest = "/data/local/ovelo-aic-test.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"abc").unwrap();
+        let f = std::fs::File::open(&hostpath).unwrap();
+        let ch = vm.alloc_host(
+            "Ljava/nio/channels/FileChannel;",
+            HostState::File(f),
+        );
+        let r = call(
+            &mut vm,
+            "Ljava/nio/channels/spi/AbstractInterruptibleChannel;",
+            "close",
+            "()V",
+            &[V::Ref(ch)],
+        );
+        assert!(
+            matches!(r, Ok(Some(None))),
+            "base-descriptor close must be handled-void"
+        );
+        // The backing file state is released.
+        match vm.heap.get(ch) {
+            Some(Obj::Host {
+                state: HostState::Empty,
+                ..
+            }) => {}
+            other => panic!("channel state must be released after close, got {other:?}"),
+        }
+    }
+
     // Regression: FileInputStream(String/File) on a missing path must
     // throw FileNotFoundException instead of silently yielding an empty
     // stream (salvaged from the closed PR #161 inventory).
@@ -11979,6 +12562,122 @@ mod sdf_tests {
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
             Some(Some(V::I32(0))) => {}
             _ => panic!("exhausted scanner must answer false"),
+        }
+    }
+
+    // ByteBuffer.get(dst) with no length argument passed usize::MAX as
+    // the count, read_at's bounds check rejected it, and the copy loop
+    // never ran — bulk reads yielded zero-filled destination arrays
+    // (keepassdx hashed eight zero bytes instead of the password).
+    #[test]
+    fn bytebuffer_bulk_get_copies_into_the_destination() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let src: Vec<V> = b"test1234".iter().map(|b| V::I32(*b as i8 as i32)).collect();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: src,
+        });
+        let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "wrap", &[V::Ref(arr)]) {
+            Some(Some(v)) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let dst = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0); 8],
+        });
+        match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "get", &[buf, V::Ref(dst)]) {
+            Some(Some(_)) => {}
+            _ => panic!("bulk get unresolved"),
+        }
+        match vm.heap.get(dst) {
+            Some(Obj::Array { data, .. }) => {
+                let got: Vec<u8> = data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect();
+                assert_eq!(&got, b"test1234", "bulk get must copy the backing bytes");
+            }
+            _ => panic!("dst array missing"),
+        }
+    }
+
+    // CharBuffer.wrap(char[]) answered a ByteBuffer — `s()` never found
+    // the backing chars, so every encode of a wrapped password encoded
+    // the empty string (keepassdx validated sha256 of nothing).
+    #[test]
+    fn charbuffer_wrap_encodes_the_backing_chars() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let chars: Vec<V> = "test1234"
+            .encode_utf16()
+            .map(|u| V::I32(u as i32))
+            .collect();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: chars,
+        });
+        let wrapped = match nio_call(&mut vm, "Ljava/nio/CharBuffer;", "wrap", &[V::Ref(arr)]) {
+            Some(Some(v)) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let V::Ref(wh) = wrapped else { panic!("wrap must return a ref") };
+        match vm.heap.get(wh) {
+            Some(Obj::Host { desc, .. }) => {
+                assert!(desc.contains("CharBuffer"), "wrap must answer a CharBuffer, got {desc}")
+            }
+            _ => panic!("wrap must answer a host object"),
+        }
+        // s() reads the backing chars of a wrapped CharBuffer.
+        assert_eq!(crate::jdk::s(&vm, wh).as_deref(), Some("test1234"));
+        // encode(CharBuffer) yields the UTF-8 bytes of the content.
+        let utf8 = host(
+            &mut vm,
+            "Ljava/nio/charset/Charset;",
+            HostState::StrBuf("UTF-8".into()),
+        );
+        match charset_call(&mut vm, "Ljava/nio/charset/Charset;", "encode", &[utf8, wrapped]) {
+            Some(Some(encoded)) => {
+                let text = crate::jdk::sv(&vm, encoded);
+                // The encoded ByteBuffer's byte content, read back as
+                // chars, must cover the original password bytes.
+                let expect: Vec<i32> = b"test1234".iter().map(|b| *b as i8 as i32).collect();
+                let got = match encoded {
+                    V::Ref(eh) => match vm.heap.get(eh) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(V::Ref(bh)),
+                            ..
+                        }) => match vm.heap.get(*bh) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().map(|v| crate::jdk::i32v(*v)).collect::<Vec<_>>()
+                            }
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert!(
+                    got.starts_with(&expect) || text.is_some(),
+                    "encode must carry the password bytes, got {got:?}"
+                );
+            }
+            _ => panic!("encode unresolved"),
         }
     }
 

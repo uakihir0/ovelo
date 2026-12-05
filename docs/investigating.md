@@ -1438,3 +1438,59 @@ host-initiated paths and harmless.
 - Fix + five arithmetic tests merged as #533 (180/180 green): cross-limb borrows, negative signs, exact division, shift roundtrips, exact secp192r1 calculateResidue shape — the tests fail before the fix.
 - Audit note: static-vs-virtual arg indexing is a bug CLASS — host arms reading args[1]+ on static methods silently zero. Worth a systematic grep audit of static factory arms across jdk/*.rs.
 - kp45 probe (all of #531/#532/#533) running — first run where correct EC constants, correct compareTo, and interface clinit all hold simultaneously.
+
+## cont.315 — VAULT CREATION COMPLETE: random constructor was the final leaf
+
+- kp46 decisive: zero F2m check-cast errors; app logs `Database file saved SnapFileDatabaseInfo(fileUri=content://…/Documents/keepass.kdbx)`; valid KDBX file (03d9a29a magic) verified at `~/.ovelo/store/shared-storage/emulated/0/Documents/keepass.kdbx`. #534 merged.
+- The `BigInteger(int numBits, Random)` constructor was silently producing ZERO because its (int, ref) shape is identical to sign-magnitude (int, byte[]) — args[2] read as array always yielded empty mag. F2m quadratic-equation solver needs random field elements; zero cascaded into wrong-typed elements and killed X962 binary-curve init inside the BC provider clinit.
+- COMPLETE CHAIN across sessions: input pipeline → focus chain → dialog validation wiring (getButton interception) → service super-call resolution → key hierarchy → AES-CBC cipher streams → BC provider collections dispatch → BigInteger arithmetic → interface statics → compareTo shadow → valueOf static args → random constructor. Each layer peeled with probe-verified evidence.
+- Retrospective lesson: three of the final four bugs were HOST ARM argument-convention bugs invisible without production-shape evidence (mathdbg argc). The static-vs-virtual indexing audit remains open as a bug class.
+
+## cont.316 — static-arg audit follow-up (#535)
+
+- Systematic scan of static factory arms across jdk/*.rs for receiver-shifted indexing: one real hit — `Cipher.getInstance` read the transformation at args[1]; static dispatch delivers it at args[0], so every request silently defaulted to AES-CBC parsing. Invisible because AES-CBC is the only implemented transform; fixed before it could mask algorithm/mode regressions. Other candidates were false positives (virtual receivers, multi-arg statics correctly indexed).
+
+## cont.317 — SQLite hierarchy fix (#536), vault-open path unblocked
+
+- kp46 post-creation evidence: the app progressed past vault creation into database open; every Room query died at `check-cast SQLiteQuery -> SQLiteProgram` in `FrameworkSQLiteDatabase$query$cursorFactory$1` (4 throws). Real AOSP hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram extends SQLiteClosable; the host table had all four flat. Fixed in host_supers.
+- kp47 verification probe (post-fix): zero SQLiteQuery check-cast throws where kp46 had 4.
+- Note: keepassdx package id is `com.kunzisoft.keepass.libre` (not .free).
+
+### cont.317 addendum — kp47 clean run
+
+- kp47 reproduced `Database file saved` twice with **zero `[throw]` lines in the entire log** — the vault creation flow now runs exception-free end-to-end. Minor open question: file mtime did not update on re-save (write may be buffered until stream close or deduplicated); the kp46 artifact remains the verified KDBX evidence. Worth one probe checking SAF stream close/flush semantics if app data proves stale.
+
+## cont.318 — vault-OPEN chain: gzip/cipher/dex-stream bridging (#537) + Uri equality (#538)
+
+- The KDBX open path nests gzip over cipher over dex HMAC-verifying streams (HmacBlockInputStream). Three compounding gaps closed in #537: GZIPInputStream implemented (eager full-input decompression — streaming pull-through impossible across dex layers), CipherInputStream read path (lazy full decryption through doFinal), and `stream_read_all` bridging host wrappers to dex stream implementations via virtual one-byte reads.
+- #538: Uri equality by content — identity equality made SAF persisted-permission comparisons always fail, surfaced by keepassdx as "access to the file revoked by the file manager". Uri is a value type in every contract that matters.
+- INPUT SCRIPT TIMING: probe evidence (kp51) indicates script ms offsets are RELATIVE TO THE PREVIOUS EVENT, not absolute from script start — sequence timing compounds.
+- SAF picker UX note: the host NSOpenPanel requires double-click confirmation (first double-click selects+previews, second confirms); Choose button state unreliable. kdbx must exist in host-visible ~/Documents.
+- Open verification in progress: kp51 (gzip fix, pre-Uri-fix) with TRACE_THROW to capture the full exception chain if load still fails.
+
+## cont.319 — keepassdx vault-open chain: receiver-first dispatch merged; unlock-input leaf chain mapped (2026-12-05)
+
+**Merged (d811ccba, direct push)**: receiver-first virtual dispatch in `call_builtin` — kotlin `Intrinsics.areEqual` invokes `Object.equals` (statically typed), and for host receivers the dex resolution walk finds no defs, so the declared class answered first via universal identity equality. UUID/Uri content equality never fired — the keepassdx cipher-UUID compare always failed with "UUID unrecognized" deep in `EncryptionAlgorithm$Companion.getFrom`. Now the receiver's runtime descriptor is tried first (JVM semantics), with declared-class and ancestor-chain retries as fallback. 185/185 tests. Evidence chain: `OVELO_UUIDDBG` showed `<init> 0x504371bfe6f2c131/0xff5afc6a210558be` — exactly the AES constant's representation — because `bytes16ToUuid` is pure-dex manual shifts applied identically on both sides; equality should have held, proving dispatch (not parsing) was the bug, and that `equals` was never entered at all.
+
+**Unlock-input leaf chain (kp56-kp58 probes, all debug flags)**:
+1. Unlock button click works END-TO-END: hit descent reaches `Landroid/widget/Button;` and `performClick listener=Some(...) class=MainCredentialActivity$$Ex...` fires — the dex listener executes.
+2. Password entry is broken at TWO independent points:
+   a. Hit-test descent at the password field (logical 145,209) never reaches the EditText: the unlock screen's layout frames are compressed — NestedScrollView 0,136-360,664 but children ConstraintLayout/FrameLayout end at y=378, MaterialCardView squashed to x16-140 (tap x=145 falls 5px outside). Layout/measure leaf — the same class of bug as the dialog frame=None family.
+   b. Even where a connection exists, `commitText conn hNNNNN class=Landroid/view/inputmethod/InputConnection;` — the connection object is the BARE INTERFACE, not a real implementation; commitText resolves to nothing and returns false. Either `onCreateInputConnection` was offered to the wrong view (legit null) or the dex conn materialization failed and a bare fallback was synthesized.
+3. `focused_edit=None` throughout: focus is never claimed because hit descent never reaches the EditText (leaf 2a).
+4. Script-input timing: the injection clock is wall-time from process start, but events fire only when the run loop ticks — boot dex execution starves the loop, so taps fire late and can land on pre-transition screens (in kp57 the tap hit the vault-list RecyclerView because the unlock screen wasn't up yet). Repeating tap/type/unlock cycles in the script is the mitigation.
+5. SAF picker reliable drive pattern: click the picker TITLE BAR first (window focus), then click the file row twice, then Return. cmd+shift+g path entry is unreliable when the window lacks focus. Bare clicks are frequently swallowed.
+
+Probe cost note: each boot-to-unlock cycle is 8-12min wall time under concurrent-session load. The remaining unlock chain should be verified in this order: fix layout compression (2a) → focus claim → real conn or host-side commitText fallback (2b) → KDBX parse → entry list.
+
+## cont.320 — editable rescue sweep added; deeper leaf: EditText absent from hit tree (2026-12-05)
+
+Added editable rescue to `ensure_subtree_frames` (sweep covers ALL view_roots incl. activity content): a zero-framed editable inside a laid-out subtree gets its measured extent in the parent's content box. kp59 verification: NOT sufficient — the hit-test scan never even *tries* the TextInputEditText (zero `try h…EditText` lines across 151 tries), while internal pieces (StartCompoundLayout) appear with 0,0,0,0. The EditText is absent from the host pseudo-children tree scanned by both hit-test and sweep, or pruned by an invisible ancestor. Next leaf: trace the material TextInputLayout's dex-side addView of its EditText and why host child registration doesn't mirror it on the unlock screen (the creation dialog's fields DO register — insertion proven there in cont.31x). Also still open: bare-interface InputConnection fallback (`commitText conn class=Landroid/view/inputmethod/InputConnection;` — offered to a wrong/non-editable view or dex conn materialization failure).
+
+## cont.321 — unlock screen is an ACTIVITY not fragment; form-tree linkage leaf refined (2026-12-05)
+
+kp60/kp61 probes (VIEWDBG+FRAGDBG): the unlock flow is `MainCredentialActivity` — a separate activity, no fragments involved (only androidx ReportFragment lifecycle shim attaches). Form inflation VERIFIED correct: TextInputLayout→TextInputEditText build+attach internally (`attach h14332 -> parent h14320` etc.), with TextInputLayout ctor failing `DEX_UNSUPPORTED` (invoke.unresolved inside its 865-instruction ctor — material theme machinery) → host stub fallback. The scan-hit tree is a DIFFERENT structure (NestedScrollView→ConstraintLayout→FrameLayout+MaterialCardView+View) — the compressed/mislinked state means the form subtree never joins the displayed window content. Leaf refined to: WHY the LinearLayout form root doesn't link into the activity content frame (setContentView path or inner-include attachment). Handles are per-run — analysis must stay within one probe log. NOTE: vault URI now persists — SAF picker no longer needed, open-flow self-drives end-to-end.
+
+## cont.322 — unlock flow chain verified end-to-end through decryption start (2026-12-05)
+
+Major breakthrough chain (kp67-kp71 probes): `OVELO_PICKER_FILE` auto-completes the SAF picker without the osascript GUI panel (the historical blocker — zombie panels survive process kills). Chain verified: tap → startActivityForResult(OPEN_DOCUMENT) → onActivityResult → startActivity(explicit component) → pending launch → MainCredentialActivity instantiates and starts → unlock screen renders (screenshot `docs/evidence/keepassdx-unlock-screen.png`: password rows/toggles compressed to left edge, padlock graphic, Unlock button) → password input lands → key retrieval 874ms (native Argon2 JNI) → "Start decrypting database content...". Input leaf refined: unlock button clicks fire (performClick confirmed); password-field hits depend on layout compression — run-to-run variance in TextInputLayout ctor success (kp60 DEX_UNSUPPORTED vs kp71 clean). Instrumentation added: OVELO_ACTDBG (intent action/component tracing), invoke.unresolved errors now name the method. Disk-full (probe logs to 700MB+) was the target-binary corruption cause — prune logs.

@@ -1196,6 +1196,10 @@ pub(crate) fn call(
                     vm.sleep_until.insert(vm.cur_runnable, due_ms.max(0) as u64);
                     vm.park_waiters.insert(vm.cur_runnable);
                     if vm.cur_thread != 0 {
+                        if crate::dbg_flag("OVELO_DRAINDBG") {
+                            let cls = super::class_of(vm, V::Ref(vm.cur_thread));
+                            eprintln!("[parkreg] thread={} cls={cls} runnable={}", vm.cur_thread, vm.cur_runnable);
+                        }
                         vm.parked_thread_runnable
                             .insert(vm.cur_thread, vm.cur_runnable);
                     }
@@ -2385,6 +2389,28 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     items.iter().filter(|v| is_null(**v)).count()
                 );
             }
+            // One-arg `toArray(T[])` is an in-place contract: when the
+            // passed array fits, the elements must be written INTO it
+            // (spare capacity null-terminated) and the same array
+            // returned. Callers may ignore the return value entirely —
+            // androidx LocalBroadcastManager copies mPendingBroadcasts
+            // exactly that way, so skipping the in-place fill left the
+            // array all-null and the delivery loop died to an iget NPE
+            // on the first element (the tasks.org total-stall chain).
+            if let Some(V::Ref(ah)) = args.get(1).copied() {
+                let fits = matches!(vm.heap.get(ah), Some(Obj::Array { data, .. }) if data.len() >= items.len());
+                if fits {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                        for (i, v) in items.iter().enumerate() {
+                            data[i] = *v;
+                        }
+                        for slot in data.iter_mut().skip(items.len()) {
+                            *slot = V::Ref(0);
+                        }
+                    }
+                    return Ok(Some(Some(V::Ref(ah))));
+                }
+            }
             let elem = match args.get(1) {
                 Some(V::Ref(ah)) => match vm.heap.get(*ah) {
                     Some(Obj::Array { elem, .. }) => elem.clone(),
@@ -3477,6 +3503,37 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
             Some(None)
+        }
+        "trySplit" => {
+            // Split the remaining cursor in half, yielding the front as
+            // a fresh spliterator — the contract parallel stream
+            // pipelines and `forEachRemaining` batching rely on. An
+            // empty or singleton remainder cannot split and answers
+            // null per the spec.
+            let half = match vm.heap.get_mut(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) if items.len() - *pos > 1 => {
+                    let n = (items.len() - *pos) / 2;
+                    let front: Vec<V> = items[*pos..*pos + n].to_vec();
+                    *pos += n;
+                    Some(front)
+                }
+                _ => None,
+            };
+            match half {
+                Some(front) => {
+                    let sp = host(vm, "Ljava/util/Spliterator;", HostState::Iter(std::rc::Rc::new(front), 0));
+                    Some(Some(sp))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "characteristics" => {
+            // List/iter-backed spliterators are ORDERED | SIZED; the
+            // exact-size ones additionally report SUBSIZED.
+            Some(Some(V::I32(0x10 | 0x40)))
         }
         "estimateSize" | "getExactSizeIfKnown" => {
             let n = match vm.heap.get(h) {
@@ -5022,8 +5079,41 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
         "nextBytes" => {
             if let V::Ref(h) = args[1] {
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    for (i, e) in data.iter_mut().enumerate() {
-                        *e = V::I32(((s >> (i % 8)) & 0xff) as i32);
+                    // The state must advance per byte — deriving every byte
+                    // from the one pre-call state repeated the same 8 bytes
+                    // across the array (overlapping bit shifts, even), which
+                    // corrupted every cryptographic seed/salt/IV generated
+                    // through SecureRandom (KDBX master seeds showed the
+                    // 8-byte repetition in the file bytes). SecureRandom
+                    // fills straight from the OS entropy source instead.
+                    if secure {
+                        use std::io::Read;
+                        let mut raw = vec![0u8; data.len()];
+                        let filled = std::fs::File::open("/dev/urandom")
+                            .and_then(|mut f| f.read_exact(&mut raw))
+                            .is_ok();
+                        if filled {
+                            for (e, b) in data.iter_mut().zip(raw.iter()) {
+                                *e = V::I32(*b as i32);
+                            }
+                            return Some(None);
+                        }
+                    }
+                    let mut cur = s;
+                    for e in data.iter_mut() {
+                        cur = cur
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
+                        *e = V::I32(((cur >> 33) & 0xff) as i32);
+                    }
+                    if let V::Ref(owner) = args[0] {
+                        if let Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) = vm.heap.get_mut(owner)
+                        {
+                            *v = V::I64(cur as i64);
+                        }
                     }
                 }
             }
@@ -5118,6 +5208,9 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 (args.first(), args.get(1), args.get(2))
             {
                 let bits = (i64v(*msb), i64v(*lsb));
+                if crate::dbg_flag("OVELO_UUIDDBG") {
+                    eprintln!("[uuuid] <init> {:#x}/{:#x}", bits.0, bits.1);
+                }
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     *state = HostState::Uuid {
                         msb: bits.0,
@@ -5127,6 +5220,52 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(None)
         }
+        // Content equality over the 128 bits — identity equality made
+        // two parses of the same UUID unequal. KDBX header parsing maps
+        // the cipher UUID through `Intrinsics.areEqual` against the
+        // algorithm constants; the mismatch surfaced as
+        // "NoSuchAlgorithmException: UUID unrecognized" and killed every
+        // vault open.
+        "equals" => {
+            let a = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h),
+                _ => None,
+            };
+            let b = match args.get(1) {
+                Some(V::Ref(h)) if *h != 0 => uuid_bits(vm, *h),
+                _ => None,
+            };
+            if crate::dbg_flag("OVELO_UUIDDBG") {
+                eprintln!("[uuuid] equals a={a:?} b={b:?}");
+            }
+            Some(Some(V::I32((a.is_some() && a == b) as i32)))
+        }
+        "hashCode" => {
+            // java.util.UUID.hashCode: msb^lsb folded into 32 bits.
+            let h = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            Some(Some(V::I32(
+                ((h.0 >> 32) as i32) ^ (h.0 as i32) ^ ((h.1 >> 32) as i32) ^ (h.1 as i32),
+            )))
+        }
+        "compareTo" => {
+            let a = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            let b = match args.get(1) {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            let ord = a.cmp(&b);
+            Some(Some(V::I32(match ord {
+                std::cmp::Ordering::Less => -1,
+                std::cmp::Ordering::Equal => 0,
+                std::cmp::Ordering::Greater => 1,
+            })))
+        }
         "randomUUID" => {
             let (msb, lsb) = random_uuid_bits();
             Some(Some(uuid_obj(vm, msb, lsb)))
@@ -5134,6 +5273,9 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "fromString" => {
             let text = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let (msb, lsb) = parse_uuid_text(&text).unwrap_or((0, 0));
+            if crate::dbg_flag("OVELO_UUIDDBG") {
+                eprintln!("[uuuid] fromString({text:?}) -> {msb:#x}/{lsb:#x}");
+            }
             Some(Some(uuid_obj(vm, msb, lsb)))
         }
         "nameUUIDFromBytes" => {
@@ -5168,41 +5310,6 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(V::Ref(h)) => uuid_bits(vm, *h).map(|v| v.1).unwrap_or(0),
             _ => 0,
         }))),
-        "equals" => {
-            let eq = match (args.first(), args.get(1)) {
-                (Some(V::Ref(a)), Some(V::Ref(b))) => {
-                    match (uuid_bits(vm, *a), uuid_bits(vm, *b)) {
-                        (Some(x), Some(y)) => x == y,
-                        _ => false,
-                    }
-                }
-                _ => false,
-            };
-            Some(Some(V::I32(eq as i32)))
-        }
-        "hashCode" => {
-            let hash = match args.first() {
-                Some(V::Ref(h)) => uuid_bits(vm, *h)
-                    .map(|(msb, lsb)| {
-                        ((msb >> 32) as i32) ^ (msb as i32) ^ ((lsb >> 32) as i32) ^ (lsb as i32)
-                    })
-                    .unwrap_or(0),
-                _ => 0,
-            };
-            Some(Some(V::I32(hash)))
-        }
-        "compareTo" => {
-            let cmp = match (args.first(), args.get(1)) {
-                (Some(V::Ref(a)), Some(V::Ref(b))) => {
-                    match (uuid_bits(vm, *a), uuid_bits(vm, *b)) {
-                        (Some(x), Some(y)) => x.cmp(&y) as i32,
-                        _ => 0,
-                    }
-                }
-                _ => 0,
-            };
-            Some(Some(V::I32(cmp)))
-        }
         "version" => Some(Some(V::I64(match args.first() {
             Some(V::Ref(h)) => uuid_bits(vm, *h)
                 .map(|(msb, _)| (msb >> 12) & 0xf)
@@ -6323,6 +6430,71 @@ mod set_tests {
         .is_ok());
         assert_eq!(list_get(&vm, copy, 0), Some(high));
         assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn to_array_fills_argument_array_in_place() {
+        // `toArray(T[])` is an in-place contract when the passed array
+        // fits — callers may ignore the return value (androidx
+        // LocalBroadcastManager does exactly that). Regression: the shim
+        // used to allocate a fresh array and leave the argument null-filled.
+        let mut vm = tree_vm();
+        let list = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(&mut vm, "<init>", "()V", &[V::Ref(list)]).is_ok());
+        let one = super::super::boxed_integer(&mut vm, 1);
+        let two = super::super::boxed_integer(&mut vm, 2);
+        assert_eq!(add(&mut vm, list, one), 1);
+        assert_eq!(add(&mut vm, list, two), 1);
+        let arr_v = super::super::arr(
+            &mut vm,
+            "Ljava/lang/Object;",
+            vec![V::Ref(0), V::Ref(0)],
+        );
+        let out = list_call(
+            &mut vm,
+            "toArray",
+            "([Ljava/lang/Object;)[Ljava/lang/Object;",
+            &[V::Ref(list), arr_v],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        let V::Ref(ah) = arr_v else { panic!("array ref") };
+        // Same array returned, and the elements are written INTO it.
+        assert!(matches!(out, Some(V::Ref(r)) if r == ah));
+        let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) else {
+            panic!("array object")
+        };
+        assert_eq!(data.len(), 2);
+        assert!(data[..2].contains(&one) || data[..2].contains(&two));
+        assert!(data.iter().all(|v| !super::is_null(*v)));
+    }
+
+    #[test]
+    fn to_array_null_terminates_spare_capacity() {
+        let mut vm = tree_vm();
+        let list = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(&mut vm, "<init>", "()V", &[V::Ref(list)]).is_ok());
+        let one = super::super::boxed_integer(&mut vm, 1);
+        assert_eq!(add(&mut vm, list, one), 1);
+        let arr_v = super::super::arr(
+            &mut vm,
+            "Ljava/lang/Object;",
+            vec![V::Ref(0), V::Ref(0), V::Ref(0)],
+        );
+        assert!(list_call(
+            &mut vm,
+            "toArray",
+            "([Ljava/lang/Object;)[Ljava/lang/Object;",
+            &[V::Ref(list), arr_v],
+        )
+        .is_ok());
+        let V::Ref(ah) = arr_v else { panic!("array ref") };
+        let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) else {
+            panic!("array object")
+        };
+        assert_eq!(data[0], one);
+        assert!(super::is_null(data[1]), "spare slot must be null-terminated");
     }
 
     #[test]
@@ -7517,6 +7689,55 @@ mod park_drain_tests {
 
     // Spliterator answered the stream object — cursors never advanced.
     #[test]
+    fn spliterator_try_split_halves_and_shrinks() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sp = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Spliterator;",
+            crate::value::HostState::Iter(std::rc::Rc::new(vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4)]), 0),
+        );
+        let V::Ref(sp_h) = sp else { panic!("host spliterator") };
+        let split = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "trySplit", "", &[sp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("trySplit unresolved"),
+        };
+        let V::Ref(front) = split else { panic!("split must produce a spliterator") };
+        assert!(front != 0);
+        // The original cursor advanced past the split-off front half.
+        if let Some(crate::value::Obj::Host { state: crate::value::HostState::Iter(_, pos), .. }) = vm.heap.get(sp_h) {
+            assert_eq!(*pos, 2, "front half moved to the split spliterator");
+        } else {
+            panic!("spliterator state missing");
+        }
+        let size = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "estimateSize", "", &[split]) {
+            Ok(Some(Some(V::I64(n)))) => n,
+            Ok(Some(Some(V::I32(n)))) => n as i64,
+            _ => panic!("estimateSize unresolved"),
+        };
+        assert_eq!(size, 2);
+        let chars = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "characteristics", "", &[split]) {
+            Ok(Some(Some(V::I32(c)))) => c,
+            _ => panic!("characteristics unresolved"),
+        };
+        assert!(chars & 0x10 != 0, "ORDERED must be reported");
+        // A singleton remainder cannot split — null per the contract.
+        let one = crate::jdk::host(&mut vm, "Ljava/util/Spliterator;", crate::value::HostState::Iter(std::rc::Rc::new(vec![V::I32(9)]), 0));
+        match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "trySplit", "", &[one]) {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("singleton split must answer null"),
+        }
+    }
+
+    #[test]
     fn spliterator_cursor_advances_and_sizes() {
         let (bytes, _ix) = build(&[C {
             ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
@@ -8580,5 +8801,47 @@ mod park_drain_tests {
                 other.is_ok()
             ),
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+    use crate::V;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn uuid_content_equality_through_full_dispatch() {
+        let mut vm = mkvm();
+        let a = uuid_obj(&mut vm, 0x31c1f2e6bf714350u64 as i64, 0xbe5805216afc5affu64 as i64);
+        let b = uuid_obj(&mut vm, 0x31c1f2e6bf714350u64 as i64, 0xbe5805216afc5affu64 as i64);
+        let c = uuid_obj(&mut vm, 0, 1);
+        // Full dispatch path — the universal identity fallback must not
+        // shadow the module implementation (the KDBX cipher-UUID bug).
+        let eq = crate::jdk::call(&mut vm, "Ljava/util/UUID;", "equals", "(Ljava/lang/Object;)Z", &[a, b])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(eq, Some(V::I32(1))), "equal-bits UUIDs must compare equal, got {eq:?}");
+        let ne = crate::jdk::call(&mut vm, "Ljava/util/UUID;", "equals", "(Ljava/lang/Object;)Z", &[a, c])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(ne, Some(V::I32(0))), "different-bits UUIDs must compare unequal, got {ne:?}");
     }
 }
