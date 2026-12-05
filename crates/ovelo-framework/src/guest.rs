@@ -2381,8 +2381,22 @@ impl GuestUi {
             raw.iter()
                 .any(|op| matches!(op, ovelo_dexrt::CanvasOp::Nested { .. }))
         });
+        // Display-list generations: recomposition rebuilds the render
+        // node tree without ever advancing the view's dex invalid
+        // sequence (compose invalidates through the choreographer, not
+        // View.invalidate — in real Android the updated display list IS
+        // the repaint). A capture taken before that rebuild references
+        // dead nodes forever, and re-expansion cannot help because the
+        // Nested handles themselves are stale. Treat a gen advance
+        // since the capture as a cache miss so the next materialize
+        // re-runs dispatchDraw against the live tree (K-9's welcome
+        // screen never repainted past its first composition for want
+        // of exactly this). The stamp is capture-time only — recording
+        // bumps inside the capture itself are already accounted.
+        let dl_now = vm.display_list_gen();
         let cache_fresh = cached_raw.is_some()
             && cached_size == (ow, oh)
+            && cached_display_gen == dl_now
             && (cached_seq == cur_seq || self.pump_captured.contains(&h));
         let capture = valid_size && !cache_fresh;
         let ops = if capture {
@@ -2435,7 +2449,9 @@ impl GuestUi {
                 v.raw_custom_ops_seq = vm.view_invalid_seq(h);
             }
             v.raw_custom_ops_size = (ow, oh);
-            v.raw_custom_ops_display_gen = dl_gen;
+            if recaptured {
+                v.raw_custom_ops_display_gen = dl_gen;
+            }
             v.custom_ops = if ops.is_empty() {
                 None
             } else {
