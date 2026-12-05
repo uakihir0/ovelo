@@ -494,14 +494,39 @@ fn verify_dexes(
     info: &ApkInfo,
 ) -> Result<(Vec<DexReport>, Vec<(String, DexFile)>), OveloError> {
     let (_cd, entries) = parse_central_directory(bytes, &ZipLimits::default())?;
-    let mut out = Vec::new();
-    let mut parsed = Vec::new();
+    let mut jobs = Vec::new();
     for d in &info.dex_entries {
         let e = entries
             .iter()
             .find(|e| &e.name == d)
             .ok_or_else(|| err("cli.dex.missing"))?;
-        let raw = read_entry(bytes, e)?;
+        jobs.push((d.clone(), e));
+    }
+    let mut raws = Vec::new();
+    if jobs.len() <= 1 {
+        for (_, e) in &jobs {
+            raws.push(read_entry(bytes, e)?);
+        }
+    } else {
+        // Multi-dex APKs pay cold-start ZIP decompression once per dex.
+        // Those reads are independent and can be large, while DexFile is
+        // deliberately single-threaded because of its lazy Rc caches — so
+        // parallelize only the IO/decompression stage, then parse serially
+        // in manifest order and reuse the parsed files below as before.
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = jobs
+                .iter()
+                .map(|(_, e)| scope.spawn(move || read_entry(bytes, e)))
+                .collect();
+            for handle in handles {
+                raws.push(handle.join().expect("dex zip reader panicked")?);
+            }
+            Ok::<(), OveloError>(())
+        })?;
+    }
+    let mut out = Vec::new();
+    let mut parsed = Vec::new();
+    for ((d, _), raw) in jobs.iter().zip(raws) {
         // Parse once, verify once — the parsed files are reused for the
         // runtime below instead of a second full parse per dex.
         let r = DexFile::open(raw);
@@ -516,6 +541,7 @@ fn verify_dexes(
     }
     Ok((out, parsed))
 }
+
 
 /// Disassemble the methods of `class` (descriptor like
 /// `Lpkg/Foo;`) in the APK's dexes — debugging aid for guest crashes.

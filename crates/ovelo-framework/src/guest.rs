@@ -1220,7 +1220,7 @@ impl GuestUi {
                     // AbsView: its 0x0 rect would win every future measure
                     // and pin the child at the parent origin — the
                     // top-left overlap collapse. Host-measure it instead.
-                    let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
+                    let boxed: Box<dyn Drawable> = match vm.dex_view_frame(child) {
                         Some((l, t, r, b)) if r > l && b > t => {
                             Box::new(AbsView {
                                 inner: SharedView(cv),
@@ -1860,7 +1860,7 @@ impl GuestUi {
                 let Some(rc) = self.materialize_dex(vm, overlay_root) else {
                     continue;
                 };
-                let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+                let frame = vm.dex_view_frame(overlay_root);
                 let view: Box<dyn Drawable> = match frame {
                     Some((l, t, r, b)) => {
                         let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
@@ -1993,7 +1993,7 @@ impl GuestUi {
                 }
                 continue;
             };
-            let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+            let frame = vm.dex_view_frame(overlay_root);
             let view: Box<dyn Drawable> = match frame {
                 Some((l, t, r, b)) => {
                     let (pl, pt) =
@@ -2028,6 +2028,7 @@ impl GuestUi {
         // Host layout coords are window-absolute; dex frames are
         // parent-relative (the hit test accumulates ancestors), so
         // subtract the parent's absolute origin.
+        let legacy_decor = vm.legacy_actionbar_decor(activity).is_some();
         for (&h, rc) in self.views.iter() {
             let (l, t, s) = {
                 let g = rc.borrow();
@@ -2043,7 +2044,7 @@ impl GuestUi {
             // these roots to the dex layout pass; it already measures them
             // against the content frame's real extent.
             let legacy_content_root = vm.activity_content(activity) == Some(h)
-                && vm.legacy_actionbar_decor(activity).is_some();
+                && legacy_decor;
             if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
@@ -2083,8 +2084,7 @@ impl GuestUi {
                 continue;
             }
             let dex_zero = vm
-                .dex_view(h)
-                .and_then(|i| i.frame)
+                .dex_view_frame(h)
                 .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
                 .unwrap_or(true);
             if !dex_zero {
@@ -2151,7 +2151,7 @@ impl GuestUi {
                 if !self.dex_live.contains(&h) {
                     continue;
                 }
-                let Some((l, t, r, b)) = vm.dex_view(h).and_then(|i| i.frame) else {
+                let Some((l, t, r, b)) = vm.dex_view_frame(h) else {
                     continue;
                 };
                 (r - l, b - t)
@@ -2465,7 +2465,7 @@ impl GuestUi {
                 if let Some(crc) = self.materialize_dex(vm, *ch) {
                     // Dex frames are relative to the parent — position
                     // the child exactly where its `setFrame` put it.
-                    let frame = vm.dex_view(*ch).and_then(|i| i.frame);
+                    let frame = vm.dex_view_frame(*ch);
                     // The frame is part of the key: dex `onLayout`
                     // often runs after the first materialize, and a
                     // late-arriving frame must re-wrap the child into

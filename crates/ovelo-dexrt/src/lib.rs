@@ -4773,6 +4773,12 @@ impl Vm {
         jdk::view::set_click_listener(self, view, listener);
     }
 
+    /// Translation-adjusted frame of one dex view without constructing
+    /// the full rendering snapshot.
+    pub fn dex_view_frame(&self, h: u32) -> Option<(i32, i32, i32, i32)> {
+        jdk::view::dex_view_frame(self, h)
+    }
+
     /// Snapshot one node of the dex view tree for host rendering —
     /// text, colors, layout params, visibility, listener, children.
     pub fn dex_view(&self, h: u32) -> Option<jdk::view::DexViewInfo> {
