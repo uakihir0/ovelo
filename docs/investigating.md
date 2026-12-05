@@ -1772,3 +1772,24 @@ guard wave — watch memo hit rate climb past the 53% kp224 baseline and MLR
 volume drop. Unlock-screen content collapse (password field invisible while
 Unlock button renders) observed in kp224 — predates memoization (same symptom
 in kp219-era screenshots), so not a memo regression; root still open.
+
+## cont.332 — guard wave insufficient; unlock-screen collapse is the validation blocker
+
+kp226 (full guard wave: setText/padding/gravity/LP change-guards + memo):
+memo hits=12000 misses=11522 at 4min — hit rate ~51%, barely moved from the
+53% kp224 baseline. Measures 24688 in 4min, MLR prints 105. The dirtying-
+source guards did NOT substantially compress active-phase measure volume —
+the feedback loop's remaining driver is structural (attach/detach cycles) or
+dex-initiated requestLayout amplification, not same-value writes.
+
+CRITICAL: parse never started in kp226 (0 RAF events at 4+min) because the
+unlock-screen interaction is broken — password field renders collapsed/invisible
+(screenshot evidence: dark screen, only Unlock button visible). The type-action
+lands nowhere. THE UNLOCK-SCREEN COLLAPSE is now the validation blocker for
+everything downstream (row rendering, row-tap edit flow, parse timing).
+Pre-dates memoization (kp219-era same symptom). Suspect: zero-width EXACTLY
+specs in the measurement chain (kp216 evidence: width spec cycling E300→E61→E0
+— weighted LinearLayout first-pass zero-width measure whose corrective second
+pass never arrives or arrives with the memo serving the zero result).
+Next: FRAMEDBG probe mapping the unlock-screen TextInputEditText/TextInputLayout
+measure chain; check whether the weighted-layout second pass fires.
