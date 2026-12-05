@@ -3490,6 +3490,54 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/ShortcutManager;" {
+        match name {
+            // Launcher integration is out of scope, but the boolean
+            // contracts must succeed so apps keep their shortcut setup
+            // paths alive (Fossify suite, tasks.org widgets).
+            "setDynamicShortcuts" | "addDynamicShortcuts" | "updateShortcuts" => {
+                Some(Some(V::I32(1)))
+            }
+            "isRequestPinShortcutSupported" | "isRateLimitingActive" => Some(Some(V::I32(0))),
+            "getDynamicShortcuts" | "getPinnedShortcuts" | "getManifestShortcuts" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "removeDynamicShortcuts" | "removeAllDynamicShortcuts" | "disableShortcuts"
+            | "enableShortcuts" | "removeLongLivedShortcuts" => Some(None),
+            "getMaxShortcutCountPerActivity" => Some(Some(V::I32(15))),
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/ShortcutInfo$Builder;" {
+        match name {
+            // Fluent surface — the builder is a plain data holder whose
+            // `build` mints the ShortcutInfo carrying what was set.
+            "<init>" | "setIcon" | "setIntent" | "setShortLabel" | "setLongLabel"
+            | "setDisabledMessage" | "setCategories" | "setActivity" | "setPerson"
+            | "setLongLived" | "setRank" | "setExtras" | "setLocusId" => {
+                if let Some(V::Ref(bh)) = args.first().copied() {
+                    if name == "setIntent" {
+                        if let Some(intent) = args.get(1).copied() {
+                            pseudo_set(vm, bh, crate::jdk::P_DATA, intent);
+                        }
+                    } else if name == "setShortLabel" || name == "setLongLabel" {
+                        if let Some(label) = args.get(1).copied() {
+                            pseudo_set(vm, bh, view::P_NOTIF_TITLE, label);
+                        }
+                    }
+                }
+                if name == "<init>" {
+                    Some(None)
+                } else {
+                    Some(Some(args[0]))
+                }
+            }
+            "build" => Some(Some(host(
+                vm,
+                "Landroid/content/pm/ShortcutInfo;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/SigningInfo;" {
         // Single-guest runtime: exactly one (synthetic) signer, never
         // multiple. ACRA enumerates signing state unconditionally and
@@ -10523,6 +10571,9 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // No widgets are ever installed in the runtime — an empty array
         // is the correct answer, where the stub's null NPEd callers
         // iterating the result.
+        ("Landroid/appwidget/AppWidgetManager;", "notifyAppWidgetViewDataChanged")
+        | ("Landroid/appwidget/AppWidgetManager;", "updateAppWidget")
+        | ("Landroid/appwidget/AppWidgetManager;", "partiallyUpdateAppWidget") => Some(None),
         ("Landroid/appwidget/AppWidgetManager;", "getAppWidgetIds") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }
@@ -17737,6 +17788,28 @@ fn graphics_call(
                 }
             }
             Some(None)
+        }
+        ("Landroid/graphics/drawable/LayerDrawable;", "findDrawableByLayerId") => {
+            // Layers are kept in P_LAYERS as a drawable array; per-layer
+            // ids surface from XML inflation as the view-id pseudo slot.
+            // Absent any match the honest answer is null.
+            let want = args.get(1).copied().map(i32v).unwrap_or(0);
+            let mut found = V::Ref(0);
+            if let Some(V::Ref(this)) = args.first() {
+                if let Some(V::Ref(layers)) = pseudo_get(vm, *this, P_LAYERS) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(layers) {
+                        for d in data.clone() {
+                            if let V::Ref(dh) = d {
+                                if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
+                                    found = d;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(found))
         }
         ("Landroid/graphics/drawable/BitmapDrawable;", "getBitmap") => {
             Some(Some(match args.first() {

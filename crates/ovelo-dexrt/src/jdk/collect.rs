@@ -1029,14 +1029,23 @@ pub(crate) fn call(
             | "newCachedThreadPool"
             | "newFixedThreadPool"
             | "newScheduledThreadPool"
+            | "newSingleThreadScheduledExecutor"
             | "unconfigurableExecutorService"
             | "defaultThreadFactory" => {
+                let scheduled = name == "newSingleThreadScheduledExecutor"
+                    || name == "newScheduledThreadPool";
+                // Scheduled factories must type the object inside the
+                // concurrent package so the `schedule*` arms match.
                 let v = host(
                     vm,
-                    "Ljava/util/concurrent/ExecutorService;",
+                    if scheduled {
+                        "Ljava/util/concurrent/ScheduledThreadPoolExecutor;"
+                    } else {
+                        "Ljava/util/concurrent/ExecutorService;"
+                    },
                     HostState::Empty,
                 );
-                if name == "newSingleThreadExecutor" {
+                if name == "newSingleThreadExecutor" || name == "newSingleThreadScheduledExecutor" {
                     if let V::Ref(h) = v {
                         vm.single_executors.insert(h);
                     }
