@@ -8766,3 +8766,25 @@ PASS org.fossify.math canonical exact (0dcd863582459fe8135cb34a9169532d)
 immediately after the array-store type-checking unit landed, proving
 zero pixel regression from the new exception semantics across every
 byte-deterministic canonical app in a single command.
+
+## cont.226 — tasks.org interaction probe: checkbox tap inconclusive, exact evidence recorded for the next probe
+
+First tasks.org interactive probe (exact data): the app renders its
+full task list correctly with data-dependent state — "Write report"
+unchecked under "No due date", "Call mom" and "Buy milk" checked with
+strikethrough under "Completed" — persistent task data rendering
+correctly through the Room pipeline. A scripted tap aimed at the
+"Write report" checkbox (input 67,183 per the cont.208 calibration
+from capture coords 88,218) produced a byte-identical capture
+(86f801ed516913e7f21d273a3187e960 == pre-tap) — zero visible effect.
+touchdbg shows the tap hitting h37491 `Landroid/widget/RelativeLayout;`
+— a classic container — which in a compose app may be correct
+delegation structure (AndroidComposeView owns semantics-tree
+hit-testing internally) or a misaim. Discrimination needed next probe:
+K-9 compose taps demonstrably worked (multi-layer navigation,
+cont.203), so compose input is not generically broken; either the
+calibration drifts for this layout or the compose checkbox toggle
+specifically has a resolution leaf. Exact follow-up: tap the same
+coordinates with FRAME_DELAY relaxation and capture the full hit chain
+(the `try` lines enumerate every candidate frame — whether the compose
+view was even in the hit set determines which leaf this is).
