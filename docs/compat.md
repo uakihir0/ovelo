@@ -6381,3 +6381,36 @@ frame-clock-awaiting callback ever registers with the host
 choreographer and whether the host ever dispatches it (cont.99-era
 attribution questions resurface here: if the callback is enqueued on a
 worker-attributed queue the frame never ticks on main).
+
+## cont.141 — K-9 timing evidence: recordings close early; real content draws afterwards into orphan canvases
+
+Ordering analysis of the correlated K-9 run (45k log lines):
+- beginRecording events: lines 29-99 — ALL recording windows close in
+  the first hundred lines of the boot.
+- captures: lines 115 and 349 — both AFTER the recordings closed.
+- content ops: lines 30-348 — critically, most land AFTER the last
+  beginRecording closed, and the two biggest accumulators (h45743 with
+  37 ops incl. the full-screen dark background, h45825 with 8) belong
+  to NO render node and NO capture.
+- nested expansion runs continuously to end-of-log (28k+ dumps) with
+  stable non-empty inner counts — but those counts are small (1-41)
+  and scaffolding-weighted; the bulk content never enters any chain.
+
+Refined terminal theory for K-9 (and the general direct-content leaf):
+the layer recordings close carrying only scaffolding because when the
+real content draw executes, the AndroidCanvas instance it draws through
+has internalCanvas pointing at a long-lived orphan (the constructor
+default) rather than the recording/capture canvas. The swap write sites
+exist in dex (dispatchDraw ×2, GraphicsLayerV23/V29.record,
+ViewLayer.dispatchDraw), so the next decisive probe is runtime: trace
+the internalCanvas field WRITE vs the READ inside
+AndroidCanvas.drawRect in one run — print object identities. If the
+write targets a different instance than the draws read (multiple
+AndroidCanvas instances — one per CanvasHolder/ActualCanvas factory
+path), the fix is instance-specific; if the write hits the right
+instance but the read still yields the orphan, the field identity
+(canon_field) or write timing (restore-before-draw ordering bug in the
+swap pattern: `internalCanvas = canvas; draw; internalCanvas = original`
+— if the draw defers execution past the restore, every deferred draw
+lands in the original orphan!!) — the restore-race variant is the most
+consistent with recordings closing empty and content appearing later.
