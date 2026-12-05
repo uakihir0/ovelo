@@ -8408,3 +8408,28 @@ registration is already proven (cont.207), navigation is proven
 the fifth app. Exact follow-up for a future session if wanted:
 instrument the input debug path to log the resolved hit-target view
 per tap, which removes the guesswork entirely.
+
+## cont.210 — NEW LEAF found by hit-target instrumentation: bottom-region touch hit-test anomaly (menu item hit at digit-row coordinates)
+
+OVELO_TOUCHDBG resolution of the converter-navigation mystery — the
+harness is innocent, the runtime has a real leaf. Exact evidence from
+the arithmetic script (each tap's hit target, logged by the existing
+touchdbg hit-test trace): input (79,390) hit h2159 TextView ✓ (digit
+button — correct), input (286,510) hit h2192 TextView ✓, input
+(221,510) hit h2188 TextView ✓ — but input (286,644) hit h1919
+`Landroidx/appcompat/view/menu/ActionMenuItemView;` — a toolbar menu
+item — at coordinates that should sit inside the bottom button row.
+The y=644 point is nowhere near the toolbar in screen terms, yet the
+dex hit-test matched the menu item — either the bottom-row digit
+buttons (which are not plain TextViews or sit in a different container
+with wrong frames) are missing from the hit set at that depth, or a
+menu item's frame geometry is wrong (zero/wrong bounds letting it
+overlap the bottom region), or the toolbar container mis-reports its
+extent downward. This is a REAL runtime leaf in classic-views hit
+geometry — the first concrete input-correctness defect isolated with
+target-level evidence. Discrimination for the next session: dump the
+hit-test trace's `try h…` lines for the y=644 tap (they list every
+candidate frame) and compare the menu item's frame against the
+bottom-row buttons' frames — whichever is geometrically wrong is the
+leaf. Priority: real but narrow (bottom-region touches only, one app
+observed) — exactly the kind of unit the census queue exists for.
