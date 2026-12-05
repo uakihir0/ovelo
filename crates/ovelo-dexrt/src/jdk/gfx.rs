@@ -2696,7 +2696,7 @@ fn pathmeasure_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
 // ---------------------------------------------------------------------
 // android.graphics.Matrix — 2x3 affine tracked in pseudo fields.
 
-fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
+pub(crate) fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     let mut m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     for (k, e) in m.iter_mut().enumerate() {
         if let Some(v) = pseudo_get(vm, h, PK_M0 + k as u32) {
@@ -2706,7 +2706,16 @@ fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     m
 }
 
-fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
+/// Fresh identity Matrix host object.
+pub(crate) fn host_matrix(vm: &mut Vm) -> V {
+    let m = host(vm, "Landroid/graphics/Matrix;", HostState::Empty);
+    if let V::Ref(h) = m {
+        mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    }
+    m
+}
+
+pub(crate) fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
     // Matrices are drawing implementation state, not view hierarchy
     // state; dirtying view_gen for every scale/translate makes Compose
     // rematerialize the tree continuously.

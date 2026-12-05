@@ -7122,6 +7122,26 @@ pub(crate) fn call(
         }
         "getLeft" => Some(Some(V::I32(pint(vm, this, P_LEFT)))),
         "getTop" => Some(Some(V::I32(pint(vm, this, P_TOP)))),
+        "getMatrix" => {
+            // Compose reads this to convert composable coordinates into
+            // window coordinates when positioning popups/menus — an
+            // unimplemented stub collapsed every anchor to the origin
+            // and clustered overlays at the top-left. The matrix is the
+            // view's own transform (scale about pivot, then translation);
+            // positions in the parent do NOT belong here.
+            let sx = f64v(pseudo_get(vm, this, P_SCALEX).unwrap_or(V::F32(1.0))) as f32;
+            let sy = f64v(pseudo_get(vm, this, P_SCALEY).unwrap_or(V::F32(1.0))) as f32;
+            let tx = f64v(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0))) as f32;
+            let ty = f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32;
+            let m = crate::jdk::gfx::host_matrix(vm);
+            if let V::Ref(mh) = m {
+                crate::jdk::gfx::mat_write(vm, mh, [sx, 0.0, tx, 0.0, sy, ty]);
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] getMatrix h{this} sx={sx} tx={tx}");
+            }
+            Some(Some(m))
+        }
         "getLocationOnScreen" | "getLocationInWindow" => {
             // Compose positions popups, tooltips and dropdown menus from
             // the anchor's window coordinates — without these the array
