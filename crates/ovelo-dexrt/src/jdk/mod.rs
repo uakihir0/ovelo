@@ -2593,6 +2593,16 @@ pub(crate) fn call(
 
 /// Methods that mean the same thing on every object.
 fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
+        let v = match args.first() {
+            Some(V::Ref(h)) => match vm.heap.get(*h) {
+                Some(Obj::Host { desc, .. }) => class_obj(vm, desc.clone()),
+                _ => V::Ref(0),
+            },
+            _ => V::Ref(0),
+        };
+        return Ok(Some(Some(v)));
+    }
     if crate::dbg_flag("OVELO_CTXDBG") && matches!(name, "plus" | "minusKey" | "fold") {
         let recv_host = matches!(args.first(), Some(V::Ref(h)) if matches!(
             vm.heap.get(*h), Some(Obj::Host { .. })
@@ -5896,5 +5906,31 @@ mod tests {
             Some(V::I32(7)),
             "host-representation key finds canonical-key entry"
         );
+    }
+
+    #[test]
+    fn annotation_type_returns_the_annotation_interface_class() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Anno;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ann = host(&mut vm, "Ltest/Anno;", HostState::Map(vec![]));
+        let got = match call(
+            &mut vm,
+            "Ljava/lang/annotation/Annotation;",
+            "annotationType",
+            "()Ljava/lang/Class;",
+            &[ann],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("annotationType was not handled"),
+        };
+        assert_eq!(got, class_obj(&mut vm, "Ltest/Anno;".into()));
     }
 }
