@@ -11389,23 +11389,18 @@ fn context_call(
             Some(Some(pseudo_get(vm, this, P_TAB_TEXT).unwrap_or(V::Ref(0))))
         }
         "getString" | "getText" => {
-            // Context.getString resolves through resources, not to "" —
-            // apps read defaults this way (NewPipe's saved_tabs JSON
-            // default comes from a string resource).
-            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            Some(Some(
-                match vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.string_of(id).map(|s| s.to_string()))
-                {
-                    Some(s) => {
-                        let formatted = format_resource_string(vm, s, args, 2);
-                        jstr(vm, &formatted)
-                    }
-                    None => jstr(vm, ""),
-                },
-            ))
+            // Context.getString resolves through the context's own
+            // Resources object: package contexts must read the target
+            // package's string table, which the Resources dispatch
+            // already handles (including format args).
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let res_obj = context_resources(vm, cx);
+            let mut rargs = vec![res_obj];
+            rargs.extend_from_slice(&args[1..]);
+            return resources_call(vm, name, &rargs);
         }
         "getColor" => Some(Some(V::I32(resolve_color_id(
             vm,
