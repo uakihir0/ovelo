@@ -4269,3 +4269,38 @@ Regression/pixel state: tasks.org populated-list canonical md5
 1aed3bc78e85e5770cf165086c76f96e (spinner-free settle frame 1e9674569c260a74f06b5424e765a3d8
 at t150 with completed-item grouping), K-9 525733745ceb0fee9fc31a9949153b94,
 opensudoku 3e5505db02f6d0aa9e3719244031b39e, Material Files per-run variable.
+
+## cont.64 — boot-profile census: db burst is boot-scoped, idle is quiet; AOT coverage measured
+
+Timestamped DBDBG measurement (single instance, 55s window): ALL database
+activity occurs in a boot burst ending at t≈12s (54k ops in t0-5, 59k in
+t5-10, 36k in t10-12), then complete quiet — the settled idle app issues no
+further db operations. The idle-churn spin-loop theory is REFUTED for db
+work; the continuous frame-count growth in earlier TOPMETHODS censuses is
+non-db machinery (spinner-driven draw passes + coroutine context frames)
+at a modest 4-6% of one core — imperfect but not a hot loop.
+
+Boot-burst operation census (150k db ops in 12s, 740 queries): getColumnCount
+×69980, getColumnName ×61227 dominate — Room3's per-row column validation
+re-scans column names for every row read. The cost center is the dex-side
+validation loop (throwIfInvalidColumn ×32413, ensureCursor ×32403,
+Intrinsics.areEqual string comparisons ×19890 at the 800k census), not the
+host sqlite calls themselves. Any boot-time optimization must target either
+the dex-side validation loop cost (interpreter speed on object-intensive
+code) or the equality dispatch chain.
+
+AOT coverage census (new OVELO_AOTDBG instrumentation, 30s boot): 906 methods
+compiled; 11713 rejections dominated by object adjacency in otherwise simple
+methods — iget-object@0 ×2869, new-instance@0 ×1927, invoke-direct@0 ×1120,
+iget@0 ×878, invoke-virtual@0 ×591, iget-boolean@0 ×509, const-string@0 ×352,
+sget@0 ×316. The integer-only whitelist structurally cannot cover the
+object-heavy hot paths that dominate real workloads (Room validation,
+compose, coroutines). Even the hottest integer-typed kotlin stdlib leaves
+(getProgressionLastElement etc.) stay interpreted — attribution of whether
+via compile-reject or lazy-path miss is now measurable with the attempt log.
+
+Perf verdict: boot-to-render ≈5-6s (rows visible at t6 capture), idle CPU
+4-6% of one core. The boot burst is the user-visible cost; its composition
+is now measured. Optimization candidates in value order: (1) object-aware
+AOT extension or host fastpaths for the Room validation cluster, (2) string
+equality/intrinsics fast dispatch, (3) integer-leaf AOT coverage fixes.

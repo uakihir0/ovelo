@@ -8125,6 +8125,9 @@ impl Vm {
                 // `Aot` so each method is attempted at most once.
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
                     let eligible = self.sig_int_typed(loc.midx);
+                    if eligible && std::env::var_os("OVELO_AOTDBG").is_some() {
+                        eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
+                    }
                     if eligible {
                         let code = self
                             .dex_of(loc.midx)
