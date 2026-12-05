@@ -10648,6 +10648,27 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
     None
 }
 
+/// Resolve a color resource through the receiver package's table when
+/// the entry chain stays simple: `@ref` links, flat color ints, and
+/// `#rgb` strings. Anything theme- or drawable-encoded returns None so
+/// the caller can fall back to the full guest-aware machinery — for the
+/// guest's own table the two paths produce identical results.
+fn resolve_pkg_color(vm: &mut Vm, args: &[V], res_id: u32) -> Option<u32> {
+    let mut cur = res_id;
+    for _ in 0..8 {
+        let ev = resources_for_args(vm, args)
+            .and_then(|r| r.entry_value(cur))
+            .cloned()?;
+        match ev.data_type {
+            0x01 => cur = ev.data,
+            0x03 => return vector::parse_color(ev.string.as_deref()?),
+            0x02 => return None,
+            _ => return Some(ev.data),
+        }
+    }
+    None
+}
+
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
@@ -11402,10 +11423,16 @@ fn context_call(
             rargs.extend_from_slice(&args[1..]);
             return resources_call(vm, name, &rargs);
         }
-        "getColor" => Some(Some(V::I32(resolve_color_id(
-            vm,
-            i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32,
-        ) as i32))),
+        "getColor" => {
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let res_obj = context_resources(vm, cx);
+            let mut rargs = vec![res_obj];
+            rargs.extend_from_slice(&args[1..]);
+            return resources_call(vm, name, &rargs);
+        }
         "getDrawable" => {
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let r = if res_id > 0
@@ -14164,7 +14191,11 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .map(|v| v.data as i32)
                 .unwrap_or(0),
         ))),
-        "getColor" => Some(Some(V::I32(resolve_color_id(vm, res_id()) as i32))),
+        "getColor" => {
+            let id = res_id();
+            let color = resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id));
+            Some(Some(V::I32(color as i32)))
+        }
         "getDimension" | "getFraction" => Some(Some(V::F32(
             resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
