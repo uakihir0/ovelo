@@ -2804,8 +2804,25 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             return;
         }
         let Some(info) = vm.dex_view(h) else {
+            // Host framework groups (a plain RelativeLayout in the XML,
+            // appcompat's content frame) sit BETWEEN dex views in real
+            // hierarchies — dex-child-of-host-child-of-dex. Their own
+            // measure/layout never propagates to the inner dex subtree
+            // (host groups don't run the dex solver), so the inner
+            // subtree root must be discovered and driven directly:
+            // recurse through the host node's children instead of
+            // abandoning the branch. Without this every fossil-style
+            // custom view nested below a framework container stays
+            // frameless and renders as a degenerate square.
+            for ch in ovelo_dexrt::view_children(vm, h) {
+                if let V::Ref(ch) = ch {
+                    if ch != 0 {
+                        walk(vm, ch, depth + 1, win_w, win_h, drove, drive);
+                    }
+                }
+            }
             if viewdbg() {
-                eprintln!("[viewdbg] walk h{h} not a dex view");
+                eprintln!("[viewdbg] walk h{h} not a dex view (recursed through host)");
             }
             return;
         };
@@ -2830,9 +2847,22 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // reports a dex parent (the `android.R.id.content` frame the
         // decor wraps it in), so `!parent_is_dex` alone would skip
         // every node and no frame would ever be set.
+        // "dex parent" must mean "the parent's own layout traversal will
+        // measure and frame this child". Host-implemented framework
+        // groups (android.widget.RelativeLayout & co.) ARE registered as
+        // dex views for rendering, but their measure/layout are host
+        // stubs that never run the dex solver — a dex child nested under
+        // one (fossify's MyViewPager inside the content RelativeLayout)
+        // would otherwise never be driven and stays frameless. Treat
+        // framework-package parents as non-dex so the child becomes a
+        // driven subtree root.
         let parent_is_dex = depth != 0
             && info.parent != 0
             && vm.is_dex_view(info.parent)
+            && !vm
+                .dex_view(info.parent)
+                .map(|p| p.desc.starts_with("Landroid/"))
+                .unwrap_or(false)
             && !ovelo_dexrt::is_popup_root(vm, h);
         let root_extent = if depth == 0 && drive.legacy_chrome {
             vm.dex_view(info.parent)

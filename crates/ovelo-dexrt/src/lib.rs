@@ -16,6 +16,7 @@ mod res_attrs;
 mod value;
 
 pub use aot::Aot;
+pub use jdk::view::children as view_children;
 pub use jdk::view::{
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout,
     fire_pre_draw, is_popup_root, mark_content_frame_layout_done, mark_layout_requested,
@@ -10329,6 +10330,11 @@ impl Vm {
                     self.describe_method(fr.loc.midx),
                     self.total_steps
                 );
+                if crate::dbg_flag("OVELO_HEAPDBG") {
+                    for (kind, count, bytes) in self.heap.kind_stats().into_iter().take(8) {
+                        eprintln!("[heap] {kind} n={count} bytes={bytes}");
+                    }
+                }
                 if self.total_steps.is_multiple_of(10_000_000) {
                     eprintln!("[stall-depth] {}", self.stack.len());
                     for (i, m) in self.stack.iter().take(8).enumerate() {

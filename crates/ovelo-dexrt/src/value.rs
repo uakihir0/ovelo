@@ -842,6 +842,42 @@ impl Heap {
         self.objs.len() as u32
     }
 
+    /// Coarse live-slot/byte histogram for memory diagnostics. Bytes are
+    /// estimates of the dominant payload, not full allocator overhead.
+    pub fn kind_stats(&self) -> Vec<(String, usize, usize)> {
+        let mut out: HashMap<String, (usize, usize)> = HashMap::new();
+        let mut add = |k: String, bytes: usize| {
+            let e = out.entry(k).or_default();
+            e.0 += 1;
+            e.1 += bytes;
+        };
+        for slot in &self.objs {
+            match slot {
+                Some(Obj::Instance { class_idx, fields }) => add(
+                    format!("instance:{class_idx}"),
+                    fields.len() * (std::mem::size_of::<(u64, V)>() + 24),
+                ),
+                Some(Obj::Array { elem, data }) => add(
+                    format!("array:{elem}"),
+                    data.len() * std::mem::size_of::<V>(),
+                ),
+                Some(Obj::Str(s)) => add("str".into(), s.len()),
+                Some(Obj::Class { .. }) => add("class".into(), 32),
+                Some(Obj::Throwable { descriptor, detail }) => {
+                    add(format!("throw:{descriptor}"), detail.len())
+                }
+                Some(Obj::Host { desc, fields, .. }) => add(
+                    format!("host:{desc}"),
+                    fields.len() * (std::mem::size_of::<(u64, V)>() + 24),
+                ),
+                None => {}
+            }
+        }
+        let mut v: Vec<_> = out.into_iter().map(|(k, (n, b))| (k, n, b)).collect();
+        v.sort_by_key(|(_, _, b)| std::cmp::Reverse(*b));
+        v
+    }
+
     /// Number of slots ever allocated (live + free).
     pub fn len(&self) -> usize {
         self.objs.len()
