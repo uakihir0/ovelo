@@ -305,8 +305,6 @@ pub struct ActivityIntentFilter {
     pub schemes: Vec<String>,
 }
 
-/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps).
-
 /// Signature-resolution cache for `find_method_by_sig` with
 /// allocation-free lookups: hits hash the borrowed key parts and compare
 /// against stored owned keys without building any strings — the
@@ -314,9 +312,11 @@ pub struct ActivityIntentFilter {
 /// cache hits, and layout/draw walks re-query the same signatures every
 /// frame. Entries are never removed (dex class tables are immutable
 /// after load), so a hash-bucketed vec is sufficient.
+type BySigEntry = (Box<str>, Box<str>, Box<[Box<str>]>, Option<GIdx>);
+
 #[derive(Default)]
 pub(crate) struct BySigCache {
-    buckets: HashMap<u64, Vec<(Box<str>, Box<str>, Box<[Box<str>]>, Option<GIdx>)>>,
+    buckets: HashMap<u64, Vec<BySigEntry>>,
 }
 
 impl BySigCache {
@@ -357,7 +357,8 @@ impl BySigCache {
     }
 }
 
-/// The dex runtime: heap, threads, and interpreter state for one guest.
+/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
+/// heap, threads, and interpreter state for one guest.
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
