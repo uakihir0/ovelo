@@ -1687,3 +1687,40 @@ samples during the freeze — continuous hashing whose caller is not yet
 identified. The parse thread is presumed parked or looping in a path
 invisible to method-entry tracing; direct per-thread dex-state
 inspection is the next instrument.
+
+## cont.329 — measure churn: the re-dirty feedback loop and the memo+guard counterattack
+
+Evidence chain (kp216/kp220, MEASDBG+MLR instrumentation):
+
+1. Measure volume is dex-driven, NOT host-pass-driven: with layout passes
+   rate-limited to 2000 ms, only 2 passes ran in a 4-min probe while measure
+   entries stayed flat at ~1100-1300 per log chunk — the dex-side measure
+   cascade is self-sustaining independent of the host pass scheduler.
+2. 94% of measure entries are duplicate (view,spec) pairs — one unlock-screen
+   view measured 14544 times in kp216. Spec sequences are cyclic with period
+   4 (UNSPEC-probe → E48 → E96 → E96 heights; widths E300→E61→E0→E96 then
+   stable E96), which defeats the single-entry last-spec cache by design.
+3. mark_layout_requested fires thousands of times per probe on static
+   content: RecyclerView h2641 775+, ViewSwitchers, ActionMenuViews. The
+   feedback loop: measure oscillation → frame/layout changes → RV rebinds →
+   setText/addView → requestLayout → measure again.
+
+Counterattack merged this round:
+
+- Spec-keyed per-view measure memo (Vm.measure_memo) — cyclic spec sequences
+  now hit memo instead of re-running the interpreter onMeasure chain.
+  Invalidated per-view in mark_layout_requested (covers ancestors since the
+  request walk propagates upward). Regression test:
+  measure_memo_invalidated_by_layout_request.
+- else-branch fallback group measure no longer runs on cache/memo hits —
+  previously it re-measured children even when the parent hit cache, making
+  the shallow cache nearly useless.
+- Same-text setText no longer dirties layout — state-syncing dex rebinds
+  re-set identical text constantly and each redundant requestLayout wiped
+  memo entries up the ancestor chain.
+
+Open: whether invalidation spam (addView/attach in RV rebinds — view.rs:15701
+firing 850+ times/probe) still defeats the memo. kp221 validates the combined
+effect. If memo-hit rates stay low, next leaf is the rebind driver itself —
+why RV re-adds rows on a static screen (notifyDataSetChanged spam or
+layout-feedback rebinding).
