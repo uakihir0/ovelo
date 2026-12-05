@@ -2379,3 +2379,24 @@ may bypass the park-logging arms (nested-drain early return) or the wait
 is not a park at all but an emulation-level block. Next experiment:
 instrument monitor-enter contention/parking in main-attributed execution
 and correlate with recompositionRunner$2 construction bursts.
+
+## Monitor-enter theory dead; the launch-restart mystery remains (same day cont. 8)
+
+lib.rs:9957 — monitor-enter/exit are NO-OPs in this VM ("single-threaded
+no-ops"): synchronized never parks and never excludes. Since all dex
+execution is serialized on one OS thread (worker coroutines resume
+synchronously inside the drain), this is memory-safe — but it kills the
+monitor-park theory of the runner restart, and composition churn is
+already dead (exactly 1 Recomposer). The residual mystery: with exactly
+one Recomposer and no composition re-setup, the runner launch re-executes
+72 times. Since the kotlin state machine object IS the runnable in
+kotlinx's launch/resume machinery, correct resumption cannot produce this
+at all — so either (a) the wake path re-posts a DIFFERENT object than the
+suspended state machine (e.g. re-posting the outer launch closure), or
+(b) the kotlin-level suspend never actually stores the continuation and
+every "suspension" is really a restartable unwind of an emulation-level
+wait. The next probe must trace which object handle is enqueued when the
+runner's continuation should resume: capture the sequence enqueue/run
+handles around each recompositionRunner$2.<init> burst and check whether
+the enqueued runnable IS the previous state machine (correct) or a
+composable-launch wrapper object (the restart vector).
