@@ -9871,6 +9871,9 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "dismiss" | "cancel" | "hide" => {
             if let Some(V::Ref(this)) = args.first().copied() {
+                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    eprintln!("[touchdbg] dialog dismiss arm fires h{this} name={name}");
+                }
                 view::dialog_dismiss(vm, this);
             }
             None

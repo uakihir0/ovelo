@@ -142,6 +142,13 @@ pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
 const P_DURATION: u32 = u32::MAX - 36;
 /// Synthetic AlertDialog panel wrapping custom content.
 pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
+/// Owning activity of a popup/dialog root, captured at show time. Android
+/// scopes input per window: a dialog belonging to a background activity
+/// must neither receive nor modally consume touches aimed at the
+/// foreground activity. ovelo's flat cross-activity view_roots registry
+/// otherwise lets stale progress dialogs (whose dex dismissal cascade
+/// never completes) black out all input to later activities.
+pub(crate) const P_POPUP_OWNER_ACT: u32 = u32::MAX - 1405;
 /// Pseudo key: a view's lazily-minted `Menu` (Toolbar.getMenu() etc.) /
 /// the menuish marker on the Menu itself (`I32(1)`).
 const P_MENU: u32 = 0xFFFD_FFF8;
@@ -14202,6 +14209,16 @@ pub(crate) fn dispatch_touch(
             if inside_overlay {
                 break;
             }
+            // Background-activity popups neither receive nor modally
+            // consume foreground input (Android per-window scoping).
+            if let Some(V::Ref(owner_act)) = pseudo_get(vm, proot, P_POPUP_OWNER_ACT) {
+                if owner_act != 0 && vm.cur_activity != 0 && owner_act != vm.cur_activity {
+                    if dbg {
+                        eprintln!("[touchdbg] skip background-activity popup root h{proot}");
+                    }
+                    continue;
+                }
+            }
             if !view_or_descendant(vm, proot, target) {
                 let cancelable = pseudo_get(vm, popup, P_DIALOG_CANCELABLE)
                     .map(i32v)
@@ -19133,6 +19150,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
     ensure_subtree_frames(vm, root);
     mark_layout_requested(vm, root);
     if crate::dbg_flag("OVELO_FRAGDBG") {
@@ -19682,6 +19700,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
 
 /// Remove the overlay attached by `dialog_show`.
 pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] dialog_dismiss enter h{dialog}");
+    }
     let Some(V::Ref(root)) = pseudo_get(vm, dialog, P_POPUP_ROOT) else {
         return;
     };
@@ -20069,6 +20090,57 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
     // complete the pending effect batch as soon as the controller is asked
     // to execute it; the dex completion listeners then resume the fragment
     // state machine through the real FragmentManager code.
+    // DialogFragment dismissal short-circuit: androidx's own dismiss
+    // cascade routes through the fragment transaction machine whose dex
+    // execution is only partially reproduced — a removal that never
+    // completes leaves the dialog's host window registered forever, and
+    // a non-cancelable progress dialog then modally consumes every tap
+    // (keepassdx entry-list input blackout). The effect the app actually
+    // wants is the dialog closing, so dismiss it directly through the
+    // host detach path.
+    for meth in ["dismiss", "dismissAllowingStateLoss", "dismissNow"] {
+        let _ = vm.register_host(
+            "Landroidx/fragment/app/DialogFragment;",
+            meth,
+            "()V",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let frag = match a.first().copied() {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => return Ok(None),
+                };
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    eprintln!("[fragdbg] DialogFragment dismiss-family host h{frag}");
+                }
+                // Read the mDialog field — exact key first, then the
+                // structural scan for R8-merged/renamed dex.
+                let mut dialog = 0u32;
+                for owner in [
+                    "Landroidx/fragment/app/DialogFragment;",
+                    "Landroid/app/DialogFragment;",
+                ] {
+                    if let Some(V::Ref(d)) = vm.get_object_field(frag, owner, "mDialog") {
+                        if d != 0 {
+                            dialog = d;
+                            break;
+                        }
+                    }
+                }
+                if dialog == 0 {
+                    for r in instance_refs(vm, frag) {
+                        let cd = class_of(vm, V::Ref(r));
+                        if cd.contains("Dialog") && r != frag {
+                            dialog = r;
+                            break;
+                        }
+                    }
+                }
+                if dialog != 0 {
+                    dialog_dismiss(vm, dialog);
+                }
+                Ok(None)
+            })) as HostCall,
+        );
+    }
     let _ = vm.register_host(
         "Landroidx/fragment/app/DefaultSpecialEffectsController;",
         "executePendingOperations",
