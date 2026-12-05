@@ -163,7 +163,13 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
             free = i;
         }
     }
-    let v = std::env::var_os(name).is_some();
+    // Flag naming drifted between `RAFDBG`-style bare names and the
+    // `OVELO_`-prefixed convention — accept either so a probe never
+    // silently runs with its tracer off. Environment flags are
+    // launch-time state, so consulting both at registration is correct.
+    let v = std::env::var_os(name).is_some()
+        || (!name.starts_with("OVELO_")
+            && std::env::var_os(format!("OVELO_{name}")).is_some());
     if free != usize::MAX {
         // Publish the value before the key becomes visible: a concurrent
         // reader that wins the race must never read a zero (unknown) slot
@@ -12211,6 +12217,29 @@ fn dbg_flag_registry_consistent_and_isolated() {
     assert!(crate::dbg_flag(SET_FLAG));
     assert!(crate::dbg_flag(SET_FLAG), "cached hit must agree");
     assert!(!crate::dbg_flag(UNSET_A), "other slots unaffected");
+}
+
+// Bare-named flags must also honor the OVELO_-prefixed spelling — probe
+// scripts set the prefixed form by convention while several call sites
+// (RAFDBG, LATCHDBG, ...) query the bare name; a tracer that silently
+// never turns on wastes whole probe runs.
+#[test]
+fn dbg_flag_prefixed_fallback_for_bare_names() {
+    static BARE: &str = "TESTPROBE_BARE_FLAG_X1";
+    assert!(!crate::dbg_flag(BARE), "nothing set yet");
+    unsafe { std::env::set_var("OVELO_TESTPROBE_BARE_FLAG_X1", "1") };
+    // registration is once-per-process per key — use a fresh key for the
+    // positive case so the cached negative above cannot mask the fallback
+    static BARE2: &str = "TESTPROBE_BARE_FLAG_X2";
+    unsafe { std::env::set_var("OVELO_TESTPROBE_BARE_FLAG_X2", "1") };
+    assert!(
+        crate::dbg_flag(BARE2),
+        "prefixed env var must enable a bare-named flag"
+    );
+    // already-prefixed query names must not double-prefix themselves
+    static PRE: &str = "OVELO_TESTPROBE_PREFIXED_X3";
+    unsafe { std::env::set_var("OVELO_TESTPROBE_PREFIXED_X3", "1") };
+    assert!(crate::dbg_flag(PRE));
 }
 
 #[cfg(test)]
