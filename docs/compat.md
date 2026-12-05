@@ -8935,3 +8935,20 @@ releases correctly without disturbing subsequent input. This unblocks
 deterministic multi-screen navigation scripts: the K-9 typing
 verification (and every deep interactive probe) can now wait for each
 screen to settle before tapping, removing the cont.232 confound.
+
+## cont.234 — deterministic K-9 navigation script: first iteration evidence and tuning notes
+
+First waitidle-based deterministic typing attempt (script: waitidle
+1000 after boot, then tap/waitidle steps through the focus ladder,
+type test@example.com). Capture at 95s shows the FIRST screen still —
+the ladder did not progress within the window. Diagnosis recorded for
+the next iteration: the boot-phase waitidle passes trivially (no
+frames have ever been drawn, so draw_gen is trivially stable) — the
+first tap fires before the welcome screen exists, missing its target.
+Correct pattern for future scripts: seed an initial wall-clock delay
+generous enough for first render (boot renders are slow in debug —
+60s+ per the standing knowledge), THEN waitidle between steps. The
+primitive itself is proven (cont.233 validation byte-exact); script
+timing composition is the remaining craft. Recommended iteration cost
+note: each probe cycle is ~95s wall — batch-coordinate verification
+via touchdbg hit lines rather than blind captures where possible.
