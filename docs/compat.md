@@ -9776,3 +9776,34 @@ lookup-side saving vs 179 migration sites, allocation/GC-side
 justification retracted in cont.200). RESURRECTION CRITERIA unchanged
 from cont.205 — the flat-slot/GC dismissals are NOT reopened here; this
 entry is a cross-reference closure, not new evidence.
+
+## cont.266 — tasks.org red-circular artifact: repro attempt executed and recorded; closure as deferred behind the boot-stall leaf
+
+Kicker-queue closure for the artifact item. REPRO ATTEMPT (exact
+commands, this build): `pkill -f "ovelo run"; ./target/debug/ovelo run
+org.tasks > /tmp/tasksrepro2.log 2>&1 &` — no input script required
+(the artifact per cont.204 is visible on the idle list screen). Two
+independent boots, captures at multiple timepoints up to ~12 minutes
+(/tmp/tasks-repro-cont265.png through c5.png, window ids 4891/4905 via
+`swift tools/input-harness/cap.swift list` + `screencapture -x -l<id>`):
+content region stayed blank-white (2 distinct colors sampled, zero
+reddish pixels) — the list screen never rendered in either boot, so
+the ring artifact was UNREACHABLE in this build state. Boot evidence:
+log grows continuously (WorkManager tasks churning) but the repeating
+`NumberFormatException: For input string: ""` chain inside
+`MainActivityViewModel.<init>`'s runBlockingK (through
+DrawerViewModel.updateFilters → iconExists) fires across the boot —
+the same exception cont.174c recorded — now appearing inside the
+viewmodel-init blocking path, a plausible boot-stall mechanism and a
+live census lead (why is the parsed preference/resource string empty).
+DISPOSITION of the artifact item itself: cont.204 already recorded the
+artifact evidence with byte-identical crops (md5
+77abb75b1fbd846abc10d96b52512263), classified static/cosmetic-only —
+a complete thin ring consistent with a CircularProgressIndicator track
+stuck visible, not a draw-pipeline defect; the cont.227/229
+hit-attribution analysis stands separately (ancestor-climbing by
+design, no stale-frame bug). The artifact repro is DEFERRED behind the
+boot-stall leaf with exact repro state recorded here; the stall itself
+is the prioritized leaf (same cancellation-family disease as the input
+write path per cont.248). Not a dismissal of the artifact — its
+cosmetic-only classification at cont.204 stands on its own evidence.
