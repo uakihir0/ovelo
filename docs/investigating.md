@@ -1653,3 +1653,37 @@ plus a one-shot `END_DOCUMENT reached` marker. Positions map back to XML
 elements by line/depth. Same caution applies to any future
 private-method token chosen for METHDBG: prefer interface or virtual
 methods as observation points.
+
+## cont.328 — nested-group parse freeze: evidence chain and refuted theories
+
+The nested-vault parse freeze is deterministic at byte-level precision:
+the XmlPullParser event stream (259 events) advances cleanly through
+Meta and the root group, then stops exactly at the nested `<Group>`
+start (event 154) in every probe (kp207/211/213/214/215/216/217).
+Method-entry tracing shows the handling sequence completes createGroup,
+addChildGroup, setIndexInParent and enters setParent — then total
+silence: no further method entries, no further parser events, CPU
+pinned at 100%.
+
+Refuted explanations, each with probe evidence:
+
+1. Monitor/synchronized spin — monitors are no-ops in dexrt.
+2. Resolution loop — the superclass walk is bounded (64 steps) and
+   cached; setParent resolution completed (its entry was traced).
+3. Measure parent/child cycle recursion — a re-entrancy guard added in
+   measure_child logged zero cycles while the freeze reproduced.
+4. Main-thread starvation by measure churn — rate-limiting layout
+   passes to once per 2s (OVELO_LAYOUT_RATE_MS) left the freeze
+   byte-identical. The measure churn is dex-side self-sustaining (it
+   dominates samples even with passes nearly stopped) and coexists
+   with the freeze but does not cause it.
+5. xpp.next() blocking — text_advance is a trivial heap read, cannot
+   park.
+
+The surviving facts: the freeze window is tiny (between setParent entry
+and the next parser event), the ops inside it are host-trivial except
+dex execution of setParent itself, and sha256_compress stays hot in
+samples during the freeze — continuous hashing whose caller is not yet
+identified. The parse thread is presumed parked or looping in a path
+invisible to method-entry tracing; direct per-thread dex-state
+inspection is the next instrument.
