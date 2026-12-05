@@ -11326,10 +11326,16 @@ fn context_call(
             // Hand out a typed placeholder per service name so calls on
             // it resolve (void stubs) and instanceof/cast work; real
             // service behavior is still surface-limited.
-            let service = sv(vm, args[1]).or_else(|| match args[1] {
-                V::Ref(ch) => class_desc_of(vm, ch),
-                _ => None,
-            });
+            let service = sv(vm, args[1])
+                .or_else(|| match args[1] {
+                    V::Ref(ch) => class_desc_of(vm, ch),
+                    _ => None,
+                })
+                .map(|s| {
+                    system_service_name_for_class(&s)
+                        .map(str::to_string)
+                        .unwrap_or(s)
+                });
             if service.as_deref() == Some("media_metrics") {
                 // Media metrics are optional Android platform telemetry.
                 // Reporting the service as absent lets media3 skip its
@@ -11390,7 +11396,18 @@ fn context_call(
                 Some(Some(host(vm, desc, HostState::Empty)))
             }
         }
-        "getSystemServiceName" => Some(Some(jstr(vm, "java.lang.Object"))),
+        "getSystemServiceName" => {
+            let desc = match args.get(1).copied() {
+                Some(V::Ref(ch)) => class_desc_of(vm, ch),
+                _ => None,
+            };
+            let out = desc
+                .as_deref()
+                .and_then(system_service_name_for_class)
+                .map(|name| jstr(vm, name))
+                .unwrap_or(V::Ref(0));
+            Some(Some(out))
+        }
         "getFilesDir" | "getCacheDir" => {
             let logical = if name == "getFilesDir" {
                 "/data/local/ovelo/files"
@@ -13093,6 +13110,52 @@ fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     LABEL_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
     out
 }
+
+fn system_service_name_for_class(desc: &str) -> Option<&'static str> {
+    Some(match desc {
+        "Landroid/app/ActivityManager;" => "activity",
+        "Landroid/app/AlarmManager;" => "alarm",
+        "Landroid/app/AppOpsManager;" => "appops",
+        "Landroid/media/AudioManager;" => "audio",
+        "Landroid/hardware/camera2/CameraManager;" => "camera",
+        "Landroid/content/ClipboardManager;" => "clipboard",
+        "Landroid/net/ConnectivityManager;" => "connectivity",
+        "Landroid/app/admin/DevicePolicyManager;" => "device_policy",
+        "Landroid/hardware/display/DisplayManager;" => "display",
+        "Landroid/app/DownloadManager;" => "download",
+        "Landroid/view/inputmethod/InputMethodManager;" => "input_method",
+        "Landroid/app/job/JobScheduler;" => "jobscheduler",
+        "Landroid/app/KeyguardManager;" => "keyguard",
+        "Landroid/view/LayoutInflater;" => "layout_inflater",
+        "Landroid/app/LocaleManager;" => "locale",
+        "Landroid/location/LocationManager;" => "location",
+        "Landroid/media/session/MediaSessionManager;" => "media_session",
+        "Landroid/app/NotificationManager;" => "notification",
+        "Landroid/content/pm/PackageManager;" => "package",
+        "Landroid/os/PowerManager;" => "power",
+        "Landroid/app/SearchManager;" => "search",
+        "Landroid/hardware/SensorManager;" => "sensor",
+        "Landroid/os/storage/StorageManager;" => "storage",
+        "Landroid/telephony/TelephonyManager;" => "telephony",
+        "Landroid/app/UiModeManager;" => "uimode",
+        "Landroid/app/usage/UsageStatsManager;" => "usagestats",
+        "Landroid/os/Vibrator;" => "vibrator",
+        "Landroid/os/VibratorManager;" => "vibrator_manager",
+        "Landroid/net/wifi/WifiManager;" => "wifi",
+        "Landroid/view/WindowManager;" => "window",
+        "Landroid/os/UserManager;" => "user",
+        "Landroid/view/accessibility/AccessibilityManager;" => "accessibility",
+        "Landroid/accounts/AccountManager;" => "account",
+        "Landroid/nfc/NfcManager;" => "nfc",
+        "Landroid/bluetooth/BluetoothManager;" => "bluetooth",
+        "Landroid/app/role/RoleManager;" => "role",
+        "Landroid/content/pm/ShortcutManager;" => "shortcut",
+        "Landroid/view/textservice/TextServicesManager;" => "textservices",
+        "Landroid/app/WallpaperManager;" => "wallpaper",
+        _ => return None,
+    })
+}
+
 
 /// `PackageItemInfo` family (ResolveInfo, *Info, AppWidgetProviderInfo)
 /// — `loadLabel`/`loadIcon` over the pseudo fields `mint_info` fills.
@@ -20912,6 +20975,52 @@ mod host_field_tests {
         ) {
             Ok(Some(None)) => {}
             _ => panic!("Android AccessController.checkPermission must be a no-op"),
+        }
+    }
+
+    #[test]
+    fn system_service_class_forms_use_android_service_names() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ctx = host(&mut vm, "Landroid/content/Context;", crate::value::HostState::Empty);
+        let cls = crate::jdk::class_obj(&mut vm, "Landroid/net/ConnectivityManager;".into());
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Context;",
+            "getSystemServiceName",
+            "",
+            &[ctx, cls],
+        );
+        let name = match got {
+            Ok(Some(Some(v))) => sv(&vm, v),
+            _ => panic!("getSystemServiceName was not handled"),
+        };
+        assert_eq!(name.as_deref(), Some("connectivity"));
+
+        let service = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Context;",
+            "getSystemService",
+            "",
+            &[ctx, cls],
+        );
+        let h = match service {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("getSystemService(Class) must answer a service object"),
+        };
+        match vm.heap.get(h) {
+            Some(Obj::Host { desc, .. }) => {
+                assert_eq!(desc, "Landroid/net/ConnectivityManager;")
+            }
+            _ => panic!("service must be a typed host object"),
         }
     }
 
