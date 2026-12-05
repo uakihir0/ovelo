@@ -3730,3 +3730,34 @@ specific method/field/mechanism in that path that the VM does not
 implement or implements wrong (a strong candidate class: exception-
 sensitive finally logic, closeable use{}, or the
 suspending-connection release fast-path).
+
+## cont.43 — RESUMPTION WORKS: fetchTasks re-entered after row iteration completes; leaf moves post-DAO
+
+Timeline evidence around the row query overturns cont.42's
+localization: after `step h=70 -> false` (all 3 rows iterated,
+column reads complete), a follow-up EXISTS query on caldav_lists
+executes and reads its result, and then `mtrace TaskDao.fetchTasks`
+fires again — THE MACHINE IS RE-ENTERED: the performSuspending
+suspension RESUMES correctly, execution reaches the post-suspension
+segment. The absent "ms:" kermit log is NOT proof of incomplete
+execution — the kermit pipeline may drop messages silently (no
+logcat writer), so fetchTasks may well COMPLETE. The break is
+therefore downstream of the DAO: (a) flow emission of the fetched
+list, (b) viewmodel state write, (c) recomposition trigger, or (d)
+LazyColumn item measure/draw. The loading spinner persisting at t40
+means the emitted data never becomes visible rows, but every suspend/
+resume link in the data pipeline is now exonerated.
+
+Also noteworthy in the same window: FocusRelatedWarning spam —
+compose focus machinery active; and the EXISTS query chain shows
+multi-query sequential completion within one fetchTasks execution.
+
+Next probes, in order: (1) measure flow emission — mtrace the
+viewmodel flow-collector/machine classes downstream of fetchTasks
+('TaskListViewModel$' filters already proven visible — count which
+specific numbered machines fire after row completion timestamps);
+(2) verify kermit pipeline status — check whether ANY app-level
+kermit log ever surfaces (if none, the ms: absence is fully
+explained and fetchTasks completion is the default assumption);
+(3) if emission confirmed, shift entirely to the compose leaf:
+snapshot state write -> recomposition -> LazyColumn measure.
