@@ -2748,10 +2748,20 @@ pub(crate) fn call(
         || class == "Landroid/media/session/MediaController$TransportControls;"
     {
         match name {
-            "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" => Some(None),
+            // Session wiring is host-rendered chrome; the configuration
+            // surface absorbs so players keep their setup paths.
+            "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" | "setActive"
+            | "setCallback" | "setFlags" | "setMediaButtonReceiver" | "setMetadata"
+            | "setSessionActivity" | "setRatingType" | "release" => Some(None),
+            "isActive" => Some(Some(V::I32(1))),
             "getTransportControls" => Some(Some(host(
                 vm,
                 "Landroid/media/session/MediaController$TransportControls;",
+                HostState::Empty,
+            ))),
+            "getSessionToken" => Some(Some(host(
+                vm,
+                "Landroid/media/session/MediaSession$Token;",
                 HostState::Empty,
             ))),
             _ => None,
@@ -3529,6 +3539,53 @@ pub(crate) fn call(
         context_call(vm, class, name, sig, args)?
     } else if class == "Landroid/widget/PopupMenu;" {
         view::popup_menu_call(vm, name, args)
+    } else if class == "Landroid/app/SearchManager;" {
+        match name {
+            // No searchable metadata is declared in the guest model —
+            // null is the contract answer and callers branch on it.
+            "getSearchableInfo" | "getSearchablesInGlobalSearch" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/SearchableInfo;" {
+        // Interrogated defensively even when null-valued upstream;
+        // contract-default answers.
+        match name {
+            "getSuggestAuthority" | "getSuggestPackage" | "getSuggestPath"
+            | "getSuggestSelection" => Some(Some(V::Ref(0))),
+            "getHintId" | "getImeOptions" | "getInputType" | "getSuggestThreshold" => {
+                Some(Some(V::I32(0)))
+            }
+            "getVoiceSearchEnabled" | "getVoiceResultsEnabled" | "autoUrlDetect" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/os/RemoteCallbackList;" {
+        // Callback fan-out for session listeners: registration already
+        // absorbs; the broadcast protocol is a no-op pair with the
+        // registered count in between.
+        match name {
+            "<init>" => Some(None),
+            "register" | "unregister" => Some(Some(V::I32(1))),
+            "beginBroadcast" => Some(Some(V::I32(0))),
+            "finishBroadcast" | "kill" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/media/audiofx/Equalizer;"
+        || class == "Landroid/media/audiofx/AudioEffect;"
+    {
+        // Audio effects are no-ops in the host mix — SUCCESS (0) for
+        // status-returning methods so players keep their audio paths.
+        match name {
+            "setEnabled" | "usePreset" | "setParameter" | "setBandLevel"
+            | "setCenterFreq" | "setAuxEffectSendLevel" | "enableNoiseSuppression" => {
+                Some(Some(V::I32(0)))
+            }
+            "getEnabled" => Some(Some(V::I32(0))),
+            "getNumberOfPresets" | "getNumberOfBands" => Some(Some(V::I32(0))),
+            "<init>" | "release" | "setControlStatusListener" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/view/Window$Callback;" {
         // Pure-notification window callbacks are contract no-ops in the
         // platform base implementations; anything with a return value or
@@ -8116,6 +8173,13 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 P_MEDIA_PREPARED,
                 args.get(1).copied().unwrap_or(V::Ref(0)),
             );
+            Some(None)
+        }
+        "setOnErrorListener" | "setOnInfoListener" | "setOnBufferingUpdateListener"
+            if class == "Landroid/media/MediaPlayer;" =>
+        {
+            // Playback never errors/buffers in the local-file model; the
+            // listener registration itself is absorbed.
             Some(None)
         }
         "setOnCompletionListener" if class == "Landroid/media/MediaPlayer;" => {
