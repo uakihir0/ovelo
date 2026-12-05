@@ -6996,3 +6996,16 @@ freezes, it is the same progression leaf as the nav size transform.
 Verification tooling note: taps at logical (180, 360-408) hit the
 field — the ladder approach works for focus; `type` events dispatch to
 the compose view correctly regardless.
+
+## cont.161 — measurement record: heap census stable and frame clock at display rate post-fix
+
+For the standing checklist: post-fix K-9 numbers (30s run including the
+navigation taps): heap census stable at ~14,558 objects with zero
+growth across the window and forced collections freeing 0 (the heap is
+fully live — no leak and no GC pressure pathology); the frame-callback
+chain re-posts continuously at the 16ms floor throughout the post-nav
+window (cont.148) — frames tick at display rate whenever work is
+pending; the historical ~3s/frame and measureAndLayout 493→3
+pathologies belong to the pre-fix era and have no counterpart in any
+current measurement. Boot-to-interactive latency is governed by the
+app's own composition, not by the runtime scheduler.
