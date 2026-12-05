@@ -6964,3 +6964,35 @@ plus the extended compose-owner drive condition; 26/26 framework and
 post-fix. K-9 now renders BOTH its welcome and account-setup screens —
 the second full navigation flow verified end-to-end in the canonical
 set.
+
+## cont.160 — K-9 navigation depth verified to 3 levels; new leaf found: compose text field degenerates on focus
+
+Post-fix navigation depth verification: the account-setup flow renders
+three levels deep — welcome → Add Account → email-input form ("Sign in
+with Thundermail" / "Scan QR code" / "Email address" field / Back /
+Next — capture cabd485bc1d68072fcbbb574b1c80bbd). Navigation
+transitions heal correctly and repeatedly after the degenerate-frame
+fix. New leaf discovered while testing text input: tapping the
+Email-address field DOES focus it — the Material floating label
+animates to the border position — but the field's content area
+COLLAPSES to a fraction of its size in the process (capture
+fddd96e739589608e9c1bd305307f220: the outline box is gone, only the
+small floating label remains). No typed text becomes visible (the
+type path dispatches correctly — keydbg shows key events reaching the
+AndroidComposeView — but focused_edit stays None; for compose text
+fields that tracker may simply not apply, so the input-path verdict is
+still open). The collapse pattern is the same degenerate-measure
+family ONE LEVEL DOWN: a compose-internal layout (the text field's
+decorated container, driven by the floating-label/focus transition
+animation) measures degenerately when the animation runs — consistent
+with the cont.158 size-animation suspicion: animations that DRIVE
+LAYOUT SIZE inside compose do not progress the way the enter/exit
+fraction does. Next unit: trace the text field's measure sizes across
+the focus event (the container that goes from full-width to collapsed)
+and the label-position animation fraction — if the label animation
+completes but the container stays collapsed, the leaf is the measure
+invalidation after animation completion; if the animation fraction
+freezes, it is the same progression leaf as the nav size transform.
+Verification tooling note: taps at logical (180, 360-408) hit the
+field — the ladder approach works for focus; `type` events dispatch to
+the compose view correctly regardless.
