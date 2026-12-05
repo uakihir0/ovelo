@@ -2738,3 +2738,39 @@ whether `performSuspending` for the fetchTasks call ever returns at all
 entries — a resumed machine continues at label!=0 and would prove
 resumption happened; zero such resumes means the suspension truly never
 completes vs completes-with-error upstream).
+
+## Row-query stall: execution model mapped, key misinterpretation corrected (Dec 5 cont. 9)
+
+**Execution model established** (mod.rs:1010-1165): worker runnables run
+inside corosensei coroutines (64MiB stacks, yielder-based suspension);
+MAIN-attributed runnables run directly on the host main thread via
+`run_on_main` with NO coroutine — `suspend_worker_until` is a no-op
+there, main-attributed execution cannot host-suspend. cur_thread is
+correctly maintained in both paths (runnable_thread map / main_thread_h).
+
+**Correction of a prior misread**: the "performSuspending$2 create ==
+invokeSuspend (275/275), zero resumes" measurement proved NOTHING —
+the inner lambda is a one-shot query block; it never resumes BY DESIGN.
+The resumption target that matters is the CALLER's continuation
+(TaskDao$fetchTasks$1), which was never measured. Discard that evidence.
+
+**The one hard clue**: the full crash trace
+`repeatOnLifecycle$3$1.invokeSuspend → LifecycleRegistry.removeObserver`
+executing inside `kotlinx/coroutines/scheduling/CoroutineScheduler`
+worker — the continuation resumed on the DEFAULT scheduler, not Main.
+Since the host Main `dispatch` shim always enqueues main=true, this can
+only happen if the continuation's context lost its Main dispatcher
+upstream — i.e. the coroutine was built without the dispatcher in its
+context. Prime suspect chain: `Dispatchers.Main.immediate + Job` style
+merges where the host dispatcher is the plus RECEIVER — the host shim
+(plus returns args[1], dropping the receiver) only fires when the
+static class is exactly CoroutineContext/Element; CTXDBG shows zero
+hits for those exact classes, but call sites with a DIFFERENT static
+receiver type (e.g. MainCoroutineDispatcher/CoroutineDispatcher) would
+miss the shim entirely and fall into the generic host-object path —
+uninvestigated. NEXT: (a) extend CTXDBG to log ALL CoroutineContext-ish
+method calls (plus/minusKey/get/fold) on ANY host object regardless of
+static class, (b) disassemble the scope-construction sites to find the
+exact static types at the plus invocations, (c) check what the generic
+host fallback returns for unshimmed plus — if garbage/null, the context
+chain breaks exactly as observed.
