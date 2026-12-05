@@ -8126,8 +8126,37 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 });
                 Some(jstr(vm, code))
             }
-            "getAvailableLocales" | "getISOCountries" | "getISOLanguages" => {
-                Some(arr(vm, STRING, vec![]))
+            "getISOCountries" => {
+                let codes: Vec<V> = ISO3166_ALPHA2
+                    .split(' ')
+                    .map(|c| jstr(vm, c))
+                    .collect();
+                Some(arr(vm, STRING, codes))
+            }
+            "getISOLanguages" => {
+                let codes: Vec<V> = ISO639_LANGUAGES
+                    .split(' ')
+                    .map(|c| jstr(vm, c))
+                    .collect();
+                Some(arr(vm, STRING, codes))
+            }
+            "getAvailableLocales" => {
+                // Locale[] (not String[]) — apps iterate these for
+                // language pickers and call the display accessors.
+                // The runtime curates the well-supported locales rather
+                // than the JDK's full CLDR set.
+                let locales: Vec<V> = AVAILABLE_LOCALE_TAGS
+                    .split(' ')
+                    .map(|tag| {
+                        let h = host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag.replace('_', "-")));
+                        if let V::Ref(hh) = h {
+                            let tv = jstr(vm, &tag.replace('_', "-"));
+                            pseudo_set(vm, hh, PK_LOCALE_TAG, tv);
+                        }
+                        h
+                    })
+                    .collect();
+                Some(arr(vm, "Ljava/util/Locale;", locales))
             }
             _ => return None,
         }
@@ -13812,6 +13841,86 @@ mod locale_tests {
         assert_eq!(locale_call(&mut vm, zh, "getScript"), "Hant");
         assert_eq!(locale_call(&mut vm, zh, "getCountry"), "TW");
         assert_eq!(locale_call(&mut vm, zh, "getVariant"), "POSIX");
+    }
+}
+
+/// ISO 3166-1 alpha-2 country codes (complete official list), packed
+/// as a space-separated string so the table costs one line per use.
+const ISO3166_ALPHA2: &str = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
+
+/// ISO 639-1 two-letter language codes (complete official list).
+const ISO639_LANGUAGES: &str = "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu";
+
+/// Locales the runtime models well — the same curation as the display
+/// name tables, in `lang_REGION` form.
+const AVAILABLE_LOCALE_TAGS: &str = "en en_US en_GB en_CA en_AU ja ja_JP ko ko_KR zh zh_CN zh_TW fr fr_FR fr_CA de de_DE it it_IT es es_ES es_MX pt pt_BR pt_PT ru_RU ar_SA hi_IN id_ID th_TH vi_VN nl_NL pl_PL tr_TR sv_SE da_DK fi_FI nb_NO cs_CZ el_GR he_IL hu_HU ro_RO uk_UA";
+
+#[cfg(test)]
+mod locale_iso_tests {
+    use super::*;
+    use crate::value::Obj;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn string_array(vm: &Vm, v: V) -> Vec<String> {
+        match v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => data
+                    .iter()
+                    .filter_map(|e| sv(vm, *e))
+                    .collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn iso_country_language_and_available_locale_tables_are_populated() {
+        let mut vm = test_vm();
+        let countries = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getISOCountries", "", &[])
+            .ok().flatten().flatten().expect("getISOCountries");
+        let cs = string_array(&vm, countries);
+        assert_eq!(cs.len(), 249);
+        assert!(cs.iter().any(|c| c == "US"));
+        assert!(cs.iter().any(|c| c == "JP"));
+        assert!(cs.iter().all(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())));
+
+        let langs = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getISOLanguages", "", &[])
+            .ok().flatten().flatten().expect("getISOLanguages");
+        let ls = string_array(&vm, langs);
+        assert!(ls.len() > 150);
+        assert!(ls.iter().any(|c| c == "en"));
+        assert!(ls.iter().any(|c| c == "ja"));
+
+        // getAvailableLocales must be a Locale[] whose elements answer
+        // the accessors — it previously mistyped as an empty String[].
+        let av = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getAvailableLocales", "", &[])
+            .ok().flatten().flatten().expect("getAvailableLocales");
+        if let V::Ref(h) = av {
+            match vm.heap.get(h) {
+                Some(Obj::Array { elem, data, .. }) => {
+                    assert_eq!(elem, "Ljava/util/Locale;");
+                    assert!(!data.is_empty());
+                    let first = data[0];
+                    let lang = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[first])
+                        .ok().flatten().flatten().expect("getLanguage");
+                    assert_eq!(sv(&vm, lang).as_deref(), Some("en"));
+                }
+                _ => panic!("array expected"),
+            }
+        }
     }
 }
 
