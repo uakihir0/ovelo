@@ -3406,3 +3406,25 @@ Both produce the same observable: queue empty whenever the trampoline
 runs. Static analysis is exhausted — the next probe must trace the
 toRunTrampolined FIELD interactions (ftrace on the field name) or the
 SlotTable/rememberObserver invalidation path directly.
+
+## Cancellation census: composition abandonment is real but moderate (Dec 5 cont. 32)
+
+CancellationException census of a boot: java.util.concurrent
+CancellationException ×30, JobCancellationException ×6, and notably
+**LeftCompositionCancellationException ×4** (+4 platform-optimized
+siblings) — composition is being abandoned mid-execution repeatedly.
+No error output accompanies the abandonments — silent cancellation
+flow. Combined with the never-started-machines evidence, the composite
+picture: composition restarts repeatedly in the boot window, each
+restart cancelling the launched-effects generation before its first
+dispatch executes; when the frame chain dies at t≈2s whatever
+generation was current strands permanently. The fix direction is NOT
+dispatch mechanics but the composition restart loop itself — what
+invalidates composition continuously in the first two seconds is the
+next question (snapshot-write storm from the many completing boot
+flows is the leading candidate — each emission invalidates, each
+invalidation recomposes, each recomposition relaunches: the starving
+cycle. In real Android the same storm exists but the keyed effects
+survive recomposition — so the residual mystery is WHY relaunching
+happens at all: LaunchedEffect keys are stable, pointing at
+slot-table/remember instability as the true root).
