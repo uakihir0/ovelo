@@ -11215,6 +11215,34 @@ pub(crate) fn populate_pager_host(vm: &mut Vm, h: u32) {
     fire_global_layout(vm, h);
 }
 
+/// ViewPager pages all attach at (0,0) through the host-driven
+/// populate — androidx positions them by scroll offset in dex-internal
+/// code the host cannot mirror. Since only one page is ever visible in
+/// practice, sync visibility instead: the current item's child VISIBLE,
+/// every sibling GONE. Re-polled each layout pass so dex-side
+/// setCurrentItem (tab taps) takes effect without host interception.
+pub fn sync_pager_pages(vm: &mut Vm, h: u32) {
+    if !is_viewpager_family(vm, h) {
+        return;
+    }
+    let kids = children(vm, h);
+    if kids.len() < 2 {
+        return;
+    }
+    let cur = match vm.call_virtual(h, "getCurrentItem", &[]) {
+        Ok(Some(V::I32(i))) if i >= 0 => i as usize,
+        _ => 0,
+    };
+    for (ix, kid) in kids.iter().enumerate() {
+        let V::Ref(kh) = kid else { continue };
+        if *kh == 0 {
+            continue;
+        }
+        let vis = if ix == cur { 0 } else { 8 };
+        pseudo_set(vm, *kh, P_VIS, V::I32(vis));
+    }
+}
+
 fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // Start/end padding resolves to physical left/right in LTR layouts;
     // XML that only uses paddingStart/End otherwise measures a padded
@@ -13776,7 +13804,7 @@ fn children_arr(vm: &mut Vm, h: u32) -> Option<u32> {
     }
 }
 
-pub(crate) fn children(vm: &Vm, h: u32) -> Vec<V> {
+pub fn children(vm: &Vm, h: u32) -> Vec<V> {
     match pseudo_get(vm, h, P_CHILDREN) {
         Some(V::Ref(a)) => match vm.heap.get(a) {
             Some(Obj::Array { data, .. }) => data.clone(),

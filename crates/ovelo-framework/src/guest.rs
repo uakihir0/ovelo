@@ -2968,6 +2968,20 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     let Some(root) = vm.activity_content(activity) else {
         return;
     };
+    // Mirror ViewPager current-item visibility every pass: dex-side
+    // setCurrentItem is invisible to the host, and host-populated pages
+    // all stack at (0,0) — hide every sibling of the current page.
+    fn sync_pagers(vm: &mut Vm, h: u32) {
+        ovelo_dexrt::sync_pager_pages(vm, h);
+        for kid in ovelo_dexrt::view_children(vm, h) {
+            if let ovelo_dexrt::V::Ref(kh) = kid {
+                if kh != 0 {
+                    sync_pagers(vm, kh);
+                }
+            }
+        }
+    }
+    sync_pagers(vm, root);
     // MeasureSpec mode EXACTLY (mode << 30) — containers like
     // DrawerLayout throw unless both specs are EXACTLY, so
     // UNSPECIFIED/0 would leave them unmeasured forever.
