@@ -8723,3 +8723,35 @@ family is the documented frozen leaf. Status: dismissed with evidence.
 - OVELO_GCCENSUS note: the flag forces a full GC every drain tick —
   coverage figures measured under it measure dispatch shares, not
   time; time shares come from the decoupled OVELO_GCTIME (cont.200).
+
+## cont.223 — array-store type checking LANDED with failing-first test: ArrayStoreException for precise violations, K-9 canonical exact
+
+New census-driven unit from the dex-semantics gap analysis: aput had
+no element-type check — storing an unrelated class into a typed
+reference array silently succeeded where dex semantics require
+ArrayStoreException. Failing-first regression test
+(aput_object_typecheck_throws_array_store_exception: D[] rejects an E
+instance, accepts D instances and nulls) — confirmed failing before
+the implementation, green after. KEY blast-radius evidence: the first
+universal version fired inside K-9's real boot (Koin's
+indexPrimaryType storing into ObjectStreamField[]) because
+reflectively-created instances resolve imprecisely to plain Object —
+the check is therefore narrowed to fire only on a precise non-Object
+dex class resolution, which is the only case where the verdict is
+trustworthy. With the narrowed check: zero ArrayStoreException in the
+K-9 boot log AND canonical md5 byte-exact (525733745ceb0fee9fc31a9949153b94).
+dexrt 259/259 + framework 26/26 green.
+
+## cont.224 — canonical sweep automation LANDED: tools/canonical-sweep.sh validates all pinned apps in one command
+
+Infrastructure unit: the per-app canonical md5 verification that this
+program has run by hand dozens of times is now automated —
+tools/canonical-sweep.sh boots each byte-deterministic canonical app
+(K-9, sudoku, calculator — tasks.org/MF excluded as data-dependent),
+captures at the fixed delay, and PASS/FAILs against the pinned md5s
+with the failing capture preserved for inspection. Validated
+end-to-end on the calculator (PASS, canonical exact). Together with
+the input-timing guard (cont.219) this gives the project a two-part
+executable integration harness: pixel regression AND input starvation
+are now one-command checks, exactly the harness shape the cont.218
+assessment prescribed.

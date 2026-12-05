@@ -11801,6 +11801,42 @@ impl Vm {
 
     fn aput(&mut self, h: u32, i: i32, v: V) -> Rt<()> {
         self.null_check(h, "aput")?;
+        // Type-check BEFORE the mutable borrow: aput-object into a
+        // reference array throws ArrayStoreException when the stored
+        // class is not assignable to the element type. Null is always
+        // storeable; primitive arrays need no check.
+        if let Some(Obj::Array { elem, .. }) = self.heap.get(h) {
+            if (elem.starts_with('L') || elem.starts_with('[')) && elem != "Ljava/lang/Object;" {
+                if let V::Ref(vh) = v {
+                    if vh != 0 {
+                        let sub_desc = match self.heap.get(vh) {
+                            Some(Obj::Instance { class_idx, .. }) => {
+                                self.type_desc_of(*class_idx).unwrap_or_default()
+                            }
+                            Some(Obj::Str(_)) => "Ljava/lang/String;".to_string(),
+                            Some(Obj::Class { .. }) => "Ljava/lang/Class;".to_string(),
+                            Some(Obj::Array { elem: ae, .. }) => format!("[{ae}"),
+                            Some(Obj::Host { .. }) => "Ljava/lang/Object;".to_string(),
+                            _ => "Ljava/lang/Object;".to_string(),
+                        };
+                        // Only fire on a PRECISE non-Object dex class:
+                        // reflectively created or host-synthesized
+                        // instances often resolve to plain Object here
+                        // (the Koin ObjectStreamField machinery in K-9),
+                        // and a loose resolution must never throw.
+                        if !sub_desc.is_empty()
+                            && sub_desc != "Ljava/lang/Object;"
+                            && !self.assignable_desc(&sub_desc, elem)
+                        {
+                            let d = format!("aput {sub_desc} into [{elem}");
+                            return Err(
+                                self.throw_builtin("Ljava/lang/ArrayStoreException;", &d)
+                            );
+                        }
+                    }
+                }
+            }
+        }
         match self.heap.get_mut(h) {
             Some(Obj::Array { elem, data }) => {
                 if i < 0 || i as usize >= data.len() {
@@ -12024,6 +12060,47 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Failing-first regression for array-store type checking: dex
+    // semantics require aput-object into a reference array to throw
+    // ArrayStoreException when the value's class is not assignable to
+    // the array element type. Null stores and assignable stores must
+    // keep working; primitive arrays are unaffected.
+    #[test]
+    fn aput_object_typecheck_throws_array_store_exception() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LE;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // a D[] array must reject an E instance
+        let arr = vm.alloc_array("LD;", vec![V::Ref(0), V::Ref(0)]);
+        let V::Ref(ah) = arr else { panic!("array must be a ref") };
+        let bad = vm.alloc_instance_raw("LE;").unwrap();
+        let r = vm.aput(ah, 0, V::Ref(bad));
+        assert!(r.is_err(), "storing an unrelated class must fail");
+        // a D instance is fine
+        let good = vm.alloc_instance_raw("LD;").unwrap();
+        assert!(vm.aput(ah, 0, V::Ref(good)).is_ok(), "assignable store must succeed");
+        // null is always fine
+        assert!(vm.aput(ah, 1, V::Ref(0)).is_ok(), "null store must succeed");
+    }
 
     // Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
