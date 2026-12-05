@@ -7118,3 +7118,31 @@ probe: trace the composer slot-table hits/misses — GapComposer
 `rememberedValue` returning the sentinel vs a stored value per group;
 if rememberedValue always returns the sentinel even for stable
 positions, the leaf is in the slot table lookup, not in the write.
+
+## cont.165 — frame cost is endemic, not focus-specific; the performance leaf and the invalidation-granularity leaf are the same leaf
+
+Correction to the cont.164 framing: per-doFrame step counts across the
+whole run are 33, 76898, 3607, 167342, 400253, 231624, 603440, 90584,
+99265, 701905, 650517 — frames are expensive THROUGHOUT the session,
+not only after focus. What focus changes is only the FREQUENCY: the
+cursor blink / focus animation is an infinite animation re-posting the
+frame callback continuously, so a per-frame cost that was tolerable at
+animation-free frame rates becomes total saturation. Three attack
+lines visible: (a) invalidation granularity — draw-phase animations
+like the cursor alpha should never recompose or re-record at all, yet
+every frame does full composition work; this is a correctness bug in
+the snapshot observation mapping whose fix is also the performance
+fix; (b) recomposition cost itself — the interpreter executes
+hundreds of thousands of steps per compose frame even for small
+trees, and AOT's integer-only design cannot take the object-heavy
+composer hot paths (measurement from the earlier boot profile); (c)
+the remember/slot-table question from cont.164 is NOT globally broken
+(navigation animations complete, which requires working remember) but
+may be broken in scoped cases — the 110 state constructions per frame
+remain unexplained and are the sharpest local anomaly to chase first:
+if they are cursor/focus-scoped states being recreated per frame,
+their recreation is what keeps the invalidation loop self-sustaining.
+The single decisive probe for (c): capture the construction call sites
+— trace which class constructs ParcelableSnapshotMutableState per
+frame (mxtrace filter the constructor's callers, or break down by the
+animation/scroll/selection classes in the text field package).
