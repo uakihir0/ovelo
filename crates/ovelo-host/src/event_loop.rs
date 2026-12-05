@@ -34,28 +34,6 @@ fn to_sb(px: &[u8], out: &mut [u32]) {
     }
 }
 
-/// Box-filter a supersampled RGBA8 frame down by `ss` in both axes —
-/// every output pixel averages its ss×ss source block (premultiplied
-/// space, so alpha-weighted edges blend correctly).
-fn to_sb_downscale(px: &[u8], fw: usize, ss: usize, out: &mut [u32]) {
-    let src: &[[u8; 4]] = px.as_chunks::<4>().0;
-    for (i, d) in out.iter_mut().enumerate() {
-        let (ox, oy) = (i % (fw / ss), i / (fw / ss));
-        let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
-        for sy in 0..ss {
-            for sx in 0..ss {
-                let c = src[(oy * ss + sy) * fw + ox * ss + sx];
-                r += c[0] as u32;
-                g += c[1] as u32;
-                b += c[2] as u32;
-            }
-        }
-        let n = (ss * ss) as u32;
-        let (r, g, b) = (r / n, g / n, b / n);
-        *d = (r << 16) | (g << 8) | b;
-    }
-}
-
 /// Per-beat driver hook type ([`run`] installs one): the whole window is
 /// passed so the driver can both feed the presenter and drain input.
 type VsyncHook = Box<dyn FnMut(&mut HostWindow)>;
@@ -260,8 +238,8 @@ impl HostWindow {
             action,
             pointers: vec![PointerState {
                 id: 0,
-                x: self.cursor.0 as f32 * crate::SS as f32,
-                y: self.cursor.1 as f32 * crate::SS as f32,
+                x: self.cursor.0 as f32,
+                y: self.cursor.1 as f32,
                 pressure: if self.pointer_down { 1.0 } else { 0.0 },
             }],
             action_index: 0,
@@ -287,22 +265,6 @@ impl ApplicationHandler for HostWindow {
                 LogicalSize::new(360.0, 640.0)
             });
         let w = Rc::new(el.create_window(attrs).expect("window"));
-        // Sync the surface to the window's ACTUAL physical size — the
-        // hardcoded attach dimensions are only a pre-window guess.
-        let sz = w.inner_size();
-        if std::env::var_os("OVELO_SIZEDBG").is_some() {
-            eprintln!(
-                "[sizedbg] resumed inner={}x{} scale={}",
-                sz.width,
-                sz.height,
-                w.scale_factor()
-            );
-        }
-        let _ = self.presenter.resize(
-            self.surface_id,
-            sz.width.max(1) as usize * crate::SS,
-            sz.height.max(1) as usize * crate::SS,
-        );
         self.sb_ctx = Some(softbuffer::Context::new(w.clone()).expect("sb context"));
         self.sb_surf = Some(
             softbuffer::Surface::new(self.sb_ctx.as_ref().unwrap(), w.clone()).expect("sb surface"),
@@ -314,16 +276,8 @@ impl ApplicationHandler for HostWindow {
         match ev {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(sz) => {
-                if std::env::var_os("OVELO_SIZEDBG").is_some() {
-                    eprintln!("[sizedbg] resized event {}x{}", sz.width, sz.height);
-                }
                 let (w, h) = (sz.width.max(1) as usize, sz.height.max(1) as usize);
-                // Surface renders supersampled at SS× the window's
-                // physical pixels; present downscales — device-density
-                // rasterization instead of hard-edged mdpi pixels.
-                let _ = self
-                    .presenter
-                    .resize(self.surface_id, w * crate::SS, h * crate::SS);
+                let _ = self.presenter.resize(self.surface_id, w, h);
                 self.window.as_ref().unwrap().request_redraw();
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -433,16 +387,12 @@ impl ApplicationHandler for HostWindow {
         let Ok(Some(presented)) = self.presenter.display(self.surface_id) else {
             return;
         };
-        let (fw, fh) = presented.frame.size;
-        // Frames are SS× supersampled — box-filter down to window pixels,
-        // which is where the antialiasing comes from.
-        let ss = crate::SS as u32;
-        let (w, h) = ((fw / ss).max(1), (fh / ss).max(1));
+        let (w, h) = presented.frame.size;
         let surf = self.sb_surf.as_mut().unwrap();
         surf.resize(NonZeroU32::new(w).unwrap(), NonZeroU32::new(h).unwrap())
             .expect("resize");
         let mut buf = surf.buffer_mut().expect("buffer");
-        to_sb_downscale(&presented.frame.buffer, fw as usize, ss as usize, &mut buf);
+        to_sb(&presented.frame.buffer, &mut buf);
         buf.present().expect("present");
     }
 }

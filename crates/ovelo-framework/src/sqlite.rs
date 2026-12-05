@@ -149,19 +149,7 @@ impl Database {
     /// `insert(table, values)` — the new rowid, or -1 on failure like
     /// `SQLiteDatabase.insert` (never the stale `last_insert_rowid`).
     pub fn insert(&self, table: &str, values: &[(&str, SqlValue)]) -> Result<i64, OveloError> {
-        // Android's insert builder interpolates ContentValues keys without
-        // adding identifier quotes. Apps therefore quote keyword columns
-        // themselves (`"order"`); treat one explicit pair as SQL quoting
-        // rather than as literal characters before applying our validated
-        // identifier form.
-        let cols: Vec<&str> = values
-            .iter()
-            .map(|(c, _)| {
-                c.strip_prefix('"')
-                    .and_then(|c| c.strip_suffix('"'))
-                    .unwrap_or(c)
-            })
-            .collect();
+        let cols: Vec<&str> = values.iter().map(|(c, _)| *c).collect();
         let sql = format!(
             "INSERT INTO {} ({}) VALUES ({})",
             ident(table)?,

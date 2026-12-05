@@ -69,7 +69,7 @@ pub struct Surface {
     w: usize,
     h: usize,
     px: Vec<u8>,
-    pub(crate) clips: Vec<Rect>,
+    clips: Vec<Rect>,
 }
 
 /// `Surface::new`'s size rule, checked without allocating.

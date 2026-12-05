@@ -25,12 +25,6 @@ pub trait Drawable {
     fn is_dirty(&self) -> bool;
     /// Measured size (post-`measure`).
     fn measured(&self) -> Size;
-    fn has_custom_ops(&self) -> bool {
-        false
-    }
-    fn op_count(&self) -> usize {
-        0
-    }
     /// Laid-out origin.
     fn origin(&self) -> (i32, i32);
     /// Requested layout params (for the parent's `for_child` spec).
@@ -278,12 +272,6 @@ impl Drawable for View {
     fn origin(&self) -> (i32, i32) {
         (self.left, self.top)
     }
-    fn has_custom_ops(&self) -> bool {
-        self.custom_ops.is_some()
-    }
-    fn op_count(&self) -> usize {
-        self.custom_ops.as_ref().map_or(0, |o| o.len())
-    }
     fn lp(&self) -> (Length, Length) {
         (self.lp_w, self.lp_h)
     }
@@ -370,8 +358,8 @@ impl Drawable for ViewGroup {
             if self.clip_children {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
-                        "[clipdbg] parent clip {},{} {s:?} scroll={},{}",
-                        self.view.left, self.view.top, self.scroll_x, self.scroll_y
+                        "[clipdbg] parent clip {},{} {s:?}",
+                        self.view.left, self.view.top
                     );
                 }
                 c.save();
@@ -379,26 +367,11 @@ impl Drawable for ViewGroup {
                 c.translate(-self.scroll_x, -self.scroll_y);
                 let (cl, ct) = ch.origin();
                 let cs = ch.measured();
-                if dbg_flag("OVELO_CLIPDBG") {
-                    let has_ops = ch.has_custom_ops();
-                    if has_ops || cs.w > 700 {
-                        eprintln!(
-                            "[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops} n={}",
-                            ch.op_count()
-                        );
-                    }
-                }
                 // Child bounds scroll with the child content. Clipping
                 // before applying that translation keeps the clip in the
                 // unscrolled coordinate space and makes a fully scrolled
-                // page intersect nothing. A zero-measured child (host
-                // layout never sized it — custom containers populate
-                // their children from dex-side layout instead) must not
-                // collapse the clip to nothing or its captured content
-                // can never reach the screen.
-                if cs.w > 0 && cs.h > 0 {
-                    c.clip_rect(Rect::new(cl, ct, cs.w, cs.h));
-                }
+                // page intersect nothing.
+                c.clip_rect(Rect::new(cl, ct, cs.w, cs.h));
                 ch.draw(c);
                 c.restore();
             } else {
@@ -423,12 +396,6 @@ impl Drawable for ViewGroup {
     }
     fn origin(&self) -> (i32, i32) {
         (self.view.left, self.view.top)
-    }
-    fn has_custom_ops(&self) -> bool {
-        self.view.custom_ops.is_some()
-    }
-    fn op_count(&self) -> usize {
-        self.view.custom_ops.as_ref().map_or(0, |o| o.len())
     }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
@@ -771,12 +738,6 @@ impl Drawable for TextView {
     fn origin(&self) -> (i32, i32) {
         (self.view.left, self.view.top)
     }
-    fn has_custom_ops(&self) -> bool {
-        self.view.custom_ops.is_some()
-    }
-    fn op_count(&self) -> usize {
-        self.view.custom_ops.as_ref().map_or(0, |o| o.len())
-    }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
     }
@@ -908,9 +869,6 @@ impl Drawable for Button {
     }
     fn origin(&self) -> (i32, i32) {
         self.tv.origin()
-    }
-    fn has_custom_ops(&self) -> bool {
-        self.tv.view.custom_ops.is_some()
     }
     fn lp(&self) -> (Length, Length) {
         self.tv.lp()
@@ -1101,6 +1059,23 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             eprintln!("[replaydbg] op {:?}", op);
         }
         match op {
+            O::Arc {
+                l,
+                t,
+                r,
+                b,
+                paint: p,
+                ..
+            } => {
+                // TEMP-FALLBACK(main-merge): main's canvas lacks draw_arc —
+                // render the bounding oval; pie/ring charts render wrong
+                // until real arc rasterization is ported (see state file).
+                let (l, t, r, b) = affine_rect(mat, *l, *t, *r, *b);
+                let r = Rect::new(l as i32, t as i32, (r - l) as i32, (b - t) as i32);
+                let rad = (r.x1 - r.x).min(r.y1 - r.y) / 2;
+                stroke_or_fill(c, r, p, rad);
+            }
+
             O::Save => {
                 mats.push(mat);
                 c.save()
@@ -1186,25 +1161,6 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                     let rad = (r.x1 - r.x).min(r.y1 - r.y) / 2;
                     stroke_or_fill(c, r, p, rad);
                 }
-            }
-            O::Arc {
-                l,
-                t,
-                r,
-                b,
-                start,
-                sweep,
-                use_center: _,
-                paint: p,
-            } => {
-                let (l, t, r, b) = affine_rect(mat, *l, *t, *r, *b);
-                let r = Rect::new(l as i32, t as i32, (r - l) as i32, (b - t) as i32);
-                let w = if p.style == 1 {
-                    p.stroke_w.max(1.0)
-                } else {
-                    0.0
-                };
-                c.draw_arc(r, *start, *sweep, w, paint(p));
             }
             O::Circle {
                 cx,

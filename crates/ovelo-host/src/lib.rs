@@ -20,11 +20,6 @@
 //! * [`window`] — thin winit glue (one window per app instance, Esc → Back,
 //!   ⌘C/V clipboard hooks). Untestable headless parts stay here and thin.
 
-/// Supersampling factor: guest surfaces render at SS× the window's
-/// physical pixels and present box-filters down — device-density
-/// rasterization instead of hard mdpi edges.
-pub const SS: usize = 4;
-
 mod event_loop;
 mod frame;
 mod ime;

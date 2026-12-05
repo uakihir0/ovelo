@@ -17,10 +17,10 @@ mod value;
 
 pub use aot::Aot;
 pub use jdk::view::{
-    bump_zero_redrives, children as view_children, drive_compute_scroll, drive_dynamic_fragments,
-    fire_global_layout, fire_pre_draw, is_popup_root, mark_content_frame_layout_done,
-    mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE, P_BGCOLOR, P_BGRES,
-    P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
+    bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout,
+    fire_pre_draw, is_popup_root, mark_content_frame_layout_done, mark_layout_requested,
+    zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE, P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT,
+    P_TSIZE, P_VIS,
 };
 pub use jdk::{
     pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
@@ -102,12 +102,6 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
     let _ = (action, keycode, repeat, meta_state);
 }
 
-/// Cached `getenv(name).is_some()` — debug flags are fixed at process
-/// start, but the interpreter consulted getenv once per instruction
-/// (`aget`/`sget`/`iget` sites) and per dispatch. The cache is global
-/// and allocation-free: native threads temporarily run with a guest
-/// TPIDR, where Rust thread-local storage and even the first allocating
-/// `std::env::var_os` call are not safe entry points.
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
@@ -144,55 +138,23 @@ pub(crate) fn day_mode() -> bool {
         }
     })
 }
+
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    const SLOTS: usize = 128;
-    const PENDING: usize = usize::MAX;
-    #[allow(clippy::declare_interior_mutable_const)]
-    const ZERO: AtomicUsize = AtomicUsize::new(0);
-    static KEYS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
-    static VALS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
-
-    #[allow(unsafe_code)]
-    fn env_present(name: &str) -> bool {
-        unsafe extern "C" {
-            fn getenv(name: *const i8) -> *const i8;
-        }
-        if name.len() >= 256 {
-            return std::env::var_os(name).is_some();
-        }
-        let mut buf = [0u8; 256];
-        buf[..name.len()].copy_from_slice(name.as_bytes());
-        unsafe { !getenv(buf.as_ptr() as *const i8).is_null() }
+    // Hot interpreter paths ask this every instruction/callback. Static
+    // names have stable addresses and are few, so pointer-indexed linear
+    // lookup avoids both env lookups and string SipHashing.
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
-
-    // Static names have stable addresses. A PENDING slot is being
-    // resolved by another thread; reading the environment directly is
-    // cheaper and safer than spinning on a native worker.
     let key = name.as_ptr() as usize;
-    let mut empty = None;
-    for i in 0..SLOTS {
-        match KEYS[i].load(Ordering::Acquire) {
-            k if k == key => return VALS[i].load(Ordering::Acquire) != 0,
-            0 => {
-                empty = empty.or(Some(i));
-                break;
-            }
-            _ => {}
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return *v;
         }
-    }
-    let v = env_present(name) as usize;
-    if let Some(i) = empty {
-        if KEYS[i]
-            .compare_exchange(0, PENDING, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-        {
-            VALS[i].store(v, Ordering::Release);
-            KEYS[i].store(key, Ordering::Release);
-        }
-    }
-    v != 0
+        let v = std::env::var_os(name).is_some();
+        c.borrow_mut().push((key, v));
+        v
+    })
 }
 
 /// Cached optional debug environment value. Like `dbg_flag`, this treats
@@ -477,10 +439,6 @@ pub struct Vm {
     /// Root of the tree that owns each activity's content frame —
     /// appcompat's real decor when it built one dex-side.
     pub(crate) decor_roots: HashMap<u32, u32>,
-    /// Shown full-window dialog (dialog, root) pairs — compose dialogs
-    /// need re-layout once their asynchronous composition settles.
-    pub(crate) fullwindow_dialogs: Vec<(u32, u32)>,
-    pub(crate) fullwindow_dialog_tick: u32,
     /// The frame `setContentView` attaches into, per window owner —
     /// the frame that last wore `android.R.id.content`. AppCompat's
     /// ensureSubDecor calls `frameworkFrame.setId(NO_ID)` before it
@@ -506,9 +464,6 @@ pub struct Vm {
     pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
-    /// Whether each view's OnTouchListener consumed ACTION_DOWN. Android
-    /// stops sending the rest of the gesture to listeners that declined it.
-    pub(crate) touch_listener_active: hashbrown::HashMap<u32, bool>,
     pub(crate) touch_gesture_down_x: i32,
     pub(crate) touch_gesture_down_y: i32,
     pub(crate) touch_gesture_scrolling: bool,
@@ -785,10 +740,6 @@ pub struct Vm {
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
-    /// Last measured dex-step cost of each frame callback — heavy
-    /// recomposition frames pace their re-registration further out so
-    /// input handling and coroutine continuations are not starved.
-    pub(crate) frame_costs: std::collections::HashMap<u32, u64>,
     /// The most recent frame callback handle. On real hardware the vsync
     /// pulse is external and continuous — a suspended `withFrameNanos`
     /// waiter always gets another chance to re-post. On this cooperative
@@ -851,12 +802,6 @@ pub struct Vm {
     /// resolved from the owning view's frame at delivery, not when
     /// `addCallback` runs (the view may not be laid out yet).
     pub(crate) pending_surface: Vec<(u32, u32, u32)>,
-    /// Canonical host view and controller for a Jetpack Navigation
-    /// `NavHostFragment`. AppCompat's inflater can create a duplicate
-    /// host-side view for the same id; keyed navigation tags therefore
-    /// need a canonical parent fallback.
-    pub(crate) nav_host_view: u32,
-    pub(crate) nav_controller_obj: u32,
     /// Registered `(holder, callback)` pairs kept for redispatching
     /// `surfaceChanged` when the owning view's frame later changes
     /// (e.g. it was 0x0 when `addCallback` ran).
@@ -997,12 +942,6 @@ pub struct Vm {
     /// Suppresses only the automatic post-invoke drain while host draw
     /// capture is inside the UI bridge. Explicit frame/park drains still run.
     pub(crate) invoke_drain_inhibit: u32,
-    /// Views whose draw capture is already running on this thread.
-    /// Compose placement updates host view frames synchronously, which
-    /// drives the materialize bridge back into capture for the same
-    /// view — re-entering dispatchDraw mid-measure trips the dex
-    /// reentrancy guard no matter how obfuscated the delegate is.
-    pub(crate) capture_active: Vec<u32>,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -1060,11 +999,6 @@ pub struct Vm {
     /// on every map scan turned composite-key lookups quadratic in
     /// deep structural equality.
     pub key_hashes: HashMap<u32, i32>,
-    /// Objects whose dex `size()` override is currently executing — a
-    /// `super.size()` bridge re-entering the host arm must bypass the
-    /// dex deferral and answer with the backing-store size instead of
-    /// recursing forever (compose's TreeSet-subclass `getSize`).
-    pub dex_size_inflight: hashbrown::HashSet<u32>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -1163,15 +1097,10 @@ pub fn check_zones(tag: &str) {
 /// Framework style resources are not packaged in the APK, so the normal
 /// parent walk stops at their ids; recognize the public AOSP style ids.
 pub fn theme_is_dark(vm: &Vm) -> bool {
-    theme_is_dark_for(vm, vm.theme_id)
-}
-
-/// Whether the supplied theme inherits from a dark framework theme.
-pub fn theme_is_dark_for(vm: &Vm, theme_id: u32) -> bool {
     let Some(res) = vm.apk_res.as_ref() else {
         return false;
     };
-    let mut cur = theme_id;
+    let mut cur = vm.theme_id;
     for _ in 0..24 {
         match cur {
             // Theme.Black, Theme.Holo dark, Theme.DeviceDefault dark, and
@@ -1313,16 +1242,10 @@ pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
 /// ARGB color. Chases `?attr` hops and `@drawable` references without
 /// substituting platform defaults, so callers can prefer app colors.
 pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
-    theme_color_apk_for(vm, vm.theme_id, attr_id)
-}
-
-/// Resolve a theme attribute against a specific theme rather than the
-/// activity-wide fallback.
-pub fn theme_color_apk_for(vm: &Vm, theme_id: u32, attr_id: u32) -> Option<u32> {
     if let Some(res) = vm.apk_res.as_ref() {
         let mut cur = attr_id;
         for _ in 0..8 {
-            let Some(ev) = res.style_item(theme_id, cur).cloned() else {
+            let Some(ev) = res.style_item(vm.theme_id, cur).cloned() else {
                 break;
             };
             match ev.data_type {
@@ -1332,7 +1255,7 @@ pub fn theme_color_apk_for(vm: &Vm, theme_id: u32, attr_id: u32) -> Option<u32> 
                     return jdk::vector::resolve_ref_color(
                         jdk::vector::RCtx {
                             res,
-                            theme: theme_id,
+                            theme: vm.theme_id,
                             depth: 0,
                         },
                         ev.data,
@@ -1341,7 +1264,7 @@ pub fn theme_color_apk_for(vm: &Vm, theme_id: u32, attr_id: u32) -> Option<u32> 
                         jdk::vector::drawable_flat_color(
                             jdk::vector::RCtx {
                                 res,
-                                theme: theme_id,
+                                theme: vm.theme_id,
                                 depth: 0,
                             },
                             ev.data,
@@ -1359,14 +1282,7 @@ pub fn theme_color_apk_for(vm: &Vm, theme_id: u32, attr_id: u32) -> Option<u32> 
 /// Resolve a theme attribute to an ARGB color, supplying the platform
 /// theme's color when the APK does not carry the referenced resource.
 pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
-    theme_color_for(vm, vm.theme_id, attr_id)
-}
-
-/// Resolve a theme attribute against a specific theme, supplying the
-/// platform color when the APK theme does not carry it.
-pub fn theme_color_for(vm: &Vm, theme_id: u32, attr_id: u32) -> Option<u32> {
-    theme_color_apk_for(vm, theme_id, attr_id)
-        .or_else(|| framework_theme_color(attr_id, theme_is_dark_for(vm, theme_id)))
+    theme_color_apk(vm, attr_id).or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)))
 }
 
 /// `theme_color` looked up by attr name (`colorSurface`, …) — used for
@@ -1440,6 +1356,124 @@ pub fn lock_vm() -> impl Drop {
 }
 
 impl Vm {
+    pub(crate) fn list_ctor_gidxs(&self, class_desc: &str) -> Vec<GIdx> {
+        let mut out = Vec::new();
+        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
+            return out;
+        };
+        let d = &self.dexes[di];
+        let def = &d.class_defs()[def_i];
+        let Ok(cd) = d.class_data_rc(def) else {
+            return out;
+        };
+        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+            if let Ok(mid) = d.method(m.method_idx) {
+                if d.string(mid.name_idx)
+                    .map(|n| n == "<init>")
+                    .unwrap_or(false)
+                {
+                    out.push(gx(di, m.method_idx));
+                }
+            }
+        }
+        out
+    }
+    pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
+        let Some(d) = self.dex_of(midx) else {
+            return false;
+        };
+        let Ok(mid) = d.method(gl(midx)) else {
+            return false;
+        };
+        let cg = gx(gd(midx), mid.class_idx as u32);
+        // Multi-dex: the class data lives in the def-owning dex, and
+        // method indexes there are local to it — match by (name, shorty).
+        let Some((dcg, def)) = self.def_loc_of(cg) else {
+            return false;
+        };
+        if def.access_flags & 0x0200 == 0 {
+            return false; // not an interface
+        }
+        let Some(dd) = self.dex_of(dcg) else {
+            return false;
+        };
+        let Ok(cd) = dd.class_data_rc(def) else {
+            return false;
+        };
+        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
+            let m = d.method(mi).ok()?;
+            let name = d.string(m.name_idx).ok()?;
+            let p = d.proto(m.proto_idx as u32).ok()?;
+            let shorty = d.string(p.shorty_idx).ok()?;
+            Some((name, shorty))
+        };
+        let want = sig_of(d, gl(midx));
+        for em in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+            if sig_of(dd, em.method_idx).is_some() && sig_of(dd, em.method_idx) == want {
+                return em.access_flags & 0x0400 == 0 && em.access_flags & 0x0008 == 0;
+            }
+        }
+        false
+    }
+    pub(crate) fn method_param_annotations(&mut self, midx: GIdx) -> Vec<Vec<V>> {
+        let fallback = Vec::new();
+        let Some(d) = self.dex_of(midx) else {
+            return fallback;
+        };
+        let Ok(mid) = d.method(gl(midx)) else {
+            return fallback;
+        };
+        let cg = gx(gd(midx), mid.class_idx as u32);
+        // Multi-dex: read the annotations directory from the def-owning
+        // dex and match methods by (name, shorty), not raw index.
+        let Some((dcg, def)) = self.def_loc_of(cg) else {
+            return fallback;
+        };
+        let Some(dd) = self.dex_of(dcg) else {
+            return fallback;
+        };
+        let Ok(dir) = dd.annotations_directory(def) else {
+            return fallback;
+        };
+        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
+            let m = d.method(mi).ok()?;
+            let name = d.string(m.name_idx).ok()?;
+            let p = d.proto(m.proto_idx as u32).ok()?;
+            let shorty = d.string(p.shorty_idx).ok()?;
+            Some((name, shorty))
+        };
+        let want = sig_of(d, gl(midx));
+        let Some((_, off)) = dir
+            .param_annotations
+            .iter()
+            .find(|(mi, _)| sig_of(dd, *mi).is_some() && sig_of(dd, *mi) == want)
+        else {
+            return fallback;
+        };
+        let Ok(sets) = dd.annotation_set_ref_list(*off) else {
+            return fallback;
+        };
+        // Decode every parameter's annotation items first — `dd` borrows
+        // the dexes immutably while mirror minting needs `&mut self`.
+        let mut per_param: Vec<Vec<ovelo_dex::AnnotationItem>> = Vec::with_capacity(sets.len());
+        for set_off in sets {
+            if set_off == 0 {
+                per_param.push(Vec::new());
+            } else {
+                per_param.push(dd.annotation_set(set_off).unwrap_or_default());
+            }
+        }
+        per_param
+            .iter()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|it| self.annotation_mirror(dcg, it.type_idx, &it.elements))
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Attach a guest ContentProvider to its application Context for
     /// runtime-driven provider startup. AOSP performs this inside
     /// `attachInfo`; dex overrides can validate authority metadata the
@@ -1526,8 +1560,6 @@ impl Vm {
             cur_activity: 0,
             content_views: HashMap::new(),
             decor_roots: HashMap::new(),
-            fullwindow_dialogs: Vec::new(),
-            fullwindow_dialog_tick: 0,
             content_frames: HashMap::new(),
             window_size: (360, 640),
             dialog_layout_active: std::collections::HashSet::new(),
@@ -1539,7 +1571,6 @@ impl Vm {
             touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
-            touch_listener_active: hashbrown::HashMap::new(),
             touch_gesture_down_x: 0,
             touch_gesture_down_y: 0,
             touch_gesture_scrolling: false,
@@ -1591,7 +1622,6 @@ impl Vm {
             activity_themes: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
-            dex_size_inflight: hashbrown::HashSet::new(),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
@@ -1607,7 +1637,6 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
-            frame_costs: std::collections::HashMap::new(),
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
             fired_frame_cbs: std::collections::HashSet::new(),
@@ -1620,8 +1649,6 @@ impl Vm {
             activity_callbacks: Vec::new(),
             delayed_runnables: Vec::new(),
             pending_surface: Vec::new(),
-            nav_host_view: 0,
-            nav_controller_obj: 0,
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
             host_throw: None,
@@ -1654,7 +1681,6 @@ impl Vm {
             draining: false,
             park_depth: 0,
             invoke_drain_inhibit: 0,
-            capture_active: Vec::new(),
             compose_measure_active: Vec::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
@@ -1907,13 +1933,9 @@ impl Vm {
         // throws NoClassDefFoundError (minSdk gating for post-release
         // platform APIs). On a real device the platform class wins, so
         // shadow the dex def the same way: treat it as not defined.
-        // `android.support.*` and `android.arch.*` are bundled library code
-        // (legacy support libraries ship inside the app, not the platform)
-        // — never shadow them.
-        if desc.starts_with("Landroid/")
-            && !desc.starts_with("Landroid/support/")
-            && !desc.starts_with("Landroid/arch/")
-        {
+        // `android.support.*` is bundled library code (legacy support
+        // lib ships inside the app, not the platform) — never shadow it.
+        if desc.starts_with("Landroid/") && !desc.starts_with("Landroid/support/") {
             return None;
         }
         let hit = self.defs.get(&desc).copied();
@@ -3483,20 +3505,6 @@ impl Vm {
     /// `View.removeCallbacks`/`Handler.removeCallbacks`/`Choreographer.remove*` —
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
-        self.remove_runnable_ex(r, true);
-    }
-
-    /// `with_framecb` selects whether choreographer frame callbacks go
-    /// too: only the choreographer's own remove APIs may cancel those.
-    /// View/Handler removeCallbacks target handler messages exclusively
-    /// — on real Android a Runnable that is ALSO registered as a frame
-    /// callback (compose's frame clock dispatch object is exactly that)
-    /// keeps its frame registration when the handler copy is removed,
-    /// and losing it silently freezes the whole recomposition pump.
-    pub(crate) fn remove_runnable_ex(&mut self, r: u32, with_framecb: bool) {
-        if crate::dbg_flag("OVELO_DRAINDBG") && self.frame_callbacks.iter().any(|(h, _)| *h == r) {
-            eprintln!("[drain] remove_runnable h{r} with_framecb={with_framecb}");
-        }
         self.pending_runnables.retain(|(h, _)| *h != r);
         self.view_posts_after_layout.retain(|(h, ..)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
@@ -3505,9 +3513,7 @@ impl Vm {
         self.deadline_woke.remove(&r);
         self.deadline_park_cycles.remove(&r);
         self.parked_thread_runnable.retain(|_, parked| *parked != r);
-        if with_framecb {
-            self.frame_callbacks.retain(|(h, _)| *h != r);
-        }
+        self.frame_callbacks.retain(|(h, _)| *h != r);
         self.recent_frame_cbs.retain(|h| *h != r);
     }
 
@@ -4184,7 +4190,6 @@ impl Vm {
         )
     }
 
-    /// Drain up to `max` queued runnables on the current interpreter thread.
     /// Drain up to `max` pending main-loop callbacks.
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
@@ -4911,12 +4916,6 @@ impl Vm {
         jdk::view::activity_content(self, activity)
     }
 
-    /// The window decor view owned by this activity, when the activity
-    /// window registered one.
-    pub fn decor_root_for_activity(&self, activity: u32) -> Option<u32> {
-        self.decor_roots.get(&activity).copied()
-    }
-
     /// Push a host-computed frame onto a dex view object — the host
     /// layout engine positions bridged views without running the dex
     /// `layout()` call, so `getWidth()`/`getHeight()` would read 0
@@ -4975,21 +4974,13 @@ impl Vm {
         views.extend(
             self.content_frames
                 .iter()
-                .filter(|(owner, _cf)| self.legacy_actionbar_decor(**owner).is_none())
+                .filter(|(owner, cf)| {
+                    self.legacy_actionbar_decor(**owner).is_none() && !self.is_dex_view(**cf)
+                })
                 .map(|(_, cf)| *cf),
         );
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
-        }
-        // Compose dialog content composes asynchronously after show();
-        // the show-time measure cannot see real sizes, so re-layout
-        // these windows periodically as composition settles.
-        self.fullwindow_dialog_tick = self.fullwindow_dialog_tick.wrapping_add(1);
-        if self.fullwindow_dialog_tick % 15 == 0 && std::env::var("OVELO_NO_RELAYOUT").is_err() {
-            let pairs = self.fullwindow_dialogs.clone();
-            for (dialog, root) in pairs {
-                jdk::view::layout_dialog_root_pub(self, dialog, root);
-            }
         }
     }
 
@@ -5081,24 +5072,12 @@ impl Vm {
         jdk::view::sync_legacy_action_bar(self, activity);
     }
 
-    /// Resume legacy `android.app.Fragment`s registered on an Activity
-    /// after the Activity returns to the foreground.
-    pub fn resume_legacy_fragments(&mut self, activity: u32) {
-        jdk::android::legacy_fragment_resume_all(self, activity);
-    }
-
     /// Synthetic decor root for legacy activities with a visible action bar.
     pub fn legacy_actionbar_decor(&self, activity: u32) -> Option<u32> {
         jdk::view::legacy_actionbar_decor(self, activity)
     }
 
     /// Independent popup/dialog roots pending above the activity content.
-    /// Window x/y offset of a WindowManager popup root (compose pushes
-    /// anchor-relative positions through updateViewLayout).
-    pub fn popup_window_xy(&self, root: u32) -> (i32, i32) {
-        jdk::view::popup_window_xy(self, root)
-    }
-
     /// Per-tick fallback frame sweep over popup/dialog roots: dialog
     /// content inflates asynchronously AFTER layout_dialog_root runs, so
     /// late-attaching children never got frames (cont.271). Repeating the
@@ -5112,6 +5091,7 @@ impl Vm {
             }
             fp
         }
+
         // The rescue scan recursively walks every popup root and clones
         // child lists as it goes. On a settled screen nothing it consumes
         // has changed, so key the scan off the view mutation generation
@@ -5366,22 +5346,6 @@ impl Vm {
                             }
                             Some(Obj::Throwable { descriptor, detail }) => {
                                 extra.push_str(&format!(" caused by {descriptor}: {detail}"));
-                            }
-                            // DI/wrapper exceptions (Koin InstanceCreation-
-                            // Exception, kotlinx CompletionHandlerException)
-                            // store the root failure as a plain guest
-                            // Throwable instance in a field — recurse so the
-                            // report names the real failure, not the wrapper.
-                            Some(Obj::Instance { class_idx: fk, .. })
-                                if self
-                                    .type_desc_of(*fk)
-                                    .map(|d| self.assignable_desc(&d, "Ljava/lang/Throwable;"))
-                                    .unwrap_or(false) =>
-                            {
-                                extra.push_str(&format!(
-                                    " caused by {}",
-                                    self.describe_throw_inner(*fh, seen)
-                                ));
                             }
                             _ => {}
                         }
@@ -5712,32 +5676,6 @@ impl Vm {
         Ok(None)
     }
 
-    /// Every `<init>` of a dex class — reflection `getDeclaredConstructors`
-    /// enumerates these so lifecycle factories can pick a non-empty ctor
-    /// (e.g. SavedStateHandle) instead of failing on the absent no-arg one.
-    pub(crate) fn list_ctor_gidxs(&self, class_desc: &str) -> Vec<GIdx> {
-        let mut out = Vec::new();
-        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
-            return out;
-        };
-        let d = &self.dexes[di];
-        let def = &d.class_defs()[def_i];
-        let Ok(cd) = d.class_data_rc(def) else {
-            return out;
-        };
-        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            if let Ok(mid) = d.method(m.method_idx) {
-                if d.string(mid.name_idx)
-                    .map(|n| n == "<init>")
-                    .unwrap_or(false)
-                {
-                    out.push(gx(di, m.method_idx));
-                }
-            }
-        }
-        out
-    }
-
     /// Method `name` on `class_desc` whose declared params equal
     /// `params` exactly — overloads sharing a slot count (like
     /// `generateLayoutParams(AttributeSet)` vs `(LayoutParams)`)
@@ -5780,100 +5718,6 @@ impl Vm {
         }
         self.bysig_cache.borrow_mut().insert(key, answer);
         Ok(answer)
-    }
-
-    /// First method on `class_desc` whose declared parameter and return
-    /// descriptors match exactly, regardless of its compile-time name.
-    /// R8 may rename Android framework overrides (`onCreate` → `K`); the
-    /// framework signature remains stable even when the name does not.
-    pub(crate) fn find_method_anysig(
-        &self,
-        class_desc: &str,
-        params: &[&str],
-        ret: &str,
-    ) -> Result<Option<GIdx>> {
-        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
-            return Ok(None);
-        };
-        let d = &self.dexes[di];
-        let def = &d.class_defs()[def_i];
-        let cd = d.class_data_rc(def)?;
-        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            let mid = d.method(m.method_idx)?;
-            let name = d.string(mid.name_idx)?;
-            if name == "<init>" || name == "<clinit>" {
-                continue;
-            }
-            let p = d.proto(mid.proto_idx as u32)?;
-            let got: Vec<String> = d
-                .proto_params(p)?
-                .iter()
-                .filter_map(|t| d.type_descriptor(*t as u32).ok())
-                .collect();
-            if !got.iter().map(String::as_str).eq(params.iter().copied()) {
-                continue;
-            }
-            if d.type_descriptor(p.return_type_idx)? != ret {
-                continue;
-            }
-            return Ok(Some(gx(di, m.method_idx)));
-        }
-        Ok(None)
-    }
-
-    /// Walk a superclass chain for [`find_method_anysig`], most-derived first.
-    pub(crate) fn find_method_on_chain_anysig(
-        &self,
-        mut class_idx: GIdx,
-        params: &[&str],
-        ret: &str,
-    ) -> Result<Option<GIdx>> {
-        for _ in 0..64 {
-            let Some((cg, def)) = self.def_loc_of(class_idx) else {
-                break;
-            };
-            let sup = def.superclass_idx;
-            let desc = self.type_desc_of(cg)?;
-            if let Some(m) = self.find_method_anysig(&desc, params, ret)? {
-                return Ok(Some(m));
-            }
-            if sup == u32::MAX {
-                return Ok(None);
-            }
-            class_idx = gx(gd(cg), sup);
-        }
-        Ok(None)
-    }
-
-    /// Invoke a framework callback selected by signature rather than name.
-    /// This is the obfuscation-tolerant form of [`call_virtual_sig`].
-    pub(crate) fn call_virtual_anysig(
-        &mut self,
-        this: u32,
-        params: &[&str],
-        ret: &str,
-        args: &[V],
-    ) -> Result<Option<V>> {
-        let ci = self
-            .heap
-            .class_of(this)
-            .ok_or_else(|| errd("dexrt.bad_this", "anysig".to_string()))?;
-        let Some(midx) = self.find_method_on_chain_anysig(ci, params, ret)? else {
-            return Ok(None);
-        };
-        let mut a = Vec::with_capacity(args.len() + 1);
-        a.push(V::Ref(this));
-        a.extend_from_slice(args);
-        let out = match self.invoke(midx, a, InvokeKind::Virtual) {
-            Ok(v) => Ok(v),
-            Err(E::Vm(e)) => Err(e),
-            Err(E::Throw(r)) => {
-                let d = self.describe_throw(r);
-                Err(errd("dexrt.exception.uncaught", d))
-            }
-        };
-        self.drain_after_invoke();
-        out
     }
 
     /// Walk `class_idx`'s superclass chain for a signature-exact
@@ -7389,18 +7233,20 @@ impl Vm {
             ("Ljava/lang/Object;", "<init>") => Ok(None),
             ("Ljava/lang/Object;", "getClass") => {
                 let this = args.first().copied().unwrap_or(V::Ref(0));
-                let r = match this {
+                let ci = match this {
                     V::Ref(h) if h != 0 => match self.heap.class_of(h) {
-                        Some(c) if c != GX_NONE => V::Ref(self.class_mirror(c)),
-                        // Str/Class/Array/Throwable and host-only framework
-                        // objects may have no dex type index at all. Mint a
-                        // descriptor-backed Class mirror rather than the
-                        // meaningless type-at-index-zero mirror.
-                        _ => jdk::class_obj(self, jdk::class_of(self, V::Ref(h))),
+                        Some(c) if c != GX_NONE => c,
+                        // Str/Class/Array/Throwable have no stored
+                        // class_idx — derive the descriptor instead so
+                        // e.g. "x".getClass() mirrors String, not the
+                        // class that happens to sit at type index 0.
+                        _ => self
+                            .type_index_of(&jdk::class_of(self, V::Ref(h)))
+                            .unwrap_or(GX_NONE),
                     },
-                    _ => V::Ref(self.class_mirror(GX_NONE)),
+                    _ => GX_NONE,
                 };
-                Ok(Some(r))
+                Ok(Some(V::Ref(self.class_mirror(ci))))
             }
             ("Ljava/lang/String;", "length") => {
                 if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
@@ -7575,12 +7421,6 @@ impl Vm {
                 // with a default would let the app compute on a lie.
                 if self.def_of(gx(gd(midx), mid.class_idx as u32)).is_none() {
                     self.stub_placeholder(midx, &ret_desc, &name, &class, args)
-                } else if name == "<init>" && ret_desc == "V" {
-                    // R8 may strip a trivial implicit constructor while
-                    // leaving new-instance/invoke-direct references to it.
-                    // There is no constructor body to skip in that case;
-                    // resolution falls through to Object's empty init.
-                    Ok(None)
                 } else if name == "<init>" {
                     // A dex class whose constructor resolution exhausted
                     // the chain has no constructor body to run anywhere —
@@ -8062,7 +7902,18 @@ impl Vm {
                                 eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
                             }
                         }
-                        if crate::dbg_flag("OVELO_CORDBG") && td.starts_with("Lkotlinx/coroutines/")
+                        if crate::dbg_flag("OVELO_CORDBG")
+                            && td.starts_with("Lkotlinx/coroutines/")
+                            && matches!(
+                                n.as_str(),
+                                "run"
+                                    | "resume"
+                                    | "dispatch"
+                                    | "invokeSuspend"
+                                    | "runSafely"
+                                    | "execute"
+                                    | "runTask"
+                            )
                         {
                             eprintln!("[cordbg] {td}.{n}");
                         }
@@ -8078,7 +7929,6 @@ impl Vm {
                             && matches!(
                                 n.as_str(),
                                 "invokeSuspend"
-                                    | "invoke"
                                     | "emit"
                                     | "setContent"
                                     | "route"
@@ -8932,37 +8782,19 @@ impl Vm {
             return fallback;
         };
         let cg = gx(gd(midx), mid.class_idx as u32);
-        // Multi-dex: the method reference may live in a different dex
-        // than the interface's class def — the annotations directory
-        // must be read from the def-owning dex, and the method index
-        // compared in THAT dex's local numbering.
-        let Some((dcg, def)) = self.def_loc_of(cg) else {
+        let Some((_, def)) = self.def_loc_of(cg) else {
             return fallback;
         };
-        let Some(dd) = self.dex_of(dcg) else {
+        let Ok(dir) = d.annotations_directory(def) else {
             return (cg, Vec::new());
         };
-        let Ok(dir) = dd.annotations_directory(def) else {
-            return (cg, Vec::new());
-        };
-        // Method identity across dexes: same name and same shorty
-        // signature (raw indices are dex-local and meaningless across
-        // files).
-        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
-            let m = d.method(mi).ok()?;
-            let name = d.string(m.name_idx).ok()?;
-            let p = d.proto(m.proto_idx as u32).ok()?;
-            let shorty = d.string(p.shorty_idx).ok()?;
-            Some((name, shorty))
-        };
-        let want = sig_of(d, gl(midx));
         let items = dir
             .method_annotations
             .iter()
-            .find(|(mi, _)| sig_of(dd, *mi).is_some() && sig_of(dd, *mi) == want)
-            .and_then(|(_, off)| dd.annotation_set(*off).ok())
+            .find(|(mi, _)| *mi == gl(midx))
+            .and_then(|(_, off)| d.annotation_set(*off).ok())
             .unwrap_or_default();
-        (dcg, items)
+        (cg, items)
     }
 
     /// `Method.getAnnotation(Class)`: the declared annotation whose
@@ -8990,70 +8822,6 @@ impl Vm {
         items
             .iter()
             .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
-            .collect()
-    }
-
-    /// `Method.getParameterAnnotations` — per-parameter annotation
-    /// mirrors. Retrofit stands or falls on this: every `@Path`/`@Query`/
-    /// `@Body` binding is declared on service-method parameters, and an
-    /// empty answer makes `HttpServiceMethod.parseAnnotations` reject the
-    /// whole service interface.
-    pub(crate) fn method_param_annotations(&mut self, midx: GIdx) -> Vec<Vec<V>> {
-        let fallback = Vec::new();
-        let Some(d) = self.dex_of(midx) else {
-            return fallback;
-        };
-        let Ok(mid) = d.method(gl(midx)) else {
-            return fallback;
-        };
-        let cg = gx(gd(midx), mid.class_idx as u32);
-        // Multi-dex: read the annotations directory from the def-owning
-        // dex and match methods by (name, shorty), not raw index.
-        let Some((dcg, def)) = self.def_loc_of(cg) else {
-            return fallback;
-        };
-        let Some(dd) = self.dex_of(dcg) else {
-            return fallback;
-        };
-        let Ok(dir) = dd.annotations_directory(def) else {
-            return fallback;
-        };
-        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
-            let m = d.method(mi).ok()?;
-            let name = d.string(m.name_idx).ok()?;
-            let p = d.proto(m.proto_idx as u32).ok()?;
-            let shorty = d.string(p.shorty_idx).ok()?;
-            Some((name, shorty))
-        };
-        let want = sig_of(d, gl(midx));
-        let Some((_, off)) = dir
-            .param_annotations
-            .iter()
-            .find(|(mi, _)| sig_of(dd, *mi).is_some() && sig_of(dd, *mi) == want)
-        else {
-            return fallback;
-        };
-        let Ok(sets) = dd.annotation_set_ref_list(*off) else {
-            return fallback;
-        };
-        // Decode every parameter's annotation items first — `dd` borrows
-        // the dexes immutably while mirror minting needs `&mut self`.
-        let mut per_param: Vec<Vec<ovelo_dex::AnnotationItem>> = Vec::with_capacity(sets.len());
-        for set_off in sets {
-            if set_off == 0 {
-                per_param.push(Vec::new());
-            } else {
-                per_param.push(dd.annotation_set(set_off).unwrap_or_default());
-            }
-        }
-        per_param
-            .iter()
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|it| self.annotation_mirror(dcg, it.type_idx, &it.elements))
-                    .collect()
-            })
             .collect()
     }
 
@@ -9288,17 +9056,15 @@ impl Vm {
     /// mirror carries the exact field index in `P_DATA` so `Field.get`
     /// and `getType`/`getModifiers` answer for the real member.
     pub(crate) fn declared_field_mirrors(&mut self, owner: &str) -> Vec<V> {
-        // Host-only classes have no dex class-data table. `sun.misc.Unsafe`
-        // is nevertheless reflection-scanned by protobuf/kotlinx for its
-        // singleton `theUnsafe`; exposing that one real static field keeps
-        // their portable Unsafe path on the same implementation as direct
-        // `getUnsafe` calls.
+        // Framework classes carry no dex field table, yet probes
+        // iterate their declared fields — protobuf finds `theUnsafe`
+        // exactly this way (per-field `get(null)` + isInstance).
         if owner == "Lsun/misc/Unsafe;" {
             let cv = jdk::jstr(self, owner);
             let hv = jdk::host(
                 self,
                 "Ljava/lang/reflect/Field;",
-                HostState::StrBuf("theUnsafe".into()),
+                HostState::StrBuf("theUnsafe".to_string()),
             );
             if let V::Ref(h) = hv {
                 jdk::pseudo_set(self, h, jdk::P_COMPONENT, cv);
@@ -9389,49 +9155,6 @@ impl Vm {
         let mid = d.method(gl(midx)).ok()?;
         let p = d.proto(mid.proto_idx as u32).ok()?;
         d.type_descriptor(p.return_type_idx).ok()
-    }
-
-    /// Java 8 `default` method test: declared in an interface (ACC_INTERFACE)
-    /// with a body (not ACC_ABSTRACT) and not static. Retrofit probes this
-    /// through `Method.isDefault` to route calls into its MethodHandles
-    /// shim — the answer must be accurate or every service-method call
-    /// misroutes.
-    pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
-        let Some(d) = self.dex_of(midx) else {
-            return false;
-        };
-        let Ok(mid) = d.method(gl(midx)) else {
-            return false;
-        };
-        let cg = gx(gd(midx), mid.class_idx as u32);
-        // Multi-dex: the class data lives in the def-owning dex, and
-        // method indexes there are local to it — match by (name, shorty).
-        let Some((dcg, def)) = self.def_loc_of(cg) else {
-            return false;
-        };
-        if def.access_flags & 0x0200 == 0 {
-            return false; // not an interface
-        }
-        let Some(dd) = self.dex_of(dcg) else {
-            return false;
-        };
-        let Ok(cd) = dd.class_data_rc(def) else {
-            return false;
-        };
-        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
-            let m = d.method(mi).ok()?;
-            let name = d.string(m.name_idx).ok()?;
-            let p = d.proto(m.proto_idx as u32).ok()?;
-            let shorty = d.string(p.shorty_idx).ok()?;
-            Some((name, shorty))
-        };
-        let want = sig_of(d, gl(midx));
-        for em in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            if sig_of(dd, em.method_idx).is_some() && sig_of(dd, em.method_idx) == want {
-                return em.access_flags & 0x0400 == 0 && em.access_flags & 0x0008 == 0;
-            }
-        }
-        false
     }
 
     /// Read a guest static field by owner + name — host-side access to
@@ -9580,18 +9303,9 @@ impl Vm {
         // bundled Android HandlerContext directly instead of letting a
         // failed `<clinit>` degrade the field to a type-only host stub.
         let dbg_fname = self.dbg_field_name(f);
-        if crate::dbg_flag("OVELO_MAINDBG") && dbg_fname.contains("ispatcher") {
-            eprintln!("[maindisp] sget {dbg_fname}");
-        }
         if dbg_fname == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher" {
             if let Some(v) = self.classes.get(&owner).and_then(|c| c.statics.get(&f)) {
-                if crate::dbg_flag("OVELO_MAINDBG") {
-                    eprintln!("[maindisp] cached static {v:?}");
-                }
                 return Some(*v);
-            }
-            if crate::dbg_flag("OVELO_MAINDBG") {
-                eprintln!("[maindisp] materializing");
             }
             let v = jdk::main_dispatcher(self);
             self.classes.entry(owner).or_default().statics.insert(f, v);
@@ -10620,43 +10334,6 @@ impl Vm {
 
     /// Locate a catch handler for `pc` throwing object `h`.
     fn find_handler(&self, fr: &Frame, pc: usize, h: u32) -> Option<u32> {
-        let fhdbg = std::env::var("OVELO_FHDBG").is_ok();
-        if fhdbg {
-            if let Some(Obj::Throwable { descriptor, .. }) = self.heap.get(h) {
-                let filt = std::env::var("OVELO_FHDBG").unwrap_or_default();
-                if filt == "1" || descriptor.contains(&filt) {
-                    let m = self.describe_method(fr.loc.midx);
-                    eprintln!(
-                        "[fhdbg] find_handler in {m} pc={pc:04x} tries={}",
-                        fr.code.tries.len()
-                    );
-                    for t in &fr.code.tries {
-                        let end = t.start_addr + t.insn_count as u32;
-                        let inside = (pc as u32) >= t.start_addr && (pc as u32) < end;
-                        eprintln!(
-                            "[fhdbg]   try {:04x}..{:04x} inside={inside} hidx={}",
-                            t.start_addr, end, t.handler_idx
-                        );
-                        if inside {
-                            if let Some(hnd) = fr.code.handlers.get(t.handler_idx) {
-                                let di = gd(fr.loc.midx);
-                                for (ty, addr) in &hnd.handlers {
-                                    let gxidx = gx(di, *ty);
-                                    let desc = self.type_desc_of(gxidx).unwrap_or_default();
-                                    let hit = self.is_instance(h, gxidx);
-                                    eprintln!("[fhdbg]     catch {desc} hit={hit} -> {addr:04x}");
-                                }
-                                if let Some(a) = hnd.catch_all_addr {
-                                    eprintln!("[fhdbg]     catchall -> {a:04x}");
-                                }
-                            } else {
-                                eprintln!("[fhdbg]     handler idx OOB");
-                            }
-                        }
-                    }
-                }
-            }
-        }
         for t in &fr.code.tries {
             let TryItem {
                 start_addr,
@@ -11318,19 +10995,7 @@ impl Vm {
             // ---- arrays ----
             0x44..=0x4a => {
                 let (h, i) = (Self::refv(r(1)?)?, Self::i32v(r(2)?)?);
-                let mut v = self.aget(h, i)?;
-                // Narrowing loads reinterpret storage with the element
-                // type's Java semantics regardless of how the bytes were
-                // written (host paths historically store unsigned bytes):
-                // byte/short sign-extend, boolean collapses to 0/1, char
-                // zero-extends.
-                v = match (ins.opcode, v) {
-                    (0x47, V::I32(x)) => V::I32((x != 0) as i32),
-                    (0x48, V::I32(x)) => V::I32(x as i8 as i32),
-                    (0x49, V::I32(x)) => V::I32(x as u16 as i32),
-                    (0x4a, V::I32(x)) => V::I32(x as i16 as i32),
-                    _ => v,
-                };
+                let v = self.aget(h, i)?;
                 if crate::dbg_flag("OVELO_ARRDBG") {
                     if let V::Ref(vh) = v {
                         if let Some(Obj::Array { elem, data }) = self.heap.get(vh) {
@@ -11935,19 +11600,6 @@ impl Vm {
 
     fn aput(&mut self, h: u32, i: i32, v: V) -> Rt<()> {
         self.null_check(h, "aput")?;
-        let caller_dbg = if crate::dbg_flag("OVELO_BASTORECALLER") {
-            {
-                let n = self.stack.len();
-                self.stack
-                    .iter()
-                    .skip(n.saturating_sub(9))
-                    .map(|&m| self.describe_method(m).to_string())
-                    .collect::<Vec<_>>()
-                    .join(" <- ")
-            }
-        } else {
-            String::new()
-        };
         match self.heap.get_mut(h) {
             Some(Obj::Array { elem, data }) => {
                 if i < 0 || i as usize >= data.len() {
@@ -11966,20 +11618,6 @@ impl Vm {
                     } else {
                         v
                     };
-                if crate::dbg_flag("OVELO_BASTOREDBG") && elem == "B" {
-                    let iv = crate::jdk::i64v(v);
-                    if (0..=255).contains(&iv) || crate::dbg_flag("OVELO_BASTOREWIDE") {
-                        eprintln!("[bastore] h{h}[{i}]={iv} len={}", data.len());
-                    }
-                }
-                if crate::dbg_flag("OVELO_BASTORECALLER")
-                    && elem == "B"
-                    && caller_dbg.contains("Lzv0;")
-                {
-                    let iv = crate::jdk::i64v(v);
-                    let ln = data.len();
-                    eprintln!("[bstorec] h{h}[{i}]={iv} len={ln} from {caller_dbg}");
-                }
                 data[i as usize] = v;
                 Ok(())
             }
@@ -12017,14 +11655,6 @@ impl Vm {
                 8 => V::I64(val as i64),
                 _ => V::I32(val as i32),
             });
-        }
-        if crate::dbg_flag("OVELO_FILLDBG") {
-            let hex: String = vals
-                .iter()
-                .take(16)
-                .map(|v| format!("{:02x}", crate::jdk::i64v(*v) as u8))
-                .collect();
-            eprintln!("[fillarr] h{h} n={} {hex}", vals.len());
         }
         match self.heap.get_mut(h) {
             Some(Obj::Array { data, .. }) if data.len() == vals.len() => {
