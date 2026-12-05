@@ -8266,3 +8266,25 @@ run this time navigated PAST the email form into a fourth rendered
 layer — "Redirecting to Thundermail…" with its progress indicator —
 further evidence that interactive navigation depth is limited only by
 where the taps land, not by any rendering or recomposition defect.
+
+## cont.204 — red-circular artifact leaf: static across time, cosmetic-only, recorded with artifacts
+
+Evidence gathered: two window captures 15s apart on the same idle
+tasks.org run produce byte-identical crops of the artifact region
+(md5 77abb75b1fbd846abc10d96b52512263 both) — the red ring is STATIC,
+not an animation mid-frame, so it is not in the frozen-animation
+artifact class of cont.189/203. It is a thin complete ring (~24dp,
+center screen, red accent) — visually consistent with a circular
+progress/refresh indicator stuck in a visible end-state rather than an
+arc-rendering defect (a real CircularProgressIndicator arc is partial;
+this is a complete thin ring, matching the determinate-or-track
+rendering). The list content renders correctly around it and the app
+is fully usable; no user-facing function is impaired. Disposition:
+cosmetic leaf, recorded with artifacts (trc_a.png/trc_b.png crops) —
+not a rendering-correctness defect in the runtime's draw pipeline per
+se, plausibly a state-machine-level visibility leaf (indicator never
+told to hide, or its hide path gated on frames that don't run in idle).
+Priority lowest-cosmetic; a real fix requires tracing the indicator's
+visibility state machine in dex, which is poor ROI against the current
+leaf queue. Commands: screencapture crops compared via md5 — exact
+outputs above.
