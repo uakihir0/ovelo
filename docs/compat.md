@@ -5646,3 +5646,37 @@ The hit-test path reads correct dex frames, so dex layout of the LEAVES
 completes; the containers' placement pass (compose side) is the broken
 link. Verify with VIEWDBG frame lines on the container handles post-tap,
 then fix the placement propagation.
+
+## cont.118 — frame census post-tap: containers degenerate, leaves correct — the paradox and the exact open question
+
+FRAME CENSUS (post-tap materialize walk, VIEWDBG):
+- ComposeView/AndroidComposeView/ViewFactoryHolder/FragmentContainerView/
+  AndroidViewsHandler: overwhelmingly frame=(0,…) — degenerate or
+  origin-positioned rects (cont.114 measured them at 1x1 descending-y:
+  0,1011/946/881… — offscreen)
+- EditText leaf: frame=(0,0,272,96) parent-relative — correct SIZE
+- 4 ViewFactoryHolder events DID place at frame=(72,…) — correct x inset —
+  proving the placement path CAN produce real coordinates occasionally
+
+THE PARADOX (sharpest form of the leaf): hit-testing walks the dex tree
+and finds EditText at correct absolute coordinates (72,67,344,163 — takes
+focus+claim). The host paint walk reads the SAME dex frames to position
+AbsViews. For the paint to be wrong while hit-test is right, either
+(a) the interop containers' dex frames are degenerate and hit-test does
+NOT actually traverse through them (hit-test may enter the edit content
+through a different attach path than the paint walk), or
+(b) the containers' frames flip-flop — correct at hit time, degenerate at
+paint time (measure churn re-zeroing them between the two walks).
+
+THE EXACT OPEN QUESTION FOR THE NEXT UNIT: in ONE run, correlate per-handle
+— for the ViewFactoryHolder/FragmentContainerView chain that ANCESTORS the
+edit EditText: (1) its dex frame at hit-test time (walk up from the hit
+EditText printing every ancestor frame), vs (2) its frame at materialize
+time (the viewdbg node line for the same handle). If (1) is real and (2)
+degenerate for the SAME handle at nearby times, the frames flip-flop and
+the leaf is measure-churn re-zeroing — the fix is capture-at-measure-time
+snapshotting. If both are degenerate and hit-test still hits, the hit
+tree reaches edit content through a different path than the paint tree —
+the fix is unifying them. Either answer is one instrumentation patch away
+(touchdbg already prints the hit handle; add the ancestor-chain walk with
+frames to the hit log line).
