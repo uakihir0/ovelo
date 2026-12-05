@@ -4031,6 +4031,19 @@ pub(crate) fn call(
                 _ => V::I32(0),
             }))
         }
+        "getSupportedModes" if class == "Landroid/view/Display;" => {
+            // Single-mode display mirroring getMode: compose's frame
+            // clock iterates this array picking the highest refresh
+            // rate.
+            let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
+            if let V::Ref(h) = mode {
+                pseudo_set(vm, h, DISPLAY_MODE_WIDTH, V::I32(vm.window_size.0));
+                pseudo_set(vm, h, DISPLAY_MODE_HEIGHT, V::I32(vm.window_size.1));
+            }
+            Some(Some(
+                vm.alloc_array("Landroid/view/Display$Mode;", vec![mode]),
+            ))
+        }
         "getMode" if class == "Landroid/view/Display;" => {
             let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
             if let V::Ref(h) = mode {

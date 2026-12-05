@@ -11401,6 +11401,14 @@ fn context_call(
                 HostState::Slot(V::I32(color)),
             )))
         }
+        "getDisplay" => {
+            // Compose's frame clock (AndroidComposeView) reads
+            // context.getDisplay().getSupportedModes() for refresh-rate
+            // awareness; a null display NPEs the whole composition in
+            // onCreate. Hand out the same host Display WindowManager
+            // reports.
+            Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+        }
         "getSystemService" => {
             // Hand out a typed placeholder per service name so calls on
             // it resolve (void stubs) and instanceof/cast work; real
@@ -12168,7 +12176,6 @@ fn context_call(
         | "checkCallingUriPermission"
         | "registerComponentCallbacks"
         | "unregisterComponentCallbacks"
-        | "getDisplay"
         | "getDisplayId"
         | "isRestricted"
         | "getAttributionSource"
