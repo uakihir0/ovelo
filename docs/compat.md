@@ -9609,3 +9609,33 @@ LaunchedEffect/modifier-node lifecycle execution. Discriminating probe:
 trace composer abort/restart methods in the GapComposer family
 (composeInitial/recompose/abortRethrow paths) in the window between the
 focus tap and the first keystroke — count abandonment vs clean completion.
+
+## cont.259 — redrive probe: false positive on typing BUT redrive confirmed load-bearing for ALL compose rendering — the natural measure/layout scheduling never fires
+
+Experiment: OVELO_COMPOSE_REDRIVE=0 typing run. Detector reported 226
+bright columns — a FALSE POSITIVE: the capture shows a completely blank
+window (no content rendered at all; keydbg fired 144 lines but commitText
+never even reached — focus never established on any field). Two
+conclusions: (1) the typing-detect.py threshold calibration assumes the
+form screen is rendered — blank-window bright backgrounds defeat it;
+detector caveat recorded (contrast-typed-text-only detection would need
+dark-glyph detection instead); (2) SIGNIFICANT: redrive is load-bearing
+for the entire compose render pipeline in K-9 — without host-forced
+measure re-drives, compose content never lays out at all. This means the
+compose runtime's natural invalidate→remeasure scheduling path (the
+choreographer/frame-callback driven measure pass) does not operate in
+ovelo — redrive is a blunt host-side workaround that forces passes
+externally. This is exactly the class of host/glue deviation that can
+invert the ordering of composition settling vs input-session
+establishment (cont.258's born-and-dies-in-4-lines scope window): on real
+Android the recomposition/measure interleaving is driven by the frame
+clock inside the compose runtime; in ovelo it is externally forced in
+whatever order the redrive walker happens to traverse. The natural-frame-
+scheduling defect is therefore the deepest currently-known root-cause
+candidate for BOTH the typing write-path bug and the tasks.org
+waitForComposition stall (cont.278 family) — and it subsumes the
+measure-pass blocker analysis of cont.164/222. Evidence chain for the
+next session: verify whether the choreographer frame callbacks that
+compose registers ever fire in the correct order relative to the
+recomposer's recomposition passes (frame-callback trace vs redrive pass
+interleaving).
