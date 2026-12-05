@@ -5872,3 +5872,27 @@ draw invalidation chain or by re-invoking node recording when content
 is known present but the recording is empty. Audit surface: the
 LayoutNode/NodeCoordinator draw and the recording trigger in
 AndroidComposeView.dispatchDraw dex execution.
+
+## cont.125 — correction to cont.124: modern compose draws non-layered content DIRECTLY, not through recordings
+
+Refined understanding from the dump structure: the Nested nodes are
+RenderNode LAYERS only (alpha/clip/elevation — the centered one is the
+spinner layer). Non-layered content (scaffold backgrounds, text) draws
+directly inline into the parent canvas during dispatchDraw. The capture
+stream contains ONLY Translate scaffolding and layer references — zero
+inline content primitives — so the leaf is NOT the recording machinery:
+the node's direct draw commands never execute at all. Either the draw
+dispatch walk never reaches content-bearing nodes, or the draw modifiers
+no-op (zero-size guard), or they execute but target a different canvas.
+
+REVISED NEXT PROBE: instrument guest_draw_ops_impl to count ops by type
+per capture (Translate/Nested/content primitives) and, decisively,
+whether AndroidComposeView.dispatchDraw dex execution reaches the
+NodeCoordinator draw methods at all (host-side invoke logging on the
+draw-dispatch entry points — visible because the capture drives them
+through call_virtual, unlike lifecycle methods). If dispatchDraw runs
+but node draws don't fire, the dirty/invalidation chain is confirmed;
+if dispatchDraw itself exits early, the leaf is above the node walk.
+
+Also fixed this segment: parallel-session breakage of main — duplicate
+xml_escape (E0428) removed, build green again.
