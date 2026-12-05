@@ -2134,7 +2134,7 @@ impl Vm {
             match val {
                 V::Ref(rh) if rh != 0 => {
                     eprintln!("[graph] {pad}  .{td} = h{rh}");
-                    if td.contains("coroutine") || td.contains("Job") {
+                    if td.contains("coroutine") || td.contains("Job") || td.contains("InputMethodRequest") || td.contains("PreviewView") || td.contains("Function1") || td.contains("SyntheticLambda") {
                         self.dbg_dump_node(rh, depth - 1, indent + 4, seen, count);
                     }
                 }
