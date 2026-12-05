@@ -3529,6 +3529,15 @@ pub(crate) fn call(
         context_call(vm, class, name, sig, args)?
     } else if class == "Landroid/widget/PopupMenu;" {
         view::popup_menu_call(vm, name, args)
+    } else if class == "Landroid/view/Window$Callback;" {
+        // Pure-notification window callbacks are contract no-ops in the
+        // platform base implementations; anything with a return value or
+        // a delegation contract falls through to the real dispatch.
+        match name {
+            "onContentChanged" | "onWindowFocusChanged" | "onAttachedToWindow"
+            | "onDetachedFromWindow" | "onWindowAttributesChanged" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/view/PointerIcon;" {
         // System pointer icons are host-rendered chrome; the object only
         // carries which system type was requested.
