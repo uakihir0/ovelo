@@ -1872,10 +1872,39 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         .or_else(|| {
                             themed_widget_style(vm, &desc)
                                 .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
+                        })
+                        .or_else(|| {
+                            // Material3 colors its FAB in dex-internal
+                            // constructor code (fill baked into a
+                            // MaterialShapeDrawable the host cannot
+                            // introspect) — replicate the resolution:
+                            // colorPrimaryContainer, then the accent
+                            // legacy themes actually override.
+                            if desc.contains("FloatingActionButton") {
+                                let res = vm.apk_res.as_ref()?;
+                                ["colorPrimaryContainer", "colorSecondary", "colorAccent"]
+                                    .iter()
+                                    .find_map(|n| {
+                                        res.attr_id_named(n).and_then(|a| crate::theme_color(vm, a))
+                                    })
+                                    .map(|c| c as i32)
+                            } else {
+                                None
+                            }
                         }),
                 })
         }
     };
+    if std::env::var("OVELO_FABDBG").is_ok() && desc.contains("FloatingActionButton") {
+        eprintln!(
+            "[fabdbg] h{h} final={} bgtint={:?} bgdraw={:?}",
+            bg_color
+                .map(|c| format!("{c:08x}"))
+                .unwrap_or_else(|| "none".into()),
+            pseudo_get(vm, h, P_BGTINT).map(|v| format!("{v:?}")),
+            pseudo_get(vm, h, P_BACKGROUND_DRAWABLE).map(|v| format!("{v:?}")),
+        );
+    }
     // Some legacy apps recolor the framework content frame itself
     // (`findViewById(android.R.id.content).setBackgroundColor`). The
     // host materializer mounts that frame's child rather than the frame,
@@ -7341,8 +7370,18 @@ pub(crate) fn call(
             pseudo_remove(vm, this, P_BGRES);
             Some(None)
         }
-        "setBackground" => {
+        "setBackground" | "setBackgroundDrawable" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_FABDBG") {
+                let caller = vm
+                    .describe_stack()
+                    .into_iter()
+                    .rev()
+                    .take(4)
+                    .collect::<Vec<_>>()
+                    .join(" <- ");
+                eprintln!("[fabdbg] setBackground h{this} bg={bg:?} caller={caller}");
+            }
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
             pseudo_remove(vm, this, P_BGCOLOR);
             pseudo_remove(vm, this, P_BGRES);
