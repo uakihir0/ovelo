@@ -2180,3 +2180,47 @@ vs host pushes — is compose still asking after t=2s? (2) the
 recompositionRunner re-construction — dump the resume path of a woken
 continuation: does invokeSuspend continue at the suspension label or restart
 the body? (3) identify which handles are the compose owner views.
+
+## Continuation-resume anomaly narrowed (2026-12-05, same day continued 2)
+
+Method-level counts in tasks.org (13s run, mtrace filter "Recomposer"):
+
+```
+recompositionRunner$2:        <init> 144   create 72   invokeSuspend 72
+runRecomposeAndApplyChanges$2: <init> 2    invokeSuspend 5   (no create churn)
+Recomposer$$ExternalSyntheticLambda0: <init> 107  invoke 9
+```
+
+Healthy kotlin coroutine signature = invokeSuspend >> init (one state machine
+resumed many times): runRecomposeAndApplyChanges$2 shows exactly that. The
+recompositionRunner machine instead has init == invokeSuspend: every single
+invocation happens on a FRESHLY CONSTRUCTED state machine — the suspended
+computation is never resumed; the suspend point is re-entered from scratch
+each time. This is the precise broken-continuation signature behind the
+frame-chain death: the runner never advances past its first suspension, so
+the apply observer / frame processing pipeline that lives deeper in the
+runner body never operates, so invalidations stop producing frames (funnel
+493 -> 3 documented above).
+
+Ground truth from androidx compose-runtime source (Recomposer.kt):
+runRecomposeAndApplyChanges() = recompositionRunner { ... } — called once
+per composition; recompositionRunner itself is invoked once. Neither should
+ever be re-entered. The 72 re-entries are an artifact of the runtime's
+resume path for THIS particular continuation shape (withContext +
+registerApplyObserver + suspend-resume through deriveStateLocked), while
+simpler continuations elsewhere resume correctly (data flows, WorkManager).
+
+Key open question for the next probe: which resume path re-invokes create —
+suspects are (a) the DispatchedContinuation resume machinery re-calling the
+suspend function entry instead of continuing the saved state machine object,
+(b) the `label` field of the state machine reading as 0 on resume (field
+persistence or object identity bug — e.g. the continuation object being
+re-instantiated during GC or heap moves), (c) withContext's segmented
+re-entry. Probe: log the handle identity of the continuation object across
+resumes — if the handle CHANGES, object identity is broken (b); if stable
+but label resets, it's field persistence; if the path never reaches the
+same object, it's the dispatch machinery (a).
+
+Also ruled out this round: main-attributed parks = ZERO in 13s (only kotlinx
+workers + DefaultExecutor park, both restart-safe by design) — the
+restart-from-top unwind model does not corrupt main-thread compose guards.
