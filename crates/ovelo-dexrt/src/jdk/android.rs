@@ -11305,6 +11305,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             m.clear();
                         }
                     }
+                    let mut fired_keys: Vec<V> = Vec::new();
                     for (key, value) in pending {
                         if class_of(vm, value)
                             == "Landroid/content/SharedPreferences$Editor$Remove;"
@@ -11312,6 +11313,24 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             map_remove(vm, ph, key);
                         } else {
                             map_put(vm, ph, key, value);
+                        }
+                        fired_keys.push(key);
+                    }
+                    if clear {
+                        // AOSP reports a clear as a single null-key
+                        // notification rather than per removed key.
+                        fired_keys.push(V::Ref(0));
+                    }
+                    if !fired_keys.is_empty() {
+                        let listeners = vm.pref_listeners.get(&ph).cloned().unwrap_or_default();
+                        for l in listeners {
+                            for key in &fired_keys {
+                                let _ = vm.call_virtual(
+                                    l,
+                                    "onSharedPreferenceChanged",
+                                    &[V::Ref(ph), *key],
+                                );
+                            }
                         }
                     }
                     if let Some((file, _)) = vm
@@ -11400,8 +11419,31 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 pseudo_set(vm, eh, P_EDIT_PARENT, args[0]);
                 Some(Some(V::Ref(eh)))
             }
-            "registerOnSharedPreferenceChangeListener"
-            | "unregisterOnSharedPreferenceChangeListener" => Some(None),
+            "registerOnSharedPreferenceChangeListener" => {
+                // Settings observers are how preference writes propagate
+                // (a settings screen writes, the main screen reloads) —
+                // the registration used to vanish, so no listener ever
+                // fired. Listeners key off the per-file interned prefs
+                // object, so registrations and writes meet regardless of
+                // which getSharedPreferences handle either side holds.
+                if let (V::Ref(ph), Some(V::Ref(l))) = (args[0], args.get(1).copied()) {
+                    if ph != 0 && l != 0 {
+                        let list = vm.pref_listeners.entry(ph).or_default();
+                        if !list.contains(&l) {
+                            list.push(l);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "unregisterOnSharedPreferenceChangeListener" => {
+                if let (V::Ref(ph), Some(V::Ref(l))) = (args[0], args.get(1).copied()) {
+                    if let Some(list) = vm.pref_listeners.get_mut(&ph) {
+                        list.retain(|x| *x != l);
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     })
@@ -22443,5 +22485,85 @@ mod pending_intent_send_tests {
             &mut vm, "Landroid/app/PendingIntent;", "send", "", &[pi],
         );
         assert!(r.is_ok(), "PendingIntent.send must not error");
+    }
+}
+
+#[cfg(test)]
+mod pref_listener_tests {
+    use super::*;
+
+    #[test]
+    fn change_listeners_register_per_interned_prefs_object() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let prefs = vm.alloc_host("Landroid/content/SharedPreferences;", HostState::Map(vec![]));
+        let listener = host(
+            &mut vm,
+            "Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;",
+            HostState::Empty,
+        );
+        // Register: stored against the prefs object handle.
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "registerOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert!(r.is_ok(), "register must not error");
+        let V::Ref(lh) = listener else { panic!("listener not a ref") };
+        assert!(
+            vm.pref_listeners.get(&prefs).is_some_and(|l| l.contains(&lh)),
+            "listener must register against the prefs object"
+        );
+        // Duplicate registration is idempotent.
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "registerOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert_eq!(
+            vm.pref_listeners.get(&prefs).map(|l| l.len()),
+            Some(1),
+            "duplicate registration must not double-fire"
+        );
+        // Writes through an editor commit without error now that the
+        // listener dispatch path is live.
+        let editor = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences;", "edit", "", &[V::Ref(prefs)],
+        )
+        .ok().flatten().flatten().expect("edit must mint an editor");
+        let key = jstr(&mut vm, "theme");
+        let val = jstr(&mut vm, "dark");
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences$Editor;", "putString", "",
+            &[editor, key, val],
+        );
+        let c = crate::jdk::call(
+            &mut vm, "Landroid/content/SharedPreferences$Editor;", "commit", "", &[editor],
+        );
+        assert!(c.is_ok(), "commit with a live listener must not error");
+        // Unregister drops exactly that listener.
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/SharedPreferences;",
+            "unregisterOnSharedPreferenceChangeListener",
+            "",
+            &[V::Ref(prefs), listener],
+        );
+        assert!(
+            vm.pref_listeners.get(&prefs).is_none_or(|l| !l.contains(&lh)),
+            "unregistered listener must be gone"
+        );
     }
 }
