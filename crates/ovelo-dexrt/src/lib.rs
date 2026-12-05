@@ -7416,6 +7416,37 @@ impl Vm {
         skip_host: bool,
     ) -> Rt<Option<V>> {
         if crate::dbg_flag("OVELO_CRYPTODBG") {
+            use std::cell::Cell;
+            thread_local! {
+                static DEPTH: Cell<u32> = const { Cell::new(0) };
+            }
+            let d = DEPTH.with(|c| {
+                let v = c.get() + 1;
+                c.set(v);
+                v
+            });
+            struct Reset;
+            impl Drop for Reset {
+                fn drop(&mut self) {
+                    DEPTH.with(|c| c.set(c.get().saturating_sub(1)));
+                }
+            }
+            let _reset = Reset;
+            {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static INVK: AtomicU64 = AtomicU64::new(0);
+                let n = INVK.fetch_add(1, Ordering::Relaxed);
+                if n % 50000 == 49999 {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
+                    }
+                }
+            }
+            if (150..156).contains(&d) {
+                if let Ok(ms) = self.method_sig(midx) {
+                    println!("[cryptodbg] DEPTH-{} at {}.{}", d, ms.0, ms.1);
+                }
+            }
             if let Ok(ms) = self.method_sig(midx) {
                 if ms.0.contains("ipher") || ms.0.contains("KeySpec") || ms.0.contains("ParameterSpec") {
                     println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
