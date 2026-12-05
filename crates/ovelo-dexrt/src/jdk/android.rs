@@ -485,7 +485,7 @@ fn pseudo_package(vm: &Vm, h: u32) -> Option<String> {
 
 fn inherit_package(vm: &mut Vm, from: u32, to: u32) {
     if from != 0 && to != 0 {
-        if let Some(pkg) = pseudo_package(vm, from) {
+        if let Some(pkg) = context_package(vm, from) {
             let pkg_v = jstr(vm, &pkg);
             pseudo_set(vm, to, P_PACKAGE, pkg_v);
         }
@@ -524,6 +524,61 @@ fn context_attribution_tag(vm: &Vm, mut h: u32) -> Option<V> {
         }
     }
     None
+}
+
+const P_CONTEXT_RESOURCES: u32 = u32::MAX - 1201;
+const P_RESOURCES_ASSETS: u32 = u32::MAX - 1202;
+
+fn context_resource_owner(vm: &Vm, mut h: u32) -> u32 {
+    for _ in 0..8 {
+        if h == 0 || pseudo_package(vm, h).is_some() {
+            break;
+        }
+        match pseudo_get(vm, h, view::P_CONTEXT) {
+            Some(V::Ref(base)) if base != 0 && base != h => h = base,
+            _ => break,
+        }
+    }
+    h
+}
+
+fn context_resources(vm: &mut Vm, cx: u32) -> V {
+    let cx = context_resource_owner(vm, cx);
+    if cx != 0 {
+        if let Some(V::Ref(cached)) = pseudo_get(vm, cx, P_CONTEXT_RESOURCES) {
+            if cached != 0 {
+                inherit_package(vm, cx, cached);
+                return V::Ref(cached);
+            }
+        }
+    }
+    let resources = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
+    if cx != 0 {
+        if let V::Ref(rh) = resources {
+            inherit_package(vm, cx, rh);
+            pseudo_set(vm, cx, P_CONTEXT_RESOURCES, V::Ref(rh));
+        }
+    }
+    resources
+}
+
+fn resources_assets(vm: &mut Vm, resources: u32) -> V {
+    if resources != 0 {
+        if let Some(V::Ref(cached)) = pseudo_get(vm, resources, P_RESOURCES_ASSETS) {
+            if cached != 0 {
+                inherit_package(vm, resources, cached);
+                return V::Ref(cached);
+            }
+        }
+    }
+    let assets = host(vm, "Landroid/content/res/AssetManager;", HostState::Empty);
+    if resources != 0 {
+        if let V::Ref(ah) = assets {
+            inherit_package(vm, resources, ah);
+            pseudo_set(vm, resources, P_RESOURCES_ASSETS, V::Ref(ah));
+        }
+    }
+    assets
 }
 
 fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources> {
@@ -11231,19 +11286,7 @@ fn context_call(
                 Some(V::Ref(h)) if *h != 0 => *h,
                 _ => 0,
             };
-            const P_RESOURCES: u32 = u32::MAX - 940;
-            if let Some(V::Ref(cached)) = crate::jdk::pseudo_get(vm, cx, P_RESOURCES) {
-                if cached != 0 {
-                    inherit_package(vm, cx, cached);
-                    return Ok(Some(Some(V::Ref(cached))));
-                }
-            }
-            let r = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
-            if let V::Ref(rh) = r {
-                inherit_package(vm, cx, rh);
-                crate::jdk::pseudo_set(vm, cx, P_RESOURCES, V::Ref(rh));
-            }
-            Some(Some(r))
+            Some(Some(context_resources(vm, cx)))
         }
         "obtainStyledAttributes" | "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
         "getTheme" => {
@@ -11300,14 +11343,14 @@ fn context_call(
             Some(Some(boxed_integer(vm, vm.theme_id as i32)))
         }
         "getAssets" => {
-            let assets = host(
-                vm,
-                "Landroid/content/res/AssetManager;",
-                HostState::Empty,
-            );
-            if let (Some(V::Ref(cx)), V::Ref(ah)) = (args.first().copied(), assets) {
-                inherit_package(vm, cx, ah);
-            }
+            let cx = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            let assets = match context_resources(vm, cx) {
+                V::Ref(rh) => resources_assets(vm, rh),
+                _ => host(vm, "Landroid/content/res/AssetManager;", HostState::Empty),
+            };
             Some(Some(assets))
         }
         "getSharedPreferences" => {
@@ -13949,10 +13992,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if let (Some(V::Ref(this)), Some(V::Ref(assets))) =
                 (args.first().copied(), args.get(1).copied())
             {
-                if let Some(pkg) = pseudo_package(vm, assets) {
-                    let pkg_v = jstr(vm, &pkg);
-                    pseudo_set(vm, this, P_PACKAGE, pkg_v);
-                }
+                inherit_package(vm, assets, this);
+                pseudo_set(vm, this, P_RESOURCES_ASSETS, V::Ref(assets));
             }
             Some(None)
         }
@@ -14318,15 +14359,11 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 Some(Some(h))
             }
             "getAssets" => {
-                let assets = host(
-                    vm,
-                    "Landroid/content/res/AssetManager;",
-                    HostState::Empty,
-                );
-                if let (Some(V::Ref(res)), V::Ref(ah)) = (args.first().copied(), assets) {
-                    inherit_package(vm, res, ah);
-                }
-                Some(Some(assets))
+                let res = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                Some(Some(resources_assets(vm, res)))
             }
             "getSystem" | "newTheme" => Some(Some(host(
                 vm,
@@ -19360,6 +19397,19 @@ mod host_field_tests {
         };
         assert_eq!(pseudo_package(&vm, rah).as_deref(), Some("com.target.app"));
 
+        let res_assets_again = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Resources;",
+            "getAssets",
+            "",
+            &[resources],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("cached resources assets");
+        assert_eq!(res_assets_again, res_assets);
+
         let context_assets = crate::jdk::call(
             &mut vm,
             "Landroid/content/ContextWrapper;",
@@ -19376,6 +19426,49 @@ mod host_field_tests {
             _ => panic!("assets must be a host object"),
         };
         assert_eq!(pseudo_package(&vm, cah).as_deref(), Some("com.target.app"));
+        assert_eq!(context_assets, res_assets);
+
+        let wrapped = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);
+        pseudo_set(&mut vm, wrapped, view::P_CONTEXT, V::Ref(cx));
+        let wrapped_resources = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContextWrapper;",
+            "getResources",
+            "",
+            &[V::Ref(wrapped)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("wrapped resources");
+        let wrh = match wrapped_resources {
+            V::Ref(h) if h != 0 => h,
+            _ => panic!("wrapped resources must be a host object"),
+        };
+        assert_eq!(pseudo_package(&vm, wrh).as_deref(), Some("com.target.app"));
+        assert_eq!(wrapped_resources, resources);
+
+        let explicit_assets = vm.alloc_host("Landroid/content/res/AssetManager;", HostState::Empty);
+        let explicit_resources = vm.alloc_host("Landroid/content/res/Resources;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Resources;",
+            "<init>",
+            "",
+            &[V::Ref(explicit_resources), V::Ref(explicit_assets)],
+        );
+        let explicit_out = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Resources;",
+            "getAssets",
+            "",
+            &[V::Ref(explicit_resources)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("explicit constructor assets");
+        assert_eq!(explicit_out, V::Ref(explicit_assets));
     }
 
     #[test]
