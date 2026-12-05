@@ -4230,3 +4230,14 @@ scheduling machinery, no doWork evidence — inconclusive due to inline
 blindness; throw-trace shows no smoking gun. Next probes: per-handle
 coroutine trace of the WorkerWrapper execution, guava ListenableFuture
 machinery audit (the CoroutineWorker future chain is the untested layer).
+
+## cont.62 — cross-restart persistence confirmed visually
+
+Post-tap restart capture: "Call mom"/"Write report" under "No due date" AND
+a "Completed" group header now renders — the completion written by the
+interactive tap survives app restart; grouping logic works. The centered
+spinner does not appear in every capture — consistent with an animated
+indicator caught at different frames, not a static artifact. Canonical-pixel
+note: full-frame md5 matching is flaky for regression automation because
+the spinner animates — future automated checks should crop the list region
+(rows strip) rather than compare whole frames.
