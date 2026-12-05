@@ -1598,8 +1598,15 @@ pub(crate) fn stream_write_bytes(vm: &mut Vm, out: u32, bytes: &[u8]) {
         return;
     }
     let arr = byte_arr(vm, bytes);
-    if matches!(vm.heap.get(out), Some(Obj::Host { .. })) {
-        let _ = stream_call(vm, "write", &[V::Ref(out), arr]);
+    // Host receivers dispatch through the owner-keyed io::call using the
+    // receiver's own desc — stream_call alone is the generic fallback and
+    // never reaches the gzip/cipher/digest arm family.
+    let host_desc = match vm.heap.get(out) {
+        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+        _ => None,
+    };
+    if let Some(desc) = host_desc {
+        let _ = call(vm, &desc, "write", "([B)V", &[V::Ref(out), arr]);
         return;
     }
     if let Some(ci) = vm.heap.class_of(out) {
@@ -1622,8 +1629,12 @@ pub(crate) fn stream_forward0(vm: &mut Vm, out: u32, name: &str) {
     if out == 0 {
         return;
     }
-    if matches!(vm.heap.get(out), Some(Obj::Host { .. })) {
-        let _ = stream_call(vm, name, &[V::Ref(out)]);
+    let host_desc = match vm.heap.get(out) {
+        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+        _ => None,
+    };
+    if let Some(desc) = host_desc {
+        let _ = call(vm, &desc, name, "()V", &[V::Ref(out)]);
         return;
     }
     if let Some(ci) = vm.heap.class_of(out) {
@@ -8603,11 +8614,10 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
     if let Ok(Some(Some(V::Ref(arr)))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
         let bytes = array_bytes(vm, V::Ref(arr), 0, None);
         if !bytes.is_empty() {
-            let oa = byte_arr(vm, &bytes);
-            let _ = stream_call(vm, "write", &[V::Ref(inner), oa]);
+            stream_write_bytes(vm, inner, &bytes);
         }
     }
-    let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+    stream_forward0(vm, inner, "flush");
 }
 
 const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
