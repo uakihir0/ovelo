@@ -1052,8 +1052,8 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
     let mut mat = [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0];
     let mut mats: Vec<[f32; 6]> = Vec::new();
     let paintdbg = std::env::var_os("OVELO_PAINTDBG").is_some();
-    let mut drawn = 0usize;
-    let mut skipped_clip = 0usize;
+    let drawn = 0usize;
+    let skipped_clip = 0usize;
     for op in ops {
         if paintdbg && drawn + skipped_clip < 3 {
             eprintln!("[replaydbg] op {:?}", op);
