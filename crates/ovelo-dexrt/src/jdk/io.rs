@@ -1585,6 +1585,54 @@ fn java_mutf8_decode(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// Universal byte-array write to a stream that may be host-modeled or
+/// dex-implemented. `call_virtual_rt` resolves methods by scanning dex
+/// class defs — JDK host classes (GZIPOutputStream, FileOutputStream…)
+/// have no dex def, so host-to-host forwarding silently dropped every
+/// byte (the KDBX write chain: serializer output never reached gzip).
+/// Host receivers dispatch through stream_call directly; dex receivers
+/// get the write(byte[],int,int) override invoked virtually, which is
+/// what OutputStream.write(byte[]) delegates to in the real JDK.
+pub(crate) fn stream_write_bytes(vm: &mut Vm, out: u32, bytes: &[u8]) {
+    if out == 0 {
+        return;
+    }
+    let arr = byte_arr(vm, bytes);
+    if matches!(vm.heap.get(out), Some(Obj::Host { .. })) {
+        let _ = stream_call(vm, "write", &[V::Ref(out), arr]);
+        return;
+    }
+    if let Some(ci) = vm.heap.class_of(out) {
+        let len = bytes.len() as i32;
+        if let Ok(Some(midx)) =
+            vm.find_method_on_chain_sig(ci, "write", &["[B", "I", "I"])
+        {
+            let _ = vm.invoke_pub(
+                midx,
+                vec![V::Ref(out), arr, V::I32(0), V::I32(len)],
+                crate::InvokeKind::Virtual,
+            );
+        }
+    }
+}
+
+/// Universal no-arg forward (flush/close) for host or dex streams —
+/// same resolution gap as stream_write_bytes.
+pub(crate) fn stream_forward0(vm: &mut Vm, out: u32, name: &str) {
+    if out == 0 {
+        return;
+    }
+    if matches!(vm.heap.get(out), Some(Obj::Host { .. })) {
+        let _ = stream_call(vm, name, &[V::Ref(out)]);
+        return;
+    }
+    if let Some(ci) = vm.heap.class_of(out) {
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
+            let _ = vm.invoke_pub(midx, vec![V::Ref(out)], crate::InvokeKind::Virtual);
+        }
+    }
+}
+
 fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -8713,13 +8761,18 @@ pub(crate) fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> 
                     }
                 }
             }
-            // Forward in the same shape the caller used.
-            let fwd: Vec<V> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
-                vec![args[1]]
+            // Forward in the same shape the caller used — through the
+            // universal host/dex write path (call_virtual_rt resolves by
+            // dex class defs and drops host-receiver writes).
+            let inner_h = inner;
+            let bytes2: Vec<u8> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
+                vec![i32v(args[1]) as u8]
             } else {
-                args[1..].to_vec()
+                let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), off, len)
             };
-            let _ = vm.call_virtual_rt(inner, "write", &fwd)?;
+            stream_write_bytes(vm, inner_h, &bytes2);
             None
         }
         "flush" | "close" => {
@@ -8727,7 +8780,7 @@ pub(crate) fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> 
                 V::Ref(h) if h != 0 && h != this => Some(h),
                 _ => None,
             }) {
-                let _ = vm.call_virtual_rt(inner, name, &[])?;
+                stream_forward0(vm, inner, name);
             }
             None
         }
@@ -9577,8 +9630,7 @@ pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Op
                         enc.finish().unwrap_or_default()
                     };
                     if !compressed.is_empty() {
-                        let arr = byte_arr(vm, &compressed);
-                        let _ = vm.call_virtual_rt(inner, "write", &[arr]);
+                        stream_write_bytes(vm, inner, &compressed);
                         if crate::dbg_flag("OVELO_CRYPTODBG") {
                             println!(
                                 "[cryptodbg] gzip output plain={} compressed={}",
@@ -9601,10 +9653,10 @@ pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Op
                     );
                 }
                 if name == "flush" || name == "close" {
-                    let _ = vm.call_virtual_rt(inner, "flush", &[]);
+                    stream_forward0(vm, inner, "flush");
                 }
                 if name == "close" {
-                    let _ = vm.call_virtual_rt(inner, "close", &[]);
+                    stream_forward0(vm, inner, "close");
                 }
             }
             None
