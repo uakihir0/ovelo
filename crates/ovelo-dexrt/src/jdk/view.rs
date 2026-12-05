@@ -266,6 +266,7 @@ const P_LAYOUT_DONE: u32 = u32::MAX - 52;
 pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 const P_MEAS_W: u32 = 0xFFFD_FFE5;
 const P_MEAS_H: u32 = 0xFFFD_FFE4;
+const P_MEASURING: u32 = 0xFFFD_FFB2;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
 const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
@@ -6197,7 +6198,14 @@ pub(crate) fn call(
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
             pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
             pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
-            if !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            // Reentrancy guard: a measure cycle (parent measure triggering
+            // this view's measure again before the first returns) recurses
+            // without bound on this cooperative single-threaded VM and
+            // starves every other coroutine. AOSP measure is not reentrant
+            // either — the nested pass answers from the spec cache.
+            let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            if !measuring && !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+                pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 let r = vm.call_virtual_rt(
                     this,
                     "onMeasure",
@@ -6205,7 +6213,9 @@ pub(crate) fn call(
                         args.get(1).copied().unwrap_or(V::I32(0)),
                         args.get(2).copied().unwrap_or(V::I32(0)),
                     ],
-                )?;
+                );
+                pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                let r = r?;
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
                         "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{}",
