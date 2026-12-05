@@ -20601,6 +20601,48 @@ mod tests {
         assert!(aborted, "registration must abort for a dismissed dialog");
     }
 
+    // Pin the CORRECT modal semantics the keepassdx investigation
+    // verified: a non-cancelable dialog must consume outside taps and
+    // stay open — taps must never fall through to the content behind
+    // it. (The input blackout was correct modal behavior for dialogs
+    // whose dismissal cascade broke upstream — not a hit-test bug.)
+    #[test]
+    fn non_cancelable_dialog_consumes_outside_tap_and_stays() {
+        let mut vm = test_vm();
+        let bg = bare_view(&mut vm);
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 360), (P_BOTTOM, 640)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        let dialog = bare_view(&mut vm);
+        let root = bare_view(&mut vm);
+        pseudo_set(&mut vm, root, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 36), (P_TOP, 209), (P_RIGHT, 324), (P_BOTTOM, 431)] {
+            pseudo_set(&mut vm, root, k, V::I32(v));
+        }
+        pseudo_set(&mut vm, root, P_PARENT, V::Ref(bg));
+        add_child(&mut vm, bg, root);
+        pseudo_set(&mut vm, root, P_POPUP_ROOT, V::Ref(dialog));
+        pseudo_set(&mut vm, dialog, P_POPUP_ROOT, V::Ref(root));
+        pseudo_set(&mut vm, dialog, P_DIALOG_CANCELABLE, V::I32(0));
+        vm.view_roots.push(root);
+        // outside tap — the dialog must NOT detach
+        let _ = dispatch_touch(&mut vm, 170, 150, 0).unwrap();
+        assert!(
+            vm.view_roots.contains(&root),
+            "non-cancelable dialog must survive outside taps"
+        );
+        assert_eq!(
+            vm.touch_gesture_target,
+            u32::MAX,
+            "the whole gesture must be consumed so the paired UP cannot leak through"
+        );
+        // the paired UP is swallowed by the sentinel, not delivered
+        let _ = dispatch_touch(&mut vm, 170, 150, 1).unwrap();
+        assert_eq!(vm.touch_gesture_target, 0, "sentinel resets after UP");
+        assert!(vm.view_roots.contains(&root));
+    }
+
     // The reset call inside dialog_show is not a real dismissal — the
     // flag it sets must be cleared so a fresh show proceeds. This pins
     // the ordering contract: a dismiss arriving *before* show() starts
