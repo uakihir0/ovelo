@@ -5896,3 +5896,35 @@ if dispatchDraw itself exits early, the leaf is above the node walk.
 
 Also fixed this segment: parallel-session breakage of main — duplicate
 xml_escape (E0428) removed, build green again.
+
+## cont.126 — probe blindness resolved + canvas census: the leaf reshapes into content-absence, not paint-failure
+
+TWO PROBE-CORRECTIONS LANDED:
+1. AOT-compiled methods bypass mtrace entry logging — the earlier
+   "coordinator draw never fires" zero was probe blindness. With
+   OVELO_NO_AOT=1: NodeCoordinator.draw ×95 + drawContainedDrawModifiers
+   firing — the draw dispatch chain EXECUTES. (mtrace experiments on hot
+   compose paths now REQUIRE the NO_AOT control — methodology note.)
+2. Env var is OVELO_MTRACE, not MTRACE.
+
+CANVAS CENSUS (OVELO_CANVASDBG, boot window): total dex-canvas method
+calls = 13 — drawRect×1, drawCircle×1, drawArc×1, drawPath×1,
+drawBitmap×1, plus save/restore/translate scaffolding. Classic views
+paint through the host mirror, so dex-canvas traffic is compose-only.
+The calls that DO fire are consistent with the spinner and one-off
+boot decorations — the bulk of the composition simply never emits ANY
+draw commands at all, even into non-recording canvases.
+
+RESHAPED LEAF: paint/capture/recording are all working machinery; the
+composition itself produces almost no content draw commands. This
+closes the circle back to the recomposition leaf — post-boot
+recomposition never re-executes composable content (the collector/
+snapshot family documented cont.33-55), so node draw modifiers have
+nothing to emit. The edit screen renders because its content is classic
+interop, not compose. K-9 blank = its content is pure compose = absent.
+NEXT: re-attack recomposition with the corrected probe methodology —
+the AOT-blindness discovery invalidates several earlier zero-readings
+(cont.108-110 measured host-driven chains, but hot dex-to-dex chains
+were equally invisible WITH AOT on). Priority re-check: does
+Recomposer.performRecompose/recomposeCoroutine fire post-boot under
+NO_AOT mtrace — the honest re-measurement of the recomposition disease.
