@@ -6414,3 +6414,30 @@ swap pattern: `internalCanvas = canvas; draw; internalCanvas = original`
 — if the draw defers execution past the restore, every deferred draw
 lands in the original orphan!!) — the restore-race variant is the most
 consistent with recordings closing empty and content appearing later.
+
+## cont.142 — swap chain proven intact up to the draw scope; the mystery compresses to what clipDrawBlock's lambda actually draws into
+
+K-9 runtime census: `GraphicsLayerV29.record` executes ×16 (exactly the
+beginRecording count), the drawContext `setCanvas` executes ×65 — the
+record-side swap chain (beginRecording → swap internalCanvas →
+configure drawContext → setCanvas) demonstrably runs. The dex body of
+record is structurally correct (swap targets the SAME shared
+canvasHolder instance the draw context receives). No draw/layer
+exceptions in TRACE_THROW beyond startup DI noise. Remaining
+explanatory space is now very narrow: (a) clipDrawBlock.invoke executes
+but the draw lambda inside draws nothing because at record time the
+layer's content lambda has no dirty content (the content ops that DO
+appear in orphans may come from a SEPARATE non-layer direct-draw pass —
+the dispatchDraw path — which would make the orphan the dispatchDraw
+swap failing specifically), or (b) the invoke executes partially and
+returns early on a conditional (clip logic branch visible in the dex:
+outsetLeft/outsetTop comparisons gate two different invoke sites).
+The next probe must discriminate INSIDE the lambda: mxtrace
+`CanvasDrawScope` methods (drawRect-n-J9OG0 etc — the DRAWSCOPE side,
+not AndroidCanvas) in a K-9 run — if they fire, content draws DO run
+inside the recording window and the leaf is the final internalCanvas
+READ (field identity); if they don't, the lambda chain dies between
+clipDrawBlock.invoke and the draw scope (a invoke-interface or
+coroutine-continued execution gap — note invoke() on the lambda is
+itself interface dispatch, and the lambda body may suspend/resume
+rather than run synchronously in this VM!!).
