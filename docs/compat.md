@@ -8010,3 +8010,41 @@ entries additionally reduced 55% by the host fast path (cont.192) —
 the fast-path program is recorded as complete at its floor; further
 performance work is structural (object layout + broad AOT, or invoke
 marshalling) and multi-session by nature.
+
+## cont.194 — 4-app canonical sweep for the fast-path unit: all rendering correct
+
+Post-areEqual-fastpath verification across all four apps: K-9 welcome
+md5 EXACT (525733745ceb0fee9fc31a9949153b94, cont.192), sudoku md5
+EXACT (3e5505db02f6d0aa9e3719244031b39e, cont.191), tasks.org renders
+fully correctly (My Tasks, Write report row, sections, bottom nav, FAB
+— the data-dependent md5 caveat of cont.179 applies; the red circular
+artifact cosmetic leaf visible again, still unjudged), Material Files
+subtitle correctly formatted post-fix (cont.190). No pixel or
+rendering regression attributable to the areEqual fast path anywhere
+in the sweep. Deferred human-only items, restated with exactly what is
+needed: real mail-server account creation in K-9 (needs a working
+mail server account + credentials), FAB tap verification in tasks.org
+(frozen — needs the unpark/wake-variants redesign), MF listing
+interaction (frozen — same root), capacitor end-to-end (frozen),
+notification rendering (frozen — needs the notification channel
+implementation reviewed).
+
+## cont.195 — currentThreadId fast path landed: disassembly-proven exact, miss eliminated, canonical intact
+
+`Expect_jvmKt.currentThreadId()` was the hottest remaining safe
+fast-path candidate (16,488 interpreted dispatches per focus window).
+Its dex body disassembles (via the disasmq tool against the real K-9
+classes2.dex) to exactly `Thread.currentThread().getId()` —
+invoke-static + invoke-virtual + return-wide — and this runtime's
+`getId` is the constant 1 for every guest thread, so the dex
+computation provably yields I64(1). The host fast path returns that
+value without entering the interpreter: exact, not a semantic
+approximation (comment in situ ties it to the getId implementation —
+if getId ever grows per-thread ids, the fast path must grow with it).
+Verification: the method disappears entirely from the top-miss dump on
+the same workload; K-9 canonical pixel EXACT
+(525733745ceb0fee9fc31a9949153b94); dexrt 242/242 green. Combined
+fast-path yield this program: areEqual entries -55% (cont.192),
+currentThreadId entries -100%. Remaining top misses are the
+accessor/snapshot cluster documented in cont.193 — no further safe
+fast-path candidates: the floor stands.
