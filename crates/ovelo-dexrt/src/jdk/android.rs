@@ -18547,6 +18547,19 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
 }
 
 fn fragment_detach(vm: &mut Vm, fm: u32, frag: u32) {
+    // DialogFragment removal must also dismiss the dialog it showed —
+    // the content of a dialog fragment is not a view in the container
+    // but the dialog's own window root. Without this the root stays in
+    // the hit-test registry forever: non-cancelable progress dialogs
+    // (keepassdx database-open) kept consuming every tap as modal
+    // outside-touches long after the task completed.
+    if let Some(V::Ref(d)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_DIALOG) {
+        if d != 0 {
+            crate::jdk::view::dialog_dismiss(vm, d);
+            let _ = vm.call_virtual(d, "dismiss", &[]);
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_DIALOG, V::Ref(0));
+        }
+    }
     if let (Some(V::Ref(v)), Some(V::Ref(parent))) = (
         crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW),
         crate::jdk::pseudo_get(vm, frag, P_FRAG_PARENTV),
@@ -19281,6 +19294,46 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // Regression for the DialogFragment-detach leaf (keepassdx entry-list
+    // input blackout): removing a dialog fragment must dismiss its dialog —
+    // the dialog root otherwise stays in the hit-test registry forever and
+    // a non-cancelable progress dialog consumes every later tap as a modal
+    // outside-touch.
+    #[test]
+    fn fragment_detach_dismisses_dialog() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let frag = vm.alloc_host("Landroidx/fragment/app/DialogFragment;", HostState::Empty);
+        let dialog = vm.alloc_host("Landroidx/appcompat/app/AlertDialog;", HostState::Empty);
+        let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, root, view::P_IS_VIEW, V::I32(1));
+        crate::jdk::pseudo_set(&mut vm, dialog, view::P_POPUP_ROOT, V::Ref(root));
+        crate::jdk::pseudo_set(&mut vm, root, view::P_POPUP_ROOT, V::Ref(dialog));
+        crate::jdk::pseudo_set(&mut vm, frag, P_FRAG_DIALOG, V::Ref(dialog));
+        vm.view_roots.push(root);
+        assert!(vm.view_roots.contains(&root));
+        fragment_detach(&mut vm, 0, frag);
+        assert!(
+            !vm.view_roots.contains(&root),
+            "fragment detach must remove the dialog root from hit-test registration"
+        );
+        assert!(
+            matches!(
+                crate::jdk::pseudo_get(&vm, dialog, view::P_POPUP_ROOT),
+                Some(V::Ref(0)) | None
+            ),
+            "dialog popup linkage must be cleared"
+        );
     }
 
     // Regression for the file-scheme output stream fix: the tasks.org
