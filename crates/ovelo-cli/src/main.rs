@@ -2815,7 +2815,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // parked worker threads never see their completions
                 // drained. 30fps layout latency is imperceptible; the
                 // generation check still guarantees eventual passes.
-                let layout_due = last_layout_pass.elapsed().as_millis() >= 33;
+                let layout_rate_ms: u128 = std::env::var("OVELO_LAYOUT_RATE_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(33);
+                let layout_due = last_layout_pass.elapsed().as_millis() >= layout_rate_ms;
                 if (vm.view_gen != vm.layout_gen_done.get() && layout_due)
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
