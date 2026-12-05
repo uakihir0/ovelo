@@ -5310,7 +5310,29 @@ pub(crate) fn call(
                     .unwrap_or_default();
                 Some(Some(V::I32((actual == wanted) as i32)))
             }
-            "send" | "sendAndReturnResult" => Some(None),
+            "send" | "sendAndReturnResult" => {
+                // The IntentSender path delivered broadcast PendingIntents,
+                // but the direct `pi.send()` most app code actually calls
+                // was a no-op — alarms, notifications and widgets fire
+                // through this entrypoint. Deliver broadcast-kind pendings
+                // through the same receiver machinery.
+                if let Some(V::Ref(ph)) = args.first().copied() {
+                    let kind = pseudo_get(vm, ph, P_ACTION).and_then(|k| sv(vm, k));
+                    if kind.as_deref() == Some("broadcast") {
+                        let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
+                        let action = match intent {
+                            V::Ref(ih) if ih != 0 => {
+                                pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a))
+                            }
+                            _ => None,
+                        };
+                        if let Some(action) = action {
+                            send_action_broadcast(vm, &action, intent);
+                        }
+                    }
+                }
+                Some(None)
+            }
             "cancel" => Some(None),
             "getIntentSender" => {
                 let sender = host(vm, "Landroid/content/IntentSender;", HostState::Empty);
@@ -22416,6 +22438,53 @@ mod send_broadcast_tests {
             vm.sticky_broadcasts.contains_key("com.example.PING"),
             "sticky broadcast must be retained for later registrations"
         );
+    }
+}
+
+#[cfg(test)]
+mod pending_intent_send_tests {
+    use super::*;
+
+    #[test]
+    fn broadcast_pending_intent_send_completes_without_error() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Build intent with action, wrap in a broadcast PendingIntent.
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let act = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act]);
+        let pi = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "getBroadcast", "",
+            &[ctx, V::I32(0), intent, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getBroadcast must mint a PendingIntent");
+        // Register a matching receiver so delivery has a target.
+        let receiver = host(&mut vm, "Landroid/content/BroadcastReceiver;", HostState::Empty);
+        let filter = host(&mut vm, "Landroid/content/IntentFilter;", HostState::Empty);
+        let act2 = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "<init>", "", &[filter, act2]);
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/content/ContextWrapper;", "registerReceiver", "",
+            &[ctx, receiver, filter],
+        );
+        // Direct send must not error — before the fix this was a no-op
+        // that silently dropped every alarm/notification/widget fire.
+        let r = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "send", "", &[pi],
+        );
+        assert!(r.is_ok(), "PendingIntent.send must not error");
     }
 }
 
