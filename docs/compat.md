@@ -10314,3 +10314,47 @@ consumer wrote (the cont.256-264 orphaning evidence supports this).
 NEXT: receiver-filtered getValue tracing (OVELO_MTRACEFILTERRECV patch)
 — read back what recomposition actually reads from h72910; or inspect
 the snapshot write/read record machinery for generation fidelity.
+
+## cont.284 — read-side leaf RESOLVED to generation separation: writes land on a state object nothing ever reads; the live composition reads a different object
+
+Probe: full getValue/setValue call attribution trace during scripted typing
+(`OVELO_INPUT_SCRIPT=tools/k9-typing-script.txt OVELO_KEYDBG=1
+OVELO_MTRACE="MutableState;.getValue,MutableState;.setValue"` — 16/16 readbacks
+complete, /tmp/k9rw.log 7967 lines). Analysis of the typing window (lines
+3700-4300) and the whole log:
+
+FACT 1 — correct writes: `setValue h72910 <- Lkotlin/jvm/functions/Function1;.invoke`
+fires 17 times (once per key + init), the verified consumer chain of cont.281.
+FACT 2 — **zero `getValue h72910` events exist in the ENTIRE log** (grep count 0,
+covering every static target spelling, since impl-class targets like
+`ParcelableSnapshotMutableState;.getValue` also match the filter). No composable,
+initially or ever, reads the object the consumer writes.
+FACT 3 — the live composition instead reads `h72988`: 38 reads during typing
+from `BasicTextKt;.CoreTextField` and Function2/Function3 chains — and h72988
+**never receives a single write** during typing (or at all). It forever holds its
+initial empty value.
+FACT 4 — per-key recomposition DOES run (bursts of layoutResult/hasFocus/
+highlight-state reads and writes per key), driven by the selection-preview
+states h73069/h73074 — so recomposition machinery, invalidation, and dispatch
+all work. The recomposing composition simply never touches h72910.
+
+CONCLUSION — the read-side leaf is IDENTITY/GENERATION SEPARATION, not snapshot
+visibility: the input-session consumer (established by an earlier composition
+generation — the orphaned generation of cont.256-264) closes over state object
+h72910, while the live composition reads its own generation's object h72988.
+Writes die in the dead generation's states; the live generation renders its own
+ever-empty states. This unifies every observation: correct values computed and
+written (cont.281), overwrites/backflow reading empty (cont.282-283 — the live
+composition faithfully backflows ITS OWN empty h72988), the zero-effect writes,
+and the orphaned session scope.
+
+ROOT-CAUSE DIRECTION — `remember` slot identity across recompositions: if ovelo's
+recomposition re-runs composables with a fresh/duplicated slot table (instead of
+updating the existing slots in place), each generation re-creates its remembered
+states, and anything captured by an earlier generation (the input session and
+its consumer lambda) is orphaned. This is now a precise, unit-testable property:
+**a remembered value must be the identical object across recompositions of the
+same composable, and a recomposition must update slots in place rather than
+re-remember.** NEXT: failing-first dexrt unit — drive a composable that remembers
+a mutableStateOf, mutates it, forces recomposition, and asserts object identity
+of the remembered state plus visibility of the mutation in the recomposed read.
