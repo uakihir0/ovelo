@@ -1650,9 +1650,9 @@ impl GuestUi {
                     let this = ref_arg(a, 0)?;
                     vm.set_view_text(this, a.get(1).copied().unwrap_or(V::Ref(0)));
                     let Some(rc) = ui.views.get(&this).cloned() else {
-                        // Dex-inflated (non-GuestView) receiver: the pseudo
-                        // text slot is what the inflated-tree renderer reads.
-                        ovelo_dexrt::mark_layout_requested(vm, this);
+                        // Dex-inflated (non-GuestView) receiver: set_text_value
+                        // already marked layout when the text actually changed —
+                        // re-marking here would defeat the same-text guard.
                         return Ok(None);
                     };
                     let text = match a.get(1).copied() {

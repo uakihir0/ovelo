@@ -1724,3 +1724,72 @@ firing 850+ times/probe) still defeats the memo. kp221 validates the combined
 effect. If memo-hit rates stay low, next leaf is the rebind driver itself —
 why RV re-adds rows on a static screen (notifyDataSetChanged spam or
 layout-feedback rebinding).
+
+## cont.330 — measure memoization validated; OVELO_PICKER_FILE discovery
+
+kp222/kp224 validation results (post memoization + same-text setText guard):
+
+1. Memo hitting confirmed: kp224 printed hits=30000 misses=27112 at probe end —
+   30k interpreter onMeasure chains skipped. Hit rate ~53%; misses split between
+   legitimate first-time measures and continuing invalidation spam.
+2. Idle-state churn is dead: measure count froze and CPU dropped to 0.0% when
+   the app went idle behind the SAF picker (pre-fix: perpetual growth at 99.5%
+   regardless of modals). Active-phase measure volume remains high — the
+   rebind/addView invalidation feedback (RecyclerView 775+ layout-requests/probe,
+   view.rs:15701 attach spam) still drives re-measure during interaction.
+3. First-screen rendering visibly improved — Create/Open vault buttons properly
+   laid out half-screen (previously broken black blocks).
+4. OVELO_PICKER_FILE env var (host_pick_document, android.rs:10034) bypasses the
+   native SAF choose-file panel — deterministic unlock probes now possible.
+   kp224 reached the keepassdx unlock screen with picker bypass working (no
+   panel, Unlock button rendered). Unlock-screen content rendering still mostly
+   collapsed (password field invisible) — unclear whether memo staleness or
+   pre-existing rendering gap; needs RAFDBG+FRAMEDBG probe next.
+
+Open leaves (priority order):
+- Invalidation spam root: why RV/adapter rows re-attach constantly during
+  active phases (notifyDataSetChanged spam vs layout-feedback rebinding).
+- Unlock-flow end-to-end with picker bypass: parse completion timing (was
+  8-9min pre-fix under churn; memo should compress), row rendering, row-tap.
+- Memo staleness audit: memo-hit skips re-measure of subtree — verify no
+  visual regressions vs pre-memo baseline in rendering-critical apps.
+
+## cont.331 — active-phase invalidation spam: callsite analysis and the guard wave
+
+kp224 MLR-callsite analysis (post setText-guard): the spam leaders were
+set_padding_state (~7000 requests/probe), set_gravity_state (~3300) and
+setLayoutParams — all marking layout UNCONDITIONALLY even for same-value
+writes. Dex rebind/state-sync re-applies identical values constantly, and each
+redundant request invalidated measure memos up the whole ancestor chain.
+Merged: change-guards on all three (padding 4-tuple compare, gravity value
+compare, LP object identity via value_eq — mutated-then-reset LP is the
+caller's requestLayout responsibility, matching Android recycling contracts).
+
+Remaining known unconditional dirtying paths: dex-initiated requestLayout
+itself (view.rs:7168 — legitimate but amplified by the feedback loop) and
+addView/attach structural paths. Next measurement: kp226+ probes with the full
+guard wave — watch memo hit rate climb past the 53% kp224 baseline and MLR
+volume drop. Unlock-screen content collapse (password field invisible while
+Unlock button renders) observed in kp224 — predates memoization (same symptom
+in kp219-era screenshots), so not a memo regression; root still open.
+
+## cont.332 — guard wave insufficient; unlock-screen collapse is the validation blocker
+
+kp226 (full guard wave: setText/padding/gravity/LP change-guards + memo):
+memo hits=12000 misses=11522 at 4min — hit rate ~51%, barely moved from the
+53% kp224 baseline. Measures 24688 in 4min, MLR prints 105. The dirtying-
+source guards did NOT substantially compress active-phase measure volume —
+the feedback loop's remaining driver is structural (attach/detach cycles) or
+dex-initiated requestLayout amplification, not same-value writes.
+
+CRITICAL: parse never started in kp226 (0 RAF events at 4+min) because the
+unlock-screen interaction is broken — password field renders collapsed/invisible
+(screenshot evidence: dark screen, only Unlock button visible). The type-action
+lands nowhere. THE UNLOCK-SCREEN COLLAPSE is now the validation blocker for
+everything downstream (row rendering, row-tap edit flow, parse timing).
+Pre-dates memoization (kp219-era same symptom). Suspect: zero-width EXACTLY
+specs in the measurement chain (kp216 evidence: width spec cycling E300→E61→E0
+— weighted LinearLayout first-pass zero-width measure whose corrective second
+pass never arrives or arrives with the memo serving the zero result).
+Next: FRAMEDBG probe mapping the unlock-screen TextInputEditText/TextInputLayout
+measure chain; check whether the weighted-layout second pass fires.
