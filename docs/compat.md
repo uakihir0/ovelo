@@ -5732,3 +5732,29 @@ frame behind FORCEDRIVE-style env flag and check whether the edit screen
 appears — one run decides whether measure-drive delivery is sufficient
 or the zero frames are dex-side re-zeroing (flip-flop), in which case
 the fix belongs in the measure-spec propagation instead.
+
+## cont.120 — FIX VALIDATED STRUCTURALLY: interop redrive extended to viewinterop heals the whole chain
+
+With the interop redrive extended to ViewFactoryHolder (env-gated
+OVELO_INTEROP_REDRIVE=1), the two-tap ancestor walk shows EVERY ancestor
+of the edit EditText at a real frame: h10712 ViewFactoryHolder now
+0,0,360,640 (was 0,0,0,0), h10711 FragmentContainerView 0,0,360,640,
+the full chain up to the window root correct. The zero-frame erasure is
+gone at the structural level.
+
+REMAINING FOR NEXT SEGMENT (in order):
+1. Visual confirmation — the validation run's window fell behind Chrome
+   (ambient occlusion); re-run with the window raised or verify via
+   screencap pixel analysis.
+2. Decide default-on vs env-gate for INTEROP_REDRIVE (the redrive is
+   capped at 24 per node and self-terminating once frames stick —
+   default-on is likely correct; validate no regression on the boot
+   chain / other apps first).
+3. Failing-first regression test: zero-frame viewinterop container with
+   dex parent + nonzero subtree content gets measure-driven (host-side
+   logic — test measure_drive selection or the redrive eligibility
+   predicate directly).
+4. Canonical pixel checks 4 apps, 198 dexrt + framework guards green,
+   CI-green merge.
+5. Then the kicker checklist tail: spinner leaf, callbackFlow residual,
+   census-driven next units.
