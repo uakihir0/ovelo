@@ -8010,3 +8010,21 @@ entries additionally reduced 55% by the host fast path (cont.192) —
 the fast-path program is recorded as complete at its floor; further
 performance work is structural (object layout + broad AOT, or invoke
 marshalling) and multi-session by nature.
+
+## cont.194 — 4-app canonical sweep for the fast-path unit: all rendering correct
+
+Post-areEqual-fastpath verification across all four apps: K-9 welcome
+md5 EXACT (525733745ceb0fee9fc31a9949153b94, cont.192), sudoku md5
+EXACT (3e5505db02f6d0aa9e3719244031b39e, cont.191), tasks.org renders
+fully correctly (My Tasks, Write report row, sections, bottom nav, FAB
+— the data-dependent md5 caveat of cont.179 applies; the red circular
+artifact cosmetic leaf visible again, still unjudged), Material Files
+subtitle correctly formatted post-fix (cont.190). No pixel or
+rendering regression attributable to the areEqual fast path anywhere
+in the sweep. Deferred human-only items, restated with exactly what is
+needed: real mail-server account creation in K-9 (needs a working
+mail server account + credentials), FAB tap verification in tasks.org
+(frozen — needs the unpark/wake-variants redesign), MF listing
+interaction (frozen — same root), capacitor end-to-end (frozen),
+notification rendering (frozen — needs the notification channel
+implementation reviewed).
