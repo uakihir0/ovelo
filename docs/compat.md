@@ -4493,3 +4493,24 @@ adapter's channel (obtainable from the getChannel call site); if that
 trySend never appears in the trace at all, the publish path differs; if
 it appears with an immediate failed ChannelResult, the dead-receiver
 theory is confirmed and the fix target is the collector's lifecycle/scope.
+
+## cont.72 — send-side IS active (bufferOrRendezvousSend ×67) but trySend frames never appear
+
+BufferedChannel-keyed trace across boot+tap: send-side machinery active
+(bufferOrRendezvousSend ×67, updateCellSend ×184, getSendersCounter ×261,
+findSegmentSend ×2) yet zero trySend-JP2dKIU frames anywhere — either the
+app's click publish uses the suspending send() path (fatal variant: the
+click-handler coroutine parks inside send forever on a receiverless
+rendezvous channel — no navigation, no exception, no noise) or trySend
+frames are invisible to the tracer (inline blindness, a documented mtrace
+caveat). Either way the leaf's shape is unchanged: publish-side death by
+receiver absence. The distinguishing experiment left for next segment:
+patch the adapter invocation — impossible; instead mtrace 'bufferOrRendezvousSend'
+with ARGS (the channel receiver handle) correlated in the same 200ms
+window as the click's performClick handle chain — a send appearing on a
+channel that NEVER shows any receive-side activity across the whole boot
+is the smoking gun. Alternative cheaper discriminator: boot-time census
+of channels that ever receive vs channels ever sent-to; the click channel
+should be send-only (or dead entirely). Note: 240 hits on
+isRendezvousOrUnlimited confirm the app's channels are predominantly
+rendezvous flavor — exactly the flavor where receiver-absence is fatal.
