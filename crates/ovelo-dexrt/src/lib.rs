@@ -7965,6 +7965,30 @@ impl Vm {
                         }
                     }
                 }
+                // RecyclerView fill/attach tracer: rows inflate but never
+                // reach host-side attachment in keepassdx — trace the dex
+                // call chain inside the recyclerview library to find where
+                // the layout cascade diverges.
+                if let Ok(ms) = self.method_sig(midx) {
+                    if ms.0.contains("recyclerview") {
+                        if let Ok(filter) = std::env::var("OVELO_RVDBG") {
+                            if !filter.is_empty()
+                                && (filter == "all" || ms.1.contains(&filter))
+                            {
+                                static RVN: std::sync::atomic::AtomicU32 =
+                                    std::sync::atomic::AtomicU32::new(0);
+                                let n = RVN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if n < 4000 {
+                                    println!(
+                                        "[rvdbg] {}.{}",
+                                        &ms.0[1..ms.0.len().min(90)],
+                                        ms.1
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getCipher" {
@@ -12864,6 +12888,98 @@ mod tests {
             v.run("LT;", "id", &[V::Ref(0)]).unwrap(),
             Some(V::Ref(0)),
             "null must round-trip"
+        );
+    }
+
+    #[test]
+    fn areequal_fastpath_null_and_identity_shortcircuit() {
+        // The host fast path resolves null/null and identical-argument
+        // comparisons without entering the dex body. This fixture's
+        // body returns 0 unconditionally — so every fast-pathed case is
+        // distinguishable from a fall-through. Before the fast path
+        // existed all three assertions returned 0 (failing-first).
+        let m = M {
+            name: "areEqual",
+            ret: "Z",
+            params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+            is_virtual: false,
+            regs: 3,
+            ins: 2,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("Lkotlin/jvm/internal/Intrinsics;", vec![m])]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run("Lkotlin/jvm/internal/Intrinsics;", "areEqual", &[V::Ref(0), V::Ref(0)])
+                .unwrap(),
+            Some(V::I32(1)),
+            "null/null must fast-path to true"
+        );
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run("Lkotlin/jvm/internal/Intrinsics;", "areEqual", &[V::Ref(h), V::Ref(h)])
+                .unwrap(),
+            Some(V::I32(1)),
+            "identical non-null refs must fast-path to true"
+        );
+        let h2 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run("Lkotlin/jvm/internal/Intrinsics;", "areEqual", &[V::Ref(h), V::Ref(h2)])
+                .unwrap(),
+            Some(V::I32(0)),
+            "distinct refs must fall through to the dex body"
+        );
+    }
+
+    #[test]
+    fn currentthreadid_fastpath_returns_constant() {
+        // Verified against the real K-9 dex: the method body is exactly
+        // Thread.currentThread().getId() and getId is the constant 1 in
+        // this runtime. The fixture body returns 7 — the fast path
+        // intercepting it with 1 proves the interception fires
+        // (failing-first: without it the body yields 7).
+        let m = M {
+            name: "currentThreadId",
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // const/4 v0,7
+                0x0112, // const/4 v1,1
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls(
+            "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+            vec![m],
+        )]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run(
+                "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+                "currentThreadId",
+                &[]
+            )
+            .unwrap(),
+            Some(V::I64(1)),
+            "fast path must intercept with the runtime-constant thread id"
         );
     }
 

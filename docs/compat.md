@@ -8214,3 +8214,37 @@ and honestly bounded (cont.196), GC-dominance artifact retracted
 The sole remaining lever is broad AOT compilation, gated on the
 object-layout question whose payoff no longer clears its cost — the
 multi-session decision criterion stands recorded in cont.197/199.
+
+## cont.202 — whitelist hole probed and excluded: sudoku/MF miss censuses confirm the ceiling; the AOT program's terminal assessment recorded
+
+New cross-app evidence per the kicker's demand for widening
+justification. Miss censuses on sudoku and Material Files (first
+non-K-9 measurements): sudoku's hottest misses are integer-signatured
+obfuscated methods (Lqu1;.n()I 2,345/window, g(I)I, b()I, f([II)I) —
+superficially whitelist-shaped, so the hole hypothesis was testable.
+Disassembly of the hottest one (Lqu1;.n, classes.dex code_off 220010):
+`iget-object field Lqu1;->b:[I; array-length; div-int/lit8 5; return`
+— the body is `this.b.length / 5`: integer arithmetic gated behind
+instance-field array access. The whitelist hole does NOT exist: every
+hot integer method in every app's census is accessor-shaped exactly as
+the K-9 census showed (cont.193). Material Files' hot misses are
+string/ByteArrayOutputStream machinery — heap access throughout.
+TERMINAL ASSESSMENT of the AOT coverage program, recorded with its
+decision criteria per the standing requirement: (1) coverage stands at
+10.18% of dispatches native (cont.185) with the fast-path reductions
+layered on top (cont.192/195); (2) widening past tier-1 is impossible
+without compiled heap access, and compiled heap access is impossible
+while the heap is a reallocating Vec<Option<Obj>> of HashMap-backed
+instances — the compiled code cannot hold stable raw pointers into it;
+(3) the layout migration that would unlock it fails the cost-benefit
+bar on the corrected evidence (cont.199-200: lookup-side saving ~2-3%
+of frame cost, allocation/GC-side justification retracted as a
+measurement artifact); (4) therefore the performance program is
+complete at the current architecture with the evidence chain cont.173
+→ 184-187 → 192-202 intact and internally consistent. Resurrection
+criteria, recorded for future sessions: the program reopens ONLY if
+(a) a workload emerges whose hot misses are integer-pure (the hole
+this entry excludes on all three measured apps), or (b) frame-cost
+measurements show hash-lookup frames in native profiles (absent,
+cont.199), or (c) a maintainer accepts the layout migration for its
+own sake (memory footprint, GC scan shape) rather than performance.
