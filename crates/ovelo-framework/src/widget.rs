@@ -333,6 +333,16 @@ impl Drawable for ViewGroup {
         // dex class overrides onDraw still paints itself first —
         // e.g. ViewPager2's page containers carrying recorded ops.
         if let Some(ops) = self.view.custom_ops.clone() {
+            if std::env::var_os("OVELO_PAINTDBG").is_some() {
+                eprintln!(
+                    "[paintdbg] group draw ops={} origin={},{} size={}x{}",
+                    ops.len(),
+                    self.view.left,
+                    self.view.top,
+                    self.view.measured.w,
+                    self.view.measured.h
+                );
+            }
             c.save_barrier();
             c.translate(self.view.left, self.view.top);
             replay_guest_ops(c, &ops);
@@ -1041,7 +1051,13 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
     };
     let mut mat = [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0];
     let mut mats: Vec<[f32; 6]> = Vec::new();
+    let paintdbg = std::env::var_os("OVELO_PAINTDBG").is_some();
+    let mut drawn = 0usize;
+    let mut skipped_clip = 0usize;
     for op in ops {
+        if paintdbg && drawn + skipped_clip < 3 {
+            eprintln!("[replaydbg] op {:?}", op);
+        }
         match op {
             O::Save => {
                 mats.push(mat);
