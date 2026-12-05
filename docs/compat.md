@@ -2445,3 +2445,36 @@ the dex disassembly of the exact lambda's invokes + the enclosing
 machine's label flow. All of this refines but does not overturn the
 funnel facts: measureAndLayout/dispatchDraw almost never execute, frames
 die at t~2s, and the compose content never draws.
+
+## Capture-path forensics — view identities and dead ends (same day cont. 11)
+
+REDRAWDBG with class attribution (new this round): the three captured
+views in tasks.org are
+  - h6086  ComposeView (wrapper)          capture ops=0 every frame
+  - h95200 AndroidViewsHandler            capture ops=0 every frame
+  - h104767 AndroidComposeView (the owner) captured 5 ops once early,
+    then never re-captured — its invalid seq stops changing
+
+Negative results that close off branches:
+- `duringMeasureLayout` is NOT stuck: zero capture skips over a full run
+  (new OVELO_DRAWDBG capture-skip counter) — the interrupted-measure
+  reentrancy-bit theory is dead.
+- The ComposeView/AndroidViewsHandler empties are genuine: those views
+  have no content; all content lives in the owner.
+- Prior session finding stands: OVELO_COMPOSE_REDRAW (forced recapture
+  every frame) does not produce rows either — so recapture is not the
+  blocker; the row content never enters the owner's draw op stream.
+- The capture does understand dispatchDraw (has_dd chain check), so the
+  dex dispatchDraw count of 3 vs ~120 captures/s means the capture path
+  mostly does NOT invoke the dex draw — because the cache is valid
+  (seq unchanged) for the owner, and the two wrapper views legitimately
+  draw nothing. The owner's draw emission itself has only run a handful
+  of times all session.
+
+Synthesis: everything reduces to the same upstream death — recomposition
+stops at t~2s, so no new content exists to invalidate or draw. The
+R8-merged packed-switch state machines (recompositionRunner$2 shares its
+merged class with Room transaction continuations — disassembly this round)
+remain the prime suspect area for the resume corruption, together with
+the burst-pattern withContext re-entry. Next concrete step unchanged:
+isolated repro harness for main-attributed suspend/resume.

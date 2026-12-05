@@ -2110,7 +2110,7 @@ impl GuestUi {
                 let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     if redraw {
-                        eprintln!("[redraw] h{h} capture ops={} cache={}", captured.len(), existing.as_ref().map_or(0, |r| r.len()));
+                        eprintln!("[redraw] h{h} {} capture ops={} cache={}", vm.dbg_class_of(h), captured.len(), existing.as_ref().map_or(0, |r| r.len()));
                     }
                     if !captured.is_empty() {
                         let raw = Rc::new(captured);
