@@ -6023,3 +6023,35 @@ Either way the fix is now a VM-level correction in a single hop, not a
 compose redesign. All prior layers (measure/place/dispatch/recomposition)
 are proven working — this is the terminal leaf of the pure-compose
 disease, and K-9's blank content almost certainly shares it.
+
+## cont.130 — exception theory DEAD; one invoke-interface instruction remains as the entire leaf
+
+DECISIVE NEGATIVES this segment:
+1. OVELO_TRACE_THROW full run: ZERO draw-chain throws — only benign
+   boot file/network noise. configurePaint does NOT throw; the draw
+   methods complete without exception.
+2. Signatures fully consistent: interface declares drawRect(FFFF
+   AndroidPaint)V, AndroidCanvas implements identically, call sites
+   match — R8 rewrote uniformly, no bridge needed.
+3. No host stub registered for compose Canvas — no interference.
+4. mtrace hooks the shared invoke path — interface-dispatched
+   interpreted methods WOULD log. save/restore DO reach AndroidCanvas
+   (×15) through the same machinery.
+
+THE TERMINAL UNKNOWN: inside CanvasDrawScope.drawRect-n-J9OG0, after
+configurePaint-2qPWKa0$default returns the paint, the final
+`invoke-interface/range v10...v15, Canvas;->drawRect(FFFFAndroidPaint)V`
+never results in an AndroidCanvas.drawRect entry — no exception, no
+dispatch, no trace. NOTE the RANGE form: invoke-interface/range — a
+prime suspect is the VM's range-form interface dispatch (register-width
+or resolution path divergence from the non-range form used for
+save/restore call sites).
+
+THE EXACT NEXT EXPERIMENT (one run): OVELO_TRACE_CALL=drawRect with
+OVELO_TRACE_FROM=CanvasDrawScope — the invoke-SITE tracer prints what
+the dispatch RESOLVES TO at that site (including null-resolution or
+wrong-target outcomes). Whatever it prints is the fix spec. If the
+resolution is correct, the remaining candidate is the range-register
+argument marshalling itself (floats landing in wrong slots → garbage
+but dispatched — would still show an entry though — so resolution is
+the expected failure point).
