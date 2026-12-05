@@ -6653,6 +6653,21 @@ pub(crate) fn call(
             // pass re-runs the full dex onMeasure chain. Results are keyed
             // by spec pair and invalidated on layout requests.
             let memo_entry = vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied();
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                static MEMO_H: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                static MEMO_M: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                if memo_entry.is_some() {
+                    let h = MEMO_H.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    if h.is_multiple_of(2000) {
+                        eprintln!(
+                            "[measdbg] memo hits={h} misses={}",
+                            MEMO_M.load(std::sync::atomic::Ordering::Relaxed)
+                        );
+                    }
+                } else {
+                    MEMO_M.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             let memo_hit = !cache_hit
                 && memo_entry
                     .map(|(w, h)| {
