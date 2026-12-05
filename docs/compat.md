@@ -5029,3 +5029,21 @@ fragment-attached SUBcomposition (child recomposer). Prime suspect now:
 the child recomposer's frame clock / effect coroutine resumption differs
 from the root — investigate how subcomposition recomposers obtain their
 frame clock vs the root (Recomposer child sharing the parent's clock?).
+
+## cont.95 — single shared recomposer; K-9 control isolates the delta
+
+Recomposer.<init> fires exactly ONCE per run — the fragment's ComposeView
+correctly shares the window recomposer (child-recomposer-without-clock
+theory refuted). One recomposer, one frame clock, unified composition.
+
+CONTROL: K-9 navigation visually completes post-boot — frame-driven
+animation DOES work there. Same machinery fails in tasks.org. The delta
+is not the frame clock or recomposer topology — it's something in
+tasks.org's environment: candidates (a) the interop sandwich hosting
+(pseudo-view parent chains), (b) tasks.org's heavier main-queue load
+starving a specific dispatch, (c) the animation coroutine depends on a
+snapshot-write/apply cycle that the interop layer disturbs. Cheapest next
+probe: verify K-9 animations actually complete with mtrace (animateTo
+followed by completion) — if K-9 animations DON'T complete either yet
+navigation visually lands, then navigation completion doesn't require
+animation completion and tasks.org's failure is elsewhere entirely.
