@@ -1822,8 +1822,12 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/autofill/AutofillManager;" {
         match name {
-            // Autofill service is absent; notify* are correctly no-ops.
+            // Autofill service is absent; notify* are correctly no-ops,
+            // and callback registration never fires (no service exists
+            // to produce autofill events).
             n if n.starts_with("notify") => Some(None),
+            "registerCallback" | "unregisterCallback" | "commit" | "cancel" => Some(None),
+            "isEnabled" | "hasAutofillFeature" | "isAutofillSupported" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/view/autofill/AutofillValue;" {
@@ -2676,6 +2680,12 @@ pub(crate) fn call(
             | "isTouchExplorationEnabled"
             | "isHighTextContrastEnabled"
             | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
+            "getEnabledAccessibilityServiceList" | "getInstalledAccessibilityServiceList"
+            | "getAccessibilityServiceList" => {
+                // Empty rather than null — callers iterate or size-check
+                // unconditionally (flashlight volume-key service probe).
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
             "sendAccessibilityEvent" | "interrupt" => Some(None),
             _ => None,
         }
