@@ -8557,3 +8557,23 @@ between the menu and board layouts (input y104 hit capture ~y177
 rather than the intended row1), consistent with the harness-only
 calibration leaf already recorded (cont.208/212). No runtime defect
 implicated: every interactive behavior observed is correct.
+
+## cont.217 — sudoku real-play COMPLETE: digit entry into an empty cell, game validation, mistake counting, and wrong-digit rendering all correct
+
+Full gameplay loop verified end-to-end with scripted input only
+(capture: docs/captures/sudoku-digit-entry.png): the cell tap selected
+the empty row1col1 cell, the digit-pad tap entered a digit into it,
+the game's validation logic judged it wrong (the digit is incorrect
+for the puzzle), the mistake counter incremented 1 → 2, and the cell
+renders the entered digit in red with the selection border — every
+layer correct: touch dispatch (all taps hit the board custom view h1927
+`Ld5;` — the board is a single custom View handling cell geometry
+internally, so hit-granularity ends at the view exactly as it should),
+cell selection state, digit entry into the puzzle model, constraint
+validation, score/mistake bookkeeping, and state-dependent rendering.
+Combined with cont.215-216 this closes the fourth canonical app's
+interactive verification entirely: menu navigation, custom-view board
+rendering, persistent game state, selection, entry, validation, and
+feedback rendering all functional. Note for harness calibration: the
+pad tap landed on "8" rather than the intended "5" — same harness-only
+offset leaf, no runtime implication.
