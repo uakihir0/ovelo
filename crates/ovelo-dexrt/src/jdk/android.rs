@@ -3416,7 +3416,9 @@ pub(crate) fn call(
             "describeContents" | "writeToParcel" => Some(None),
             _ => None,
         }
-    } else if class == "Landroid/database/Observable;" {
+    } else if class == "Landroid/database/Observable;"
+        || class == "Landroid/database/DataSetObservable;"
+    {
         // androidx `AdapterDataObservable` et al. extend this framework
         // class that ships no dex — without the ctor `mObservers` stays
         // null and every notify NPEs inside `add`.
@@ -3527,6 +3529,26 @@ pub(crate) fn call(
         context_call(vm, class, name, sig, args)?
     } else if class == "Landroid/widget/PopupMenu;" {
         view::popup_menu_call(vm, name, args)
+    } else if class == "Landroid/view/PointerIcon;" {
+        // System pointer icons are host-rendered chrome; the object only
+        // carries which system type was requested.
+        match name {
+            "getSystemIcon" => {
+                // (Context, int): the requested system type travels in
+                // the object slot so getType round-trips.
+                let ty = args.get(2).copied().unwrap_or(V::I32(1000));
+                Some(Some(host(vm, class, HostState::Slot(ty))))
+            }
+            "create" | "load" => Some(Some(host(vm, class, HostState::Slot(V::I32(1000))))),
+            "getType" => {
+                let ty = match args.first() {
+                    Some(V::Ref(h)) => crate::jdk::slot_of(vm, *h).unwrap_or(V::I32(1000)),
+                    _ => V::I32(1000),
+                };
+                Some(Some(ty))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/widget/PopupWindow;" {
         view::popup_window_call(vm, name, args)
     } else if class == "Landroid/view/ScaleGestureDetector;" {
