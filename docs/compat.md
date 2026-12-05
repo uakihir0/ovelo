@@ -5477,3 +5477,18 @@ job created for OpenTaskDao$batch$2 yes/no, started yes/no, cancelled yes/no).
 If cancelled-at-birth: fix the fragment lifecycle propagation so the registry
 reaches/keeps RESUMED; if never-dispatched-but-alive: the main-dispatcher
 enqueue path for lifecycle scopes is the leaf.
+
+## cont.113 — navigation coroutine never reaches its first DAO call
+
+Tap-window probe with click co-trace: `onclick invoke result=ok` (chain
+reaches and completes the lambda) yet ZERO OpenTaskDao mtrace hits — the
+OpenTaskDao$batch$2 coroutine body never executes its first DAO invoke.
+Combined with cont.112: launch() enqueues fine, the coroutine never runs.
+This is the unified post-boot coroutine-resumption disease biting the
+fragment lifecycleScope. NEXT (exact): JOBDBG-style scoped counts in the
+tap window — is the OpenTaskDao$batch$2 job created? started? cancelled at
+birth? Distinguishes cancelled-scope (fragment lifecycle regression —
+same family as the fixed recreate() teardown) from never-dispatched
+(main-queue enqueue failure for lifecycle scopes). Check
+LifecycleRegistry state of the fragment at tap time — MTRACEA arg tracing
+on moveToState was built for exactly this in cont.5x.
