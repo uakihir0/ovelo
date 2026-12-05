@@ -6659,3 +6659,40 @@ progresses but never completes, compare the completion condition
 against the frame-time source (the choreographer frame-time nanos may
 never advance on this VM, freezing time-based animation progression —
 check whether `getFrameTime`/frame-time nanos is a static value).
+
+## cont.151 — narrowing the transition stall: frame timestamps are real and advancing; capture-does-update post-nav (mixed content persists)
+
+Two more exclusions on the K-9 post-nav blank leaf:
+
+1. Frame-time freezing is impossible: the choreographer drain passes
+   `now_nanos()` (real, advancing monotonic time) into every doFrame,
+   and `getFrameTimeNanos` reads the same clock. Time-based animation
+   progression has a valid clock.
+2. The capture pipeline is NOT frozen post-nav: the ops census switches
+   from the welcome stream (230 ops) to the transition stream (224 ops,
+   K-9 Mail + Add Account intermixed) after the tap, and the 224-op
+   stream is re-captured hundreds of times. The persistent intermixing
+   across minutes of runtime means the navigation transition genuinely
+   never settles — the outgoing destination is never disposed — OR the
+   composition settles but the capture stream never reflects it (less
+   likely: re-capture is gen-keyed and composition settling would bump
+   the gen).
+
+Unexcluded prime suspect, now precise: the transition's progression
+depends on the animation/suspension machinery inside the composition —
+`SeekableTransitionState.waitForComposition`-family parking (cont.278)
+— i.e. the transition is waiting for a composition-applier or snapshot
+condition that this VM's threading model never satisfies, not for the
+frame clock and not for measure. Concrete next probe: MXTRACE-filtered
+run on `Transition`/`SeekableTransitionState`/`animateTo`/`snapTo`/
+`waitForComposition` across the tap boundary — which of these enter,
+which suspend and never resume. That is a single instrumented run; the
+outcome pinpoints the exact suspension that never resumes.
+
+Session-continuity note for future investigators: the probe ladder
+(scripted taps at logical x=180, y=425/445/465 spaced 3s starting
+t=14s, `OVELO_INPUT_SCRIPT`) reliably navigates K-9 past the welcome
+screen; a single tap at (180,434) is unreliable — hit-testing exactness
+unverified. The blank-screen md5 is 940325c7e16a7184f6e21cdf3b55b770;
+the correct welcome md5 is 525733745ceb0fee9fc31a9949153b94 (visually
+VERIFIED correct — see cont.145; never trust md5 alone for correctness).
