@@ -4471,3 +4471,25 @@ a scope that died for another reason would show exactly this signature,
 (3) handle-lineage trace of the cancelled channel vs the adapter channel.
 Note the separate gear/interop-input leaf (cont.66-67) is unaffected by
 this analysis.
+
+## cont.71 — burst attribution: the click publish leaves NO trace, consistent with dead-receiver trySend
+
+Handle-keyed analysis of the post-tap channel burst: the traffic is
+dominated by send→receive pairs on consecutive segment/channel handles
+(~10 healthy channels, matching the reload pipeline); the only anomalies
+are one channel cancel (h55421) and two suspending receives. Crucially,
+NOTHING in the burst is attributable to the click publish itself — and
+that is exactly the expected signature of a trySend on a receiverless
+rendezvous channel: the fast path fails before touching any segment, so
+the publish is silent in the trace while all other machinery appears
+healthy. The dead-consumer theory now accounts for every observation:
+performClick fires → getChannel fires → trySend fast-path fails silently
+(receiver coroutine dead or never started) → zero navigation, zero
+exceptions, healthy-looking channel activity from unrelated pipelines.
+Next decisive probe (smallest possible): instrument kotlin Channel.trySend
+in the dexrt host layer (or mtrace it) keyed on receiver handle — at tap
+time exactly one trySend should appear whose channel handle matches the
+adapter's channel (obtainable from the getChannel call site); if that
+trySend never appears in the trace at all, the publish path differs; if
+it appears with an immediate failed ChannelResult, the dead-receiver
+theory is confirmed and the fix target is the collector's lifecycle/scope.
