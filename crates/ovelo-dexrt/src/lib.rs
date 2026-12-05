@@ -7486,7 +7486,7 @@ impl Vm {
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = std::env::var_os("OVELO_MTRACE") {
                             let f = f.to_string_lossy();
-                            if !f.is_empty() && td.contains(f.as_ref()) {
+                            if !f.is_empty() && (td.contains(f.as_ref()) || format!("{td}.{n}").contains(f.as_ref())) {
                                 let recv = match args.first() {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
