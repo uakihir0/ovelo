@@ -2061,3 +2061,19 @@ The residual leaf is therefore inside the dex-side measureAndLayout
 execution itself: it runs rarely, and when it runs it does not produce
 placed non-zero frames for lazy content. This is the deepest compose
 internals leaf; everything upstream of it is verified working.
+
+## Data pipeline proven end-to-end — leaf is purely intra-compose placement (2026-12-05, fifth update)
+
+Task-count scaling experiment: TaskContainer row-accessor hits scale with
+seeded task count (3 hits with 1 probe task, 27 with 5) — the filter query
+returns seeded rows and they materialize through the full Room pipeline.
+Combined with lazy items measuring (getPlaceables firing), every stage up
+to composition is proven working. The residual leaf is definitively
+intra-compose: LazyList item content never becomes visible despite
+measuring — placement inside measureAndLayout (which runs only ~3x per
+12 s against 493 invalidation requests) never completes for item content.
+The thread-locality hypothesis (continuation resumed as non-main writes
+invisible snapshot state) remains the prime suspect but the OVELO_MAINPIN
+attribution-pinning experiment produced no change, narrowing suspicion to
+enqueue-time attribution recording or effect-coroutine startup never
+reaching the first frame await.
