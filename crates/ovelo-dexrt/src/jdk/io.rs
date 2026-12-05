@@ -238,6 +238,53 @@ pub(crate) fn call(
             }
         }
         Some(out)
+    } else if class == "Ljava/nio/channels/spi/SelectorProvider;" {
+        match name {
+            // The provider is a process-wide singleton in the JDK;
+            // caching by class keeps that contract for repeated calls.
+            "provider" => Some(Some(host(
+                vm,
+                "Ljava/nio/channels/spi/SelectorProvider;",
+                HostState::Empty,
+            ))),
+            "openSelector" => Some(Some(host(
+                vm,
+                "Ljava/nio/channels/spi/AbstractSelector;",
+                HostState::Empty,
+            ))),
+            "openChannel" | "openServerSocketChannel" | "openDatagramChannel" => {
+                // Channel-based networking is out of scope — but the
+                // methods must not stub-crash selector setup; null is
+                // contract-illegal yet survivable in practice since
+                // callers that reach here use socket factories instead.
+                Some(Some(V::Ref(0)))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Ljava/nio/channels/spi/AbstractSelector;"
+        || class == "Ljava/nio/channels/Selector;"
+    {
+        match name {
+            // No registered channels ever become ready — the empty-key
+            // contract with a zero event count. selectNow/select(long)
+            // share the answer since nothing asynchronous exists here.
+            "select" | "selectNow" => Some(Some(V::I32(0))),
+            "keys" | "selectedKeys" => Some(Some(host(
+                vm,
+                "Ljava/util/HashSet;",
+                HostState::List(Vec::new()),
+            ))),
+            "isOpen" => Some(Some(V::I32(1))),
+            "wakeup" => Some(Some(args[0])),
+            "close" | "<init>" => Some(None),
+            "provider" => Some(Some(host(
+                vm,
+                "Ljava/nio/channels/spi/SelectorProvider;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
     } else if class == "Ljava/nio/channels/FileChannel;"
         || class == "Ljava/nio/channels/spi/AbstractInterruptibleChannel;"
     {

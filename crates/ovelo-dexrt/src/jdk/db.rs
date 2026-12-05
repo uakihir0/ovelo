@@ -26,10 +26,10 @@ pub(crate) const P_CUR_ROWS: u32 = u32::MAX - 31;
 pub(crate) const P_CUR_POS: u32 = u32::MAX - 32;
 /// Original query uri/projection stamped at creation — `requery`
 /// re-runs the scan from these.
-pub(crate) const P_CUR_QURI: u32 = u32::MAX - 33;
-pub(crate) const P_CUR_QPROJ: u32 = u32::MAX - 34;
+pub(crate) const P_CUR_QURI: u32 = u32::MAX - 1300;
+pub(crate) const P_CUR_QPROJ: u32 = u32::MAX - 1301;
 /// Cursor-level content observers (`registerContentObserver`).
-pub(crate) const P_CUR_OBSERVERS: u32 = u32::MAX - 35;
+pub(crate) const P_CUR_OBSERVERS: u32 = u32::MAX - 1302;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;

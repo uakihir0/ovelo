@@ -7475,7 +7475,11 @@ impl Vm {
         // signal the census is for (ThreadLocal.<init> alone was 237 of
         // 411 lines in a tasks.org startup).
         if crate::dbg_flag("OVELO_STUBDBG") && name != "<init>" {
-            eprintln!("[stub] {trace} -> {ret} args={}", args.len());
+            let rc = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => crate::jdk::class_of(self, V::Ref(*h)),
+                _ => "-".into(),
+            };
+            eprintln!("[stub] {trace} -> {ret} args={} recv={rc}", args.len());
         }
         // Constructors on framework host classes are not real stubs:
         // the host model is structural (state lives in pseudo fields,
@@ -12213,6 +12217,7 @@ impl Vm {
 // dbg_flag's registry must answer consistently across repeated lookups
 // and distinct keys — the atomic claim path must not alias slots.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_registry_consistent_and_isolated() {
     static UNSET_A: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_A";
     static UNSET_B: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_B";
@@ -12232,6 +12237,7 @@ fn dbg_flag_registry_consistent_and_isolated() {
 // (RAFDBG, LATCHDBG, ...) query the bare name; a tracer that silently
 // never turns on wastes whole probe runs.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_prefixed_fallback_for_bare_names() {
     static BARE: &str = "TESTPROBE_BARE_FLAG_X1";
     assert!(!crate::dbg_flag(BARE), "nothing set yet");
