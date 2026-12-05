@@ -2478,3 +2478,65 @@ merged class with Room transaction continuations — disassembly this round)
 remain the prime suspect area for the resume corruption, together with
 the burst-pattern withContext re-entry. Next concrete step unchanged:
 isolated repro harness for main-attributed suspend/resume.
+
+## tasks.org empty-list root cause FOUND: migration path missing — CommonMigrations never constructed (Dec 5 cont.)
+
+Major reframing — the visual ground truth changes everything: tasks.org
+renders its scaffold PERFECTLY (top bar, bottom bar, FAB, texts all
+correctly placed and drawn). The compose measure/draw pipeline WORKS for
+composed content. The empty middle is a DATA problem, not a draw problem.
+
+Evidence chain (all verified this round):
+1. user_version stuck at 98; v98 tasks table lacks the `status` column
+   that the version-99 entity requires → every tasks query fails →
+   empty list. Manually adding the column + bumping to 99 changes the
+   frame entirely (white screen — different downstream failure).
+2. Room's open throws `IllegalStateException` inside
+   `RoomConnectionManager.onMigrate` — uncaught on multiple threads —
+   so the database NEVER opens successfully.
+3. SQL tracing (OVELO_DBDBG): the migration's ALTER never executes, the
+   post-migration validation queries (table_info) never run — the throw
+   happens BEFORE any migration SQL.
+4. The emulation itself is HEALTHY: PRAGMA user_version reads back 98
+   correctly, TEXT columns read correctly (`wal`, the room identity hash
+   all come back as proper Text), queries execute. The earlier belief
+   "TEXT columns come back null" does not reproduce on the bundled
+   driver path — the reads are fine.
+5. mtrace shows migration objects ARE constructed — but ONLY the legacy
+   `org/tasks/db/Migrations` set (MIGRATION_35_36, noop, migration_81_82
+   — the legacy file ends at MIGRATION_90_91!). NOT ONE
+   `CommonMigrations` construction in the whole run.
+6. Source confirms: `Migrations.migrations()` (legacy) ends at v91;
+   versions 92-99 including MIGRATION_98_99 exist ONLY in
+   `CommonMigrations.all` (org.tasks.data.db). AndroidModule.kt:124
+   wires CommonMigrations; ProductionModule.kt:44 wires legacy.
+7. CONCLUSION: the migration container for the main database lacks any
+   98→99 path because CommonMigrations is never constructed/registered
+   in the VM → findMigrationPath fails → IllegalStateException in
+   onMigrate → open fails → empty list, no INSERTs, task creation broken.
+
+OPEN LEAF (next session start here): why is CommonMigrations never
+constructed? Candidates: (a) the wrong dagger module builds the Database
+(ProductionModule legacy path winning over AndroidModule), (b) a static/
+object initialization ordering bug in the VM — `CommonMigrations.all` is
+an object property whose initializer never runs, (c) lazy provider never
+triggered. Decisive experiment: mtrace the database builder/provider
+methods (`AndroidModule`, `ProductionModule`, `Database;` constructor,
+`CommonMigrations` object <clinit>) and see which module creates the db
+and whether the migrations list is built. Then trace findMigrationPath's
+map operations if the container turns out populated.
+
+Secondary observations this round:
+- packed-switch implementation audited — no obvious bug, and a unit test
+  exists; OVELO_SWITCHDBG instrumentation already present.
+- R8 horizontally merges state machines: recompositionRunner$2 and
+  RoomConnectionManager continuations share merged dispatch on
+  $r8$classId — a packed-switch misdispatch here would corrupt coroutine
+  flow broadly; still unproven either way.
+- viewdbg invalidate lines now include class attribution: invalidations
+  DO fire on AndroidComposeView (16x/run) — the invalidation path works.
+- capture forensics: the owner capture re-runs only when invalidations
+  happen; since compose content is EMPTY (no rows), recapture correctly
+  yields little. The frame-chain/coroutine investigation may be moot for
+  tasks.org if the data fix alone populates the list — REASSESS after
+  the migration fix lands.

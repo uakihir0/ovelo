@@ -6735,7 +6735,7 @@ pub(crate) fn call(
             // are recaptured even while the app is otherwise idle.
             bump_invalid_seq(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] invalidate h{this} seq={}", invalid_seq(vm, this));
+                eprintln!("[viewdbg] invalidate h{this} {} seq={}", vm.dbg_class_of(this), invalid_seq(vm, this));
             }
             Some(None)
         }
