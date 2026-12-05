@@ -5017,3 +5017,15 @@ resume dispatch is (a) never enqueued, (b) enqueued and dropped, or
 (c) executed but immediately re-suspended into a dead wait. DisposableEffect
 launch path: rememberCoroutineScope → effect coroutine start —
 compare against a KNOWN-WORKING boot-time effect's trace.
+
+## cont.94 — DisposableEffect registrations fire post-tap (×140 impl constructions, only ×3 disposes)
+
+Effects register and stay alive — the composition side is healthy. The
+missing link is narrowed to: the effect coroutine created in the
+createCompositionCoroutineScope scope never resumes after its first
+suspension. K-9 control: navigation works there (pure-compose, single
+recomposer) — tasks.org's animation coroutines run inside the
+fragment-attached SUBcomposition (child recomposer). Prime suspect now:
+the child recomposer's frame clock / effect coroutine resumption differs
+from the root — investigate how subcomposition recomposers obtain their
+frame clock vs the root (Recomposer child sharing the parent's clock?).
