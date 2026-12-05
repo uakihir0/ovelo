@@ -8813,3 +8813,20 @@ on a non-checkbox target. This is hit-attribution fine-tuning
 territory with regression-guarded design (cont.213) — exact frames
 and ordering evidence here for any future fix. NOT a compose-input
 leaf: input demonstrably reaches the correct tree.
+
+## cont.228 — multi-digit arithmetic VERIFIED: 12+34=46 correct end-to-end through six scripted taps
+
+Extended calculator verification (capture:
+docs/captures/calc-multidigit.png): six scripted taps entering
+1,2,+,3,4,= produce the expression "12+34" and the correctly evaluated
+result "46" — multi-digit number assembly (digit accumulation into
+the input state across sequential taps), operator sequencing, and
+evaluation all correct. This exercises strictly more state machinery
+than the single-digit verification of cont.211: the input builder
+must append rather than replace across taps, which is the exact
+behavior that distinguishes a correct calculator model from a
+one-shot display. Combined evidence state for the fifth canonical
+app: boot rendering byte-deterministic (cont.214), single-digit
+arithmetic (cont.211), multi-digit arithmetic (cont.228), unit-
+converter navigation (cont.208-209) — the most thoroughly verified
+app in the project.
