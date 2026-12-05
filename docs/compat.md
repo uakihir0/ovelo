@@ -8096,3 +8096,24 @@ independently canonical-verified. The next concrete unit per this
 plan is the per-opcode step attribution measurement — pure
 instrumentation, zero risk, decisive for the whole program's
 direction.
+
+## cont.198 — DECISIVE: instance field access is 17.2% of all executed instructions — the layout redesign clears the decision bar
+
+Per-opcode-class step attribution (OVELO_OPCENSUS, new instrumentation)
+over 16M executed instructions on the K-9 focus workload: iget 13.8%,
+iput 3.3%, sget 1.7%, sput ~0%, array ops 2.9%, invoke 11.3%,
+object/array construction 3.1%, everything else 63.7%. Instance field
+access alone is 17.2% of every instruction the interpreter executes —
+above the 15% decision bar set in cont.197, and because each iget/iput
+currently pays a per-object HashMap lookup keyed by u64, the COST share
+exceeds the count share. Two consequences, both now evidence-backed:
+(1) the flat-slot layout redesign is justified — and unlike the
+AOT-only framing of cont.186/192, it pays in the INTERPRETER itself
+(direct index instead of hash lookup on 17% of all instructions)
+before any compilation exists; (2) the unit sequence stands as scoped
+in cont.197: per-class layout tables → flat Vec<V> storage with
+dynamic fallback → GC scan migration → AOT iget/iput against flat
+slots, each independently canonical-verified. Instrumentation note:
+the census costs one thread-local array increment per instruction
+behind the env flag, zero when disabled. Verified: dexrt suite green
+post-instrumentation; K-9 canonical exact post-fast-paths.

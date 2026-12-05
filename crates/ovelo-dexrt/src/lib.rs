@@ -10604,6 +10604,42 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        // Per-opcode-class step attribution (cont.197 decision input):
+        // decides whether the object-layout redesign clears the
+        // cost-benefit bar. Buckets: iget/iput, sget/sput, array ops,
+        // invokes, everything else. Behind OVELO_OPCENSUS; the count
+        // is a single thread-local array increment per instruction.
+        static OPCEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *OPCEN.get_or_init(|| std::env::var_os("OVELO_OPCENSUS").is_some()) {
+            thread_local! {
+                static OPS: std::cell::RefCell<[u64; 8]> =
+                    const { std::cell::RefCell::new([0; 8]) };
+                static OPTOT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let bucket = match op {
+                0x52..=0x58 => 0,          // iget family
+                0x59..=0x5e => 1,          // iput family
+                0x60..=0x66 => 2,          // sget family
+                0x67..=0x6d => 3,          // sput family
+                0x44..=0x51 => 4,          // array get/put/length
+                0x6e..=0x72 | 0x74..=0x78 => 5, // invokes
+                0x1f | 0x20 | 0x22..=0x25 => 6, // instance-of/new/new-array/filled-array
+                _ => 7,
+            };
+            let n = OPTOT.with(|t| {
+                let v = t.get() + 1;
+                t.set(v);
+                v
+            });
+            OPS.with(|o| o.borrow_mut()[bucket] += 1);
+            if n.is_multiple_of(4_000_000) {
+                let c = OPS.with(|o| *o.borrow());
+                eprintln!(
+                    "[opcen] iget={} iput={} sget={} sput={} arr={} invoke={} new={} other={}",
+                    c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]
+                );
+            }
+        }
         // Direct static read instead of the thread-local dbg_flag scan —
         // this check runs once per dex instruction.
         static ITRC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
