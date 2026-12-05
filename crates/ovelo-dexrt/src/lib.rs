@@ -9561,17 +9561,22 @@ impl Vm {
                                     *e += 1;
                                     *e
                                 });
-                                if c <= 512 {
+                                if c <= 20000 {
                                     if cs_on && full.contains("<init>") {
                                         // Name the caller one frame up the
                                         // shadow stack — constructor call
                                         // sites are the whole point of the
                                         // probe.
-                                        let caller = CSTK.with(|s| {
+                                        let (caller, caller2, caller3) = CSTK.with(|s| {
                                             let v = s.borrow();
-                                            v.len().checked_sub(2).and_then(|i| v.get(i).cloned())
+                                            let at = |back: usize| {
+                                                v.len()
+                                                    .checked_sub(back)
+                                                    .and_then(|i| v.get(i).cloned())
+                                            };
+                                            (at(2), at(3), at(4))
                                         });
-                                        eprintln!("[mxtrace] {full} caller={caller:?}");
+                                        eprintln!("[mxtrace] {full} caller={caller:?} c2={caller2:?} c3={caller3:?}");
                                     } else {
                                         eprintln!("[mxtrace] {full}");
                                     }

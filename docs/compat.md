@@ -7739,3 +7739,34 @@ per the standing directive. Net canonical state post-memoization: K-9
 (data-dependent md5, cont.179), MF shell rendering-correct with the
 documented staleness cosmetic. No pixel regressions attributable to
 the memoization or the zero-alloc cache anywhere in the sweep.
+
+## cont.182 — constructor call-site attribution executed: remember is NOT globally broken; constructions cluster in transition structure-building; the per-frame construction anomaly is a red herring for steady state
+
+The cont.169 attack-order step (1) probe is now executed
+(OVELO_MXTRACE=ParcelableSnapshotMutableState + OVELO_CALLSTACK, with
+the shadow stack extended to three frames up — instrumentation landed,
+print cap raised 512→20000 after the first run saturated it during
+boot). Frame-correlated results over a 15-frame throttled K-9 focus
+run: constructions per frame [1, 211, 0, 34, 44, 0, 81, 343, 258, 5,
+12, 21, 0, 0, 0] — heavy construction ONLY in frames that compose new
+content (post-tap navigation/focus transitions, legitimate one-time
+structure building), and ZERO construction in idle steady-state
+frames. Steady-state tail attribution is dominated by
+Transition$TransitionAnimationState ← Transition$DeferredAnimation
+(20 hits) with small cursor-adjacent counts
+(BasicTextFieldKt/OutlinedTextFieldKt); the animation machinery
+constructs its states at animation start, not per-frame. KEY
+INVERSION of the cont.164-165 framing: since idle frames both
+construct nothing AND still recompose 15-16 groups costing ~90k
+steps, the steady-state cost CANNOT be remember failure — it is
+pure invalidation-granularity: existing scopes re-execute because
+snapshot writes invalidate composition-observed scopes that should
+have been draw-only. The construction anomaly is closed as a
+structure-building artifact. Remaining decisive probe (cont.169 item
+4, now the single open question): which states written per frame
+invalidate which scopes — trace SnapshotStateObserver scope recording
+vs the write set. NOTE: the MXSAMPLE sampler run failed to produce
+data (18-line log — the boot barely progressed in the window; the
+sampler prints every 2^22 entries which boot-phase throttled runs may
+not reach per frame); sampler-based steady-state attribution needs a
+longer or unthrottled window.
