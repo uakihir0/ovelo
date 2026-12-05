@@ -14317,6 +14317,23 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
                 Some(Some(xml::parser_or_throw(vm, id, doc)?))
             }
+            "openRawResourceFd" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let res = resources_for_args(vm, args);
+                let bytes = res
+                    .and_then(|r| r.file_path(id).map(str::to_string))
+                    .and_then(|p| res.and_then(|r| r.read(&p)));
+                Some(Some(match bytes {
+                    Some(b) => {
+                        let h = vm.alloc_host(
+                            "Landroid/content/res/AssetFileDescriptor;",
+                            HostState::Bytes(std::rc::Rc::new(b), 0),
+                        );
+                        V::Ref(h)
+                    }
+                    None => V::Ref(0),
+                }))
+            }
             "openRawResource" | "getRawResource" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                 let res = resources_for_args(vm, args);
@@ -15264,10 +15281,15 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname));
             };
             Some(Some({
-                let h = vm.alloc_host(
-                    "Ljava/io/ByteArrayInputStream;",
-                    HostState::Bytes(std::rc::Rc::new(b), 0),
-                );
+                // openFd/openNonAssetFd hand the caller a parcelled
+                // descriptor, not a stream — returning the stream type
+                // crashes the caller's cast before any bytes are read.
+                let d = if name == "open" {
+                    "Ljava/io/ByteArrayInputStream;"
+                } else {
+                    "Landroid/os/ParcelFileDescriptor;"
+                };
+                let h = vm.alloc_host(d, HostState::Bytes(std::rc::Rc::new(b), 0));
                 if crate::dbg_flag("OVELO_ASSETDBG") {
                     eprintln!("[asset] {name} '{fname}' -> stream #{h}");
                 }
