@@ -10747,6 +10747,7 @@ fn is_text_input_layout(vm: &Vm, h: u32) -> bool {
 /// collapse the runaway empty-label case back to one input row plus the
 /// floating-label inset.
 fn text_input_measure_fixup(vm: &mut Vm, this: u32, ph: i32) {
+    text_input_measure_fixup_w(vm, this);
     if !is_text_input_layout(vm, this) {
         return;
     }
@@ -10759,6 +10760,39 @@ fn text_input_measure_fixup(vm: &mut Vm, this: u32, ph: i32) {
     let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
     if cur > desired {
         pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(desired, ph, true)));
+    }
+}
+
+/// Width counterpart: a match_parent-width TextInputLayout inside an
+/// AT_MOST offer must fill the offer — the wrap-content circular chain
+/// (empty edit field measures padding-only) otherwise collapses the whole
+/// input row to a 12px sliver and the password field is invisible even
+/// though the spec offer was generous. AOSP never hits this because real
+/// layout XML constrains the width chain; the fallback here approximates
+/// the match_parent contract.
+fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
+    if !is_text_input_layout(vm, this) {
+        return;
+    }
+    let lp_obj = match pseudo_get(vm, this, P_LP) {
+        Some(V::Ref(l)) => l,
+        _ => 0,
+    };
+    let lp_w = lp_field(vm, lp_obj, "width")
+        .and_then(|v| lp_px(vm, v))
+        .or_else(|| attr_find(vm, this, "layout_width").map(|v| len_v(vm, v)))
+        .unwrap_or(-2);
+    let cur = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+    // The width spec is not passed in — read the recorded spec the measure
+    // handler stored for this pass.
+    let wspec = pint(vm, this, P_MEAS_WSPEC);
+    let offer = (wspec as u32 & 0x3FFF_FFFF) as i32;
+    let at_most = wspec as u32 & 0xC000_0000 == 0x8000_0000;
+    if lp_w == -1 && at_most && cur < offer {
+        if crate::dbg_flag("OVELO_MEASDBG") {
+            eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer}");
+        }
+        pseudo_set(vm, this, P_MEAS_W, V::I32(offer));
     }
 }
 
