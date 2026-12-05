@@ -2803,3 +2803,33 @@ the Main dispatcher — if unimplemented/stubbed, the continuation wrapper
 kotlinx relies on for resumption never forms and all resumes fall to the
 submitting scheduler — CHECK FIRST: interceptContinuation is the one
 dispatcher method never audited.
+
+## interceptContinuation implemented — unaudited hole found, fix landed, rows still missing (Dec 5 cont. 11)
+
+`CoroutineDispatcher.interceptContinuation` was COMPLETELY unimplemented
+in the host Main dispatcher shim — zero occurrences in the codebase. In
+kotlinx this builds the DispatchedContinuation wrapper every resume
+depends on; without it the generic host-object fallback answered with a
+placeholder, so Main-launched coroutines lost dispatch-back and resumed
+on whatever thread completed them — the exact mechanism behind
+`repeatOnLifecycle` running inside the CoroutineScheduler and the
+lifecycle enforcement crashes. Implemented by instantiating the real dex
+`kotlinx/coroutines/internal/DispatchedContinuation` with (dispatcher,
+continuation) — class presence verified in the APK dex.
+
+First results: no instantiate failures, zero lifecycle crashes in the
+measured run; new sidebar queries observed (tagdata/places counts) but
+the tasks ROW query still does not fire and the scaffold md5 is
+unchanged. Critical verification gap: it is NOT yet confirmed the shim
+even FIRES — interception is invoked on whatever ContinuationInterceptor
+sits in each coroutine context, and if upstream context construction
+never puts the host dispatcher there (the unanswered question), the shim
+never runs. NEXT: (1) add a fire counter to the interceptContinuation
+arm; (2) if it never fires, trace where coroutine contexts get their
+interceptor — check whether the host `get` shim (answers only for
+ContinuationInterceptor keys by class-name match) actually recognizes
+the key object the app passes — the key recognition is string-based
+(`contains("ContinuationInterceptor")`) and R8 may rename or wrap the
+key class, in which case context.get(ContinuationInterceptor) answers
+null and EVERY interception silently never happens — this would be a
+shallower root cause producing the identical symptom chain.

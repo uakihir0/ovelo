@@ -2932,6 +2932,33 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
             Some(Some(V::I32((!on_main) as i32)))
         }
+        // `interceptContinuation` is what builds the DispatchedContinuation
+        // wrapper kotlinx relies on for dispatch-back on resume. Without it
+        // the generic stub minted a placeholder object, so every coroutine
+        // launched on Main lost its dispatch-back wrapper entirely: resumes
+        // executed on whatever thread completed them (the kotlinx scheduler
+        // workers), lifecycle enforcement crashed, and Main-dispatched
+        // chains died after their first suspension — the tasks.org row
+        // query never completing is the downstream symptom. Instantiate the
+        // real dex class with (dispatcher, continuation).
+        "interceptContinuation"
+            if args.len() >= 2
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h),
+                    Some(Obj::Host { desc, .. }) if desc == "Lkotlinx/coroutines/MainCoroutineDispatcher;"
+                )) =>
+        {
+            match vm.instantiate_with(
+                "Lkotlinx/coroutines/internal/DispatchedContinuation;",
+                &[args[0], args[1]],
+            ) {
+                Ok(h2) => Some(Some(V::Ref(h2))),
+                Err(e) => {
+                    eprintln!("[dexrt] interceptContinuation instantiate failed: {e}");
+                    Some(Some(args[1]))
+                }
+            }
+        }
         "dispatch" | "dispatchYield"
             if args.len() >= 3
                 && matches!(args.first(), Some(V::Ref(h)) if matches!(
