@@ -4449,3 +4449,25 @@ RendezvousChannel with no waiting receiver DROPS the value silently — if
 the collector coroutine re-subscribes late or is dead, every click is a
 silent no-op with exactly the observed signature: full publish machinery,
 zero navigation.
+
+## cont.70 — multi-tap discrimination: row-tap failure is systematic, not a race
+
+Five consecutive taps across both rows and varied x-positions ("Call mom",
+"Write report", x=455/480/520) — zero navigation events, list unchanged.
+Bimodality test negative: the drop is systematic (dead consumer or
+structurally-lossy publish), not a timing race where a receiver is
+occasionally waiting. Combined evidence chain for the leaf: performClick
+fires (touchdbg) → getChannel fires (mtrace) → channel machinery burst
+including receive activity AND a cancel pair (cont.69) → navigate never
+attempted (cont.68). The consumer-side collection — most likely a
+lifecycle-scoped or viewmodel-scoped collect of the adapter click channel —
+never acts. Remaining discriminators for the next segment, in order:
+(1) dex-read DragAndDropRecyclerAdapter publish semantics (trySend vs send
+vs SharedFlow.emit — the class is in org/tasks/tasklist) and identify the
+collector (TaskListFragment in com/todoroo/astrid/activity), (2) trace
+whether the collector coroutine for that channel is alive at tap time —
+the recreate fix repaired regressed lifecycles but a collector started in
+a scope that died for another reason would show exactly this signature,
+(3) handle-lineage trace of the cancelled channel vs the adapter channel.
+Note the separate gear/interop-input leaf (cont.66-67) is unaffected by
+this analysis.
