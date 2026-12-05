@@ -5119,3 +5119,23 @@ it. Distinguish with DRAINDBG class evidence: capture main= flag for
 compose-runtime continuation classes post-tap (DispatchedContinuation /
 DisposeEffect coroutine classes) — if main=false for compose machinery,
 that's the bug; trace back to where the attribution was first recorded.
+
+## cont.100 — methodology correction: input delivery is not guaranteed; co-trace navigation proof
+
+Time-filtered post-tap drain analysis: essentially ZERO main-queue items
+run post-tap (1 DefaultExecutor only) — but this is contaminated by input
+uncertainty: computer-tool clicks do not provably deliver in every run
+(the te2 run proved navigation via edit-composable inits; drain runs lack
+any navigation proof, so their empty post-tap windows may simply be runs
+where the click missed). METHODOLOGY RULE going forward: every tap
+experiment must co-trace OVELO_MTRACE=compose/edit — the run is only
+valid if TaskEditScreenKt inits appear; otherwise discard the run.
+
+Also decoded this stretch: dispatchCallback$1.doFrame is a flag-guarded
+GLOBAL flush (scheduledFrameDispatch must be true; it flushes every
+FrameCallback in toRunOnFrame) — re-arming consumed instances is a no-op
+because the flag is consumed, explaining re-arm flakiness. The chain only
+revives if a fresh withFrameNanos registration re-posts. And composition
+DOES run post-tap (edit composable inits ×4-27) — the composition side is
+proven working; only animation progression (frame-driven recomposition)
+is frozen.
