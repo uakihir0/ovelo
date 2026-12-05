@@ -266,6 +266,8 @@ const P_LAYOUT_DONE: u32 = u32::MAX - 52;
 pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 const P_MEAS_W: u32 = 0xFFFD_FFE5;
 const P_MEAS_H: u32 = 0xFFFD_FFE4;
+const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
+const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
@@ -1261,6 +1263,8 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             marked = true;
         }
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
+        pseudo_set(vm, cur, P_MEAS_WSPEC, V::I32(i32::MIN));
+        pseudo_set(vm, cur, P_MEAS_HSPEC, V::I32(i32::MIN));
         cur = match pseudo_get(vm, cur, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
@@ -6186,7 +6190,14 @@ pub(crate) fn call(
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
-            if vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            let ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            let cache_hit = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v) == Some(ws_raw)
+                && pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v) == Some(hs_raw)
+                && pseudo_get(vm, this, P_MEAS_W).is_some();
+            pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
+            pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
+            if !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 let r = vm.call_virtual_rt(
                     this,
                     "onMeasure",
