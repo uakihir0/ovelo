@@ -2760,7 +2760,20 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // the measure while the owner still has a zero frame.
         let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
             && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true))) {
+        // EXPERIMENT (env-gated): late-added interop subtrees (fragment
+        // containers embedded in compose) never receive dex-side measure —
+        // compose placement runs but nothing bridges frames into the
+        // pseudo-view — so force-drive measure/layout for zero-framed
+        // dex-parented non-compose views, capped like the root scan.
+        let interop_zero = std::env::var_os("OVELO_INTEROP_REDRIVE").is_some()
+            && parent_is_dex
+            && !info.desc.contains("compose")
+            && !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
+            && ovelo_dexrt::zero_redrives(vm, h) < 24;
+        if interop_zero {
+            ovelo_dexrt::bump_zero_redrives(vm, h);
+        }
+        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true)) || interop_zero) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);

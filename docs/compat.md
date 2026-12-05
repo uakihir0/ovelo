@@ -4783,3 +4783,34 @@ interop) or by host re-drive. EXPERIMENT NEXT: env-gated interop re-drive
 (FragmentContainerView etc) regardless of parent_is_dex; if the edit
 screen materializes, the leaf is understood end-to-end and the fix is
 shaped.
+
+## cont.84 — interop re-drive experiment null; setFrame tracing structurally blind; consolidated state
+
+Results of the host-side attack on the late-interop leaf:
+1. The containers ARE in the host-walked pseudo-tree (walk visits
+   FragmentContainerView ×80, ViewFactoryHolder ×90, ComposeView/
+   AndroidComposeView ×117 in tap-window passes) — the tree is complete;
+   the failure is purely frames/visibility, not registration.
+2. OVELO_INTEROP_REDRIVE experiment (env-gated force measure+layout of
+   zero-framed dex-parented non-compose views, capped ×24): NULL result —
+   edit screen still invisible, center-screen hit test still passes
+   through to the RecyclerView. Either the drive fires but the dex
+   measure/layout still yields zero content frames, or hit-test/layout
+   qualification excludes them for another reason.
+3. setFrame-level tracing is structurally blind: View layout internals
+   are host-implemented skeletons — dex-side setFrame frames rarely exist
+   (×2 at boot) — so dex tracing cannot distinguish "layout never runs"
+   from "layout runs host-internally". Future probes must instrument the
+   HOST frame_set/write path directly (host-side logging in
+   frame_set/guest walk keyed on handle), not dex method entries.
+CONSOLIDATED LEAF STATE (for the next segment): the entire dex side is
+proven healthy end-to-end — click, channel, fragment transaction, full
+fragment lifecycle to RESUMED, view creation, compose measure AND
+placement, invalidation propagation, draw traversal reaching containers.
+The single missing link is host pseudo-frames for the late-added interop
+subtree. Next concrete step: instrument frame_set (host, view.rs:6386
+path) with handle-keyed logging at tap time — if containers never appear
+there, the dex layout pass truly never reaches them and the break is in
+compose's interop placement→view.layout bridging (trace the
+AndroidViewsHandler layout pass in dex: filter viewinterop); if they DO
+appear with zero or degenerate rects, measure inputs are wrong.
