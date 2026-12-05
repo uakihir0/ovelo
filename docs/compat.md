@@ -7815,3 +7815,50 @@ but the performance floor argument stands regardless: even perfect
 granularity leaves legitimate animation-driven recomposition at 100k+
 interpreter steps/frame, so AOT coverage is the primary program and
 granularity is secondary).
+
+## cont.185 — AOT coverage tier 1 landed: reference types admitted to the signature gate; 9.47% → 10.18% dispatch coverage
+
+First expansion of AOT coverage beyond the int-only whitelist:
+reference types (`L`/`[`) are now admitted to the signature gate since
+references are handle bit patterns in the i64-slot ABI and the
+whitelisted move/return operations are exact bit copies; return-object
+(0x11) added to the whitelist and the three terminator-classification
+sites that excluded it. Regression test
+`aot_object_param_and_return_bit_exact` (fails before the patch —
+enable_aot compiles 0 of 1 object methods) verifies reference and null
+round-trip bit-exact through the compiled body. Measured on the K-9
+focus workload: native dispatch share 9.47% → 10.18% — small as
+predicted (pure reference-shuffling bodies are rare); the tier's real
+value is infrastructural — the ABI is now proven correct for reference
+values end-to-end, which every later tier depends on. dexrt 239/239 +
+framework 26/26 green. Next tier per the cont.184 ordering: iget/iput
+with baked field offsets — the first tier covering real getter/setter
+bodies (state record access is extremely hot in compose). That tier
+needs a resolution-fallback trap design and is a dedicated unit.
+
+## cont.186 — AOT tier-2 feasibility verdict: blocked on object-layout redesign; the program's real next step is flat field slots
+
+Structural finding from the tier-2 scoping: instance fields in ovelo
+are stored as a per-object `HashMap<u64, V>` keyed by global field idx
+(value.rs — the design avoids cross-class slot aliasing), NOT a flat
+slot array. AOT-compiled iget/iput would therefore need a hash lookup
+per field access — essentially interpreter cost — making opcode-level
+expansion pointless until object layout is redesigned to flat slots
+with baked offsets. That redesign touches allocation, GC scanning, and
+every field access path — a multi-session project of its own. ALSO
+found: the interpreter already hot-paths simple getter-shaped methods
+(`simple_getter_cache`, per the cache inventory at lib.rs:672), so a
+large fraction of the tier-2 target methods already bypass full frame
+setup; the marginal value of compiling them natively is smaller than
+the cont.184 ordering assumed. REVISED AOT program ordering: (1) flat
+object layout redesign (the unlock for everything — measure first:
+what fraction of missed dispatch time is field-access-heavy bodies);
+(2) only then iget/iput compilation; (3) invoke marshalling reduction
+in the interpreter is coverage-independent and likely higher value
+per unit effort than either — every dex invoke allocates a fresh
+Vec<V> and copies it again into the callee frame (cont.173c), but the
+change is invasive (hundreds of call sites) and needs a careful
+ABI-compatible design. The realistic near-term performance ceiling
+without these is the current ~1500 steps/ms; the invalidation
+granularity correctness leaf (cont.182-183) remains open but secondary
+for the same reason.
