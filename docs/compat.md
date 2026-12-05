@@ -4908,3 +4908,31 @@ maxH=640; the degenerate chain carried maxW=0/maxH=0.
 
 Regression test `dead_frame_chain_rearms_against_last_live_callback` (fails
 without the re-arm). 198/198 dexrt green.
+
+## cont.89 — re-arm ring: GC rooting fixed, but pulses alone don't revive the transition
+
+Evidence chain (DRAINDBG+FRAMEDBG multi-run):
+1. Unrooted ring handles were recycled — doFrame fired on unrelated objects
+   (LanguageQualifier, steps=0). Fixed: ring is now a GC root (committed).
+2. Post-rooting, pulses hit real classes — but 800/818 fire on the one-shot
+   ProfileInstallerInitializer lambda vs only 18 on the real compose frame
+   clock (AndroidUiDispatcher$dispatchCallback$1). The ring is dominated by
+   one-shot junk because nothing evicts non-reposting callbacks.
+3. Frames STILL degenerate (wide=2 narrow=22) even with 18 real frame-clock
+   pulses — re-arming alone does not resume the transition.
+
+OPEN HYPOTHESES (next unit, in order):
+a. The 18 real pulses may all be boot-window — need per-pulse timestamps
+   relative to the tap. If zero fire post-tap, the chain never actually dies
+   in the way the re-arm assumes (the waiter never posts, so chain death is
+   a symptom not the cause).
+b. Eviction design tension: evicting non-reposting callbacks on fire cleans
+   the ring but also evicts the frame-clock instances (each frame posts a
+   fresh instance) — at chain death the ring may hold no frame-clock handle.
+   Candidate: never evict instances whose class is a re-posting class seen
+   historically, or key the ring by class descriptor (one handle per class,
+   refreshed on each post) so the frame-clock class always has a live entry.
+c. Deeper alternative: the transition coroutine may never reach
+   withFrameNanos at all — the original FRAMEPULSE success may have been
+   timing luck. Verify by tracing whether the enter-transition animation
+   coroutine starts post-tap (transition classes in mtrace).
