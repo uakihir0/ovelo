@@ -7590,3 +7590,36 @@ window's view hierarchy (addView/contentView install path) and whether
 it receives measure specs. Both are checkable with existing
 instrumentation (VIEWDBG tree walks, the measure-chain cimpl tracing)
 in the next unit. Session state fully persisted through cont.174i.
+
+## cont.175 — THE BLANK WAS A TIMING ARTIFACT: tasks.org renders correctly at t=60s+; the entire regression framing collapses; boot-latency is the real leaf
+
+Methodology-breaking discovery: a long-window capture series (30/60/90/120/150s)
+shows tasks.org transitioning from pure-white at t=30 to fully rendered
+at t=60 — stable through t=150 — with correct content: 'My Tasks'
+title, settings gear, task rows ('Write report' under 'No due date'),
+'Completed' section, bottom navigation, FAB. THE BLANK SCREEN NEVER WAS
+A REGRESSION. Every piece of evidence gathered in cont.174-174i is
+consistent with this: the pipeline executes, measures heal, draws run —
+because nothing is broken; the first content simply takes 30-60s to
+arrive in the debug build. Collapsed consequences: (1) BOTH bisects
+were invalid — the oracle captured at 30s, before first render at ANY
+commit, so every commit read 'bad' regardless of the code; the
+first-bad verdicts (702bf962) are artifacts, formally retracted. (2)
+The fresh-store tests that 'never opened a window' were doubly invalid:
+deleting the store directory removes the install registration itself
+(cli.app.not_installed), and selective data-deletion still produces the
+byte-identical 30s blank because 30s is pre-render regardless of data.
+(3) The NumberFormatException in drawer filter loading is real but its
+causal weight for the visual outcome is unknown; it may be benign app
+behavior under missing data. (4) THE REAL LEAF is boot latency: why
+does first content take 30-60s in the debug build when K-9 renders in
+~20s? Candidate costs: Room database open/migration validation, the
+compose heavy-frame cost documented in cont.163-173, first-composition
+complexity of tasks.org's data-driven screen. (5) METHODOLOGY RULE
+recorded for all future verification: captures before 60s at bare boot
+are meaningless for compose apps in the debug build; readiness must be
+frame-count or content based, or captured at 90s+. The tasks.org bare-boot
+canonical md5 af63e468ead9bac5c7ddae35b6bb6ca4 (t=60+, stable) is the
+new reference for the with-store boot state. Note the capture shows a
+small red circular artifact center-screen — possibly a loading
+indicator mid-fade or a minor rendering leaf, unjudged.
