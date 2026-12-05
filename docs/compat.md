@@ -9478,3 +9478,39 @@ is structural, independent of transition timing. The leaf is in the
 compose runtime's slot-table/group reuse as executed by the dex
 interpreter — recomposition re-executes correctly (visuals update) but
 remembered state carrier identity is not preserved.
+
+## cont.252 — failing-first typing regression harness LANDED: tools/typing-verify.sh
+
+Permanent executable regression test for the composition write-path bug:
+`tools/typing-verify.sh` runs the deterministic nav+typing script
+(tools/k9-typing-script.txt — the cont.236 waitidle-based sequence),
+captures the window BEFORE killing the app (ordering matters — fixed),
+and asserts typed-text visibility via tools/typing-detect.py. Verified
+behavior on current main: 16/16 keystroke readbacks committed, detector
+finds 8 bright columns (threshold 20), exits 1 with "FAIL: field empty
+despite 16 committed keystrokes". When the write-path bug is fixed this
+exits 0 — the project's sharpest end-to-end correctness gate. Exit 2 =
+harness failure (no window / keys not dispatched), distinct from the
+product bug.
+
+## cont.253 — composition generation analysis refined: the 5-parallel-setContent pattern is consistent with Scaffold subcomposition slots, probably normal
+
+Re-examining the cont.249/250 generation evidence: the five parallel
+`setContent` calls per generation map exactly onto Scaffold's subcomposed
+slots (content/topBar/bottomBar/fab/snackbar via SubcomposeLayout), and
+nav transitions legitimately dispose+recreate them. The identical handles
+across generations are explainable by GC handle recycling. Assessment:
+the generation churn is probably NORMAL compose behavior, which refocuses
+the leaf on the narrow question — why the input session's mutation
+coroutines are parented (directly or transitively) into a scope forgotten
+during the transition even though the session is established after it.
+Two candidate mechanisms, in order of plausibility: (1) coroutine-context/
+job mis-parenting in dex execution of kotlinx.coroutines machinery — the
+mutation coroutine inherits a Job captured through the input-connection/
+session creation chain that belongs to the pre-transition composition
+context; (2) slot-table reuse failure specifically for the text-field
+subtree despite general remember correctness (navigation state demonstrably
+survives — cont.257 — so wholesale remember failure is unlikely).
+Discriminating probe (queued): trace the Job object lineage — the parent
+job of the MutatorMutex mutation continuations vs the job of the live
+composition coroutine scope.
