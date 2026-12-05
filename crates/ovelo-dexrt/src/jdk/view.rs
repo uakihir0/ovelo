@@ -8640,6 +8640,8 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
     }
 }
 
+/// Drive dynamically-added fragments through their lifecycle for the
+/// given activity — scans fragment managers and attached stores.
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // The scan walks manager/store object graphs — far too expensive
     // for every frame. Fragments appear in bursts during navigation, so
