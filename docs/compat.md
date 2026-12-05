@@ -9639,3 +9639,48 @@ next session: verify whether the choreographer frame callbacks that
 compose registers ever fire in the correct order relative to the
 recomposer's recomposition passes (frame-callback trace vs redrive pass
 interleaving).
+
+## cont.260 — architectural deviation identified: key/IME input bypasses the main looper queue — synchronous dispatch in the frame-loop input step
+
+Code evidence: `ovelo-cli/src/main.rs` script/host key path calls
+`vm.dispatch_key(...)` synchronously; `jdk/view.rs dispatch_key` walks the
+view tree and invokes dex `dispatchKeyEvent` → commitText INLINE at that
+point. On real Android all input travels through the main looper queue,
+totally ordered with frame callbacks, IME operations and recomposition
+triggers on the main thread. In ovelo, input handling runs at whatever
+point the frame loop injects it, and commitText's snapshot writes notify
+observers synchronously mid-dispatch — reentrant composition work nested
+inside input handling, an ordering real Android never produces. This
+deviation is structural (timing-independent — consistent with the
+cont.251/254 refutations) and is the sharpest remaining ovelo-native
+root-cause candidate for the session-establishment ordering inversion of
+cont.258 (session establishes into a composition structure that the
+immediately-following recomposition then discards). Cheapest decisive
+experiment for the next session: route scripted/host key dispatch through
+the main looper queue (enqueue a runnable that performs dispatch_key
+instead of calling it inline) and rerun tools/typing-verify.sh — if the
+ordering inversion is the leaf, the establish→forget window closes and
+typing lands. Same consideration for touch dispatch. Caveat: the VM is
+cooperative single-threaded, so the change is about event ORDERING within
+the frame loop, not threading.
+
+## cont.261 — segment summary: write-path investigation evidence chain complete to the architectural leaf
+
+This segment advanced the typing write-path bug from "composition state
+empty" (cont.240) to a precise architectural leaf through eliminative
+evidence: waitidle starvation fixed (58ea0781); churn-suppression and
+batch-termination refuted (cont.241/242); readback proved session-local
+accumulation (cont.243); regression predates cont.191 (cont.245);
+composition-churn shared across both compose victims (cont.248);
+composition destruction during typing refuted — the field composable is
+alive throughout (cont.250/255); timing-ordering refuted both directions
+(cont.251/254); the input session's own RememberedCoroutineScope is
+created post-establishment and forgotten 4 lines later, never replaced
+(cont.258); slot-table reuse works during typing (cont.259: balanced
+restart groups, 12:1 reuse ratio); zero cancellation machinery during
+typing — mutations die into a pre-cancelled context (cont.256); redrive
+is load-bearing for all compose rendering — natural frame scheduling
+never operates (cont.259); input bypasses the main looper queue
+(cont.260). tools/typing-verify.sh is the permanent failing-first gate
+(16/16 committed keystrokes, exit 1). dexrt 274/274, framework 26/26,
+canonical byte-exact ×3 throughout.
