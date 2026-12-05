@@ -68,7 +68,7 @@ Legend:
 | Shader Editor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders — toolbar with page indicator (1/32), clock/eye/overflow icons, bottom symbol-key bar — shader preview area black (GLSL rendering pipeline unverified) |
 | Wave Lines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas with add FAB renders; wave animation absent without interaction — initial canvas state correct-ish but animated content unverified |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens but content renders blank-white — unverified whether empty-library initial state or a render gap |
-| Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟡 | Zero stubs; onCreate crashes in androidx.savedstate — `Restarter must be created only during owner's initialization stage`: SavedStateRegistryController.performRestore runs while the host-driven lifecycle already reports a past-INITIALIZED state. Lifecycle-stage ordering family — needs the lifecycle state machine modeled against the real initialization sequence |
+| Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots clean — zero stubs/crashes. Was the savedstate initialization-ordering crash: legacy (pre-2.2) androidx ReportFragment dispatches owner lifecycle events from its own fragment callbacks with no SDK_INT gate, and ovelo drove fragment onStart/onResume synchronously inside executePendingTransactions — the activity registry hit RESUMED before performRestore ran. Fixed by deferring the fragment lifecycle tail to the frame loop, matching the platform's activity-state capping |
 | AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Boots clean — zero stubs/crashes after the IME-enumeration and ScaleGestureDetector surface batch. Known edge: one `List.iterator()` stub observed pre-fix on an object whose declared type is the bare interface but whose backing store is not list-shaped — rare shape-mismatch family, watch for recurrences |
 | dev.davidv.translator | `dev.davidv.translator` | 🔴 | Boot blocked architecturally: app is uniffi/JNA-bound to native Rust translation libraries. `com.sun.jna.Native.<clinit>` NPEs in `isCompatibleVersion` because the JNI bridge cannot service JNA's native methods (getNativeVersion et al. return null); even past that, JNA Structure serialization needs real native memory ops. Supporting this family means a real JNI execution environment for arbitrary native exports — major architectural work, documented as a known limitation |
 | phyphox | `de.rwth_aachen.phyphox` | 🔴 | Deep asset/XML parsing failure — experiment definitions are XML resources parsed through a path that loses data (asset bytes read correctly; failure is downstream in the XML pipeline). Systemic-investigation candidate alongside the Aegis SearchView partial-construction family |
@@ -10268,3 +10268,26 @@ isolation/generation). NEXT PROBE: MTRACE=MutableState;.setValue with
 MTRACEDUMP receiver+arg — classify writes by receiver handle and arg
 content in the typing window; compare correct-write receivers against
 empty-write receivers.
+
+## cont.282 — correct writes LAND then get OVERWRITTEN by empty writes into the same state object — the overwrite source is the final leaf
+
+MutableState;.setValue interface-trace with arg dumps (k9msv2.log):
+the correct TextFieldValues ARE written — receiver h72910 gets all 16
+correct per-keystroke writes. But the SAME receiver h72910 also
+receives 10 empty-value writes, and the final writes in the typing
+sequence are empty (lines 3976/4018 after the last correct "om" write
+at 3955) — the field ends empty because empty overwrites correct.
+A second receiver h73104 gets 11 empty writes. The empty writes
+interleave with typing (lines 2322/2539/2738/2955 vs correct writes
+starting 2195) — each correct write is overwritten before the next
+key, but accumulation survives because apply uses the persistent
+session EditBuffer, not the state. Prime mechanism hypothesis: the
+updateState no-op gate (cont.278 session mismatch) keeps the adapter
+state empty; the recomposition/churn sync loop then pushes the empty
+adapter state back into the field state — self-sustaining overwrite
+cycle rooted in the session-identity mismatch of cont.256-264.
+Caller-attribution instrumentation now committed (mtrace lines append
+`<- caller-method`) — the running probe will name exactly which method
+writes the empty values, discriminating: (a) composition updateState
+sync (session-mismatch root), (b) connection recreation pushing stale
+adapter state, (c) app-side reset logic.

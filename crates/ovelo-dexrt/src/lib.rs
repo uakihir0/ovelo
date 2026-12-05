@@ -16,6 +16,7 @@ mod res_attrs;
 mod value;
 
 pub use aot::Aot;
+pub use jdk::android::flush_fragment_lifecycle;
 pub use jdk::view::{
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root,
     mark_content_frame_layout_done, mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
@@ -788,6 +789,10 @@ pub struct Vm {
     /// by `FragmentTransaction.commit` (AOSP posts them to the main
     /// loop; running them inside the commit frame corrupts the caller).
     pub pending_frag_tx: Vec<u32>,
+    /// Fragments whose attach finished but whose lifecycle tail
+    /// (onActivityCreated/onStart/onResume) must fire after the current
+    /// activity callback completes — see flush_fragment_lifecycle.
+    pub pending_frag_lifecycle: Vec<u32>,
     /// AsyncTaskLoader instances owed a background-load pass on the next
     /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
     /// results can arrive before the activity's own onCreate finishes.
@@ -1606,6 +1611,7 @@ impl Vm {
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
+            pending_frag_lifecycle: Vec::new(),
             pending_loaders: std::collections::VecDeque::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
@@ -7797,6 +7803,28 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Caller-attribution stack for mtrace (cont.281 investigation):
+        // the trace hook fires inside the callee's dispatch, so the
+        // caller is whatever invoke_inner frame is outermost-active.
+        // Guarded push/pop keeps the stack correct across every return
+        // path. Only maintained when MTRACE is active.
+        struct CallerGuard;
+        impl Drop for CallerGuard {
+            fn drop(&mut self) {
+                CALLER_STACK.with(|c| {
+                    c.borrow_mut().pop();
+                });
+            }
+        }
+        thread_local! {
+            static CALLER_STACK: std::cell::RefCell<Vec<GIdx>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let _caller_guard = if crate::dbg_value("OVELO_MTRACE").is_some() {
+            CALLER_STACK.with(|c| c.borrow_mut().push(midx));
+            Some(CallerGuard)
+        } else {
+            None
+        };
         if crate::dbg_flag("OVELO_CRYPTODBG") {
             use std::cell::Cell;
             thread_local! {
@@ -7956,7 +7984,16 @@ impl Vm {
                                 } else {
                                     String::new()
                                 };
-                                eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
+                                let caller = CALLER_STACK.with(|c| {
+                                    let st = c.borrow();
+                                    let n = st.len();
+                                    if n >= 2 {
+                                        self.describe_method(st[n - 2]).to_string()
+                                    } else {
+                                        "?".to_string()
+                                    }
+                                });
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}");
                                 // OVELO_MTRACEDUMP: dump the receiver's
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.
