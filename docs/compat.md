@@ -10104,3 +10104,28 @@ consumer disassembly in devin-remote-overflows shell-aadf43 (lines
 1346-1362 of content.txt); probe pattern: OVELO_MTRACE="<substr,comma-
 separated>" OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1 with
 tools/k9-typing-script.txt.
+
+## cont.276 — reentrancy counterfactual NEGATIVE: restartInput no-op does not restore typing; interface-resolution probe instrumented
+
+OVELO_RESTART_NOOP=1 experiment (committed, diagnostic-only flag): host
+restartInput skips the synchronous offer_input_connection dex re-entry.
+Typing still empty (visual confirmation: field focused, cursor visible,
+no text). The restartInput dex reentrancy is EXONERATED as the
+write-path killer (though the churn it causes remains a divergence
+worth fixing for other reasons — real restartInput semantics are
+connection refresh). Remaining live theories for the never-firing
+case-1 invoke (cont.275): (a) updateState never returns — death inside
+its dex body or the updateInputState/updateSelection chain, WITHOUT
+escaping as an exception visible to commitText (which logs handled=true
+AFTER the call returns — evidence the frame completes! — actually this
+weighs against (a): if commitText returns normally, either updateState
+returned or the exception was caught inside dex); (b) invoke-interface
+Function1.invoke resolution fails silently — the call_builtin fallback
+at the resolve_virtual error path is silent; rslvmiss instrumentation
+now committed to test this directly. (c) the wrong mega-lambda case
+body executes (packed-switch misdispatch) — weakened by the correct
+apply→updateState pairing but not eliminated: a wrong case could
+coincidentally contain the same prefix. NEXT: read /tmp/k9rslv.log for
+[rslvmiss] lines. If none — resolution is fine and the leaf is (a) or
+(c); then disassemble TextInputSession.updateState in the K-9 dex and
+trace its innermost calls.
