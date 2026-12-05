@@ -8318,3 +8318,11 @@ enough to beat interpretation — the marshalling cost analysis of
 cont.173c/186 applies and currently fails the bar). Until one fires,
 interpreter-level performance work is recorded as exhausted with the
 full evidence chain cont.173 → 202 internally consistent.
+
+## cont.205b — canonical re-verification sweep: sudoku exact post-all-units
+
+Sudoku canonical md5 EXACT (3e5505db02f6d0aa9e3719244031b39e) after
+the fast-path units, opcode/GC/allocation instrumentation, and the
+regression-test additions — no behavioral drift anywhere in the sweep.
+K-9 verified exact at cont.192/195; tasks.org and Material Files
+render-verified at cont.194/201.
