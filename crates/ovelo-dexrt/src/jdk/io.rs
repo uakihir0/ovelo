@@ -14444,10 +14444,26 @@ mod data_input_eof_tests {
 
     fn dis_over(vm: &mut Vm, data: &[u8]) -> u32 {
         let bais = vm.alloc_host("Ljava/io/ByteArrayInputStream;", HostState::Empty);
-        let payload = arr(vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
-        let _ = call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "", &[V::Ref(bais), payload]);
+        let payload = arr(
+            vm,
+            "B",
+            data.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        );
+        let _ = call(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "<init>",
+            "",
+            &[V::Ref(bais), payload],
+        );
         let dis = vm.alloc_host("Ljava/io/DataInputStream;", HostState::Empty);
-        let _ = call(vm, "Ljava/io/DataInputStream;", "<init>", "", &[V::Ref(dis), V::Ref(bais)]);
+        let _ = call(
+            vm,
+            "Ljava/io/DataInputStream;",
+            "<init>",
+            "",
+            &[V::Ref(dis), V::Ref(bais)],
+        );
         dis
     }
 
@@ -14467,7 +14483,10 @@ mod data_input_eof_tests {
 
         let dis2 = dis_over(&mut vm, &[0x12, 0x34]);
         let r = stream_call(&mut vm, "readInt", &[V::Ref(dis2)]);
-        assert!(r.is_err(), "readInt with only two bytes must throw EOFException");
+        assert!(
+            r.is_err(),
+            "readInt with only two bytes must throw EOFException"
+        );
 
         // In-range reads still return correct values.
         let dis3 = dis_over(&mut vm, &[0xDE, 0xAD, 0xBE, 0xEF]);
@@ -14506,11 +14525,17 @@ mod json_escape_tests {
         let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
         let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "<init>", "", &[obj, src]);
         let key = jstr(&mut vm, "k");
-        let v = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "getString", "", &[obj, key])
-            .ok()
-            .flatten()
-            .flatten()
-            .expect("getString");
+        let v = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "getString",
+            "",
+            &[obj, key],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getString");
         let text = sv(&vm, v).unwrap_or_default();
         assert_eq!(text, "Aé\u{1F600}\u{8}\u{c}");
     }

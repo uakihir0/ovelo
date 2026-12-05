@@ -4233,8 +4233,10 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                     if let V::Ref(h) = v {
                         if h != 0 {
                             if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
-                                let parts: Vec<String> =
-                                    data.iter().map(|e| render(vm, *e, deep, depth + 1)).collect();
+                                let parts: Vec<String> = data
+                                    .iter()
+                                    .map(|e| render(vm, *e, deep, depth + 1))
+                                    .collect();
                                 return format!("[{}]", parts.join(", "));
                             }
                         }

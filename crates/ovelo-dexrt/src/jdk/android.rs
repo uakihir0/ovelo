@@ -6302,7 +6302,11 @@ pub(crate) fn call(
         // host as a full keyboard — both were unimplemented stubs hit
         // in a scripted PF Sudoku game-screen drive.
         match name {
-            "load" => Some(Some(host(vm, "Landroid/view/KeyCharacterMap;", HostState::Empty))),
+            "load" => Some(Some(host(
+                vm,
+                "Landroid/view/KeyCharacterMap;",
+                HostState::Empty,
+            ))),
             "getKeyboardType" => Some(Some(V::I32(4))), // KEYBOARD_TYPE_FULL
             "deviceHasKey" | "deviceHasKeys" => Some(Some(V::I32(1))),
             "isPrintingKey" => Some(Some(V::I32(1))),
@@ -10605,7 +10609,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         // carries androidx's `mJobImpl` field, dispatch on the engine
         // instead; direct JobService subclasses take the normal path.
         let engine = match vm.heap.get(sh) {
-            Some(Obj::Instance { class_idx, fields, .. }) => vm
+            Some(Obj::Instance {
+                class_idx, fields, ..
+            }) => vm
                 .find_field_by_name(*class_idx, "mJobImpl", false, None)
                 .and_then(|fid| fields.get(&fid).copied())
                 .and_then(|v| match v {
