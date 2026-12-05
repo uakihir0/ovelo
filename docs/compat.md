@@ -8482,3 +8482,27 @@ drop the touch or deliver to the root instead of falling through to
 arbitrary interactive views. Until then: input scripts must target
 logical coordinates inside the content area — the calibration data of
 cont.208/211 suffices for that.
+
+## cont.213 — zero-fallback leaf DISMISSED as deliberate battle-tested design after full code archaeology
+
+The cont.212 fix-shape was evaluated against the actual implementation
+and is not pursued — the fallback behavior is deliberate, documented,
+and regression-guarded design: the fallback only fires when NO
+laid-out root claims the tap, the comments carry the exact regression
+history it prevents (the phantom-swallow regression, the keepassdx
+entry-list leaf, early-boot taps into not-yet-measured windows,
+Material Files overlay swallowing). The observed calculator behavior —
+an out-of-content tap (y=644 > window content bottom 640) activating
+a menu item — requires input that is outside the window content area
+entirely, which real pointer input essentially never produces (the
+titlebar is host chrome, not part of dex dispatch). Narrowing the
+fallback for this edge would require distinguishing "tree unmeasured"
+from "measured but dead zone" across popup/menu scaffolding that is
+legitimately zero-frame at tap time — the exact distinction the
+current design deliberately does not make, backed by multiple
+regression comments. Cost-benefit fails: blast radius is every app's
+tap handling in edge states; benefit is correct behavior for input
+that cannot occur in real use. Recorded as dismissed with this
+evidence; input-harness guidance stands (target inside logical
+content, per cont.208/211 — with that discipline every verification
+in this program has succeeded).
