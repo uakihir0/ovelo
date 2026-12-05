@@ -2741,7 +2741,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             "Ljava/util/Locale;",
             HostState::StrBuf("en-US".into()),
         ))),
-        "getTextLocales" => Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty))),
+        "getTextLocales" => Some(Some(host(
+            vm,
+            "Landroid/os/LocaleList;",
+            HostState::StrBuf("en-US".into()),
+        ))),
         _ => None,
     })
 }

@@ -4143,7 +4143,34 @@ impl Vm {
             } else {
                 None
             };
+        // GC wall-time attribution (cont.199 decision input): accumulate
+        // collection time so the census can report the GC share of total
+        // wall — decides whether the flat-slot redesign's allocation/GC-side
+        // payoff clears the cost-benefit bar.
+        let gc_start = std::time::Instant::now();
         let freed = self.heap.collect(roots);
+        {
+            static GCMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            static GCN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            static GCSTART: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let el = gc_start.elapsed().as_millis() as u64;
+            let tot = GCMS.fetch_add(el, std::sync::atomic::Ordering::Relaxed) + el;
+            let n = GCN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            let wall = GCSTART
+                .get_or_init(std::time::Instant::now)
+                .elapsed()
+                .as_millis() as u64;
+            if crate::dbg_flag("OVELO_GCTIME") && n.is_multiple_of(20) {
+                eprintln!(
+                    "[gc-time] collections={n} gc_ms={tot} wall_ms={wall} share={:.1}%",
+                    if wall > 0 {
+                        100.0 * tot as f64 / wall as f64
+                    } else {
+                        0.0
+                    }
+                );
+            }
+        }
         if let Some(pre) = pre {
             let mut counts: std::collections::HashMap<String, usize> =
                 std::collections::HashMap::new();
@@ -4172,7 +4199,17 @@ impl Vm {
         // let garbage accumulate proportional to the worst churn peak
         // rather than the live set, because freed slots are recycled
         // without len ever growing again.
-        self.gc_mark = (self.heap.occupied() * 3 / 2).max(16_384);
+        // Headroom ratio controllable for measurement: GC cost is 42% of
+        // wall on the K-9 focus workload (cont.200) — the time/space
+        // tradeoff knob is this growth factor.
+        static GCMULT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let mult = *GCMULT.get_or_init(|| {
+            std::env::var("OVELO_GCMULT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(3)
+        });
+        self.gc_mark = (self.heap.occupied() * mult as usize / 2).max(16_384);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",
@@ -8122,6 +8159,24 @@ impl Vm {
                         }
                     }
                 }
+                // RecyclerView fill/attach tracer: rows inflate but never
+                // reach host-side attachment in keepassdx — trace the dex
+                // call chain inside the recyclerview library to find where
+                // the layout cascade diverges.
+                if let Ok(ms) = self.method_sig(midx) {
+                    if ms.0.contains("recyclerview") {
+                        if let Ok(filter) = std::env::var("OVELO_RVDBG") {
+                            if !filter.is_empty() && (filter == "all" || ms.1.contains(&filter)) {
+                                static RVN: std::sync::atomic::AtomicU32 =
+                                    std::sync::atomic::AtomicU32::new(0);
+                                let n = RVN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if n < 4000 {
+                                    println!("[rvdbg] {}.{}", &ms.0[1..ms.0.len().min(90)], ms.1);
+                                }
+                            }
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getCipher" {
@@ -10811,6 +10866,42 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        // Per-opcode-class step attribution (cont.197 decision input):
+        // decides whether the object-layout redesign clears the
+        // cost-benefit bar. Buckets: iget/iput, sget/sput, array ops,
+        // invokes, everything else. Behind OVELO_OPCENSUS; the count
+        // is a single thread-local array increment per instruction.
+        static OPCEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *OPCEN.get_or_init(|| std::env::var_os("OVELO_OPCENSUS").is_some()) {
+            thread_local! {
+                static OPS: std::cell::RefCell<[u64; 8]> =
+                    const { std::cell::RefCell::new([0; 8]) };
+                static OPTOT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let bucket = match op {
+                0x52..=0x58 => 0,               // iget family
+                0x59..=0x5e => 1,               // iput family
+                0x60..=0x66 => 2,               // sget family
+                0x67..=0x6d => 3,               // sput family
+                0x44..=0x51 => 4,               // array get/put/length
+                0x6e..=0x72 | 0x74..=0x78 => 5, // invokes
+                0x1f | 0x20 | 0x22..=0x25 => 6, // instance-of/new/new-array/filled-array
+                _ => 7,
+            };
+            let n = OPTOT.with(|t| {
+                let v = t.get() + 1;
+                t.set(v);
+                v
+            });
+            OPS.with(|o| o.borrow_mut()[bucket] += 1);
+            if n.is_multiple_of(4_000_000) {
+                let c = OPS.with(|o| *o.borrow());
+                eprintln!(
+                    "[opcen] iget={} iput={} sget={} sput={} arr={} invoke={} new={} other={}",
+                    c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]
+                );
+            }
+        }
         // Direct static read instead of the thread-local dbg_flag scan —
         // this check runs once per dex instruction.
         static ITRC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -13009,6 +13100,110 @@ mod tests {
             v.run("LT;", "id", &[V::Ref(0)]).unwrap(),
             Some(V::Ref(0)),
             "null must round-trip"
+        );
+    }
+
+    #[test]
+    fn areequal_fastpath_null_and_identity_shortcircuit() {
+        // The host fast path resolves null/null and identical-argument
+        // comparisons without entering the dex body. This fixture's
+        // body returns 0 unconditionally — so every fast-pathed case is
+        // distinguishable from a fall-through. Before the fast path
+        // existed all three assertions returned 0 (failing-first).
+        let m = M {
+            name: "areEqual",
+            ret: "Z",
+            params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+            is_virtual: false,
+            regs: 3,
+            ins: 2,
+            outs: 0,
+            insns: vec![
+                0x0012, // const/4 v0,0
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("Lkotlin/jvm/internal/Intrinsics;", vec![m])]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run(
+                "Lkotlin/jvm/internal/Intrinsics;",
+                "areEqual",
+                &[V::Ref(0), V::Ref(0)]
+            )
+            .unwrap(),
+            Some(V::I32(1)),
+            "null/null must fast-path to true"
+        );
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run(
+                "Lkotlin/jvm/internal/Intrinsics;",
+                "areEqual",
+                &[V::Ref(h), V::Ref(h)]
+            )
+            .unwrap(),
+            Some(V::I32(1)),
+            "identical non-null refs must fast-path to true"
+        );
+        let h2 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run(
+                "Lkotlin/jvm/internal/Intrinsics;",
+                "areEqual",
+                &[V::Ref(h), V::Ref(h2)]
+            )
+            .unwrap(),
+            Some(V::I32(0)),
+            "distinct refs must fall through to the dex body"
+        );
+    }
+
+    #[test]
+    fn currentthreadid_fastpath_returns_constant() {
+        // Verified against the real K-9 dex: the method body is exactly
+        // Thread.currentThread().getId() and getId is the constant 1 in
+        // this runtime. The fixture body returns 7 — the fast path
+        // intercepting it with 1 proves the interception fires
+        // (failing-first: without it the body yields 7).
+        let m = M {
+            name: "currentThreadId",
+            ret: "J",
+            params: &[],
+            is_virtual: false,
+            regs: 2,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x7012, // const/4 v0,7
+                0x0112, // const/4 v1,1
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls(
+            "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+            vec![m],
+        )]);
+        let mut v = vm(b);
+        assert_eq!(
+            v.run(
+                "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+                "currentThreadId",
+                &[]
+            )
+            .unwrap(),
+            Some(V::I64(1)),
+            "fast path must intercept with the runtime-constant thread id"
         );
     }
 

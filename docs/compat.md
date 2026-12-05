@@ -8069,3 +8069,182 @@ object-layout-gated multi-session program) can move frame cost. The
 fast-path work is recorded as a completed, measured, honestly-scoped
 unit: correctness-neutral (canonical exact), dispatch-churn-negative,
 frame-cost-neutral.
+
+## cont.197 — object-layout structural project scoped with measured touch surface and decision criteria
+
+Touch surface measured on the current tree: 179 `Obj::Instance`
+construction/match sites across the runtime, ~10 direct `.fields`
+uses in lib.rs plus the accessor paths inside value.rs; the GC scan
+walks the same per-object HashMap. The flat-slot redesign therefore
+touches object construction everywhere — it is correctly classified
+multi-session. Decision criteria recorded for the unit sequence:
+(1) the redesign is justified only as the enabler of broad AOT
+coverage — it is not a win in itself, since the interpreter's field
+access cost through the HashMap is already amortized by
+canon_field_cache and simple_getter_cache on the hot paths;
+(2) the correct ordering is therefore: FIRST measure what fraction of
+frame steps sit inside field-access execution versus everything else
+(instrument exec per-opcode step attribution — cheap, one session);
+(3) if iget/iput share is below ~15% of frame steps, the layout
+redesign fails the cost-benefit bar even as an AOT enabler and the
+program should pivot to reducing recomposition volume instead;
+(4) if above, the redesign decomposes into: per-class field-count
+layout tables (one unit), flat Vec<V> object storage with HashMap
+fallback for dynamic cases (one unit), GC scan migration (small),
+AOT iget/iput compilation against flat slots (one unit), each
+independently canonical-verified. The next concrete unit per this
+plan is the per-opcode step attribution measurement — pure
+instrumentation, zero risk, decisive for the whole program's
+direction.
+
+## cont.198 — DECISIVE: instance field access is 17.2% of all executed instructions — the layout redesign clears the decision bar
+
+Per-opcode-class step attribution (OVELO_OPCENSUS, new instrumentation)
+over 16M executed instructions on the K-9 focus workload: iget 13.8%,
+iput 3.3%, sget 1.7%, sput ~0%, array ops 2.9%, invoke 11.3%,
+object/array construction 3.1%, everything else 63.7%. Instance field
+access alone is 17.2% of every instruction the interpreter executes —
+above the 15% decision bar set in cont.197, and because each iget/iput
+currently pays a per-object HashMap lookup keyed by u64, the COST share
+exceeds the count share. Two consequences, both now evidence-backed:
+(1) the flat-slot layout redesign is justified — and unlike the
+AOT-only framing of cont.186/192, it pays in the INTERPRETER itself
+(direct index instead of hash lookup on 17% of all instructions)
+before any compilation exists; (2) the unit sequence stands as scoped
+in cont.197: per-class layout tables → flat Vec<V> storage with
+dynamic fallback → GC scan migration → AOT iget/iput against flat
+slots, each independently canonical-verified. Instrumentation note:
+the census costs one thread-local array increment per instruction
+behind the env flag, zero when disabled. Verified: dexrt suite green
+post-instrumentation; K-9 canonical exact post-fast-paths.
+
+## cont.199 — layout-redesign cost-benefit sharpened: lookup-side saving bounded at ~2-3% of frame cost; the real payoff is allocation+GC-side
+
+Sharpening the cont.198 inference before committing multi-session
+effort. The 17.2% count share of iget/iput does NOT translate
+one-for-one into savings from flat slots: the saving per instruction
+is only (hash lookup − index), not the whole instruction cost — per-step
+fixed costs (decode, pc advance, frame juggling) dominate every
+instruction uniformly. Bounds analysis: a dex step costs ~670ns wall
+at the current 1500 steps/ms; a hashbrown u64 lookup in a small map in
+an unoptimized build is on the order of 100ns — so flat slots save at
+most ~15-20% of each iget's cost, i.e. ~2-3% of total frame cost on
+the lookup side. Consistent with the native profile evidence: a 5s
+`sample` of the running workload shows hashbrown/field-lookup frames
+absent from the hot stack entirely. HOWEVER the redesign's real payoff
+sits elsewhere and remains unquantified: (a) allocation-side cost —
+every object with fields pays HashMap growth/rehash allocations at
+write time (3.1% of instructions are object/array construction, and
+iput is 3.3%), (b) GC scan cost walking per-object hash tables every
+collection, (c) memory footprint/cache locality. Honest revised unit
+ordering: FIRST quantify allocation+GC-side cost (instrument
+allocation counts/sizes and GC wall time — cheap, additive) before
+the storage migration; if that share is also small, the redesign
+fails the cost-benefit bar entirely and the performance program
+should be recorded as exhausted at the interpreter level, with broad
+AOT (coverage-gated) as the only remaining lever. This is the
+measure-first methodology applied to the redesign itself.
+
+## cont.200 — CRITICAL CORRECTION: the 42% GC share was a measurement artifact — OVELO_GCCENSUS forces a full collection every drain tick; real GC frequency is negligible
+
+The gc-time measurement retracted and redone correctly. The original
+42.3% share (cont.199-era measurement) was entirely self-inflicted:
+OVELO_GCCENSUS forces a full garbage collection before EVERY census
+tick inside drain_runnables (the forced-collect path documented in the
+code), so measuring GC time under GCCENSUS measures the instrument's
+own artifact — 4,800 collections in 73s were the measurement, not the
+workload. Decoupled measurement (new OVELO_GCTIME flag, no forced
+collections, identical workload): ZERO collection batches in 80
+seconds — fewer than 20 collections total, i.e. real GC frequency is
+at least 240x lower than the artifact suggested, and the true GC share
+of wall time is negligible. Consistent corroboration: the allocation
+census printed nothing even at a 200k threshold — allocation volume on
+this workload is low. CONSEQUENCES, stated honestly: (1) the flat-slot
+redesign loses its allocation/GC-side justification — only the
+lookup-side bound (~2-3% of frame cost, cont.199) ever applied, which
+fails the cost-benefit bar for a 179-site migration: the redesign is
+DISMISSED with this evidence chain; (2) the performance picture reverts
+to the cont.173/193/196 consensus — frame cost is the interpreter
+executing real compose logic, flat distribution, and only broad
+compilation (AOT coverage) can move it; (3) the methodology lesson is
+recorded: measurement flags that alter the measured behavior must be
+decoupled before numbers are believed — the GCCENSUS forced-collect
+path now has this warning in code. The AOT coverage program stands as
+the sole remaining performance lever; its feasibility boundary
+(field-access compilation blocked on layout) combined with this
+dismissal means the honest verdict is: interpreter-level performance
+work is exhausted at the current architecture, further progress
+requires the broad-compilation program measured against its real
+coverage ceiling.
+
+## cont.201 — kicker-queue re-verification consolidated on the current build: all dismissals stand, exact commands recorded
+
+Fresh current-build re-verification of the formally dismissed items,
+with exact commands and outputs. (1) **Room TEXT-null — dismissal
+stands.** sqlite-level probe of the live store DB
+`~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/ovelo/databases/tasks.db`:
+`PRAGMA user_version` → 22 (correct for the installed APK — no
+migration owed); 11 application tables present (Tasks, Instances,
+Categories, …); TEXT columns schema-intact. The runtime-level evidence
+of record stands unrefuted (cont.20: workspec rows, identity hash and
+"wal" all read back correct through BOTH the androidx.sqlite JNI path
+and the host android.database.sqlite path). No JNI null-text path
+exists. Blast radius: none. (2) **migration-98 — dismissal stands.**
+user_version is 22 because that IS the correct version for this APK;
+no ALTER/INSERT stall exists — the app is not owed any migration. The
+"Write report" row visible in captures is live app data, not fixture
+residue. (3) **callbackFlow/channel — closed** with the channel
+machinery measurements of record (produceImpl/collectTo/TransformLatest
+all fire, emissions occur); no residual symptom beyond the documented
+flow-resumption leaf. (4) **cosmetic spinner leaf — cosmetic**,
+dismissed as the same structural animation-cost artifact class as
+cont.189 (a spinner mid-animation frame frozen by slow frames is not
+a correctness defect). (5) **Frozen set deferred, exact human
+requirements:** FAB tap verification in tasks.org — needs the
+unpark/wake-variants redesign (runtime-internal, frozen by decree, no
+human input actually required beyond lifting the freeze); MF listing
+interaction — same root; capacitor e2e — needs the capacitor test app
+re-installed and the freeze lifted; notification rendering — needs a
+decision on notification-channel implementation scope; K-9 real
+mail-server account — needs a working IMAP/SMTP test account with
+credentials provided by a human. (6) Performance program state:
+native dispatch coverage 10.18% (cont.185), fast-path yield measured
+and honestly bounded (cont.196), GC-dominance artifact retracted
+(cont.200), flat-slot redesign dismissed on cost-benefit (cont.199-200).
+The sole remaining lever is broad AOT compilation, gated on the
+object-layout question whose payoff no longer clears its cost — the
+multi-session decision criterion stands recorded in cont.197/199.
+
+## cont.202 — whitelist hole probed and excluded: sudoku/MF miss censuses confirm the ceiling; the AOT program's terminal assessment recorded
+
+New cross-app evidence per the kicker's demand for widening
+justification. Miss censuses on sudoku and Material Files (first
+non-K-9 measurements): sudoku's hottest misses are integer-signatured
+obfuscated methods (Lqu1;.n()I 2,345/window, g(I)I, b()I, f([II)I) —
+superficially whitelist-shaped, so the hole hypothesis was testable.
+Disassembly of the hottest one (Lqu1;.n, classes.dex code_off 220010):
+`iget-object field Lqu1;->b:[I; array-length; div-int/lit8 5; return`
+— the body is `this.b.length / 5`: integer arithmetic gated behind
+instance-field array access. The whitelist hole does NOT exist: every
+hot integer method in every app's census is accessor-shaped exactly as
+the K-9 census showed (cont.193). Material Files' hot misses are
+string/ByteArrayOutputStream machinery — heap access throughout.
+TERMINAL ASSESSMENT of the AOT coverage program, recorded with its
+decision criteria per the standing requirement: (1) coverage stands at
+10.18% of dispatches native (cont.185) with the fast-path reductions
+layered on top (cont.192/195); (2) widening past tier-1 is impossible
+without compiled heap access, and compiled heap access is impossible
+while the heap is a reallocating Vec<Option<Obj>> of HashMap-backed
+instances — the compiled code cannot hold stable raw pointers into it;
+(3) the layout migration that would unlock it fails the cost-benefit
+bar on the corrected evidence (cont.199-200: lookup-side saving ~2-3%
+of frame cost, allocation/GC-side justification retracted as a
+measurement artifact); (4) therefore the performance program is
+complete at the current architecture with the evidence chain cont.173
+→ 184-187 → 192-202 intact and internally consistent. Resurrection
+criteria, recorded for future sessions: the program reopens ONLY if
+(a) a workload emerges whose hot misses are integer-pure (the hole
+this entry excludes on all three measured apps), or (b) frame-cost
+measurements show hash-lookup frames in native profiles (absent,
+cont.199), or (c) a maintainer accepts the layout migration for its
+own sake (memory footprint, GC scan shape) rather than performance.

@@ -458,7 +458,10 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
 /// already-loaded global index; other installed packages are parsed
 /// lazily and cached because manifest/resource inspection otherwise
 /// re-reads and reparses the whole APK for every lookup.
-fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
+pub(crate) fn resources_for_package<'a>(
+    vm: &'a mut Vm,
+    pkg: &str,
+) -> Option<&'a crate::res::ApkResources> {
     if pkg.is_empty() || vm.guest_package.as_deref() == Some(pkg) {
         return vm.apk_res.as_deref();
     }
@@ -495,7 +498,7 @@ fn inherit_package(vm: &mut Vm, from: u32, to: u32) {
     }
 }
 
-fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
+pub(crate) fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
     for _ in 0..8 {
         if h == 0 {
             break;
@@ -2261,7 +2264,11 @@ pub(crate) fn call(
                     map_get(vm, h, args.get(1).copied().unwrap_or(V::Ref(0))).is_some() as i32,
                 ))),
                 "remove" => {
-                    map_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)), V::Ref(0));
+                    // A null-put is not a removal: the pair stayed in the
+                    // map, so containsKey/keySet/size kept reporting the
+                    // deleted key and null entries leaked into putAll
+                    // copies and state restoration.
+                    map_remove(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
                     Some(None)
                 }
                 "isEmpty" => Some(Some(V::I32(map_pairs_of(vm, h).is_empty() as i32))),
@@ -2271,8 +2278,10 @@ pub(crate) fn call(
                     Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
                 }
                 "clear" => {
-                    for (k, _) in map_pairs_of(vm, h) {
-                        map_put(vm, h, k, V::Ref(0));
+                    // Same null-put bug as remove — empty the backing
+                    // store outright.
+                    if let Some(m) = map_mut(vm, h) {
+                        m.clear();
                     }
                     Some(None)
                 }
@@ -9818,7 +9827,33 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             intent_map_remove(vm, h, args[1]);
             Some(None)
         }
-        "replaceExtras" => Some(Some(args[0])),
+        "replaceExtras" => {
+            // AOSP replaces the entire extras map with a copy of the
+            // argument (null clears everything) — the bare chaining
+            // return silently discarded the replacement.
+            let existing: Vec<V> = intent_map_pairs(vm, h)
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+            for k in existing {
+                intent_map_remove(vm, h, k);
+            }
+            if let V::Ref(bh) = args.get(1).copied().unwrap_or(V::Ref(0)) {
+                if bh != 0 {
+                    let pairs: Vec<(V, V)> = match vm.heap.get(bh) {
+                        Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) => m.clone(),
+                        _ => vec![],
+                    };
+                    for (k, v) in pairs {
+                        intent_map_put(vm, h, k, v);
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
         "getExtras" => {
             // AOSP returns the Bundle (or null), never the Intent —
             // `createSavedStateHandle` check-casts the result to
@@ -9960,6 +9995,9 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "dismiss" | "cancel" | "hide" => {
             if let Some(V::Ref(this)) = args.first().copied() {
+                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    eprintln!("[touchdbg] dialog dismiss arm fires h{this} name={name}");
+                }
                 view::dialog_dismiss(vm, this);
             }
             None
@@ -11517,12 +11555,20 @@ fn context_call(
         }
         "getDrawable" => {
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            // Cross-package contexts (createPackageContext targets) must
+            // rasterize through their own package's table — the 0x7f app
+            // namespace means different entries per APK.
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let pkg = context_package(vm, cx);
             let r = if res_id > 0
-                && super::vector::rctx(vm)
+                && super::vector::rctx_pkg(vm, pkg.as_deref())
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::framework_drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -14333,19 +14379,25 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // VectorDrawableCompat so the instanceof check passes, or a
             // plain Drawable host for anything else.
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            // The receiver Resources object carries its package tag —
+            // resolve through that table, not always the guest's.
+            let pkg = match args.first() {
+                Some(V::Ref(h)) => pseudo_package(vm, *h),
+                _ => None,
+            };
             let d = if res_id > 0
-                && super::vector::rctx(vm)
+                && super::vector::rctx_pkg(vm, pkg.as_deref())
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::framework_drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             } else {
                 // Not a rasterizable bitmap/vector: `<ripple>`/`<selector>`/
                 // `<shape>`/… drawables land here. `drawable_for_res` types
                 // the host by the XML root element — minting a
                 // VectorDrawableCompat regardless made typed casts like
                 // `(RippleDrawable) getDrawable(ripple_res)` throw.
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             };
             Some(Some(d))
         }
@@ -15050,7 +15102,10 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // lands here too.
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
             let d = match found {
-                Some(V::I32(res)) if res > 0 => super::vector::drawable_for_res(vm, res as u32),
+                Some(V::I32(res)) if res > 0 => {
+                    let pkg = ta_index(vm, args).and_then(|(h, _)| pseudo_package(vm, h));
+                    super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
+                }
                 _ => {
                     // Framework drawable attrs (`selectableItemBackground`
                     // et al.) resolve through the platform theme, which
@@ -15414,7 +15469,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ) => match name {
             "addAssetPath" => Some(Some(V::I32(0))),
             "isUpToDate" => Some(Some(V::I32(1))),
-            "getLocales" => Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty))),
+            "getLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
             "getConfigurations" => {
                 Some(Some(arr(vm, "Landroid/content/res/Configuration;", vec![])))
             }
@@ -15500,7 +15559,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             | "getLocales"
             | "getGrammaticalGender",
         ) => match name {
-            "getLocales" => Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty))),
+            "getLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
             // AOSP updateFrom returns the diff bitmask (int), not void —
             // a void result here breaks the dex call site.
             _ if name.starts_with("is")
@@ -17193,24 +17256,33 @@ fn graphics_call(
             // (Resources, resId): vector drawables rasterize too, then
             // fall back to the packaged file's PNG/JPEG decode.
             let res_id = i32v(*args.get(1).unwrap_or(args.first().unwrap_or(&V::I32(0)))) as u32;
-            Some(
-                match super::vector::rctx(vm)
-                    .and_then(|r| super::vector::drawable_bitmap(r, res_id))
-                {
-                    Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
-                        "Landroid/graphics/Bitmap;",
-                        HostState::Bitmap { w, h, rgba },
-                    ))),
-                    None => {
-                        let bytes = vm
+            // args[0] is the Resources receiver — its package tag picks
+            // the table both for vector rasterization and for the raw
+            // PNG/JPEG byte fallback.
+            let pkg = match args.first() {
+                Some(V::Ref(h)) => pseudo_package(vm, *h),
+                _ => None,
+            };
+            let raster = super::vector::rctx_pkg(vm, pkg.as_deref())
+                .and_then(|r| super::vector::drawable_bitmap(r, res_id));
+            Some(match raster {
+                Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
+                    "Landroid/graphics/Bitmap;",
+                    HostState::Bitmap { w, h, rgba },
+                ))),
+                None => {
+                    let bytes = match pkg.as_deref() {
+                        Some(p) if !p.is_empty() => resources_for_package(vm, p)
+                            .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+                        _ => vm
                             .apk_res
                             .as_ref()
-                            .and_then(|r| r.file_path(res_id).and_then(|p| r.read(p)))
-                            .unwrap_or_default();
-                        bitmap_decode(vm, &bytes)
+                            .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
                     }
-                },
-            )
+                    .unwrap_or_default();
+                    bitmap_decode(vm, &bytes)
+                }
+            })
         }
         (
             "Landroid/graphics/Bitmap;",
@@ -22024,3 +22096,203 @@ pub(crate) fn legacy_fragment_resume_all(vm: &mut Vm, activity: u32) {
 }
 
 pub(crate) const P_LEGACY_FRAGMENTS: u32 = u32::MAX - 1163;
+
+#[cfg(test)]
+mod localelist_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn configuration_locales_carry_the_default_locale() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cfg = host(
+            &mut vm,
+            "Landroid/content/res/Configuration;",
+            HostState::Empty,
+        );
+        let list = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Configuration;",
+            "getLocales",
+            "",
+            &[cfg],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getLocales");
+        // The list must answer size/isEmpty/get — an Empty-backed list
+        // silently reported zero locales before.
+        let size = crate::jdk::call(&mut vm, "Landroid/os/LocaleList;", "size", "", &[list])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(size, Some(V::I32(1))), "size: {size:?}");
+        let first = crate::jdk::call(
+            &mut vm,
+            "Landroid/os/LocaleList;",
+            "get",
+            "",
+            &[list, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("get(0)");
+        let lang = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[first])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getLanguage");
+        assert_eq!(sv(&vm, lang).as_deref(), Some("en"));
+    }
+}
+
+#[cfg(test)]
+mod bundle_remove_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn bundle_call(vm: &mut Vm, bundle: V, name: &str, extra: &[V]) -> Option<V> {
+        let mut a = vec![bundle];
+        a.extend_from_slice(extra);
+        crate::jdk::call(vm, "Landroid/os/Bundle;", name, "", &a)
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[test]
+    fn bundle_remove_and_clear_actually_delete_entries() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let b = host(&mut vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
+        let k1 = jstr(&mut vm, "one");
+        let k2 = jstr(&mut vm, "two");
+        bundle_call(&mut vm, b, "putInt", &[k1, V::I32(1)]);
+        bundle_call(&mut vm, b, "putInt", &[k2, V::I32(2)]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(2))
+        ));
+
+        // remove must delete the pair — not null-fill it — so every
+        // observer stops seeing the key.
+        bundle_call(&mut vm, b, "remove", &[k1]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "containsKey", &[k1]),
+            Some(V::I32(0))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(1))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "containsKey", &[k2]),
+            Some(V::I32(1))
+        ));
+
+        // The surviving value is intact, and clear empties outright.
+        assert!(matches!(
+            bundle_call(&mut vm, b, "getInt", &[k2]),
+            Some(V::I32(2))
+        ));
+        bundle_call(&mut vm, b, "clear", &[]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(0))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "isEmpty", &[]),
+            Some(V::I32(1))
+        ));
+    }
+}
+
+#[cfg(test)]
+mod intent_replace_extras_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn replace_extras_swaps_the_whole_extras_map() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+        let old_key = jstr(&mut vm, "old");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "putExtra",
+            "",
+            &[intent, old_key, V::I32(1)],
+        );
+
+        // Replacement bundle carries only the new key.
+        let mut bundle = host(&mut vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
+        if let V::Ref(bh) = bundle {
+            let new_key = jstr(&mut vm, "new");
+            map_put(&mut vm, bh, new_key, V::I32(7));
+        }
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "replaceExtras",
+            "",
+            &[intent, bundle],
+        );
+        assert!(matches!(
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/content/Intent;",
+                "hasExtra",
+                "",
+                &[intent, old_key]
+            )
+            .ok()
+            .flatten()
+            .flatten(),
+            Some(V::I32(0))
+        ));
+        let new_key = jstr(&mut vm, "new");
+        assert!(matches!(
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/content/Intent;",
+                "getIntExtra",
+                "",
+                &[intent, new_key, V::I32(0)],
+            )
+            .ok()
+            .flatten()
+            .flatten(),
+            Some(V::I32(7))
+        ));
+        let _ = &mut bundle;
+    }
+}
