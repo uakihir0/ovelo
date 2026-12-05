@@ -3919,3 +3919,18 @@ failure); (2) what coroutine scope owns the cancelled collectors —
 viewModelScope vs composition-scoped collectAsState; (3) why the final
 generation does not survive — the last cancellation's timing vs the last
 state update.
+
+## cont.49 — churn is continuous through mid-boot, stops at ~73%
+
+Cancellation positions in the throw log spread continuously 23%-73% of boot
+(three overlapping clusters, densest 37%-65%) — LIVE CONTINUOUS churn, not
+a boot-transient stabilization failure. Notably cancellations STOP after
+~73% — either the collection finally stabilizes in the last quarter (then
+the display break is downstream of a stable collector — pushing the leaf
+back to the compose bridge/snapshot-write side) or all activity simply
+dies. Discriminating these two is the next measurement: correlate the last
+cancellation timestamp against row-completion timestamps in one combined
+TRACE_THROW+DBDBG run — if the final cancellation fires AFTER the last row
+read, the terminal collector dies too and churn fully explains the stall;
+if the last cancellation precedes it, a collector survives and the leaf is
+the bridge.
