@@ -9098,3 +9098,34 @@ a full sync re-render? If yes, the state write landed and only the async
 recomposition drive is broken — direct confirmation of this hypothesis.
 That tap-forces-rerender probe is the cheapest decisive experiment
 (script: k9det3 + `2000 tap 180 300` on an empty area + capture).
+
+## cont.240 — typing root cause CONFIRMED as write-path: placeholder evidence refutes recomposition hypotheses
+
+The tap-forces-rerender probe (script: k9det3 + taps at (180,300) then
+(204,457), capture /tmp/k9f.png) produced decisive evidence. The field
+rendered in its UNFOCUSED state — outlined box with "Email address" shown as
+an INLINE PLACEHOLDER instead of the floating label. Two conclusions:
+
+1. **Compose recomposition works fine for ordinary state writes**: the
+   focus-loss visual transition rendered correctly (floating label + cursor
+   → placeholder inside box). The cont.239 kotlinx-recomposition-drive
+   hypothesis is refuted — at least for focus-driven writes, state changes
+   recompose and render.
+
+2. **The field state is genuinely EMPTY**: Material3 OutlinedTextField shows
+   the inline placeholder ONLY when the field value is empty. If the 16
+   committed characters had reached the field's state, the unfocused field
+   would show the entered text, not the placeholder. The input connection's
+   edit ops do not mutate the visible field's state — confirmed write-path
+   bug, not a rendering or recomposition bug.
+
+Root-cause direction (exact): the cached connection (h85509, created at
+first offer) belongs to a compose input session that the visible field no
+longer reads — compose recreates sessions per focus cycle and the runtime's
+`call_input` refresh only fires when commitText returns FALSE, but the stale
+wrapper keeps returning TRUE while writing into a detached session state.
+Verification shape: instrument commitText to log the field-state object
+identity the session writes vs what the composition reads; or force a fresh
+onCreateInputConnection per key batch (clear P_INPUT_CONN on every focus
+transition) and check whether text lands — cheap experiment: always recreate
+the connection instead of caching, run k9det3, pixel-check.

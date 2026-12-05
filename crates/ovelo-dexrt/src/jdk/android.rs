@@ -8348,6 +8348,15 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setNumber"
         | "setBadgeIconType"
         | "setProgress"
+        // Cosmetic/metadata setters surfaced by the cleaned stub census
+        // (Sudoku's generation notification): chainable pass-throughs —
+        // the data has no host consumer yet, but dropping the call must
+        // not stub the whole chain.
+        | "setContent"
+        | "setSortKey"
+        | "setPublicVersion"
+        | "setRemoteInputHistory"
+        | "setSettingsText"
         | "extend" => Some(Some(args[0])),
         _ => None,
     }
