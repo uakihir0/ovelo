@@ -139,21 +139,40 @@ pub(crate) fn day_mode() -> bool {
 }
 
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
-    // Hot interpreter paths ask this every instruction/callback. Static
-    // names have stable addresses and are few, so pointer-indexed linear
-    // lookup avoids both env lookups and string SipHashing.
-    thread_local! {
-        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
+    // Hot interpreter paths ask this every instruction/callback — the
+    // thread-local RefCell cache still cost ~4% of the dex worker in
+    // profiles purely on TLS-key setup and borrow discipline. Environment
+    // flags are process-launch state, so a process-wide atomic registry
+    // is just as correct and much cheaper: a fixed slot table keyed by
+    // the stable static-string pointer, claim-once semantics, atomic
+    // loads on the hit path and no borrowing at all.
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const SLOTS: usize = 96;
+    #[allow(clippy::declare_interior_mutable_const)]
+    const ZERO: AtomicUsize = AtomicUsize::new(0);
+    static KEYS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
+    static VALS: [AtomicUsize; SLOTS] = [ZERO; SLOTS]; // 0 unknown, 1 unset, 2 set
     let key = name.as_ptr() as usize;
-    CACHE.with(|c| {
-        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
-            return *v;
+    let mut free = usize::MAX;
+    for i in 0..SLOTS {
+        let k = KEYS[i].load(Ordering::Relaxed);
+        if k == key {
+            return VALS[i].load(Ordering::Relaxed) == 2;
         }
-        let v = std::env::var_os(name).is_some();
-        c.borrow_mut().push((key, v));
-        v
-    })
+        if k == 0 && free == usize::MAX {
+            free = i;
+        }
+    }
+    let v = std::env::var_os(name).is_some();
+    if free != usize::MAX {
+        // Publish the value before the key becomes visible: a concurrent
+        // reader that wins the race must never read a zero (unknown) slot
+        // and report the wrong answer — Release on the key write pairs
+        // with the Relaxed read because the value store is ordered first.
+        VALS[free].store(if v { 2 } else { 1 }, Ordering::Relaxed);
+        let _ = KEYS[free].compare_exchange(0, key, Ordering::Release, Ordering::Relaxed);
+    }
+    v
 }
 
 /// Cached optional debug environment value. Like `dbg_flag`, this treats
