@@ -3164,6 +3164,12 @@ impl Vm {
         // whether main-attributed suspension loss is what stalls
         // UI-driven flows (tasks.org list rows).
         let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
+        if crate::dbg_flag("OVELO_LIFEDBG") {
+            let cls = self.dbg_class_of(r);
+            if cls.contains("Lifecycle") || cls.contains("lifecycle") {
+                eprintln!("[lifedbg] enqueue h{r} main={on_main} {cls}");
+            }
+        }
         if std::env::var("OVELO_DRAINDBG").is_ok() {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
         }
