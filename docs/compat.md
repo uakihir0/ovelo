@@ -6730,3 +6730,34 @@ SeekableTransitionState in K-9's dex will show the exact monitor/flow
 it awaits. Single most valuable next artifact: the disassembly of
 SeekableTransitionState.waitForComposition and its completion signal
 path.
+
+## cont.153 — synthesis with the tasks.org precedent: the waitForComposition park was the tasks.org blocker too — and it now renders
+
+Cross-referencing the historical record (commit c3d16c2e): the SAME
+park — "SeekableTransitionState coroutine parks in
+waitForCompositionAfterTargetStateChange and is never resumed, so alpha
+is never written and nothing draws" — was the pinned tasks.org blocker,
+with frame pump / resumption machinery / snapshot system / mutexes all
+ruled out by measurement. Tasks.org now renders its edit screen, so
+one of these holds: (a) some later fix unknowingly repaired the
+resumption primitive — in which case K-9 should benefit too and its
+residual failure needs a delta analysis against tasks.org; or (b)
+tasks.org's navigation reaches its target state without the seeked
+transition path (different compose-navigation version or transition
+spec), so the primitive was never repaired at all. The K-9 evidence
+(seekToFraction firing repeatedly) shows the SEEKED path — the most
+plausible reading is (b): seeked transitions never complete anywhere on
+this VM, and tasks.org simply never seeks.
+
+Mechanistic lead for the next unit, from compose's architecture:
+waitForComposition-style parking resumes when composition applies the
+target state — a SNAPSHOT-write visibility condition. The drain code's
+own comment warns that compose snapshot state is thread-local; if the
+recomposition that would publish the target-state write runs with
+non-main thread attribution, its writes land in the wrong thread-local
+table and the parked consumer never observes them — a park with zero
+machinery failures, matching every measurement ever taken. Concrete
+probe: log the cur_thread attribution at the moments (i) the transition
+target state is written and (ii) the recomposer applies changes
+post-nav — if either is non-main, that's the leaf; the fix is
+attribution correctness in whichever dispatch mis-pins it.
