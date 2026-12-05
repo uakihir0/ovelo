@@ -9626,26 +9626,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             res.style_parent(vm.theme_id).unwrap_or(0)
         );
     }
-    let mut ev = match found {
-        Some(ev) => ev.clone(),
-        None => {
-            // Appcompat/material attrs the theme chain never defines
-            // (library themes reference them but the definitions live
-            // in framework-config overlays real devices merge in).
-            // On device these resolve to *something*; here the absence
-            // cascades into appcompat's `IllegalArgumentException:
-            // Attribute not found` and kills the whole activity.
-            // Surface `@null` (TYPE_REFERENCE data=0): presence checks
-            // pass, downstream resource lookups treat id 0 as the
-            // standard "no resource" sentinel — the closest net effect
-            // to an unset platform default.
-            return Some(ovelo_apk::arsc::EntryValue {
-                data_type: 0x01,
-                data: 0,
-                string: None,
-            });
-        }
-    };
+    let mut ev = found?.clone();
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!(
             "[themedbg] chase start type={:#x} data={:#x}",

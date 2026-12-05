@@ -640,6 +640,17 @@ impl ApkResources {
         None
     }
 
+    /// Direct item lookup in exactly `style_id` (no parent walk) —
+    /// debugging/probe use.
+    pub fn style_item_direct(&self, style_id: u32, attr_id: u32) -> Option<&EntryValue> {
+        self.styles
+            .get(&style_id)?
+            .items
+            .iter()
+            .find(|(k, _)| *k == attr_id)
+            .map(|(_, v)| v)
+    }
+
     /// Parent style res_id, for debugging resolution chains.
     pub fn style_parent(&self, style_id: u32) -> Option<u32> {
         self.styles.get(&style_id).map(|s| s.parent)
