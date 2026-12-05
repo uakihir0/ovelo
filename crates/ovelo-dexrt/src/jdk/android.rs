@@ -2759,7 +2759,7 @@ pub(crate) fn call(
                 let v = args
                     .first()
                     .and_then(|v| match v {
-                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 961),
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 1303),
                         _ => None,
                     })
                     .unwrap_or_else(|| {
@@ -2776,7 +2776,7 @@ pub(crate) fn call(
                     pseudo_set(
                         vm,
                         *h,
-                        u32::MAX - 961,
+                        u32::MAX - 1303,
                         args.get(1).copied().unwrap_or(V::Ref(0)),
                     );
                 }
@@ -2787,6 +2787,30 @@ pub(crate) fn call(
                 "Landroid/os/LocaleList;",
                 HostState::StrBuf("en-US".into()),
             ))),
+            // LocaleConfig-based override API (Tiramisu+): same storage
+            // contract as setApplicationLocales — the override object is
+            // retained so getOverrideLocaleConfig round-trips it.
+            "setOverrideLocaleConfig" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(
+                        vm,
+                        *h,
+                        u32::MAX - 1304,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getOverrideLocaleConfig" => {
+                let v = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 1304),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
             _ => None,
         }
     } else if class == "Landroid/icu/util/ULocale;" {
