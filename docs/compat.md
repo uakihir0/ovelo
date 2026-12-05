@@ -4636,3 +4636,27 @@ a state < RESUMED or registry destroyed → launch$default creates a
 coroutine in a cancelled job → silent no-op. Note the scope is fetched
 fresh each click and launch$default itself fired (the trace shows
 getMainViewModel then nothing — need to verify launch itself fires).
+
+## cont.78 — RE-INVERSION: navigation DOES run — TaskEditFragment is constructed+injected but never attaches
+
+Full-burst trace (filter Lcom/, zero-noise baseline) of one row tap,
+36353 events: the click coroutine RUNS (lifecycleScope is NOT dead — the
+cont.77 hypothesis is refuted). Post-onTaskListItemClicked sequence:
+getMainViewModel → MainActivityViewModel.setTask → TaskCreator prepare/
+clear/forgetting → **TaskEditFragment.<init>** → hilt inject/
+initializeComponentContext ×15 → getEditViewModel ×4. THE NAVIGATION
+PIPELINE EXECUTES. But the fragment lifecycle NEVER starts: zero
+onAttach/onCreateView/onViewCreated/onStart/onResume, zero ComposeView/
+setContent for the edit fragment. The fragment is fully constructed and
+injected, then the trail ends — the mechanism that should attach it
+(fragment transaction commit/show or FragmentManager.execPendingActions,
+itself main-Handler-driven) never completes. The leaf is now: trace the
+androidx fragment transaction machinery at tap time (filter
+androidx/fragment — FragmentTransaction.commit/BackStackRecord/
+FragmentManager.execPendingActions) and find where the transaction dies.
+New unifying suspicion: transaction execution is posted to the main
+Handler — if the main looper's queue drains but the posted transaction
+runnable never runs (same family as the frame re-arm death of cont.50s —
+main-thread posted-work starvation), everything observed follows: all
+coroutine/channel/fragment construction machinery works, but anything
+requiring a main-loop posted re-dispatch dies silently.
