@@ -93,6 +93,75 @@ fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
     None
 }
 
+/// Concatenated `dalvik.annotation.Signature` strings for a method —
+/// the only place dex preserves parameter/return generics. Retrofit's
+/// suspend-function support reads `Continuation<in T>` out of this.
+fn method_signature(vm: &mut Vm, midx: crate::GIdx) -> Option<String> {
+    let (cg, items) = vm.method_annotation_items(midx);
+    for it in items {
+        if vm
+            .dex_of(cg)
+            .and_then(|d| d.type_descriptor(it.type_idx).ok())
+            .as_deref()
+            != Some("Ldalvik/annotation/Signature;")
+        {
+            continue;
+        }
+        let mut out = String::new();
+        for (_, v) in it.elements {
+            if let ovelo_dex::EncodedValue::Array(vals) = v {
+                for v in vals {
+                    if let ovelo_dex::EncodedValue::String(si) = v {
+                        if let Some(s) = vm.dex_of(cg).and_then(|d| d.string(si).ok()) {
+                            out.push_str(&s);
+                        }
+                    }
+                }
+            }
+        }
+        if !out.is_empty() {
+            return Some(out);
+        }
+    }
+    None
+}
+
+/// Parse a dex method generic signature `(<params>)<ret>` into
+/// (parameter types, return type). Formal type-parameter lists are
+/// skipped; each type-use goes through `generic_type_value`.
+fn method_generic_types(vm: &mut Vm, sig: &str) -> (Vec<V>, Option<V>) {
+    let b = sig.as_bytes();
+    let mut pos = 0usize;
+    // Skip formal type parameters `<T:...>` when present.
+    if b.first() == Some(&b'<') {
+        let mut depth = 0i32;
+        while pos < b.len() {
+            match b[pos] {
+                b'<' => depth += 1,
+                b'>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        pos += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            pos += 1;
+        }
+    }
+    let mut params = Vec::new();
+    if pos < b.len() && b[pos] == b'(' {
+        pos += 1;
+        while pos < b.len() && b[pos] != b')' {
+            params.push(generic_type_value(vm, sig, &mut pos));
+        }
+        pos += 1;
+    }
+    let ret = (pos < b.len()).then(|| generic_type_value(vm, sig, &mut pos));
+    (params, ret)
+}
+
 /// Parse one type-use from a dex generic signature. This intentionally
 /// covers the concrete class/parameterized forms reflection users need;
 /// type variables degrade to Object; wildcards preserve their bounds.
@@ -3511,7 +3580,13 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             for &a in args.iter().skip(1) {
                 match a {
                     V::Ref(fh) if fh != 0 => match vm.heap.get(fh) {
-                        Some(Obj::Str(_)) => {
+                        Some(Obj::Str(t)) => {
+                            if crate::dbg_flag("OVELO_THROWDBG") {
+                                eprintln!(
+                                    "[throwdbg] new throwable msg={:?}",
+                                    &t[..t.len().min(160)]
+                                );
+                            }
                             pseudo_set(vm, h, P_DATA, a);
                             field_set(vm, h, THROWABLE, "detailMessage", a);
                         }
@@ -4146,7 +4221,7 @@ fn reflect_call(
             };
             Some(Some(V::I32(if f & bit != 0 { 1 } else { 0 })))
         }
-        "getType" | "getReturnType" | "getGenericType" | "getGenericReturnType" => {
+        "getType" | "getReturnType" | "getGenericType" => {
             // Method mirror → declared return type; Field mirror (P_DATA
             // carries the field index) → declared field type.
             let d = meth_idx(vm, h)
@@ -4157,7 +4232,7 @@ fn reflect_call(
                 });
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
-        "getParameterTypes" | "getGenericParameterTypes" => {
+        "getParameterTypes" => {
             let items = meth_idx(vm, h)
                 .map(|m| vm.method_param_descs(m))
                 .unwrap_or_default()
@@ -4166,12 +4241,60 @@ fn reflect_call(
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
+        "getGenericParameterTypes" => {
+            // Generics live only in the method's Signature annotation.
+            // Retrofit extracts the response type of a suspend service
+            // method from its `Continuation<in T>` parameter — erased
+            // Class objects here make every suspend call unadaptable.
+            if crate::dbg_flag("OVELO_ANNDBG") {
+                if let Some(m) = meth_idx(vm, h) {
+                    eprintln!(
+                        "[anndbg] {owner}.{member} sig={:?}",
+                        method_signature(vm, m)
+                    );
+                }
+            }
+            let items = meth_idx(vm, h)
+                .and_then(|m| method_signature(vm, m).map(|sig| method_generic_types(vm, &sig).0))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| {
+                    meth_idx(vm, h)
+                        .map(|m| {
+                            vm.method_param_descs(m)
+                                .into_iter()
+                                .map(|d| class_obj(vm, d))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+            Some(Some(arr(vm, "Ljava/lang/reflect/Type;", items)))
+        }
+        "getGenericReturnType" if class.contains("Method") => {
+            let v = meth_idx(vm, h)
+                .and_then(|m| method_signature(vm, m).map(|sig| method_generic_types(vm, &sig).1))
+                .flatten()
+                .unwrap_or_else(|| {
+                    let d = meth_idx(vm, h).and_then(|m| vm.method_return_desc(m));
+                    class_obj(vm, d.unwrap_or_else(|| OBJ.into()))
+                });
+            Some(Some(v))
+        }
         "getParameterAnnotations" => {
             // Per-parameter annotation arrays — retrofit reads @Path/
             // @Query/@Body off service methods through exactly this call.
-            let outer: Vec<V> = meth_idx(vm, h)
+            // The outer array MUST be sized to the declared parameter
+            // count even when no parameter carries annotations: retrofit's
+            // RequestFactory iterates this length, so a zero-length array
+            // means the trailing `Continuation` of a suspend service
+            // method is never inspected and suspend detection never fires.
+            let param_count = meth_idx(vm, h)
+                .map(|m| vm.method_param_descs(m).len())
+                .unwrap_or(0);
+            let mut sets = meth_idx(vm, h)
                 .map(|m| vm.method_param_annotations(m))
-                .unwrap_or_default()
+                .unwrap_or_default();
+            sets.resize(param_count.max(sets.len()), Vec::new());
+            let outer: Vec<V> = sets
                 .into_iter()
                 .map(|set| arr(vm, "Ljava/lang/annotation/Annotation;", set))
                 .collect();
