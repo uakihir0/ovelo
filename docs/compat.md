@@ -4713,3 +4713,26 @@ the container in the pseudo-view tree. Next: trace the container add —
 FragmentManagerImpl.addFragmentViewToContainer / findViewById on the
 container / the fragment view's attach into the pseudo-tree, then whether
 the ComposeView content measures.
+
+## cont.81 — edit fragment reaches RESUMED and its view is added to a container — leaf is now pure rendering
+
+Deeper argument-traced sequence for the tap-created fragment h73214:
+onAttach → onCreate → onCreateView → onViewCreated → onActivityCreated →
+onViewStateRestored → **onStart ×1 → onResume ×1** — the FULL lifecycle
+completes. FragmentStateManager.addViewToContainer fires ×3 — the view
+is attached into the container machinery. KEY ARCHITECTURAL FACT:
+androidx/fragment/compose/FragmentContainerViewFactory ×41 — the edit
+fragment is hosted through the androidx fragment-compose interop
+(AndroidFragment composable / FragmentContainerView inside compose), the
+same interop family as the task list itself (which DOES render). Container
+id 2042098186 appears in findFragmentById lookups. Since the fragment is
+fully resumed with its view added, yet nothing is visible, the leaf is
+now strictly in the rendering layer: either (a) the fragment container
+view in the pseudo-view tree is never measured/laid out (zero-size or
+unpositioned), (b) the container is not connected to the visible compose
+interop hierarchy — note the tap-triggered edit UI may be a NEW compose
+region that the host never re-measures (compose re-drive territory,
+cont. history), or (c) the view is laid out but never drawn. Next probes:
+touchdbg/pseudo-tree census for the container view id, measure-chain
+trace at tap time (CONSTRAINTS/measure debug flags) for the fragment
+view handle, then the draw pass.
