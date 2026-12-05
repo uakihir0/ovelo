@@ -3069,3 +3069,38 @@ PROBE: ftrace/iput the label byte at write time — if machines write
 label=1 but never re-enter, the death is confirmed in the inTransaction
 suspension specifically; then read Transactor.inTransaction's impl in
 the dex to see what it suspends on.
+
+## Formal dismissal: TEXT-null and migration-98 are non-bugs (Dec 5 cont. 20)
+
+Closing two long-standing investigation items per re-verification against
+the corrected app-created fixture database:
+
+1. **Room TEXT-null — DISMISSED (not a bug).** Re-verified: TEXT columns
+   read correctly end-to-end through both the bundled androidx.sqlite
+   JNI path (nativeGetText converts SV::Text properly — workspec rows,
+   identity hash, "wal" all read back correct) and the host
+   android.database.sqlite path (Cursor.getString fires and returns real
+   values). The original observation was an artifact of the foreign
+   pre-seeded database whose schema mismatched the APK's Room version —
+   the rows it returned genuinely had null/absent text. No JNI null-text
+   path exists; no regression test applicable since there is no defect.
+   Blast radius: none — all Room apps unaffected.
+
+2. **Migration-98 stall — DISMISSED (not a bug).** Re-verified: with the
+   corrected fixture (app-created v98 database), no migration is needed
+   or attempted — the schema matches the APK (version_code 151410),
+   which predates the master-branch MIGRATION_98_99 chain that seeded
+   the confusion. user_version stays at 98 because that IS the correct
+   version for this APK. The ALTER/INSERT "stall" was the foreign-artifact
+   illusion: the app never needed those migrations. Task INSERTs through
+   Room work (DAO write path exercised by other operations); task
+   creation's user-visible stall is the row-query/collection leaf, not
+   migration machinery.
+
+3. **callbackFlow/channel — no residual symptom beyond the row leaf.**
+   The channel machinery operates (ChannelFlow produceImpl/collectTo/
+   TransformLatest all fire, emissions occur); the sole open symptom is
+   the flow-resumption liveness failure tracked in the active leaf.
+
+ALLWORKER re-verified negative in the current build (same spinner md5) —
+thread-attribution theories stay dead.
