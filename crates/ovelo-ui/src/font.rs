@@ -30,6 +30,7 @@ fn shared_file_bytes(path: &std::path::Path) -> Option<std::sync::Arc<FontBytes>
     if file.metadata().ok()?.len() == 0 {
         return None;
     }
+    #[cfg(target_os = "macos")]
     if path.starts_with("/System/Library/Fonts") {
         #[allow(unsafe_code)]
         if let Ok(map) = unsafe { memmap2::Mmap::map(&file) } {
