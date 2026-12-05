@@ -9382,11 +9382,22 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                             flate2::read::GzDecoder::new(compressed.as_slice());
                         let mut plain = Vec::new();
                         use std::io::Read as _;
-                        if decoder.read_to_end(&mut plain).is_err() {
-                            return Err(vm.throw_builtin(
-                                "Ljava/util/zip/ZipException;",
-                                "invalid gzip stream",
-                            ));
+                        match decoder.read_to_end(&mut plain) {
+                            Ok(_) => {}
+                            Err(e) => {
+                                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                    println!("[cryptodbg] gzip inflate FAILED clen={} err={}", compressed.len(), e);
+                                }
+                                return Err(vm.throw_builtin(
+                                    "Ljava/util/zip/ZipException;",
+                                    "invalid gzip stream",
+                                ));
+                            }
+                        }
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            let hex: String = plain.iter().take(64).map(|b| format!("{:02x}", b)).collect();
+                            let ascii: String = plain.iter().take(64).map(|b| if b.is_ascii_graphic() || *b == b' ' { *b as char } else { '.' }).collect();
+                            println!("[cryptodbg] gzip inflated len={} first64={} ascii={}", plain.len(), hex, ascii);
                         }
                         replace_host_state(
                             vm,
