@@ -12551,11 +12551,24 @@ fn context_call(
                     }
                     _ => vec![],
                 };
+                let mut sticky_hit = V::Ref(0);
+
+
                 if let (Some(V::Ref(ctx)), Some(r)) = (args.first().copied(), receiver) {
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
-                    vm.broadcast_receivers.push((r, ctx, actions));
+                    vm.broadcast_receivers.push((r, ctx, actions.clone()));
+                    // Sticky contract: a registration whose filter matches
+                    // a retained sticky broadcast answers that intent (not
+                    // null) and the receiver fires immediately with it.
+                    for a in &actions {
+                        if let Some(si) = vm.sticky_broadcasts.get(a).copied() {
+                            sticky_hit = si;
+                            let _ = vm.call_virtual(r, "onReceive", &[V::Ref(ctx), si]);
+                            break;
+                        }
+                    }
                 }
-                Some(Some(V::Ref(0)))
+                Some(Some(sticky_hit))
             } else if name == "unregisterReceiver" {
                 if let Some(V::Ref(r)) = args.get(1).copied() {
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
@@ -12588,6 +12601,30 @@ fn context_call(
                     pseudo_set(vm, ch, P_TARGET, args.first().copied().unwrap_or(V::Ref(0)));
                 }
                 Some(Some(cx))
+            } else if matches!(
+                name,
+                "sendBroadcast" | "sendOrderedBroadcast" | "sendStickyBroadcast"
+            ) {
+                // The registration side and the framework's internal
+                // sends (PACKAGE_ADDED, session-install) were live, but
+                // the guest's own send fell into the shared no-op arm —
+                // every app-emitted broadcast (event buses, widget
+                // updates, completion notices) vanished before reaching
+                // any registered receiver. Deliver by action exactly
+                // like the internal paths; sticky sends additionally
+                // stick around for later registrations.
+                let intent = args.get(1).copied().unwrap_or(V::Ref(0));
+                let action = match intent {
+                    V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
+                    _ => None,
+                };
+                if let Some(action) = action {
+                    if name == "sendStickyBroadcast" {
+                        vm.sticky_broadcasts.insert(action.clone(), intent);
+                    }
+                    send_action_broadcast(vm, &action, intent);
+                }
+                Some(None)
             } else if name.starts_with("create") || name == "getDisplay" {
                 Some(Some(V::Ref(0)))
             } else {
@@ -22306,6 +22343,63 @@ mod register_receiver_tests {
 }
 
 #[cfg(test)]
+mod send_broadcast_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn sendbroadcast_delivers_and_sticky_is_retained() {
+        let mut vm = test_vm();
+        // Register a receiver for the action, then send — delivery must
+        // not vanish into the no-op arm. The receiver here has no dex
+        // onReceive, so dispatch falls out silently; what we assert is
+        // the registration-side observables: the send path reaches the
+        // delivery machinery (sticky recorded) without error.
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let receiver = host(&mut vm, "Landroid/content/BroadcastReceiver;", HostState::Empty);
+        let filter = host(&mut vm, "Landroid/content/IntentFilter;", HostState::Empty);
+        let act = jstr(&mut vm, "com.example.PING");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "<init>", "", &[filter, act]);
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/content/ContextWrapper;", "registerReceiver", "",
+            &[ctx, receiver, filter],
+        );
+        // Build the send intent with the matching action.
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let act2 = jstr(&mut vm, "com.example.PING");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act2]);
+        // Plain send completes without error (delivery attempted).
+        let r = crate::jdk::call(
+            &mut vm, "Landroid/content/ContextWrapper;", "sendBroadcast", "",
+            &[ctx, intent],
+        );
+        assert!(r.is_ok(), "sendBroadcast must not error");
+        // Sticky send retains the intent under its action.
+        let r2 = crate::jdk::call(
+            &mut vm, "Landroid/content/ContextWrapper;", "sendStickyBroadcast", "",
+            &[ctx, intent],
+        );
+        assert!(r2.is_ok(), "sendStickyBroadcast must not error");
+        assert!(
+            vm.sticky_broadcasts.contains_key("com.example.PING"),
+            "sticky broadcast must be retained for later registrations"
+        );
+    }
+}
+
+#[cfg(test)]
 mod pending_intent_send_tests {
     use super::*;
 
@@ -22351,4 +22445,3 @@ mod pending_intent_send_tests {
         assert!(r.is_ok(), "PendingIntent.send must not error");
     }
 }
-

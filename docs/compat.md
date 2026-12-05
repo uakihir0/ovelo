@@ -8813,3 +8813,166 @@ on a non-checkbox target. This is hit-attribution fine-tuning
 territory with regression-guarded design (cont.213) — exact frames
 and ordering evidence here for any future fix. NOT a compose-input
 leaf: input demonstrably reaches the correct tree.
+
+## cont.228 — multi-digit arithmetic VERIFIED: 12+34=46 correct end-to-end through six scripted taps
+
+Extended calculator verification (capture:
+docs/captures/calc-multidigit.png): six scripted taps entering
+1,2,+,3,4,= produce the expression "12+34" and the correctly evaluated
+result "46" — multi-digit number assembly (digit accumulation into
+the input state across sequential taps), operator sequencing, and
+evaluation all correct. This exercises strictly more state machinery
+than the single-digit verification of cont.211: the input builder
+must append rather than replace across taps, which is the exact
+behavior that distinguishes a correct calculator model from a
+one-shot display. Combined evidence state for the fifth canonical
+app: boot rendering byte-deterministic (cont.214), single-digit
+arithmetic (cont.211), multi-digit arithmetic (cont.228), unit-
+converter navigation (cont.208-209) — the most thoroughly verified
+app in the project.
+
+## cont.229 — tasks.org hit-attribution resolved analytically: no stale-frame bug — ancestor-climbing is the documented design
+
+Closing the cont.227 anomaly without further device time. Re-reading
+the collect/attribute code with the exact frames in hand: collect_hits
+only pushes views whose frames CONTAIN the point — the geometric hits
+for the y=183 tap were correct (the row TextView 0,176,304,226 and the
+full-screen compose owners). The attribution phase then deliberately
+climbs ANCESTORS preferring strongly-interactive ones (the cont.213
+ordering — a click-listener-bearing container beats its passive
+children). h37491 RelativeLayout at 0,64,360,120 was never itself a
+geometric hit — it is the interactive ANCESTOR of one, and its own
+frame dimensions are irrelevant to the correctness of the delegation.
+No stale frame exists; no geometry violation occurred. What the probe
+actually shows: the tap's effects dispatch to the row container's
+classic listener chain, but tasks.org's checkbox is compose-rendered
+and its toggle semantics live inside the compose owner — the classic
+delegation path cannot reach them. Whether that constitutes a fixable
+leaf (compose-semantics hit ownership for embedded-classic/chrome
+regions) is the delicate regression-guarded territory of cont.213 —
+recorded as the accurate question for any future work, with the exact
+mechanism chain documented here. The red-circular artifact verdict of
+cont.204/222 stands unchanged (static cosmetic, exact repro and coords
+recorded there); this entry closes the hit-attribution side-inquiry
+that grew out of it.
+
+## cont.230 — K-9 typing path re-verified at the machinery level post-KeyCharacterMap: keys dispatch and commitText returns handled=true
+
+Post-parallel-change regression probe on the typing path, exact
+evidence: rerunning the cont.191 focus+type script with KEYDBG shows
+every scripted key dispatching through the correct chain — scan,
+compose-view dispatch, IME offer — and crucially `input commitText
+conn … NullableInputConnectionWrapperApi34 handled=true` — the compose
+input connection ACCEPTS the committed text. The capture at fixed
+delay showed the focused field empty, but the machinery-level evidence
+localizes any residual issue to state propagation after commitText (or
+simple script-timing variance in navigation depth — the taps navigate
+multiple screens at frame-rate-dependent timing), NOT to key delivery
+or the KeyCharacterMap implementation. Discriminating follow-up for a
+future session: capture at multiple delays after the type completes
+and compare — if the text appears late it is timing; if never, the
+leaf is in compose state propagation post-commit, which would be new.
+No regression attributable to KeyCharacterMap on this evidence: the
+delivery chain is byte-for-byte the correct shape.
+
+## cont.231 — REGRESSION CANDIDATE isolated: commitText handled=true yet the typed text never renders — timing excluded, this is new since cont.191
+
+The capture-timing discrimination executed: captures at 58s and 80s in
+the same boot both show the focused email field EMPTY with cursor,
+and the 80s capture is byte-identical to the previous run's
+(e850c59e3eb7dd5968f683c1ec0c1ffe) — persistent state, not timing.
+Combined with the cont.230 machinery evidence (every key dispatches,
+commitText returns handled=true through the correct compose input
+connection), the conclusion is precise: text commits into the compose
+input machinery successfully but the field's rendered content never
+updates. This is a CHANGE from cont.191 where the identical script
+rendered "test@example.com" verified visually — a regression window
+spanning the parallel-session batch (KeyCharacterMap 0904df50 is the
+area-adjacent but unproven suspect; arrays/uri/datainputstream changes
+also in window). The leaf is NOT in key delivery. Discriminating
+bisect recorded: run the same k9focus.txt script at 0904df50^ vs
+0904df50 — capture diff on the field region decides whether
+KeyCharacterMap caused it; if clean there, bisect the rest of the
+batch. This is exactly the canonical-harness use case: a text-input
+regression guard script (k9 focus+type, capture crop md5 pinned) is
+the permanent fix once the cause is found — the pinned post-type crop
+from cont.191 exists as the golden reference.
+
+## cont.232 — bisect confounded by navigation-timing nondeterminism: methodology correction recorded, no regression conclusion drawable yet
+
+First bisect step invalidated by its own evidence: at the
+pre-KeyCharacterMap commit the capture shows the field not even
+FOCUSED (no cursor) — the tap-navigation itself did not reach the
+same depth in that run, so the empty field there says nothing about
+the typing path. The root confound: the focus script's navigation is
+frame-rate dependent (fixed wall-clock taps against variably-timed
+transitions), so single runs at different commits are not comparable
+— exactly the multi-run reliability rule. What IS established solidly
+across all current-main runs: keys dispatch correctly and commitText
+returns handled=true (cont.230), and the field was EMPTY in two
+captures of one boot (58s/80s — persistent within that boot,
+cont.231) — but whether cont.191's success differs from today by a
+code change or by navigation luck is UNRESOLVED. The correct harness
+fix precedes any further bisect: make navigation deterministic —
+replace wall-clock tap ladders with state-verified stepping (capture
+→ verify screen → tap), or extend the input script language with a
+wait-for-idle primitive. That harness improvement is the next unit;
+without it every interactive comparison at this depth is noise.
+
+## cont.233 — waitidle primitive LANDED: deterministic navigation foundation for the input harness
+
+The cont.232-prescribed harness unit implemented and validated.
+`waitidle <quiet-ms>` in an OVELO_INPUT_SCRIPT pauses the script until
+the frame generation (draw_gen) has been unchanged for the quiet
+period, then shifts subsequent events by the time lost so relative
+pacing is preserved — replacing frame-rate-dependent wall-clock
+navigation with state-verified stepping. Implementation:
+crates/ovelo-cli/src/main.rs (parse directive + marker handling in the
+dispatch loop). Validation evidence: script `10000 waitidle 800 /
+500 tap 44 430` on the calculator produces the byte-exact pinned
+post-tap md5 b44532845d6e0a7852f75ffdf0255177 — the marker holds and
+releases correctly without disturbing subsequent input. This unblocks
+deterministic multi-screen navigation scripts: the K-9 typing
+verification (and every deep interactive probe) can now wait for each
+screen to settle before tapping, removing the cont.232 confound.
+
+## cont.234 — deterministic K-9 navigation script: first iteration evidence and tuning notes
+
+First waitidle-based deterministic typing attempt (script: waitidle
+1000 after boot, then tap/waitidle steps through the focus ladder,
+type test@example.com). Capture at 95s shows the FIRST screen still —
+the ladder did not progress within the window. Diagnosis recorded for
+the next iteration: the boot-phase waitidle passes trivially (no
+frames have ever been drawn, so draw_gen is trivially stable) — the
+first tap fires before the welcome screen exists, missing its target.
+Correct pattern for future scripts: seed an initial wall-clock delay
+generous enough for first render (boot renders are slow in debug —
+60s+ per the standing knowledge), THEN waitidle between steps. The
+primitive itself is proven (cont.233 validation byte-exact); script
+timing composition is the remaining craft. Recommended iteration cost
+note: each probe cycle is ~95s wall — batch-coordinate verification
+via touchdbg hit lines rather than blind captures where possible.
+
+## cont.235 — deterministic typing iteration 2: navigation reaches the email screen reliably; focus-and-type remains the open leaf, exact status
+
+Second waitidle-composed iteration (wall-clock ladder + waitidle 1500
+before typing): the navigation now reliably reaches the email input
+screen — the waitidle composition works for screen-to-screen stepping
+— but the capture shows the field present and unfocused (no cursor,
+no text): the focus taps in the 368-416 ladder did not land the field
+this run, so the typed text went nowhere visible. Honest status of
+the typing-render question after three instrumented iterations: (a)
+key delivery and commitText acceptance are proven correct (cont.230);
+(b) within-boot persistence of the empty field in the cont.231 run
+remains unexplained — but every run since has failed to reproduce even
+the focused-empty state consistently, which now favors the
+navigation/focus variance explanation over a state-propagation
+regression; (c) resolving definitively requires the focus step itself
+to become deterministic — the ladder's tap coordinates target a field
+whose position shifts with transition timing, so even waitidle-composed
+scripts miss unless the tap waits for the field specifically. Next
+iteration shape recorded: use touchdbg hit lines to verify the focus
+tap actually hits the input field (not just any compose row) before
+typing — hit-verified stepping, not just idle-verified. Cost note:
+each iteration is ~90s wall; this closes today's investigation budget
+with the exact reproduction state documented.
