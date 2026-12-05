@@ -3965,3 +3965,41 @@ production: does the host (winit/macos layer) stop producing vsync/frame
 callbacks, or does the dex-side stop requesting them. Direct test:
 instrument the host frame-callback invocation counter and the dex
 postFrameCallback entries — whichever side goes silent first owns the bug.
+
+## cont.51 — frame-callback posts stop permanently before rows: the recomposition scheduling loop never fires post-data
+
+DRAINDBG+DBDBG decisive run: `push framecb` ×12 total, ALL before the row
+reads — ZERO frame-callback posts after rows materialize (last row read at
+76% of boot). Zero doFrame in the final quarter. Yet viewmodel state updates
+fire post-rows (cont.47 ×4).
+
+Terminal synthesis of the whole investigation: healthy compose would
+respond to each post-row state write with snapshot-notification →
+Recomposer invalidation → recomposition scheduling → frame-callback post.
+Zero posts means the scheduling chain never fires. Two candidate cuts,
+neither yet discriminated:
+
+(A) No live UI-side collector exists post-rows (all cancelled during the
+23-50% churn window, nothing re-subscribes because recomposition itself
+never runs) — so no compose MutableState is ever written, no snapshot
+notification, no scheduling. Self-sustaining death: recomposition needed
+to re-subscribe, re-subscription needed to observe, observation needed to
+trigger recomposition.
+
+(B) Writes happen but the snapshot write-notification path is broken for
+the threads the writes run on (thread-local table attribution) — but then
+PRE-row writes would fail equally, and pre-row recomposition DID fire ×9,
+so (A) is strongly favored.
+
+NEXT DECISIVE PROBES in order: (1) trace postFrameCallback CALLERS — when
+the dex Recomposer schedules recomposition it calls postFrameCallback; zero
+post-row pushes means either the Recomposer never schedules or never
+learns. Trace the Recomposer's scheduleRecomposition/performRecompose
+entries vs snapshot-write events post-rows. (2) Verify reading (A): count
+live collectAsState collectors at late boot — trace produceState/
+collectAsState effect machine construction vs cancellation times. (3) If
+(A) confirms, the fix direction is the composition-stability root: why the
+churn happened in the first place (remember×183/forget×4 was measured
+STABLE — so the churn driver is still unidentified; candidates: keyed
+effect restart on unstable keys, or the recomposition loop itself
+re-entering due to the frame starvation).
