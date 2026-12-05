@@ -40,6 +40,19 @@ pub(crate) fn rctx(vm: &Vm) -> Option<RCtx<'_>> {
     })
 }
 
+/// `RCtx` over the resources of a specific installed package — the
+/// same drawable lookup means different tables per package because
+/// every APK reuses the `0x7f` app namespace. `None` (or the guest
+/// package itself) resolves exactly like [`rctx`].
+pub(crate) fn rctx_pkg<'a>(vm: &'a mut Vm, pkg: Option<&str>) -> Option<RCtx<'a>> {
+    let theme = vm.theme_id;
+    let res = match pkg {
+        Some(p) if !p.is_empty() => super::android::resources_for_package(vm, p)?,
+        _ => vm.apk_res.as_deref()?,
+    };
+    Some(RCtx { res, theme, depth: 0 })
+}
+
 /// Cached rasterization result: (w, h, rgba) or None when not drawable.
 type CachedDrawable = Option<(u32, u32, Rc<Vec<u8>>)>;
 
@@ -349,8 +362,15 @@ pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
 /// host carrying the rasterized bitmap when the resource is an image,
 /// else a bare `Drawable` placeholder so callers keep flowing.
 pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
+    drawable_for_res_pkg(vm, res_id, None)
+}
+
+/// [`drawable_for_res`] resolving through a specific package's table —
+/// cross-package icon/typeface lookups must not read the guest's own
+/// resources when the caller carries a different package identity.
+pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
     // All `&vm.apk_res` reads finish before any `&mut vm` host alloc.
-    let (bitmap, color, is_vector, is_layer) = match rctx(vm) {
+    let (bitmap, color, is_vector, is_layer) = match rctx_pkg(vm, pkg) {
         Some(rv) => (
             drawable_bitmap(rv, res_id),
             // Not gated on type "color": a `drawable-night` bucket may
@@ -450,7 +470,7 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
             // Unrasterizable vectors keep the VectorDrawableCompat
             // identity — AppCompat's ResourceManagerInternal instanceof
             // gate depends on it even when the pixels are absent.
-            if rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector")) {
+            if rctx_pkg(vm, pkg).is_some_and(|rv| root_is(rv, res_id, "vector")) {
                 return [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -466,7 +486,7 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
                     )
                 });
             }
-            let root_desc = rctx(vm).and_then(|rv| {
+            let root_desc = rctx_pkg(vm, pkg).and_then(|rv| {
                 let els = rv.res.document(res_id)?;
                 let root = els.iter().find(|e| e.depth == 0)?;
                 Some(match root.name.as_str() {
@@ -508,9 +528,13 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
 /// framework accessors on API 24+ expose android.graphics.drawable
 /// .VectorDrawable. Keep the rasterized bitmap payload identical so the
 /// existing host bitmap drawing path applies to either wrapper.
-pub(crate) fn framework_drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
-    let compat = drawable_for_res(vm, res_id);
-    let is_vector = rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector"));
+/// Package-aware platform drawable representation — see
+/// [`drawable_for_res_pkg`]; every caller resolves through the
+/// receiver's package table, so there is intentionally no package-less
+/// variant to misuse.
+pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
+    let compat = drawable_for_res_pkg(vm, res_id, pkg);
+    let is_vector = rctx_pkg(vm, pkg).is_some_and(|rv| root_is(rv, res_id, "vector"));
     if !is_vector {
         return compat;
     }
