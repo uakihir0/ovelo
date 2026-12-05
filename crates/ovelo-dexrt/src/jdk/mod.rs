@@ -321,6 +321,10 @@ pub(crate) const P_FUTURE_DONE: u64 = 0xFFFD_FEFE;
 pub(crate) const P_FUTURE_LISTENERS: u64 = 0xFFFD_FEFF;
 pub(crate) const P_FT_TASK: u64 = 0xFFFD_FE20;
 pub(crate) const P_NETCB_CALLBACK: u64 = 0xFFFD_FE21;
+/// Pseudo-runnable payload: the PendingIntent an AlarmManager schedule fires.
+pub(crate) const P_ALARM_PI: u64 = 0xFFFD_FE22;
+/// Repeating-alarm interval millis — the pump re-enqueues after each fire.
+pub(crate) const P_ALARM_INTERVAL: u64 = 0xFFFD_FE23;
 pub(crate) const P_NETCB_NETWORK: u64 = 0xFFFD_FE22;
 pub(crate) const P_NETCB_CAPS: u64 = 0xFFFD_FE23;
 pub(crate) const P_FT_RESULT: u64 = 0xFFFD_FE21;
@@ -928,6 +932,18 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
     }
     if pseudo_get(vm, r, P_FT_TASK).is_some() {
         return future_task_run(vm, r);
+    }
+    if let Some(V::Ref(pi)) = pseudo_get(vm, r, P_ALARM_PI) {
+        // Alarm fire: deliver the pending intent exactly like pi.send(),
+        // then re-arm repeating alarms for their next interval.
+        crate::jdk::android::fire_pending_intent(vm, pi);
+        if let Some(iv) = pseudo_get(vm, r, P_ALARM_INTERVAL) {
+            let interval = i64v(iv);
+            if interval > 0 {
+                vm.enqueue_runnable_delayed(r, true, interval);
+            }
+        }
+        return Ok(None);
     }
     if let Some(V::Ref(cb)) = pseudo_get(vm, r, P_NETCB_CALLBACK) {
         let network = pseudo_get(vm, r, P_NETCB_NETWORK).unwrap_or(V::Ref(0));
