@@ -3645,6 +3645,12 @@ impl Vm {
         // registered them (those die with their registering frame).
         roots.extend(self.activity_callbacks.iter().copied());
         roots.extend(self.frame_callbacks.iter().map(|(h, _)| *h));
+        // The re-arm ring must root its handles too: an unrooted entry
+        // collects and the handle is recycled for an unrelated object —
+        // observed in the wild as doFrame firing on a compose-resources
+        // LanguageQualifier (steps=0 no-op pulses) while the real frame
+        // clock never revives.
+        roots.extend(self.recent_frame_cbs.iter().copied());
         roots.push(self.choreographer_h);
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
