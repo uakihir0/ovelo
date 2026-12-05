@@ -8406,7 +8406,9 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(None)
         }
-        "build" => {
+        // getNotification is the deprecated pre-API-16 spelling of
+        // build() — legacy apps (GPS Locker) still call it.
+        "build" | "getNotification" => {
             let notification = notification_target(vm, args[0]);
             Some(Some(notification))
         }
