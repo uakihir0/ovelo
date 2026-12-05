@@ -2930,6 +2930,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             main_thread(vm);
             let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
+            if crate::dbg_flag("OVELO_DDISDBG") {
+                eprintln!("[ddis] isDispatchNeeded cur={} main_h={} on_main={on_main} ans={}", vm.cur_thread, vm.main_thread_h, !on_main as i32);
+            }
             Some(Some(V::I32((!on_main) as i32)))
         }
         // `interceptContinuation` is what builds the DispatchedContinuation
@@ -2971,6 +2974,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         {
             if let Some(&V::Ref(r)) = args.get(2) {
                 if r != 0 {
+                    if crate::dbg_flag("OVELO_DDISDBG") {
+                        eprintln!("[ddis] dispatch h{r} enqueued main=true");
+                    }
                     vm.enqueue_runnable(r, true);
                 }
             }

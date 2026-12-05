@@ -2927,3 +2927,38 @@ Extensive mtrace anatomy of a full run:
   filter resolution produces a degenerate/empty filter, the generated
   DAO code may legitimately short-circuit — and the bug would be in
   filter loading, not coroutines at all.
+
+## The host Main dispatcher is completely unused (Dec 5 cont. 15)
+
+DDISDBG instrumentation: ZERO isDispatchNeeded and ZERO dispatch calls
+on the host-minted Main dispatcher in a full run. Nothing in the app
+ever routes through it — despite viewModelScope/lifecycle machinery
+nominally using Dispatchers.Main. Implications:
+
+1. All main-thread coroutine dispatch must flow through android.os.
+   Handler-backed dex dispatchers (AndroidUiDispatcher, HandlerDispatcher
+   shims in androidx) — the host Main object is a dead end that nothing
+   references. The interceptContinuation implementation added earlier is
+   harmless but irrelevant to the app.
+2. Open question A: does anything ever even CALL Dispatchers.getMain or
+   MainDispatcherLoader.dispatcher — if yes, the object is fetched but
+   never used for dispatch, meaning dex code holds it as a context
+   element yet its dispatch methods never fire — impossible IF coroutines
+   resume through it — therefore either (a) nothing uses Main at all
+   (all UI coroutines run on AndroidUiDispatcher), or (b) the object
+   identity diverges between the getMain shim and the loader shim so
+   keyed context lookups miss it.
+3. Open question B — the new sharpest lead: HOW does AndroidUiDispatcher
+   dispatch — it posts to the main Choreographer/Handler. If THAT path
+   drops or mis-attributes the posted callbacks, every compose/lifecycle
+   resume dies exactly as observed. Instrument the AndroidUiDispatcher.
+   dispatch method directly (does it fire? what does it post? does the
+   posted callback execute?). It already showed performTrampolineDispatch
+   14 / dispatchCallback.run 8 / doFrame 6 — nonzero but TINY for a UI
+   driving hundreds of coroutine resumes — the trampoline itself may be
+   starving: dispatches enter but the frame-driven drain executes rarely.
+   The ~3s/frame throughput measured long ago fits exactly: the UI
+   dispatcher drains one batch per frame, frames take seconds, so the
+   entire UI coroutine system crawls — and time-sensitive cascades
+   (flow collection → emission → recomposition) effectively stall.
+   FRAME THROUGHPUT is the root metric to fix, not the dispatcher logic.
