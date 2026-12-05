@@ -3934,3 +3934,34 @@ TRACE_THROW+DBDBG run — if the final cancellation fires AFTER the last row
 read, the terminal collector dies too and churn fully explains the stall;
 if the last cancellation precedes it, a collector survives and the leaf is
 the bridge.
+
+## cont.50 — TERMINAL VERDICT: churn refuted as cause; zero collections remain or survive-but-unbridged; the leaf re-converges on the frame-chain death
+
+Combined TRACE_THROW+DBDBG decisive run: last collection cancellation at
+50% of boot; final row read at 77%. No cancellations in the entire second
+half. Two readings, both terminating at the same leaf:
+
+(a) if a UI collector survived, emissions post-rows never trigger
+recomposition — bridge/snapshot-write dead;
+(b) if all UI-side collectors were already dead by mid-boot (the cancelled
+ones were dispatched through AndroidUiDispatcher — the composition-side
+collectAsState path), nothing re-subscribes because recomposition itself
+never fires again.
+
+Either way the operative question is WHY recomposition never fires in the
+second half of boot. This re-converges on the frame-chain death (cont.26+):
+recomposition scheduling is frame-driven; frames die at t≈2s; the ×9
+performRecompose hits are all early. THE FRAME-CHAIN RE-ARM IS THE ROOT
+LEAF — everything else (emission, state updates, entities) is healthy
+downstream noise. When frames stop: no recomposition trigger, no
+re-subscription, no measureAndLayout, no draw — the full 493→3 funnel and
+the frozen screen follow from one cause.
+
+NEXT UNIT (highest priority, all others downstream): why does the frame
+chain die at t≈2s and never re-arm. The choreographer/frame-callback path:
+dex-side AndroidUiDispatcher frame callback re-post logic was audited
+(cont.27-29 area) — the remaining unaudited link is the host-side frame
+production: does the host (winit/macos layer) stop producing vsync/frame
+callbacks, or does the dex-side stop requesting them. Direct test:
+instrument the host frame-callback invocation counter and the dex
+postFrameCallback entries — whichever side goes silent first owns the bug.
