@@ -5928,3 +5928,31 @@ the AOT-blindness discovery invalidates several earlier zero-readings
 were equally invisible WITH AOT on). Priority re-check: does
 Recomposer.performRecompose/recomposeCoroutine fire post-boot under
 NO_AOT mtrace — the honest re-measurement of the recomposition disease.
+
+## cont.127 — the complete draw-chain funnel measured with corrected probes: everything runs, content never materializes in the nodes
+
+NO_AOT-controlled mtrace funnel (same boot window, tasks.org):
+- Recomposer machinery ACTIVE: invokeSuspend×110, deriveStateLocked×102,
+  applyAndCheck×54, recordComposerModifications×25 — recomposition runs
+- NodeCoordinator.draw ×95 + drawContainedDrawModifiers firing — the
+  draw dispatch executes
+- AndroidCanvas.draw* ×0 — compose-canvas bridge methods never invoked
+- CanvasDrawScope.draw* ×1 (the spinner, by elimination) — DrawScope-level
+  draw commands essentially never execute
+
+READING: the funnel narrows to INSIDE drawContainedDrawModifiers — it
+iterates the node's draw-modifier chain but the chain is effectively
+empty of content-producing modifiers. Recomposition RUNS yet content
+modifiers never attach to nodes — consistent with the composition
+producing structurally empty content: the composable functions either
+never re-execute their bodies post-boot or their emitted modifier nodes
+never attach. This is the terminal form of the post-boot compose
+disease: every piece of machinery works; the content graph is empty.
+
+NEXT AUDIT SURFACE (fully scoped): pick one text composable known to be
+on screen (e.g. the edit screen's compose chrome or a list-screen
+compose label), trace whether its composable function body re-executes
+post-invalidation (mtrace the Compose-generated method — visible under
+NO_AOT since composables are dex-to-dex below the recomposition coroutine)
+and whether its resulting modifier nodes attach to a LayoutNode chain.
+The answer splits modifier-attach failure from composable-non-execution.
