@@ -7215,3 +7215,31 @@ evidence localizes it to invalidation granularity (draw-phase state
 writes triggering full recomposition) compounded by interpreter cost;
 the sharpest open sub-question remains which composables construct
 fresh mutable states per frame and why (the 110-per-frame anomaly).
+
+## cont.169 — unit boundary state: text-field leaf closed, frame-cost leaf fully scoped with attack order
+
+Closing state for the text-field unit: the leaf chain cont.160 →
+cont.168 is complete — the collapse never existed, the input path is
+verified functional end-to-end, and every alternative hypothesis was
+eliminated by direct measurement rather than inference. The frame-cost
+leaf that remains is scoped with a concrete attack order: (1) profile
+WHICH state objects are constructed per frame — the constructor-call-site
+probe is the sharpest instrument and needs mxtrace extended with a
+caller-snapshot at construction time (capture the enclosing method one
+frame up the invoke stack — the invoke frames are already linked, so
+recording the caller descriptor at constructor entry is a small,
+high-value instrumentation addition); (2) if the constructions localize
+to cursor/selection/focus state classes in foundation-text, the leaf
+is scoped remember failure there and the fix is in the equality or
+slot-key semantics those classes depend on; (3) if they distribute
+across the whole tree, the leaf is the slot table itself; (4) the
+invalidation granularity question (draw-phase writes recomposing) is
+attackable independently by tracing SnapshotStateObserver scope
+recording — whether draw-read states land in composition-observed
+scopes; (5) independently of all correctness work, the AOT object-path
+gap is the performance floor — every compose frame is interpreter-bound
+regardless of granularity. Verification state for this unit: canonical
+pixel checks unaffected (all probes env-gated dead code in default
+runs), dexrt 233/233 + framework 26/26 green at push time, K-9 focused
+field capture d4e4b8721618833619438efee8c2c673 recorded as the visual
+reference of correct focus rendering.
