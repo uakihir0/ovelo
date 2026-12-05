@@ -8918,3 +8918,20 @@ replace wall-clock tap ladders with state-verified stepping (capture
 → verify screen → tap), or extend the input script language with a
 wait-for-idle primitive. That harness improvement is the next unit;
 without it every interactive comparison at this depth is noise.
+
+## cont.233 — waitidle primitive LANDED: deterministic navigation foundation for the input harness
+
+The cont.232-prescribed harness unit implemented and validated.
+`waitidle <quiet-ms>` in an OVELO_INPUT_SCRIPT pauses the script until
+the frame generation (draw_gen) has been unchanged for the quiet
+period, then shifts subsequent events by the time lost so relative
+pacing is preserved — replacing frame-rate-dependent wall-clock
+navigation with state-verified stepping. Implementation:
+crates/ovelo-cli/src/main.rs (parse directive + marker handling in the
+dispatch loop). Validation evidence: script `10000 waitidle 800 /
+500 tap 44 430` on the calculator produces the byte-exact pinned
+post-tap md5 b44532845d6e0a7852f75ffdf0255177 — the marker holds and
+releases correctly without disturbing subsequent input. This unblocks
+deterministic multi-screen navigation scripts: the K-9 typing
+verification (and every deep interactive probe) can now wait for each
+screen to settle before tapping, removing the cont.232 confound.

@@ -2490,6 +2490,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 1, code, 0, 1, 0));
                         t += 120;
                     }
+                    "waitidle" if parts.len() >= 3 => {
+                        // Pause the script until the frame generation has
+                        // been stable for the given quiet milliseconds —
+                        // deterministic navigation across frame-rate-
+                        // dependent transitions (cont.232). kind=2 marker.
+                        let quiet: i32 = parts[2].parse().unwrap_or(500);
+                        script_events.push((t, 2, quiet, 0, 0, 0));
+                    }
                     "swipe" if parts.len() >= 6 => {
                         let (x1, y1) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
                         let (x2, y2) = (parts[4].parse().unwrap_or(0), parts[5].parse().unwrap_or(0));
@@ -2514,6 +2522,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // existed, especially on a cold install store.
     let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
+    let mut waitidle_state: Option<(u64, std::time::Instant)> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
@@ -2523,6 +2532,32 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, _) = script_events[script_pos];
+            if kind == 2 {
+                // waitidle marker: hold the script here until the frame
+                // generation is unchanged for `a1` quiet milliseconds,
+                // then shift every subsequent event by the time lost so
+                // the rest of the script keeps its relative pacing.
+                let gen = guest.as_ref().map(|(vm, _)| vm.draw_gen).unwrap_or(0);
+                let now = std::time::Instant::now();
+                match waitidle_state {
+                    Some((g, since)) if g == gen => {
+                        if now.duration_since(since).as_millis() >= a1 as u128 {
+                            let lost = now.duration_since(since).as_millis() - a1 as u128;
+                            for ev in script_events[script_pos + 1..].iter_mut() {
+                                ev.0 += lost;
+                            }
+                            script_pos += 1;
+                            waitidle_state = None;
+                            continue;
+                        }
+                        break;
+                    }
+                    _ => {
+                        waitidle_state = Some((gen, now));
+                        break;
+                    }
+                }
+            }
             script_pos += 1;
             if let Some((vm, _)) = &mut guest {
                 if kind == 0 {
