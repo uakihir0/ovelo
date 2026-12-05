@@ -4962,3 +4962,20 @@ count pending_runnables depth over time post-tap and correlate with drain
 passes. If starvation confirmed, the fix is in the idle/scheduling logic,
 not frame pulses. The re-arm code stays for now (rooted, junk-filtered —
 harmless) but is not the fix; consider reverting if the starvation fix lands.
+
+## cont.91 — drain loop is hot; starvation refuted; fcb=0 steady state post-tap
+
+Post-tap drain evidence (mr4): passes run continuously (~10 passes/200ms)
+with q=0 fcb=0 — the loop never idles, so main-queue starvation is REFUTED.
+Work items do flow (76 ran / 63 enqueued in tail window). Steady state:
+8 coroutine sleepers parked with minwake ~51s out, delayed runnables ~883s
+out — but frame-callback queue permanently empty.
+
+Since fcb=0 persists while the transition never progresses: either no
+withFrameNanos waiter exists post-tap, or the waiter's post never happened,
+or it fired once and the continuation never re-posted (crash/completion).
+Next unit: trace the enter-transition coroutine directly post-tap —
+compose/transition classes in mtrace (filter "anim" / "Transition") to
+determine whether the animation machinery even starts. The frame-first
+investigation strand is exhausted; the transition coroutine itself is now
+the leaf.
