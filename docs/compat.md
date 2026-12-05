@@ -5606,3 +5606,43 @@ formally dismissed as non-bugs in cont.20 (live DB user_version=98
 confirmed correct for this APK; TEXT-null JNI path verified absent).
 callbackFlow/channel: cont.20 records no residual symptom beyond the row
 leaf. Spinner: cosmetic, intermittent post-fix.
+
+## cont.117 — RED HERRING ELIMINATED: classic widgets paint via host mirror, not dex capture; the leaf is host-mirror positioning of interop subtrees
+
+POST-CLICK CAPTURE CENSUS (scripted input, DRAWDBG, decisive):
+- AndroidComposeView: 19/19 nonzero captures POST-click — compose's own
+  draw pass produces ops after navigation. Compose drawing works.
+- EditText: ZERO captures ever — but this is EXPECTED, not a bug: the
+  capture path early-returns for views with no dex onDraw/dispatchDraw
+  override. Framework widgets (EditText/TextView) have no dex onDraw —
+  they paint through the HOST MIRROR's native rendering (make_dex_view →
+  host Text/Image), exactly like the visible list rows. The zero-capture
+  thread was a red herring for classic leaf content.
+- AndroidViewsHandler: 3477 captures ALL zero — expected for a container
+  (containers draw nothing themselves; leaves paint individually).
+
+DECISIVE FACT PAIR (same run, VIEWDBG+DRAWDBG+TOUCHDBG):
+- The edit screen's EditText MATERIALIZES in the host mirror: vis=1,
+  text=Some("Write report"), frame=(0,0,272,96) — the host has the
+  content, the visibility, the size, the color. Nothing is missing for
+  the host to paint it.
+- Yet it never appears on screen. Materialization is fine; capture is
+  fine; dex layout is fine (hit-test finds it at real absolute coords).
+  THE REMAINING LEAF IS HOST-MIRROR POSITIONING/COMPOSITING OF THE
+  INTEROP SUBTREE: the AbsView chain positions children by dex frames
+  relative to parents; the chain passes through interop containers
+  (ViewFactoryHolder/AndroidViewsHandler) whose OWN placement is driven
+  by compose's LayoutNode placement pass. cont.114 already showed most
+  interop containers place at degenerate 1x1 positions (descending y
+  0,1011/946/881…) — offscreen/squashed — while leaf content inside them
+  measures correctly. A correct leaf inside a degenerate container
+  paints nowhere visible.
+
+NEXT UNIT (fully scoped): trace who sets the frame/placement of the
+interop container views (ViewFactoryHolder/AndroidViewsHandler) in dex —
+compose's placeRelative/place calls on the AndroidView layout node — and
+why they land at 1x1 degenerate positions instead of the real rects.
+The hit-test path reads correct dex frames, so dex layout of the LEAVES
+completes; the containers' placement pass (compose side) is the broken
+link. Verify with VIEWDBG frame lines on the container handles post-tap,
+then fix the placement propagation.
