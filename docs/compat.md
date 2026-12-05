@@ -5381,3 +5381,26 @@ NEXT LEAF (in priority order):
 4. NEXT after that: read the rest of host performClick (the
    has_custom_click_listener branch — does it actually call_virtual the
    listener's onClick, and does it swallow errors?). Check the Err path.
+
+## cont.109 — discriminator correction + host performClick invocation path confirmed
+
+- HOST PATH CONFIRMED (view.rs:5899): performClick DOES invoke the listener:
+  `vm.call_virtual(l, "onClick", &[V::Ref(this)])` — errors collapse to
+  is_ok() but the invocation fires. touchdbg prints the listener handle
+  before invoking.
+- cont.108's discriminator was WRONG: the row-click branch of the lambda is
+  JUST `invoke-virtual TaskListFragment->onClick` — it contains NO
+  TaskViewHolder-class invokes (getTask only runs in the checkbox branch).
+  Zero "tasklist/TaskViewHolder" hits (/tmp/tv.log) is consistent with the
+  lambda running the row branch perfectly. Null experiment.
+- CORRECT discriminator: MTRACE filter "astrid/activity/TaskListFragment" —
+  the row branch's only meaningful invoke. Hits after a confirmed
+  performClick => the chain reaches onClick (then the break is inside
+  onClick/onTaskListItemClicked); zero hits despite performClick => the
+  lambda body never executes — the call_virtual invocation itself is broken
+  (resolution failure, wrong-branch dispatch, or silent crash before the
+  first traced invoke).
+- ALSO unexplained: zero TaskViewHolder hits even at boot in tv.log — rows
+  render (titles bound) yet no hits. Either R8 inlined the boot-path uses or
+  mtrace has an additional blind spot — verify mtrace health with a positive
+  control in the same run (any filter known to hit at boot).
