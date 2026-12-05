@@ -1253,12 +1253,14 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 
 /// Mark a view and its ancestors as layout-requested, matching
 /// `View.requestLayout`'s upward propagation through the parent chain.
+#[track_caller]
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
     if crate::dbg_flag("OVELO_MEASDBG") {
         static MLR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = MLR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if n % 100 == 0 {
-            eprintln!("[measdbg] mark_layout_requested#{n} h{h} {}", crate::jdk::class_of(vm, V::Ref(h)));
+        if n % 25 == 0 {
+            let loc = std::panic::Location::caller();
+            eprintln!("[measdbg] mark_layout_requested#{n} h{h} {} from {}:{}", crate::jdk::class_of(vm, V::Ref(h)), loc.file().rsplit('/').next().unwrap_or(""), loc.line());
         }
     }
     let mut cur = h;
