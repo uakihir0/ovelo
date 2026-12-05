@@ -5816,3 +5816,32 @@ NEXT CENSUS-DRIVEN UNITS (priority order):
 2. K-9 pure-compose content — blank pink persists (canonical unchanged);
    compose scaffold paints but content collection never populates.
 3. Center spinner intermittency on the list.
+
+## cont.123 — compose display-list nodes record EMPTY: the pure-compose paint leaf isolated
+
+DRAWDBG_DUMP of an AndroidComposeView capture: the op stream is pure
+Translate{0,0} scaffolding + Nested{node} display-list references —
+and the nested chains bottom out at nodes with inner=0 (zero recorded
+drawing operations). One inner node positioned at exactly screen-center
+(180,320) — the spinner — is the only placed content. Compose's measure/
+place produces the node tree and positions, but the per-node display-list
+RECORDING (the draw-lambda execution into the recording canvas) captures
+no actual draw commands.
+
+CONSEQUENCE CHAIN now fully explaining the mixed-theme edit screen: the
+compose scaffold's surface background never paints (empty recording) →
+the window's theme-resolved dark background shows through → classic
+interop content (which paints via the host mirror) floats on dark. The
+dark window bg itself is correctly resolved for tasks.org's theme — NOT
+a theme bug. The single remaining leaf for all pure-compose rendering
+(tasks.org scaffold chrome, K-9 content) is: why LayoutNode display-list
+recordings capture zero draw commands while the same runtime correctly
+executes measure/place/hit-test for the same nodes.
+
+NEXT PROBE (scoped): pick one leaf LayoutNode with known visible content
+(a compose Text or the scaffold background box), trace its recording
+execution — whether the recording canvas's op list stays empty because
+(a) the draw lambda never runs, (b) it runs but the canvas ops go to a
+different canvas object than the one read back, or (c) the ops record
+but get cleared/re-recorded empty in the churn. The NodeCoordinator
+draw/dispatch chain in dex is the audit surface.
