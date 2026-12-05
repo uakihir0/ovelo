@@ -2885,20 +2885,31 @@ pub(crate) fn register(vm: &mut Vm) {
                         E::Vm(e) => return Err(e),
                     }
                 };
-                let r = vm
+                // Desugared LocalDateTime exposes only of(IIIII) and
+                // of(LocalDate,LocalTime); build through the two-step
+                // path (minute precision) — a seven-arg call resolves
+                // no dex overload and silently falls back to the host
+                // java.time implementation, producing uncastable objects.
+                let date = vm
                     .call_static_named(
-                        "Lj$/time/LocalDateTime;",
+                        "Lj$/time/LocalDate;",
                         "of",
-                        vec![
-                            V::I32(y as i32),
-                            V::I32(mo as i32),
-                            V::I32(d as i32),
-                            V::I32(hh as i32),
-                            V::I32(mm as i32),
-                            V::I32(ss as i32),
-                            V::I32(nano as i32),
-                        ],
+                        vec![V::I32(y as i32), V::I32(mo as i32), V::I32(d as i32)],
                     )
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0));
+                let time = vm
+                    .call_static_named(
+                        "Lj$/time/LocalTime;",
+                        "of",
+                        vec![V::I32(hh as i32), V::I32(mm as i32)],
+                    )
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0));
+                let r = vm
+                    .call_static_named("Lj$/time/LocalDateTime;", "of", vec![date, time])
                     .ok()
                     .flatten()
                     .unwrap_or(V::Ref(0));

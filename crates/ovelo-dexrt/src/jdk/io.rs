@@ -8026,7 +8026,9 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (lang, _, _, _) = locale_components(&locale_tag(vm, h));
-                let name = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                let name = locale_language_name(&lang)
+                    .unwrap_or(lang.as_str())
+                    .to_string();
                 Some(jstr(vm, &name))
             }
             "getDisplayCountry" | "getDisplayVariant" => {
@@ -8036,7 +8038,9 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 };
                 let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
                 let part = if name == "getDisplayCountry" {
-                    locale_region_name(&region).unwrap_or(region.as_str()).to_string()
+                    locale_region_name(&region)
+                        .unwrap_or(region.as_str())
+                        .to_string()
                 } else {
                     variant
                 };
@@ -8048,14 +8052,18 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (lang, script, region, variant) = locale_components(&locale_tag(vm, h));
-                let mut out = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                let mut out = locale_language_name(&lang)
+                    .unwrap_or(lang.as_str())
+                    .to_string();
                 let mut qualifiers: Vec<String> = Vec::new();
                 if !script.is_empty() {
                     qualifiers.push(script);
                 }
                 if !region.is_empty() {
                     qualifiers.push(
-                        locale_region_name(&region).unwrap_or(region.as_str()).to_string(),
+                        locale_region_name(&region)
+                            .unwrap_or(region.as_str())
+                            .to_string(),
                     );
                 }
                 if !variant.is_empty() {
@@ -13833,8 +13841,14 @@ mod locale_tests {
             HostState::StrBuf("en-US".into()),
         );
         assert_eq!(locale_call(&mut vm, us, "getDisplayLanguage"), "English");
-        assert_eq!(locale_call(&mut vm, us, "getDisplayCountry"), "United States");
-        assert_eq!(locale_call(&mut vm, us, "getDisplayName"), "English (United States)");
+        assert_eq!(
+            locale_call(&mut vm, us, "getDisplayCountry"),
+            "United States"
+        );
+        assert_eq!(
+            locale_call(&mut vm, us, "getDisplayName"),
+            "English (United States)"
+        );
         assert_eq!(locale_call(&mut vm, us, "toLanguageTag"), "en-US");
 
         let jp = host(
@@ -13844,7 +13858,10 @@ mod locale_tests {
         );
         assert_eq!(locale_call(&mut vm, jp, "getDisplayLanguage"), "Japanese");
         assert_eq!(locale_call(&mut vm, jp, "getDisplayCountry"), "Japan");
-        assert_eq!(locale_call(&mut vm, jp, "getDisplayName"), "Japanese (Japan)");
+        assert_eq!(
+            locale_call(&mut vm, jp, "getDisplayName"),
+            "Japanese (Japan)"
+        );
 
         // Unknown codes fall back to the code itself, matching ICU.
         let xx = host(

@@ -2518,8 +2518,13 @@ fn boxed_call(
                 Ok(i) => Some(Some(V::I32(i))),
                 Err(_) => {
                     if t.is_empty() && crate::dbg_flag("OVELO_VIEWDBG") {
-                        let frames: Vec<String> = vm.stack.iter().rev().take(6)
-                            .map(|m| vm.describe_method(*m).to_string()).collect();
+                        let frames: Vec<String> = vm
+                            .stack
+                            .iter()
+                            .rev()
+                            .take(6)
+                            .map(|m| vm.describe_method(*m).to_string())
+                            .collect();
                         eprintln!("[nfe] empty parseInt input; callers: {frames:?}");
                     }
                     let e = vm.throw_builtin(

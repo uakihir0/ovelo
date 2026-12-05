@@ -19,9 +19,10 @@ pub use aot::Aot;
 
 pub use jdk::view::children as view_children;
 pub use jdk::view::{
-    bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root,
-    mark_content_frame_layout_done, mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
-    P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
+    bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout,
+    fire_pre_draw, is_popup_root, mark_content_frame_layout_done, mark_layout_requested,
+    zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE, P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT,
+    P_TSIZE, P_VIS,
 };
 pub use jdk::{
     pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
@@ -171,8 +172,7 @@ pub(crate) fn dbg_value(name: &'static str) -> Option<std::rc::Rc<str>> {
         if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
             return v.clone();
         }
-        let v = std::env::var_os(name)
-            .map(|v| std::rc::Rc::from(v.to_string_lossy().as_ref()));
+        let v = std::env::var_os(name).map(|v| std::rc::Rc::from(v.to_string_lossy().as_ref()));
         c.borrow_mut().push((key, v.clone()));
         v
     })
@@ -1934,15 +1934,18 @@ impl Vm {
     /// the refs naming the receiver's own lineage share storage with the
     /// dex reads on that receiver.
     #[allow(dead_code)]
-    pub(crate) fn field_index_in_hierarchy(&self, class: &str, name: &str, ty: &str) -> Option<GIdx> {
+    pub(crate) fn field_index_in_hierarchy(
+        &self,
+        class: &str,
+        name: &str,
+        ty: &str,
+    ) -> Option<GIdx> {
         self.fields_by_sig
             .iter()
             .filter(|((_, n, t), _)| n == name && t == ty)
             .map(|((o, _, _), g)| (o.clone(), *g))
             .find(|(o, _)| {
-                o == class
-                    || self.assignable_desc(o, class)
-                    || self.assignable_desc(class, o)
+                o == class || self.assignable_desc(o, class) || self.assignable_desc(class, o)
             })
             .map(|(_, g)| g)
             .or_else(|| self.field_index_by_name(name, ty))
@@ -2028,7 +2031,10 @@ impl Vm {
         if !self.dbg_class_contains(h, "DispatchedContinuation") {
             return String::new();
         }
-        let Some(Obj::Instance { class_idx, fields, .. }) = self.heap.get(h) else {
+        let Some(Obj::Instance {
+            class_idx, fields, ..
+        }) = self.heap.get(h)
+        else {
             return String::new();
         };
         let ci = *class_idx;
@@ -2281,7 +2287,6 @@ impl Vm {
         out
     }
 
-
     pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
         let Some(d) = self.dex_of(midx) else {
             return false;
@@ -2319,7 +2324,6 @@ impl Vm {
         }
         false
     }
-
 
     pub(crate) fn method_param_annotations(&mut self, midx: GIdx) -> Vec<Vec<V>> {
         let fallback = Vec::new();
@@ -2422,7 +2426,9 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string_rc(mid.name_idx).map(|n| &*n == name).unwrap_or(false)
+                    if d.string_rc(mid.name_idx)
+                        .map(|n| &*n == name)
+                        .unwrap_or(false)
                         && proto_sig(d, mid.proto_idx as u32)
                             .map(|s| s == proto_desc)
                             .unwrap_or(false)
@@ -3278,13 +3284,22 @@ impl Vm {
                     self.park_waiters.len(),
                 );
                 for (r, due) in self.coroutine_sleepers.iter().take(4) {
-                    eprintln!("[parkdbg]   sleeper h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                    eprintln!(
+                        "[parkdbg]   sleeper h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
                 }
                 for (r, _, due) in self.delayed_runnables.iter().take(4) {
-                    eprintln!("[parkdbg]   delayed h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                    eprintln!(
+                        "[parkdbg]   delayed h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
                 }
                 for (r, due) in self.sleep_until.iter().take(4) {
-                    eprintln!("[parkdbg]   sleep_until h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                    eprintln!(
+                        "[parkdbg]   sleep_until h{r} due+{}",
+                        due.saturating_sub(jdk::now_ms() as u64)
+                    );
                 }
             }
             return Err(E::Vm(err("ovelo.park")));
@@ -3357,8 +3372,8 @@ impl Vm {
                     // detector needs to observe as runnable again.
                     self.reparked.clear();
                 } else {
-                if crate::dbg_flag("OVELO_PARKDBG") {
-                    eprintln!(
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        eprintln!(
                         "[parkdbg] spin-error depth={} pending={} ready={} sleepers={} delayed={} sleep_until={} parked={} waiters={}",
                         self.park_depth,
                         self.pending_runnables.len(),
@@ -3369,14 +3384,21 @@ impl Vm {
                         self.parked_runnables.len(),
                         self.park_waiters.len(),
                     );
-                    for (r, m) in self.pending_runnables.iter().take(6) {
-                        eprintln!("[parkdbg]   pending h{r} main={m} cls={}", self.dbg_class_of(*r));
+                        for (r, m) in self.pending_runnables.iter().take(6) {
+                            eprintln!(
+                                "[parkdbg]   pending h{r} main={m} cls={}",
+                                self.dbg_class_of(*r)
+                            );
+                        }
+                        for (r, due) in self.coroutine_sleepers.iter().take(4) {
+                            eprintln!(
+                                "[parkdbg]   sleeper h{r} due+{} cls={}",
+                                due.saturating_sub(jdk::now_ms() as u64),
+                                self.dbg_class_of(*r)
+                            );
+                        }
                     }
-                    for (r, due) in self.coroutine_sleepers.iter().take(4) {
-                        eprintln!("[parkdbg]   sleeper h{r} due+{} cls={}", due.saturating_sub(jdk::now_ms() as u64), self.dbg_class_of(*r));
-                    }
-                }
-                return Err(E::Vm(err("ovelo.park")));
+                    return Err(E::Vm(err("ovelo.park")));
                 }
             }
         } else {
@@ -3451,7 +3473,11 @@ impl Vm {
         // worker-attributed (natively suspendable) context. Validates
         // whether main-attributed suspension loss is what stalls
         // UI-driven flows (tasks.org list rows).
-        let on_main = if crate::dbg_flag("OVELO_ALLWORKER") { false } else { on_main };
+        let on_main = if crate::dbg_flag("OVELO_ALLWORKER") {
+            false
+        } else {
+            on_main
+        };
         if crate::dbg_flag("OVELO_LIFEDBG") {
             let cls = self.dbg_class_of(r);
             if cls.contains("Lifecycle") || cls.contains("lifecycle") {
@@ -3459,7 +3485,13 @@ impl Vm {
             }
         }
         if crate::dbg_flag("OVELO_DRAINDBG") {
-            eprintln!("[drain] enqueue h{} main={} {}{}", r, on_main, self.dbg_class_of(r), self.dbg_dispatched_inner(r));
+            eprintln!(
+                "[drain] enqueue h{} main={} {}{}",
+                r,
+                on_main,
+                self.dbg_class_of(r),
+                self.dbg_dispatched_inner(r)
+            );
         }
         self.runnable_main.insert(r, on_main);
         self.reparked.clear();
@@ -3572,7 +3604,11 @@ impl Vm {
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
-        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
+        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() {
+            false
+        } else {
+            on_main
+        };
         self.reparked.clear();
         self.parked_runnables.remove(&r);
         // A delayed slot that represents this runnable's interrupted
@@ -3673,7 +3709,10 @@ impl Vm {
             });
         if let Some(r) = target {
             if crate::dbg_flag("OVELO_DRAINDBG") {
-                eprintln!("[unpark] thread={thread} cls={} RESOLVED r={r}", self.dbg_class_of(thread));
+                eprintln!(
+                    "[unpark] thread={thread} cls={} RESOLVED r={r}",
+                    self.dbg_class_of(thread)
+                );
             }
             self.wake_runnable(r);
         } else if crate::dbg_flag("OVELO_DRAINDBG") {
@@ -3684,7 +3723,10 @@ impl Vm {
                 .take(6)
                 .map(|t| format!("{}:{}", t, self.dbg_class_of(*t)))
                 .collect();
-            eprintln!("[unpark] thread={thread} cls={cls} UNRESOLVED parked=[{}]", parked.join(" "));
+            eprintln!(
+                "[unpark] thread={thread} cls={cls} UNRESOLVED parked=[{}]",
+                parked.join(" ")
+            );
         }
         // Unknown targets (notably the main thread) are not parked in
         // this scheduler model. Waking every worker there turns each
@@ -4086,9 +4128,9 @@ impl Vm {
                 for h in self.heap.live_handles() {
                     let d = match self.heap.get(h) {
                         Some(Obj::Host { desc, .. }) => desc.clone(),
-                        Some(Obj::Instance { class_idx, .. }) => self
-                            .type_desc_of(*class_idx)
-                            .unwrap_or_else(|_| "?".into()),
+                        Some(Obj::Instance { class_idx, .. }) => {
+                            self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                        }
                         Some(Obj::Array { .. }) => "[array]".into(),
                         Some(Obj::Str(_)) => "[str]".into(),
                         _ => continue,
@@ -4328,9 +4370,9 @@ impl Vm {
                 for o in self.heap.iter_objs() {
                     let d = match o {
                         Obj::Host { desc, .. } => desc.clone(),
-                        Obj::Instance { class_idx, .. } => self
-                            .type_desc_of(*class_idx)
-                            .unwrap_or_else(|_| "?".into()),
+                        Obj::Instance { class_idx, .. } => {
+                            self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                        }
                         _ => continue,
                     };
                     *counts.entry(d).or_insert(0) += 1;
@@ -4343,26 +4385,26 @@ impl Vm {
                     match o {
                         Obj::Host { desc, .. } if desc == "Ljava/lang/Integer;" => hostint += 1,
                         Obj::Instance { class_idx, .. }
-                            if self.type_desc_of(*class_idx).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) =>
+                            if self
+                                .type_desc_of(*class_idx)
+                                .map(|d| d == "Ljava/lang/Integer;")
+                                .unwrap_or(false) =>
                         {
                             instint += 1;
                         }
                         _ => {}
                     }
                 }
-                eprintln!("[heapcensus] integer split host={hostint} instance={instint} interned={}", self.int_intern.len());
+                eprintln!(
+                    "[heapcensus] integer split host={hostint} instance={instint} interned={}",
+                    self.int_intern.len()
+                );
                 let interesting: Vec<_> = v
                     .iter()
-                    .filter(|(d, _)| {
-                        match std::env::var("OVELO_HEAPFILTER") {
-                            Ok(f) if !f.is_empty() => {
-                                f.split(',').any(|p| d.contains(p.trim()))
-                            }
-                            _ => {
-                                d.contains("zhanghai")
-                                    || d.contains("FileItem")
-                                    || d.contains("Dirent")
-                            }
+                    .filter(|(d, _)| match std::env::var("OVELO_HEAPFILTER") {
+                        Ok(f) if !f.is_empty() => f.split(',').any(|p| d.contains(p.trim())),
+                        _ => {
+                            d.contains("zhanghai") || d.contains("FileItem") || d.contains("Dirent")
                         }
                     })
                     .take(12)
@@ -4494,9 +4536,7 @@ impl Vm {
             // death every posted callback is already consumed) and the
             // continuous pulses starve real work in other apps. See
             // compat.md cont.90-91 for the full evidence chain.
-            if due_cbs.is_empty()
-                && std::env::var_os("OVELO_REARM").is_some()
-            {
+            if due_cbs.is_empty() && std::env::var_os("OVELO_REARM").is_some() {
                 self.rearm_dead_frame_chain(now);
             }
             if dbg && !due_cbs.is_empty() {
@@ -4623,7 +4663,10 @@ impl Vm {
                     .and_then(|ci| self.type_desc_of(ci).ok())
                     .unwrap_or_default();
                 match &out {
-                    Ok(_) => eprintln!("[drain] ran h={r} {cls}{} main={on_main}", self.dbg_dispatched_inner(r)),
+                    Ok(_) => eprintln!(
+                        "[drain] ran h={r} {cls}{} main={on_main}",
+                        self.dbg_dispatched_inner(r)
+                    ),
                     Err(e) => {
                         eprintln!("[drain] h={r} {cls} main={on_main} err={:?}", e)
                     }
@@ -4702,7 +4745,9 @@ impl Vm {
                     }
                     self.delayed_runnables.push((r, on_main, due));
                 }
-                Err(e) if e.cause().starts_with("ovelo.park") && self.sleep_until.contains_key(&r) => {
+                Err(e)
+                    if e.cause().starts_with("ovelo.park") && self.sleep_until.contains_key(&r) =>
+                {
                     if dbg {
                         eprintln!(
                             "[drain] h={r} park -> delayed(sleep) wait={}",
@@ -5252,8 +5297,10 @@ impl Vm {
     pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {
         for frag in jdk::android::legacy_options_menu_fragments(self, activity) {
             let args = if method == "onCreateOptionsMenu" {
-                let inflater = self
-                    .alloc_host("Landroid/view/MenuInflater;", crate::value::HostState::Empty);
+                let inflater = self.alloc_host(
+                    "Landroid/view/MenuInflater;",
+                    crate::value::HostState::Empty,
+                );
                 vec![menu, V::Ref(inflater)]
             } else {
                 vec![menu]
@@ -6714,10 +6761,11 @@ impl Vm {
                     if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
-                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch"
-                        {
+                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch" {
                             let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
-                            let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
+                            let start_desc = self
+                                .type_desc_of(start_class)
+                                .unwrap_or_else(|_| "?".into());
                             eprintln!("[rslvhit] dispatch resolved: start={start_desc} hit={hit_desc} code_off={:#x}", m.code_off);
                         }
                         return Ok(Loc {
@@ -7351,7 +7399,10 @@ impl Vm {
                     // Fragment/Activity/etc.) ahead of the declared
                     // framework implementation, which nulled view-inflation
                     // results and blanked tasks.org's task list.
-                    if matches!(name.as_str(), "equals" | "hashCode" | "toString" | "compareTo") {
+                    if matches!(
+                        name.as_str(),
+                        "equals" | "hashCode" | "toString" | "compareTo"
+                    ) {
                         if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
                             return Ok(r);
                         }
@@ -7806,7 +7857,9 @@ impl Vm {
                 }
                 if std::env::var_os("OVELO_INVKHIST").is_some() {
                     use std::sync::Mutex;
-                    static HIST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
+                    static HIST: std::sync::OnceLock<
+                        Mutex<std::collections::HashMap<String, u64>>,
+                    > = std::sync::OnceLock::new();
                     let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
                     if let Ok(ms) = self.method_sig(midx) {
                         let key = format!("{}.{}", ms.0, ms.1);
@@ -7814,7 +7867,8 @@ impl Vm {
                         if let Ok(mut m) = h.lock() {
                             *m.entry(key).or_insert(0) += 1;
                             if n % 2_000_000 == 1_999_999 {
-                                let mut v: Vec<(String, u64)> = m.iter().map(|(k, c)| (k.clone(), *c)).collect();
+                                let mut v: Vec<(String, u64)> =
+                                    m.iter().map(|(k, c)| (k.clone(), *c)).collect();
                                 v.sort_by_key(|(_, c)| u64::MAX - *c);
                                 dump = Some(v.into_iter().take(12).collect::<Vec<_>>());
                             }
@@ -7833,18 +7887,24 @@ impl Vm {
                 }
             }
             if let Ok(ms) = self.method_sig(midx) {
-                if ms.0.contains("ipher") || ms.0.contains("KeySpec") || ms.0.contains("ParameterSpec") {
+                if ms.0.contains("ipher")
+                    || ms.0.contains("KeySpec")
+                    || ms.0.contains("ParameterSpec")
+                {
                     println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
                     if ms.1 == "processBytes" {
-                        let lens: Vec<String> = args.iter().map(|v| match v {
-                            V::I32(x) => format!("i{x}"),
-                            V::Ref(h) if *h != 0 => match self.heap.get(*h) {
-                                Some(Obj::Array { data, .. }) => format!("arr{}", data.len()),
-                                Some(Obj::Host { .. }) => "host".to_string(),
-                                _ => format!("ref{h}"),
-                            },
-                            other => format!("{other:?}"),
-                        }).collect();
+                        let lens: Vec<String> = args
+                            .iter()
+                            .map(|v| match v {
+                                V::I32(x) => format!("i{x}"),
+                                V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                    Some(Obj::Array { data, .. }) => format!("arr{}", data.len()),
+                                    Some(Obj::Host { .. }) => "host".to_string(),
+                                    _ => format!("ref{h}"),
+                                },
+                                other => format!("{other:?}"),
+                            })
+                            .collect();
                         println!("[cryptodbg] processBytes args={lens:?}");
                     }
                 }
@@ -7868,7 +7928,8 @@ impl Vm {
                         // Generic method-entry tracing: OVELO_MTRACE=<substring>
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = mtrace.as_deref() {
-                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f)) {
+                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f))
+                            {
                                 let recv = match args.first() {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
@@ -8062,11 +8123,15 @@ impl Vm {
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getCipher" {
-                            println!("[cryptodbg] vinvoke {} recv={}", ms.1, match self.heap.get(recv) {
-                                Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
-                                Some(Obj::Instance { .. }) => "instance".to_string(),
-                                _ => "other".to_string(),
-                            });
+                            println!(
+                                "[cryptodbg] vinvoke {} recv={}",
+                                ms.1,
+                                match self.heap.get(recv) {
+                                    Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                                    Some(Obj::Instance { .. }) => "instance".to_string(),
+                                    _ => "other".to_string(),
+                                }
+                            );
                         }
                     }
                 }
@@ -8096,9 +8161,7 @@ impl Vm {
                     // Stream) — resolve the class desc so the routing
                     // still fires; otherwise writes fall through to the
                     // raw pass-through and the payload lands unencrypted.
-                    Some(Obj::Instance { class_idx, .. }) => {
-                        self.type_desc_of(*class_idx).ok()
-                    }
+                    Some(Obj::Instance { class_idx, .. }) => self.type_desc_of(*class_idx).ok(),
                     _ => None,
                 };
                 if let Some(d) = recv_stream_desc.as_deref() {
@@ -8109,10 +8172,7 @@ impl Vm {
                     let digout = d == "Ljava/security/DigestOutputStream;";
                     if zip || ciphstream || digout {
                         if let Ok(ms) = self.method_sig(midx) {
-                            if matches!(
-                                ms.1.as_str(),
-                                "write" | "flush" | "close" | "finish"
-                            ) {
+                            if matches!(ms.1.as_str(), "write" | "flush" | "close" | "finish") {
                                 let r = if zip {
                                     jdk::io::gzip_out_stream_call(self, &ms.1, &args)
                                 } else if ciphstream {
@@ -8143,10 +8203,12 @@ impl Vm {
                                     class_idx,
                                     self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
                                 ),
-                                Some(Obj::Host { class_idx, desc, .. }) =>
-                                    format!("Host desc={desc} class={class_idx}"),
-                                Some(Obj::Class { type_idx }) =>
-                                    format!("ClassObj type={type_idx}"),
+                                Some(Obj::Host {
+                                    class_idx, desc, ..
+                                }) => format!("Host desc={desc} class={class_idx}"),
+                                Some(Obj::Class { type_idx }) => {
+                                    format!("ClassObj type={type_idx}")
+                                }
                                 other => format!("other={:?}", other.map(std::mem::discriminant)),
                             };
                             eprintln!(
@@ -8172,7 +8234,8 @@ impl Vm {
                                 Some(Obj::Instance { .. }) => "instance",
                                 _ => "other",
                             };
-                            let has_panel = jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some();
+                            let has_panel =
+                                jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some();
                             eprintln!("[fragdbg] getButton dex-dispatch recv h{recv} kind={kind} class={} panel={has_panel}", ms.0);
                         }
                     }
@@ -8183,7 +8246,10 @@ impl Vm {
                 // window content pipeline), so the dex mAlert.getButton hop
                 // answers null. The host synthesis owns the real panel
                 // buttons and the P_DIALOG_PANEL pseudo marks them.
-                if matches!(self.heap.get(recv), Some(Obj::Host { .. }) | Some(Obj::Instance { .. })) {
+                if matches!(
+                    self.heap.get(recv),
+                    Some(Obj::Host { .. }) | Some(Obj::Instance { .. })
+                ) {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "getButton"
                             && ms.0.contains("AlertDialog")
@@ -8208,7 +8274,11 @@ impl Vm {
                 // resulting failure as InvalidAlgorithmDatabaseException.
                 // Key on the receiver's host state instead (same pattern as
                 // the DigestInputStream/CipherInputStream stream hooks).
-                if let Some(Obj::Host { state: crate::value::HostState::Cipher { .. }, .. }) = self.heap.get(recv) {
+                if let Some(Obj::Host {
+                    state: crate::value::HostState::Cipher { .. },
+                    ..
+                }) = self.heap.get(recv)
+                {
                     if crate::dbg_flag("OVELO_CRYPTODBG") {
                         if let Ok(ms) = self.method_sig(midx) {
                             println!("[cryptodbg] cipher-recv invoke {}", ms.1);
@@ -8240,7 +8310,9 @@ impl Vm {
                 if crate::dbg_flag("OVELO_RSLVHIT") {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "dispatch" {
-                            let hit = self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into());
+                            let hit = self
+                                .type_desc_of(rl.class_idx)
+                                .unwrap_or_else(|_| "?".into());
                             eprintln!("[rslvhit] dispatch INVOKE resolved={hit}");
                         }
                     }
@@ -8584,9 +8656,7 @@ impl Vm {
                 if let Some(&V::Ref(h)) = args.first() {
                     let rc = match self.heap.get(h) {
                         Some(Obj::Host { desc, .. }) => Some(desc.clone()),
-                        Some(Obj::Instance { class_idx, .. }) => {
-                            self.type_desc_of(*class_idx).ok()
-                        }
+                        Some(Obj::Instance { class_idx, .. }) => self.type_desc_of(*class_idx).ok(),
                         Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
                         _ => None,
                     };
@@ -8621,7 +8691,11 @@ impl Vm {
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
                     let eligible = self.sig_int_typed(loc.midx);
                     if eligible && std::env::var_os("OVELO_AOTDBG").is_some() {
-                        eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
+                        eprintln!(
+                            "[aot] attempt m{} {}",
+                            loc.midx,
+                            self.describe_method(loc.midx)
+                        );
                     }
                     if eligible {
                         let code = self
@@ -9624,7 +9698,10 @@ impl Vm {
                 const { std::cell::RefCell::new(Vec::new()) };
         }
         if cs_on {
-            CSTK.with(|s| s.borrow_mut().push(self.describe_method(loc.midx).to_string()));
+            CSTK.with(|s| {
+                s.borrow_mut()
+                    .push(self.describe_method(loc.midx).to_string())
+            });
         }
         // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
         // entries print the method being entered. Whatever dominates a
@@ -9670,9 +9747,9 @@ impl Vm {
                             // Comma-separated substrings — one pass of the
                             // interpreter serves several independent probes.
                             let full = format!("{td}.{n}");
-                            if f.split(',').any(|p| {
-                                !p.is_empty() && (td.contains(p) || full.contains(p))
-                            }) {
+                            if f.split(',')
+                                .any(|p| !p.is_empty() && (td.contains(p) || full.contains(p)))
+                            {
                                 thread_local! {
                                     static MXN: std::cell::RefCell<
                                         std::collections::HashMap<String, u32>,
@@ -10099,8 +10176,14 @@ impl Vm {
                     .get(1)
                     .map(|v| crate::jdk::lang::enum_ordinal(self, *v))
                     .unwrap_or(-1);
-                let thish = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
-                eprintln!("[lc] {} h{thish} arg-ordinal={ord}", eff.split('(').next().unwrap_or(""));
+                let thish = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                eprintln!(
+                    "[lc] {} h{thish} arg-ordinal={ord}",
+                    eff.split('(').next().unwrap_or("")
+                );
             }
         }
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -10628,7 +10711,8 @@ impl Vm {
                     if fm.is_none() {
                         *fm = Some(std::env::var("OVELO_ITRACE").unwrap_or_default());
                     }
-                    fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                    fm.as_ref()
+                        .is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
                 });
                 c.borrow_mut().insert(midx_key, v);
                 v
@@ -10697,7 +10781,8 @@ impl Vm {
                         if fm.is_none() {
                             *fm = Some(std::env::var("OVELO_RETDBG").unwrap_or_default());
                         }
-                        fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                        fm.as_ref()
+                            .is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
                     });
                     if hit {
                         eprintln!("[retdbg] {md} -> {rv:?}");
@@ -11183,9 +11268,7 @@ impl Vm {
                         )));
                     }
                 };
-                if crate::dbg_flag("OVELO_IGETNULL")
-                    && matches!(stored, None | Some(V::Ref(0)))
-                {
+                if crate::dbg_flag("OVELO_IGETNULL") && matches!(stored, None | Some(V::Ref(0))) {
                     eprintln!(
                         "[igetnull] {} obj={} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
@@ -11204,7 +11287,8 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
-                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>()))
+                            .unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -11250,7 +11334,8 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
-                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>()))
+                            .unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -11287,10 +11372,12 @@ impl Vm {
                 // to name: interface constants (`ECConstants.ONE`)
                 // reached through a sub-interface or implementor ref
                 // must initialize and read the declaring interface.
-                let owner = self.static_field_owner(f)
-                    .unwrap_or_else(|| {
-                        self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
-                    });
+                let owner = self.static_field_owner(f).unwrap_or_else(|| {
+                    self.canon(gi(self.dexes[di]
+                        .field(fl)
+                        .map(|fi| fi.class_idx as u32)
+                        .unwrap_or(0)))
+                });
                 let main_dispatcher_static = self.dbg_field_name(f)
                     == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher";
                 if !main_dispatcher_static {
@@ -11372,10 +11459,12 @@ impl Vm {
             0x67..=0x6d => {
                 let fl = ins.idx.unwrap_or(0);
                 let f = self.canon_field(gi(fl));
-                let owner = self.static_field_owner(f)
-                    .unwrap_or_else(|| {
-                        self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
-                    });
+                let owner = self.static_field_owner(f).unwrap_or_else(|| {
+                    self.canon(gi(self.dexes[di]
+                        .field(fl)
+                        .map(|fi| fi.class_idx as u32)
+                        .unwrap_or(0)))
+                });
                 self.ensure_init(owner)?;
                 self.classes
                     .entry(owner)
@@ -11981,11 +12070,10 @@ mod tests {
 
         jdk::view::frame_set(&mut vm, child, 0, 0, 0, 0);
         vm.sweep_popup_frames();
-        let right = jdk::view::dex_view_frame(&vm, child).map(|f| f.2).unwrap_or(0);
-        assert_eq!(
-            right, 200,
-            "a view mutation must re-arm the rescue sweep"
-        );
+        let right = jdk::view::dex_view_frame(&vm, child)
+            .map(|f| f.2)
+            .unwrap_or(0);
+        assert_eq!(right, 200, "a view mutation must re-arm the rescue sweep");
     }
 
     // Regression test for the frame-chain re-arm (cont.88): on real
@@ -12126,9 +12214,8 @@ mod tests {
         let mut mem = vec![0u128; 8];
         // SAFETY: memory layout reinterpretation of the test buffer itself.
         #[allow(unsafe_code)]
-        let bytes = unsafe {
-            std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16)
-        };
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16) };
         bytes[4..8].copy_from_slice(&(h as u32).to_le_bytes());
         bytes[64..68].copy_from_slice(&(h as u32).to_le_bytes());
         let start = mem.as_ptr() as usize;
@@ -12169,12 +12256,12 @@ mod tests {
         let mut mem = vec![0u128; 8];
         // SAFETY: memory layout reinterpretation of the test buffer itself.
         #[allow(unsafe_code)]
-        let bytes = unsafe {
-            std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16)
-        };
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16) };
         bytes[4..8].copy_from_slice(&(h1 as u32).to_le_bytes());
         let start = mem.as_ptr() as usize;
-        v.worker_stack_ranges.insert(999999, (start, start + mem.len() * 16));
+        v.worker_stack_ranges
+            .insert(999999, (start, start + mem.len() * 16));
 
         // First scan at generation 0: h1 rooted, cache populated. h2 is
         // not yet embedded anywhere — keep it alive through an extra
@@ -12513,7 +12600,7 @@ mod tests {
                 0,
                 vec![
                     0x0060, 0x0000, // sget v0,LC.x (patched — refs the implementor)
-                    0x000f,         // return v0
+                    0x000f, // return v0
                 ],
             )],
             ..cls("LT;", vec![])
