@@ -7464,7 +7464,7 @@ pub(crate) fn call(
             let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
                 V::I32(c) => Some(c),
                 V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h)
-                    .map(|v| i32v(v)),
+                    .map(i32v),
                 _ => None,
             };
             if let Some(c) = color {
@@ -16382,20 +16382,14 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
     h
 }
 
-fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
-    let actionbar = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
-        Some(V::Ref(h)) if h != 0 => Some(h),
-        _ => None,
-    };
-    for (owner, key) in actionbar
-        .into_iter()
-        .map(|h| (h, P_ACTIONBAR_TITLE))
-        .chain([(activity, P_ACTIVITY_TITLE)])
-    {
-        if let Some(title) = pseudo_get(vm, owner, key).and_then(|v| sv(vm, v)) {
-            if !title.is_empty() {
-                return title;
-            }
+/// The Activity's current title, falling back to the installed package
+/// label the first time it is requested. This is the same initialization
+/// Android performs while attaching the activity, and it is cached so a
+/// later explicit `setTitle` can replace exactly one value.
+pub(crate) fn activity_title(vm: &mut Vm, activity: u32) -> V {
+    if let Some(v @ V::Ref(existing)) = pseudo_get(vm, activity, P_ACTIVITY_TITLE) {
+        if existing != 0 {
+            return v;
         }
     }
     let label = vm
@@ -16414,11 +16408,26 @@ fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
                 .unwrap_or("")
                 .to_string()
         });
-    if !label.is_empty() {
-        let v = jstr(vm, &label);
-        pseudo_set(vm, activity, P_ACTIVITY_TITLE, v);
+    if label.is_empty() {
+        return V::Ref(0);
     }
-    label
+    let v = jstr(vm, &label);
+    pseudo_set(vm, activity, P_ACTIVITY_TITLE, v);
+    v
+}
+
+fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
+    if let Some(V::Ref(actionbar)) = pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        if actionbar != 0 {
+            if let Some(title) = pseudo_get(vm, actionbar, P_ACTIONBAR_TITLE).and_then(|v| sv(vm, v)) {
+                if !title.is_empty() {
+                    return title;
+                }
+            }
+        }
+    }
+    let title = activity_title(vm, activity);
+    sv(vm, title).unwrap_or_default()
 }
 
 fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i32) {

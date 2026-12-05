@@ -12610,6 +12610,13 @@ fn context_call(
             }
             Some(Some(lm))
         }
+        "getTitle" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(view::activity_title(vm, act)))
+        }
         "getWindowManager" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -12627,7 +12634,6 @@ fn context_call(
         | "getParentActivityIntent"
         | "getLocalClassName"
         | "getLaunchedFromUid"
-        | "getTitle"
         | "getComponentName"
         | "getVoiceInteractor"
         | "getActivityToken"
@@ -12735,10 +12741,10 @@ fn context_call(
                     let c = class_of(vm, args[0]);
                     Some(Some(jstr(vm, &dotted(&c))))
                 }
-                "getComponentName" => Some(Some(host(
+                "getComponentName" => Some(Some(component_name_for(
                     vm,
-                    "Landroid/content/ComponentName;",
-                    HostState::StrBuf(dotted(&class_of(vm, args[0]))),
+                    vm.guest_package.clone(),
+                    Some(dotted(&class_of(vm, args[0]))),
                 ))),
                 "getIntent" => {
                     // The launch Intent recorded by the runner when the
@@ -21154,6 +21160,77 @@ mod host_field_tests {
         match vm.heap.get(m1) {
             Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Landroid/view/MenuInflater;"),
             _ => panic!("MenuInflater must be a typed host object"),
+        }
+    }
+
+    #[test]
+    fn activity_title_and_component_name_reflect_activity_identity() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("com.example.app".into());
+        let act = host(
+            &mut vm,
+            "Landroid/app/Activity;",
+            crate::value::HostState::Empty,
+        );
+        let act_h = match act {
+            V::Ref(h) => h,
+            _ => panic!("activity ref"),
+        };
+        let title = |vm: &mut crate::Vm| {
+            match crate::jdk::call(vm, "Landroid/app/Activity;", "getTitle", "", &[V::Ref(act_h)]) {
+                Ok(Some(Some(v))) => sv(vm, v),
+                _ => panic!("Activity.getTitle was not handled"),
+            }
+        };
+        assert_eq!(
+            title(&mut vm).as_deref(),
+            Some("app"),
+            "the initial activity title falls back to the package label"
+        );
+        let custom = jstr(&mut vm, "Custom title");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "setTitle",
+            "",
+            &[V::Ref(act_h), custom],
+        );
+        assert_eq!(title(&mut vm).as_deref(), Some("Custom title"));
+
+        let cn = match crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getComponentName",
+            "",
+            &[V::Ref(act_h)],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("Activity.getComponentName was not handled"),
+        };
+        for (method, want) in [
+            ("getPackageName", "com.example.app"),
+            ("getClassName", "android.app.Activity"),
+        ] {
+            let got = crate::jdk::call(
+                &mut vm,
+                "Landroid/content/ComponentName;",
+                method,
+                "",
+                &[V::Ref(cn)],
+            );
+            match got {
+                Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some(want)),
+                _ => panic!("ComponentName.{method} was not handled"),
+            }
         }
     }
 
