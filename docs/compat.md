@@ -9807,3 +9807,42 @@ boot-stall leaf with exact repro state recorded here; the stall itself
 is the prioritized leaf (same cancellation-family disease as the input
 write path per cont.248). Not a dismissal of the artifact — its
 cosmetic-only classification at cont.204 stands on its own evidence.
+
+## cont.267 — write-path object graph captured: stable field state, per-generation connections, dex-initiated restartInput churn, readback illusion mechanism
+
+MTRACEDUMP lineage probe (instrumentation: OVELO_MTRACEDUMP +
+OVELO_MTRACEDUMPFILTER, committed) run with the deterministic typing
+script. DECISIVE object-level facts, exact handles from /tmp/k9lin2.log:
+
+1. LegacyTextFieldState h73022 and TextFieldSelectionManager h73105 are
+   STABLE across all connection generations — the field state object is
+   never recreated, refuting any fresh-state-per-recomposition theory.
+2. The write path is the compose compatibility bridge:
+   NullableInputConnectionWrapperApi34 wrapping
+   foundation/text/input/internal/RecordingInputConnection — edits are
+   RECORDED into the connection's ArrayList op buffer; application to
+   composition state is the session machinery's job (asynchronous,
+   coroutine-dispatched in the new architecture).
+3. THE READBACK ILLUTION MECHANISM: getTextBeforeCursor reads the
+   connection's own cached TextFieldValue field (h72926/h67184/h65240/
+   h64904/h63607 — a fresh instance per generation), which updates
+   optimistically as ops record. Readback accumulation was never
+   evidence of writes reaching ANY composition state — writes may never
+   leave the recording buffer at all.
+4. The connection churn is DEX-INITIATED, not host-initiated: compose
+   calls InputMethodManager.restartInput (android.rs:1800), which the
+   host honors with a fresh onCreateInputConnection offer. A new
+   connection generation every ~2 keys means compose itself keeps
+   restarting the input session — consistent with the session state
+   machine never reaching steady state (its edits never land, its
+   synchronization never converges).
+5. Forgotten scope h80198 lineage: its context chain contains TWO
+   distinct JobImpls (h78929 vs h23930 in separate context objects) —
+   the scope object carries merged/multi-context structure (R8 class
+   merging makes exact field attribution unreliable, noted as a probe
+   limitation); cancelIfCreated fires on it immediately before the
+   first commitText of typing, exactly matching the establish→init→
+   forget micro-pattern of cont.263/264.
+NEXT (probe already running): broad trace of foundation/text/input
+internals during commitText to find where the edit-application chain
+stops — the exact last living frame of the write path.
