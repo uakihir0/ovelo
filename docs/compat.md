@@ -5164,3 +5164,21 @@ the continuation itself died — check for a swallowed exception in the
 animation step (try/catch in AOT-compiled frames is REJECTED by the
 cranelift whitelist — an AOT-compiled animation step that throws may
 die silently instead of unwinding!).
+
+## cont.102 — METHODOLOGY CORRECTION: edit-composable inits are NOT navigation proof
+
+The compose/edit lambda inits cluster EARLY in the boot log (line 363/1783,
+surrounded by boot-frame work) — the edit composables are instantiated
+during BOOT (NavHost pre-composition/destinations or class init), not at
+the tap. Every conclusion conditioned on "edit inits prove navigation"
+(cont.100-101) is void — including the "frame chain re-ignites at tap"
+analysis, whose burst may have been ordinary boot traffic. The ONLY valid
+navigation proof is TaskEditFragment lifecycle events (filter
+"TaskEditFragment;" — constructor/onCreateView/onResume run only on real
+navigation). All future tap experiments must co-trace THAT.
+
+This also reopens input-delivery uncertainty: possibly the clicks never
+navigate at all in most runs and some past "post-tap silence" was simply
+no-navigation. The one solid navigation-confirmed evidence chain remains
+fin2 (41 TaskEditFragment hits, degenerate frames) and the FRAMEPULSE
+success — both need revalidation under the corrected methodology.
