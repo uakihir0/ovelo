@@ -12497,15 +12497,38 @@ fn context_call(
                     V::Ref(h) if h != 0 => Some(h),
                     _ => None,
                 });
-                let actions = args
-                    .get(2)
-                    .copied()
-                    .and_then(|v| match v {
-                        V::Ref(h) => pseudo_get(vm, h, P_DATA).and_then(|a| sv(vm, a)),
-                        _ => None,
-                    })
-                    .into_iter()
-                    .collect();
+                // Multi-action filters are the common receiver idiom
+                // (`addAction` x2+). Reading only P_DATA — the first
+                // action — silently dropped every later action, so a
+                // receiver registered for several events fired for just
+                // one. Enumerate the full P_FILTER_ACTIONS list addAction
+                // maintains, falling back to the legacy first-action slot.
+                let actions: Vec<String> = match args.get(2).copied() {
+                    Some(V::Ref(h)) if h != 0 => {
+                        let mut out: Vec<String> = match pseudo_get(vm, h, P_FILTER_ACTIONS) {
+                            Some(V::Ref(l)) if l != 0 => match vm.heap.get(l) {
+                                Some(Obj::Host {
+                                    state: HostState::List(items),
+                                    ..
+                                }) => items
+                                    .iter()
+                                    .filter_map(|v| sv(vm, *v))
+                                    .collect(),
+                                _ => vec![],
+                            },
+                            _ => vec![],
+                        };
+                        if out.is_empty() {
+                            if let Some(one) =
+                                pseudo_get(vm, h, P_DATA).and_then(|a| sv(vm, a))
+                            {
+                                out.push(one);
+                            }
+                        }
+                        out
+                    }
+                    _ => vec![],
+                };
                 if let (Some(V::Ref(ctx)), Some(r)) = (args.first().copied(), receiver) {
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                     vm.broadcast_receivers.push((r, ctx, actions));
@@ -22208,5 +22231,54 @@ mod uri_query_tests {
         // fragment must not bleed into the last value
         let u2 = "https://example.com/p?last=v1#section";
         assert_eq!(query_param(&mut vm, u2, "last").as_deref(), Some("v1"));
+    }
+}
+
+#[cfg(test)]
+mod register_receiver_tests {
+    use super::*;
+
+    #[test]
+    fn multi_action_filter_registers_every_action() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Two-action filter: constructor action + addAction.
+        let filter = host(&mut vm, "Landroid/content/IntentFilter;", HostState::Empty);
+        let a1 = jstr(&mut vm, "com.example.ACTION_ONE");
+        let a2 = jstr(&mut vm, "com.example.ACTION_TWO");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "<init>", "", &[filter, a1]);
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "addAction", "", &[filter, a2]);
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let receiver = host(&mut vm, "Landroid/content/BroadcastReceiver;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContextWrapper;",
+            "registerReceiver",
+            "",
+            &[ctx, receiver, filter],
+        );
+        let V::Ref(rh) = receiver else { panic!("receiver not a ref") };
+        let registered = vm
+            .broadcast_receivers
+            .iter()
+            .find(|(r, _, _)| *r == rh)
+            .map(|(_, _, actions)| actions.clone())
+            .unwrap_or_default();
+        assert!(
+            registered.iter().any(|a| a == "com.example.ACTION_ONE"),
+            "first action must register: {registered:?}"
+        );
+        assert!(
+            registered.iter().any(|a| a == "com.example.ACTION_TWO"),
+            "second action must register too — was dropped before the fix: {registered:?}"
+        );
     }
 }
