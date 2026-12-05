@@ -14058,10 +14058,33 @@ pub(crate) fn dispatch_touch(
                 // full-screen fragment container covering the content
                 // swallow-tagged every row tap in Material Files.
                 let mut preferred = None;
+                // Strong interactivity first: a real click listener /
+                // clickable flag beats a mere dispatchTouchEvent override.
+                // Virtually every androidx container overrides touch
+                // dispatch, so counting those as interactive lets a
+                // transparent full-screen fragment container (or the
+                // list's own CoordinatorLayout) win over the clickable
+                // row beneath it — the keepassdx entry-list leaf.
+                fn strongly_interactive(vm: &Vm, h: u32) -> bool {
+                    matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                        || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+                        || attr_find(vm, h, "onClick").is_some()
+                        || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+                        || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
+                        || pint(vm, h, P_CLICKABLE) != 0
+                }
                 for hit in hits.iter().copied() {
-                    if interactive_view(vm, hit) {
+                    if strongly_interactive(vm, hit) {
                         preferred = Some(hit);
                         break;
+                    }
+                }
+                if preferred.is_none() {
+                    for hit in hits.iter().copied() {
+                        if interactive_view(vm, hit) {
+                            preferred = Some(hit);
+                            break;
+                        }
                     }
                 }
                 if preferred.is_none() {
