@@ -6294,3 +6294,41 @@ tasks.org (invalidation cadence — view tree invalidate / frame callback
 / host timer) and find which of those inputs K-9 is missing: probe
 [bump_invalid_seq / invalidate / framecb counts] in a K-9 run versus a
 tasks.org run and pin the first zero.
+
+## cont.138 — orphan-canvas theory: direct compose content records into canvases nothing references
+
+K-9 correlation run (RENDBG+OPSDBG+DRAWDBG_DUMP, single boot):
+- The pump is NOT starved: 1924 pump iterations (tasks.org: 1211).
+  Capture-cache validity is keyed on the dex invalid sequence, but
+  cached raw ops are RE-EXPANDED against live recordings every pump —
+  so any pump after the recordings land should repaint.
+- Capture-referenced Nested nodes (45077-45322) all expand with content
+  (inner 1-18) — the chain is not dead.
+- BUT the two biggest content-op canvases — h45743 (37 ops, including
+  the full-screen dark background) and h45825 (8 ops) — have **NO
+  RENDERNODE OWNER**: no beginRecording ever registered them, and they
+  are not capture canvases either (only 2 captures ran, both harvesting
+  5-op scaffolding). Direct content therefore lands in canvases that
+  neither the capture path nor any render node ever reads back.
+
+**Orphan-canvas theory** (unifies all observations): compose's draw
+pipeline wraps the passed canvas in AndroidCanvas; draw methods forward
+to `AndroidCanvas.internalCanvas`. If the per-draw swap of that field
+never executes (or writes/reads mismatched field identities), ALL
+direct content draws into the DEFAULT canvas created in AndroidCanvas's
+constructor — a long-lived orphan that accumulates content nobody
+reads. Meanwhile layer playback (drawRenderNode → Nested scaffolding)
+uses the passed canvas directly, which is why scaffolding reaches
+capture canvases and why boot-window compositions with simple structure
+(tasks.org rows) can still render. This also explains why layer
+recordings are thinner than the visible content should be: even inside
+a layer's recording window, direct content may route to the orphan.
+
+**Decisive next probe**: find the canvas-swap in the dex — compose
+1.7's AndroidCanvas internalCanvas field write sites (CanvasHolder /
+AndroidComposeView draw dispatch) — then mtrace/mxtrace the writer
+method and the field-read inside drawRect in one run: if the writer
+never fires or the field read returns the constructor default, the
+theory is confirmed and the fix is in field/method resolution for that
+path. Note /tmp/tapk extraction is tasks.org's; K-9 uses the same
+compose library so dex findings transfer.
