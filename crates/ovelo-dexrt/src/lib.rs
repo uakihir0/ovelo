@@ -2133,8 +2133,17 @@ impl Vm {
             let td = self.field_type_desc(g).unwrap_or_default();
             match val {
                 V::Ref(rh) if rh != 0 => {
-                    eprintln!("[graph] {pad}  .{td} = h{rh}");
-                    if td.contains("coroutine") || td.contains("Job") {
+                    // Identify the target class inline, and recurse on
+                    // class match rather than declared field type — R8
+                    // erases most interesting field types to Object.
+                    let tcls = self.dbg_class_of(rh);
+                    eprintln!("[graph] {pad}  .{td} = h{rh} <{tcls}>");
+                    if tcls.contains("coroutine")
+                        || tcls.contains("Job")
+                        || tcls.contains("InputMethodRequest")
+                        || tcls.contains("PreviewView")
+                        || tcls.contains("SyntheticLambda")
+                    {
                         self.dbg_dump_node(rh, depth - 1, indent + 4, seen, count);
                     }
                 }
@@ -7475,7 +7484,11 @@ impl Vm {
         // signal the census is for (ThreadLocal.<init> alone was 237 of
         // 411 lines in a tasks.org startup).
         if crate::dbg_flag("OVELO_STUBDBG") && name != "<init>" {
-            eprintln!("[stub] {trace} -> {ret} args={}", args.len());
+            let rc = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => crate::jdk::class_of(self, V::Ref(*h)),
+                _ => "-".into(),
+            };
+            eprintln!("[stub] {trace} -> {ret} args={} recv={rc}", args.len());
         }
         // Constructors on framework host classes are not real stubs:
         // the host model is structural (state lives in pseudo fields,
@@ -7995,6 +8008,24 @@ impl Vm {
         let _vmlock = jni::vm_lock();
         if matches!(kind, InvokeKind::Static) && self.is_main_getter(midx) {
             return Ok(Some(jdk::main_dispatcher(self)));
+        }
+        // Diagnostic experiment (OVELO_SCOPE_NOCANCEL): skip
+        // RememberedCoroutineScope.cancelIfCreated entirely. Tests
+        // whether the session-scope cancellation is what kills the
+        // compose input write path (compat.md cont.268).
+        if crate::dbg_flag("OVELO_SCOPE_NOCANCEL") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(m) = d.method(gl(midx)) {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if td.contains("RememberedCoroutineScope") && n == "cancelIfCreated" {
+                            eprintln!("[nocancel] skipped cancelIfCreated");
+                            return Ok(None);
+                        }
+                    }
+                }
+            }
         }
         if crate::dbg_flag("OVELO_HOTCALL") {
             thread_local! {
@@ -12213,6 +12244,7 @@ impl Vm {
 // dbg_flag's registry must answer consistently across repeated lookups
 // and distinct keys — the atomic claim path must not alias slots.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_registry_consistent_and_isolated() {
     static UNSET_A: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_A";
     static UNSET_B: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_B";
@@ -12232,6 +12264,7 @@ fn dbg_flag_registry_consistent_and_isolated() {
 // (RAFDBG, LATCHDBG, ...) query the bare name; a tracer that silently
 // never turns on wastes whole probe runs.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_prefixed_fallback_for_bare_names() {
     static BARE: &str = "TESTPROBE_BARE_FLAG_X1";
     assert!(!crate::dbg_flag(BARE), "nothing set yet");

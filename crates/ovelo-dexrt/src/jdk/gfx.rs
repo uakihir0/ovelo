@@ -1266,6 +1266,26 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        "setBitmap" => {
+            // Retarget the canvas — same storage the bitmap ctor arm
+            // uses; null detaches back to a recording-only canvas.
+            if let V::Ref(h) = this {
+                match args.get(1).copied() {
+                    Some(V::Ref(b)) if b != 0 && android::bitmap_dims(vm, V::Ref(b)) != (0, 0) => {
+                        pseudo_set(vm, h, PK_TARGET, V::Ref(b));
+                        let (w, hh) = android::bitmap_dims(vm, V::Ref(b));
+                        pseudo_set(vm, h, PK_CW, V::I32(w as i32));
+                        pseudo_set(vm, h, PK_CH, V::I32(hh as i32));
+                    }
+                    _ => {
+                        pseudo_set(vm, h, PK_TARGET, V::Ref(0));
+                        pseudo_set(vm, h, PK_CW, V::I32(0));
+                        pseudo_set(vm, h, PK_CH, V::I32(0));
+                    }
+                }
+            }
+            Some(None)
+        }
         "getWidth" => Some(Some(V::I32(match this {
             V::Ref(h) => i32v(pseudo_get(vm, h, PK_CW).unwrap_or(V::I32(0))),
             _ => 0,

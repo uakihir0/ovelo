@@ -9807,3 +9807,169 @@ boot-stall leaf with exact repro state recorded here; the stall itself
 is the prioritized leaf (same cancellation-family disease as the input
 write path per cont.248). Not a dismissal of the artifact — its
 cosmetic-only classification at cont.204 stands on its own evidence.
+
+## cont.267 — write-path object graph captured: stable field state, per-generation connections, dex-initiated restartInput churn, readback illusion mechanism
+
+MTRACEDUMP lineage probe (instrumentation: OVELO_MTRACEDUMP +
+OVELO_MTRACEDUMPFILTER, committed) run with the deterministic typing
+script. DECISIVE object-level facts, exact handles from /tmp/k9lin2.log:
+
+1. LegacyTextFieldState h73022 and TextFieldSelectionManager h73105 are
+   STABLE across all connection generations — the field state object is
+   never recreated, refuting any fresh-state-per-recomposition theory.
+2. The write path is the compose compatibility bridge:
+   NullableInputConnectionWrapperApi34 wrapping
+   foundation/text/input/internal/RecordingInputConnection — edits are
+   RECORDED into the connection's ArrayList op buffer; application to
+   composition state is the session machinery's job (asynchronous,
+   coroutine-dispatched in the new architecture).
+3. THE READBACK ILLUTION MECHANISM: getTextBeforeCursor reads the
+   connection's own cached TextFieldValue field (h72926/h67184/h65240/
+   h64904/h63607 — a fresh instance per generation), which updates
+   optimistically as ops record. Readback accumulation was never
+   evidence of writes reaching ANY composition state — writes may never
+   leave the recording buffer at all.
+4. The connection churn is DEX-INITIATED, not host-initiated: compose
+   calls InputMethodManager.restartInput (android.rs:1800), which the
+   host honors with a fresh onCreateInputConnection offer. A new
+   connection generation every ~2 keys means compose itself keeps
+   restarting the input session — consistent with the session state
+   machine never reaching steady state (its edits never land, its
+   synchronization never converges).
+5. Forgotten scope h80198 lineage: its context chain contains TWO
+   distinct JobImpls (h78929 vs h23930 in separate context objects) —
+   the scope object carries merged/multi-context structure (R8 class
+   merging makes exact field attribution unreliable, noted as a probe
+   limitation); cancelIfCreated fires on it immediately before the
+   first commitText of typing, exactly matching the establish→init→
+   forget micro-pattern of cont.263/264.
+NEXT (probe already running): broad trace of foundation/text/input
+internals during commitText to find where the edit-application chain
+stops — the exact last living frame of the write path.
+
+## cont.268 — ROOT CAUSE ARCHITECTURE EXPOSÉ: the input session's edit-application wiring lives inside the node-scope coroutine that the establishment recomposition kills
+
+Static disassembly (androguard, K-9 classes.dex) combined with the
+dynamic evidence chain. The exact mechanism, all pieces cross-verified:
+
+1. commitText chain (dynamic, /tmp/k9deep.log): NullableInputConnection
+   WrapperApi21.commitText → RecordingInputConnection.commitText →
+   addEditCommandWithBatch → endBatchEditInternal → two highlight-range
+   setters on LegacyTextFieldState — then the chain ends. EditProcessor
+   never fires; no composition-state write method ever executes.
+2. endBatchEditInternal (disassembly): batches ops, then invokes
+   `eventCallback.this$0 (LegacyTextInputMethodRequest).onEditCommand`
+   — the request's mutable callback field.
+3. THE WIRING IS COROUTINE-DEPENDENT (androidx source +
+   disassembly): LegacyTextInputMethodRequest's onEditCommand DEFAULTS
+   to a stateless no-op (constructor assigns a discriminant-1 merged
+   synthetic; the List-handling body of that synthetic is check-cast +
+   return Unit). The REAL implementation arrives via the adapter's
+   startInput → `node.coroutineScope.launch(UNDISPATCHED)` — the
+   initialization lambda carrying the real callback runs INSIDE a
+   coroutine launched on the modifier node's coroutine scope.
+4. THE CONNECTION TO THE ORPHANED SCOPE: the modifier node's coroutine
+   scope is exactly the RememberedCoroutineScope machinery that the
+   establishment-triggered recomposition forgets 100% deterministically
+   (cont.263/264). cancelIfCreated fires on it immediately before the
+   first keystroke. Everything the session establishment was supposed
+   to wire or keep driving dies with that job — the edit application
+   either never got installed or the machinery keeping it alive is
+   cancelled, leaving the no-op default to silently discard every edit.
+5. This explains the complete observed phenotype with no remaining
+   loose ends: recording works (local to the connection — the readback
+   illusion, cont.267), application never runs (no EditProcessor, no
+   state write), no exceptions (cancellation is silent), restartInput
+   churn every ~2 keys (compose's session state machine never converges
+   because edits never land), and the timing-independence of it all
+   (the orphaning is structural, not a race).
+OPEN SUB-QUESTIONS, ordered: (a) does the real onEditCommand ever get
+   installed before the cancellation — i.e., is the failure in the
+   assignment itself or in the session machinery that must keep
+   driving afterwards (the probe running now reads the request's
+   onEditCommand field identity at commitText time); (b) why exactly
+   the establishment recomposition forgets the node's scope — the
+   composer-fidelity leaf, which is the actual fix target. Note the
+   sharp architectural implication: even a perfect composer would fix
+   this; conversely NO amount of input-path patching can work around a
+   dead session scope — the fix must be in the scope survival or in
+   the dex coroutine cancellation machinery fidelity.
+
+## cont.269 — wiring CONFIRMED installed: the real edit-application lambda chain is complete; death is inside the lambda body before the state write
+
+Probe4 graph dumps (class-identified recursion, committed tooling)
+settle the open sub-question (a) of cont.268: the
+LegacyTextInputMethodRequest at commitText time carries the REAL
+onEditCommand — a SimpleActor$$ExternalSyntheticLambda0 (discriminant
+8) capturing CoreTextFieldKt$$ExternalSyntheticLambda1 and a
+Ref\$ObjectRef — NOT the no-op default. The UNDISPATCHED launch works:
+the initialization completed synchronously before any cancellation.
+The full write path is now mapped end-to-end (static disassembly +
+dynamic trace agreement):
+
+1. commitText → RecordingInputConnection.addEditCommandWithBatch →
+   endBatchEditInternal → request.onEditCommand.invoke(commands)
+2. the real chain reaches the CoreTextField edit-application lambda:
+   dynamic proof — the setSelectionPreviewHighlightRange /
+   setDeletionPreviewHighlightRange pair fires after every
+   endBatchEditInternal, and those setters exist ONLY in that lambda's
+   body (disassembly offsets 0x0c8/0x0d2)
+3. the SAME lambda body's very next steps are the actual write-out:
+   `state.onValueChangeOriginal.invoke(newValue)` (0x0d8) followed by
+   `recomposeScope.owner.invalidate(scope)` (0x0e2-0xee) — NEITHER has
+   ever been observed in any trace, and the composition state
+   demonstrably stays empty (placeholder evidence, cont.240)
+THE DEATH POINT is therefore bounded to a few dozen bytecode
+instructions inside the edit-application lambda, between the highlight
+setter pair (fires) and the onValueChangeOriginal invoke (never
+fires). Mechanism candidates within that window: (a) the branch at
+0x084 — areEqual(newText, state.untransformedText) — misresolves and
+skips the tail; (b) an exception thrown and silently swallowed in the
+intervening handleState/autofilled logic; (c) the invoke chain dies on
+a null/wrong receiver. Note the extreme sharpness: this is no longer
+a coroutine/lifecycle mystery at this step — it is a straight-line
+dex execution divergence in ~10 instructions. HOWEVER the scope
+cancellation is still implicated upstream: the NOCANCEL
+counterfactual experiment (skip cancelIfCreated entirely,
+instrumentation committed behind OVELO_SCOPE_NOCANCEL) is running now
+— if typing works with cancellation disabled, the death inside the
+lambda is downstream of cancellation (e.g. a snapshot or scope read
+inside the window); if it still fails, the bug is pure synchronous
+dex execution divergence in the lambda body — a much smaller leaf
+than everything ruled out so far.
+
+## cont.270 — NOCANCEL counterfactual NEGATIVE: scope cancellation exonerated; the death is synchronous dex divergence inside the edit lambda
+
+The decisive counterfactual executed: OVELO_SCOPE_NOCANCEL=1 skips
+RememberedCoroutineScope.cancelIfCreated entirely (4 skips logged,
+all before typing), typing script ran to completion (16/16 readbacks),
+capture /tmp/k9nocancel.png — the field is STILL EMPTY (focused,
+cursor visible, zero text). Conclusion: the scope cancellation is NOT
+the causal mechanism of the write-path death. This exonerates the
+entire coroutine-cancellation line of investigation (cont.248-268's
+cancellation theories) and confirms cont.269's branch (c): the death
+is straight-line synchronous dex execution divergence inside the
+edit-application lambda, in the narrow window between the highlight
+setter pair (provably fires) and onValueChangeOriginal.invoke
+(provably never fires — composition state never updates). Sharpest
+remaining leaf, exact bytecode window (disassembly offsets): 0x0c8
+setSelectionPreviewHighlightRange → 0x0d2 setDeletionPreviewHighlight
+Range → 0x0d8 iget onValueChangeOriginal → 0x0dc invoke-interface — a
+handful of straight-line instructions with no branches between the
+setters and the invoke. CRITICAL OPEN QUESTION this raises: if the
+setters fire but the invoke four instructions later does not, either
+(a) the setter observations are NOT actually inside the edit-lambda
+chain (coincidental triggers — they also fire from selection/focus
+machinery), or (b) the interpreter diverges on straight-line bytecode
+— which would be a far more severe execution-fidelity bug class.
+DISCRIMINATING PROBE (next): trace with class-exact filters inside
+the window — the app-callback lambda class (K-9's onValueChange) is
+the strongest signal: if the invoke fires but the callback body
+doesn't execute, the divergence is at invoke-interface dispatch; if
+the invoke never fires, trace whether execution even enters the edit
+lambda (filter CoreTextFieldKt lambda invoke) — settling whether the
+highlight setters are in-chain or coincidental. ALSO notable: the
+orphaned-scope phenomenon itself remains real and unexplained (the
+scope IS created and forgotten deterministically) — but it is now
+exonerated for the write path; it may still matter for other input
+machinery (cursor sync, selection sync).
