@@ -7409,3 +7409,24 @@ comments — inspect whether view inflation returns null/zero children
 by tracing FragmentInflater/LayoutInflater.createView completions.
 This unit takes precedence over performance work: a canonical app
 that rendered before renders blank now.
+
+## cont.174b — regression follow-up: fresh-store run produces NO WINDOW within 65s; store-exoneration inconclusive by this method; regression unfixed at HEAD including #561
+
+Additional evidence: (6) HEAD including the resource-object-graph PR
+#561 still renders the byte-identical blank — the regression is
+unfixed in main as of c472231d. (7) The fresh-store discrimination
+test is inconclusive in a different way than expected: with the store
+deleted entirely, tasks.org does not even OPEN a window within 65s —
+first-run initialization (presumably the Room database creation +
+migration chain) does not complete in that window in the debug build,
+so fresh-vs-corrupt store cannot be discriminated by a short capture.
+This is itself a finding: first-run boot is either stalled or slower
+than 65s, consistent with the heavy-migration cost profile but not
+proving it. (8) No historical tasks.org captures survive in /tmp to
+bound the regression window by artifact. The bisect therefore remains
+the necessary next step, using the deterministic blank md5
+62e9c34829fb98c300eda633c8a601ab as the failure oracle over the
+commit range since the cont.120-era verification. Estimated cost:
+each bisect point needs an incremental rebuild (minutes) plus a 30s
+run — a half-dozen points bounds a several-week window; recommend
+doing it as a dedicated unit rather than interleaved.
