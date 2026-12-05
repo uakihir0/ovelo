@@ -5326,6 +5326,17 @@ fn expand_nested_alpha(
 ) -> Vec<CanvasOp> {
     let mut out = Vec::with_capacity(ops.len());
     expand_nested_alpha_into(vm, ops, path, alpha, &mut out);
+    // Expansion blow-up probe: a tree expands linearly; DAG-shaped
+    // sibling re-references multiply — catching the ratio here is what
+    // separates the two. OVELO_XEXPAND gated.
+    if crate::dbg_flag("OVELO_XEXPAND") && out.len() > 2000 {
+        eprintln!(
+            "[xexpand] in={} out={} depth={}",
+            ops.len(),
+            out.len(),
+            path.len()
+        );
+    }
     out
 }
 
