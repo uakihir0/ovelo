@@ -4736,3 +4736,27 @@ cont. history), or (c) the view is laid out but never drawn. Next probes:
 touchdbg/pseudo-tree census for the container view id, measure-chain
 trace at tap time (CONSTRAINTS/measure debug flags) for the fragment
 view handle, then the draw pass.
+
+## cont.82 — touch proof: the edit fragment view tree is absent from the pseudo-view tree entirely
+
+Two-tap touchdbg experiment: (1) row tap at logical (90,144) — hits the
+row RelativeLayout, performClick fires (edit flow starts). (2) Center-
+screen tap at logical (176,349) AFTER the edit fragment is fully resumed —
+the hit walk lands on the list's RecyclerView h90620, i.e. passes straight
+through to the list: NO edit-fragment view occupies the center screen in
+the pseudo-view tree. Combined with cont.81 (fragment resumed, view
+created, addViewToContainer fired in dexland), the break is precisely the
+host-side materialization: the fragment-compose interop container
+(FragmentContainerViewFactory/AndroidFragment composable) exists in dex
+but its view never joins ovelo's pseudo-view tree — no frame, no touch,
+no draw. PRIME UNIFYING SUSPECT: the new compose region requires a
+composition+measure pass to materialize its interop views host-side, and
+post-boot recomposition/frame machinery is dormant (frame-chain death,
+cont.50s series) — late-created interop views can never materialize while
+early-boot ones (the list) are fine. This also explains why all visually-
+updating elements so far are pre-existing classic views (checkbox rebind,
+chevron rows) while every late-created compose surface (edit screen, gear
+menu) is dead — and K-9 is consistent IF its frame chain never dies
+(different boot profile, no recreate massacre). THE FRAME/RECOMPOSE
+RE-ARM IS NOW THE PRIMARY FIX TARGET — it is the root upstream of the
+row-tap leaf, the gear leaf, and potentially all late-compose rendering.
