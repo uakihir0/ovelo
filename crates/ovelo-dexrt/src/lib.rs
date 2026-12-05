@@ -7365,19 +7365,37 @@ impl Vm {
             return fallback;
         };
         let cg = gx(gd(midx), mid.class_idx as u32);
-        let Some((_, def)) = self.def_loc_of(cg) else {
+        // Multi-dex: the method reference may live in a different dex
+        // than the interface's class def — the annotations directory
+        // must be read from the def-owning dex, and the method index
+        // compared in THAT dex's local numbering.
+        let Some((dcg, def)) = self.def_loc_of(cg) else {
             return fallback;
         };
-        let Ok(dir) = d.annotations_directory(def) else {
+        let Some(dd) = self.dex_of(dcg) else {
             return (cg, Vec::new());
         };
+        let Ok(dir) = dd.annotations_directory(def) else {
+            return (cg, Vec::new());
+        };
+        // Method identity across dexes: same name and same shorty
+        // signature (raw indices are dex-local and meaningless across
+        // files).
+        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
+            let m = d.method(mi).ok()?;
+            let name = d.string(m.name_idx).ok()?;
+            let p = d.proto(m.proto_idx as u32).ok()?;
+            let shorty = d.string(p.shorty_idx).ok()?;
+            Some((name, shorty))
+        };
+        let want = sig_of(d, gl(midx));
         let items = dir
             .method_annotations
             .iter()
-            .find(|(mi, _)| *mi == gl(midx))
-            .and_then(|(_, off)| d.annotation_set(*off).ok())
+            .find(|(mi, _)| sig_of(dd, *mi).is_some() && sig_of(dd, *mi) == want)
+            .and_then(|(_, off)| dd.annotation_set(*off).ok())
             .unwrap_or_default();
-        (cg, items)
+        (dcg, items)
     }
 
     /// `Method.getAnnotation(Class)`: the declared annotation whose
@@ -7405,6 +7423,70 @@ impl Vm {
         items
             .iter()
             .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+            .collect()
+    }
+
+    /// `Method.getParameterAnnotations` — per-parameter annotation
+    /// mirrors. Retrofit stands or falls on this: every `@Path`/`@Query`/
+    /// `@Body` binding is declared on service-method parameters, and an
+    /// empty answer makes `HttpServiceMethod.parseAnnotations` reject the
+    /// whole service interface.
+    pub(crate) fn method_param_annotations(&mut self, midx: GIdx) -> Vec<Vec<V>> {
+        let fallback = Vec::new();
+        let Some(d) = self.dex_of(midx) else {
+            return fallback;
+        };
+        let Ok(mid) = d.method(gl(midx)) else {
+            return fallback;
+        };
+        let cg = gx(gd(midx), mid.class_idx as u32);
+        // Multi-dex: read the annotations directory from the def-owning
+        // dex and match methods by (name, shorty), not raw index.
+        let Some((dcg, def)) = self.def_loc_of(cg) else {
+            return fallback;
+        };
+        let Some(dd) = self.dex_of(dcg) else {
+            return fallback;
+        };
+        let Ok(dir) = dd.annotations_directory(def) else {
+            return fallback;
+        };
+        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
+            let m = d.method(mi).ok()?;
+            let name = d.string(m.name_idx).ok()?;
+            let p = d.proto(m.proto_idx as u32).ok()?;
+            let shorty = d.string(p.shorty_idx).ok()?;
+            Some((name, shorty))
+        };
+        let want = sig_of(d, gl(midx));
+        let Some((_, off)) = dir
+            .param_annotations
+            .iter()
+            .find(|(mi, _)| sig_of(dd, *mi).is_some() && sig_of(dd, *mi) == want)
+        else {
+            return fallback;
+        };
+        let Ok(sets) = dd.annotation_set_ref_list(*off) else {
+            return fallback;
+        };
+        // Decode every parameter's annotation items first — `dd` borrows
+        // the dexes immutably while mirror minting needs `&mut self`.
+        let mut per_param: Vec<Vec<ovelo_dex::AnnotationItem>> = Vec::with_capacity(sets.len());
+        for set_off in sets {
+            if set_off == 0 {
+                per_param.push(Vec::new());
+            } else {
+                per_param.push(dd.annotation_set(set_off).unwrap_or_default());
+            }
+        }
+        per_param
+            .iter()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|it| self.annotation_mirror(dcg, it.type_idx, &it.elements))
+                    .collect()
+            })
             .collect()
     }
 
@@ -7740,6 +7822,49 @@ impl Vm {
         let mid = d.method(gl(midx)).ok()?;
         let p = d.proto(mid.proto_idx as u32).ok()?;
         d.type_descriptor(p.return_type_idx).ok()
+    }
+
+    /// Java 8 `default` method test: declared in an interface (ACC_INTERFACE)
+    /// with a body (not ACC_ABSTRACT) and not static. Retrofit probes this
+    /// through `Method.isDefault` to route calls into its MethodHandles
+    /// shim — the answer must be accurate or every service-method call
+    /// misroutes.
+    pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
+        let Some(d) = self.dex_of(midx) else {
+            return false;
+        };
+        let Ok(mid) = d.method(gl(midx)) else {
+            return false;
+        };
+        let cg = gx(gd(midx), mid.class_idx as u32);
+        // Multi-dex: the class data lives in the def-owning dex, and
+        // method indexes there are local to it — match by (name, shorty).
+        let Some((dcg, def)) = self.def_loc_of(cg) else {
+            return false;
+        };
+        if def.access_flags & 0x0200 == 0 {
+            return false; // not an interface
+        }
+        let Some(dd) = self.dex_of(dcg) else {
+            return false;
+        };
+        let Ok(cd) = dd.class_data_rc(def) else {
+            return false;
+        };
+        let sig_of = |d: &ovelo_dex::DexFile, mi: u32| -> Option<(String, String)> {
+            let m = d.method(mi).ok()?;
+            let name = d.string(m.name_idx).ok()?;
+            let p = d.proto(m.proto_idx as u32).ok()?;
+            let shorty = d.string(p.shorty_idx).ok()?;
+            Some((name, shorty))
+        };
+        let want = sig_of(d, gl(midx));
+        for em in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+            if sig_of(dd, em.method_idx).is_some() && sig_of(dd, em.method_idx) == want {
+                return em.access_flags & 0x0400 == 0 && em.access_flags & 0x0008 == 0;
+            }
+        }
+        false
     }
 
     /// Read a guest static field by owner + name — host-side access to

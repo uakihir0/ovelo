@@ -444,6 +444,75 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class.starts_with("Ljava/lang/invoke/MethodHandle")
+        || class.starts_with("Ljava/lang/invoke/MethodHandles")
+    {
+        // Retrofit's DefaultMethodSupport chain:
+        // `new Lookup(iface).unreflectSpecial(method, iface).bindTo(proxy)
+        //   .invokeWithArguments(args)` must execute the interface default
+        // method body. The handle carries the exact dex method in P_METH
+        // and the bound receiver in P_TARGET; invocation is a direct
+        // (non-virtual) dispatch of that method — invokeSpecial semantics.
+        match name {
+            "unreflectSpecial" | "unreflect" => {
+                let mh = host(vm, "Ljava/lang/invoke/MethodHandle;", HostState::Empty);
+                if let (V::Ref(mhh), Some(V::Ref(mm))) = (mh, args.get(1).copied()) {
+                    for key in [P_METH, P_FLAGS, P_COMPONENT] {
+                        if let Some(v) = pseudo_get(vm, mm, key) {
+                            pseudo_set(vm, mhh, key, v);
+                        }
+                    }
+                }
+                Some(Some(mh))
+            }
+            "bindTo" => {
+                if let (Some(V::Ref(mhh)), Some(recv)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, mhh, P_TARGET, recv);
+                }
+                Some(Some(args[0]))
+            }
+            "invokeWithArguments" | "invoke" | "invokeExact" => {
+                let recv = match args.first() {
+                    Some(V::Ref(mhh)) => pseudo_get(vm, *mhh, P_TARGET).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                let midx = match args.first() {
+                    Some(V::Ref(mhh)) => meth_idx(vm, *mhh),
+                    _ => None,
+                };
+                let argv: Vec<V> = match args.get(1) {
+                    Some(V::Ref(a)) => match vm.heap.get(*a) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let Some(m) = midx else {
+                    let t = vm.throw_builtin(
+                        "Ljava/lang/UnsupportedOperationException;",
+                        "MethodHandle without method",
+                    );
+                    return Err(t);
+                };
+                let mut full = Vec::with_capacity(argv.len() + 1);
+                full.push(recv);
+                full.extend_from_slice(&argv);
+                match vm.invoke(m, full, crate::InvokeKind::Direct) {
+                    Ok(v) => Some(Some(v.unwrap_or(V::Ref(0)))),
+                    Err(crate::E::Vm(e)) => {
+                        let t = vm.throw_builtin(
+                            "Ljava/lang/reflect/InvocationTargetException;",
+                            &format!("invokeWithArguments: {e}"),
+                        );
+                        return Err(t);
+                    }
+                    Err(crate::E::Throw(r)) => return Err(crate::E::Throw(r)),
+                }
+            }
+            _ => None,
+        }
     } else if class.starts_with("Ljava/lang/reflect/") {
         reflect_call(vm, class, name, sig, args)?
     } else if class == "Ljava/lang/ref/ReferenceQueue;" {
@@ -4053,7 +4122,16 @@ fn reflect_call(
         } else {
             None
         }),
-        "isAccessible" | "canAccess" | "isDefault" | "isEnumConstant" => Some(Some(V::I32(1))),
+        "isAccessible" | "canAccess" | "isEnumConstant" => Some(Some(V::I32(1))),
+        "isDefault" => {
+            // Real Java 8 default-method test on the mirror's exact dex
+            // method. Answering `true` unconditionally routes EVERY
+            // reflective interface call through retrofit's MethodHandles
+            // shim — including plain abstract service methods, which then
+            // crash instead of reaching the proxy handler.
+            let d = meth_idx(vm, h).is_some_and(|m| vm.method_is_default(m));
+            Some(Some(V::I32(if d { 1 } else { 0 })))
+        }
         "isSynthetic" | "isBridge" | "isVarArgs" => {
             let f = pseudo_get(vm, h, P_FLAGS)
                 .map(|v| match v {
@@ -4088,14 +4166,31 @@ fn reflect_call(
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
-        "getExceptionTypes"
-        | "getGenericExceptionTypes"
-        | "getParameterAnnotations"
-        | "getTypeParameters" => Some(Some(arr(vm, OBJ, vec![]))),
+        "getParameterAnnotations" => {
+            // Per-parameter annotation arrays — retrofit reads @Path/
+            // @Query/@Body off service methods through exactly this call.
+            let outer: Vec<V> = meth_idx(vm, h)
+                .map(|m| vm.method_param_annotations(m))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|set| arr(vm, "Ljava/lang/annotation/Annotation;", set))
+                .collect();
+            Some(Some(arr(vm, "[Ljava/lang/annotation/Annotation;", outer)))
+        }
+        "getExceptionTypes" | "getGenericExceptionTypes" | "getTypeParameters" => {
+            Some(Some(arr(vm, OBJ, vec![])))
+        }
         "getAnnotations" | "getDeclaredAnnotations" => {
             let items = meth_idx(vm, h)
                 .map(|m| vm.method_annotations(m))
                 .unwrap_or_default();
+            if crate::dbg_flag("OVELO_ANNDBG") {
+                eprintln!(
+                    "[anndbg] {owner}.{member} getAnnotations -> {} items (mirror={})",
+                    items.len(),
+                    meth_idx(vm, h).is_some()
+                );
+            }
             Some(Some(arr(vm, "Ljava/lang/annotation/Annotation;", items)))
         }
         "getAnnotation" | "getDeclaredAnnotation" => {
@@ -4220,6 +4315,27 @@ fn reflect_call(
                 },
                 _ => vec![],
             };
+            // Retrofit's DefaultMethodSupport reflectively instantiates
+            // `MethodHandles$Lookup(Class, int)` — a host-only class with
+            // no dex def and no public ctor. Materialize the lookup and
+            // remember the interface it targets (P_COMPONENT): the later
+            // `unreflectSpecial` chain reads it.
+            if owner == "Ljava/lang/invoke/MethodHandles$Lookup;" {
+                let lk = host(
+                    vm,
+                    "Ljava/lang/invoke/MethodHandles$Lookup;",
+                    HostState::Empty,
+                );
+                if let V::Ref(lh) = lk {
+                    let dc = match argv.first() {
+                        Some(V::Ref(ch)) => class_desc_of(vm, *ch).unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    let sv = jstr(vm, &dc);
+                    pseudo_set(vm, lh, P_COMPONENT, sv);
+                }
+                return Ok(Some(Some(lk)));
+            }
             let res = match args[0] {
                 V::Ref(h) => match pseudo_get(vm, h, P_CTOR) {
                     Some(V::I64(m)) => {
