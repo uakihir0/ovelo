@@ -3174,3 +3174,27 @@ minted worker-task objects), or the registration's cur_thread key is a
 different object than the scheduler's stored Worker reference for the
 same logical worker. Both are now testable: log the class of thread
 objects in unpark targets vs parked registrations under DRAINDBG.
+
+## Frame death is permanent; worker cycling is periodic — independent mechanisms (Dec 5 cont. 23)
+
+DRAINDBG 70s run: doFrame fires exactly 7 times, all within t0-t2,
+then NEVER again — even across the t43 worker-activity revival. The
+frame chain death is permanent while executor work cycles periodically.
+The two mechanisms are therefore independent, and the circular-wait
+integration is refuted in the revival direction: when workers wake and
+process queued work at t43, nothing re-arms the frame chain.
+
+Consequence for the row-query chain: even if the Room query completed
+on a worker, its continuation's dispatch to AndroidUiDispatcher would
+enqueue into toRunTrampolined and — since the chain is dead and no
+frame callback is pending — rely on dispatch() re-posting. Either that
+re-post never happens (the dispatch itself never arrives because the
+query never runs) or the re-post path is broken. The next discriminator:
+instrument the dex HandlerContext/Handler.post path (the dispatch half
+of the re-arm, independent of the frame half) — AndroidUiDispatcher
+always posts dispatchCallback to the handler when
+scheduledTrampolineDispatch is false, so ANY dispatch arriving after
+t2 should produce main-thread trampoline execution even without frames.
+Zero trampoline activity after t2 means dispatches never arrive —
+confirming the chain dies upstream, in the query coroutine's own
+suspension/resumption, before any re-arm question matters.
