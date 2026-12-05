@@ -9069,3 +9069,32 @@ field state object that the visible composition reads. Failing-first test
 shape at integration level: deterministic repro script /tmp/k9det3.txt now
 exists; the fix is verified when the field interior pixel-diff becomes
 non-zero and the text is visible.
+
+## cont.239 — typing root-cause hypothesis refined: snapshot apply vs recomposition drive
+
+Host-shim audit for the cont.238 write-path narrowing: InputMethodManager
+shims (android.rs ~1725) no-op `updateSelection`/`updateExtractedText`/
+`updateCursor*` as advisory — defensible — and route `showSoftInput`/
+`restartInput` into `offer_input_connection`. Nothing there obviously eats
+committed text, and `call_input` (view.rs 15071) retries once with a fresh
+`onCreateInputConnection` if the cached connection refuses — all 16 commits
+in the k9d6 run went through the SAME conn h85509 with handled=true, so the
+connection never refused.
+
+Refined hypothesis connecting two known facts: compose state writes are
+snapshot writes that become visible when the snapshot is applied and the
+Recomposer runs — which in compose-android is driven through kotlinx
+coroutines. The runtime has a KNOWN kotlinx-resumption defect class
+(cont.278: tasks.org `SeekableTransitionState.waitForComposition` park —
+suspensions whose resumption never fires). If K-9's recomposition drive
+shares that defect, text state writes never recompose into the visible tree
+while tap-driven navigation can still render through synchronous
+measure/layout paths. This predicts: (a) ANY compose state write not
+accompanied by a synchronous invalidation path fails to render — typing is
+just the most visible instance; (b) fixing the kotlinx resumption defect
+would fix typing as a side effect. Falsifiable check for the next unit:
+in a typed run, does the field EVER render text if a subsequent tap forces
+a full sync re-render? If yes, the state write landed and only the async
+recomposition drive is broken — direct confirmation of this hypothesis.
+That tap-forces-rerender probe is the cheapest decisive experiment
+(script: k9det3 + `2000 tap 180 300` on an empty area + capture).
