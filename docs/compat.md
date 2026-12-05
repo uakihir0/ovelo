@@ -7684,3 +7684,41 @@ returning, within the 42s window. The frame-cost reduction
 enough headroom to drain the input queue between frames. Note this is
 a single run (memory rule) but the mechanism is structural: frame cost
 halved while the input-drain cadence is unchanged.
+
+## cont.179 — tasks.org canonical md5 is data-state dependent; rendering verified correct post-memoization
+
+Post-memoization verification run: tasks.org captured at t=65s renders
+fully correctly (My Tasks title, gear, Write report row with checkbox,
+No due date / Completed section headers, bottom nav with Search and
+voice input, FAB) but the md5 (1e43af830600ed02966e9d6da654d78e)
+differs from the af63e468 canonical recorded in cont.175. The
+difference is data/state-dependent, not a rendering regression: the
+local database contents and UI selection state (the gear button shows
+a pressed highlight in this capture) vary with the store's history
+across sessions, so the bare-boot canonical is only stable for a fixed
+store state. Methodology note: canonical pixel checks for tasks.org
+must either pin the database fixture or be validated by structural
+eyeballing; the md5 alone is not a regression oracle when the store
+evolves. K-9 and sudoku canonicals remain exact matches post-fix
+(cont.177) since their verified screens are data-independent.
+
+## cont.180 — allocation-free find_method_by_sig cache landed
+
+The tuple-keyed bysig map allocated three owned Strings per query even
+on cache hits; the replacement hash-bucketed cache (hash over borrowed
+parts, compare against stored keys, insertion-order vec buckets —
+entries are never removed since dex class tables are immutable)
+performs steady-state lookups with zero allocations. Verification:
+dexrt 237/237 + framework 26/26 green. Throttled K-9 focus-workload
+measurement post-change: 12 frames, ~1509 steps/ms average — at or
+above the 1401 steps/ms post-memoization baseline despite a heavier
+frame mix (the run's average frame carries 562k steps vs 238k in the
+cont.177 measurement because later focus-input burst frames are
+included), i.e. no regression and directionally consistent with the
+structural argument; a cleaner isolation of the win is noise-bound at
+this scale and not worth further harness complexity — the allocation
+elimination is structural. Remaining string-path candidates from
+cont.176 (named_chain_cache, super/assignable desc caches) are
+lower-frequency and deprioritized; the interpreter stepping machinery
+itself now dominates all profiles, which is the AOT program's
+territory (cont.173).
