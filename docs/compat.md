@@ -5083,3 +5083,24 @@ while the loop is hot with startup work; post-boot the loop cadence or
 thread attribution changes (cur_thread pinning?) and resumes land on the
 wrong thread or wrong epoch — examine what differs in drain attribution
 between boot and idle steady state.
+
+## cont.98 — attribution-fallback lead identified; MAINPIN negative (single run)
+
+Concrete mechanism candidate found in drain_runnables: coroutine wake-slot
+resumes with unknown enqueue-time attribution fall back to WORKER unless
+OVELO_MAINPIN — and the in-code comment warns that a main-dispatched
+continuation resumed as a worker writes compose snapshot state into a
+thread-local table the main-thread Recomposer never observes: work happens
+but never becomes visible — exactly the disease signature. Attribution is
+only recorded on enqueue_runnable; wake slots reaching coroutine_ready
+through the unpark/wake path never pass through it, so their attribution
+is unknown.
+
+OVELO_MAINPIN=1 single run: edit screen still absent — inconclusive
+(variance; also MAINPIN only affects the fallback path — if attribution
+is present-but-wrong or the disease is elsewhere it does nothing).
+NEXT: count attr-fallback events boot vs post-boot with DRAINDBG — if
+post-boot compose continuations hit the fallback, record proper attribution
+at wake time instead of guessing at resume time. If attr-fallback is rare,
+the thread-local snapshot write path itself needs verification (does
+cur_thread actually govern the table compose writes into?).
