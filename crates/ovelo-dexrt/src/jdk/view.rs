@@ -3215,10 +3215,7 @@ fn new_window_attributes(vm: &mut Vm) -> V {
         "Landroid/view/WindowManager$LayoutParams;",
         HostState::Empty,
     );
-    if let V::Ref(h) = attrs {
-        pseudo_set(vm, h, P_LP_WIDTH, V::I32(-1));
-        pseudo_set(vm, h, P_LP_HEIGHT, V::I32(-1));
-    }
+    lp_ctor(vm, "Landroid/view/WindowManager$LayoutParams;", "()V", &[attrs]);
     attrs
 }
 
@@ -12611,7 +12608,53 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             .collect()
     };
     let mut writes: Vec<(String, String, V)> = Vec::new();
-    if sig.contains("AttributeSet") {
+    if class == "Landroid/view/WindowManager$LayoutParams;"
+        && matches!(
+            sig,
+            "()V" | "(I)V" | "(II)V" | "(III)V" | "(IIIII)V" | "(IIIIIII)V"
+        )
+    {
+        let arg = |idx: usize| args.get(idx).copied().map(i32v).unwrap_or(0);
+        let mut vals = vec![
+            ("width", -1),
+            ("height", -1),
+            ("type", 2),
+            ("format", -1),
+        ];
+        match sig {
+            "()V" => {}
+            "(I)V" => vals[2].1 = arg(1),
+            "(II)V" => {
+                vals[2].1 = arg(1);
+                vals.push(("flags", arg(2)));
+            }
+            "(III)V" => {
+                vals[2].1 = arg(1);
+                vals[3].1 = arg(3);
+                vals.push(("flags", arg(2)));
+            }
+            "(IIIII)V" => {
+                vals[0].1 = arg(1);
+                vals[1].1 = arg(2);
+                vals[2].1 = arg(3);
+                vals[3].1 = arg(5);
+                vals.push(("flags", arg(4)));
+            }
+            "(IIIIIII)V" => {
+                vals[0].1 = arg(1);
+                vals[1].1 = arg(2);
+                vals[2].1 = arg(5);
+                vals[3].1 = arg(7);
+                vals.push(("x", arg(3)));
+                vals.push(("y", arg(4)));
+                vals.push(("flags", arg(6)));
+            }
+            _ => unreachable!(),
+        }
+        for (name, value) in vals {
+            writes.push((name.to_string(), "I".to_string(), V::I32(value)));
+        }
+    } else if sig.contains("AttributeSet") {
         for (attr, fields) in LP_ATTRS {
             let Some(v) = attrset_value(vm, args.get(2).copied().unwrap_or(V::Ref(0)), attr) else {
                 continue;
@@ -21226,6 +21269,113 @@ mod tests {
             Some(V::I32(77)),
             "setAttributes must copy rather than adopting the caller object"
         );
+    }
+
+
+    #[test]
+    fn window_layout_params_default_constructor_writes_public_defaults() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/WindowManager$LayoutParams;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[
+                ("I", "width"),
+                ("I", "height"),
+                ("I", "type"),
+                ("I", "format"),
+                ("I", "flags"),
+                ("I", "x"),
+                ("I", "y"),
+            ],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let lp = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "()V",
+            &[V::Ref(lp)],
+        );
+        for (name, value) in [
+            ("width", -1),
+            ("height", -1),
+            ("type", 2),
+            ("format", -1),
+        ] {
+            assert_eq!(
+                vm.get_object_field(lp, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "{name} default"
+            );
+        }
+
+        let typed = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "(III)V",
+            &[V::Ref(typed), V::I32(1003), V::I32(8), V::I32(1)],
+        );
+        for (name, value) in [
+            ("width", -1),
+            ("height", -1),
+            ("type", 1003),
+            ("flags", 8),
+            ("format", 1),
+        ] {
+            assert_eq!(
+                vm.get_object_field(typed, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "typed {name}"
+            );
+        }
+
+        let sized = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "(IIIIIII)V",
+            &[
+                V::Ref(sized),
+                V::I32(320),
+                V::I32(240),
+                V::I32(11),
+                V::I32(22),
+                V::I32(1004),
+                V::I32(16),
+                V::I32(-2),
+            ],
+        );
+        for (name, value) in [
+            ("width", 320),
+            ("height", 240),
+            ("x", 11),
+            ("y", 22),
+            ("type", 1004),
+            ("flags", 16),
+            ("format", -2),
+        ] {
+            assert_eq!(
+                vm.get_object_field(sized, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "sized {name}"
+            );
+        }
     }
 
 }
