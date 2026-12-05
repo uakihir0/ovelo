@@ -632,10 +632,32 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
                     &[V::I64(len as i64), V::Ref(buf)],
                 ) {
                     let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
-                    field_set(vm, body, body_desc, "h", V::I64(len as i64));
-                    field_set(vm, body, body_desc, "i", V::Ref(buf));
+                    // R8 renames instance fields per build, so fixed names
+                    // ("h"/"i") silently miss: assign by declared field
+                    // type instead — the byte length lands on the long
+                    // field and the buffer on the okio-typed one.
+                    let mut len_done = false;
+                    for f in vm.find_fields_by_type(body_desc, "J", false) {
+                        let c = vm.canon_field(f);
+                        if let Some(fm) = fields_mut(vm, body) {
+                            fm.insert(c, V::I64(len as i64));
+                        }
+                        len_done = true;
+                    }
+                    let mut buf_done = false;
+                    for ty in ["Lokio/Buffer;", "Lokio/BufferedSource;", "Lokio/Source;"] {
+                        for f in vm.find_fields_by_type(body_desc, ty, false) {
+                            let c = vm.canon_field(f);
+                            if let Some(fm) = fields_mut(vm, body) {
+                                fm.insert(c, V::Ref(buf));
+                            }
+                            buf_done = true;
+                        }
+                    }
                     if httpdbg() {
-                        eprintln!("[http] stream_body direct len={len}");
+                        eprintln!(
+                            "[http] stream_body direct len={len} len_field={len_done} buf_field={buf_done}"
+                        );
                     }
                     return Ok(body);
                 }
