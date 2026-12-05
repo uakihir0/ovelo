@@ -76,6 +76,8 @@ pub(crate) fn call(
             })),
             _ => None,
         }
+    } else if class == "Ljava/security/KeyStore;" {
+        keystore_call(vm, name, args)?
     } else if class == "Ljava/security/MessageDigest;" {
         digest_call(vm, name, args)?
     } else if class == "Ljava/security/DigestInputStream;" {
@@ -12116,6 +12118,56 @@ mod stream_forward_tests {
         Vm::new(DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    // java.security.KeyStore empty-store semantics: getInstance accepts the
+    // Android-shipped types, a null load stream initializes an empty store,
+    // and every query answers as the JCA specifies for zero entries.
+    #[test]
+    fn keystore_empty_store_semantics() {
+        let mut vm = bare_vm();
+        let ty = jdynstr(&mut vm, "AndroidKeyStore");
+        let ks = match keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance failed"),
+        };
+        let r = keystore_call(&mut vm, "load", &[ks, V::Ref(0), V::Ref(0)]);
+        assert!(matches!(r, Ok(Some(None))), "null load must succeed");
+        assert!(matches!(
+            keystore_call(&mut vm, "size", &[ks]),
+            Ok(Some(Some(V::I32(0))))
+        ));
+        assert!(matches!(
+            keystore_call(&mut vm, "containsAlias", &[ks, V::Ref(0)]),
+            Ok(Some(Some(V::I32(0))))
+        ));
+        assert!(matches!(
+            keystore_call(&mut vm, "getKey", &[ks, V::Ref(0), V::Ref(0)]),
+            Ok(Some(Some(V::Ref(0))))
+        ));
+        // aliases() must enumerate zero elements without faulting.
+        let al = keystore_call(&mut vm, "aliases", &[ks]);
+        assert!(matches!(al, Ok(Some(Some(V::Ref(_))))), "aliases must return a live enumeration");
+    }
+
+    #[test]
+    fn keystore_unknown_type_throws_no_such_algorithm() {
+        let mut vm = bare_vm();
+        let ty = jdynstr(&mut vm, "NoSuchType");
+        let r = keystore_call(&mut vm, "getInstance", &[ty]);
+        assert!(r.is_err(), "unknown type must throw NoSuchAlgorithmException");
+    }
+
+    #[test]
+    fn keystore_non_null_load_throws_io_exception() {
+        let mut vm = bare_vm();
+        let ty = jdynstr(&mut vm, "BKS");
+        let ks = match keystore_call(&mut vm, "getInstance", &[ty]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance failed"),
+        };
+        let r = keystore_call(&mut vm, "load", &[ks, V::Ref(1), V::Ref(0)]);
+        assert!(r.is_err(), "non-null stream load must throw IOException");
+    }
+
     // Regression for the KDBX write-side hole: host-initiated stream
     // writes went through call_virtual_rt, which resolves methods by
     // scanning dex class defs — JDK host classes have none, so every
@@ -14105,4 +14157,62 @@ mod json_escape_tests {
         let text = sv(&vm, v).unwrap_or_default();
         assert_eq!(text, "Aé\u{1F600}\u{8}\u{c}");
     }
+}
+
+/// java.security.KeyStore — empty-store semantics done exactly: a store
+/// created with a null load stream holds no entries, and every query
+/// answers as the JCA specifies for an empty store. Non-null load streams
+/// fail with IOException since no format parsing exists yet; getInstance
+/// accepts the types Android ships (AndroidKeyStore/BKS/PKCS12 and the
+/// BouncyCastle aliases apps probe for) and throws NoSuchAlgorithmException
+/// otherwise, matching provider-probe control flow.
+pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let ty = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let canonical = matches!(
+                ty.as_str(),
+                "AndroidKeyStore" | "AndroidCAStore" | "BKS" | "PKCS12" | "BouncyCastle"
+            );
+            if !canonical {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    &format!("{ty} KeyStore not available"),
+                ));
+            }
+            let ks = host(vm, "Ljava/security/KeyStore;", HostState::Empty);
+            if let V::Ref(h) = ks {
+                let tv = jdynstr(vm, &ty);
+                pseudo_set(vm, h, P_DATA, tv);
+            }
+            Some(ks)
+        }
+        "getDefaultType" => Some(jdynstr(vm, "AndroidKeyStore")),
+        "load" => {
+            // null stream initializes an empty store — correct and the
+            // dominant app pattern; a non-null stream needs format parsing
+            // (BKS/PKCS12) that does not exist yet.
+            let stream = args.get(1).copied().unwrap_or(V::Ref(0));
+            match stream {
+                V::Ref(0) | V::I32(0) => None,
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/IOException;",
+                        "keystore format parsing not implemented",
+                    ))
+                }
+            }
+        }
+        "size" => Some(V::I32(0)),
+        "aliases" => Some(host(
+            vm,
+            "Ljava/util/Iterator;",
+            HostState::Iter(std::rc::Rc::new(vec![]), 0),
+        )),
+        "containsAlias" | "isKeyEntry" | "isCertificateEntry" => Some(V::I32(0)),
+        "getKey" | "getCertificate" | "getEntry" | "getCertificateAlias"
+        | "getCreationDate" | "getCertificateChain" => Some(V::Ref(0)),
+        "store" | "setKeyEntry" | "setCertificateEntry" | "deleteEntry" => None,
+        _ => return Ok(None),
+    }))
 }

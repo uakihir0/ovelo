@@ -1494,3 +1494,52 @@ kp60/kp61 probes (VIEWDBG+FRAGDBG): the unlock flow is `MainCredentialActivity` 
 ## cont.322 — unlock flow chain verified end-to-end through decryption start (2026-12-05)
 
 Major breakthrough chain (kp67-kp71 probes): `OVELO_PICKER_FILE` auto-completes the SAF picker without the osascript GUI panel (the historical blocker — zombie panels survive process kills). Chain verified: tap → startActivityForResult(OPEN_DOCUMENT) → onActivityResult → startActivity(explicit component) → pending launch → MainCredentialActivity instantiates and starts → unlock screen renders (screenshot `docs/evidence/keepassdx-unlock-screen.png`: password rows/toggles compressed to left edge, padlock graphic, Unlock button) → password input lands → key retrieval 874ms (native Argon2 JNI) → "Start decrypting database content...". Input leaf refined: unlock button clicks fire (performClick confirmed); password-field hits depend on layout compression — run-to-run variance in TextInputLayout ctor success (kp60 DEX_UNSUPPORTED vs kp71 clean). Instrumentation added: OVELO_ACTDBG (intent action/component tracing), invoke.unresolved errors now name the method. Disk-full (probe logs to 700MB+) was the target-binary corruption cause — prune logs.
+
+## cont.323 — keepassdx progress-dialog dismissal chain mapped end-to-end (2026-12-06)
+
+The entry-list input blackout root cause chain, fully decoded with jadx
+static analysis + METHDBG runtime tracing (kp195-kp200):
+
+**The blocking mechanism**: three `ProgressTaskDialogFragment` AlertDialogs
+(`setCancelable(false)`, measured 288x222 at frame 36,209,324,431) stack at
+GroupActivity startup and never dismiss. Every outside tap is correctly
+consumed as a modal dismissal attempt (non-cancelable → stays open), so row
+taps never reach the entry list. Hit-test/target-selection itself is fully
+fixed (row inner clickable container at 8,168,352,216 is correctly targeted
+when taps land at row-center coordinates — tap y150 hits the 6px padding
+strip ABOVE the clickable area; use y176).
+
+**The app-side chain (jadx)**: saveDatabaseInfo actions run through
+`DatabaseTaskNotificationService` (bound service — binding verified working
+end-to-end: onBind returns the real ActionTaskBinder, onServiceConnected
+fires). executeAction structure: `withContext(IO) { async { action.run() };
+withContext(Main) { asyncResult.await(); onPostExecute(result) } }`.
+Completion notifies `ActionTaskListener.onActionFinished` →
+`DatabaseActivity.onDatabaseActionFinished`. Separately,
+`ActionTaskListener.onActionStopped` → DatabaseViewModel emits
+`OnDatabaseActionStopped` → collector calls `progressTaskViewModel.hide()` →
+second collector calls `stopDialog()` → `dismissAllowingStateLoss()`.
+
+**Runtime facts** (METHDBG): resumeWith fires 5000+ times per run —
+coroutine resumption machinery is generally ACTIVE, refuting the
+universal-stall theory. `onFinishRun` fires, `onActionFinished` fires x2,
+`onDatabaseActionFinished` fires x2 — **the withContext(Main)/await
+completion cascade WORKS**. But `onActionStarted` NEVER fires (0),
+`onActionStopped` NEVER fires (0), `hide`/`stopDialog`/`dismiss` NEVER
+fire (0). Three "Database file saved" logs (saveDatabaseInfo is trivially
+synchronous and completes — it is NOT a vault write; vault mtime never
+changes). jadx shows NO listener-iteration call site for
+onActionStopped/onActionFinished in the service (only Started/Updated) —
+yet onActionFinished demonstrably fires, so jadx decompilation is partial
+or finished arrives by another path; onActionStopped's invocation site is
+unaccounted for.
+
+**Open questions in order**: (1) where is onActionStopped invoked in the
+real service code (possibly a finally block jadx dropped) — if it is inside
+the same completion cascade that demonstrably works, why does it not fire;
+(2) why is onActionStarted never observed despite actions clearly running
+(listener registration timing? mActionRunning re-sync path?); (3) do the
+three overlapping saveDatabaseInfo actions confuse the running-count so
+stopped is never emitted even when everything else works. NOTE: probe
+scripts can't run in parallel — CGEvent injection targets the focused
+window; concurrent instances steal each other's input.
