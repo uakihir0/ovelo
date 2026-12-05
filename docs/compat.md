@@ -9462,3 +9462,19 @@ Next probe direction (sharp): gapbuffer slot-table reuse during
 recomposition — whether recomposition enters `startRestartGroup` reuse
 paths or re-inserts; key candidates: group key comparison, anchor
 resolution, or the recompose-scope invalidation mapping in dex execution.
+
+## cont.251 — timing-overlap hypothesis REFUTED: composition state loss is structural, not a transition-settling race
+
+Experiment: same deterministic script plus a 12s dwell inserted after the
+final focus tap and waitidle, before typing (/tmp/k9det4.txt) — if the
+scope forgetting were a transient overlap of nav-transition teardown with
+session establishment, the settle delay would let the transition finish
+first and typing would land. Result: keys dispatched (16/16 readbacks)
+but identical failure — connection churn every ~2 keystrokes, readback
+resets per connection generation (tail: conn h55653 "c"→"co" accumulates,
+then conn h54585 starts over at "m"), field empty in capture.
+Conclusion: the loss of remembered composition state across recomposition
+is structural, independent of transition timing. The leaf is in the
+compose runtime's slot-table/group reuse as executed by the dex
+interpreter — recomposition re-executes correctly (visuals update) but
+remembered state carrier identity is not preserved.
