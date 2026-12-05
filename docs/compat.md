@@ -3682,3 +3682,27 @@ continuation scheduling back to the caller context). Note unpark
 resolution measured healthy (322/331 targeted wakes resolve to
 kotlinx workers) and channel machinery runs at volume — generic
 machinery is not the suspect; the specific completion handoff is.
+
+## cont.41 — ALLWORKER probe inconclusive; next-segment experiment specs
+
+ALLWORKER (all continuations worker-attributed) booted to the same
+chrome with empty list, but the run lacked DBDBG so completion could
+not be measured either way — redo with OVELO_ALLWORKER=1 OVELO_DBDBG=1
+and count WITH RECURSIVE execs AND fetchTasks "ms:" completions vs a
+control run. If completions appear under ALLWORKER but not control,
+the failure is main-attributed resumption loss; if unchanged,
+attribution is exonerated and the withContext completion mechanics
+itself is the suspect.
+
+The exact sharpest open question for next segment: after the final
+column read of the last row inside the row-fetch lambda, how far does
+execution propagate — measure entries into (a) the connection
+release/close path, (b) withContext completion, (c) the fetchTasks
+machine resume entry (label=1 segment start), each countable via
+targeted mtrace filters: 'withContext' won't isolate; better filters:
+'DBUtil' for the room-side unwinding, 'TaskDao;.fetchTasks' already
+proven visible — count TOTAL fetchTasks entries per boot vs fresh
+invocations known from upstream emission counts; entries beyond the
+invocation count are resume re-entries proving the completion reaches
+the machine — then the death is inside the final segment; absence
+means the death is inside performSuspending/withContext unwinding.
