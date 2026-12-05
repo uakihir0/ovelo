@@ -8609,6 +8609,15 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
     if cipher == 0 || inner == 0 {
         return;
     }
+    // Idempotency: a second finish after the buffer drained would emit
+    // a padding-only block into the sink.
+    let empty = matches!(
+        vm.heap.get(cipher),
+        Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) if buffer.is_empty()
+    );
+    if empty {
+        return;
+    }
     // Finalize through the cipher's own doFinal arm so buffering stays in
     // one place.
     if let Ok(Some(Some(V::Ref(arr)))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
@@ -8906,7 +8915,11 @@ pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Opti
                     .unwrap_or(false),
                 _ => false,
             };
-            if is_output {
+            // Real CipherOutputStream: flush() only forwards — doFinal
+            // runs at close(). Finishing on flush corrupts the close
+            // cascade (dex HashedBlock close() calls flush() then
+            // close() — a second finish appends a padding-only block).
+            if is_output && name == "close" {
                 cipher_stream_finish(vm, this);
             }
             if name == "close" {
