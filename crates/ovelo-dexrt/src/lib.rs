@@ -8592,7 +8592,7 @@ impl Vm {
                     });
                     top.sort_by_key(|e| std::cmp::Reverse(e.1));
                     eprintln!("[aot] interp-dispatch misses={n}");
-                    for (m, c) in top.iter().take(12) {
+                    for (m, c) in top.iter().take(30) {
                         eprintln!("[aot]   miss {c:>7} {}", self.describe_method(*m));
                     }
                 } else {

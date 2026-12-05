@@ -7986,3 +7986,27 @@ dispatch falls through to the dex body). Post-fix measurement:
 areEqual misses 44,551 → 20,039 (-55%); K-9 canonical pixel EXACT
 (525733745ceb0fee9fc31a9949153b94) — semantics preserved on the real
 workload. dexrt 239/239 green. Escape hatch: OVELO_NO_AEQFAST.
+
+## cont.193 — fast-path program reaches its diminishing-returns floor: top-30 misses cover only 32.4% — the distribution is flat
+
+Fuller miss-attribution data (top-30 dump, K-9 focus workload, areEqual
+fast path active): the top 30 missed methods sum to 382,795 of
+1,179,648 interpreted dispatches — 32.4%. Below areEqual there is no
+dominant cluster: the distribution flattens into compose slot-table
+accessors (already getter-fast-pathed where simple), snapshot
+machinery internals (currentSnapshot, SnapshotIdSet.get,
+SnapshotKt.readable — correctness-critical thread/state semantics,
+not safe host-fastpath candidates), concurrent-map internals executing
+real logic, and scatter-map operations. Confirmed dead-ends with
+evidence: iget/iput AOT compilation (cont.186/192 — HashMap fields),
+safe host fast paths for the snapshot family (the machinery's
+thread-attribution semantics are exactly what must stay dex-correct —
+misattribution here is the class of bug the invalidation investigation
+just exonerated). The remaining flat 67% is the interpreter executing
+real compose logic — only broad-coverage compilation moves it, which
+is the object-layout-gated multi-session program. Coverage numbers
+stand at: native dispatch share 10.18% (cont.185) with areEqual
+entries additionally reduced 55% by the host fast path (cont.192) —
+the fast-path program is recorded as complete at its floor; further
+performance work is structural (object layout + broad AOT, or invoke
+marshalling) and multi-session by nature.
