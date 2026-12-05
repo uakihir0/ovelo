@@ -1753,3 +1753,22 @@ Open leaves (priority order):
   8-9min pre-fix under churn; memo should compress), row rendering, row-tap.
 - Memo staleness audit: memo-hit skips re-measure of subtree — verify no
   visual regressions vs pre-memo baseline in rendering-critical apps.
+
+## cont.331 — active-phase invalidation spam: callsite analysis and the guard wave
+
+kp224 MLR-callsite analysis (post setText-guard): the spam leaders were
+set_padding_state (~7000 requests/probe), set_gravity_state (~3300) and
+setLayoutParams — all marking layout UNCONDITIONALLY even for same-value
+writes. Dex rebind/state-sync re-applies identical values constantly, and each
+redundant request invalidated measure memos up the whole ancestor chain.
+Merged: change-guards on all three (padding 4-tuple compare, gravity value
+compare, LP object identity via value_eq — mutated-then-reset LP is the
+caller's requestLayout responsibility, matching Android recycling contracts).
+
+Remaining known unconditional dirtying paths: dex-initiated requestLayout
+itself (view.rs:7168 — legitimate but amplified by the feedback loop) and
+addView/attach structural paths. Next measurement: kp226+ probes with the full
+guard wave — watch memo hit rate climb past the 53% kp224 baseline and MLR
+volume drop. Unlock-screen content collapse (password field invisible while
+Unlock button renders) observed in kp224 — predates memoization (same symptom
+in kp219-era screenshots), so not a memo regression; root still open.
