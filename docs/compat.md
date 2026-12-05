@@ -8048,3 +8048,24 @@ fast-path yield this program: areEqual entries -55% (cont.192),
 currentThreadId entries -100%. Remaining top misses are the
 accessor/snapshot cluster documented in cont.193 — no further safe
 fast-path candidates: the floor stands.
+
+## cont.196 — honest end-to-end measurement of the fast-path program: dispatch churn reduced, frame steps essentially unchanged
+
+Before/after DRAINDBG measurement on the identical throttled K-9 focus
+workload (same script, same machine state class): mean frame cost
+489k steps (median 469k, 14 frames) versus the cont.168-era baseline
+of 400-700k — statistically indistinguishable. Interpretation, stated
+honestly: the areEqual and currentThreadId fast paths eliminated tens
+of thousands of interpreter dispatches per window, but those frames
+were individually tiny (tens of steps each), so their aggregate step
+share was small; the frame cost is dominated by the large recomposition
+executions (the flat distribution of cont.173/193), which no fast path
+touches. The fast-path program's real yield is reduced dispatch and
+cache pressure plus modest wall-time wins at the margin — it was never
+going to move the steps/frame number materially, and it did not. This
+closes the fast-path measurement arc: the evidence chain cont.173 →
+cont.192-196 is internally consistent — only broad compilation (the
+object-layout-gated multi-session program) can move frame cost. The
+fast-path work is recorded as a completed, measured, honestly-scoped
+unit: correctness-neutral (canonical exact), dispatch-churn-negative,
+frame-cost-neutral.
