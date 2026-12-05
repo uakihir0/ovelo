@@ -2967,6 +2967,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             if class == "Lkotlin/coroutines/CoroutineContext;"
                 || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
         {
+            if crate::dbg_flag("OVELO_CTXDBG") {
+                let recv = args.first().map(|v| class_of(vm, *v)).unwrap_or_default();
+                let arg = args.get(1).map(|v| class_of(vm, *v)).unwrap_or_default();
+                eprintln!("[ctxdbg] {name} recv={recv} arg={arg}");
+            }
             Some(Some(if name == "plus" {
                 args.get(1).copied().unwrap_or(args[0])
             } else {
