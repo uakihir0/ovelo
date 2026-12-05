@@ -14396,12 +14396,18 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let items = arr(vm, "Ljava/lang/Object;", vals);
                 let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
                 pseudo_set(vm, h, view::P_TA_ITEMS, items);
+                if let Some(V::Ref(res)) = args.first() {
+                    inherit_package(vm, *res, h);
+                }
                 Some(Some(V::Ref(h)))
             }
             "obtainAttributes" => {
                 let ta = view::typed_array(vm, args);
                 if let V::Ref(h) = ta {
                     pseudo_set(vm, h, view::P_TA_XML_ONLY, V::I32(1));
+                    if let Some(V::Ref(res)) = args.first() {
+                        inherit_package(vm, *res, h);
+                    }
                 }
                 Some(Some(ta))
             }
@@ -14787,8 +14793,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             Some((r, ev)) => (r, Some(ev)),
                             None => (
                                 id as u32,
-                                vm.apk_res
-                                    .as_ref()
+                                ta_index(vm, args)
+                                    .map(|(h, _)| h)
+                                    .and_then(|h| resources_for_object(vm, h))
                                     .and_then(|r| r.entry_value(id as u32).cloned()),
                             ),
                         };
@@ -14823,8 +14830,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // value (type byte nonzero — see getInt's guard).
                     V::I32(id) if (id as u32) >> 24 == 0x7f && (id as u32) >> 16 & 0xff != 0 => {
                         V::F32(
-                            vm.apk_res
-                                .as_ref()
+                            ta_index(vm, args)
+                                .map(|(h, _)| h)
+                                .and_then(|h| resources_for_object(vm, h))
                                 .and_then(|r| r.dimen(id as u32))
                                 .unwrap_or(id as f32),
                         )
@@ -14841,7 +14849,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     V::I32(id) if (id as u32) >> 24 == 0x7f => Some(id as u32),
                     _ => None,
                 })
-                .and_then(|id| vm.apk_res.as_ref().map(|r| r.array_items(id)))
+                .and_then(|id| {
+                    ta_index(vm, args)
+                        .map(|(h, _)| h)
+                        .and_then(|h| resources_for_object(vm, h))
+                        .map(|r| r.array_items(id))
+                })
                 .unwrap_or_default();
             if items.is_empty() {
                 return Ok(Some(Some(V::Ref(0))));
@@ -14855,9 +14868,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // chase them so callers see the resolved text,
                         // not a decimal res id.
                         None if v.data_type == 0x01 => {
-                            let resolved = vm
-                                .apk_res
-                                .as_ref()
+                            let resolved = ta_index(vm, args)
+                                .map(|(h, _)| h)
+                                .and_then(|h| resources_for_object(vm, h))
                                 .and_then(|r| r.string_of(v.data))
                                 .map(|s| s.to_string());
                             jstr(vm, &resolved.unwrap_or_else(|| v.data.to_string()))
@@ -14891,8 +14904,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         .and_then(|(h, i)| view::ta_attrs(vm, h).get(i).copied())
                         .map(|a| a as u32);
                     let fastscroll = attr.and_then(|a| {
-                        vm.apk_res
-                            .as_ref()
+                        ta_index(vm, args)
+                            .map(|(h, _)| h)
+                            .and_then(|h| resources_for_object(vm, h))
                             .and_then(|r| r.attr_name(a).map(|n| n.starts_with("fastScroll")))
                     });
                     match attr {
