@@ -1599,3 +1599,25 @@ queue under ovelo's atomic emulation. Practical effect for keepassdx:
 mActionRunning never returns to 0 → onActionStopped never fires →
 progress dialogs never dismiss → input blackout. Any fix to kotlinx pool
 dispatch should unblock keepassdx, tasks.org and Material Files together.
+
+## cont.326 — profiling-driven performance: sha256 was the hidden bottleneck (2026-12-06)
+
+Technique: `sample <pid> 5 -file out.txt` on a live probe; the dex worker
+thread is the one whose frames are dominated by `Vm::exec_frame` /
+`Vm::invoke_inner`. During keepassdx decrypt+parse the hottest leaves were
+ALL software sha256 (`rotate_right` 356, `sha256_digest_round_x2` 168,
+plus schedule/msg/swap/load frames) inside the Rust `sha2` crate — the
+crate gates its aarch64 hardware-SHA2 compress path behind the `asm`
+cargo feature, which nothing enabled, so every digest ran the soft
+implementation. Enabling it (ovelo-dexrt + ovelo-apk) measures 582→2577
+MB/s (4.4×) in a 4096-byte-block microbench. KDBX4 verification is
+sha256-heavy end to end (HMAC key derivation, per-block HMAC, hashtree
+keystream seeds), so unlock/decrypt/parse all accelerate; `aes` 0.8
+already autodetects armv8. Second win: `dbg_flag`'s thread-local RefCell
+cache cost ~4% of the dex worker purely in TLS setup — replaced with a
+process-wide atomic slot registry (flags are launch-time immutable).
+
+Knock-on for the nested-group stall investigation: if parse slowness was
+partly compute-bound on sha256, part of the "never finishes" observation
+may have been infeasible-time rather than deadlock — the nested repro
+probe after this fix discriminates.
