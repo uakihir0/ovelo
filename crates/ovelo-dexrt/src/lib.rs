@@ -3397,6 +3397,9 @@ impl Vm {
                     .map(|(r, _)| *r)
             });
         if let Some(r) = target {
+            if crate::dbg_flag("OVELO_DRAINDBG") {
+                eprintln!("[unpark] thread={thread} cls={} RESOLVED r={r}", self.dbg_class_of(thread));
+            }
             self.wake_runnable(r);
         } else if crate::dbg_flag("OVELO_DRAINDBG") {
             let cls = self.dbg_class_of(thread);
