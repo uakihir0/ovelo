@@ -4386,3 +4386,24 @@ is NOT a pure-compose LazyColumn):
    dex-internal compose pointer-input path appears entirely dead in this
    app — gear taps produce zero input/pointer events. This blocks settings,
    the compose app bar, and any pure-compose screen region.
+
+## cont.67 — K-9 inversion: compose input is NOT globally dead; the leaf is tasks.org-specific
+
+Decisive scope test: K-9 Mail (pure compose UI) — tapping "Get started"
+navigates to the Add Account screen (verified visually, computer-tool
+click at exact coordinates). Dex-internal compose pointer input therefore
+WORKS in at least one app. The cont.66 compose-input-leaf framing is
+narrowed: in tasks.org the compose app bar gear never responds AND no
+AndroidComposeView.onTouchEvent fires for any tap, but this is
+tasks.org-specific, not a global compose-input death. Candidate
+explanations: (a) tasks.org's compose chrome is hosted inside the
+ViewFactoryHolder/AndroidViewsHandler interop layer whose input path is
+broken while K-9's pure-compose AndroidComposeView path works; (b)
+tasks.org-specific hit-test occlusion (an invisible classic-view overlay
+covering the compose regions and consuming/forfeiting the events — note
+the touchdbg hit chain for row taps bottoms out at classic views, never
+entering compose). The interop-input-path theory (a) is the lead: the
+task list itself is classic RecyclerView interop, and its rows'
+performClick DOES fire — so the row-tap leaf reduces to the post-click
+channel/navigation delivery (cont.66 item 4), while the gear leaf is the
+interop-input leaf. These are now two separate, well-localized leaves.
