@@ -2522,7 +2522,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // existed, especially on a cold install store.
     let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
-    let mut waitidle_state: Option<(u64, std::time::Instant)> = None;
+    let mut waitidle_state: Option<(u64, std::time::Instant, std::time::Instant)> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
@@ -2540,11 +2540,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 let gen = guest.as_ref().map(|(vm, _)| vm.draw_gen).unwrap_or(0);
                 let now = std::time::Instant::now();
                 match waitidle_state {
-                    Some((g, since)) if g == gen => {
-                        if now.duration_since(since).as_millis() >= a1 as u128 {
-                            let lost = now.duration_since(since).as_millis() - a1 as u128;
+                    Some((g, since, first)) if g == gen => {
+                        let held = now.duration_since(first).as_millis();
+                        // Cap the total hold: a blinking cursor or any other
+                        // periodic invalidation keeps the frame generation
+                        // advancing forever, which would starve every
+                        // subsequent scripted event. Ten quiet windows (at
+                        // least 5s) is ample settle time for real content.
+                        let cap = (a1 as u128) * 10 + 5000;
+                        if now.duration_since(since).as_millis() >= a1 as u128 || held >= cap {
                             for ev in script_events[script_pos + 1..].iter_mut() {
-                                ev.0 += lost;
+                                ev.0 += held;
+                            }
+                            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                                eprintln!("[inputdbg] waitidle held {held}ms");
                             }
                             script_pos += 1;
                             waitidle_state = None;
@@ -2552,8 +2561,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         }
                         break;
                     }
-                    _ => {
-                        waitidle_state = Some((gen, now));
+                    Some((_, _, first)) => {
+                        // Frame generation moved: restart the quiet window
+                        // but keep the first-contact instant for the cap.
+                        waitidle_state = Some((gen, now, first));
+                        break;
+                    }
+                    None => {
+                        waitidle_state = Some((gen, now, now));
                         break;
                     }
                 }
