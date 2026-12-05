@@ -10291,3 +10291,26 @@ Caller-attribution instrumentation now committed (mtrace lines append
 writes the empty values, discriminating: (a) composition updateState
 sync (session-mismatch root), (b) connection recreation pushing stale
 adapter state, (c) app-side reset logic.
+
+## cont.283 — caller attribution DECISIVE: the empty overwrites come from CoreTextField itself — the composition reads empty at recomposition time
+
+Caller-attributed trace: correct TFV writes (18×) flow through
+Function1.invoke (the app consumer chain). Empty TFV writes: 11× from
+BasicTextKt.CoreTextField — the composable body itself, i.e. the
+updateState backflow pushing the INPUT value parameter into the field
+state — plus 9× through a Function0.invoke (composition lambda). The
+composable only writes what it reads — so at recomposition time the
+input value reads EMPTY even though correct writes landed in the state
+objects (both the TFV state and the string state — both exhibit it).
+The leaf is now exactly the read side: either (a) snapshot visibility —
+writes land in a snapshot generation/record the recomposition read
+doesn't see (the input writes happen inside the input-session coroutine
+context; compose snapshots are threaded through coroutine contexts —
+if our runtime loses the snapshot context or the write goes to a
+detached snapshot, reads in the recomposition snapshot see stale), or
+(b) remember/slot identity — the recomposition executes with stale or
+duplicated slots so the state object it reads is not the object the
+consumer wrote (the cont.256-264 orphaning evidence supports this).
+NEXT: receiver-filtered getValue tracing (OVELO_MTRACEFILTERRECV patch)
+— read back what recomposition actually reads from h72910; or inspect
+the snapshot write/read record machinery for generation fidelity.
