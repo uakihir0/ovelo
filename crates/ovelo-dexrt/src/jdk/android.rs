@@ -2233,7 +2233,11 @@ pub(crate) fn call(
                     map_get(vm, h, args.get(1).copied().unwrap_or(V::Ref(0))).is_some() as i32,
                 ))),
                 "remove" => {
-                    map_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)), V::Ref(0));
+                    // A null-put is not a removal: the pair stayed in the
+                    // map, so containsKey/keySet/size kept reporting the
+                    // deleted key and null entries leaked into putAll
+                    // copies and state restoration.
+                    map_remove(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
                     Some(None)
                 }
                 "isEmpty" => Some(Some(V::I32(
@@ -2250,8 +2254,10 @@ pub(crate) fn call(
                     Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
                 }
                 "clear" => {
-                    for (k, _) in map_pairs_of(vm, h) {
-                        map_put(vm, h, k, V::Ref(0));
+                    // Same null-put bug as remove — empty the backing
+                    // store outright.
+                    if let Some(m) = map_mut(vm, h) {
+                        m.clear();
                     }
                     Some(None)
                 }
@@ -9729,7 +9735,33 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             intent_map_remove(vm, h, args[1]);
             Some(None)
         }
-        "replaceExtras" => Some(Some(args[0])),
+        "replaceExtras" => {
+            // AOSP replaces the entire extras map with a copy of the
+            // argument (null clears everything) — the bare chaining
+            // return silently discarded the replacement.
+            let existing: Vec<V> = intent_map_pairs(vm, h)
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+            for k in existing {
+                intent_map_remove(vm, h, k);
+            }
+            if let V::Ref(bh) = args.get(1).copied().unwrap_or(V::Ref(0)) {
+                if bh != 0 {
+                    let pairs: Vec<(V, V)> = match vm.heap.get(bh) {
+                        Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) => m.clone(),
+                        _ => vec![],
+                    };
+                    for (k, v) in pairs {
+                        intent_map_put(vm, h, k, v);
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
         "getExtras" => {
             // AOSP returns the Bundle (or null), never the Intent —
             // `createSavedStateHandle` check-casts the result to
@@ -21792,5 +21824,139 @@ mod localelist_tests {
             .flatten()
             .expect("getLanguage");
         assert_eq!(sv(&vm, lang).as_deref(), Some("en"));
+    }
+}
+
+#[cfg(test)]
+mod bundle_remove_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn bundle_call(vm: &mut Vm, bundle: V, name: &str, extra: &[V]) -> Option<V> {
+        let mut a = vec![bundle];
+        a.extend_from_slice(extra);
+        crate::jdk::call(vm, "Landroid/os/Bundle;", name, "", &a)
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[test]
+    fn bundle_remove_and_clear_actually_delete_entries() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let b = host(&mut vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
+        let k1 = jstr(&mut vm, "one");
+        let k2 = jstr(&mut vm, "two");
+        bundle_call(&mut vm, b, "putInt", &[k1, V::I32(1)]);
+        bundle_call(&mut vm, b, "putInt", &[k2, V::I32(2)]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(2))
+        ));
+
+        // remove must delete the pair — not null-fill it — so every
+        // observer stops seeing the key.
+        bundle_call(&mut vm, b, "remove", &[k1]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "containsKey", &[k1]),
+            Some(V::I32(0))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(1))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "containsKey", &[k2]),
+            Some(V::I32(1))
+        ));
+
+        // The surviving value is intact, and clear empties outright.
+        assert!(matches!(
+            bundle_call(&mut vm, b, "getInt", &[k2]),
+            Some(V::I32(2))
+        ));
+        bundle_call(&mut vm, b, "clear", &[]);
+        assert!(matches!(
+            bundle_call(&mut vm, b, "size", &[]),
+            Some(V::I32(0))
+        ));
+        assert!(matches!(
+            bundle_call(&mut vm, b, "isEmpty", &[]),
+            Some(V::I32(1))
+        ));
+    }
+}
+
+#[cfg(test)]
+mod intent_replace_extras_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn replace_extras_swaps_the_whole_extras_map() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+        let old_key = jstr(&mut vm, "old");
+        crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "putExtra",
+            "",
+            &[intent, old_key, V::I32(1)],
+        );
+
+        // Replacement bundle carries only the new key.
+        let mut bundle = host(&mut vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
+        if let V::Ref(bh) = bundle {
+            let new_key = jstr(&mut vm, "new");
+            map_put(&mut vm, bh, new_key, V::I32(7));
+        }
+        crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "replaceExtras",
+            "",
+            &[intent, bundle],
+        );
+        assert!(matches!(
+            crate::jdk::call(&mut vm, "Landroid/content/Intent;", "hasExtra", "", &[intent, old_key])
+                .ok()
+                .flatten()
+                .flatten(),
+            Some(V::I32(0))
+        ));
+        let new_key = jstr(&mut vm, "new");
+        assert!(matches!(
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/content/Intent;",
+                "getIntExtra",
+                "",
+                &[intent, new_key, V::I32(0)],
+            )
+            .ok()
+            .flatten()
+            .flatten(),
+            Some(V::I32(7))
+        ));
+        let _ = &mut bundle;
     }
 }
