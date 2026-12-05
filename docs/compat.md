@@ -10314,3 +10314,80 @@ consumer wrote (the cont.256-264 orphaning evidence supports this).
 NEXT: receiver-filtered getValue tracing (OVELO_MTRACEFILTERRECV patch)
 — read back what recomposition actually reads from h72910; or inspect
 the snapshot write/read record machinery for generation fidelity.
+
+## cont.284 — read-side leaf RESOLVED to generation separation: writes land on a state object nothing ever reads; the live composition reads a different object
+
+Probe: full getValue/setValue call attribution trace during scripted typing
+(`OVELO_INPUT_SCRIPT=tools/k9-typing-script.txt OVELO_KEYDBG=1
+OVELO_MTRACE="MutableState;.getValue,MutableState;.setValue"` — 16/16 readbacks
+complete, /tmp/k9rw.log 7967 lines). Analysis of the typing window (lines
+3700-4300) and the whole log:
+
+FACT 1 — correct writes: `setValue h72910 <- Lkotlin/jvm/functions/Function1;.invoke`
+fires 17 times (once per key + init), the verified consumer chain of cont.281.
+FACT 2 — **zero `getValue h72910` events exist in the ENTIRE log** (grep count 0,
+covering every static target spelling, since impl-class targets like
+`ParcelableSnapshotMutableState;.getValue` also match the filter). No composable,
+initially or ever, reads the object the consumer writes.
+FACT 3 — the live composition instead reads `h72988`: 38 reads during typing
+from `BasicTextKt;.CoreTextField` and Function2/Function3 chains — and h72988
+**never receives a single write** during typing (or at all). It forever holds its
+initial empty value.
+FACT 4 — per-key recomposition DOES run (bursts of layoutResult/hasFocus/
+highlight-state reads and writes per key), driven by the selection-preview
+states h73069/h73074 — so recomposition machinery, invalidation, and dispatch
+all work. The recomposing composition simply never touches h72910.
+
+CONCLUSION — the read-side leaf is IDENTITY/GENERATION SEPARATION, not snapshot
+visibility: the input-session consumer (established by an earlier composition
+generation — the orphaned generation of cont.256-264) closes over state object
+h72910, while the live composition reads its own generation's object h72988.
+Writes die in the dead generation's states; the live generation renders its own
+ever-empty states. This unifies every observation: correct values computed and
+written (cont.281), overwrites/backflow reading empty (cont.282-283 — the live
+composition faithfully backflows ITS OWN empty h72988), the zero-effect writes,
+and the orphaned session scope.
+
+ROOT-CAUSE DIRECTION — `remember` slot identity across recompositions: if ovelo's
+recomposition re-runs composables with a fresh/duplicated slot table (instead of
+updating the existing slots in place), each generation re-creates its remembered
+states, and anything captured by an earlier generation (the input session and
+its consumer lambda) is orphaned. This is now a precise, unit-testable property:
+**a remembered value must be the identical object across recompositions of the
+same composable, and a recomposition must update slots in place rather than
+re-remember.** NEXT: failing-first dexrt unit — drive a composable that remembers
+a mutableStateOf, mutates it, forces recomposition, and asserts object identity
+of the remembered state plus visibility of the mutation in the recomposed read.
+
+## cont.285 — refinement: in-place recomposition confirmed intact; two visibility artifacts bounded; snapshot read-recording is the remaining leaf
+
+Deeper analysis of /tmp/k9rw.log before the creation-attribution probe lands:
+
+1. IN-PLACE RECOMPOSITION IS INTACT: the recomposition at log line 2956-2959
+   re-reads/re-writes the SAME slot objects as the initial composition at
+   2348-2351 (h72988 read, h73090/h73094/h73098 written in both). Slot identity
+   across recompositions is correct — the naive re-remember theory is DEAD.
+   Same-handle reuse persists through the typing window (h73069/h73074 written
+   16× each, same objects).
+2. METHODOLOGY BOUND: the "zero reads of h72910" fact is bounded by the mtrace
+   static-target filter — reads dispatched through callsites whose static target
+   spelling lacks "MutableState;.getValue" (R8-renamed bridges) are invisible.
+   However reads of h72988 DO appear under `ParcelableSnapshotMutableState;.getValue`,
+   so ordinary compose read paths are visible; the asymmetry still stands as evidence.
+3. h72910/h72988 handle proximity (78 apart, same startup window) plus in-place
+   recomposition leaves two live candidates: (a) two distinct field instances
+   (K-9 screen hierarchy) with the session attached to the wrong one's state —
+   but then the correct field's reads should show writes nowhere, and h72910's
+   zero initial reads remain anomalous; (b) snapshot read-recording/visibility:
+   the parent composable's initial read of the app state was never recorded with
+   the RecomposeScope observer, so writes never invalidate it, the parent never
+   recomposes, and the input parameter never refreshes — while sibling states
+   (selection previews etc.) DO invalidate because their reads were recorded.
+   (b) predicts: takeSnapshot/readObserver bookkeeping broken in ovelo's threading
+   of snapshot observers.
+NEXT (probe running, /tmp/k9gen.log): creation attribution of the state objects
+— which composable/callsite creates the h72910-family vs h72988-family objects —
+discriminates (a) from (b) by showing whether one or two CoreTextField value
+states exist per field. FOLLOW-UP probe designed: trace Snapshot machinery
+(`SnapshotKt` takeSnapshot/advanceGlobalSnapshot/readObserver invocations) during
+the first composition and one keypress.
