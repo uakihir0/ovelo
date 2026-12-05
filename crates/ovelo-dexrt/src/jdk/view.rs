@@ -20482,6 +20482,60 @@ mod tests {
         let _ = consumed_target;
     }
 
+    // Regression pinning the deliberate zero-frame fallback ordering
+    // (cont.213 — battle-tested design documented): a zero-frame
+    // interactive view must NOT win over a laid-out root's geometric
+    // hit, and the zero fallback must fire only when nothing laid-out
+    // claims the tap. Both orderings guard regressions that cost real
+    // debugging across keepassdx/Material Files.
+    #[test]
+    fn zero_frame_fallback_loses_to_laid_out_geometric_hit() {
+        let mut vm = test_vm();
+        // laid-out background covering the window
+        let bg = bare_view(&mut vm);
+        pseudo_set(&mut vm, bg, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 360), (P_BOTTOM, 640)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        // a zero-frame interactive view on a separate root — must never
+        // win a tap that geometrically lands in the laid-out tree.
+        let zr = bare_view(&mut vm);
+        pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, zr, P_CLICKABLE, V::I32(1));
+        vm.view_roots.push(zr);
+        let _ = dispatch_touch(&mut vm, 170, 300, 0).unwrap();
+        assert_ne!(
+            vm.touch_gesture_target, zr,
+            "zero-frame interactive view must not win over laid-out geometry"
+        );
+    }
+
+    #[test]
+    fn zero_frame_fallback_fires_only_when_nothing_laid_out() {
+        let mut vm = test_vm();
+        // a laid-out root that does NOT cover the tap point
+        let bg = bare_view(&mut vm);
+        pseudo_set(&mut vm, bg, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 100), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        // zero-frame childless root — fallback candidate for unmeasured
+        // trees (early-boot taps).
+        let zr = bare_view(&mut vm);
+        pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
+        vm.view_roots.push(zr);
+        // tap outside the laid-out root's small frame: nothing real
+        // claims it, so the zero-frame root fallback must fire rather
+        // than losing the tap entirely.
+        let _ = dispatch_touch(&mut vm, 170, 300, 0).unwrap();
+        assert_eq!(
+            vm.touch_gesture_target, zr,
+            "zero-frame fallback must claim the tap when nothing laid-out does"
+        );
+    }
+
     #[test]
     fn xml_load_data_is_wrapped_as_visible_preformatted_text() {
         let wrapped = xml_load_data_html("<manifest><uses-sdk android:minSdkVersion=\"21\"/></manifest>");
