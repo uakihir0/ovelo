@@ -18,6 +18,9 @@ const INFLATER: &str = "Landroid/view/LayoutInflater;";
 const CHOR: &str = "Landroid/view/Choreographer;";
 const DISPLAY_MODE_WIDTH: u32 = u32::MAX - 500;
 const DISPLAY_MODE_HEIGHT: u32 = u32::MAX - 501;
+const P_WINDOW_MANAGER: u32 = u32::MAX - 502;
+const P_WINDOW_INFLATER: u32 = u32::MAX - 503;
+const P_MENU_INFLATER: u32 = u32::MAX - 504;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
 pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
@@ -7715,13 +7718,22 @@ pub(crate) fn call(
                 _ => -1,
             })))
         }
-        "getWindowManager"
-        | "getContainer"
+        "getWindowManager" => {
+            let owner = pseudo_get(vm, this, P_CONTEXT)
+                .or_else(|| pseudo_get(vm, this, P_TARGET))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                })
+                .unwrap_or(this);
+            Some(Some(window_manager(vm, owner)))
+        }
+        "getLayoutInflater" => Some(Some(window_layout_inflater(vm, this))),
+        "getContainer"
         | "getCurrentFocus"
         | "getNavigationBarColor"
         | "getStatusBarColor"
-        | "getMediaController"
-        | "getLayoutInflater" => Some(Some(stub_ret(vm, sig))),
+        | "getMediaController" => Some(Some(stub_ret(vm, sig))),
         // AOSP `TextClock.onAttachedToWindow` registers the ticker and
         // calls updateTime(); subclasses that don't override attach
         // (fossify's MyTextClock) still expect the text to appear.
@@ -15934,6 +15946,59 @@ fn stub_ctx(vm: &mut Vm) -> V {
 
 // ---------------------------------------------------------------------
 // Activity window/content plumbing — used by context_call.
+
+/// The WindowManager belonging to an activity/window owner, created once
+/// and cached. Activities and their Windows expose the same object on
+/// Android; making each call mint a fresh placeholder drops identity and
+/// any state callers attach to the manager.
+pub(crate) fn window_manager(vm: &mut Vm, owner: u32) -> V {
+    if owner != 0 {
+        if let Some(V::Ref(existing)) = pseudo_get(vm, owner, P_WINDOW_MANAGER) {
+            if existing != 0 {
+                return V::Ref(existing);
+            }
+        }
+    }
+    let h = vm.alloc_host("Landroid/view/WindowManager;", HostState::Empty);
+    if owner != 0 {
+        pseudo_set(vm, owner, P_WINDOW_MANAGER, V::Ref(h));
+        pseudo_set(vm, h, P_CONTEXT, V::Ref(owner));
+    }
+    V::Ref(h)
+}
+
+/// The LayoutInflater belonging to a Window. Android windows keep one
+/// inflater instance; callers can install factories on it and expect the
+/// same object back.
+pub(crate) fn window_layout_inflater(vm: &mut Vm, window: u32) -> V {
+    if let Some(V::Ref(existing)) = pseudo_get(vm, window, P_WINDOW_INFLATER) {
+        if existing != 0 {
+            return V::Ref(existing);
+        }
+    }
+    let ctx = pseudo_get(vm, window, P_CONTEXT).unwrap_or(V::Ref(window));
+    let out = inflater(vm, Some(ctx));
+    pseudo_set(vm, window, P_WINDOW_INFLATER, out);
+    out
+}
+
+/// The MenuInflater belonging to an activity-like owner, created once
+/// and carrying that context.
+pub(crate) fn menu_inflater(vm: &mut Vm, owner: u32) -> V {
+    if owner != 0 {
+        if let Some(V::Ref(existing)) = pseudo_get(vm, owner, P_MENU_INFLATER) {
+            if existing != 0 {
+                return V::Ref(existing);
+            }
+        }
+    }
+    let h = vm.alloc_host("Landroid/view/MenuInflater;", HostState::Empty);
+    if owner != 0 {
+        pseudo_set(vm, owner, P_MENU_INFLATER, V::Ref(h));
+        pseudo_set(vm, h, P_CONTEXT, V::Ref(owner));
+    }
+    V::Ref(h)
+}
 
 /// The Activity's `Window`, created once and cached.
 pub(crate) fn window_of(vm: &mut Vm, activity: u32) -> Option<u32> {
