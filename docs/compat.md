@@ -3143,3 +3143,34 @@ if they differ by construction, register BOTH keys at park time so the
 resolution can hit. That is a resolution-completeness fix, not a wake
 semantics change — it does not perturb the park/drain race the way
 broadcast/fallback wakes do.
+
+## Not a permanent freeze — periodic timeout-driven revival (Dec 5 cont. 22)
+
+75s soak with DBDBG: db activity dies at t≈2s as before, but REVIVES —
+small spike at t14, boot-level burst at t43-44 (69+36 ops/sec), still
+active when killed at t75. The "total stall" model is wrong: parked
+coroutine sleepers wake on their ~55s timeout, scan, and execute queued
+work. The freeze is periodic, not permanent.
+
+Critical negative in the same soak: the tasks row query STILL never
+fires — the t43 revival is WorkManager traffic (workspec/dependency
+queries), not UI-driven work. So the row-query failure is not worker
+starvation; it is the death of one specific dispatch/resumption chain.
+Since workers demonstrably cycle, the chain most plausibly dies where
+the query result's continuation must resume on the MAIN thread: main
+runnables execute without a host coroutine, so any suspension inside
+main execution cannot unwind — the in-place park (1ms sleep + return)
+abandons the state machine at whatever point it suspended, and the
+remainder of the chain (emission → invalidation → recomposition →
+measureAndLayout re-arm) never runs. This reintegrates the frame-chain
+death at t≈2s: the chain dies when its trampoline work empties because
+the continuations that would re-dispatch it died in main execution.
+
+Identity note: unpark targets thread 228, absent from both resolution
+maps. Thread.start inserts runnable_thread[runnable] = the Thread
+object start() was called on (correct-by-design), so a mismatch means
+either the target worker never passed through Thread.start (executor-
+minted worker-task objects), or the registration's cur_thread key is a
+different object than the scheduler's stored Worker reference for the
+same logical worker. Both are now testable: log the class of thread
+objects in unpark targets vs parked registrations under DRAINDBG.
