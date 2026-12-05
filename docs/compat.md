@@ -7957,3 +7957,32 @@ noted: the floating label overlaps the field outline region — a small
 layout-offset leaf in the outlined text field, unjudged and not
 blocking. Sudoku canonical re-verified exact post-formatter-fix
 (3e5505db02f6d0aa9e3719244031b39e).
+
+## cont.192 — tier-2 feasibility probe executed: hot misses are accessor-shaped and already fast-pathed; areEqual host fast path landed (-55% entries); tier-2 AOT dismissal confirmed with evidence
+
+The per-method miss-attribution probe (top-12 dump every 65536
+interpreted dispatches) measured on the K-9 focus workload. Findings:
+(1) the miss stream is dominated by tiny accessor bodies —
+SlotWriter.getCapacity/getSize/groupIndexToAddress,
+IntStack.push/pop, SnapshotIdSet.get — all of which need instance
+field or array access, confirming the cont.186 structural verdict:
+nothing in the hot stream is compilable under the integer whitelist,
+and compiling accessors is pointless while fields are HashMap-backed
+(the compiled iget would cost the same hash lookup). (2) CRITICAL
+measurement correction: most of these accessors are already
+fast-pathed inside exec by simple_getter_cache — the miss counter
+counts dispatches reaching exec, not full frames — so their true
+marginal cost is already small, further shrinking tier-2's upside.
+TIER-2 AOT (iget/iput compilation) is therefore DISMISSED with this
+evidence chain; the object-layout redesign that could unlock it is a
+standalone multi-session project whose payoff does not clear its
+blast radius (GC, allocation, every field access). (3) Opportunity
+the probe did reveal: Intrinsics.areEqual was the single hottest true
+miss (44,551/window) — a host fast path now resolves the null and
+identity cases without entering the interpreter (semantics exact for
+null; identity uses the reflexivity contract the runtime's universal
+equals fallback already relies on; anything needing a real equals
+dispatch falls through to the dex body). Post-fix measurement:
+areEqual misses 44,551 → 20,039 (-55%); K-9 canonical pixel EXACT
+(525733745ceb0fee9fc31a9949153b94) — semantics preserved on the real
+workload. dexrt 239/239 green. Escape hatch: OVELO_NO_AEQFAST.

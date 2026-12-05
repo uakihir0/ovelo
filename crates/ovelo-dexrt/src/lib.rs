@@ -8487,6 +8487,50 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // Host fast path for kotlin's `Intrinsics.areEqual` — the
+            // hottest interpreted method in compose workloads (~45k
+            // dispatches per focus window, all tiny frames). Null and
+            // identity cases resolve without entering the interpreter;
+            // anything needing a real `equals` dispatch falls through
+            // to the dex body, which is semantically the same method.
+            // Reflexivity of equals is the java contract every equals
+            // implementation already relies on — see the universal
+            // Object.equals content-equality fallback.
+            {
+                static AEQC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *AEQC.get_or_init(|| std::env::var_os("OVELO_NO_AEQFAST").is_none()) {
+                    let is_aeq = {
+                        thread_local! {
+                            static AEQC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        AEQC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "areEqual"
+                                        && s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+                                        && s.2 == "(Ljava/lang/Object;Ljava/lang/Object;)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_aeq && args.len() == 2 {
+                        let null = |v: V| matches!(v, V::Ref(0));
+                        if null(args[0]) {
+                            return Ok(void_resolved(Some(V::I32(null(args[1]) as i32))));
+                        }
+                        if !null(args[1]) && args[0] == args[1] {
+                            return Ok(void_resolved(Some(V::I32(1))));
+                        }
+                    }
+                }
+            }
             if self.aot.is_some() {
                 // Lazy compilation: methods become defined long after
                 // startup (lazy class loading), so an eager boot-time
@@ -8534,8 +8578,25 @@ impl Vm {
                 static AMIS: std::sync::atomic::AtomicU64 =
                     std::sync::atomic::AtomicU64::new(0);
                 let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                if n.is_multiple_of(8192) {
+                // Per-method miss attribution for the tier-2 feasibility
+                // probe: which methods dominate the interpreted dispatch
+                // stream decides whether field-access compilation (or the
+                // object-layout redesign it needs) is worth anything.
+                thread_local! {
+                    static MISSES: std::cell::RefCell<HashMap<GIdx, u32>> =
+                        std::cell::RefCell::new(HashMap::new());
+                }
+                if n.is_multiple_of(65536) {
+                    let mut top: Vec<(GIdx, u32)> = MISSES.with(|m| {
+                        m.borrow().iter().map(|(k, v)| (*k, *v)).collect()
+                    });
+                    top.sort_by_key(|e| std::cmp::Reverse(e.1));
                     eprintln!("[aot] interp-dispatch misses={n}");
+                    for (m, c) in top.iter().take(12) {
+                        eprintln!("[aot]   miss {c:>7} {}", self.describe_method(*m));
+                    }
+                } else {
+                    MISSES.with(|m| *m.borrow_mut().entry(loc.midx).or_insert(0) += 1);
                 }
             }
             self.exec(loc, args).map(void_resolved)
