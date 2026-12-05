@@ -2087,6 +2087,57 @@ impl Vm {
         jdk::class_of(self, V::Ref(h))
     }
 
+    /// Debug: recursively dump an object's reference graph, depth-limited
+    /// and cycle-guarded. Job-lineage probe for the input write path:
+    /// shows continuation context chains and scope job handles so their
+    /// identities can be compared offline.
+    pub fn dbg_dump_graph(&self, h: u32, depth: u32) {
+        let mut seen = std::collections::HashSet::new();
+        let mut count = 0usize;
+        self.dbg_dump_node(h, depth, 0, &mut seen, &mut count);
+    }
+
+    fn dbg_dump_node(
+        &self,
+        h: u32,
+        depth: u32,
+        indent: usize,
+        seen: &mut std::collections::HashSet<u32>,
+        count: &mut usize,
+    ) {
+        if h == 0 || *count > 150 || !seen.insert(h) {
+            return;
+        }
+        *count += 1;
+        let pad = " ".repeat(indent);
+        let cls = self.dbg_class_of(h);
+        eprintln!("[graph] {pad}h{h} {cls}");
+        if depth == 0 {
+            return;
+        }
+        let entries: Vec<(GIdx, V)> = match self.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                let mut v: Vec<(GIdx, V)> = fields.iter().map(|(g, val)| (*g, *val)).collect();
+                v.sort_by_key(|(g, _)| *g);
+                v
+            }
+            _ => Vec::new(),
+        };
+        for (g, val) in entries {
+            let td = self.field_type_desc(g).unwrap_or_default();
+            match val {
+                V::Ref(rh) if rh != 0 => {
+                    eprintln!("[graph] {pad}  .{td} = h{rh}");
+                    if td.contains("coroutine") || td.contains("Job") {
+                        self.dbg_dump_node(rh, depth - 1, indent + 4, seen, count);
+                    }
+                }
+                V::I32(i) => eprintln!("[graph] {pad}  .{td} = i{i}"),
+                _ => {}
+            }
+        }
+    }
+
     /// Whether a heap object's runtime class descriptor contains `needle`,
     /// without cloning the cached descriptor on every caller.
     pub fn dbg_class_contains(&self, h: u32, needle: &str) -> bool {
@@ -7859,6 +7910,17 @@ impl Vm {
                                     String::new()
                                 };
                                 eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
+                                // OVELO_MTRACEDUMP: dump the receiver's
+                                // coroutine/job reference graph after the
+                                // trace line — the write-path lineage probe.
+                                if crate::dbg_flag("OVELO_MTRACEDUMP") {
+                                    if let Some(V::Ref(h)) = args.first() {
+                                        if *h != 0 {
+                                            let h = *h;
+                                            self.dbg_dump_graph(h, 6);
+                                        }
+                                    }
+                                }
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")

@@ -9700,3 +9700,79 @@ so the result is recorded as negative-inconclusive rather than a clean
 refutation. A traced re-run (MTRACE establishTextInputSession + keydbg)
 is the cheap follow-up. Harness lesson recorded: parallel ovelo instances
 silently race screencapture/input — always pkill before instrumented runs.
+
+## cont.263 — traced refocus run: establishTextInputSession fires only ONCE even with re-taps — but focus-change not proven, still inconclusive
+
+Traced re-run of the refocus script (MTRACE establish + scope init/forget
++ keydbg): exactly ONE establishTextInputSession for the whole run (line
+96), 16 keystrokes. Either the re-tap at (204,520) never moved focus
+(tap-target verification was not in the filter set — the defocus step is
+unproven) or focus moved and re-establishment genuinely failed to fire.
+The experiment needs a verified focus toggle (hit-verified tap on a second
+focusable field, or key tab navigation) to discriminate — recorded as the
+exact follow-up. Note K-9's setup form field layout: the email field sits
+at ~(204,457) input-corrected; whether a second focusable field exists at
+(204,520) in the rendered layout is unverified — the tap may have landed
+in dead space, which would explain the single establishment trivially.
+
+## cont.264 — CONFIRMED timing-independent and surgical: the post-establishment scope dies, pre-establishment scopes survive
+
+Same trace experiment with the 15s pre-tap dwell script (/tmp/k9det5.txt —
+composition fully settled long before the focus tap): identical micro-pattern —
+line 96 establish, line 97 RememberedCoroutineScope h74931 created, line 101
+h74931 forgotten, then 16 keystrokes of stability. Crucially, the four scopes
+created at lines 83-88 (BEFORE establishment — the field composition's own
+remember scopes) are NEVER forgotten: the drop is surgical, hitting exactly the
+scope generation created by/after the establishment sequence itself. This
+kills every residual transition/timing/residue theory: the establishment-
+triggered recomposition removes exactly the session's own scope carrier, 100%
+reproducibly, independent of all timing. Two live candidate mechanisms:
+(1) context-capture defect — session mutations are dispatched into the
+rememberCoroutineScope (which compose itself may legitimately discard in the
+establishment settling) instead of the session coroutineScope — a pure dex
+coroutine-context threading bug, meaning the surgical drop could even be
+normal compose behavior and ovelo's fault is binding mutations to the wrong
+scope object; (2) abandonment/retry misalignment in the composer dropping
+exactly the groups remembered in the abandoned pass. Discriminator for (1):
+trace the coroutine context of MutatorMutex$mutate$2 invocations — if the
+mutation's parent job belongs to the RememberedCoroutineScope rather than
+the session coroutine scope, (1) is confirmed and the fix is in ovelo's
+continuation/context fidelity. This is now the single sharpest open leaf in
+the project — the exact instrumentation is specified in cont.256.
+
+## cont.265 — broad-AOT/structural plan: closure addendum cross-referencing the standing decision record
+
+Kicker-queue closure addendum for the broad-compilation/structural plan
+item. The substantive record already stands at cont.205 (terminal
+decision, payoff thresholds, blast-radius limits, resurrection criteria)
+and cont.202 (measured ceiling, cross-app hole exclusion); this entry
+adds the two measurement-flag figure sets explicitly against the
+~489k steps/frame baseline (cont.196, DRAINDBG, K-9 focus workload,
+identical before/after the fast-path program):
+
+GCCENSUS before/after (cont.200): the flag forces a full collection per
+drain tick, so its own measurements are artifacts by construction —
+4,800 collections in 73s under the flag versus ZERO collection batches
+in 80s decoupled (OVELO_GCTIME): real GC frequency at least 240x lower
+than the artifact, true GC wall-time share negligible. Frame steps
+unaffected: the ~489k mean never moved across any fast-path or GC
+intervention (cont.196/200).
+
+MEMDBG before/after (the GC-starvation fix, 2026-12-04 entries): before
+— collect BLOCKED 1701/1701 frames, heap 104k → 174k objects and
+climbing, zero objects ever freed; after — 0 blocked, first collection
+freed 78,889 objects (75% of heap), heap flat at 104,903 across 1,642
+frames. These are object-count figures, not frame steps: MEMDBG does
+not measure steps, and no MEMDBG-instrumented frame-step regression was
+ever observed in the canonical sweeps.
+
+NATIVE DISPATCH COVERAGE vs baseline: 9.47% pre-program (cont.184) →
+10.18% post-tier-1 (cont.185), terminal — the hole hypothesis excluded
+by disassembly on three apps (cont.202). DECISION CRITERIA (cont.205):
+≥30% of frame steps native required to justify; measured ceiling 10.18%
+of dispatches with no widening headroom while heap layout blocks
+compiled field access; layout migration fails cost-benefit (~2-3%
+lookup-side saving vs 179 migration sites, allocation/GC-side
+justification retracted in cont.200). RESURRECTION CRITERIA unchanged
+from cont.205 — the flat-slot/GC dismissals are NOT reopened here; this
+entry is a cross-reference closure, not new evidence.
