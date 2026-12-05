@@ -12533,6 +12533,14 @@ fn context_call(
                 pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
             ))
         }
+        "onCreatePanelView" => {
+            // AOSP's base Window.Callback answers null — "use the
+            // default panel view" — and activities only override this
+            // for fully custom menu panels. Falling to the typed stub
+            // minted a dead View placeholder the menu layer then tried
+            // to measure.
+            Some(Some(V::Ref(0)))
+        }
         "onCreatePanelMenu" => {
             // AOSP: the panel-menu callback delegates to the options-menu
             // callback for FEATURE_OPTIONS_PANEL (0) and answers false
