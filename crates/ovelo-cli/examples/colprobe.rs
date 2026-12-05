@@ -6,6 +6,14 @@ fn main() {
     for a in std::env::args().skip(2) {
         let id = u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap();
         let ev = r.entry_value(id);
-        println!("{id:#x} {:?} -> {:?}", r.entry_name(id), ev.map(|e| (format!("dt={:#x}", e.data_type), format!("data={:#x}", e.data), e.string.as_deref().map(|s| s.to_string()))));
+        println!(
+            "{id:#x} {:?} -> {:?}",
+            r.entry_name(id),
+            ev.map(|e| (
+                format!("dt={:#x}", e.data_type),
+                format!("data={:#x}", e.data),
+                e.string.as_deref().map(|s| s.to_string())
+            ))
+        );
     }
 }

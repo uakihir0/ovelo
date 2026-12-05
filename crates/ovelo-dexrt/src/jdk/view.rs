@@ -323,6 +323,12 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+/// View scale (`setScaleX`/`setScaleY`); zero-scale views paint nothing.
+const P_SCALEX: u32 = u32::MAX - 1200;
+const P_SCALEY: u32 = u32::MAX - 1201;
+/// Pending animated scale targets (`ViewPropertyAnimator.scaleX/scaleY`).
+const P_ANIM_SCALEX: u32 = u32::MAX - 1202;
+const P_ANIM_SCALEY: u32 = u32::MAX - 1203;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
@@ -1997,7 +2003,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(v) => f64v(v) as f32,
         None => alpha_attr.unwrap_or(1.0),
     };
+    let scale_attr = |name: &str| {
+        attr_find(vm, h, name).map(|v| match v {
+            V::F32(f) => f,
+            V::F64(f) => f as f32,
+            V::I32(i) => i as f32,
+            V::Ref(r) => s(vm, r).and_then(|x| x.parse::<f32>().ok()).unwrap_or(1.0),
+            _ => 1.0,
+        })
+    };
+    let sx = match pseudo_get(vm, h, P_SCALEX) {
+        Some(v) => f64v(v) as f32,
+        None => scale_attr("scaleX").unwrap_or(1.0),
+    };
+    let sy = match pseudo_get(vm, h, P_SCALEY) {
+        Some(v) => f64v(v) as f32,
+        None => scale_attr("scaleY").unwrap_or(1.0),
+    };
+    let scale_zero = sx == 0.0 || sy == 0.0;
     let visible = alpha != 0.0
+        && !scale_zero
         && !matches!(
             pseudo_get(vm, h, P_VIS).or(vis_attr.map(V::I32)),
             Some(V::I32(4) | V::I32(8))
@@ -2723,6 +2748,21 @@ pub(crate) fn animator_task_run(
         if target != 0 {
             pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
             mark_layout_requested(vm, target);
+        }
+    }
+    // Animated scale targets land on the view at completion the same way —
+    // the fastscroller popup hides through scaleX/scaleY(0) animations, so
+    // dropping the final value leaves it visible at rest.
+    for (anim_key, view_key) in [(P_ANIM_SCALEX, P_SCALEX), (P_ANIM_SCALEY, P_SCALEY)] {
+        let v = pseudo_get(vm, r, anim_key).or_else(|| match owner {
+            V::Ref(owner_h) if owner_h != 0 => pseudo_get(vm, owner_h, anim_key),
+            _ => None,
+        });
+        if let (V::Ref(target), Some(V::F32(sv))) = (target, v) {
+            if target != 0 {
+                pseudo_set(vm, target, view_key, V::F32(sv));
+                mark_layout_requested(vm, target);
+            }
         }
     }
     let listener = pseudo_get(vm, r, P_ANIM_LISTENER).or_else(|| match owner {
@@ -3545,8 +3585,36 @@ pub(crate) fn call(
             // chaining even where the host renderer does not yet model the
             // animated property. Swallowing them as void breaks the chain
             // before `start()` (Aegis' FAB menu never became visible).
-            "scaleX" | "scaleY" | "translationX" | "translationY" | "translationZ" | "rotation"
-            | "rotationX" | "rotationY" | "x" | "y" => Some(Some(args[0])),
+            "scaleX" | "scaleY" => {
+                let v = match args.get(1) {
+                    Some(V::F32(f)) => V::F32(*f),
+                    Some(V::F64(f)) => V::F32(*f as f32),
+                    Some(V::I32(i)) => V::F32(*i as f32),
+                    _ => V::F32(1.0),
+                };
+                let key = if name == "scaleX" {
+                    P_ANIM_SCALEX
+                } else {
+                    P_ANIM_SCALEY
+                };
+                pseudo_set(vm, this, key, v);
+                // ViewPropertyAnimator auto-starts without an explicit
+                // `start()` call — the chain schedules the animation on the
+                // next frame. Scale has no intermediate rendering here, so
+                // the end state applies immediately; hide/show chains that
+                // never call `start()` (qtalk fastscroller popup) still take
+                // effect. Explicit `start()` re-applies the same end state.
+                let view_key = if name == "scaleX" { P_SCALEX } else { P_SCALEY };
+                if let Some(V::Ref(target_h)) = pseudo_get(vm, this, P_ANIM_TARGET) {
+                    if target_h != 0 {
+                        pseudo_set(vm, target_h, view_key, v);
+                        mark_layout_requested(vm, target_h);
+                    }
+                }
+                Some(Some(args[0]))
+            }
+            "translationX" | "translationY" | "translationZ" | "rotation" | "rotationX"
+            | "rotationY" | "x" | "y" => Some(Some(args[0])),
             "withStartAction" => {
                 pseudo_set(
                     vm,
@@ -3639,7 +3707,14 @@ pub(crate) fn call(
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
-                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
+                    for key in [
+                        P_ANIM_TARGET,
+                        P_ANIM_ALPHA,
+                        P_ANIM_END,
+                        P_ANIM_LISTENER,
+                        P_ANIM_SCALEX,
+                        P_ANIM_SCALEY,
+                    ] {
                         if let Some(v) = pseudo_get(vm, this, key) {
                             pseudo_set(vm, task_h, key, v);
                         }
@@ -7558,11 +7633,25 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
             Some(None)
         }
+        "setScaleX" | "setScaleY" => {
+            let v = match args.get(1).copied().unwrap_or(V::F32(1.0)) {
+                V::F32(f) => f,
+                V::I32(bits) => f32::from_bits(bits as u32),
+                V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                V::F64(f) => f as f32,
+                _ => 1.0,
+            };
+            let key = if name == "setScaleX" {
+                P_SCALEX
+            } else {
+                P_SCALEY
+            };
+            pseudo_set(vm, this, key, V::F32(v));
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationZ"
-        | "setScaleX"
-        | "setScaleY"
         | "setRotation"
         | "setSelected"
         | "setActivated"
