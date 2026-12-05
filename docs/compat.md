@@ -2299,3 +2299,63 @@ withContext and audit how the interpreter handles its resume, or build the
 isolated repro harness first (much cheaper): a dex suspend fun that enters
 withContext(added element), suspends, and is resumed — checking whether the
 state machine object is reused or re-constructed.
+
+## UNIFIED CAUSAL THEORY — main-thread coroutines cannot suspend (same day cont. 6)
+
+Architecture fact discovered in the VM itself: coroutine suspension is
+implemented NATIVELY only for worker threads — `worker_stack_ranges` /
+`worker_yielders` preserve native stack memory of suspendable worker
+activations (see the GC scan-cache regression tests at lib.rs:11286+).
+The main thread is explicitly a NON-SUSPENDABLE context ("main thread
+edge", jdk/mod.rs:690-ish).
+
+This unifies every observation of the day into one causal chain:
+
+1. The recomposition runner is dispatched main-attributed (compose's
+   AndroidUiDispatcher posts to the main queue).
+2. Main-thread coroutines cannot suspend natively — the only available
+   mechanism is unwind-and-restart-from-top.
+3. Hence: 72 freshly-constructed recompositionRunner state machines, each
+   invoked exactly once, zero resumes — EVERY suspension restarts the
+   runner body from the top. registerRunnerJob/observer registration may
+   partially re-execute but the deep work loop never survives a suspension.
+4. The runner never operates → invalidation processing / frame-clock
+   broadcast machinery inside it never runs → frame posts stop at t~2s
+   (only 4 withFrameNanos registrations ever) → measureAndLayout is only
+   ever driven by the initial synchronous composition path (3 executions)
+   → the funnel 493 onRequestMeasure -> 3 measureAndLayout -> 3
+   dispatchDraw → rows measure but never place/draw.
+5. Worker-dispatched coroutines (Room flows, WorkManager) work because
+   workers ARE natively suspendable — consistent with the entire data
+   pipeline being proven healthy end-to-end.
+
+Open contradiction refinement: the work-lambda invokeSuspend count (5)
+is consistent with the runner re-entering and re-progressing a short
+distance before its first unresumable suspension on each restart —
+restart is not always instant death, only death AT the first suspension.
+performRecompose (9x) is driven by initial composition / direct
+invalidation paths, not the runner.
+
+Fix directions (design decision needed — significant):
+(a) Implement native suspend/resume for main-thread coroutines — the
+    main thread cannot yield its native stack the way workers do (it is
+    the host event loop thread), so this requires either green-thread
+    emulation of the main queue or rearchitecting drain execution onto a
+    suspendable stack. LARGE.
+(b) Make suspension points used by compose actually resume-capable under
+    the restart model — impossible in general: restart-from-top cannot
+    resume mid-body.
+(c) The pragmatic middle: run the recomposition machinery itself on a
+    worker-attributed suspendable context — deviates from Android
+    threading semantics but compose's snapshot system is thread-local
+    anyway; correctness depends on which thread the Recomposer observes.
+    RISK: main-thread checkers (Room assertNotMainThread) exist precisely
+    because some work must not move; but the recomposition loop is not
+    Room's concern. This is an experiment worth trying behind an env flag:
+    attribute AndroidUiDispatcher-posted continuations of the Recomposer
+    classes as worker-suspendable.
+
+Before any fix: build the isolated repro — a dex suspend fun launched
+main-attributed that suspends once and is resumed; measure whether the
+state machine resumes or restarts. That harness becomes the regression
+test for whichever fix lands.
