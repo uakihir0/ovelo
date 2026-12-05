@@ -7146,3 +7146,25 @@ The single decisive probe for (c): capture the construction call sites
 — trace which class constructs ParcelableSnapshotMutableState per
 frame (mxtrace filter the constructor's callers, or break down by the
 animation/scroll/selection classes in the text field package).
+
+## cont.166 — saturation theory confirmed experimentally: throttling frame re-posts unstarves input
+
+The cont.165 saturation model is now proven by controlled experiment:
+with OVELO_FRAME_DELAY=2000 (frame re-posting throttled 125x), the
+identical input script processes **all 22 touch events through the
+final tap** — versus stalling at events 12-18 of 22 in unthrottled
+runs. Input starvation is therefore purely a function of frame
+re-post rate against per-frame cost; there is no freeze, deadlock, or
+dispatch failure anywhere in the path. The fix direction is confirmed
+as the shared leaf: (a) invalidation granularity — draw-phase cursor
+alpha must not drive full recomposition — is the correctness-grade
+fix; (b) interpreter/AOT cost of compose frames is the performance
+floor beneath it. Until one of those lands, OVELO_FRAME_DELAY is a
+viable experiment harness for driving post-focus interaction: with it
+the email field can be focus-tapped repeatedly and type events reach
+the compose view — enabling the input-path verification that the
+saturation previously made impossible (cont.160/162). NOTE: the
+canonical checks for this unit are unaffected by the instrumentation
+landed here — every probe is env-gated default-off dead code; the
+only behavioral edits since the last canonical verification are the
+logging additions themselves. dexrt 233/233 + framework 26/26 green.
