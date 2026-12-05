@@ -5956,3 +5956,34 @@ post-invalidation (mtrace the Compose-generated method — visible under
 NO_AOT since composables are dex-to-dex below the recomposition coroutine)
 and whether its resulting modifier nodes attach to a LayoutNode chain.
 The answer splits modifier-attach failure from composable-non-execution.
+
+## cont.128 — THE BRIDGE LEAK ISOLATED: 61 compose-level draws collapse to ~4 android-canvas content calls
+
+TAP-DRIVEN comparison (same scenario, two runs):
+- OVELO_NO_AOT mtrace 'CanvasDrawScope;.draw': **61 hits** post-tap —
+  drawRect-n-J9OG0, drawRoundRect-u-Aw5IA, drawImage-AZ2fEMs,
+  drawLine-NGM6Ib0 all firing. NOTE: compose inline-class methods carry
+  R8/inline-class mangled names (-n-J9OG0 suffixes) — earlier low counts
+  partly reflect boot-only windows; the edit-screen composition DOES
+  execute draw modifiers post-tap.
+- OVELO_CANVASDBG android-canvas census, same scenario: only 15 total
+  calls, ONE of each kind — drawRect×1, drawRoundRect×1, drawLine×1,
+  drawPath×1, drawBitmap×1.
+
+~60 compose-scope draw invocations collapse to ~4 android-canvas content
+calls. THE LEAK IS INSIDE the bridge: DrawScope method → compose
+AndroidCanvas implementation → android.graphics.Canvas. The funnel is
+now measured end-to-end: measure ✓ place ✓ dispatch ✓ modifiers ✓
+DrawScope entry ✓ — and the collapse happens in the LAST two hops.
+
+PRIME MECHANISM CANDIDATE: these methods take inline-class params BY
+VALUE (Color/Offset/Size/CornerRadius packed into longs — the -n-/-u-
+mangled names). If the VM's inline-class unboxing or the long-packing of
+multi-field value classes misaligns, the unpacked paint/geometry is
+garbage/zero — implementations either no-op silently or draw with
+zero-size/transparent parameters that record nothing. AUDIT: dex-
+disassemble CanvasDrawScope.drawRect-n-J9OG0 and the AndroidCanvas
+drawRect bridge in /tmp/tapk — check the exact unboxing sequence
+(Color.unbox-impl, Offset unpacking, Paint extraction) against the VM's
+inline-class support; write a focused dexrt test exercising a mangled
+inline-class draw method end-to-end.
