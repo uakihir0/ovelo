@@ -14040,9 +14040,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getQuantityString" | "getQuantityText" => {
             let id = res_id();
             let qty = i64v(args.get(2).copied().unwrap_or(V::I32(0)));
-            let text = vm
-                .apk_res
-                .as_ref()
+            let res = resources_for_args(vm, args);
+            let text = res
                 .and_then(|r| r.plural_string(id, qty))
                 .map(|v| {
                     v.string
@@ -14051,9 +14050,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                             if v.data_type == 0x03 || v.data_type == 0x01 {
                                 // Inline string or a reference to
                                 // another resource (`@string/…`).
-                                vm.apk_res
-                                    .as_ref()
-                                    .and_then(|r| r.string_of(v.data).map(|s| s.to_string()))
+                                res.and_then(|r| r.string_of(v.data).map(|s| s.to_string()))
                             } else {
                                 Some(v.data.to_string())
                             }
@@ -14112,50 +14109,36 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(jstr(vm, &out)))
         }
         "getStringArray" | "getTextArray" => {
-            let items = vm
-                .apk_res
-                .as_ref()
-                .map(|r| r.array_items(res_id()))
-                .unwrap_or_default();
-            let vals: Vec<V> = items
+            let res = resources_for_args(vm, args);
+            let items = res.map(|r| r.array_items(res_id())).unwrap_or_default();
+            let resolved: Vec<Option<String>> = items
                 .iter()
                 .map(|it| match it.data_type {
-                    0x03 => it
-                        .string
-                        .as_deref()
-                        .map(|s| jstr(vm, s))
-                        .unwrap_or(V::Ref(0)),
-                    0x01 => {
-                        let s = vm
-                            .apk_res
-                            .as_ref()
-                            .and_then(|r| r.string_of(it.data))
-                            .map(|s| s.to_string());
-                        s.map(|s| jstr(vm, &s)).unwrap_or(V::Ref(0))
-                    }
-                    _ => V::Ref(0),
+                    0x03 => it.string.clone(),
+                    0x01 => res
+                        .and_then(|r| r.string_of(it.data))
+                        .map(|s| s.to_string()),
+                    _ => None,
                 })
+                .collect();
+            let vals: Vec<V> = resolved
+                .iter()
+                .map(|s| s.as_deref().map(|s| jstr(vm, s)).unwrap_or(V::Ref(0)))
                 .collect();
             Some(Some(arr(vm, STRING, vals)))
         }
         "getIntArray" => {
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 let rid = res_id();
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = resources_for_args(vm, args)
                     .map(|r| r.array_items(rid).len())
                     .unwrap_or(0);
-                let name = vm
-                    .apk_res
-                    .as_ref()
+                let name = resources_for_args(vm, args)
                     .and_then(|r| r.resource_name(rid))
                     .unwrap_or_default();
                 eprintln!("[viewdbg] getIntArray rid={rid:#x} name={name:?} items={n}");
             }
-            let vals: Vec<V> = vm
-                .apk_res
-                .as_ref()
+            let vals: Vec<V> = resources_for_args(vm, args)
                 .map(|r| {
                     let items = r.array_items(res_id());
                     if items.is_empty() {
@@ -14180,16 +14163,14 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(arr(vm, "I", vals)))
         }
         "getBoolean" | "getInteger" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.entry_value(res_id()))
                 .map(|v| v.data as i32)
                 .unwrap_or(0),
         ))),
         "getColor" => Some(Some(V::I32(resolve_color_id(vm, res_id()) as i32))),
         "getDimension" | "getFraction" => Some(Some(V::F32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .unwrap_or(0.0),
         ))),
@@ -14197,15 +14178,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         // for PixelOffset — padding/etc sized with rounding land one
         // pixel off when both truncate.
         "getDimensionPixelSize" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .map(|f| (f + 0.5) as i32)
                 .unwrap_or(0),
         ))),
         "getDimensionPixelOffset" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .map(|f| f as i32)
                 .unwrap_or(0),
@@ -14219,8 +14198,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let hit = if def_pkg == "android" && def_type == "id" && name_s == "action_bar" {
                 0x0102_0052
             } else {
-                vm.apk_res
-                    .as_ref()
+                resources_for_args(vm, args)
                     .and_then(|r| {
                         // `id_by_name` covers only R.id-style entries —
                         // drawable/string lookups (what Glide's
