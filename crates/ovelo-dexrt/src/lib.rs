@@ -718,6 +718,11 @@ pub struct Vm {
     /// run-to-run flaky: when the last post was a one-shot animation
     /// runnable the pulse never reached the compose frame clock).
     pub(crate) recent_frame_cbs: std::collections::VecDeque<u32>,
+    /// Frame-callback handles that already fired once. A re-posted
+    /// frame-clock token is single-use: re-running a consumed instance
+    /// is a no-op, so the dead-chain re-arm only re-arms handles that
+    /// never fired (their pulse still has real work in it).
+    pub(crate) fired_frame_cbs: std::collections::HashSet<u32>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1469,6 +1474,7 @@ impl Vm {
             frame_callbacks: Vec::new(),
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
+            fired_frame_cbs: std::collections::HashSet::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -3323,6 +3329,9 @@ impl Vm {
         let mut armed = false;
         let ring: Vec<u32> = self.recent_frame_cbs.iter().copied().collect();
         for cb in ring {
+            if self.fired_frame_cbs.contains(&cb) {
+                continue;
+            }
             if matches!(
                 self.heap.get(cb),
                 Some(Obj::Instance { .. } | Obj::Host { .. })
@@ -4263,6 +4272,7 @@ impl Vm {
                 );
             }
             for (cb, _) in due_cbs {
+                self.fired_frame_cbs.insert(cb);
                 let before_steps = self.total_steps;
                 // Choreographer callbacks are UI-thread work in Android —
                 // `Looper.myLooper()` and every ThreadLocal (compose's

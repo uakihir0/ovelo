@@ -4936,3 +4936,29 @@ c. Deeper alternative: the transition coroutine may never reach
    withFrameNanos at all — the original FRAMEPULSE success may have been
    timing luck. Verify by tracing whether the enter-transition animation
    coroutine starts post-tap (transition classes in mtrace).
+
+## cont.90 — re-arm refuted as mechanism; drain-starvation side effect suspected
+
+Decisive experiment (never-fired-only re-arm filter, uncommitted instrumentation):
+- Junk pulses vanished (ProfileInstaller 1x original fire vs 800 re-arms before);
+  real frame-clock doFrame count unchanged at 16 — ALL original boot-window fires.
+- The re-arm essentially NEVER fires in practice: at chain death every posted
+  callback has already been consumed, so no fresh handles exist to re-arm.
+  The chain death is real and complete — nobody posts new frame callbacks
+  after it, and re-arming cannot revive it.
+- Frames still degenerate (wide=2 narrow=22).
+
+CONCLUSION: frame-chain re-arm is not the mechanism. The one FRAMEPULSE
+success is now best explained by a SIDE EFFECT: 800 junk pulses kept
+has_queued_runnables permanently true, so the drain loop never idled —
+continuous draining accidentally un-starved main-queue work. The real bug
+is plausibly main-queue dispatch starvation: post-tap continuations are
+enqueued but never run because the drain loop goes idle (the same leaf as
+the earlier row-query investigation).
+
+NEXT UNIT: instrument whether post-tap main-queue continuations (fragment
+transition / animation coroutine resumes) are enqueued but not executed —
+count pending_runnables depth over time post-tap and correlate with drain
+passes. If starvation confirmed, the fix is in the idle/scheduling logic,
+not frame pulses. The re-arm code stays for now (rooted, junk-filtered —
+harmless) but is not the fix; consider reverting if the starvation fix lands.
