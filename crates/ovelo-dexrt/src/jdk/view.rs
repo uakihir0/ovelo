@@ -14043,9 +14043,26 @@ pub(crate) fn dispatch_touch(
             collect_hits(vm, scan_root, x, y, 0, 0, &mut hits);
             if !hits.is_empty() {
                 if dbg {
+                    let strong = |hh: u32| {
+                        matches!(pseudo_get(vm, hh, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                            || matches!(pseudo_get(vm, hh, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+                            || attr_find(vm, hh, "onClick").is_some()
+                            || pseudo_get(vm, hh, P_DIALOG_BUTTON_WHICH).is_some()
+                            || pseudo_get(vm, hh, P_MENU_ITEM_OBJ).is_some()
+                            || pint(vm, hh, P_CLICKABLE) != 0
+                    };
                     let descs: Vec<String> = hits
                         .iter()
-                        .map(|h| format!("h{h}:{}", vm.dbg_class_of(*h)))
+                        .map(|h| {
+                            let flags = if strong(*h) {
+                                "S"
+                            } else if interactive_view(vm, *h) {
+                                "i"
+                            } else {
+                                "-"
+                            };
+                            format!("h{h}{flags}:{}", vm.dbg_class_of(*h))
+                        })
                         .collect();
                     eprintln!("[touchdbg]   hits={}", descs.join(" "));
                 }
