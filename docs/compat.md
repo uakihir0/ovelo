@@ -8788,3 +8788,28 @@ specifically has a resolution leaf. Exact follow-up: tap the same
 coordinates with FRAME_DELAY relaxation and capture the full hit chain
 (the `try` lines enumerate every candidate frame — whether the compose
 view was even in the hit set determines which leaf this is).
+
+## cont.227 — tasks.org hit-chain evidence: compose views ARE in the hit set; the attribution anomaly localized precisely
+
+The cont.226 follow-up executed, exact hit-chain evidence for the tap
+at (67,183): 26 try-lines include the full-screen compose owners
+(h6089 ComposeView, h86162 AndroidComposeView, both 0,0,360,640) —
+compose hit machinery participates correctly — AND a classic embedded
+TextView at frame 0,176,304,226 which CONTAINS the tap point (the
+task-row title area, tasks.org embedding classic views through
+ViewFactoryHolder h75203). Yet attribution resolved to h37491
+RelativeLayout whose frame 0,64,360,120 does NOT contain y=183 — the
+attribution preferred a view geometrically missing the point over
+views containing it. Two candidate mechanisms, discriminating test
+recorded: (a) the hit attribution prefers interactive ancestors per
+the strong-interactivity ordering (cont.213 design) — the
+RelativeLayout may carry the row click listener while its frame
+reflects a stale pre-scroll/pre-layout position; (b) a frame-update
+leaf where this container's frame lagged the actual layout. Either
+way the checkbox-specific question is answered: the tap DID engage
+the hit system through the correct compose-plus-embedded-classic
+structure; the zero visible effect follows from attribution landing
+on a non-checkbox target. This is hit-attribution fine-tuning
+territory with regression-guarded design (cont.213) — exact frames
+and ordering evidence here for any future fix. NOT a compose-input
+leaf: input demonstrably reaches the correct tree.
