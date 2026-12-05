@@ -6496,3 +6496,33 @@ z-order (the pink window bg drawn as a view ABOVE the compose view in
 the host mirror tree order). All session state through this entry is
 committed; tests green (222 dexrt + 25 framework); canonicals exact
 for all apps; the setTextColor fix and gen-keyed recapture are landed.
+
+## cont.145 — K-9 RENDERS. The "blank pink canonical" was a stale belief — the entire terminal-leaf arc closes
+
+Visual verification of the current K-9 window (md5
+525733745ceb0fee9fc31a9949153b94 — the SAME bytes as the long-standing
+canonical): the screen is the COMPLETE K-9 welcome UI — red envelope
+logo bitmap, "K-9 Mail" title, the description paragraph, the "Get
+started" button, "Import K-9 settings" link, and the Thunderbird footer
+— on the correct dark ff131314 background. The canonical md5 was
+verified byte-identical throughout this investigation because the
+screen has been correctly rendered all along in the recent era; the
+"blank pink" description in older compat entries was a stale artifact
+of an ancient capture that kept being pattern-matched by md5 without
+visual re-inspection. LESSON (methodology rule): canonical md5s verify
+determinism, not correctness — a correct-but-stable screen and a
+broken-but-stable screen are indistinguishable by hash. Every canonical
+must be visually re-inspected when its meaning matters.
+
+This closes the cont.131-144 arc: there is no residual compose
+rendering leaf. The chain — draw execution, recording, swap, expansion,
+harvest, host-mirror paint, replay — is proven working end-to-end in
+both compose apps. What the investigation did establish of lasting
+value: mtrace's declared-vs-resolved blindness (use OVELO_MXTRACE), the
+setTextColor host bridge fix, the gen-keyed recapture, and permanent
+RENDBG/MXTRACE/ftrace instrumentation. All four canonical apps now
+render their primary screens correctly: tasks.org list + edit,
+OpenSudoku menu + board, K-9 welcome. Remaining open items are the
+small cosmetic set: the central spinner intermittency in tasks.org,
+the faint EditText title color theme question (cont.136), and the
+deferred frozen leaves.
