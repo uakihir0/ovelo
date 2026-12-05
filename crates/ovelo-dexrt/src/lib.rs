@@ -7973,6 +7973,28 @@ impl Vm {
                 // reach host-side attachment in keepassdx — trace the dex
                 // call chain inside the recyclerview library to find where
                 // the layout cascade diverges.
+                // Generic method-name tracer (comma-separated substrings):
+                // OVELO_METHDBG=dismiss,hide tracks every dex invoke whose
+                // method name contains either token — built to decide whether
+                // keepassdx's completion cascade ever *calls* dismiss().
+                if let Ok(filter) = std::env::var("OVELO_METHDBG") {
+                    if !filter.is_empty() {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            if filter.split(',').any(|t| !t.is_empty() && ms.1.contains(t)) {
+                                static MDN: std::sync::atomic::AtomicU32 =
+                                    std::sync::atomic::AtomicU32::new(0);
+                                let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if n < 6000 {
+                                    println!(
+                                        "[methdbg] {}.{}",
+                                        &ms.0[1..ms.0.len().min(90)],
+                                        ms.1
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Ok(ms) = self.method_sig(midx) {
                     if ms.0.contains("recyclerview") {
                         if let Ok(filter) = std::env::var("OVELO_RVDBG") {
