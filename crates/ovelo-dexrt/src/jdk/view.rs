@@ -14093,8 +14093,14 @@ pub(crate) fn dispatch_touch(
                 // list's own CoordinatorLayout) win over the clickable
                 // row beneath it — the keepassdx entry-list leaf.
                 fn strongly_interactive(vm: &Vm, h: u32) -> bool {
+                    // P_TOUCH_L is deliberately NOT strong: androidx
+                    // containers register touch listeners for gesture
+                    // interception that return false for plain taps, so a
+                    // listener-bearing container must not outrank the
+                    // clickable row beneath it. Click listeners, onClick
+                    // attributes and explicit clickable state are the real
+                    // activation signals.
                     matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
-                        || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
                         || attr_find(vm, h, "onClick").is_some()
                         || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
                         || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
