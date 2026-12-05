@@ -501,11 +501,90 @@ pub(crate) fn call(
                 _ => None,
             }
         } else if class == "Ljava/util/Currency;" {
+            // The currency code travels in the host string slot — every
+            // accessor reads it back instead of hardcoding USD.
+            let code_of = |vm: &Vm, v: V| -> String {
+                match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(c),
+                            ..
+                        }) => c.clone(),
+                        _ => "USD".into(),
+                    },
+                    _ => "USD".into(),
+                }
+            };
             match name {
-                "getInstance" => Some(Some(host(vm, class, HostState::StrBuf("USD".into())))),
-                "getCurrencyCode" | "getSymbol" | "getDisplayName" => Some(Some(jstr(vm, "USD"))),
-                "getDefaultFractionDigits" => Some(Some(V::I32(2))),
-                "getNumericCode" | "getNumericCodeAsString" => Some(Some(V::I32(840))),
+                "getInstance" => {
+                    // getInstance(String code) uses the alpha-3 code
+                    // verbatim; getInstance(Locale) maps the locale's
+                    // region. The locale tag lives in the host string
+                    // slot ("en-US" form) — read it directly rather than
+                    // through string resolution, which treats the same
+                    // slot as opaque text.
+                    let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let arg_s = match arg {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Str(t)) => Some(t.clone()),
+                            Some(Obj::Host {
+                                state: HostState::StrBuf(t),
+                                ..
+                            }) => Some(t.clone()),
+                            _ => sv(vm, arg),
+                        },
+                        _ => None,
+                    }
+                    .unwrap_or_default();
+                    let upper = arg_s.to_ascii_uppercase();
+                    let code = if upper.len() == 3
+                        && upper.bytes().all(|b| b.is_ascii_uppercase())
+                        && !arg_s.contains(['-', '_'])
+                    {
+                        upper
+                    } else {
+                        let mut parts = arg_s.split(['-', '_']);
+                        let _lang = parts.next();
+                        let region = parts.next().unwrap_or("").to_ascii_uppercase();
+                        currency_for_region(&region).unwrap_or("USD").to_string()
+                    };
+                    Some(Some(host(vm, class, HostState::StrBuf(code))))
+                }
+                "getCurrencyCode" => {
+                    Some(Some(jstr(vm, &code_of(vm, args.first().copied().unwrap_or(V::Ref(0))))))
+                }
+                "getSymbol" => {
+                    let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let sym = currency_symbol(&c).unwrap_or(&c).to_string();
+                    Some(Some(jstr(vm, &sym)))
+                }
+                "getDisplayName" => {
+                    let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let dn = currency_display_name(&c).unwrap_or(&c).to_string();
+                    Some(Some(jstr(vm, &dn)))
+                }
+                "getDefaultFractionDigits" => {
+                    let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let digits = match c.as_str() {
+                        // Zero-decimal currencies (ISO 4217): apps sizing
+                        // prices with these render `.00` noise otherwise.
+                        "BIF" | "CLP" | "DJF" | "GNF" | "JPY" | "KMF" | "KRW" | "MGA"
+                        | "PYG" | "RWF" | "UGX" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+                        "BHD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+                        _ => 2,
+                    };
+                    Some(Some(V::I32(digits)))
+                }
+                "getNumericCode" => {
+                    let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let n = currency_numeric_code(&c).unwrap_or(840);
+                    Some(Some(V::I32(n)))
+                }
+                "getNumericCodeAsString" => {
+                    let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let n = currency_numeric_code(&c).unwrap_or(840);
+                    Some(Some(jstr(vm, &format!("{n:03}"))))
+                }
                 "getAvailableCurrencies" => {
                     Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![]))))
                 }
@@ -1798,4 +1877,194 @@ pub(crate) fn call(
             return Ok(None);
         },
     )
+}
+
+/// ISO 3166 alpha-2 region → ISO 4217 currency for common locales.
+fn currency_for_region(region: &str) -> Option<&'static str> {
+    Some(match region {
+        "US" | "EC" | "SV" | "PR" | "PA" => "USD",
+        "JP" => "JPY",
+        "GB" => "GBP",
+        "CN" => "CNY",
+        "KR" => "KRW",
+        "HK" => "HKD",
+        "TW" => "TWD",
+        "CA" => "CAD",
+        "AU" => "AUD",
+        "NZ" => "NZD",
+        "CH" | "LI" => "CHF",
+        "AT" | "BE" | "DE" | "ES" | "FI" | "FR" | "GR" | "IE" | "IT" | "NL" | "PT" | "EE"
+        | "LV" | "LT" | "LU" | "MT" | "SK" | "SI" | "CY" => "EUR",
+        "SE" => "SEK",
+        "NO" => "NOK",
+        "DK" => "DKK",
+        "PL" => "PLN",
+        "CZ" => "CZK",
+        "HU" => "HUF",
+        "RO" => "RON",
+        "IN" => "INR",
+        "ID" => "IDR",
+        "TH" => "THB",
+        "VN" => "VND",
+        "MX" => "MXN",
+        "BR" => "BRL",
+        "AR" => "ARS",
+        "CL" => "CLP",
+        "CO" => "COP",
+        "RU" => "RUB",
+        "TR" => "TRY",
+        "UA" => "UAH",
+        "IL" => "ILS",
+        "ZA" => "ZAR",
+        "EG" => "EGP",
+        "SA" => "SAR",
+        "AE" => "AED",
+        "SG" => "SGD",
+        "MY" => "MYR",
+        "PH" => "PHP",
+        _ => return None,
+    })
+}
+
+fn currency_symbol(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "USD" => "$",
+        "EUR" => "€",
+        "GBP" => "£",
+        "JPY" => "JP¥",
+        "CNY" => "CN¥",
+        "KRW" => "₩",
+        "INR" => "₹",
+        "RUB" => "₽",
+        "BRL" => "R$",
+        "TRY" => "₺",
+        "ILS" => "₪",
+        _ => return None,
+    })
+}
+
+fn currency_display_name(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "USD" => "US Dollar",
+        "EUR" => "Euro",
+        "GBP" => "British Pound",
+        "JPY" => "Japanese Yen",
+        "CNY" => "Chinese Yuan",
+        "KRW" => "South Korean Won",
+        "CAD" => "Canadian Dollar",
+        "AUD" => "Australian Dollar",
+        "CHF" => "Swiss Franc",
+        "INR" => "Indian Rupee",
+        _ => return None,
+    })
+}
+
+fn currency_numeric_code(code: &str) -> Option<i32> {
+    Some(match code {
+        "USD" => 840,
+        "EUR" => 978,
+        "GBP" => 826,
+        "JPY" => 392,
+        "CNY" => 156,
+        "KRW" => 410,
+        "HKD" => 344,
+        "TWD" => 901,
+        "CAD" => 124,
+        "AUD" => 36,
+        "NZD" => 554,
+        "CHF" => 756,
+        "SEK" => 752,
+        "NOK" => 578,
+        "DKK" => 208,
+        "PLN" => 985,
+        "CZK" => 203,
+        "HUF" => 348,
+        "RON" => 946,
+        "INR" => 356,
+        "IDR" => 360,
+        "THB" => 764,
+        "VND" => 704,
+        "MXN" => 484,
+        "BRL" => 986,
+        "RUB" => 643,
+        "TRY" => 949,
+        "UAH" => 980,
+        "ILS" => 376,
+        "ZAR" => 710,
+        "SAR" => 682,
+        "AED" => 784,
+        "SGD" => 702,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod currency_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn currency_call(vm: &mut Vm, currency: V, name: &str) -> String {
+        match crate::jdk::call(vm, "Ljava/util/Currency;", name, "", &[currency]) {
+            Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+            _ => panic!("{name} unresolved"),
+        }
+    }
+
+    fn currency_int(vm: &mut Vm, currency: V, name: &str) -> i32 {
+        match crate::jdk::call(vm, "Ljava/util/Currency;", name, "", &[currency]) {
+            Ok(Some(Some(V::I32(n)))) => n,
+            _ => panic!("{name} unresolved"),
+        }
+    }
+
+    fn instance(vm: &mut Vm, arg: V) -> V {
+        crate::jdk::call(vm, "Ljava/util/Currency;", "getInstance", "", &[V::Ref(0), arg])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getInstance")
+    }
+
+    #[test]
+    fn currency_instance_maps_locale_regions_and_reads_state() {
+        let mut vm = test_vm();
+        let jp = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("ja-JP".into()),
+        );
+        let jpy = instance(&mut vm, jp);
+        assert_eq!(currency_call(&mut vm, jpy, "getCurrencyCode"), "JPY");
+        assert_eq!(currency_int(&mut vm, jpy, "getDefaultFractionDigits"), 0);
+        assert_eq!(currency_int(&mut vm, jpy, "getNumericCode"), 392);
+        assert_eq!(currency_call(&mut vm, jpy, "getNumericCodeAsString"), "392");
+
+        let de = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("de-DE".into()),
+        );
+        let eur = instance(&mut vm, de);
+        assert_eq!(currency_call(&mut vm, eur, "getCurrencyCode"), "EUR");
+        assert_eq!(currency_call(&mut vm, eur, "getSymbol"), "€");
+        assert_eq!(currency_int(&mut vm, eur, "getDefaultFractionDigits"), 2);
+
+        // getInstance(String) honors the alpha-3 code verbatim.
+        let gbp_code = crate::jdk::jstr(&mut vm, "GBP");
+        let gbp = instance(&mut vm, gbp_code);
+        assert_eq!(currency_call(&mut vm, gbp, "getCurrencyCode"), "GBP");
+        assert_eq!(currency_call(&mut vm, gbp, "getSymbol"), "£");
+    }
 }
