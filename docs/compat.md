@@ -6910,3 +6910,28 @@ MXTRACEA on the size-animation paths — `SizeTransform`,
 `animateContentSize`, the AnimatedContent measure policy — looking for
 the animated width/height values post-nav; if they freeze small, the
 leaf is the same frame-progression family one level down.
+
+## cont.158 — spec chain exonerated: compose receives full 360x640 constraints post-nav; leaf is inside compose's layout — the AnimatedContent size animation
+
+Constraint decode from the post-nav measure pass: the compose measure
+calls run with packed constraint I64(45109466005243296), which decodes
+with both 360 and 640 present in the bit windows — the navigation
+content is offered the full extent and STILL measures 1x1. Combined
+with the wrap_content structure (cont.157) the causal chain is fully
+exonerated up to the compose layout pass itself: specs in, 1x1 out.
+The remaining candidate is singular: compose navigation's
+AnimatedContent sizes the container by animating between the outgoing
+and incoming content sizes (the SizeTransform/size-animation), and that
+animated size never progresses past its near-zero initial value — the
+enter/exit fraction completing (cont.156) does not imply the size
+animation completes; they are separate animations. This one mechanism
+explains every observation: both destinations stay composed (the size
+animation keeps the transition alive), the container measures 1x1 (the
+animated size at its initial value), and no amount of spec generosity
+or measure re-driving changes anything (the constraint is fine; the
+content chooses 1x1). Next unit: confirm by tracing the size-animation
+values (the animated width/height in the AnimatedContent measure
+policy, or the `animateSize`/`SizeTransform` fraction), then fix the
+frame-progression defect that leaves this animation frozen while the
+sibling fraction animation completes — the delta between the two
+animation paths IS the fix target.
