@@ -7243,3 +7243,30 @@ pixel checks unaffected (all probes env-gated dead code in default
 runs), dexrt 233/233 + framework 26/26 green at push time, K-9 focused
 field capture d4e4b8721618833619438efee8c2c673 recorded as the visual
 reference of correct focus rendering.
+
+## cont.170 — remember-failure theory refuted: state constructions are structural, not per-frame; leaf is pure invalidation granularity + interpreter cost
+
+The cont.164 prime suspect is falsified by caller-attributed
+constructor tracing (new OVELO_CALLSTACK shadow-stack instrumentation
+— mxtrace constructor prints now name the invoking method one frame
+up): across a full FRAME_DELAY-throttled run, mutable-state
+constructions bucket at 178 in boot composition, 63 at the first
+navigation, 204 at the email-form composition — and **zero in every
+post-focus frame bucket**. Constructions are one-time structural
+events at screen composition, dominated by Updater.mutableStateOf
+(445/510 — the normal composition machinery). The earlier
+"110 constructions per frame" reading was a windowing artifact: the
+measured windows spanned many frames each. Compose's remember/slot
+table is exonerated, closing that line completely. What survives is
+the sharpened leaf: the ~650k-step frames contain recomposition and
+measure/record churn WITHOUT any state-recreation pathology — meaning
+draw-phase animation frames (cursor blink) drive full composition work
+they should never trigger. The invalidation-granularity question is
+now the single open correctness item: trace SnapshotStateObserver
+scope recording to determine whether draw-read states land in
+composition/layout-observed scopes (the exact probe: filter
+ObservedScopeMap record/notify methods with CALLSTACK attribution
+during a cursor-blink frame and compare against the scopes the states
+were actually read in). Beneath it the interpreter-cost floor stands
+as the independent performance item. All instrumentation from this
+unit is committed env-gated; dexrt 233/233 + framework 26/26 green.

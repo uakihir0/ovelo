@@ -9435,6 +9435,19 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Shadow call-stack for caller attribution at trace points —
+        // constructor-entry probes use it to name the call site.
+        // OVELO_CALLSTACK gated; entry/exit balanced by the single exit
+        // below (panics leak entries, which only skews later probes).
+        static CSK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let cs_on = *CSK.get_or_init(|| std::env::var_os("OVELO_CALLSTACK").is_some());
+        thread_local! {
+            static CSTK: std::cell::RefCell<Vec<String>> =
+                const { std::cell::RefCell::new(Vec::new()) };
+        }
+        if cs_on {
+            CSTK.with(|s| s.borrow_mut().push(self.describe_method(loc.midx).to_string()));
+        }
         // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
         // entries print the method being entered. Whatever dominates a
         // spin loop dominates the samples. OVELO_MXSAMPLE gated.
@@ -9497,7 +9510,19 @@ impl Vm {
                                     *e
                                 });
                                 if c <= 512 {
-                                    eprintln!("[mxtrace] {full}");
+                                    if cs_on && full.contains("<init>") {
+                                        // Name the caller one frame up the
+                                        // shadow stack — constructor call
+                                        // sites are the whole point of the
+                                        // probe.
+                                        let caller = CSTK.with(|s| {
+                                            let v = s.borrow();
+                                            v.len().checked_sub(2).and_then(|i| v.get(i).cloned())
+                                        });
+                                        eprintln!("[mxtrace] {full} caller={caller:?}");
+                                    } else {
+                                        eprintln!("[mxtrace] {full}");
+                                    }
                                 }
                             }
                         }
@@ -9869,6 +9894,11 @@ impl Vm {
                 "[cimpl] {d} -> {:?}{extra}",
                 out.as_ref().ok().copied().flatten()
             );
+        }
+        if cs_on {
+            CSTK.with(|s| {
+                s.borrow_mut().pop();
+            });
         }
         out
     }
