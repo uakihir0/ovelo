@@ -4760,3 +4760,26 @@ menu) is dead — and K-9 is consistent IF its frame chain never dies
 (different boot profile, no recreate massacre). THE FRAME/RECOMPOSE
 RE-ARM IS NOW THE PRIMARY FIX TARGET — it is the root upstream of the
 row-tap leaf, the gear leaf, and potentially all late-compose rendering.
+
+## cont.83 — compose measure/layout/placement FULLY RUNS at tap time; invalidation reaches classic views
+
+Killing the remaining compose-dormancy theories: tap-window
+MeasurePassDelegate census — remeasure ×208, layoutChildren ×186,
+placeOuterCoordinator/onNodePlaced/placeSelf ×185/185/182, 146 new
+delegates initialized. Recomposition, measure, layout AND placement all
+execute post-tap. Classic-view invalidation also fires: View.requestLayout
+×5 including a plain-typed view h45984 ×3 (edit-chain candidate) plus the
+list RecyclerView's ×2. So: invalidation propagates, compose measures and
+places, containers dispatchDraw — yet the interop views have no host
+frames (center-screen hit-test passes through to the list). The break is
+therefore in the HOST-SIDE frame assignment for late-added interop
+subtrees: dex-side placement never becomes pseudo-view frames. The
+existing host re-drive (guest.rs) deliberately excludes dex-parented
+views — design assumes compose measures them — but for interop children
+the frame must ultimately be assigned to the pseudo-view either by the
+dex layout pass bridging (which apparently never runs/completes for late
+interop) or by host re-drive. EXPERIMENT NEXT: env-gated interop re-drive
+— force host measure/layout for zero-frame interop container views
+(FragmentContainerView etc) regardless of parent_is_dex; if the edit
+screen materializes, the leaf is understood end-to-end and the fix is
+shaped.
