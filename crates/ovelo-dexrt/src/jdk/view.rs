@@ -1294,6 +1294,7 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
         if pint(vm, cur, P_LAYOUT_REQ) == 0 {
             marked = true;
         }
+        vm.measure_memo.retain(|(v, _, _), _| *v != cur);
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         pseudo_set(vm, cur, P_MEAS_WSPEC, V::I32(i32::MIN));
         pseudo_set(vm, cur, P_MEAS_HSPEC, V::I32(i32::MIN));
@@ -6646,13 +6647,27 @@ pub(crate) fn call(
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
             pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
             pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
+            // Spec-keyed memo: cyclic spec sequences (UNSPEC probing then
+            // EXACTLY passes, repeated with period > 1) never hit the
+            // single-entry last-spec cache above, so without this every
+            // pass re-runs the full dex onMeasure chain. Results are keyed
+            // by spec pair and invalidated on layout requests.
+            let memo_entry = vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied();
+            let memo_hit = !cache_hit
+                && memo_entry
+                    .map(|(w, h)| {
+                        pseudo_set(vm, this, P_MEAS_W, V::I32(w));
+                        pseudo_set(vm, this, P_MEAS_H, V::I32(h));
+                        true
+                    })
+                    .unwrap_or(false);
             // Reentrancy guard: a measure cycle (parent measure triggering
             // this view's measure again before the first returns) recurses
             // without bound on this cooperative single-threaded VM and
             // starves every other coroutine. AOSP measure is not reentrant
             // either — the nested pass answers from the spec cache.
             let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
-            if !measuring && !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 let r = vm.call_virtual_rt(
                     this,
@@ -6722,7 +6737,7 @@ pub(crate) fn call(
                     );
                 }
                 text_input_measure_fixup(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
-            } else {
+            } else if !cache_hit && !memo_hit && !measuring {
                 // Framework skeleton container — no dex onMeasure
                 // exists, so measure the children generically or they
                 // stay 0×0 forever.
@@ -6744,6 +6759,18 @@ pub(crate) fn call(
                     let hspec = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
                     pseudo_set(vm, this, P_MEAS_W, V::I32(resolve_size(80, wspec, true)));
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
+                }
+            }
+            if !measuring {
+                let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+                let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                vm.measure_memo
+                    .insert((this, ws_raw, hs_raw), (mw as i32, mh as i32));
+                // Unbounded growth guard: entries self-invalidate via
+                // mark_layout_requested, but a leaked view's entries would
+                // linger; cap the total map.
+                if vm.measure_memo.len() > 200_000 {
+                    vm.measure_memo.clear();
                 }
             }
             Some(None)

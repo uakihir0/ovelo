@@ -1040,6 +1040,12 @@ pub struct Vm {
     /// each level re-enters the dex interpreter, so the process spins at
     /// 100% CPU with no progress instead of erroring out.
     pub(crate) measure_active: Vec<u32>,
+    /// Memoized measure results keyed by (view, width_spec, height_spec),
+    /// invalidated when the view subtree is layout-requested. Measure
+    /// cycles (spec sequences oscillating with period > 1) otherwise
+    /// defeat the last-spec cache and re-run the interpreter's onMeasure
+    /// chain every pass, dominating CPU even when idle.
+    pub(crate) measure_memo: std::collections::HashMap<(u32, i32, i32), (i32, i32)>,
     /// Runnables that re-parked inside a drain — when the queue holds
     /// only these, draining them again just makes two waiting workers
     /// hand the slot back and forth until the instruction budget
@@ -1656,6 +1662,7 @@ impl Vm {
             invoke_drain_inhibit: 0,
             compose_measure_active: Vec::new(),
             measure_active: Vec::new(),
+            measure_memo: std::collections::HashMap::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
             park_spins: 0,
@@ -13438,4 +13445,51 @@ mod tests {
         assert_eq!(ok(Vm::f64v(V::I64(0x3ff0_0000_0000_0000))), 1.0f64);
         assert!(Vm::i32v(V::Ref(0)).is_err());
     }
+
+// Regression for the measure memo invalidation: entries keyed by
+// (view, wspec, hspec) must be dropped when the view subtree is
+// layout-requested, or content mutations would keep answering stale
+// sizes; entries belonging to other views must survive.
+#[test]
+fn measure_memo_invalidated_by_layout_request() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    fn mk(vm: &mut Vm) -> u32 {
+        let v = crate::jdk::host(vm, "Landroid/view/View;", HostState::Empty);
+        let V::Ref(h) = v else { panic!("view must be a ref") };
+        crate::jdk::pseudo_set(vm, h, crate::jdk::view::P_IS_VIEW, V::I32(1));
+        h
+    }
+    let a = mk(&mut vm);
+    let b = mk(&mut vm);
+    // parent a above child c: the walk must clear both
+    let c = mk(&mut vm);
+    crate::jdk::pseudo_set(&mut vm, c, crate::jdk::view::P_PARENT, V::Ref(a));
+    vm.measure_memo.insert((a, 1, 2), (10, 20));
+    vm.measure_memo.insert((c, 3, 4), (30, 40));
+    vm.measure_memo.insert((b, 5, 6), (50, 60));
+    crate::jdk::view::mark_layout_requested(&mut vm, c);
+    assert!(
+        !vm.measure_memo.keys().any(|(v, _, _)| *v == c),
+        "the requested view's entries must drop"
+    );
+    assert!(
+        !vm.measure_memo.keys().any(|(v, _, _)| *v == a),
+        "ancestor entries must drop (they re-measure with new child results)"
+    );
+    assert!(
+        vm.measure_memo.keys().any(|(v, _, _)| *v == b),
+        "unrelated views keep their memo"
+    );
+}
+
+
 }
