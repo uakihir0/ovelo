@@ -7337,3 +7337,41 @@ field subtree (the cursor blink path in compose foundation does
 include recomposition-adjacent invalidation in some versions). The
 granularity leaf is hereby DOWNGRADED from 'correctness bug' to
 'unproven either way'; the cost leaf stands regardless.
+
+## cont.173 — native-level profiling verdict: flat distribution, no silver bullet; ranked microarchitectural cost centers
+
+Sampled the running VM with macOS `sample` (8s window mid-run, K-9
+focus workload). Self-time across the dex worker is spread thin —
+largest single frames: invoke_inner body 130, Surface::src_over 120
+(host compositing, legitimate), step body 108, thread-local access
+infrastructure 88, str PartialEq 90, exec_frame machinery 74+74+64+62+61,
+vec indexing ~150 across instantiations, hashing (foldhash+hashbrown)
+~107, dbg_flag 45, jdk::call/desc_is_a/call_builtin ~137. Cumulatively
+invoke_inner covers ~4353/4345 samples — i.e. the worker spends
+essentially all wall time inside the interpreter, but no single frame
+exceeds ~3% self time. CONCLUSIONS: (1) the per-step cost of ~1us is
+death by a thousand cuts — interpreter bookkeeping, cache-key string
+hashing/comparison (the String-keyed caches — named_chain_cache keyed
+by (GIdx,String,String), super_desc_cache/assignable_desc_cache keyed
+by descriptor strings — re-hash and re-compare heap strings on every
+hit), thread-local scans, and reference-counted/vector copying in the
+invoke path. (2) Ranked feasible microarchitectural wins: (a) re-key
+the hot resolution caches by integer GIdx tuples instead of Strings —
+kills most of the foldhash+strcmp+hashbrown time, maybe 8-15%;
+(b) hoist thread-local caching behind struct fields or plain statics —
+the dbg_flag pattern ITRACE static-cache fix (already landed, ~15%
+steps/ms improvement measured) generalizes to the per-invoke CRYPTODBG
+scan and per-return RETDBG scan; (c) invoke argument marshalling —
+every dex invoke allocates a fresh Vec<V> then copies it again into the
+callee frame — a small-vector or slice-passing redesign touches the
+hottest path but is invasive (hundreds of call sites). (3) The
+transformative win remains selective native compilation (AOT) of hot
+compose leaf methods — the profile shows individual leaf dex methods
+never dominate, so even perfect native compilation of the top 5 leafs
+would capture well under 20%; only broad-coverage compilation pays.
+This makes AOT strictly a planned multi-session project, not an
+incremental one. (4) GC fully exonerated: forced collections at idle
+free exactly 0 with byte-identical census counts across ticks — the
+heap is genuinely stable, no leak, no garbage accumulation; the idle
+app allocates nothing. (5) Heap composition is healthy: top entries
+are compose state records and lambdas at expected counts.
