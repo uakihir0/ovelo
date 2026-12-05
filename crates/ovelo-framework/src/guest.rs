@@ -2856,12 +2856,22 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // would otherwise never be driven and stays frameless. Treat
         // framework-package parents as non-dex so the child becomes a
         // driven subtree root.
+        let parent_desc = vm.dex_view(info.parent).map(|p| p.desc.clone());
         let parent_is_dex = depth != 0
             && info.parent != 0
             && vm.is_dex_view(info.parent)
-            && !vm
-                .dex_view(info.parent)
-                .map(|p| p.desc.starts_with("Landroid/"))
+            && !parent_desc
+                .as_deref()
+                .map(|d| d.starts_with("Landroid/"))
+                .unwrap_or(false)
+            // ViewPager pages: the dex pager only frames children its
+            // populate() pipeline positioned — when that chain stalls
+            // (adapter/observer edge cases) the page subtree stays
+            // frameless forever. Drive it as a subtree root; single
+            // visible-page layouts (fossify month/day) render correctly.
+            && !parent_desc
+                .as_deref()
+                .map(|d| d.contains("ViewPager"))
                 .unwrap_or(false)
             && !ovelo_dexrt::is_popup_root(vm, h);
         let root_extent = if depth == 0 && drive.legacy_chrome {
