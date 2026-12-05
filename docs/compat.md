@@ -4845,3 +4845,21 @@ host-bridge question but a compose-constraint-propagation question:
 next probe — trace the measure inputs (constraint arguments) on the
 MeasurePassDelegate for the AndroidFragment node's chain vs a working
 boot-time node; OVELO_MTRACEA can capture the constraint longs.
+
+## cont.86 — constraint tracing infrastructure validated; decode groundwork laid
+
+remeasure constraint capture works (MTRACEA j-args): boot measures use a
+uniform full-screen constraint (0xa042d200000000), tap-window measures
+introduce new smaller constraint values (0x2d200000000/hi=722,
+0x400200000000, 0xcb8..., 0x9f8...) — the measure chain IS being driven
+with varied non-trivial constraints post-tap. Exact bit-decode of the
+compose Constraints long (18-bit fields, dimension-select top bits) is
+the next segment's first task: extract min/max width from the tap-window
+values and compare against the boot-time canonical — if maxWidth decodes
+to 0 or near-0 for the interop-hosting nodes, the constraint-propagation
+break is confirmed at the compose level with exact numbers; if widths
+are real, attention returns to the interop measure implementation
+itself (the dex AndroidViewsHandler/ViewFactoryHolder measure bridge —
+trace ';.onMeasure' method-level on those classes specifically).
+Note the degenerate frames already prove the OUTCOME regardless of which
+branch — the decode only chooses the fix location.
