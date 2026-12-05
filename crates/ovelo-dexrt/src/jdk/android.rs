@@ -12518,8 +12518,22 @@ fn context_call(
             };
             Some(Some(V::Ref(view::window_of(vm, act).unwrap_or(0))))
         }
-        "getLayoutInflater" | "getMenuInflater" => {
-            Some(Some(view::inflater(vm, args.first().copied())))
+        "getLayoutInflater" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let out = view::window_of(vm, act)
+                .map(|w| view::window_layout_inflater(vm, w))
+                .unwrap_or_else(|| view::inflater(vm, args.first().copied()));
+            Some(Some(out))
+        }
+        "getMenuInflater" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(view::menu_inflater(vm, act)))
         }
         "getOnBackInvokedDispatcher" => Some(Some(host(
             vm,
@@ -12596,8 +12610,14 @@ fn context_call(
             }
             Some(Some(lm))
         }
-        "getWindowManager"
-        | "getMediaController"
+        "getWindowManager" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(view::window_manager(vm, act)))
+        }
+        "getMediaController"
         | "getSearchEvent"
         | "getCallingActivity"
         | "getCallingPackage"
@@ -21021,6 +21041,119 @@ mod host_field_tests {
                 assert_eq!(desc, "Landroid/net/ConnectivityManager;")
             }
             _ => panic!("service must be a typed host object"),
+        }
+    }
+
+    #[test]
+    fn activity_and_window_expose_shared_window_services() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let act = host(
+            &mut vm,
+            "Landroid/app/Activity;",
+            crate::value::HostState::Empty,
+        );
+        let act_h = match act {
+            V::Ref(h) => h,
+            _ => panic!("activity ref"),
+        };
+        let wm = |vm: &mut crate::Vm, class: &str, recv: u32| {
+            crate::jdk::call(vm, class, "getWindowManager", "", &[V::Ref(recv)])
+        };
+        let first = match wm(&mut vm, "Landroid/app/Activity;", act_h) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("Activity.getWindowManager was not handled"),
+        };
+        let second = match wm(&mut vm, "Landroid/app/Activity;", act_h) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("second Activity.getWindowManager was not handled"),
+        };
+        assert_eq!(first, second, "the activity WindowManager is a stable object");
+        match vm.heap.get(first) {
+            Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Landroid/view/WindowManager;"),
+            _ => panic!("WindowManager must be a typed host object"),
+        }
+
+        let window = view::window_of(&mut vm, act_h).expect("activity window");
+        let via_window = match wm(&mut vm, "Landroid/view/Window;", window) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("Window.getWindowManager was not handled"),
+        };
+        assert_eq!(
+            via_window, first,
+            "Activity.getWindowManager and Window.getWindowManager share the activity manager"
+        );
+
+        let inflater_once = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getLayoutInflater",
+            "",
+            &[V::Ref(window)],
+        );
+        let inflater_twice = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getLayoutInflater",
+            "",
+            &[V::Ref(window)],
+        );
+        let (a, b) = match (inflater_once, inflater_twice) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => (a, b),
+            _ => panic!("Window.getLayoutInflater was not handled"),
+        };
+        assert_eq!(a, b, "the window LayoutInflater is a stable object");
+        assert_eq!(
+            crate::jdk::pseudo_get(&vm, a, view::P_CONTEXT),
+            Some(V::Ref(act_h)),
+            "the inflater must carry the window context"
+        );
+
+        let activity_inflater = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getLayoutInflater",
+            "",
+            &[V::Ref(act_h)],
+        );
+        match activity_inflater {
+            Ok(Some(Some(V::Ref(h)))) => assert_eq!(
+                h, a,
+                "Activity.getLayoutInflater delegates to its Window inflater"
+            ),
+            _ => panic!("Activity.getLayoutInflater was not handled"),
+        }
+
+        let menu_once = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getMenuInflater",
+            "",
+            &[V::Ref(act_h)],
+        );
+        let menu_twice = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getMenuInflater",
+            "",
+            &[V::Ref(act_h)],
+        );
+        let (m1, m2) = match (menu_once, menu_twice) {
+            (Ok(Some(Some(V::Ref(m1)))), Ok(Some(Some(V::Ref(m2))))) => (m1, m2),
+            _ => panic!("Activity.getMenuInflater was not handled"),
+        };
+        assert_eq!(m1, m2, "the activity MenuInflater is a stable object");
+        match vm.heap.get(m1) {
+            Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Landroid/view/MenuInflater;"),
+            _ => panic!("MenuInflater must be a typed host object"),
         }
     }
 
