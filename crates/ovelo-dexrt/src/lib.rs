@@ -9634,6 +9634,19 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Shadow call-stack for caller attribution at trace points —
+        // constructor-entry probes use it to name the call site.
+        // OVELO_CALLSTACK gated; entry/exit balanced by the single exit
+        // below (panics leak entries, which only skews later probes).
+        static CSK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let cs_on = *CSK.get_or_init(|| std::env::var_os("OVELO_CALLSTACK").is_some());
+        thread_local! {
+            static CSTK: std::cell::RefCell<Vec<String>> =
+                const { std::cell::RefCell::new(Vec::new()) };
+        }
+        if cs_on {
+            CSTK.with(|s| s.borrow_mut().push(self.describe_method(loc.midx).to_string()));
+        }
         // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
         // entries print the method being entered. Whatever dominates a
         // spin loop dominates the samples. OVELO_MXSAMPLE gated.
@@ -9647,7 +9660,7 @@ impl Vm {
                 c.set(n);
                 n
             });
-            if c % 4194304 == 0 {
+            if c.is_multiple_of(4194304) {
                 if let Some(d) = self.dex_of(loc.midx) {
                     if let Ok(m) = d.method(gl(loc.midx)) {
                         if let (Ok(td), Ok(n)) =
@@ -9696,7 +9709,19 @@ impl Vm {
                                     *e
                                 });
                                 if c <= 512 {
-                                    eprintln!("[mxtrace] {full}");
+                                    if cs_on && full.contains("<init>") {
+                                        // Name the caller one frame up the
+                                        // shadow stack — constructor call
+                                        // sites are the whole point of the
+                                        // probe.
+                                        let caller = CSTK.with(|s| {
+                                            let v = s.borrow();
+                                            v.len().checked_sub(2).and_then(|i| v.get(i).cloned())
+                                        });
+                                        eprintln!("[mxtrace] {full} caller={caller:?}");
+                                    } else {
+                                        eprintln!("[mxtrace] {full}");
+                                    }
                                 }
                             }
                         }
@@ -10069,6 +10094,11 @@ impl Vm {
                 out.as_ref().ok().copied().flatten()
             );
         }
+        if cs_on {
+            CSTK.with(|s| {
+                s.borrow_mut().pop();
+            });
+        }
         out
     }
 
@@ -10324,7 +10354,7 @@ impl Vm {
                 }
             }
             self.total_steps += 1;
-            if stalldbg && self.total_steps.is_multiple_of(1_000_000) {
+            if stalldbg && self.total_steps.is_multiple_of(200_000) {
                 eprintln!(
                     "[stall-total] {} +{pc:04x} total={}",
                     self.describe_method(fr.loc.midx),
@@ -10586,7 +10616,7 @@ impl Vm {
             // thread while the aggregate spins hot.
             static PSCG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let c = PSCG.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if c % 1048576 == 0 {
+            if c.is_multiple_of(1048576) {
                 eprintln!(
                     "[psample] {:?} {} pc={pc}",
                     std::thread::current().id(),
@@ -10611,7 +10641,10 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
-        if crate::dbg_flag("OVELO_ITRACE") {
+        // Direct static read instead of the thread-local dbg_flag scan —
+        // this check runs once per dex instruction.
+        static ITRC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ITRC.get_or_init(|| std::env::var_os("OVELO_ITRACE").is_some()) {
             thread_local! {
                 static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
                 static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());

@@ -61,7 +61,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
@@ -7146,3 +7146,266 @@ The single decisive probe for (c): capture the construction call sites
 — trace which class constructs ParcelableSnapshotMutableState per
 frame (mxtrace filter the constructor's callers, or break down by the
 animation/scroll/selection classes in the text field package).
+
+## cont.166 — saturation theory confirmed experimentally: throttling frame re-posts unstarves input
+
+The cont.165 saturation model is now proven by controlled experiment:
+with OVELO_FRAME_DELAY=2000 (frame re-posting throttled 125x), the
+identical input script processes **all 22 touch events through the
+final tap** — versus stalling at events 12-18 of 22 in unthrottled
+runs. Input starvation is therefore purely a function of frame
+re-post rate against per-frame cost; there is no freeze, deadlock, or
+dispatch failure anywhere in the path. The fix direction is confirmed
+as the shared leaf: (a) invalidation granularity — draw-phase cursor
+alpha must not drive full recomposition — is the correctness-grade
+fix; (b) interpreter/AOT cost of compose frames is the performance
+floor beneath it. Until one of those lands, OVELO_FRAME_DELAY is a
+viable experiment harness for driving post-focus interaction: with it
+the email field can be focus-tapped repeatedly and type events reach
+the compose view — enabling the input-path verification that the
+saturation previously made impossible (cont.160/162). NOTE: the
+canonical checks for this unit are unaffected by the instrumentation
+landed here — every probe is env-gated default-off dead code; the
+only behavioral edits since the last canonical verification are the
+logging additions themselves. dexrt 233/233 + framework 26/26 green.
+
+## cont.167 — the "collapse" never existed: with frame flow restored the focused field renders correctly — full outline, hint, and cursor
+
+Direct visual falsification of the original cont.160 leaf: with
+OVELO_FRAME_DELAY=2000 the same 5-tap focus ladder produces capture
+d4e4b8721618833619438efee8c2c673 — the Email-address field rendered at
+FULL WIDTH with the complete outlined box, the hint text, and a
+visible cursor at the text start (focused, empty). No degenerate
+measurement exists in the text field at all; the collapsed appearance
+was always the mid-animation frozen frame produced by input-starved
+frame flow (cont.163-166). The compose text-field measure/layout/draw
+pipeline is therefore exonerated end-to-end — the entire text-field
+leaf reduces to the shared invalidation-granularity/frame-cost leaf
+already scoped. What remains open from the cont.160/162 list: typed
+characters do not become visible in the field (key events dispatch to
+the AndroidComposeView but the text never updates — the focused_edit
+tracker stays None, and whether compose text input even reaches the
+field's input transformation is unverified); that input-path question
+is now testable for the first time via the FRAME_DELAY harness and is
+the next unit's opening probe, after which the only remaining leaf in
+this area is the shared frame-cost one. Capture saved as the focus
+canonical reference: the field-focused state is deterministic and
+visually correct.
+
+## cont.168 — input path verified functional: commitText reaches the compose input connection with handled=true
+
+The cont.167 open question is answered: with the FRAME_DELAY harness
+the scripted `type` events produce keydbg evidence of the full input
+chain working — key events scan the view tree, reach the
+AndroidComposeView, and `commitText` is invoked on the compose
+`NullableInputConnectionWrapperApi34` input connection returning
+**handled=true**. The focused_edit=None tracker reading from cont.160
+was a red herring — that tracker only applies to classic EditText;
+compose text input flows through the input-connection path, which is
+functional. Text was not yet visible in the cont.167 capture because
+at 2s frame throttling the edit-model update + recomposition + redraw
+lag the capture point — not because input fails. What this closes:
+every stage of the compose text-input pipeline (key dispatch → compose
+view → input connection → commit) is now verified working; the only
+open item in the entire text-input area is the shared frame-cost leaf
+(cont.165), whose fix makes all of this interactive at normal speed.
+That leaf is now the single highest-value target in the project: it
+gates real-time interactivity for every compose app. The cont.164-165
+evidence localizes it to invalidation granularity (draw-phase state
+writes triggering full recomposition) compounded by interpreter cost;
+the sharpest open sub-question remains which composables construct
+fresh mutable states per frame and why (the 110-per-frame anomaly).
+
+## cont.169 — unit boundary state: text-field leaf closed, frame-cost leaf fully scoped with attack order
+
+Closing state for the text-field unit: the leaf chain cont.160 →
+cont.168 is complete — the collapse never existed, the input path is
+verified functional end-to-end, and every alternative hypothesis was
+eliminated by direct measurement rather than inference. The frame-cost
+leaf that remains is scoped with a concrete attack order: (1) profile
+WHICH state objects are constructed per frame — the constructor-call-site
+probe is the sharpest instrument and needs mxtrace extended with a
+caller-snapshot at construction time (capture the enclosing method one
+frame up the invoke stack — the invoke frames are already linked, so
+recording the caller descriptor at constructor entry is a small,
+high-value instrumentation addition); (2) if the constructions localize
+to cursor/selection/focus state classes in foundation-text, the leaf
+is scoped remember failure there and the fix is in the equality or
+slot-key semantics those classes depend on; (3) if they distribute
+across the whole tree, the leaf is the slot table itself; (4) the
+invalidation granularity question (draw-phase writes recomposing) is
+attackable independently by tracing SnapshotStateObserver scope
+recording — whether draw-read states land in composition-observed
+scopes; (5) independently of all correctness work, the AOT object-path
+gap is the performance floor — every compose frame is interpreter-bound
+regardless of granularity. Verification state for this unit: canonical
+pixel checks unaffected (all probes env-gated dead code in default
+runs), dexrt 233/233 + framework 26/26 green at push time, K-9 focused
+field capture d4e4b8721618833619438efee8c2c673 recorded as the visual
+reference of correct focus rendering.
+
+## cont.170 — remember-failure theory refuted: state constructions are structural, not per-frame; leaf is pure invalidation granularity + interpreter cost
+
+The cont.164 prime suspect is falsified by caller-attributed
+constructor tracing (new OVELO_CALLSTACK shadow-stack instrumentation
+— mxtrace constructor prints now name the invoking method one frame
+up): across a full FRAME_DELAY-throttled run, mutable-state
+constructions bucket at 178 in boot composition, 63 at the first
+navigation, 204 at the email-form composition — and **zero in every
+post-focus frame bucket**. Constructions are one-time structural
+events at screen composition, dominated by Updater.mutableStateOf
+(445/510 — the normal composition machinery). The earlier
+"110 constructions per frame" reading was a windowing artifact: the
+measured windows spanned many frames each. Compose's remember/slot
+table is exonerated, closing that line completely. What survives is
+the sharpened leaf: the ~650k-step frames contain recomposition and
+measure/record churn WITHOUT any state-recreation pathology — meaning
+draw-phase animation frames (cursor blink) drive full composition work
+they should never trigger. The invalidation-granularity question is
+now the single open correctness item: trace SnapshotStateObserver
+scope recording to determine whether draw-read states land in
+composition/layout-observed scopes (the exact probe: filter
+ObservedScopeMap record/notify methods with CALLSTACK attribution
+during a cursor-blink frame and compare against the scopes the states
+were actually read in). Beneath it the interpreter-cost floor stands
+as the independent performance item. All instrumentation from this
+unit is committed env-gated; dexrt 233/233 + framework 26/26 green.
+
+## cont.171 — frame-cost profiling verdict: no silver-bullet hotspot; cost is intrinsic compose machinery; attack options ranked
+
+Instruction-level profiling of heavy frames (stall-total sampler at
+200k-step granularity, whole-run aggregation) shows the hot leaf
+methods are exactly the legitimate compose runtime machinery —
+SlotWriter.dataIndexToDataAddress (gapbuffer slot math),
+SnapshotKt.readable (per-read snapshot resolution),
+MutableScatterSet.findAbsoluteInsertIndex (scatter probing), plus a
+long tail of one-off compose/kotlinx frames. No runtime bug, no
+wasteful loop, no collision catastrophe: identityHashCode is the
+object handle (unique, well-distributed), the pcmap is dense, and the
+scatter probing is normal compose collection behavior. The cost is
+intrinsic: compose recomposition/measure/record work executed in a
+bytecode interpreter, amplified by continuous infinite animations
+(cursor blink) that legitimately schedule frames forever. Implications
+ranked for the next units: (1) INVALIDATION GRANULARITY remains a real
+correctness bug worth fixing on its own evidence — 15-66 restart
+groups recomposing per cursor-blink frame exceeds what the blink can
+legitimately invalidate (in correct compose it is draw-only), so
+something still over-reads animation state in composition scope; the
+fix reduces group count per frame, dividing cost proportionally.
+(2) INTERPRETER PER-STEP COST is the floor — every step pays a
+OnceLock-gated flag check plus dbg_flag thread-local scans (ITRACE
+check per instruction); hoisting those out of step() is a small,
+safe, measurable win worth doing as its own unit. (3) AOT object-path
+compilation is the structural performance project — multi-session,
+should be planned deliberately rather than grown into. (4) The
+product-level mitigation question — whether continuous cosmetic
+animations may be throttled harder by default (FRAME_DELAY beyond
+16ms) — is a product decision: it trades animation fidelity for
+interactivity in a way only the user can sign off. RECORDED AS
+NEEDS-DECISION: default frame pacing policy for infinite animations.
+Meanwhile OVELO_FRAME_DELAY remains the experiment harness. Separately
+re-confirmed closed this unit per the standing checklist: Room
+TEXT-null dismissal (cont.20/25-26), migration-98 dismissal
+(cont.20 + reaffirmed), callbackFlow no-residual (cont.20), spinner
+leaf closed (cont.63/147) — all four stand as recorded, no new
+evidence contradicting any of them.
+
+## cont.172 — snapshot observation machinery confirmed structurally active; per-method invocation-count data
+
+MXTRACE counts on the snapshot machinery (throttled focus run):
+ObservedScopeMap.recordRead hit the 512 print cap — read scopes ARE
+being recorded continuously; ObservedScopeMap.recordInvalidation fired
+301 times — writes ARE invalidating scopes; observeReads/512+ and
+drainChanges/122 — the drain loop runs. So the recording pipeline is
+structurally alive, not missing wholesale. The remaining granularity
+question — whether cursor-blink writes invalidate COMPOSITION scopes
+(over-invalidation) or only draw scopes (correct) — cannot be answered
+by method counts because the scope object identity is not visible in
+the trace; it requires either object-level introspection in
+ObservedScopeMap or dex-level reading of which lambda CoreTextField
+passes as the observation scope. Noted for the next probe: the focus
+tap fired at line 2633 of 2802 — with MXTRACE enabled the interpreter
+slowdown is severe enough that 50s throttled runs barely reach the
+post-focus window; future probes must script the focus tap earlier or
+drop MXSAMPLE-level overheads. Also measured: TextKt
+ExternalSyntheticLambda3 invocations cluster pre-focus (initial
+composition) and vanish post-focus — composition itself is NOT
+re-running wholesale post-focus at the top level, which weakens the
+over-invalidation framing and suggests the 15-66 restart groups per
+frame measured earlier may be local correct recomposition of the text
+field subtree (the cursor blink path in compose foundation does
+include recomposition-adjacent invalidation in some versions). The
+granularity leaf is hereby DOWNGRADED from 'correctness bug' to
+'unproven either way'; the cost leaf stands regardless.
+
+## cont.173 — native-level profiling verdict: flat distribution, no silver bullet; ranked microarchitectural cost centers
+
+Sampled the running VM with macOS `sample` (8s window mid-run, K-9
+focus workload). Self-time across the dex worker is spread thin —
+largest single frames: invoke_inner body 130, Surface::src_over 120
+(host compositing, legitimate), step body 108, thread-local access
+infrastructure 88, str PartialEq 90, exec_frame machinery 74+74+64+62+61,
+vec indexing ~150 across instantiations, hashing (foldhash+hashbrown)
+~107, dbg_flag 45, jdk::call/desc_is_a/call_builtin ~137. Cumulatively
+invoke_inner covers ~4353/4345 samples — i.e. the worker spends
+essentially all wall time inside the interpreter, but no single frame
+exceeds ~3% self time. CONCLUSIONS: (1) the per-step cost of ~1us is
+death by a thousand cuts — interpreter bookkeeping, cache-key string
+hashing/comparison (the String-keyed caches — named_chain_cache keyed
+by (GIdx,String,String), super_desc_cache/assignable_desc_cache keyed
+by descriptor strings — re-hash and re-compare heap strings on every
+hit), thread-local scans, and reference-counted/vector copying in the
+invoke path. (2) Ranked feasible microarchitectural wins: (a) re-key
+the hot resolution caches by integer GIdx tuples instead of Strings —
+kills most of the foldhash+strcmp+hashbrown time, maybe 8-15%;
+(b) hoist thread-local caching behind struct fields or plain statics —
+the dbg_flag pattern ITRACE static-cache fix (already landed, ~15%
+steps/ms improvement measured) generalizes to the per-invoke CRYPTODBG
+scan and per-return RETDBG scan; (c) invoke argument marshalling —
+every dex invoke allocates a fresh Vec<V> then copies it again into the
+callee frame — a small-vector or slice-passing redesign touches the
+hottest path but is invasive (hundreds of call sites). (3) The
+transformative win remains selective native compilation (AOT) of hot
+compose leaf methods — the profile shows individual leaf dex methods
+never dominate, so even perfect native compilation of the top 5 leafs
+would capture well under 20%; only broad-coverage compilation pays.
+This makes AOT strictly a planned multi-session project, not an
+incremental one. (4) GC fully exonerated: forced collections at idle
+free exactly 0 with byte-identical census counts across ticks — the
+heap is genuinely stable, no leak, no garbage accumulation; the idle
+app allocates nothing. (5) Heap composition is healthy: top entries
+are compose state records and lambdas at expected counts.
+
+## cont.174 — REGRESSION DISCOVERED: tasks.org renders blank-white at HEAD; bisect partial, store exonerated as sole cause unclear, repro documented
+Canonical pixel verification after the ITRACE static-cache change:
+K-9 welcome md5 525733745ceb0fee9fc31a9949153b94 EXACT canonical
+match; sudoku 3e5505db02f6d0aa9e3719244031b39e EXACT match; but
+tasks.org renders PURE WHITE (deterministic md5 62e9c34829fb98c300eda633c8a601ab
+at both 22s and 40s captures — not a timing artifact). Diagnosis so
+far: (1) the render pipeline EXECUTES — OVELO_TRAVDBG shows 10
+traversals with layout+draw completing in ms=10; (2) OVELO_PIXDBG:
+360x640 surface, nonwhite=0, rejects=0, ok=230400 (=360*640, the
+full-window WHITE background fill lands), colors=[] — zero colored
+content is ever drawn: the view tree is effectively empty; (3) NOT
+caused by PR #560 (context attribution tags) — the parent commit
+782ea0f8 reproduces the byte-identical blank; (4) OVELO_VIEWDBG shows
+theme attribute lookup failures early in boot — ta_miss
+windowBackground/windowActionBar/windowNoTitle with set=0 — but these
+may predate the regression (unverified either way; during the
+cont.120-era the list rendered, whether with the same misses is not
+recorded); (5) fresh-store experiment inconclusive — first-run init
+didn't produce a window within 30s in the debug build, so
+store-corruption vs code-regression remains undiscriminated. The
+regression window is somewhere between the cont.120-era verification
+(tasks.org list+edit rendering confirmed) and now. NEXT STEPS scoped:
+(a) rerun the fresh-store test with a 60s+ window to finish the
+store-exoneration; (b) bisect the commit range — the window is large
+(parallel sessions land frequently) so bisect by capture-md5 with the
+deterministic blank 62e9c348 as the failure oracle and any non-blank
+as success; (c) the empty-view-tree + full-white-fill signature
+matches the historical 'loose receiver-class matching nulled
+view-inflation' failure mode documented in the jdk::call dispatch
+comments — inspect whether view inflation returns null/zero children
+by tracing FragmentInflater/LayoutInflater.createView completions.
+This unit takes precedence over performance work: a canonical app
+that rendered before renders blank now.
