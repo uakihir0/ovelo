@@ -5182,3 +5182,33 @@ navigate at all in most runs and some past "post-tap silence" was simply
 no-navigation. The one solid navigation-confirmed evidence chain remains
 fin2 (41 TaskEditFragment hits, degenerate frames) and the FRAMEPULSE
 success — both need revalidation under the corrected methodology.
+
+## cont.103 — PARADIGM SHIFT: the system is not frozen, it is CHURNING
+
+First navigation-confirmed co-traced run (TaskEditFragment lifecycle hits
+at 0.72-0.93 of log — real navigation). The frame chain NEVER dies
+post-tap: dispatchCallback re-posts continuously (25 pushes, last at 0.94
+of log), doFrame cycles carry HEAVY work (28k-33k dex steps each, 4-8ms
+wall) right up to the end of the run. CancellableContinuationImpl resumes
+main-attributed. Everything the freeze theory predicted is absent — the
+animation/recomposition machinery is processing at full speed, yet the
+edit screen never appears. THE DISEASE IS PERPETUAL CHURN, NOT FREEZE.
+
+Prime evidence: TaskEditFragment.initializeComponentContext fires ×15 in
+two clusters (×7 at 0.72-0.73, ×8 at 0.89-0.93) — a Hilt/DI method that
+runs ONCE per fragment instance on real Android. The fragment's component
+(and with it the composition) is being torn down and recreated in a loop.
+Each recreation re-composes, re-measures (into the degenerate zero-width
+state — the transition never settles), and re-triggers the next cycle.
+
+NEXT LEAF: what re-triggers initializeComponentContext. Candidates:
+(a) the fragment view is destroyed/recreated by fragment-manager
+transaction churn (op reorder/re-execution — check for repeated
+OP_ADD/OP_REPLACE in the backstack machinery); (b) a lifecycle effect
+re-firing — remember the recreate() no-op — verify recreate isn't somehow
+still tearing down the view hierarchy for fragments; (c) the composition
+disposed by the AndroidFragment interop cap-lift workaround (view.rs:8429
+— the StateFlow-collection workaround!) re-launched in a loop. (c) is the
+prime suspect: the workaround comment says the effect cannot restart —
+if it CAN restart but incompletely, the loop explains everything,
+including why boot-time content (composed once, never torn down) is fine.
