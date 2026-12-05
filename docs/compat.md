@@ -8952,3 +8952,27 @@ primitive itself is proven (cont.233 validation byte-exact); script
 timing composition is the remaining craft. Recommended iteration cost
 note: each probe cycle is ~95s wall — batch-coordinate verification
 via touchdbg hit lines rather than blind captures where possible.
+
+## cont.235 — deterministic typing iteration 2: navigation reaches the email screen reliably; focus-and-type remains the open leaf, exact status
+
+Second waitidle-composed iteration (wall-clock ladder + waitidle 1500
+before typing): the navigation now reliably reaches the email input
+screen — the waitidle composition works for screen-to-screen stepping
+— but the capture shows the field present and unfocused (no cursor,
+no text): the focus taps in the 368-416 ladder did not land the field
+this run, so the typed text went nowhere visible. Honest status of
+the typing-render question after three instrumented iterations: (a)
+key delivery and commitText acceptance are proven correct (cont.230);
+(b) within-boot persistence of the empty field in the cont.231 run
+remains unexplained — but every run since has failed to reproduce even
+the focused-empty state consistently, which now favors the
+navigation/focus variance explanation over a state-propagation
+regression; (c) resolving definitively requires the focus step itself
+to become deterministic — the ladder's tap coordinates target a field
+whose position shifts with transition timing, so even waitidle-composed
+scripts miss unless the tap waits for the field specifically. Next
+iteration shape recorded: use touchdbg hit lines to verify the focus
+tap actually hits the input field (not just any compose row) before
+typing — hit-verified stepping, not just idle-verified. Cost note:
+each iteration is ~90s wall; this closes today's investigation budget
+with the exact reproduction state documented.
