@@ -2389,6 +2389,28 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     items.iter().filter(|v| is_null(**v)).count()
                 );
             }
+            // One-arg `toArray(T[])` is an in-place contract: when the
+            // passed array fits, the elements must be written INTO it
+            // (spare capacity null-terminated) and the same array
+            // returned. Callers may ignore the return value entirely —
+            // androidx LocalBroadcastManager copies mPendingBroadcasts
+            // exactly that way, so skipping the in-place fill left the
+            // array all-null and the delivery loop died to an iget NPE
+            // on the first element (the tasks.org total-stall chain).
+            if let Some(V::Ref(ah)) = args.get(1).copied() {
+                let fits = matches!(vm.heap.get(ah), Some(Obj::Array { data, .. }) if data.len() >= items.len());
+                if fits {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                        for (i, v) in items.iter().enumerate() {
+                            data[i] = *v;
+                        }
+                        for slot in data.iter_mut().skip(items.len()) {
+                            *slot = V::Ref(0);
+                        }
+                    }
+                    return Ok(Some(Some(V::Ref(ah))));
+                }
+            }
             let elem = match args.get(1) {
                 Some(V::Ref(ah)) => match vm.heap.get(*ah) {
                     Some(Obj::Array { elem, .. }) => elem.clone(),
@@ -6408,6 +6430,71 @@ mod set_tests {
         .is_ok());
         assert_eq!(list_get(&vm, copy, 0), Some(high));
         assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn to_array_fills_argument_array_in_place() {
+        // `toArray(T[])` is an in-place contract when the passed array
+        // fits — callers may ignore the return value (androidx
+        // LocalBroadcastManager does exactly that). Regression: the shim
+        // used to allocate a fresh array and leave the argument null-filled.
+        let mut vm = tree_vm();
+        let list = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(&mut vm, "<init>", "()V", &[V::Ref(list)]).is_ok());
+        let one = super::super::boxed_integer(&mut vm, 1);
+        let two = super::super::boxed_integer(&mut vm, 2);
+        assert_eq!(add(&mut vm, list, one), 1);
+        assert_eq!(add(&mut vm, list, two), 1);
+        let arr_v = super::super::arr(
+            &mut vm,
+            "Ljava/lang/Object;",
+            vec![V::Ref(0), V::Ref(0)],
+        );
+        let out = list_call(
+            &mut vm,
+            "toArray",
+            "([Ljava/lang/Object;)[Ljava/lang/Object;",
+            &[V::Ref(list), arr_v],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        let V::Ref(ah) = arr_v else { panic!("array ref") };
+        // Same array returned, and the elements are written INTO it.
+        assert!(matches!(out, Some(V::Ref(r)) if r == ah));
+        let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) else {
+            panic!("array object")
+        };
+        assert_eq!(data.len(), 2);
+        assert!(data[..2].contains(&one) || data[..2].contains(&two));
+        assert!(data.iter().all(|v| !super::is_null(*v)));
+    }
+
+    #[test]
+    fn to_array_null_terminates_spare_capacity() {
+        let mut vm = tree_vm();
+        let list = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(&mut vm, "<init>", "()V", &[V::Ref(list)]).is_ok());
+        let one = super::super::boxed_integer(&mut vm, 1);
+        assert_eq!(add(&mut vm, list, one), 1);
+        let arr_v = super::super::arr(
+            &mut vm,
+            "Ljava/lang/Object;",
+            vec![V::Ref(0), V::Ref(0), V::Ref(0)],
+        );
+        assert!(list_call(
+            &mut vm,
+            "toArray",
+            "([Ljava/lang/Object;)[Ljava/lang/Object;",
+            &[V::Ref(list), arr_v],
+        )
+        .is_ok());
+        let V::Ref(ah) = arr_v else { panic!("array ref") };
+        let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) else {
+            panic!("array object")
+        };
+        assert_eq!(data[0], one);
+        assert!(super::is_null(data[1]), "spare slot must be null-terminated");
     }
 
     #[test]

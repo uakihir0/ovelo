@@ -3252,3 +3252,36 @@ determine where the receiver reference should have been assigned
 (lazy init? a field of the tracker? a companion?) and why it is null
 here — constructor path never executed, a shimmed method stub that
 should have created it, or a static-init ordering gap.
+
+## FIXED: Collection.toArray(T[]) violates the in-place contract — the NPE root (Dec 5 cont. 26)
+
+Root cause of the FileLock.lockChannel NPE (cont. 25), confirmed by dex
+disassembly: androidx LocalBroadcastManager's delivery loop copies
+mPendingBroadcasts via the one-arg `toArray(T[])` and then reads the
+ARRAY ITSELF — no move-result after the invoke; the in-place fill is
+the whole contract. The shim allocated a fresh array and returned it,
+never writing the argument, so the loop's first aget read null and the
+iget on it threw — killing Room3's invalidation delivery on the main
+thread before the first suspension, every time.
+
+Fix: when the passed array fits, write the elements into it in place,
+null-terminate spare capacity (Java spec), return the same array.
+Regression tests `to_array_fills_argument_array_in_place` and
+`to_array_null_terminates_spare_capacity` — both verified failing
+without the fix (neutralized-fit experiment) and passing with it.
+Suite 196/196 green.
+
+Behavioral delta (DBDBG timelines): pre-fix all db activity died at
+t≈2-3s permanently except 55s-timeout revivals; post-fix the Room
+invalidation tracker polls continuously (`room_table_modification_log`
+x11, `changes()` x8 after t6) and real app queries fire at t43 —
+tagdata/places drawer counts, geofence joins, notification reads. The
+FileLock NPE count is zero across runs.
+
+Residual: the main list row query still does not fire and the list
+renders empty (loading spinner completes — a state change from the
+spinner-forever variant). The invalidation traffic observed is all
+WorkManager-db; nothing invalidates the app db's tasks table because
+the initial emission chain for the list flow still dies upstream of
+the query. Next: trace the list-flow collection dispatch — where the
+initial emit suspends and whether its resumption lands.
