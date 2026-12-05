@@ -8864,21 +8864,77 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "getPathSegments"
         | "getUserInfo" => {
             if name == "getQueryParameter" {
-                // ?k=v&k2=v2 lookup
+                // AOSP decodes keys and values through UriCodec with
+                // convertPlus=true, the query ends at the fragment, and a
+                // missing key answers null — the old arm compared the raw
+                // encoded key, returned the percent-encoded value, let
+                // "#fragment" bleed into the last value, and answered ""
+                // for absent keys, breaking absent-vs-empty checks and
+                // mangling every non-ASCII or escaped query value.
                 let key = sv(vm, args[1]).unwrap_or_default();
-                let q = text.split('?').nth(1).unwrap_or("");
-                let v = q
-                    .split('&')
-                    .find_map(|kv| {
-                        let (k, v) = kv.split_once('=')?;
-                        if k == key {
-                            Some(v.to_string())
-                        } else {
-                            None
+                let decode = |enc: &str| -> String {
+                    let tb = enc.as_bytes();
+                    let mut bytes: Vec<u8> = Vec::with_capacity(tb.len());
+                    let mut i = 0;
+                    while i < tb.len() {
+                        match tb[i] {
+                            b'%' if i + 2 < tb.len() => {
+                                let hex = |b: u8| -> Option<u8> {
+                                    match b {
+                                        b'0'..=b'9' => Some(b - b'0'),
+                                        b'a'..=b'f' => Some(b - b'a' + 10),
+                                        b'A'..=b'F' => Some(b - b'A' + 10),
+                                        _ => None,
+                                    }
+                                };
+                                match (hex(tb[i + 1]), hex(tb[i + 2])) {
+                                    (Some(h), Some(l)) => {
+                                        bytes.push(h * 16 + l);
+                                        i += 3;
+                                    }
+                                    // Lenient decode — malformed sequences
+                                    // pass through as-is (UriCodec with
+                                    // throwOnFailure=false).
+                                    _ => {
+                                        bytes.push(b'%');
+                                        i += 1;
+                                    }
+                                }
+                            }
+                            b'+' => {
+                                bytes.push(b' ');
+                                i += 1;
+                            }
+                            c => {
+                                bytes.push(c);
+                                i += 1;
+                            }
                         }
-                    })
-                    .unwrap_or_default();
-                Some(Some(jstr(vm, &v)))
+                    }
+                    String::from_utf8_lossy(&bytes).into_owned()
+                };
+                let after_scheme = text.split('?').nth(1).unwrap_or("");
+                let q = after_scheme.split('#').next().unwrap_or("");
+                let mut found: Option<Option<String>> = None;
+                for kv in q.split('&') {
+                    if kv.is_empty() {
+                        continue;
+                    }
+                    let (k, v) = match kv.split_once('=') {
+                        Some((k, v)) => (k, Some(v)),
+                        None => (kv, None),
+                    };
+                    if decode(k) == key {
+                        found = Some(v.map(decode));
+                        break;
+                    }
+                }
+                match found {
+                    Some(Some(v)) => Some(Some(jstr(vm, &v))),
+                    // Key present without '=' or key absent: null either
+                    // way per AOSP (bare keys yield a null value).
+                    _ => Some(Some(V::Ref(0))),
+                }
             } else if name == "getPathSegments" {
                 // AOSP returns the path segments only — scheme and
                 // authority excluded. Glide's ResourceUriParser (and
@@ -21995,5 +22051,55 @@ mod intent_replace_extras_tests {
             Some(V::I32(7))
         ));
         let _ = &mut bundle;
+    }
+}
+
+#[cfg(test)]
+mod uri_query_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn query_param(vm: &mut Vm, uri_text: &str, key: &str) -> Option<String> {
+        let src = jstr(vm, uri_text);
+        let uri = crate::jdk::call(vm, "Landroid/net/Uri;", "parse", "", &[src])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("parse");
+        let k = jstr(vm, key);
+        match crate::jdk::call(vm, "Landroid/net/Uri;", "getQueryParameter", "", &[uri, k]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => sv(vm, V::Ref(h)),
+            Ok(Some(Some(_))) => None,
+            _ => panic!("getQueryParameter unresolved"),
+        }
+    }
+
+    #[test]
+    fn query_parameter_decodes_values_and_distinguishes_absent() {
+        let mut vm = test_vm();
+        let uri = "https://example.com/p?q=a%20b+c&empty=&bare&enc=%E3%81%82#frag";
+        // percent-decoding and plus-as-space
+        assert_eq!(query_param(&mut vm, uri, "q").as_deref(), Some("a b c"));
+        // percent-encoded non-ASCII round-trips
+        assert_eq!(query_param(&mut vm, uri, "enc").as_deref(), Some("あ"));
+        // present-but-empty stays empty (not null)
+        assert_eq!(query_param(&mut vm, uri, "empty").as_deref(), Some(""));
+        // absent key answers null, not ""
+        assert_eq!(query_param(&mut vm, uri, "missing"), None);
+        // fragment must not bleed into the last value
+        let u2 = "https://example.com/p?last=v1#section";
+        assert_eq!(query_param(&mut vm, u2, "last").as_deref(), Some("v1"));
     }
 }
