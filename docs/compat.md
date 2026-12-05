@@ -7309,3 +7309,31 @@ TEXT-null dismissal (cont.20/25-26), migration-98 dismissal
 (cont.20 + reaffirmed), callbackFlow no-residual (cont.20), spinner
 leaf closed (cont.63/147) — all four stand as recorded, no new
 evidence contradicting any of them.
+
+## cont.172 — snapshot observation machinery confirmed structurally active; per-method invocation-count data
+
+MXTRACE counts on the snapshot machinery (throttled focus run):
+ObservedScopeMap.recordRead hit the 512 print cap — read scopes ARE
+being recorded continuously; ObservedScopeMap.recordInvalidation fired
+301 times — writes ARE invalidating scopes; observeReads/512+ and
+drainChanges/122 — the drain loop runs. So the recording pipeline is
+structurally alive, not missing wholesale. The remaining granularity
+question — whether cursor-blink writes invalidate COMPOSITION scopes
+(over-invalidation) or only draw scopes (correct) — cannot be answered
+by method counts because the scope object identity is not visible in
+the trace; it requires either object-level introspection in
+ObservedScopeMap or dex-level reading of which lambda CoreTextField
+passes as the observation scope. Noted for the next probe: the focus
+tap fired at line 2633 of 2802 — with MXTRACE enabled the interpreter
+slowdown is severe enough that 50s throttled runs barely reach the
+post-focus window; future probes must script the focus tap earlier or
+drop MXSAMPLE-level overheads. Also measured: TextKt
+ExternalSyntheticLambda3 invocations cluster pre-focus (initial
+composition) and vanish post-focus — composition itself is NOT
+re-running wholesale post-focus at the top level, which weakens the
+over-invalidation framing and suggests the 15-66 restart groups per
+frame measured earlier may be local correct recomposition of the text
+field subtree (the cursor blink path in compose foundation does
+include recomposition-adjacent invalidation in some versions). The
+granularity leaf is hereby DOWNGRADED from 'correctness bug' to
+'unproven either way'; the cost leaf stands regardless.
