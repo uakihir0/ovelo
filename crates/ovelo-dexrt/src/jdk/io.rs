@@ -8894,9 +8894,16 @@ pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Opti
                 _ => 0,
             };
             // stream_finish writes pending ciphertext into the sink — an
-            // output-only operation; input streams close silently.
+            // output-only operation; input streams close silently. The
+            // stream object is dex-allocated (Obj::Instance) whenever its
+            // <init> only sets pseudo fields, so key on the class desc
+            // either way.
             let is_output = match vm.heap.get(this) {
                 Some(Obj::Host { desc, .. }) => desc == "Ljavax/crypto/CipherOutputStream;",
+                Some(Obj::Instance { class_idx, .. }) => vm
+                    .type_desc_of(*class_idx)
+                    .map(|d| d == "Ljavax/crypto/CipherOutputStream;")
+                    .unwrap_or(false),
                 _ => false,
             };
             if is_output {
@@ -8905,7 +8912,7 @@ pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Opti
             if name == "close" {
                 if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
                     if inner != 0 {
-                        let _ = stream_call(vm, "close", &[V::Ref(inner)]);
+                        stream_forward0(vm, inner, "close");
                     }
                 }
             }

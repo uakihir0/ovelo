@@ -7903,6 +7903,58 @@ impl Vm {
                 // sparse (bare Object super) for the assignability test —
                 // the guard broke legitimate dispatch (interface-parent
                 // declares) while never firing for true family mismatches.
+                // Resolution-independent output-stream routing: dex
+                // close/flush/write on host zip/cipher/digest output
+                // streams often resolves to interface or superclass
+                // owners (Closeable/OutputStream/FilterOutputStream)
+                // whose host arms no-op — silently dropping the whole
+                // KDBX write chain (content never compressed/encrypted,
+                // payload all zeros). Key on the receiver's host desc,
+                // same pattern as the cipher-recv routing above.
+                let recv_stream_desc = match self.heap.get(recv) {
+                    Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                    // Dex-allocated JDK streams stay Obj::Instance when
+                    // their <init> only sets pseudo fields (CipherOutput-
+                    // Stream) — resolve the class desc so the routing
+                    // still fires; otherwise writes fall through to the
+                    // raw pass-through and the payload lands unencrypted.
+                    Some(Obj::Instance { class_idx, .. }) => {
+                        self.type_desc_of(*class_idx).ok()
+                    }
+                    _ => None,
+                };
+                if let Some(d) = recv_stream_desc.as_deref() {
+                    let zip = d == "Ljava/util/zip/GZIPOutputStream;"
+                        || d == "Ljava/util/zip/DeflaterOutputStream;";
+                    let ciphstream = d == "Ljavax/crypto/CipherOutputStream;"
+                        || d == "Ljavax/crypto/CipherInputStream;";
+                    let digout = d == "Ljava/security/DigestOutputStream;";
+                    if zip || ciphstream || digout {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            if matches!(
+                                ms.1.as_str(),
+                                "write" | "flush" | "close" | "finish"
+                            ) {
+                                let r = if zip {
+                                    jdk::io::gzip_out_stream_call(self, &ms.1, &args)
+                                } else if ciphstream {
+                                    jdk::io::cipher_stream_call(self, &ms.1, &args)
+                                } else {
+                                    jdk::io::digest_output_stream_call(self, &ms.1, &args)
+                                };
+                                if let Ok(Some(r)) = r {
+                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                        println!("[cryptodbg] stream-recv {}", ms.1);
+                                    }
+                                    if let Some(v) = r {
+                                        return Ok(Some(v));
+                                    }
+                                    return Ok(None);
+                                }
+                            }
+                        }
+                    }
+                }
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
                     Err(_) => {
@@ -7991,50 +8043,6 @@ impl Vm {
                                     return Ok(Some(v));
                                 }
                                 return Ok(None);
-                            }
-                        }
-                    }
-                }
-                // Resolution-independent output-stream routing: dex
-                // close/flush/write on host zip/cipher/digest output
-                // streams often resolves to interface or superclass
-                // owners (Closeable/OutputStream/FilterOutputStream)
-                // whose host arms no-op — silently dropping the whole
-                // KDBX write chain (content never compressed/encrypted,
-                // payload all zeros). Key on the receiver's host desc,
-                // same pattern as the cipher-recv routing above.
-                let recv_stream_desc = match self.heap.get(recv) {
-                    Some(Obj::Host { desc, .. }) => Some(desc.clone()),
-                    _ => None,
-                };
-                if let Some(d) = recv_stream_desc.as_deref() {
-                    let zip = d == "Ljava/util/zip/GZIPOutputStream;"
-                        || d == "Ljava/util/zip/DeflaterOutputStream;";
-                    let ciphstream = d == "Ljavax/crypto/CipherOutputStream;"
-                        || d == "Ljavax/crypto/CipherInputStream;";
-                    let digout = d == "Ljava/security/DigestOutputStream;";
-                    if zip || ciphstream || digout {
-                        if let Ok(ms) = self.method_sig(midx) {
-                            if matches!(
-                                ms.1.as_str(),
-                                "write" | "flush" | "close" | "finish"
-                            ) {
-                                let r = if zip {
-                                    jdk::io::gzip_out_stream_call(self, &ms.1, &args)
-                                } else if ciphstream {
-                                    jdk::io::cipher_stream_call(self, &ms.1, &args)
-                                } else {
-                                    jdk::io::digest_output_stream_call(self, &ms.1, &args)
-                                };
-                                if let Ok(Some(r)) = r {
-                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
-                                        println!("[cryptodbg] stream-recv {}", ms.1);
-                                    }
-                                    if let Some(v) = r {
-                                        return Ok(Some(v));
-                                    }
-                                    return Ok(None);
-                                }
                             }
                         }
                     }
