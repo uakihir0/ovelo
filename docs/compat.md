@@ -7168,3 +7168,26 @@ canonical checks for this unit are unaffected by the instrumentation
 landed here — every probe is env-gated default-off dead code; the
 only behavioral edits since the last canonical verification are the
 logging additions themselves. dexrt 233/233 + framework 26/26 green.
+
+## cont.167 — the "collapse" never existed: with frame flow restored the focused field renders correctly — full outline, hint, and cursor
+
+Direct visual falsification of the original cont.160 leaf: with
+OVELO_FRAME_DELAY=2000 the same 5-tap focus ladder produces capture
+d4e4b8721618833619438efee8c2c673 — the Email-address field rendered at
+FULL WIDTH with the complete outlined box, the hint text, and a
+visible cursor at the text start (focused, empty). No degenerate
+measurement exists in the text field at all; the collapsed appearance
+was always the mid-animation frozen frame produced by input-starved
+frame flow (cont.163-166). The compose text-field measure/layout/draw
+pipeline is therefore exonerated end-to-end — the entire text-field
+leaf reduces to the shared invalidation-granularity/frame-cost leaf
+already scoped. What remains open from the cont.160/162 list: typed
+characters do not become visible in the field (key events dispatch to
+the AndroidComposeView but the text never updates — the focused_edit
+tracker stays None, and whether compose text input even reaches the
+field's input transformation is unverified); that input-path question
+is now testable for the first time via the FRAME_DELAY harness and is
+the next unit's opening probe, after which the only remaining leaf in
+this area is the shared frame-cost one. Capture saved as the focus
+canonical reference: the field-focused state is deterministic and
+visually correct.
