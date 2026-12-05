@@ -10870,7 +10870,7 @@ fn measure_child(
     }
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
-            "[viewdbg] measureChild h{child} lp={lp_w}x{lp_h} used={w_used},{h_used} in={pw:#x}/{ph:#x} -> {ws:#x}/{hs:#x}"
+            "[viewdbg] measureChild h{child} lp={lp_w}x{lp_h} used={w_used},{h_used} in={pw:#x}/{ph:#x} -> {ws:#x}/{hs:#x} steps={}", vm.total_steps
         );
     }
     if let Err(e) = vm.call_virtual(child, "measure", &[V::I32(ws), V::I32(hs)]) {

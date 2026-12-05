@@ -2324,6 +2324,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut dex_frame = 0u32;
     let mut dex_grab = false;
     let mut focus_sent_for: Option<u32> = None;
+    let mut focus_pending_since: Option<(u32, u32)> = None;
     // Some androidx DrawerLayout versions animate close through dex code
     // that the host bridge cannot yet drive to completion. Game lifecycle
     // scripts are therefore retained as a narrow fallback signal: the
@@ -2569,7 +2570,43 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     vm.set_window_size(win_w, win_h);
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
                     if std::env::var_os("OVELO_FOCUSDBG").is_some() {
-                        eprintln!("[focusdbg] frame={dex_frame} layout-pass-done");
+                        eprintln!(
+                            "[focusdbg] frame={dex_frame} layout-pass-done steps={}",
+                            vm.total_steps
+                        );
+                    }
+                    if focus_sent_for != Some(*this) {
+                        // AOSP delivers onWindowFocusChanged after the
+                        // window's first traversal. The dispatch must
+                        // follow a layout pass that actually measured the
+                        // activity's content: games read view widths in
+                        // the callback to size their content (secuso 2048
+                        // tiles derive from the board width) and corrupt
+                        // their layout params when focus arrives first.
+                        // Wait a few iterations: the freshly launched
+                        // activity's content only enters the measured
+                        // tree after its first materialization cycle.
+                        let since = match focus_pending_since {
+                            Some((h, f)) if h == *this => f,
+                            _ => {
+                                focus_pending_since = Some((*this, dex_frame));
+                                dex_frame
+                            }
+                        };
+                        if dex_frame >= since + 8 {
+                            if std::env::var_os("OVELO_FOCUSDBG").is_some() {
+                                eprintln!(
+                                    "[focusdbg] frame={dex_frame} FOCUS-FIRE h{} steps={}",
+                                    *this, vm.total_steps
+                                );
+                            }
+                            let _ = vm.call_virtual(
+                                *this,
+                                "onWindowFocusChanged",
+                                &[ovelo_dexrt::V::I32(1)],
+                            );
+                            focus_sent_for = Some(*this);
+                        }
                     }
                 }
             }
@@ -2582,16 +2619,6 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if !vm.view_is_attached(h) {
                     vm.view_window_attached(h);
                 }
-            }
-            if focus_sent_for != Some(*this) {
-                // Views have been given their first attach chance, and
-                // the window is already open. Activities use focus to
-                // unpause; a newly foregrounded activity needs it too.
-                if std::env::var_os("OVELO_FOCUSDBG").is_some() {
-                    eprintln!("[focusdbg] frame={dex_frame} FOCUS-FIRE h{}", *this);
-                }
-                let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
-                focus_sent_for = Some(*this);
             }
         }
         if let Some((vm, _)) = &mut guest {
