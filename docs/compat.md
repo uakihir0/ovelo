@@ -6696,3 +6696,37 @@ screen; a single tap at (180,434) is unreliable — hit-testing exactness
 unverified. The blank-screen md5 is 940325c7e16a7184f6e21cdf3b55b770;
 the correct welcome md5 is 525733745ceb0fee9fc31a9949153b94 (visually
 VERIFIED correct — see cont.145; never trust md5 alone for correctness).
+
+## cont.152 — LEAF PINPOINTED: SeekableTransitionState.waitForComposition suspension never resumes
+
+The MXTRACE run across the tap boundary is decisive. Post-navigation
+the transition machinery is hot — hundreds of isSeeking/getCurrentState
+evaluations — but the progression evidence is exact:
+`SeekableTransitionState$snapTo$2.invokeSuspend` fires and inside it
+`access$waitForComposition` — and the transition stays frozen with both
+destinations composed forever after. The transition is SEEK-driven
+(seekToFraction/setFraction fire 25-27×) rather than played; the
+snapTo that should complete it suspends in waitForComposition — which
+waits for the recomposer to apply the new target state and signal back
+— and that suspension NEVER RESUMES on this VM. Every visible symptom
+follows: both destinations stay in the capture stream intermixed, the
+container never reaches its settled measure (1x1 capture size), nothing
+repaints.
+
+This is the same primitive as the documented cont.278 tasks.org leaf
+(waitForComposition park) — in tasks.org the navigation flow apparently
+escapes it (edit screen renders), so either tasks.org's transitions
+complete through a different path or its nav uses non-seeked
+transitions. The fix target is therefore NOT the transition machinery
+but the suspension-resumption primitive underneath: the
+snapshot/composition-apply signal waitForComposition parks on.
+Next unit: identify what waitForComposition suspends on (in compose
+1.7 it parks on a snapshot mutation observer / recomposer apply
+completion — likely a kotlinx suspension whose resumption is enqueued
+on the AndroidUiDispatcher or the snapshot apply observer) — instrument
+the exact continuation's dispatch and check whether the enqueue is
+mis-attributed to a worker thread or never fires. The dex frames for
+SeekableTransitionState in K-9's dex will show the exact monitor/flow
+it awaits. Single most valuable next artifact: the disassembly of
+SeekableTransitionState.waitForComposition and its completion signal
+path.
