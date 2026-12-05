@@ -813,6 +813,40 @@ impl Heap {
 
     /// Allocate; returns the handle (1-based; 0 is reserved for null).
     pub fn alloc(&mut self, o: Obj) -> u32 {
+        // Allocation-kind census (cont.200 decision input): what churns
+        // through the heap decides whether the flat-slot redesign's
+        // allocation/GC-side payoff is real. Instance-heavy churn
+        // justifies it; array/string-dominated churn kills it.
+        static ACEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ACEN.get_or_init(|| std::env::var_os("OVELO_ALLOCCENSUS").is_some()) {
+            thread_local! {
+                static KINDS: std::cell::RefCell<[u64; 8]> =
+                    const { std::cell::RefCell::new([0; 8]) };
+                static AN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let k = match &o {
+                Obj::Instance { .. } => 0,
+                Obj::Array { .. } => 1,
+                Obj::Str(_) => 2,
+                Obj::Class { .. } => 3,
+                Obj::Throwable { .. } => 4,
+                Obj::Host { .. } => 5,
+                _ => 6,
+            };
+            KINDS.with(|c| c.borrow_mut()[k] += 1);
+            let n = AN.with(|c| {
+                let v = c.get() + 1;
+                c.set(v);
+                v
+            });
+            if n.is_multiple_of(200_000) {
+                let c = KINDS.with(|c| *c.borrow());
+                eprintln!(
+                    "[alloccen] inst={} arr={} str={} class={} thr={} host={} other={}",
+                    c[0], c[1], c[2], c[3], c[4], c[5], c[6]
+                );
+            }
+        }
         if let Some(h) = self.free.pop() {
             self.objs[h as usize - 1] = Some(o);
             return h;
