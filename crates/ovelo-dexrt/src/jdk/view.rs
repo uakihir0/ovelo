@@ -5930,8 +5930,16 @@ pub(crate) fn call(
             Some(Some(V::I32(fired as i32)))
         }
         "setVisibility" => {
-            pseudo_set(vm, this, P_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
-            mark_layout_requested(vm, this);
+            let nv = args.get(1).copied().unwrap_or(V::I32(0));
+            // AOSP View.setVisibility short-circuits when the visibility
+            // bits are unchanged; re-invalidating on every call feeds a
+            // measure-invalidate loop in dex code that defensively
+            // re-asserts visibility each pass.
+            let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            pseudo_set(vm, this, P_VIS, nv);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
@@ -6713,15 +6721,23 @@ pub(crate) fn call(
             Some(None)
         }
         "setMinimumWidth" => {
-            pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
+            let nv = V::I32(vint(args.get(1)));
+            let changed = pseudo_get(vm, this, P_MINW) != Some(nv);
+            pseudo_set(vm, this, P_MINW, nv);
             pseudo_set(vm, this, P_MINW_SET, V::I32(1));
-            mark_layout_requested(vm, this);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "setMinimumHeight" => {
-            pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
+            let nv = V::I32(vint(args.get(1)));
+            let changed = pseudo_get(vm, this, P_MINH) != Some(nv);
+            pseudo_set(vm, this, P_MINH, nv);
             pseudo_set(vm, this, P_MINH_SET, V::I32(1));
-            mark_layout_requested(vm, this);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "setSingleLine" => {
