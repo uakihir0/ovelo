@@ -6084,3 +6084,53 @@ fix: re-run the edit-screen pixel check — compose chrome (scaffold
 background, top bar, icons) should appear, and K-9 content should
 materialize. Regression test: a dexrt unit invoking an interface method
 implemented only on a concrete class with a multi-arg signature.
+
+## cont.132 — cont.131 REFUTED: the "terminal leaf" was an mtrace instrumentation artifact; compose draw implementations DO execute
+
+**The reversal.** cont.131 pinned the terminal leaf as "invoke-interface
+accepts the call but AndroidCanvas.draw* never enters the interpreter".
+That conclusion was built on mtrace evidence, and mtrace keys on the
+**declared** invoke reference (`midx`), not the resolved target: for
+interface-dispatched calls the printed class is the interface
+(`Landroidx/compose/ui/graphics/Canvas;`), so filtering on
+`AndroidCanvas;.draw` structurally cannot match interface-dispatched
+entries — no matter how many times the implementation runs. The ×15
+save/restore hits that seemed to prove the filter worked were
+concrete-typed call sites (positioning code), not interface dispatch.
+
+**New instrumentation**: `OVELO_MXTRACE` logs the *resolved* method at
+`exec_frame` entry — the ground truth of interpreter entry. Result in a
+single tasks.org run (NO_AOT, edit-screen tap script):
+
+```
+33 AndroidCanvas.drawRect
+15 AndroidCanvas.drawLine-Wko1d7g
+15 AndroidCanvas.drawImageRect-HPBpro0
+ 8 AndroidCanvas.drawRoundRect
+ 5 AndroidCanvas.drawCircle-9KIMszo
+```
+
+The compose draw chain executes end-to-end into the AndroidCanvas
+implementations, and every one of them forwards to the framework canvas:
+the invoke-miss census shows `Canvas.drawRect(FFFFPaint)` ×33 on
+Host receivers (15 Canvas + 18 RecordingCanvas) — exactly matching the
+×33 entries. Host-class resolution misses are by design (no dex def);
+they fall through to `call_builtin` → `gfx::canvas_call`, which records
+`CanvasOp::Rect` etc. into the canvas's op vector (`rec()`).
+
+**Also eliminated this round**: the abstract-fallback silent-no-op path
+(code_off == 0 → typed zero return) — OVELO_STUBDBG shows zero draw/canvas
+stubs in a full run. The simple-getter fast path is shape-strict (exactly
+iget+return) and cannot match drawRect. Neither is the leaf.
+
+**Where the leaf actually is now**: the recording side is proven working
+— ops accumulate in recording/host canvases. The open question is the
+**playback side**: which canvas compose's AndroidCanvas wraps, whether
+that canvas's recorded ops are consumed by the capture/paint pipeline,
+and whether consumed ops are replayed with correct paint state. The
+×15/×33 asymmetries (some methods fire at half the rate of others)
+also deserve a census. Methodology rule addition: **never conclude "X
+never executes" from OVELO_MTRACE absence on interface-dispatched paths —
+use OVELO_MXTRACE**. A large fraction of the cont.126-131 funnel
+inferences that relied on mtrace absence for interface-dispatched compose
+methods need re-litigation under this correction.

@@ -9383,6 +9383,30 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Resolved-method entry tracing: unlike OVELO_MTRACE (which keys
+        // on the *declared* invoke reference, hiding interface dispatch
+        // targets), this logs the method that actually enters the
+        // interpreter — the ground truth for "did the implementation
+        // body ever execute".
+        static MXT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(f) = MXT
+            .get_or_init(|| std::env::var("OVELO_MXTRACE").ok())
+            .as_deref()
+        {
+            if !f.is_empty() {
+                if let Some(d) = self.dex_of(loc.midx) {
+                    if let Ok(m) = d.method(gl(loc.midx)) {
+                        if let (Ok(td), Ok(n)) =
+                            (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                        {
+                            if td.contains(f) || format!("{td}.{n}").contains(f) {
+                                eprintln!("[mxtrace] {td}.{n}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
         static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
             && self
