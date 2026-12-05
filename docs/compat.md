@@ -4304,3 +4304,48 @@ Perf verdict: boot-to-render ≈5-6s (rows visible at t6 capture), idle CPU
 is now measured. Optimization candidates in value order: (1) object-aware
 AOT extension or host fastpaths for the Room validation cluster, (2) string
 equality/intrinsics fast dispatch, (3) integer-leaf AOT coverage fixes.
+
+## cont.65 — row-tap leaf isolated: events enter the pointer pipeline but gesture detection never runs
+
+New interaction leaf found and localized (multi-run, computer-tool clicks at
+verified visual coordinates — the input-harness +32 titlebar correction
+OVERSHOOTS by ~56 capture px for this window; correct conversion is
+`screenY = windowY + fracY*672` with NO titlebar term, validated by
+chevron/checkbox hit positions):
+
+1. **Working taps**: group-header chevrons (collapse/expand toggles rows
+   deterministically), checkboxes (completion verified earlier), i.e.
+   simple `clickable`/`toggleable` elements all respond correctly.
+2. **Broken taps**: list-row body taps NEVER open the edit screen (0/N
+   across all attempts and positions on the row). tasks.org rows use
+   `combinedClickable` (dex-verified: CombinedClickableElement,
+   CombinedClickableNode, TapGestureDetectorKt present).
+3. Decisive traces (OVELO_MTRACE): `TapGesture` filter → ZERO hits for row
+   taps AND for working chevron taps (simple clickable doesn't use
+   detectTapGestures — expected — but the row's combinedClickable should).
+   `input/pointer` filter with a zero-noise control (0 events in 4s
+   untapped) → the row tap produces ~91 events: the tap DOES enter the
+   compose pointer system. But the sequence is exclusively pipeline
+   CONSTRUCTION — MotionEventAdapter.<init>, HitPathTracker.<init>,
+   NodeParent.<init>, SuspendPointerInputElement.<init> ×17,
+   resetPointerInputHandler ×14 — with no event-processing methods
+   (onPointerEvent/dispatchChanges) in evidence.
+4. Interpretation lead: the pointer-input pipeline appears to be
+   reconstructed/reset around the tap instead of dispatching through a
+   live one — consistent with a handler-coroutine reset loop (the
+   resetPointerInputHandler burst) that restarts gesture detection before
+   it can ever complete a tap, or with hit-path registration loss when the
+   pipeline rebuilds. Next probes: (a) mtrace SuspendingPointerInputModifier
+   node event methods (`onPointerEvent` exact class filter) to test the
+   inline-blindness alternative, (b) compare the same trace for a WORKING
+   chevron tap — if the chevron shows the same construction burst, the
+   construction is benign and the leaf is specifically in
+   detectTapGestures/coroutine resumption; if it shows real dispatch
+   methods, the construction burst itself is the divergence.
+
+Cosmetic note: the group-collapse chevron glyph does not visibly change
+state (points up in both collapsed and expanded states) while the collapse
+itself works — separate cosmetic leaf.
+
+Completed-group rendering verified incidentally: Buy milk renders in the
+Completed group with checked checkbox and greyed text.
