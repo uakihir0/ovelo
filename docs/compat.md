@@ -9580,3 +9580,32 @@ pinned apps (K-9 525733745ceb0fee9fc31a9949153b94, sudoku
 3e5505db02f6d0aa9e3719244031b39e, calculator 0dcd863582459fe8135cb34a9169532d).
 tools/typing-verify.sh is the failing-first gate for the write-path bug
 (cont.252): currently exits 1 with 16/16 committed keystrokes.
+
+## cont.258 — sharpest timeline yet: the session scope is created AFTER establishment and forgotten 4 lines later, never replaced — composition-abandonment or group-drop at the session-establishment recomposition
+
+Creation/forgetting correlation trace (RememberedCoroutineScope.<init> vs
+onForgotten, receiver-class-resolved):
+- transition teardown forgets only PRE-establishment scopes (created at
+  lines 19-21, forgotten at 53-72) — normal.
+- line 96: establishTextInputSession (singular, post-transition).
+- line 97: a NEW RememberedCoroutineScope h72807 created — the session's
+  own scope generation.
+- lines 100-101: h72798 and h72807 forgotten — 3-4 lines after creation.
+- then 16 keystrokes with ZERO further init/forget — composition stable.
+
+The session's scope generation is born and dies within the same
+micro-recomposition window, and no replacement scope is ever created —
+matching the cont.255 evidence that the field composable itself survives
+(updateState per keystroke) while the session is permanently orphaned.
+Refined leaf candidates: (1) the recomposition triggered by session
+establishment (focus/IME state flip) is ABANDONED mid-flight and retried —
+objects remembered in the abandoned pass are forgotten; if the retry's
+slot positions then mismatch, the scope group never re-enters — a dex
+execution fidelity issue in composer abort/retry mechanics; (2) the
+session-establishment recomposition legitimately restructures the field's
+modifier chain (legacy adapter) and the re-established group fails to
+re-launch establishTextInputSession — a missing-restart defect in
+LaunchedEffect/modifier-node lifecycle execution. Discriminating probe:
+trace composer abort/restart methods in the GapComposer family
+(composeInitial/recompose/abortRethrow paths) in the window between the
+focus tap and the first keystroke — count abandonment vs clean completion.
