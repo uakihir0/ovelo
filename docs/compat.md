@@ -87,7 +87,7 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
-| NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner shows `object@105` (toString resolution gap); earlier no-window symptom was stale-data flake |
+| NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner previously showed `object@105` — fixed by the Object.toString identity default (class name + hex hash now render); earlier no-window symptom was stale-data flake |
 | PF Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Welcome dialog renders over main content — title, game-mode icons, instructions, Okay/View Help buttons (first framework-fragment dialog app) |
 | Markor | `net.gsantner.markor` | 🟡 | Intro/showcase flow renders fully and correctly — "Main View" title, embedded app screenshot image (decode works), explanatory copy, pager navigation chevron and page dots. Main editor unverified (intro bypass key not yet identified — app prefs already persist: color scheme and theme writes read back correctly) |
 | Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI screenshot-verified — wordle-style game fully renders: 5-column letter grid, full QWERTY keyboard correctly positioned (rows staggered, backspace/enter keys), toolbar with hamburger/refresh/share/overflow. Empty grid is the correct initial state |
@@ -9318,3 +9318,97 @@ fires but its body never reaches setValue, the leaf is inside dex execution
 of that lambda (likely a silently-swallowed exception — add exception
 tracing to the invoke path) — that is the cheapest remaining decisive
 experiment.
+
+## cont.248 — composition-lifecycle churn CONFIRMED in both big compose victims: the shared root-cause family
+
+THROWDBG evidence (new decisive dataset):
+
+**K-9 typing run** (vs boot-only baseline): 39×
+`Landroidx/compose/runtime/ForgottenCoroutineScopeException;` — ZERO in
+the boot-only control — thrown from `kotlin/ResultKt.throwOnFailure` and
+`androidx/compose/animation/core/MutatorMutex$mutate$2.invokeSuspend`
+(MutatorMutex is exactly the edit-session exclusion primitive of the text
+input machinery). Plus 11× `PointerInputResetException` and 9×
+JobCancellationException. Roughly 2-3 forgotten-scope throws per keystroke.
+Semantics: a coroutine launched in a RememberedCoroutineScope outlived the
+composition that owns it — the composition content around the field is
+being torn down and recreated during typing, forgetting scopes and
+resetting remembered state each cycle. This single mechanism explains
+EVERY typing observation since cont.230: edits die in forgotten scopes
+before applying, input sessions restart per keystroke (the abnormal OFFER
+churn), readback epochs reset, composition state reads empty.
+
+**tasks.org boot**: ZERO forgotten-scope but 15×
+`LeftCompositionCancellationException` + 62× JobCancellationException —
+the same family in a different flavor: composition coroutines cancelled as
+compositions are left/restarted during boot. Consistent with the cont.278
+waitForComposition park: the composition the transition waits on keeps
+being replaced.
+
+**Recomposer machinery itself is healthy**: a dedicated MTRACE run shows
+the Recomposer loop fully active during typing — deriveStateLocked 384×,
+recordComposerModifications 101×, applyAndCheck 73×, runRecomposeAndApplyChanges
+31×. Incremental recomposition RUNS. The defect is not the recomposer loop
+but composition IDENTITY: something disposes and recreates composable
+subtrees (or the slot-table reuse misaligns) so that remember/scopes/state
+do not survive across recompositions that should preserve them.
+
+This is now the project's highest-value root cause — potentially unblocking
+K-9 typing, tasks.org rendering, and the K-9 post-nav transition leaf
+(cont.150 family) in one fix. Exact next probes, in order of cost:
+1. MTRACE the composition disposal path — `deactivate`/`dispose`/
+   `forgetting` methods in androidx/compose/runtime during a typing run:
+   identify WHAT is being disposed and from which caller frame.
+2. Check whether the recomposition is driven with correct parent-context
+   continuity — ovelo drives frames host-side; if each frame creates a
+   fresh composition context (recomposer reuse broken), the slot table
+   never survives — inspect how the runtime's frame driver invokes
+   recomposition vs re-creating composition instances.
+
+## cont.249 — typing root cause narrowed to session/composition lifetime mismatch: the input session is bound to a composition that dies in the nav-transition disposal burst
+
+Decisive MTRACE evidence (taps-only run, NO keystrokes — /tmp/k9taps.txt,
+OVELO_MTRACE=compose/runtime, 374630 lines):
+
+1. The composition churn is NOT continuous per-keystroke destruction
+   (correcting cont.248's interim read): onForgotten fires in ONE burst
+   (56/71 in a single decile) at the navigation transition; boot-only
+   baseline shows ZERO forgetting. The burst is transition-driven.
+2. `CompositionImpl.dispose` fires on 8 DISTINCT composition handles in one
+   burst; ZERO disposals in the boot-only run. Immediately before disposal,
+   `SaveableStateRegistry.performSave` runs repeatedly — the standard
+   nav-teardown state save — and `ComposeNodeLifecycleCallback.onRelease`.
+3. `CompositionImpl.setContent` fires on 5+ distinct handles just BEFORE
+   the disposal burst, and `Updater.createCompositionCoroutineScope`
+   continues AFTER the burst — i.e. parallel compositions exist and new
+   ones are created through the transition. The post-transition composition
+   is alive; scopes are created in it.
+4. YET (THROWDBG full-script run): ForgottenCoroutineScopeException keeps
+   being thrown from `MutatorMutex$mutate$2` continuously through the whole
+   typing window AND after it — mutations for every keystroke are launched
+   into a coroutine scope that was ALREADY forgotten in the transition
+   burst. Plus CancelTimeoutCancellationException (pointer input) in the
+   same window.
+
+Unified failure chain (all evidence since cont.240 consistent):
+the input session established when the email field gains focus binds its
+MutatorMutex mutations to a RememberedCoroutineScope of the composition
+instance that is CURRENT at focus time; the transition then disposes that
+composition instance (one of the 8) and recreates the screen in a fresh
+composition — the field visually reappears (empty, placeholder — because
+the new composition never received any edits) while ovelo's input path
+keeps feeding the orphaned session bound to the dead scope. Every keystroke
+mutation dies with ForgottenCoroutineScopeException before applying.
+
+The leaf question is now sharply defined: EITHER (a) the composition
+hosting the focused field should NOT have been disposed — i.e. the
+transition's disposal set is wrong in ovelo's dex execution (the field
+screen itself is being treated as navigated-away), OR (b) the disposal is
+correct and the missing behavior is session REBINDING — on real Android
+the IMF restartInput/InputConnection re-negotiation after the transition
+rebinds typing to the new composition's session, and ovelo's
+re-offer path reuses the dead session object instead of the live one
+(candidate: the input_connection cache / offer logic in view.rs keyed
+by view rather than by composition lifecycle, or the compose
+PlatformTextInputService session not being re-established because
+restartInput never reaches it after the transition).
