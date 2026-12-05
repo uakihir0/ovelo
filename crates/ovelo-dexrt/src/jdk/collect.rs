@@ -4206,10 +4206,32 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             )))
         }
         "toString" | "deepToString" => {
+            // A null array argument prints literally "null" — the old
+            // fallthrough answered "[]" for it (and for any non-array
+            // ref), making null and empty indistinguishable in logs.
+            // deepToString renders nested arrays recursively; plain
+            // toString prints element identity for them per Java.
+            fn render(vm: &Vm, v: V, deep: bool, depth: u8) -> String {
+                if deep && depth < 16 {
+                    if let V::Ref(h) = v {
+                        if h != 0 {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+                                let parts: Vec<String> =
+                                    data.iter().map(|e| render(vm, *e, deep, depth + 1)).collect();
+                                return format!("[{}]", parts.join(", "));
+                            }
+                        }
+                    }
+                }
+                fmt_v(v)
+            }
             let t = match args[0] {
+                V::Ref(0) => "null".into(),
                 V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Array { data, .. }) => {
-                        let parts: Vec<String> = data.iter().map(|v| fmt_v(*v)).collect();
+                        let deep = name == "deepToString";
+                        let parts: Vec<String> =
+                            data.iter().map(|v| render(vm, *v, deep, 0)).collect();
                         format!("[{}]", parts.join(", "))
                     }
                     _ => "[]".into(),
@@ -8843,5 +8865,45 @@ mod tests {
             .flatten()
             .flatten();
         assert!(matches!(ne, Some(V::I32(0))), "different-bits UUIDs must compare unequal, got {ne:?}");
+    }
+}
+
+#[cfg(test)]
+mod arrays_tostring_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn arrays_call1(vm: &mut Vm, name: &str, arg: V) -> String {
+        match crate::jdk::call(vm, "Ljava/util/Arrays;", name, "", &[arg]) {
+            Ok(Some(Some(v))) => sv(vm, v).unwrap_or_default(),
+            _ => panic!("{name} unresolved"),
+        }
+    }
+
+    #[test]
+    fn tostring_null_and_deep_recursion() {
+        let mut vm = test_vm();
+        // null array prints literally "null" — was "[]".
+        assert_eq!(arrays_call1(&mut vm, "toString", V::Ref(0)), "null");
+        assert_eq!(arrays_call1(&mut vm, "deepToString", V::Ref(0)), "null");
+        // flat arrays render their elements.
+        let flat = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        assert_eq!(arrays_call1(&mut vm, "toString", flat), "[1, 2]");
+        // deepToString recurses into nested arrays; toString does not.
+        let inner = arr(&mut vm, "I", vec![V::I32(7), V::I32(8)]);
+        let nested = arr(&mut vm, "[I", vec![inner]);
+        assert_eq!(arrays_call1(&mut vm, "deepToString", nested), "[[7, 8]]");
     }
 }
