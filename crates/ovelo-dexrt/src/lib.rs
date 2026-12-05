@@ -7803,6 +7803,28 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Caller-attribution stack for mtrace (cont.281 investigation):
+        // the trace hook fires inside the callee's dispatch, so the
+        // caller is whatever invoke_inner frame is outermost-active.
+        // Guarded push/pop keeps the stack correct across every return
+        // path. Only maintained when MTRACE is active.
+        struct CallerGuard;
+        impl Drop for CallerGuard {
+            fn drop(&mut self) {
+                CALLER_STACK.with(|c| {
+                    c.borrow_mut().pop();
+                });
+            }
+        }
+        thread_local! {
+            static CALLER_STACK: std::cell::RefCell<Vec<GIdx>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let _caller_guard = if crate::dbg_value("OVELO_MTRACE").is_some() {
+            CALLER_STACK.with(|c| c.borrow_mut().push(midx));
+            Some(CallerGuard)
+        } else {
+            None
+        };
         if crate::dbg_flag("OVELO_CRYPTODBG") {
             use std::cell::Cell;
             thread_local! {
@@ -7962,7 +7984,16 @@ impl Vm {
                                 } else {
                                     String::new()
                                 };
-                                eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
+                                let caller = CALLER_STACK.with(|c| {
+                                    let st = c.borrow();
+                                    let n = st.len();
+                                    if n >= 2 {
+                                        self.describe_method(st[n - 2]).to_string()
+                                    } else {
+                                        "?".to_string()
+                                    }
+                                });
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}");
                                 // OVELO_MTRACEDUMP: dump the receiver's
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.

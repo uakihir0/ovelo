@@ -10268,3 +10268,26 @@ isolation/generation). NEXT PROBE: MTRACE=MutableState;.setValue with
 MTRACEDUMP receiver+arg — classify writes by receiver handle and arg
 content in the typing window; compare correct-write receivers against
 empty-write receivers.
+
+## cont.282 — correct writes LAND then get OVERWRITTEN by empty writes into the same state object — the overwrite source is the final leaf
+
+MutableState;.setValue interface-trace with arg dumps (k9msv2.log):
+the correct TextFieldValues ARE written — receiver h72910 gets all 16
+correct per-keystroke writes. But the SAME receiver h72910 also
+receives 10 empty-value writes, and the final writes in the typing
+sequence are empty (lines 3976/4018 after the last correct "om" write
+at 3955) — the field ends empty because empty overwrites correct.
+A second receiver h73104 gets 11 empty writes. The empty writes
+interleave with typing (lines 2322/2539/2738/2955 vs correct writes
+starting 2195) — each correct write is overwritten before the next
+key, but accumulation survives because apply uses the persistent
+session EditBuffer, not the state. Prime mechanism hypothesis: the
+updateState no-op gate (cont.278 session mismatch) keeps the adapter
+state empty; the recomposition/churn sync loop then pushes the empty
+adapter state back into the field state — self-sustaining overwrite
+cycle rooted in the session-identity mismatch of cont.256-264.
+Caller-attribution instrumentation now committed (mtrace lines append
+`<- caller-method`) — the running probe will name exactly which method
+writes the empty values, discriminating: (a) composition updateState
+sync (session-mismatch root), (b) connection recreation pushing stale
+adapter state, (c) app-side reset logic.
