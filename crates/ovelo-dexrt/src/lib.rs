@@ -7507,6 +7507,9 @@ impl Vm {
                         if let Some(r) = self.scalar_virtual(midx, *v, &args)? {
                             return Ok(Some(r));
                         }
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            println!("[cryptodbg] NULL-RECEIVER {}", self.describe_method(midx));
+                        }
                         return Err(self.throw_builtin(
                             "Ljava/lang/NullPointerException;",
                             &format!(

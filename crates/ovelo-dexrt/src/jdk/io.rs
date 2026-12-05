@@ -952,6 +952,7 @@ pub(crate) fn call(
 }
 
 const P_DATA2: u32 = u32::MAX - 1009;
+const P_DATA3: u32 = u32::MAX - 1008;
 const P_URLCONN_DONE: u32 = u32::MAX - 1010;
 const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
@@ -8148,23 +8149,20 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             if crate::dbg_flag("OVELO_CRYPTODBG") {
                 println!("[cryptodbg] ivspec init len={} nargs={}", bytes.len(), args.len());
             }
-            replace_host_state(
-                vm,
-                args[0],
-                "Ljavax/crypto/spec/IvParameterSpec;",
-                HostState::Bytes(std::rc::Rc::new(bytes), 0),
-            );
+            if let Some(V::Ref(h)) = args.first() {
+                let h = *h;
+                let arr = byte_arr(vm, &bytes);
+                pseudo_set(vm, h, P_DATA3, arr);
+            }
             None
         }
         "getIV" => {
-            let bytes = match args.first() {
-                Some(V::Ref(h)) => match vm.heap.get(*h) {
-                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
-                    _ => Vec::new(),
-                },
-                _ => Vec::new(),
-            };
-            Some(byte_arr(vm, &bytes))
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(bv) = pseudo_get(vm, *h, P_DATA3) {
+                    return Ok(Some(Some(bv)));
+                }
+            }
+            Some(byte_arr(vm, &[]))
         }
         _ => return Ok(None),
     }))
@@ -8312,18 +8310,24 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             let parts: Vec<&str> = upper.split('/').collect();
             let algorithm = parts.first().copied().unwrap_or("AES").to_string();
             let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
-            Some(host(
-                vm,
-                "Ljavax/crypto/Cipher;",
-                HostState::Cipher {
-                    algorithm,
-                    mode_cbc,
-                    key: Vec::new(),
-                    iv: Vec::new(),
-                    encrypt: true,
-                    buffer: Vec::new(),
-                },
-            ))
+            {
+                let hv = host(
+                    vm,
+                    "Ljavax/crypto/Cipher;",
+                    HostState::Cipher {
+                        algorithm,
+                        mode_cbc,
+                        key: Vec::new(),
+                        iv: Vec::new(),
+                        encrypt: true,
+                        buffer: Vec::new(),
+                    },
+                );
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    println!("[cryptodbg] cipher getInstance -> {:?}", hv);
+                }
+                Some(hv)
+            }
         }
         "init" => {
             let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
@@ -8337,11 +8341,17 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // IvParameterSpec carries its iv in a Key-style host state or a
             // raw byte array — accept either.
             let iv = match args.get(3).copied() {
-                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
-                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
-                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
-                    _ => array_bytes(vm, V::Ref(h), 0, None),
-                },
+                Some(v @ V::Ref(h)) if h != 0 => {
+                    if let Some(pv) = pseudo_get(vm, h, P_DATA3) {
+                        array_bytes(vm, pv, 0, None)
+                    } else {
+                        match vm.heap.get(h) {
+                            Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                            Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                            _ => array_bytes(vm, V::Ref(h), 0, None),
+                        }
+                    }
+                }
                 _ => Vec::new(),
             };
             if let Some(V::Ref(h)) = args.first() {
