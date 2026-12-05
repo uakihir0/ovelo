@@ -6761,3 +6761,52 @@ probe: log the cur_thread attribution at the moments (i) the transition
 target state is written and (ii) the recomposer applies changes
 post-nav — if either is non-main, that's the leaf; the fix is
 attribution correctness in whichever dispatch mis-pins it.
+
+## cont.154 — the resumption chain dissected with compose source in hand: effect RUNS, mutex HEALTHY, equality inconclusive — resume condition or post-resume dispatch is the leaf
+
+Full mechanism (androidx Transition.kt source now consulted directly):
+the transition's completion signal is a `LaunchedEffect(currentState,
+targetState)` inside the Transition composable, whose body
+(observeTotalDuration then compositionContinuationMutex.withLock)
+checks `targetState == transitionState.targetState` and resumes the
+parked `compositionContinuation`. Runtime measurements across the tap
+boundary, each killing a theory:
+
+1. **The effect body EXECUTES post-nav** — observeTotalDuration fires
+   17×, all post-tap. Effect-launch machinery is fine.
+2. **The mutex is healthy** — lock 16× / unlock 17×, low absolute
+   counts, no contention, no deadlock. The withLock body completes.
+3. Recomposition runs continuously post-nav (recomposeToGroupEnd 79×,
+   invalidate 84×) — but with heavy churn (recomposeScopeReleased
+   156×), consistent with either a cause or a symptom of the park.
+4. areEqual trace (AEQDBG) shows only correct negative answers for
+   genuinely-distinct UUID keys — no evidence of broken equality, but
+   the decisive same-object comparison was not captured either way.
+
+Since the effect body provably completes its mutex dance and the
+continuation is never resumed, exactly two candidates remain:
+(a) `targetState == transitionState.targetState` evaluates false every
+    time — the captured-vs-live comparison — possible only if the two
+    reads yield different object identities AND content equality fails
+    for them, OR if a second targetState write interleaves so the
+    effect is always reading a stale key (churn-driven — matches the
+    scope-release churn);
+(b) the resume DOES execute but the resumed continuation never
+    re-enters — the historical "resumption after the first real
+    suspension never happens" leaf (per the tasks.org table entry) —
+    in which case the leaf is in kotlinx's DispatchedContinuation/
+    CancellableContinuationImpl dispatch hand-off for THIS dispatcher
+    instance, not in compose at all.
+
+Decisive next probe (single run): MXTRACE on `CancellableContinuationImpl`
+and `DispatchedContinuation` across the tap boundary — if resume-path
+methods (resumeWith/dispatch/execute) fire post-nav, candidate (b) is
+dead and the leaf is the equality/ordering in (a); if they never fire
+for the parked continuation while the effect body provably completes,
+same conclusion by elimination — either way the next action is a
+targeted field-level trace of the two targetState reads, which pinpoints
+(a) exactly. Also noted for the record: tasks.org's escape from this
+same park remains unexplained — the delta (tasks.org navigation
+completes, K-9's does not) is itself the cheapest oracle: diff the two
+apps' transition drives at the MXTRACE level and the divergent method
+IS the leaf.
