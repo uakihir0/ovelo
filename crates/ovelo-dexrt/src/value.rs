@@ -831,7 +831,6 @@ impl Heap {
                 Obj::Class { .. } => 3,
                 Obj::Throwable { .. } => 4,
                 Obj::Host { .. } => 5,
-                _ => 6,
             };
             KINDS.with(|c| c.borrow_mut()[k] += 1);
             let n = AN.with(|c| {
