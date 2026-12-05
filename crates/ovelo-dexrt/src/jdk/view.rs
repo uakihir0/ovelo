@@ -9370,7 +9370,14 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 return Some(v);
             }
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
+                let kind = match vm.heap.get(set_h) {
+                    Some(Obj::Host { state, .. }) => {
+                        format!("host/{:?}", std::mem::discriminant(state))
+                    }
+                    Some(o) => format!("obj/{:?}", std::mem::discriminant(o)),
+                    None => "gone".into(),
+                };
+                eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml} kind={kind}");
             }
         } else if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg]   ta_noset {name}");
@@ -9444,17 +9451,35 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
+        if crate::dbg_flag("OVELO_TADBG") {
+            eprintln!(
+                "[tadbg] defattr a={:#x} attr={attr_id:#x} styleref={:?}",
+                a as u32,
+                res.style_item(ta_theme, a as u32).map(|ev| ev.data)
+            );
+        }
         if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
             }
         }
+    } else if crate::dbg_flag("OVELO_TADBG") {
+        eprintln!("[tadbg] defattr ABSENT attr={attr_id:#x}");
     }
     // 4) defStyleRes: an explicit style resource.
     if let Some(V::I32(r)) = pseudo_get(vm, h, P_TA_DEF_RES) {
+        if crate::dbg_flag("OVELO_TADBG") {
+            eprintln!(
+                "[tadbg] defres r={:#x} attr={attr_id:#x} hit={}",
+                r as u32,
+                res.style_item(r as u32, attr_id).is_some()
+            );
+        }
         if let Some(ev) = res.style_item(r as u32, attr_id) {
             style_hit!(ev);
         }
+    } else if crate::dbg_flag("OVELO_TADBG") {
+        eprintln!("[tadbg] defres ABSENT attr={attr_id:#x}");
     }
     // 5) The creating context's theme (receiver override, else the
     // activity-wide manifest theme) — Android themes are per-context.
@@ -9525,6 +9550,21 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         if let Some(b) = default {
             return Some(V::I32(b as i32));
         }
+    }
+    // Platform-theme defaults the app's resources.arsc can never
+    // package: the framework theme chain (Theme.Material and ancestors)
+    // defines `android:textAppearance` as a reference to the framework
+    // TextAppearance style, and Material's ThemeEnforcement check
+    // verifies presence with `getResourceId(index, -1) != -1`. Real
+    // devices resolve it through the platform theme; without it every
+    // Material component enforcing text appearances throws in its
+    // constructor (Wikipedia's NavTabLayout → whole main fragment).
+    // The framework style id is not packaged either, so surface the
+    // attr id itself as a nonzero reference: typed-array presence
+    // checks pass, and downstream item lookups on it resolve nothing —
+    // the same net effect as an unstyled platform default.
+    if attr_id == 0x01010034 {
+        return Some(V::I32(0x01030063));
     }
     None
 }
