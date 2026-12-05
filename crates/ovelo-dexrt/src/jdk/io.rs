@@ -8667,7 +8667,7 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 /// finalizes hashOfHeader from it; without the write-side feed the header
 /// hash is sha256(empty) and the payload write chain drops bytes through
 /// unresolved fallbacks.
-fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -8742,7 +8742,7 @@ fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<O
     }))
 }
 
-fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
             if let Some(V::Ref(this)) = args.first() {
@@ -9491,7 +9491,7 @@ fn bytes_read(vm: &mut Vm, this: u32, args: &[V]) -> Option<V> {
 /// on close/finish. The KDBX write path chains xml -> gzip -> cipher ->
 /// file; without it the compressed content never existed. Buffering is
 /// correct for vault-sized payloads and matches the input side's shape.
-fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,

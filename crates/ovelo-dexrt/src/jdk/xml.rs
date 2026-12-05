@@ -1793,6 +1793,9 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         Some(V::Ref(h)) => *h,
         _ => 0,
     };
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        eprintln!("[cryptodbg] serializer {name} this=h{this} nargs={}", args.len());
+    }
     Ok(Some(match name {
         "setOutput" => {
             // (OutputStream, String encoding) or (Writer) — both resolve

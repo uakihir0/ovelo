@@ -7995,6 +7995,50 @@ impl Vm {
                         }
                     }
                 }
+                // Resolution-independent output-stream routing: dex
+                // close/flush/write on host zip/cipher/digest output
+                // streams often resolves to interface or superclass
+                // owners (Closeable/OutputStream/FilterOutputStream)
+                // whose host arms no-op — silently dropping the whole
+                // KDBX write chain (content never compressed/encrypted,
+                // payload all zeros). Key on the receiver's host desc,
+                // same pattern as the cipher-recv routing above.
+                let recv_stream_desc = match self.heap.get(recv) {
+                    Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                    _ => None,
+                };
+                if let Some(d) = recv_stream_desc.as_deref() {
+                    let zip = d == "Ljava/util/zip/GZIPOutputStream;"
+                        || d == "Ljava/util/zip/DeflaterOutputStream;";
+                    let ciphstream = d == "Ljavax/crypto/CipherOutputStream;"
+                        || d == "Ljavax/crypto/CipherInputStream;";
+                    let digout = d == "Ljava/security/DigestOutputStream;";
+                    if zip || ciphstream || digout {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            if matches!(
+                                ms.1.as_str(),
+                                "write" | "flush" | "close" | "finish"
+                            ) {
+                                let r = if zip {
+                                    jdk::io::gzip_out_stream_call(self, &ms.1, &args)
+                                } else if ciphstream {
+                                    jdk::io::cipher_stream_call(self, &ms.1, &args)
+                                } else {
+                                    jdk::io::digest_output_stream_call(self, &ms.1, &args)
+                                };
+                                if let Ok(Some(r)) = r {
+                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                        println!("[cryptodbg] stream-recv {}", ms.1);
+                                    }
+                                    if let Some(v) = r {
+                                        return Ok(Some(v));
+                                    }
+                                    return Ok(None);
+                                }
+                            }
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_IRESDBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getWidth" || ms.1 == "getHeight" {
