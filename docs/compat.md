@@ -5987,3 +5987,39 @@ drawRect bridge in /tmp/tapk — check the exact unboxing sequence
 (Color.unbox-impl, Offset unpacking, Paint extraction) against the VM's
 inline-class support; write a focused dexrt test exercising a mangled
 inline-class draw method end-to-end.
+
+## cont.129 — the funnel closes to a single invoke: configurePaint×61 → AndroidCanvas.draw*×0, wrapper constructed but never drawn through
+
+FINAL FUNNEL (NO_AOT mtrace, tap-driven, counts match exactly):
+- CanvasDrawScope.drawRect-n-J9OG0 etc: 61 entries
+- configurePaint-2qPWKa0$default / configurePaint-swdJneE: 61 entries
+  (46+15, matching the draw variants one-to-one)
+- AndroidCanvas.drawRect/drawLine/drawPath: ZERO entries
+- AndroidCanvas.<init> ×96, getNativeCanvas ×134, save/restore ×15 —
+  the wrapper class is heavily instantiated and its save/restore DO
+  dispatch — but no draw* method ever executes on it
+
+configurePaint's dex internals (disassembled): selectPaint →
+Color.getAlpha-impl → copy-wmQWz5c$default → AndroidPaint.getColor/
+setColor-8_81llA/setShader/setColorFilter/setBlendMode-s9anfk8/
+isFilterBitmap/setFilterQuality — a chain of inline-class methods and
+android.graphics.Paint host calls, ANY of which can throw in the VM and
+abort the draw silently (draw$ui catches + rethrows, and the rethrow
+itself may be swallowed further up).
+
+THE TWO REMAINING CANDIDATES, in test order:
+1. configurePaint throws mid-chain (inline-class method or host Paint
+   method failure) — the draw method never reaches its final
+   invoke-interface. TEST: mtrace AndroidPaint — if setColor-8_81llA
+   entries << configurePaint entries, the death is inside configurePaint
+   at whatever count the funnel drops. One run, exact.
+2. invoke-interface dispatch failure on Canvas.drawRect(FFFFPaint) —
+   interface resolution to AndroidCanvas fails in the VM while
+   save/restore (perhaps reached through a different dispatch shape)
+   succeed. TEST: a focused dexrt unit invoking an interface method with
+   this exact signature shape on a compose-style impl.
+
+Either way the fix is now a VM-level correction in a single hop, not a
+compose redesign. All prior layers (measure/place/dispatch/recomposition)
+are proven working — this is the terminal leaf of the pure-compose
+disease, and K-9's blank content almost certainly shares it.
