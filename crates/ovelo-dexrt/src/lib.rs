@@ -4364,6 +4364,50 @@ impl Vm {
                     self.frame_callbacks.len(),
                     self.coroutine_sleepers.len()
                 );
+                if crate::dbg_flag("OVELO_QUEUEDBG") && p.is_multiple_of(100) {
+                    // Identify what is parked: which continuations/runnables
+                    // sit in sleepers and delayed queues without draining —
+                    // the async-stall smoking gun.
+                    let mut sl: Vec<String> = self
+                        .coroutine_sleepers
+                        .iter()
+                        .take(8)
+                        .map(|(r, due)| {
+                            format!(
+                                "h{r}:{}(-{}ms)",
+                                self.dbg_class_of(*r),
+                                *due as i64 - now as i64
+                            )
+                        })
+                        .collect();
+                    sl.sort();
+                    let mut dl: Vec<String> = self
+                        .delayed_runnables
+                        .iter()
+                        .take(8)
+                        .map(|(r, _, due)| {
+                            format!(
+                                "h{r}:{}(-{}ms)",
+                                self.dbg_class_of(*r),
+                                *due as i64 - now as i64
+                            )
+                        })
+                        .collect();
+                    dl.sort();
+                    let parked: Vec<String> = self
+                        .parked_runnables
+                        .keys()
+                        .take(6)
+                        .map(|r| format!("h{r}:{}", self.dbg_class_of(*r)))
+                        .collect();
+                    eprintln!("[queuedbg] sleepers={sl:?}");
+                    eprintln!("[queuedbg] delayed={dl:?}");
+                    eprintln!(
+                        "[queuedbg] parked={parked:?} ready={} workers_wait={}",
+                        self.coroutine_ready.len(),
+                        self.worker_waiters.len()
+                    );
+                }
             }
         }
         let due_coroutines: Vec<_> = self
