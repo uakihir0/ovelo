@@ -4508,6 +4508,33 @@ pub(crate) fn call(
         } else {
             Some(None)
         }
+    } else if class == "Landroid/view/animation/Animation;"
+        || class.ends_with("animation/AlphaAnimation;")
+        || class.ends_with("animation/RotateAnimation;")
+        || class.ends_with("animation/ScaleAnimation;")
+        || class.ends_with("animation/TranslateAnimation;")
+        || class.ends_with("animation/AnimationSet;")
+    {
+        // Legacy view animations are cosmetic in the host model — the
+        // fluent configuration surface is absorbed so callers keep their
+        // setup paths, and reads answer contract defaults.
+        match name {
+            "<init>" | "setDuration" | "setStartOffset" | "setRepeatMode"
+            | "setRepeatCount" | "setFillAfter" | "setFillBefore" | "setFillEnabled"
+            | "setZAdjustment" | "setDetachWallpaper" | "setInterpolator"
+            | "setAnimationListener" | "setStartTime" | "restrictDuration" => Some(None),
+            "start" | "cancel" | "reset" | "startNow" => Some(None),
+            "getDuration" | "getStartOffset" | "getStartTime" => Some(Some(V::I64(0))),
+            "getRepeatCount" | "getRepeatMode" | "getZAdjustment" => Some(Some(V::I32(0))),
+            "hasStarted" | "hasEnded" | "isFillEnabled" | "isInitialized" => {
+                Some(Some(V::I32(0)))
+            }
+            "hasFillAfter" | "hasFillBefore" => Some(Some(V::I32(0))),
+            "isCancelled" => Some(Some(V::I32(0))),
+            "getInterpolator" | "getAnimationListener" => Some(Some(V::Ref(0))),
+            "hasEndedToken" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/view/animation/AnimationUtils;" {
         match name {
             "currentAnimationTimeMillis" => Some(Some(V::I64(crate::jdk::now_mono_ms()))),
