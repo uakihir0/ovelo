@@ -6277,3 +6277,20 @@ whether `theme_color_apk(textColorPrimary=0x01010098)` answers dark for
 the correct dark theme id at all (if it does, the inflation context
 carries the wrong theme; if it doesn't, the theme table walk is broken
 for that attr).
+
+## cont.137 — K-9's leaf re-pinned: content draws and records fine; the capture pump runs twice per boot
+
+K-9 under the post-cont.132 instrumentation: AndroidCanvas.draw* entries
+×44, 69 content ops recorded including the full-screen dark background
+`ff131314 (0,0,360,640)` and content rects/paths. The draw side is
+HEALTHY — same reversal as tasks.org. Yet the screen stays blank pink:
+the DRAWDBG census shows exactly **2 captures in the whole run** (both
+5-op scaffolding, both at startup) versus tasks.org's ~1600 per boot.
+K-9's leaf is therefore capture-pump starvation: the host paint walk
+that harvests recordings into pixels nearly never runs. Nothing is
+wrong with composition, draw execution, recording, or expansion —
+frames simply never pump. Next unit: census what drives the pump for
+tasks.org (invalidation cadence — view tree invalidate / frame callback
+/ host timer) and find which of those inputs K-9 is missing: probe
+[bump_invalid_seq / invalidate / framecb counts] in a K-9 run versus a
+tasks.org run and pin the first zero.
