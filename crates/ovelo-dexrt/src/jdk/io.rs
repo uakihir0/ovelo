@@ -102,6 +102,10 @@ pub(crate) fn call(
         zip_stream_call(vm, name, args)
     } else if class == "Ljava/util/zip/GZIPInputStream;" {
         gzip_stream_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/GZIPOutputStream;"
+        || class == "Ljava/util/zip/DeflaterOutputStream;"
+    {
+        gzip_out_stream_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -9483,6 +9487,132 @@ fn bytes_read(vm: &mut Vm, this: u32, args: &[V]) -> Option<V> {
 /// so streaming pull-through is impossible without re-entrant dex
 /// execution mid-decompress; bounded vault-sized inputs make the buffered
 /// form correct and simple.
+/// GZIPOutputStream/DeflaterOutputStream — buffered compression flushed
+/// on close/finish. The KDBX write path chains xml -> gzip -> cipher ->
+/// file; without it the compressed content never existed. Buffering is
+/// correct for vault-sized payloads and matches the input side's shape.
+fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let compress_class = class_of(vm, V::Ref(this));
+    Ok(Some(match name {
+        "<init>" => {
+            let inner = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_DATA, inner);
+            field_set(vm, this, "Ljava/io/FilterOutputStream;", "out", inner);
+            replace_host_state(
+                vm,
+                V::Ref(this),
+                if compress_class.contains("GZIP") {
+                    "Ljava/util/zip/GZIPOutputStream;"
+                } else {
+                    "Ljava/util/zip/DeflaterOutputStream;"
+                },
+                HostState::Bytes(std::rc::Rc::new(Vec::new()), usize::MAX),
+            );
+            None
+        }
+        "write" => {
+            // Bytes(usize::MAX) marks the compression buffer (pos abused
+            // as a tag; compressed streams never read it back).
+            let bytes: Vec<u8> = match args.get(1).copied() {
+                Some(V::I32(b)) => vec![b as u8],
+                Some(arr @ V::Ref(_)) => {
+                    let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                    let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                    array_bytes(vm, arr, off, len)
+                }
+                _ => Vec::new(),
+            };
+            if let Some(Obj::Host {
+                state: HostState::Bytes(buf, pos),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if *pos == usize::MAX {
+                    if let Some(buf) = std::rc::Rc::get_mut(buf) {
+                        buf.extend_from_slice(&bytes);
+                    } else {
+                        let mut owned = buf.as_ref().clone();
+                        owned.extend_from_slice(&bytes);
+                        *buf = std::rc::Rc::new(owned);
+                    }
+                }
+            }
+            None
+        }
+        "finish" | "flush" | "close" => {
+            let inner = pseudo_get(vm, this, P_DATA)
+                .or_else(|| field_get(vm, this, "Ljava/io/FilterOutputStream;", "out"))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 && h != this => Some(h),
+                    _ => None,
+                });
+            if let Some(inner) = inner {
+                // Take the buffered plaintext once, compress, push.
+                let plain: Vec<u8> = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(buf, pos),
+                        ..
+                    }) if *pos == usize::MAX => buf.as_ref().clone(),
+                    _ => Vec::new(),
+                };
+                if !plain.is_empty() {
+                    use std::io::Write as _;
+                    let compressed = if compress_class.contains("GZIP") {
+                        let mut enc = flate2::write::GzEncoder::new(
+                            Vec::new(),
+                            flate2::Compression::default(),
+                        );
+                        let _ = enc.write_all(&plain);
+                        enc.finish().unwrap_or_default()
+                    } else {
+                        let mut enc = flate2::write::ZlibEncoder::new(
+                            Vec::new(),
+                            flate2::Compression::default(),
+                        );
+                        let _ = enc.write_all(&plain);
+                        enc.finish().unwrap_or_default()
+                    };
+                    if !compressed.is_empty() {
+                        let arr = byte_arr(vm, &compressed);
+                        let _ = vm.call_virtual_rt(inner, "write", &[arr]);
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            println!(
+                                "[cryptodbg] gzip output plain={} compressed={}",
+                                plain.len(),
+                                compressed.len()
+                            );
+                        }
+                    }
+                    // Drain the buffer so finish/close after close don't
+                    // re-emit.
+                    replace_host_state(
+                        vm,
+                        V::Ref(this),
+                        if compress_class.contains("GZIP") {
+                            "Ljava/util/zip/GZIPOutputStream;"
+                        } else {
+                            "Ljava/util/zip/DeflaterOutputStream;"
+                        },
+                        HostState::Bytes(std::rc::Rc::new(Vec::new()), usize::MAX),
+                    );
+                }
+                if name == "flush" || name == "close" {
+                    let _ = vm.call_virtual_rt(inner, "flush", &[]);
+                }
+                if name == "close" {
+                    let _ = vm.call_virtual_rt(inner, "close", &[]);
+                }
+            }
+            None
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
