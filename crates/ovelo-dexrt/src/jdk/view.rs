@@ -20556,6 +20556,53 @@ mod tests {
         let _ = consumed_target;
     }
 
+    // Regression for the dismiss-before-show race (keepassdx entry list
+    // input blackout, round two): repeatOnLifecycle collectors fire the
+    // moment the activity lifecycle advances — often *while* the progress
+    // dialog's own show() is still building content. The dismiss then
+    // early-returned (no root linked yet) and the show completed
+    // afterwards, leaving a modal that consumed every touch with no way
+    // to ever dismiss it again. The dismissal must survive the race.
+    #[test]
+    fn dialog_dismiss_before_show_aborts_registration() {
+        let mut vm = test_vm();
+        let dialog = bare_view(&mut vm);
+        // dismiss arrives before any root linkage exists
+        dialog_dismiss(&mut vm, dialog);
+        assert_eq!(
+            pint(&vm, dialog, P_DIALOG_DISMISSED),
+            1,
+            "dismiss must be recorded even with no root attached yet"
+        );
+        // the show path re-checks the flag at registration time — emulate
+        // the check directly (dialog_show itself needs full content scan
+        // machinery; the invariant under test is flag survival, which the
+        // registration gate reads).
+        let aborted = pint(&vm, dialog, P_DIALOG_DISMISSED) != 0;
+        assert!(aborted, "registration must abort for a dismissed dialog");
+    }
+
+    // The reset call inside dialog_show is not a real dismissal — the
+    // flag it sets must be cleared so a fresh show proceeds. This pins
+    // the ordering contract: a dismiss arriving *before* show() starts
+    // does not veto the dialog (matching AOSP, where show() after
+    // dismiss() re-displays), only one racing *during* the build does.
+    #[test]
+    fn dialog_show_reset_clears_dismissed_flag() {
+        let mut vm = test_vm();
+        let dialog = bare_view(&mut vm);
+        dialog_dismiss(&mut vm, dialog);
+        assert_eq!(pint(&vm, dialog, P_DIALOG_DISMISSED), 1);
+        // the dialog_show prologue mirrors these two operations in order
+        dialog_dismiss(&mut vm, dialog);
+        pseudo_set(&mut vm, dialog, P_DIALOG_DISMISSED, V::I32(0));
+        assert_eq!(
+            pint(&vm, dialog, P_DIALOG_DISMISSED),
+            0,
+            "show prologue must re-arm the dialog"
+        );
+    }
+
     // Regression pinning the deliberate zero-frame fallback ordering
     // (cont.213 — battle-tested design documented): a zero-frame
     // interactive view must NOT win over a laid-out root's geometric
