@@ -1189,6 +1189,39 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         ("Ljava/time/ZonedDateTime;" | "Ljava/time/chrono/ChronoZonedDateTime;", _) => {
             zoneddatetime_call(vm, name, args)?
         }
+        // DateTimeFormatterBuilder — the localized-pattern lookup is the
+        // piece guest code actually needs (tasks.org formats times through
+        // it); append*/toFormatter stay lenient so builder chains resolve.
+        ("Ljava/time/format/DateTimeFormatterBuilder;", "getLocalizedDateTimePattern") => {
+            // Style args are enum refs we don't decode — the runtime
+            // models one locale, so the medium-length date+time pattern
+            // matches what ofLocalizedDateTime produces.
+            Some(Some(jstr(vm, "MMM d, yyyy HH:mm")))
+        }
+        ("Ljava/time/format/DateTimeFormatterBuilder;", "<init>") => {
+            Some(Some(host(vm, class, HostState::StrBuf(String::new()))))
+        }
+        ("Ljava/time/format/DateTimeFormatterBuilder;", n) if n.starts_with("append") => {
+            // Chainable — returns the builder itself.
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        ("Ljava/time/format/DateTimeFormatterBuilder;", "toFormatter") => {
+            let pat = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(p),
+                        ..
+                    }) if !p.is_empty() => p.clone(),
+                    _ => "MMM d, yyyy HH:mm".into(),
+                },
+                _ => "MMM d, yyyy HH:mm".into(),
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/time/format/DateTimeFormatter;",
+                HostState::StrBuf(pat),
+            )))
+        }
         ("Ljava/time/format/DateTimeFormatter;", "ofPattern") => Some(Some(host(
             vm,
             class,
@@ -1756,6 +1789,10 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getNano" => Some(Some(V::I32(((ms % 1000) * 1_000_000) as i32))),
         "toSecondOfDay" => Some(Some(V::I32((ms / 1000) as i32))),
         "toNanoOfDay" => Some(Some(V::I64(ms * 1_000_000))),
+        "format" => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
+        ))),
         "toString" => {
             let (h, mi, s) = (ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60);
             Some(Some(jstr(

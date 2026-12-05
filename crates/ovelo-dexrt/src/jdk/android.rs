@@ -5241,6 +5241,21 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/text/format/DateFormat;" {
+        match name {
+            // is24HourFormat — user-preference 12/24h clock. The runtime
+            // models a single locale; US-style locales are 12-hour,
+            // everything else 24-hour (matches the hardcoded HH:mm
+            // localized-time pattern).
+            "is24HourFormat" => {
+                let tag = super::io::current_locale_tag();
+                let twelve = tag.starts_with("en-US")
+                    || tag.starts_with("en_US")
+                    || tag.starts_with("en-PH");
+                Some(Some(V::I32((!twelve) as i32)))
+            }
+            _ => Some(Some(stub_ret(vm, sig))),
+        }
     } else if class == "Landroid/text/format/Formatter;" {
         // formatFileSize / formatShortFileSize — binary-ish units the way
         // AOSP presents them; file listings surface these strings.

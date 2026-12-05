@@ -7795,6 +7795,14 @@ fn locale_default_store() -> &'static std::sync::Mutex<String> {
     STORE.get_or_init(|| std::sync::Mutex::new("en-US".to_string()))
 }
 
+/// The process-wide default locale tag (what `Locale.getDefault` reads).
+pub(crate) fn current_locale_tag() -> String {
+    locale_default_store()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "en-US".into())
+}
+
 pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {
     if let Some(v) = pseudo_get(vm, h, PK_LOCALE_TAG) {
         if let Some(t) = sv(vm, v) {
