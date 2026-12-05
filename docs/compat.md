@@ -4160,3 +4160,20 @@ Formal closures of the standing re-verification items:
    collectors that stay alive post-fix and drive recomposition. The
    residual symptoms were downstream of the recreate collector massacre.
    CLOSED.
+
+## cont.58 — end-to-end interaction verified: tap → completion write → DB persist → re-render
+
+Post-fix interactive verification (live desktop): tapping the "Buy milk"
+checkbox removed it from the rendered list — the compose hit-test, click
+handler, viewmodel, invalidation, flow re-emission and recomposition all
+fire. The completion PERSISTS: the tasks database shows
+`1|Buy milk|1796449347771` (completed timestamp set by the tap) with
+`Write report`/`Call mom` still 0. The full usage circle — render, tap,
+write, persist, re-render — works on org.tasks. The transient overlapping
+row text in the capture is the row-removal animation mid-flight.
+
+Residual cosmetic leaf: the centered progress indicator still animates at
+t60 even with rows rendered (loading/sync flag never clears — cosmetic,
+scheduler itself settles to healthy idle). Remaining deferred leaves
+unchanged (FAB tap path untested — checkbox interaction is verified, the
+FAB specifically stays deferred per freeze).
