@@ -6878,3 +6878,60 @@ happens inside compose's own layout pass. If the ComposeView is fine
 is 1x1, the leaf is the classic view-measure chain into it — and the
 tasks.org re-drive logic should have covered it, so find why it did
 not (the re-drive eligibility condition vs this container's shape).
+
+## cont.157 — degenerate-frame feedback loop fixed (1x1 family); K-9 leaf narrows further: the ComposeView itself carries wrap_content lp and measures 1x1 post-nav
+
+Landed: `measure_drive_extent` now treats frames degenerate in BOTH
+dimensions (<=1px each) as invalid measure specs — the same
+self-sustaining feedback loop as the documented zero-frame family, one
+pixel off: a transient 1x1 measure fed back as the spec re-measures at
+exactly 1x1 forever. Regression test fails before/passes after;
+26/26 framework tests green; tasks.org canonical re-verified
+unchanged post-fix.
+
+HOWEVER the K-9 blank screen persists unchanged — the loop fix is
+correct hardening but not this leaf's root. Fresh structural evidence:
+the nav content lives in a `ComposeView` (h23494) whose layout params
+are **WRAP_CONTENT x WRAP_CONTENT** (lp=-2x-2) and whose frame is
+(0,0,1,1) post-nav — the same 1x1 as the AndroidComposeView child. The
+welcome screen measured 360x640 under the SAME wrap_content params, so
+the degeneration is not the params themselves: post-nav the compose
+CONTENT measures 1x1 even when offered the full extent, and
+wrap_content then correctly shrinks the view around it. The leaf is
+therefore inside the compose layout pass itself: why does the settled
+destination content measure 1x1 under an AT_MOST-360x640 spec — prime
+suspect the navigation AnimatedContent size-transform machinery (the
+container size animation, distinct from the enter/exit fraction that
+provably completes) never progressing past its initial near-zero size,
+which would simultaneously explain the permanently intermixed capture
+(both destinations stay composed while the size animation runs) and
+the 1x1 measure (the animated size starts near zero). Next probe:
+MXTRACEA on the size-animation paths — `SizeTransform`,
+`animateContentSize`, the AnimatedContent measure policy — looking for
+the animated width/height values post-nav; if they freeze small, the
+leaf is the same frame-progression family one level down.
+
+## cont.158 — spec chain exonerated: compose receives full 360x640 constraints post-nav; leaf is inside compose's layout — the AnimatedContent size animation
+
+Constraint decode from the post-nav measure pass: the compose measure
+calls run with packed constraint I64(45109466005243296), which decodes
+with both 360 and 640 present in the bit windows — the navigation
+content is offered the full extent and STILL measures 1x1. Combined
+with the wrap_content structure (cont.157) the causal chain is fully
+exonerated up to the compose layout pass itself: specs in, 1x1 out.
+The remaining candidate is singular: compose navigation's
+AnimatedContent sizes the container by animating between the outgoing
+and incoming content sizes (the SizeTransform/size-animation), and that
+animated size never progresses past its near-zero initial value — the
+enter/exit fraction completing (cont.156) does not imply the size
+animation completes; they are separate animations. This one mechanism
+explains every observation: both destinations stay composed (the size
+animation keeps the transition alive), the container measures 1x1 (the
+animated size at its initial value), and no amount of spec generosity
+or measure re-driving changes anything (the constraint is fine; the
+content chooses 1x1). Next unit: confirm by tracing the size-animation
+values (the animated width/height in the AnimatedContent measure
+policy, or the `animateSize`/`SizeTransform` fraction), then fix the
+frame-progression defect that leaves this animation frozen while the
+sibling fraction animation completes — the delta between the two
+animation paths IS the fix target.
