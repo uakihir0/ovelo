@@ -4157,6 +4157,12 @@ impl Vm {
     }
 
     /// Independent popup/dialog roots pending above the activity content.
+    /// Window x/y offset of a WindowManager popup root (compose pushes
+    /// anchor-relative positions through updateViewLayout).
+    pub fn popup_window_xy(&self, root: u32) -> (i32, i32) {
+        jdk::view::popup_window_xy(self, root)
+    }
+
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()

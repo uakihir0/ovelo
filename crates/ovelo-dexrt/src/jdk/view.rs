@@ -5307,6 +5307,34 @@ pub(crate) fn call(
                         pseudo_set(vm, vh, P_POPUP_ROOT, V::I32(1));
                     }
                     pseudo_set(vm, vh, P_ATTACHED, V::I32(1));
+                    // WindowManager.LayoutParams carry the popup's
+                    // window position (compose computes anchor-relative
+                    // x/y in dex and updates them via updateViewLayout).
+                    // Keep the params object on the root so the overlay
+                    // positioning can honor them.
+                    if let Some(lp @ V::Ref(_)) = args.get(2).copied() {
+                        pseudo_set(vm, vh, P_LP, lp);
+                    }
+                    mark_layout_requested(vm, vh);
+                }
+            }
+            Some(None)
+        }
+        "updateViewLayout"
+            if matches!(
+                class,
+                "Landroid/view/WindowManager;"
+                    | "Landroid/view/WindowManagerImpl;"
+                    | "Landroid/view/WindowManagerGlobal;"
+            ) =>
+        {
+            // Compose repositions open popups this way — refresh the
+            // stored params and relayout so the overlay tracks its anchor.
+            if let Some(V::Ref(vh)) = args.get(1).copied() {
+                if vh != 0 {
+                    if let Some(lp @ V::Ref(_)) = args.get(2).copied() {
+                        pseudo_set(vm, vh, P_LP, lp);
+                    }
                     mark_layout_requested(vm, vh);
                 }
             }
@@ -10611,6 +10639,24 @@ pub fn lp_dims(vm: &Vm, lp: u32) -> (Option<i32>, Option<i32>) {
         lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)),
         lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)),
     )
+}
+
+/// Window position of a popup root from its WindowManager.LayoutParams
+/// x/y fields (compose computes the anchor-relative offset in dex and
+/// pushes it through addView/updateViewLayout). Returns (0, 0) when no
+/// params are stored, pinning the overlay at the window origin.
+pub fn popup_window_xy(vm: &Vm, root: u32) -> (i32, i32) {
+    let lp = match pseudo_get(vm, root, P_LP) {
+        Some(V::Ref(l)) if l != 0 => l,
+        _ => return (0, 0),
+    };
+    let x = lp_field(vm, lp, "x")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let y = lp_field(vm, lp, "y")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    (x, y)
 }
 
 /// Layout weight requested by a dex LayoutParams object.

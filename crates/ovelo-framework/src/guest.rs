@@ -1991,12 +1991,17 @@ impl GuestUi {
                     continue;
                 };
                 let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+                // WindowManager popup roots carry their window position in
+                // the LayoutParams x/y (compose computes the anchor-relative
+                // offset in dex) — shift the overlay there instead of
+                // pinning it at the window origin.
+                let (px, py) = vm.popup_window_xy(overlay_root);
                 let view: Box<dyn Drawable> = match frame {
                     Some((l, t, r, b)) => {
                         let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
                         Box::new(WindowAbsView {
                             inner: SharedView(rc),
-                            rect: (l + pl, t + pt, r + pl, b + pt),
+                            rect: (l + pl + px, t + pt + py, r + pl + px, b + pt + py),
                         })
                     }
                     None => Box::new(SharedView(rc)),
