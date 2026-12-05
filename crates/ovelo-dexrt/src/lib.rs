@@ -8529,6 +8529,38 @@ impl Vm {
                             return Ok(void_resolved(Some(V::I32(1))));
                         }
                     }
+                    if args.is_empty() {
+                        // `Expect_jvmKt.currentThreadId()` disassembles to
+                        // exactly `Thread.currentThread().getId()` (verified
+                        // against the K-9 dex), and this runtime's getId is
+                        // the constant 1 for every guest thread — so the dex
+                        // computation provably yields I64(1). Skipping the
+                        // frame is exact, not a semantic change; if getId
+                        // ever grows per-thread ids this fast path must grow
+                        // with it (see jdk/lang.rs "getId").
+                        thread_local! {
+                            static CTIDC: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        let is_ctid = CTIDC.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "currentThreadId"
+                                        && s.0 == "Landroidx/compose/runtime/internal/Expect_jvmKt;"
+                                        && s.2 == "()J"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        });
+                        if is_ctid {
+                            return Ok(void_resolved(Some(V::I64(1))));
+                        }
+                    }
                 }
             }
             if self.aot.is_some() {
