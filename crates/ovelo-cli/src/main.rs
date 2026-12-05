@@ -1216,15 +1216,17 @@ fn theme_or_platform_default(
         .unwrap_or_else(|| {
             // Android chooses the platform default theme from the target
             // SDK. With no targetSdkVersion, that value defaults to
-            // minSdkVersion. Pre-Holo apps keep the original light theme;
-            // API 11+ defaults are the dark Holo/Material families.
+            // minSdkVersion. Pre-Holo apps get the original `Theme` —
+            // which is DARK (black window, white text); `Theme.Light`
+            // is the opt-in light variant. API 11+ defaults are the
+            // dark Holo/Material families.
             let target = manifest.target_sdk.or(manifest.min_sdk).unwrap_or(1);
             if target >= 21 {
                 0x0103_0224 // Theme.Material
             } else if target >= 11 {
                 0x0103_006b // Theme.Holo
             } else {
-                0
+                0x0103_0005 // Theme (legacy, dark)
             }
         })
 }
