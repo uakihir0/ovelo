@@ -485,6 +485,8 @@ pub struct Vm {
     /// call for the same file must see the same map, so intern the host
     /// objects per file name.
     pub(crate) prefs_files: HashMap<String, u32>,
+    /// SharedPreferences object handle → registered change listeners.
+    pub(crate) pref_listeners: HashMap<u32, Vec<u32>>,
     /// Activity currently being dispatched — owns any content/decor
     /// roots attached while it runs, so a second activity's trees
     /// never leak into the first's lookups.
@@ -1496,6 +1498,7 @@ impl Vm {
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
             prefs_files: HashMap::new(),
+            pref_listeners: HashMap::new(),
             cur_activity: 0,
             content_views: HashMap::new(),
             decor_roots: HashMap::new(),
@@ -3809,6 +3812,9 @@ impl Vm {
         ]);
         roots.extend(self.view_roots.iter().copied());
         roots.extend(self.prefs_files.values().copied());
+        for v in self.pref_listeners.values() {
+            roots.extend(v.iter().copied());
+        }
         roots.extend(self.clipboard_clip);
         // Interned enum constants are VM-lifetime singletons (like JVM
         // enum consts) — leaving them unrooted lets the sweep reclaim
