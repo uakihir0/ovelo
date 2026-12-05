@@ -9684,3 +9684,19 @@ never operates (cont.259); input bypasses the main looper queue
 (cont.260). tools/typing-verify.sh is the permanent failing-first gate
 (16/16 committed keystrokes, exit 1). dexrt 274/274, framework 26/26,
 canonical byte-exact ×3 throughout.
+
+## cont.262 — refocus experiment: negative/inconclusive — re-tapping the field does not rescue typing
+
+Experiment (/tmp/k9det6.txt): after the initial focus tap, tap a second
+position (204,520 — intended password/defocus) then re-tap the email
+field, then type. Clean run: 16/16 commitText readbacks but identical
+churn/reset pattern (conn h55875 "c"→"co" then conn h55132 restarts at
+"m"), field empty. Interpretation constraints: if the re-tap actually
+re-established a fresh session into the stable composition and typing
+still fails, the missing-re-establishment theory dies and the orphaning
+is systematic for every session — but this run does not prove the
+re-establishment happened (no establish tracing in the keydbg-only run),
+so the result is recorded as negative-inconclusive rather than a clean
+refutation. A traced re-run (MTRACE establishTextInputSession + keydbg)
+is the cheap follow-up. Harness lesson recorded: parallel ovelo instances
+silently race screencapture/input — always pkill before instrumented runs.
