@@ -5246,7 +5246,11 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
     // prefix/suffix are the non-digit-pattern runs around the 0/#/. core.
     let core_start = sub.find(['0', '#', '.'])?;
     let core_end = sub.rfind(['0', '#', '.'])? + 1;
-    let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
+    let (prefix, core, suffix) = (
+        &sub[..core_start],
+        &sub[core_start..core_end],
+        &sub[core_end..],
+    );
     // Java substitutes the currency sign in the affixes: U+00A4 becomes
     // the localized symbol and the doubled form the ISO 4217 code. The
     // runtime's single en-US locale models USD.
@@ -13987,23 +13991,18 @@ mod base64_tests {
         assert_eq!(sv(&vm, static_out).as_deref(), Some("aGk="));
 
         // java.util.Base64 instance form: encoder.encodeToString(byte[]).
-        let encoder = crate::jdk::call(
-            &mut vm,
-            "Ljava/util/Base64$Encoder;",
-            "getEncoder",
-            "",
-            &[],
-        )
-        .ok()
-        .flatten()
-        .flatten()
-        .or_else(|| {
-            crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getEncoder", "", &[])
+        let encoder =
+            crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "getEncoder", "", &[])
                 .ok()
                 .flatten()
                 .flatten()
-        })
-        .expect("encoder");
+                .or_else(|| {
+                    crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getEncoder", "", &[])
+                        .ok()
+                        .flatten()
+                        .flatten()
+                })
+                .expect("encoder");
         let inst_out = crate::jdk::call(
             &mut vm,
             "Ljava/util/Base64$Encoder;",

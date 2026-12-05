@@ -546,9 +546,10 @@ pub(crate) fn call(
                     };
                     Some(Some(host(vm, class, HostState::StrBuf(code))))
                 }
-                "getCurrencyCode" => {
-                    Some(Some(jstr(vm, &code_of(vm, args.first().copied().unwrap_or(V::Ref(0))))))
-                }
+                "getCurrencyCode" => Some(Some(jstr(
+                    vm,
+                    &code_of(vm, args.first().copied().unwrap_or(V::Ref(0))),
+                ))),
                 "getSymbol" => {
                     let c = code_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
                     let sym = currency_symbol(&c).unwrap_or(&c).to_string();
@@ -564,8 +565,8 @@ pub(crate) fn call(
                     let digits = match c.as_str() {
                         // Zero-decimal currencies (ISO 4217): apps sizing
                         // prices with these render `.00` noise otherwise.
-                        "BIF" | "CLP" | "DJF" | "GNF" | "JPY" | "KMF" | "KRW" | "MGA"
-                        | "PYG" | "RWF" | "UGX" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+                        "BIF" | "CLP" | "DJF" | "GNF" | "JPY" | "KMF" | "KRW" | "MGA" | "PYG"
+                        | "RWF" | "UGX" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
                         "BHD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
                         _ => 2,
                     };
@@ -2072,11 +2073,17 @@ mod currency_tests {
     }
 
     fn instance(vm: &mut Vm, arg: V) -> V {
-        crate::jdk::call(vm, "Ljava/util/Currency;", "getInstance", "", &[V::Ref(0), arg])
-            .ok()
-            .flatten()
-            .flatten()
-            .expect("getInstance")
+        crate::jdk::call(
+            vm,
+            "Ljava/util/Currency;",
+            "getInstance",
+            "",
+            &[V::Ref(0), arg],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getInstance")
     }
 
     #[test]

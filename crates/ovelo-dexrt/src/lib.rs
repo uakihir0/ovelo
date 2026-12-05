@@ -8818,9 +8818,8 @@ impl Vm {
                         std::cell::RefCell::new(HashMap::new());
                 }
                 if n.is_multiple_of(65536) {
-                    let mut top: Vec<(GIdx, u32)> = MISSES.with(|m| {
-                        m.borrow().iter().map(|(k, v)| (*k, *v)).collect()
-                    });
+                    let mut top: Vec<(GIdx, u32)> =
+                        MISSES.with(|m| m.borrow().iter().map(|(k, v)| (*k, *v)).collect());
                     top.sort_by_key(|e| std::cmp::Reverse(e.1));
                     eprintln!("[aot] interp-dispatch misses={n}");
                     for (m, c) in top.iter().take(30) {

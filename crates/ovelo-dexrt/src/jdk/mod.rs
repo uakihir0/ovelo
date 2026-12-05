@@ -6284,8 +6284,14 @@ mod tests {
         assert_eq!(super::static_locale_tag("KOREA"), Some("ko-KR"));
         assert_eq!(super::static_locale_tag("CHINESE"), Some("zh"));
         assert_eq!(super::static_locale_tag("CHINA"), Some("zh-CN"));
-        assert_eq!(super::static_locale_tag("SIMPLIFIED_CHINESE"), Some("zh-CN"));
-        assert_eq!(super::static_locale_tag("TRADITIONAL_CHINESE"), Some("zh-TW"));
+        assert_eq!(
+            super::static_locale_tag("SIMPLIFIED_CHINESE"),
+            Some("zh-CN")
+        );
+        assert_eq!(
+            super::static_locale_tag("TRADITIONAL_CHINESE"),
+            Some("zh-TW")
+        );
         assert_eq!(super::static_locale_tag("TAIWAN"), Some("zh-TW"));
         assert_eq!(super::static_locale_tag("CANADA"), Some("en-CA"));
         assert_eq!(super::static_locale_tag("CANADA_FRENCH"), Some("fr-CA"));

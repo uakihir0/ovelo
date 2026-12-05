@@ -6693,8 +6693,12 @@ pub(crate) fn call(
             } else {
                 args
             };
-            pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+            // Default measured dims to the spec size only when the dex
+            // pass below will actually run — on a cache hit the stored
+            // measurement must survive, and resetting to the AT_MOST
+            // offer inflates wrap-content heights to the full screen.
+            let ws_default = spec_size(args.get(1).copied());
+            let hs_default = spec_size(args.get(2).copied());
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
@@ -6711,7 +6715,10 @@ pub(crate) fn call(
             // starves every other coroutine. AOSP measure is not reentrant
             // either — the nested pass answers from the spec cache.
             let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
-            if !measuring && !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            let has_dex_measure = vm.has_dex_virtual(this, "onMeasure", &["I", "I"]);
+            if !measuring && !cache_hit && has_dex_measure {
+                pseudo_set(vm, this, P_MEAS_W, V::I32(ws_default));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(hs_default));
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 let r = vm.call_virtual_rt(
                     this,
@@ -6781,10 +6788,18 @@ pub(crate) fn call(
                     );
                 }
                 text_input_measure_fixup(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
-            } else {
+            } else if !has_dex_measure && !cache_hit && !measuring {
                 // Framework skeleton container — no dex onMeasure
                 // exists, so measure the children generically or they
-                // stay 0×0 forever.
+                // stay 0×0 forever. Cache hits and reentrant nested
+                // measures must NOT fall in here: the fallback derives
+                // the container's size from its children (max child
+                // width), which silently overwrites the correct
+                // dex-computed dimensions — BottomNavigationMenuView
+                // measures 360=(5×72) in dex but the fallback collapses
+                // it to one item width (Wikipedia bottom nav).
+                pseudo_set(vm, this, P_MEAS_W, V::I32(ws_default));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(hs_default));
                 group_measure_fallback(
                     vm,
                     this,
@@ -6917,7 +6932,7 @@ pub(crate) fn call(
         // on a framework skeleton class — without an arm the super call
         // no-ops and children keep 0×0 frames (MonthViewWrapper).
         "onMeasure" => {
-            if class == VIEW {
+            if class == VIEW && children(vm, this).is_empty() {
                 // AOSP View.onMeasure is a leaf default: it calls
                 // setMeasuredDimension(getDefaultSize(...)). In
                 // particular AT_MOST fills the offered size, unlike
@@ -6928,6 +6943,12 @@ pub(crate) fn call(
                 pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                 pseudo_set(vm, this, P_MEAS_H, V::I32(h));
             } else {
+                // A container whose dex measure chain bottoms out at the
+                // FrameLayout/View skeleton (NavigationBarView →
+                // FrameLayout has no skeleton onMeasure) must still
+                // measure its children — the View leaf default would
+                // inflate wrap_content heights to the full AT_MOST
+                // offer (Wikipedia bottom nav filling the screen).
                 group_measure_fallback(vm, this, vint(args.get(1)), vint(args.get(2)));
             }
             Some(None)
