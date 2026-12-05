@@ -4559,3 +4559,25 @@ fire on the adapter channel at tap time, the consumer is alive and the
 break is downstream in its handler (then mtrace the fragment's click-
 handling methods around the tap window). Both branches are now one
 experiment away from resolution.
+
+## cont.75 — subtraction attempt confounded; refined protocol recorded
+
+Attempted burst subtraction in one boot: chevron-collapse burst = 96
+events (small, receive-dominated), re-expand+row-tap merged burst = 1571
+events (send-ish ×500, recv-ish ×339) — inconclusive because the re-expand
+reload traffic merged into the row-tap window (the two taps were only ~2s
+apart and the expand itself triggers the large pipeline). Refined protocol
+for next segment: collapse first, then in the collapsed state tap where a
+row WOULD be (no row present — pure noise baseline), then expand, WAIT 10s
+for full quiet, THEN tap the row — the row-tap burst minus the chevron
+expand burst (measured separately in the same boot) isolates click-specific
+channel traffic. Also note for the consumer-alive branch: updateCellReceive
+appears in ALL bursts including pure-collapse — receive activity is
+pervasive in the reload pipeline, so only handle-correlation or clean
+subtraction can attribute any receive to the click channel. Alternative
+cheaper decisive path worth trying first: mtrace the CONSUMER side
+directly — com/todoroo/astrid/activity/TaskListFragment methods around
+the tap window (filter 'activity/TaskListFragment'); if the fragment's
+click-handling method (lambda invoking navigate or viewmodel) never fires
+while its OTHER methods do, the consumer death is proven regardless of
+channel internals.
