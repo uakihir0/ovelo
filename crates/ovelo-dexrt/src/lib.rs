@@ -7914,12 +7914,13 @@ impl Vm {
             InvokeKind::Static | InvokeKind::Direct => match self.resolve_defined(midx) {
                 Ok(l) => l,
                 Err(_) => {
-                    if crate::dbg_flag("OVELO_STUBDBG") {
-                        eprintln!(
-                            "[stubdbg] unresolved direct/static {}",
-                            self.describe_method(midx)
-                        );
-                    }
+                    // No log here: resolution missing in the guest dex is
+                    // the *normal* path for every host-implemented method
+                    // (HashMap.<init>, Looper.getMainLooper, …) — a census
+                    // run measured 863 of these lines in one Sudoku boot
+                    // with not a single real gap among them. The genuine
+                    // signal fires later, in stub_placeholder, when the
+                    // whole builtin cascade has also missed.
                     return self.call_builtin(midx, &args, matches!(kind, InvokeKind::Direct));
                 }
             },
