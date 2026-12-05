@@ -1765,21 +1765,6 @@ const P_XMLSER_OUT: u32 = u32::MAX - 1101;
 /// Pseudo slot: 1 while a start tag is unclosed (attributes may follow).
 const P_XMLSER_OPEN: u32 = u32::MAX - 1102;
 
-fn xml_escape(t: &str, attr: bool) -> String {
-    let mut out = String::with_capacity(t.len());
-    for c in t.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' if attr => out.push_str("&quot;"),
-            '\'' if attr => out.push_str("&apos;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 fn ser_write(vm: &mut Vm, this: u32, bytes: &[u8]) {
     let Some(V::Ref(out)) = crate::jdk::pseudo_get(vm, this, P_XMLSER_OUT) else {
         return;
