@@ -4660,3 +4660,31 @@ runnable never runs (same family as the frame re-arm death of cont.50s —
 main-thread posted-work starvation), everything observed follows: all
 coroutine/channel/fragment construction machinery works, but anything
 requiring a main-loop posted re-dispatch dies silently.
+
+## cont.79 — transaction executes AND special effects complete, yet performAttach never fires: stall isolated to moveToState progression
+
+Tap-window androidx/fragment census (near-zero idle noise):
+- BackStackRecord built ×3 (doAddOp/addOp/setMaxLifecycle/generateOps/
+  bumpBackStackNesting) and FragmentManagerImpl.addFragment FIRES —
+  the fragment is added; execPendingActions ×64 / moveToState ×64 /
+  moveToExpectedState ×160 / computeExpectedState ×224 all churn.
+- Special effects are NOT the stall: executePendingOperations ×16,
+  Operation.complete$fragment ×16, mergeWith ×16, applyState ×8 — the
+  reordering machinery RUNS TO COMPLETION (reframing the cont.78
+  animation-stall suspicion — operations do complete).
+- Yet ZERO performAttach / performCreate / performStart / performResume
+  for ANY fragment in the entire tap window (performCreateView ×8 +
+  performViewCreated are confound candidates belonging to pre-attached
+  fragments). Since the edit fragment is added in this very window, its
+  transition dies before the first lifecycle step: inside
+  moveToState/computeExpectedState the computed target never exceeds the
+  fragment's current state, or moveToState is never actually applied to
+  the edit fragment. Five FragmentStateManager receivers churn 17-33×
+  each without advancing — repeated re-evaluation without progression.
+- NOTE: the tap-time burst is now believed to be MOSTLY edit-fragment
+  machinery, not list reload (no visible list change on row tap) — the
+  earlier "reload confound" framing is weakened.
+Next decisive step: argument-aware tracing — log moveToState's
+(fragment,state) args and computeExpectedState's return value; this
+directly shows the computed cap. Implementing method-specific argument
+tracing in the dexrt mtrace hook is the unit.
