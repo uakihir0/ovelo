@@ -13791,6 +13791,14 @@ fn context_call(
                 });
             Some(Some(V::I32(handled as i32)))
         }
+        // Boolean-returning menu callbacks: keeping these in the void
+        // fallback answered no value to invoke-super, and the guest's
+        // move-result unwound the whole callback with dexrt.result.void
+        // (Alarm Klock's menu never materialized). AOSP defaults are
+        // false for create/context-item; onMenuOpened's base reports
+        // false unless the action bar handles it.
+        "onCreateOptionsMenu" | "onPrepareOptionsMenu" | "onContextItemSelected"
+        | "onMenuOpened" => Some(Some(V::I32(0))),
         "onCreate"
         | "onStart"
         | "onResume"
@@ -13803,18 +13811,14 @@ fn context_call(
         | "onActivityResult"
         | "onNewIntent"
         | "onRequestPermissionsResult"
-        | "onCreateOptionsMenu"
         | "onCreateContextMenu"
-        | "onContextItemSelected"
         | "onOptionsMenuClosed"
-        | "onPrepareOptionsMenu"
         | "onConfigurationChanged"
         | "onLowMemory"
         | "onTrimMemory"
         | "onMultiWindowModeChanged"
         | "onPictureInPictureModeChanged"
         | "onWindowAttributesChanged"
-        | "onMenuOpened"
         | "onContextMenuClosed"
         | "onAttachedToWindow"
         | "onDetachedFromWindow"
