@@ -2833,3 +2833,21 @@ the key object the app passes — the key recognition is string-based
 key class, in which case context.get(ContinuationInterceptor) answers
 null and EVERY interception silently never happens — this would be a
 shallower root cause producing the identical symptom chain.
+
+## interceptContinuation NEVER FIRES (Dec 5 cont. 12)
+
+ICDBG instrumentation on the new interceptContinuation arm: ZERO hits in
+a full run. The implementation is correct but dead code in practice —
+interception is never invoked on the host dispatcher. Implication: the
+app's coroutine machinery does not route through Dispatchers.Main at all
+in the paths that matter — compose uses its own dex-side
+AndroidUiDispatcher, and even the Main-attributed enqueues observed
+(LiveData$1) likely arrive through android.os.Handler host paths, not
+kotlinx. The investigation pivots: the resume machinery that matters is
+the DEX-side dispatcher chain (AndroidUiDispatcher / kotlinx base
+CoroutineDispatcher.interceptContinuation, DispatchedContinuation,
+the Handler-backed dispatch). Next: verify whether dex-side
+CoroutineDispatcher.interceptContinuation executes (mtrace it), and
+whether DispatchedContinuation.resumeWith ever runs — if interception
+happens dex-side but resumeWith never fires, the breakage is in the
+enqueue→drain→continue chain for dex dispatchers, not the host shim.

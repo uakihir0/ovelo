@@ -2948,6 +2948,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     Some(Obj::Host { desc, .. }) if desc == "Lkotlinx/coroutines/MainCoroutineDispatcher;"
                 )) =>
         {
+            if crate::dbg_flag("OVELO_ICDBG") {
+                eprintln!("[icdbg] interceptContinuation fired class={class}");
+            }
             match vm.instantiate_with(
                 "Lkotlinx/coroutines/internal/DispatchedContinuation;",
                 &[args[0], args[1]],
