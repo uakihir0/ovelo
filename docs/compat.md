@@ -9260,3 +9260,26 @@ Three findings:
    the BASE InputConnection class (a host fallback), never a functional
    EditableInputConnection — worth its own leaf: classic EditText typing
    may be broken for an entirely different reason than compose typing.
+
+## cont.246 — kicker queue items 1-2 closure map: both already final in cont.222
+
+Explicit closure record mapping the recurring queue items to their evidence:
+
+- **Item (1) tasks.org red-circular artifact**: repro command, capture
+  coordinates (330-360, 88-118 of 472x784), byte-identical-static evidence
+  and dismissal rationale are recorded in final form in cont.222 section (1),
+  cross-referencing cont.204 (static-crop proof) and cont.227/229 (hit
+  attribution correct-by-design analysis). No failing-first test applies —
+  no behavioral defect exists beyond static cosmetic pixels of the frozen
+  recomposition leaf family; reopening requires NEW evidence of the ring
+  changing or affecting behavior.
+- **Item (2) broad-AOT/structural plan**: recorded in final form in cont.222
+  section (2): decision criteria (≥5% frame-step reduction, <50 call-site
+  blast radius, canonical+green proof, methodology rule), payoff thresholds
+  (auto-dismissal below 2%; heap migration requires ≥15%), the measured
+  ceiling (10.18% native dispatch coverage; ~489k steps/frame mean, median
+  469k, cont.196/180/202), the full cont.173-206 evidence chain, and the
+  GCCENSUS/GCTIME measurement decoupling note. Flat-slot/GC dismissals
+  stand per the no-reopening-without-new-evidence rule.
+
+Both items are CLOSED; further entries on them require new evidence.
