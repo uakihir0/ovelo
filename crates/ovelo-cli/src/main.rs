@@ -2577,7 +2577,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             if let Some((vm, _)) = &mut guest {
                 if kind == 0 {
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
-                        eprintln!("[inputdbg] script touch x={a1} y={a2} a{act}");
+                        eprintln!("[inputdbg] script touch x={a1} y={a2} a{act} t={:?}", script_started.elapsed());
                     }
                     ovelo_dexrt::native_input_push(a1, a2, act);
                     let r = sup.supervise("touch", move || vm.dispatch_touch(a1, a2, act));
