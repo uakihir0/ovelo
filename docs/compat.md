@@ -4043,3 +4043,31 @@ cancelling scope — capture the cancellation's coroutine context/job owner
 at throw time (the JobCancellationException carries the job); (3) whatever
 kills the collectors is the root fix — restoring a single stable collector
 should bridge state into compose, recompose, re-arm frames, and render.
+
+## cont.54 — causal ordering finalized: collector cancellation is the root; frame death is downstream
+
+fcb.log analysis: the frame pump (AndroidUiDispatcher$dispatchCallback$1
+h105731, self-reposting) dies at 60% of boot — AFTER the collector
+cancellation window (23-50%) and BEFORE the row reads (76%). The pump's
+death is idle-out: with collectors dead there is no UI work left to
+dispatch, so the frame chain correctly stops re-posting. Frame death is
+DOWNSTREAM, not the root.
+
+The single remaining root question of the entire investigation: WHAT
+cancels the UI-side StateFlow collectors during 23-50% of boot. Everything
+else — row pipeline, emission, state updates, frame idling — is healthy or
+downstream. Fix shape once identified: whatever invalidation/disposal logic
+tears down the collectors. Instrumentation needed: capture the cancelling
+job's identity — the JobCancellationException is created with the job as
+its context; logging the job/coroutine-owner at cancellation-creation time
+(possible hook: instrument the JobCancellationException constructor caller
+chain, or trace cancel() entries on the collecting coroutines' job classes)
+— alternatives: trace DisposableEffect/LaunchedEffect disposal in compose
+(forgotten observers) — cont.41 measured forget×4 only, so disposal-driven
+cancellation looks too rare to explain ×32 — suggesting the cancellations
+come from the coroutine-scope side (viewmodel/activity scope churn or the
+lifecycle moving backward — lifecycle re-entry to CREATED/INITIALIZED would
+cancel repeatOnLifecycle-style collectors — check lifecycle state
+transitions post-boot for backward movement — handleLifecycleEvent×21 was
+measured forward-only healthy in an early boot window but never audited for
+the 23-50% window!).
