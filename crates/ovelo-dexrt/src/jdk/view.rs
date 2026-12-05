@@ -20843,6 +20843,38 @@ mod tests {
         assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
     }
 
+    // mark_layout_requested invalidates cached measure specs up the
+    // ancestor chain — without it a child size change reuses stale
+    // measurements and the layout never reflects the new content.
+    #[test]
+    fn request_layout_invalidates_measure_specs_upward() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        // seed plausible cached specs on both
+        for h in [parent, child] {
+            pseudo_set(&mut vm, h, P_MEAS_WSPEC, V::I32(1073742824));
+            pseudo_set(&mut vm, h, P_MEAS_HSPEC, V::I32(1073742224));
+        }
+        mark_layout_requested(&mut vm, child);
+        for h in [parent, child] {
+            assert_eq!(
+                pint(&vm, h, P_MEAS_WSPEC),
+                i32::MIN,
+                "cached width spec must be invalidated"
+            );
+            assert_eq!(
+                pint(&vm, h, P_MEAS_HSPEC),
+                i32::MIN,
+                "cached height spec must be invalidated"
+            );
+            assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+        }
+    }
+
     #[test]
     fn velocity_tracker_computes_real_velocity() {
         let mut vm = test_vm();
