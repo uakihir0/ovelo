@@ -3171,7 +3171,7 @@ impl Vm {
             }
         }
         if std::env::var("OVELO_DRAINDBG").is_ok() {
-            eprintln!("[drain] enqueue h{} main={}", r, on_main);
+            eprintln!("[drain] enqueue h{} main={} {}", r, on_main, self.dbg_class_of(r));
         }
         self.runnable_main.insert(r, on_main);
         self.reparked.clear();

@@ -3037,3 +3037,35 @@ logic into performTrampolineDispatch + a choreographer post in newer
 ones — if THIS version's design posts every block straight onto the
 choreographer queue, then dispatch SHOULD be low-volume and the real
 question is why the choreographer post path stops receiving work).
+
+## createFlow state-machine label anatomy: machines enter but almost never resume (Dec 5 cont. 19)
+
+ftrace on the `label:B` byte field of TriggerBasedInvalidationTracker.
+createFlow$1: 299 first-entries read unwritten label (new machines), only
+2 entries EVER read nonzero labels (2 and 3). Resumption rate ~0.7% —
+yet the pool machinery they depend on demonstrably works: Pool.acquire/
+recycle/useConnection perfectly balanced at exactly 72 complete cycles,
+and DispatchedContinuation resumes to main execute (16/16 enqueues ran).
+So neither dispatch nor the pool is broken in general — the flow
+machines die inside their FIRST suspensions specifically. Disassembly of
+createFlow$1 shows the suspension sequence: label=1 before
+Transactor.inTransaction, label=2 before syncTriggers$room3_runtime,
+label=3 before withTransaction. The rare single-digit machines reaching
+labels 2/3 prove the path is not logically impossible — this is a
+liveness failure, not a correctness one. Critical narrowing candidates,
+in order: (a) the emission backpressure — the flow emits initial state
+into a rendezvous channel whose collector (stateIn/viewModelScope)
+never receives because IT is frozen — a circular wait across two
+coroutines each waiting for the other; (b) the inTransaction fast-path
+returning a wrong-typed value (the VM's Boolean boxing) so the
+comparison against COROUTINE_SUSPENDED misfires and the machine treats
+a real value as suspension or vice versa — examine: if-ne regs=[4,10]
+where reg10 IS COROUTINE_SUSPENDED — a reference comparison — if the VM
+ever produces a DIFFERENT singleton object for COROUTINE_SUSPENDED
+(interning failure!), every suspension check in every state machine
+misfires — but then NOTHING would work, so it can't be globally broken;
+it could however be broken for SPECIFIC interning paths. NEXT EXACT
+PROBE: ftrace/iput the label byte at write time — if machines write
+label=1 but never re-enter, the death is confirmed in the inTransaction
+suspension specifically; then read Transactor.inTransaction's impl in
+the dex to see what it suspends on.
