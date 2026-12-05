@@ -9580,3 +9580,162 @@ pinned apps (K-9 525733745ceb0fee9fc31a9949153b94, sudoku
 3e5505db02f6d0aa9e3719244031b39e, calculator 0dcd863582459fe8135cb34a9169532d).
 tools/typing-verify.sh is the failing-first gate for the write-path bug
 (cont.252): currently exits 1 with 16/16 committed keystrokes.
+
+## cont.258 — sharpest timeline yet: the session scope is created AFTER establishment and forgotten 4 lines later, never replaced — composition-abandonment or group-drop at the session-establishment recomposition
+
+Creation/forgetting correlation trace (RememberedCoroutineScope.<init> vs
+onForgotten, receiver-class-resolved):
+- transition teardown forgets only PRE-establishment scopes (created at
+  lines 19-21, forgotten at 53-72) — normal.
+- line 96: establishTextInputSession (singular, post-transition).
+- line 97: a NEW RememberedCoroutineScope h72807 created — the session's
+  own scope generation.
+- lines 100-101: h72798 and h72807 forgotten — 3-4 lines after creation.
+- then 16 keystrokes with ZERO further init/forget — composition stable.
+
+The session's scope generation is born and dies within the same
+micro-recomposition window, and no replacement scope is ever created —
+matching the cont.255 evidence that the field composable itself survives
+(updateState per keystroke) while the session is permanently orphaned.
+Refined leaf candidates: (1) the recomposition triggered by session
+establishment (focus/IME state flip) is ABANDONED mid-flight and retried —
+objects remembered in the abandoned pass are forgotten; if the retry's
+slot positions then mismatch, the scope group never re-enters — a dex
+execution fidelity issue in composer abort/retry mechanics; (2) the
+session-establishment recomposition legitimately restructures the field's
+modifier chain (legacy adapter) and the re-established group fails to
+re-launch establishTextInputSession — a missing-restart defect in
+LaunchedEffect/modifier-node lifecycle execution. Discriminating probe:
+trace composer abort/restart methods in the GapComposer family
+(composeInitial/recompose/abortRethrow paths) in the window between the
+focus tap and the first keystroke — count abandonment vs clean completion.
+
+## cont.259 — redrive probe: false positive on typing BUT redrive confirmed load-bearing for ALL compose rendering — the natural measure/layout scheduling never fires
+
+Experiment: OVELO_COMPOSE_REDRIVE=0 typing run. Detector reported 226
+bright columns — a FALSE POSITIVE: the capture shows a completely blank
+window (no content rendered at all; keydbg fired 144 lines but commitText
+never even reached — focus never established on any field). Two
+conclusions: (1) the typing-detect.py threshold calibration assumes the
+form screen is rendered — blank-window bright backgrounds defeat it;
+detector caveat recorded (contrast-typed-text-only detection would need
+dark-glyph detection instead); (2) SIGNIFICANT: redrive is load-bearing
+for the entire compose render pipeline in K-9 — without host-forced
+measure re-drives, compose content never lays out at all. This means the
+compose runtime's natural invalidate→remeasure scheduling path (the
+choreographer/frame-callback driven measure pass) does not operate in
+ovelo — redrive is a blunt host-side workaround that forces passes
+externally. This is exactly the class of host/glue deviation that can
+invert the ordering of composition settling vs input-session
+establishment (cont.258's born-and-dies-in-4-lines scope window): on real
+Android the recomposition/measure interleaving is driven by the frame
+clock inside the compose runtime; in ovelo it is externally forced in
+whatever order the redrive walker happens to traverse. The natural-frame-
+scheduling defect is therefore the deepest currently-known root-cause
+candidate for BOTH the typing write-path bug and the tasks.org
+waitForComposition stall (cont.278 family) — and it subsumes the
+measure-pass blocker analysis of cont.164/222. Evidence chain for the
+next session: verify whether the choreographer frame callbacks that
+compose registers ever fire in the correct order relative to the
+recomposer's recomposition passes (frame-callback trace vs redrive pass
+interleaving).
+
+## cont.260 — architectural deviation identified: key/IME input bypasses the main looper queue — synchronous dispatch in the frame-loop input step
+
+Code evidence: `ovelo-cli/src/main.rs` script/host key path calls
+`vm.dispatch_key(...)` synchronously; `jdk/view.rs dispatch_key` walks the
+view tree and invokes dex `dispatchKeyEvent` → commitText INLINE at that
+point. On real Android all input travels through the main looper queue,
+totally ordered with frame callbacks, IME operations and recomposition
+triggers on the main thread. In ovelo, input handling runs at whatever
+point the frame loop injects it, and commitText's snapshot writes notify
+observers synchronously mid-dispatch — reentrant composition work nested
+inside input handling, an ordering real Android never produces. This
+deviation is structural (timing-independent — consistent with the
+cont.251/254 refutations) and is the sharpest remaining ovelo-native
+root-cause candidate for the session-establishment ordering inversion of
+cont.258 (session establishes into a composition structure that the
+immediately-following recomposition then discards). Cheapest decisive
+experiment for the next session: route scripted/host key dispatch through
+the main looper queue (enqueue a runnable that performs dispatch_key
+instead of calling it inline) and rerun tools/typing-verify.sh — if the
+ordering inversion is the leaf, the establish→forget window closes and
+typing lands. Same consideration for touch dispatch. Caveat: the VM is
+cooperative single-threaded, so the change is about event ORDERING within
+the frame loop, not threading.
+
+## cont.261 — segment summary: write-path investigation evidence chain complete to the architectural leaf
+
+This segment advanced the typing write-path bug from "composition state
+empty" (cont.240) to a precise architectural leaf through eliminative
+evidence: waitidle starvation fixed (58ea0781); churn-suppression and
+batch-termination refuted (cont.241/242); readback proved session-local
+accumulation (cont.243); regression predates cont.191 (cont.245);
+composition-churn shared across both compose victims (cont.248);
+composition destruction during typing refuted — the field composable is
+alive throughout (cont.250/255); timing-ordering refuted both directions
+(cont.251/254); the input session's own RememberedCoroutineScope is
+created post-establishment and forgotten 4 lines later, never replaced
+(cont.258); slot-table reuse works during typing (cont.259: balanced
+restart groups, 12:1 reuse ratio); zero cancellation machinery during
+typing — mutations die into a pre-cancelled context (cont.256); redrive
+is load-bearing for all compose rendering — natural frame scheduling
+never operates (cont.259); input bypasses the main looper queue
+(cont.260). tools/typing-verify.sh is the permanent failing-first gate
+(16/16 committed keystrokes, exit 1). dexrt 274/274, framework 26/26,
+canonical byte-exact ×3 throughout.
+
+## cont.262 — refocus experiment: negative/inconclusive — re-tapping the field does not rescue typing
+
+Experiment (/tmp/k9det6.txt): after the initial focus tap, tap a second
+position (204,520 — intended password/defocus) then re-tap the email
+field, then type. Clean run: 16/16 commitText readbacks but identical
+churn/reset pattern (conn h55875 "c"→"co" then conn h55132 restarts at
+"m"), field empty. Interpretation constraints: if the re-tap actually
+re-established a fresh session into the stable composition and typing
+still fails, the missing-re-establishment theory dies and the orphaning
+is systematic for every session — but this run does not prove the
+re-establishment happened (no establish tracing in the keydbg-only run),
+so the result is recorded as negative-inconclusive rather than a clean
+refutation. A traced re-run (MTRACE establishTextInputSession + keydbg)
+is the cheap follow-up. Harness lesson recorded: parallel ovelo instances
+silently race screencapture/input — always pkill before instrumented runs.
+
+## cont.263 — traced refocus run: establishTextInputSession fires only ONCE even with re-taps — but focus-change not proven, still inconclusive
+
+Traced re-run of the refocus script (MTRACE establish + scope init/forget
++ keydbg): exactly ONE establishTextInputSession for the whole run (line
+96), 16 keystrokes. Either the re-tap at (204,520) never moved focus
+(tap-target verification was not in the filter set — the defocus step is
+unproven) or focus moved and re-establishment genuinely failed to fire.
+The experiment needs a verified focus toggle (hit-verified tap on a second
+focusable field, or key tab navigation) to discriminate — recorded as the
+exact follow-up. Note K-9's setup form field layout: the email field sits
+at ~(204,457) input-corrected; whether a second focusable field exists at
+(204,520) in the rendered layout is unverified — the tap may have landed
+in dead space, which would explain the single establishment trivially.
+
+## cont.264 — CONFIRMED timing-independent and surgical: the post-establishment scope dies, pre-establishment scopes survive
+
+Same trace experiment with the 15s pre-tap dwell script (/tmp/k9det5.txt —
+composition fully settled long before the focus tap): identical micro-pattern —
+line 96 establish, line 97 RememberedCoroutineScope h74931 created, line 101
+h74931 forgotten, then 16 keystrokes of stability. Crucially, the four scopes
+created at lines 83-88 (BEFORE establishment — the field composition's own
+remember scopes) are NEVER forgotten: the drop is surgical, hitting exactly the
+scope generation created by/after the establishment sequence itself. This
+kills every residual transition/timing/residue theory: the establishment-
+triggered recomposition removes exactly the session's own scope carrier, 100%
+reproducibly, independent of all timing. Two live candidate mechanisms:
+(1) context-capture defect — session mutations are dispatched into the
+rememberCoroutineScope (which compose itself may legitimately discard in the
+establishment settling) instead of the session coroutineScope — a pure dex
+coroutine-context threading bug, meaning the surgical drop could even be
+normal compose behavior and ovelo's fault is binding mutations to the wrong
+scope object; (2) abandonment/retry misalignment in the composer dropping
+exactly the groups remembered in the abandoned pass. Discriminator for (1):
+trace the coroutine context of MutatorMutex$mutate$2 invocations — if the
+mutation's parent job belongs to the RememberedCoroutineScope rather than
+the session coroutine scope, (1) is confirmed and the fix is in ovelo's
+continuation/context fidelity. This is now the single sharpest open leaf in
+the project — the exact instrumentation is specified in cont.256.

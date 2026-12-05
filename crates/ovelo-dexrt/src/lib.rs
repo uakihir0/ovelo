@@ -12134,6 +12134,23 @@ impl Vm {
     }
 }
 
+// dbg_flag's registry must answer consistently across repeated lookups
+// and distinct keys — the atomic claim path must not alias slots.
+#[test]
+fn dbg_flag_registry_consistent_and_isolated() {
+    static UNSET_A: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_A";
+    static UNSET_B: &str = "OVELO_TEST_FLAG_DEFINITELY_UNSET_B";
+    assert!(!crate::dbg_flag(UNSET_A));
+    assert!(!crate::dbg_flag(UNSET_A), "repeat lookup must agree");
+    assert!(!crate::dbg_flag(UNSET_B), "distinct keys must not alias");
+    // a set flag reads true consistently — set one for the process
+    static SET_FLAG: &str = "OVELO_TEST_FLAG_SET_C";
+    unsafe { std::env::set_var(SET_FLAG, "1") };
+    assert!(crate::dbg_flag(SET_FLAG));
+    assert!(crate::dbg_flag(SET_FLAG), "cached hit must agree");
+    assert!(!crate::dbg_flag(UNSET_A), "other slots unaffected");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
