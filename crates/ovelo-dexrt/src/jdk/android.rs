@@ -1811,6 +1811,16 @@ pub(crate) fn call(
                 Some(Some(V::I32(active as i32)))
             }
             "isFullscreenMode" => Some(Some(V::I32(0))),
+            "getEnabledInputMethodList" | "getInputMethodList" => {
+                // No IMEs are installed in the guest model — empty rather
+                // than null, keyboards enumerate this at startup.
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "getEnabledInputMethodSubtypeList" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => None,
         }
     } else if class == "Landroid/view/inputmethod/EditorInfo;" {
@@ -1822,8 +1832,12 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/autofill/AutofillManager;" {
         match name {
-            // Autofill service is absent; notify* are correctly no-ops.
+            // Autofill service is absent; notify* are correctly no-ops,
+            // and callback registration never fires (no service exists
+            // to produce autofill events).
             n if n.starts_with("notify") => Some(None),
+            "registerCallback" | "unregisterCallback" | "commit" | "cancel" => Some(None),
+            "isEnabled" | "hasAutofillFeature" | "isAutofillSupported" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/view/autofill/AutofillValue;" {
@@ -2676,6 +2690,12 @@ pub(crate) fn call(
             | "isTouchExplorationEnabled"
             | "isHighTextContrastEnabled"
             | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
+            "getEnabledAccessibilityServiceList" | "getInstalledAccessibilityServiceList"
+            | "getAccessibilityServiceList" => {
+                // Empty rather than null — callers iterate or size-check
+                // unconditionally (flashlight volume-key service probe).
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
             "sendAccessibilityEvent" | "interrupt" => Some(None),
             _ => None,
         }
@@ -2749,7 +2769,7 @@ pub(crate) fn call(
                 let v = args
                     .first()
                     .and_then(|v| match v {
-                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 961),
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 1303),
                         _ => None,
                     })
                     .unwrap_or_else(|| {
@@ -2766,7 +2786,7 @@ pub(crate) fn call(
                     pseudo_set(
                         vm,
                         *h,
-                        u32::MAX - 961,
+                        u32::MAX - 1303,
                         args.get(1).copied().unwrap_or(V::Ref(0)),
                     );
                 }
@@ -2777,6 +2797,30 @@ pub(crate) fn call(
                 "Landroid/os/LocaleList;",
                 HostState::StrBuf("en-US".into()),
             ))),
+            // LocaleConfig-based override API (Tiramisu+): same storage
+            // contract as setApplicationLocales — the override object is
+            // retained so getOverrideLocaleConfig round-trips it.
+            "setOverrideLocaleConfig" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(
+                        vm,
+                        *h,
+                        u32::MAX - 1304,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getOverrideLocaleConfig" => {
+                let v = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 1304),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
             _ => None,
         }
     } else if class == "Landroid/icu/util/ULocale;" {
@@ -3476,6 +3520,23 @@ pub(crate) fn call(
         view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/widget/PopupWindow;" {
         view::popup_window_call(vm, name, args)
+    } else if class == "Landroid/view/ScaleGestureDetector;" {
+        // Host-driven gesture detection: configuration setters are
+        // absorbed, scale factor reads answer neutral.
+        match name {
+            "setQuickScaleEnabled" | "setStylusScaleEnabled" | "<init>" => Some(None),
+            "isInProgress" | "isQuickScaleEnabled" | "isStylusScaleEnabled" => {
+                Some(Some(V::I32(0)))
+            }
+            "getScaleFactor" => Some(Some(V::F32(1.0))),
+            "getFocusX" | "getFocusY" | "getCurrentSpan" | "getCurrentSpanX"
+            | "getCurrentSpanY" | "getPreviousSpan" | "getPreviousSpanX"
+            | "getPreviousSpanY" | "getTimeDelta" | "getEventTime" => {
+                Some(Some(V::F32(0.0)))
+            }
+            "onTouchEvent" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
@@ -14166,6 +14227,10 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         return Ok(None);
     };
     Ok(match name {
+        // IME/service XML metadata: parsing service-declared resources
+        // is out of scope; null is the contract-correct answer for
+        // components without a metadata resource, and callers probe it.
+        "loadXmlMetaData" => Some(Some(V::Ref(0))),
         "loadLabel" => {
             // The real application label from the installed APK's
             // manifest (`@android:label` → arsc string or literal) —
