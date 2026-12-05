@@ -9997,6 +9997,14 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
+    if crate::dbg_flag("OVELO_RESDBG") && res.style_item(vm.theme_id, attr_id).is_none() {
+        eprintln!(
+            "[resdbg] theme {:#x} misses attr {:#x} {:?}",
+            vm.theme_id,
+            attr_id,
+            res.entry_name(attr_id)
+        );
+    }
     // AppCompat looks up its own `attr/windowNoTitle`; splash themes
     // frequently inherit only the framework attribute. Treat that as
     // the same request rather than letting AppCompat choose neither
