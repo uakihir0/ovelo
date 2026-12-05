@@ -5313,3 +5313,32 @@ BEFORE/AFTER (VIEWDBG measure census, boot+tap runs):
 REMAINING: verify post-tap edit navigation end-to-end (screenshot proof),
 then K-9 content. AT_MOST/0 x128 in the pre-fix log was the dex-side cascade
 of the same loop; post-fix it is gone from the census.
+
+## cont.107 — post-fix navigation leaf: clicks land perfectly, fragment construction never fires
+
+Post-cont.106 multi-run evidence (2/2 runs, taps at 15-20s with TOUCHDBG):
+
+- Hit-testing now walks a fully-framed tree (root 0,0,360,640, rows at real
+  positions), the tap resolves at logical (90,144) INSIDE the correct row,
+  and performClick fires with the correct listener
+  (TaskViewHolder$$ExternalSyntheticLambda0) — click delivery is end-to-end
+  correct.
+- Yet TaskEditFragment mtrace hits = ZERO across both runs: navigation never
+  happens. The break is between the click lambda and fragment construction —
+  the lifecycleScope.launch-never-executes leaf of cont.66-77, INDEPENDENT of
+  the measure disease. (Note cont.8x's post-tap fragment-construction
+  observation may itself need re-scrutiny under the cont.102 methodology
+  rules; either way the present state is consistent: click yes, navigation no.)
+- Visual side-effect win: the center spinner is GONE from the list screen
+  post-fix (boot settles clean).
+
+NEXT LEAF (in priority order):
+1. The click-lambda -> navigation chain: trace the lambda body — it publishes
+   to the adapter channel/ViewModel; the consumer coroutine
+   (lifecycleScope.launch) never executes a step. Resume the cont.77 probe:
+   fragment lifecycleScope state + launch dispatch in the tap window.
+2. THEN the kicker checklist: K-9 content verification (post-boot compose
+   coroutine disease may be downstream of the same leaf), Room TEXT-null,
+   migration-98, callbackFlow residue.
+3. The measure fix regression test + numbers are committed; GCCENSUS/MEMDBG
+   frame-throughput numbers still owed for the kicker checklist.
