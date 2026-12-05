@@ -3761,3 +3761,16 @@ kermit log ever surfaces (if none, the ms: absence is fully
 explained and fetchTasks completion is the default assumption);
 (3) if emission confirmed, shift entirely to the compose leaf:
 snapshot state write -> recomposition -> LazyColumn measure.
+
+## cont.42-addendum — kermit ms: absence is inconclusive; FRAMEPULSE inconclusive
+
+Kermit severity filtering drops verbose/debug timing logs in release
+builds by design (the `_minSeverity` check in the disassembly) — the
+missing ms: line is not evidence of non-completion; combined with the
+proven machine re-entry, fetchTasks completion is now the default
+assumption. FRAMEPULSE experiment: no visible change (empty scaffold),
+but the run lacked instrumentation to confirm frame pulses actually
+fired — inconclusive, not negative. Frame-death-recomposition theory
+untested: needs a run measuring whether snapshot writes post-frame-
+death produce frame-callback registrations (the self-healing path),
+not just pulse injection.
