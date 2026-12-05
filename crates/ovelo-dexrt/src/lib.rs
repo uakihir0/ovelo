@@ -7800,9 +7800,24 @@ impl Vm {
                         // Generic method-entry tracing: OVELO_MTRACE=<substring>
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = mtrace.as_deref() {
-                            if !f.is_empty() && (td.contains(f) || format!("{td}.{n}").contains(f)) {
+                            // Comma-separated substrings: any match traces.
+                            let hit = !f.is_empty() && f.split(',').any(|part| {
+                                !part.is_empty() && (td.contains(part) || format!("{td}.{n}").contains(part))
+                            });
+                            if hit {
                                 let recv = match args.first() {
-                                    Some(V::Ref(h)) => format!(" h{h}"),
+                                    Some(V::Ref(h)) => {
+                                        // Include the receiver's runtime class so
+                                        // interface dispatch (RememberObserver et al.)
+                                        // is attributable. Class resolution can itself
+                                        // invoke dex code; guard against reentrancy.
+                                        let cls = if crate::dbg_flag("OVELO_MTRACER") {
+                                            format!("<{}>", self.dbg_class_of(*h))
+                                        } else {
+                                            String::new()
+                                        };
+                                        format!(" h{h}{cls}")
+                                    }
                                     _ => String::new(),
                                 };
                                 // OVELO_MTRACEA: also append the first few

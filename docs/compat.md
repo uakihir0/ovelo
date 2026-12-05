@@ -9412,3 +9412,53 @@ re-offer path reuses the dead session object instead of the live one
 by view rather than by composition lifecycle, or the compose
 PlatformTextInputService session not being re-established because
 restartInput never reaches it after the transition).
+
+## cont.250 — typing write-path: decisive timeline evidence — the input session's RememberedCoroutineScope is forgotten immediately after session establishment; remembered composition state does not survive recomposition
+
+Joint MTRACE run (comma-separated filter support added this segment;
+filter = composition lifecycle + input session + remember observers;
+tools: OVELO_MTRACER=1 resolves receiver classes in trace lines):
+
+Timeline in one run (line numbers of /tmp/k9joint.log):
+1. Boot creates compositions in GENERATIONS: `setContent` fires on 5+
+   distinct composition handles in parallel, twice (two generations);
+   the first generation is wholesale disposed (`CompositionImpl.dispose`
+   ×8 in one burst, with SaveableStateRegistry.performSave — the standard
+   nav-teardown). Whether parallel composition generations are normal for
+   K-9 navigation or an ovelo pathology is undetermined — no ground truth.
+2. Typing itself causes ZERO composition disposal and ZERO forgetting —
+   the composition is stable during typing (correcting cont.248's interim
+   per-keystroke-churn theory). All 71 forgets precede typing.
+3. `establishTextInputSession` fires exactly ONCE (line 175, after the
+   transition) — the session is singular; no rebinding is missing.
+4. **THE DECISIVE ORDERING (receiver-class-resolved trace, /tmp/k9cls.log):
+   establishTextInputSession at line 112, then 2 lines later
+   `RememberedCoroutineScope h73824` is forgotten (line 114) — the exact
+   object type rememberCoroutineScope() produces, and the scope the
+   session's MutatorMutex mutations run in.** After this point every
+   keystroke mutation dies with ForgottenCoroutineScopeException.
+   Forgotten-object class distribution: DisposableEffectImpl ×31,
+   LaunchedEffectImpl ×27, SaveableHolder ×7, RememberedCoroutineScope ×4.
+5. KEYDBG readback per keystroke shows the write path IS correct within
+   one connection generation: text accumulates t→te→tes. But
+   `restartInput` fires every ~2 keystrokes producing a NEW connection,
+   and each new connection's readback starts EMPTY — the composition-side
+   state the new connection reads never holds the accumulated text.
+
+Reduced minimal statement of the bug: **remembered composition state does
+not survive recomposition in ovelo**. The recomposition executes (focus
+visuals change correctly, the recomposer loop is healthy — cont.248), but
+the slot-table reuse that should carry remembered state objects across
+recompositions fails: groups are re-inserted with fresh state instead of
+updated in place, and the previous instances' RememberObservers (including
+the input session's coroutine scope) are forgotten. All downstream symptoms
+(text loss, session write death, placeholder rendering) follow.
+
+This is the same composition-identity defect family as tasks.org's
+LeftCompositionCancellationException churn (cont.248) — one root cause
+candidate for both major compose victims.
+
+Next probe direction (sharp): gapbuffer slot-table reuse during
+recomposition — whether recomposition enters `startRestartGroup` reuse
+paths or re-inserts; key candidates: group key comparison, anchor
+resolution, or the recompose-scope invalidation mapping in dex execution.
