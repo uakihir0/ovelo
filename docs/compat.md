@@ -3586,3 +3586,43 @@ does the SELECT-substituted variant ever get built?); (iii) examine
 what in the viewmodel pipeline consumes the count result and whether
 the row fetch is gated on a compose-side trigger (LazyColumn/paging)
 that the starved composition never sends.
+
+## cont.38 — chain-length dependent completion: unpark-resolution failure is the unified mechanism
+
+Volume measurements demolish the "coroutines can't resume" model:
+performSuspending$2 invokeSuspend x390/create x390/init x810 in one
+boot; caldav_lists and caldav_accounts ROW queries execute fine;
+count SQL for the task tables executes in bursts at t~3s and t~6.7s
+(including AFTER frame death — frame independence proven). Yet the
+task-row hydration chain NEVER completes in a 90s soak (zero row
+queries against tasks).
+
+Quantitative shape: TaskDao.count invoked x9 -> count SQL ~6-9
+executions (short chain mostly completes). fetchTasks invoked x6 ->
+its SQL never appears. fetch invoked x1 -> chunk SQL never appears.
+The row pipeline is the LONGEST suspension chain in the app:
+fetchTasks resume -> performSuspending/withContext -> block exec ->
+resume -> flow emission -> collection -> chunkedMap -> per-chunk
+fetchInternal -> performSuspending again — 8-10 dependent
+dispatches. If each dispatch link has an independent failure
+probability, short chains sometimes complete while the longest chain
+never does — matching every observation including the burst
+clustering (worker rescans process accumulated queues in batches).
+
+Root candidate, concrete and fixable: unpark resolution failure.
+Evidence: `[unpark] thread=228 cls=Ljava/lang/Thread; UNRESOLVED
+parked=[...]` — kotlinx CoroutineScheduler calls LockSupport.unpark to
+wake parked workers when new continuation tasks arrive; in the VM the
+unpark target (a java.lang.Thread handle) fails to resolve to the
+parked worker runnable, so freshly dispatched continuation tasks sit
+in scheduler queues until the crude requeue/revive mechanism happens
+to rescan that worker — bursty, lossy, ordering-breaking. The count
+chain completes when its tasks happen to land in front of a rescan;
+the row chain's length makes all-links-lucky effectively impossible.
+
+Next: audit the unpark target resolution — why thread=228 (a plain
+Thread object) is the unpark target instead of the worker objects,
+and how the kotlinx worker's thread handle maps to VM parked-runnable
+identity. Fix the mapping so unpark wakes the correct parked worker;
+verify with before/after counts of count-SQL completions per boot and
+first row-query issuance.
