@@ -2355,6 +2355,47 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if matches!(name, "mark" | "reset" | "close") {
                         return Ok(Some(None));
                     }
+                    // DigestInputStream resolution-independent hook:
+                    // however `read` resolves (InputStream or
+                    // FilterInputStream decl), a wrapper carrying a
+                    // digest feeds it every consumed byte.
+                    if name == "read" {
+                        if let Some(V::Ref(dh)) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                            let n = i32v(v);
+                            // Single-byte read() returns the byte VALUE:
+                            // 0x00 is a valid byte, only -1 is EOF. Array
+                            // reads return a count where 0 means nothing.
+                            let one_byte = dargs.is_empty();
+                            if (one_byte && n >= 0) || (!one_byte && n > 0) {
+                                let bytes: Vec<u8> = if dargs.len() >= 3 {
+                                    let off = i32v(dargs[1]).max(0) as usize;
+                                    match dargs[0] {
+                                        V::Ref(ah) => match vm.heap.get(ah) {
+                                            Some(Obj::Array { data, .. }) => data
+                                                .iter()
+                                                .skip(off)
+                                                .take(n as usize)
+                                                .map(|x| i32v(*x) as u8)
+                                                .collect(),
+                                            _ => Vec::new(),
+                                        },
+                                        _ => Vec::new(),
+                                    }
+                                } else {
+                                    vec![n as u8]
+                                };
+                                if !bytes.is_empty() {
+                                    if let Some(Obj::Host {
+                                        state: HostState::Digest(state),
+                                        ..
+                                    }) = vm.heap.get_mut(dh)
+                                    {
+                                        digest_update(state, &bytes);
+                                    }
+                                }
+                            }
+                        }
+                    }
                     return Ok(Some(Some(v)));
                 }
                 // Host receivers (ByteArrayInputStream, another builtin
@@ -8298,6 +8339,9 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     };
     Ok(Some(match name {
         "<init>" => {
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] DigestInputStream <init> this=h{this} nargs={}", args.len());
+            }
             // (InputStream) or (InputStream, MessageDigest).
             let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_DATA, wrapped);
@@ -8342,7 +8386,10 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 return Ok(None);
             };
             let n = i32v(rv);
-            if n > 0 {
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] DigestInputStream read this=h{this} -> n={n}");
+            }
+            if (one_byte && n >= 0) || (!one_byte && n > 0) {
                 // Feed the consumed bytes into the digest.
                 let bytes: Vec<u8> = if one_byte {
                     vec![n as u8]
