@@ -18051,8 +18051,22 @@ pub(crate) fn set_content_view(vm: &mut Vm, activity: u32, content: V) {
                     detach(vm, cf, c, true);
                 }
             }
-            attach(vm, cf, cv);
-            attached = true;
+            // `<merge>` contributes no view of its own — splice its
+            // children directly into the content frame. Attaching the
+            // skeleton wrapper instead breaks EXACTLY measure
+            // propagation (diary's editor collapsed to 208×208).
+            if let V::Ref(h) = cv {
+                if h != 0 && matches!(pseudo_get(vm, h, P_MERGE), Some(V::I32(1))) {
+                    for k in children(vm, h) {
+                        attach(vm, cf, k);
+                    }
+                    attached = true;
+                }
+            }
+            if !attached {
+                attach(vm, cf, cv);
+                attached = true;
+            }
         }
     }
     if let V::Ref(h) = cv {
