@@ -3358,3 +3358,32 @@ Corollaries established the same run:
   combine/flatMapLatest chain whose dispatch of the first segment dies.
   Probe: mtrace LifecycleRegistry/RepeatOnLifecycle classes for state
   machine activity, or trace the filter FLOW's own collection.
+
+## repeatOnLifecycle anatomy: machines created but never STARTED (Dec 5 cont. 30)
+
+mtrace anatomy of the collection chain:
+- LifecycleRegistry is FULLY healthy: handleLifecycleEvent ×21,
+  moveToState ×31, ObserverWithState.dispatchEvent ×128 — lifecycle
+  state propagation works end-to-end; the activity reaches RESUMED.
+- repeatOnLifecycle$3$1 (outer machine): <init> ×32, invokeSuspend ×1.
+- repeatOnLifecycle$3$1$1$1 (inner collection machine): <init> ×11,
+  invokeSuspend ×0, resumeWith ×0 — the objects are instantiated and
+  then never touched by anything again. Sequence shows one outer step
+  immediately followed by an inner init — the launch itself happens,
+  the machine exists, and its first resumeWith never arrives.
+
+Two candidate mechanisms, both consistent with the numbers:
+(a) churn-cancellation: composition relaunches the effect every
+    recomposition (32 generations) — each relaunch cancels the previous
+    child before its first dispatch lands; the one machine that stepped
+    launched a child that the next generation killed. In real Android
+    the keyed effect does NOT relaunch per recomposition — mass
+    relaunching implies composition slot-table/keyedness instability
+    (remember/LaunchedEffect identity not preserved across recompositions).
+(b) stranded-launch: the start dispatch posts to a queue that never
+    executes (post-t2 death), but the boot-window timing argues against
+    it for the early generations.
+Discriminator: count cancellation machinery — JobCancellationException/
+cancel invocations on the generation coroutines; if cancellations
+massively outnumber completions, (a) holds and the hunt moves to
+compose slot-table stability rather than dispatch mechanics.
