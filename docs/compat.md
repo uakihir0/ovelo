@@ -6332,3 +6332,29 @@ never fires or the field read returns the constructor default, the
 theory is confirmed and the fix is in field/method resolution for that
 path. Note /tmp/tapk extraction is tasks.org's; K-9 uses the same
 compose library so dex findings transfer.
+
+## cont.139 — gen-keyed recapture landed but INEFFECTIVE for K-9; leaf re-pinned below expansion
+
+Landed: capture-cache freshness now requires the display-list
+generation at capture time to match the current gen — recomposition
+rebuilds the render node tree without advancing the dex invalid
+sequence, so captures used to reference dead nodes forever. Result:
+**K-9 capture count unchanged (exactly 2 per boot), canonical pixels
+unchanged** — the recapture does not fire, which means either the
+display gen never advances after the initial composition (the
+recomposition-driven re-recording itself may not happen — the real
+stall may be upstream in compose's invalidation/frame scheduling) OR
+materialize never re-runs for the compose view after boot. Important
+counter-evidence complicating the whole picture: the expansion census
+shows the capture-referenced Nested nodes DO carry content (inner 1-41
+across the chain) — the expanded op stream is rich — yet the screen
+stays pink, i.e. even the full-screen dark background op never paints.
+That points the leaf BELOW expansion: paint/playback of expanded
+custom_ops in the host mirror, or positioning/alpha of the expanded
+stream. The gen-keyed recapture change is kept (behaviorally safe —
+only ever recaptures more, and K-9 proves the gen stall is real).
+Next probes in order: (a) count display_list_gen advances over a K-9
+boot timeline — if frozen after first composition, the leaf is in
+compose's frame scheduling not in paint; (b) if gen advances, census
+custom_ops at the actual paint consumer — is the rich expanded stream
+present at the swift-side paint, and with what positions/alpha.
