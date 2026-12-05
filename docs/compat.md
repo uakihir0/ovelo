@@ -3285,3 +3285,29 @@ WorkManager-db; nothing invalidates the app db's tasks table because
 the initial emission chain for the list flow still dies upstream of
 the query. Next: trace the list-flow collection dispatch — where the
 initial emit suspends and whether its resumption lands.
+
+## Post-fix anatomy: invalidation lives, writes never happen, row query never fires (Dec 5 cont. 27)
+
+90s soak after the toArray fix: activity at t2/t4/t13/t15, big burst at
+t43 (105 ops), even t87 — the system cycles healthily. The invalidation
+tracker polls continuously. BUT: the row query never fires (zero
+`tasks.*`/recursive-CTE prepares across all runs), and a fresh-db boot
+performs ZERO seeding inserts — the write pipeline never executes either.
+`SELECT * FROM filters` DOES execute at revival — so UI-adjacent flows
+can complete end-to-end — and returns legitimately empty.
+
+Synthesis: the surviving break is upstream of query execution in the
+compose collection layer. The count/filter flows that complete are
+non-compose-collected (widgets/services/viewmodel init); anything
+collected in composition never reaches its query dispatch. Compose
+recomposition after t≈2s requires the frame chain — dead because no
+dispatch re-arms it, and no dispatch arrives because the emissions that
+would trigger snapshot writes are themselves never collected in
+composition. Circular wait anchored on the frame chain. Note the frame
+chain CANNOT die from waiter-starvation in theory (withFrameNanos
+registers a real callback, which would fire next pass) — so either
+nobody ever reaches withFrameNanos (they die earlier in trampolined
+execution), or the registered waiters' resumptions don't complete.
+NEXT: instrument the trampolined-queue processing — count entries/
+exits per dispatchCallback execution; if entries without exits appear,
+the trampoline itself strands blocks.
