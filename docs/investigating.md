@@ -3704,3 +3704,22 @@ python dex parse; the dex is in the keepass apk in ~/ovelo-test-assets.
 kotlin-reflection stub so ::class.java is sane. (3) Whatever the cast
 site — verify the epilogue completes -> mActionRunning decrements ->
 the stop/hide chain -> panel dismisses -> rows visible -> row tap.
+
+## cont.428 — MILESTONE: dismiss chain FIXED — panel gone, orange flood gone
+
+The startService ComponentName fix (cont.427 root cause) verified end to
+end (kp377): ZERO ClassCastException, epilogue completes, and the final
+frame (docs/evidence/keepassdx-panel-dismissed-kp377.png) shows:
+- 'Database opened' panels GONE — the dismiss chain fires correctly
+- orange flood GONE — background is the correct pale window color
+- toolbar 'Passwords (V2 - KDBX4.0)' + Lock renders correctly at top
+- content area empty pale green — rows STILL not drawn, but nothing
+  covers them anymore: the row leaf is now purely measure/render
+- a stale green 'Unlock' button remnant sits at top-right — the unlock
+  activity's decor probably never retires (or it's a leftover overlay)
+REMAINING CHAIN in order: (1) rows — re-measure post-measureText-fix:
+are row text widths still collapsed? probe VIEWDBG final-era frames for
+'Root'/'Sub' — if still collapsed the circular measure leaf is next
+(same family as TIL); if fixed, the leaf is in the mirror draw of rows.
+(2) the stale unlock decor retirement. (3) row-tap -> EntryActivity.
+(4) TIL/unlock-screen measure leaf (lower priority now — unlock works).
