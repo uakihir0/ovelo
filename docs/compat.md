@@ -12020,6 +12020,7 @@ input, custom-view board rendering, game-state validation, and continuous recomp
 in one flow — the broadest interactivity evidence in the project to date. Note the entry
 digit was 2 not the intended 5 because the numpad row estimate was off by one row —
 input coordinates are precise, the script author was not (y542 is row2, y482 is row1).
+<<<<<<< HEAD
 
 cont.312 — framework-method phantom-resolution leaf: decisive evidence
 
@@ -12045,3 +12046,79 @@ createDisplayContext midx — the resolution-cache state divergence
 across boots suggests ordering-dependent nondeterminism worth
 characterizing; then audit what the executor does with a resolved Loc
 whose EncodedMethod has no code_off.
+=======
+## cont.348 — hardware KEYCODE_DEL in compose: anomalous field-clearing leaf
+
+Added the `del` input-script primitive (KEYCODE_DEL=67, distinct from
+`back`=KEYCODE_BACK=4 navigation) in `crates/ovelo-cli/src/main.rs` —
+the first correct tool for testing backward-delete in compose text
+fields (soft IMEs use deleteSurroundingText, but hardware keys are the
+legitimate compose key-input path).
+
+First probe anomalous (script /tmp/k9del5.txt: type test@example.com +
+3× key del; capture /tmp/k9-del3.png): the field rendered EMPTY with
+caret after 3 deletes of a 16-char text — expected `test@example.`.
+Hypotheses: (a) KEYCODE_DEL events mis-dispatched (e.g. unicode-0 key
+events taking a select-all/clear path in the compose key-input chain),
+(b) deletion corrupts the dex-side state object so recomposition
+renders blank, (c) key events delivered with wrong action/meta bits.
+Recorded as an open input-correctness leaf; next experiment is
+MTRACEA/KEYDBG attribution on the compose KeyEvent dispatch path.
+## cont.349 — KEYCODE_DEL wipes the field: decisive reproduction and read-staleness hypothesis
+
+Sharpened the cont.348 leaf with a minimal repro (script /tmp/k9del6.txt,
+capture docs/captures/k9-del-wipes-field.png): type `abcd` + ONE `key del`
+→ the compose email field renders EMPTY (expected `abc`). OVELO_KEYDBG=1
+confirms key dispatch (49 keydbg lines incl. the del down/up pair).
+Deletion is not partial or mistimed — a single hard-key DEL erases
+everything.
+
+Mechanism hypothesis: compose hard-key deletion is a read-modify-write —
+the dex reads the current TextFieldValue, computes text-minus-one-char,
+writes back. Typing (IME commitText) appends through the input-connection
+edit path and works (cont.343 verified), but the delete path's READ of the
+current value plausibly returns the initial empty value — the same dex
+snapshot read-staleness family that motivated snapfast — so the write-back
+commits empty. This makes the leaf the first concrete reproduction of a
+dex-side snapshot READ defect that survives post-inversion: composition
+reads work (text renders), but the key-input chain's state read does not.
+Next experiment: MTRACERET on the TextFieldValue state read inside the
+KeyInputModifier chain vs the composition read — compare the object
+identity/value each observes for the same tap-typed text.
+## cont.350 — DEL wipe confirmed by before/after captures in a single run
+
+Decisive evidence for the cont.349 leaf (script /tmp/k9del7.txt):
+docs/captures/k9-del-before.png shows `abcd` with caret in the compose
+email field moments before the key event; docs/captures/k9-del-after.png
+shows the field EMPTY 14s later, after exactly one `key del` (down+up).
+Typing is confirmed landed in the same run, so the wipe is the delete
+path's own doing — not a typing failure.
+
+One DEL erasing 4 chars rules out per-char deletion miscounts. The
+sharpest hypothesis: the compose key-input chain's read of the current
+TextFieldValue observes wrong selection state (e.g. a full-span
+selection), so the backspace edit computes delete-selection over the
+whole text and writes back empty. Classic-view DEL is correct
+(cont.311-320, fossify Notes) because it never leaves the host
+pseudo-edit path — the leaf is specific to the dex-side compose
+read-modify-write, consistent with the cont.349 read-staleness family.
+## cont.351 — DEL dispatch attribution: the wipe lives in the dex compose key-input chain
+
+KEYDBG attribution from /tmp/k9del6.log: typing keys take the input-
+connection path (`input commitText conn ... NullableInputConnectionWrapperApi34
+handled=true` per key-down) — that chain is correct. KEYCODE_DEL instead
+finds no focused_edit, never touches any input-connection method
+(deleteSurroundingText is unimplemented anywhere in ovelo), and falls to
+dex-tree dispatch: `dispatch h24130 Landroidx/compose/ui/platform/AndroidComposeView;`
+on both down and up. The field wipe therefore happens inside the dex-side
+execution of the compose KeyInputModifier edit chain (read TextFieldValue
+→ compute backspace edit → write back), not in any host edit code —
+narrowing the leaf to the same dex snapshot read-modify-write family as
+cont.349-350 but now with the exact entry point. Two concrete suspects:
+(a) the read observes a stale/wrong selection so backspace computes a
+full-span deletion, (b) the edit-construction itself mis-executes in dex
+(e.g. the delete-range computation) and writes empty. next: MTRACEA on
+the TextFieldValue getValue/setValue inside the key-input frame to see
+what selection the chain observes.
+
+>>>>>>> origin/main

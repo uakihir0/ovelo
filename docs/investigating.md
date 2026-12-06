@@ -3070,3 +3070,134 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   taps after the stall still resolve views (tapview logs resolution
   host-side even when dex is dead — need a dex-side signal instead);
   (3) instrument the interpreter's thread-switch point with a tracer.
+
+## cont.398 — stall localized: execution dies inside BouncyCastle CryptoServicesRegistrar/SecureRandom init
+
+- SAMPLE REANALYSIS (cont.396 reversal): the main thread IS spinning in dex
+  at stall — 219 samples in Vm::step, 109 invoke_inner, 83 exec_frame_inner,
+  plus flate(8)/xml(8) frames. Not a lost reschedule — a genuine dex busy
+  execution. (Earlier grep regex missed the mangled names.)
+- kp330 EXDBG=read probe: last entries before freeze —
+  CopyInputStream.read/readBytes4ToUInt/readBytesLength (normal header parse)
+  then `org/bouncycastle/crypto/CryptoServicesRegistrar$ThreadLocalSecureRandomProvider.<init>`
+  and `CryptoServicesRegistrar.localSetThread` x2 — then NOTHING. Execution
+  dies inside BouncyCastle SecureRandom/cipher-init territory.
+  CAVEAT: filter "read" matches only methods with read/hread in the name
+  (incl. all Thread methods — noise) — non-matching methods inside the spin
+  are invisible.
+- NEXT: probe EXDBG=ouncycastle (all BC methods) to see exact last method;
+  suspects: java/lang/ThreadLocal host implementation spinning under green
+  threads (open-addressed ThreadLocalMap rehash loop), BC entropy/seed
+  generation blocking/looping, or the AES cipher init itself. Also possible:
+  javax crypto Cipher.getInstance host path missing BC provider so BC's own
+  fallback spins. Check ovelo's host ThreadLocal + SecureRandom impls.
+
+## cont.399 — ROOT CAUSE REGION FOUND: infinite spin in BouncyCastle F2m EC arithmetic starves the whole cooperative VM
+
+- kp331 EXDBG=ouncycastle: 1.4M+ method entries; the tail is a tight
+  infinite loop of `org/bouncycastle/math/ec/LongArray.addBoth/shiftUp/
+  addShiftedUp/flipVector/flipWord/addShiftedDown/interleave2_32to64`
+  interleaved with `Longs.numberOfLeadingZeros/bitLength` and
+  `ECPoint.isInfinity` — binary-field (F2m) elliptic-curve arithmetic
+  that never terminates.
+- Trigger chain: `BouncyCastleProvider` construction → asymmetric
+  algorithm registration → `ECNamedCurveTable.getParameterSpec` →
+  `CustomNamedCurves/X962NamedCurves` lazy holder $8 (an F2m curve) →
+  `ECPoint.normalize()` → the inversion/reduction loop never finishes.
+  This is BC provider init — vault-independent — explaining why BOTH
+  flat7 and nested1 stall non-deterministically: if the decrypt coroutine
+  completes before the BC init spins, the vault opens; otherwise the spin
+  starves the cooperative green-thread VM (no preemption inside a dex
+  activation) and EVERYTHING dex freezes — matching the total-silence
+  signature (cont.396) and the pseudo-random successes.
+- The EC math runs fine on Android, so some dex arithmetic/logic op in the
+  F2m inversion loop misexecutes in ovelo. Verified NOT obviously wrong:
+  binop shl/shr/ushr int+long masks (0x90-0xa5 correct), 2addr mapping
+  (0xb0-0xcf → base-0x20 correct). UNVERIFIED: cmpl/cmpg-long semantics,
+  /lit8/lit16 forms, int-to-long conversions, AOT codegen for these ops,
+  long-array load/store pair semantics under green-thread yield.
+- ALSO unexplained: which exact loop in LongArray inversion spins — prime
+  suspect is the extended-Euclid/almost-inverse loop in LongArray.modInvert
+  or the reduce() in ECCurve$F2m construction, where bitLength of a
+  corrupted intermediate never decreases.
+- NEXT WINDOW: (1) write a minimal dex-level repro driving
+  LongArray/ECPoint$F2m normalize (or extract the exact BC jar classes
+  into a unit dex test); (2) add an interpreter loop-detector tracer
+  (same method+pc repeating N times) printing the exact dex method+pc —
+  this pinpoints the exact instruction misbehaving; (3) audit cmpl/cmpg-long
+  and long array ops against the dex spec; (4) consider a step-limit yield
+  in exec_frame_loop so a spinning activation can't starve the whole VM
+  (correctness-neutral robustness win regardless).
+
+## cont.400 — spin pinpointed: LongArray.modMultiply (BC F2m inversion chain) at 94M+ steps
+
+- kp332 OVELO_STALLDBG=1 (existing tracer — no rebuild needed): stall-total
+  lines at 94M+ steps — `Lorg/bouncycastle/math/ec/LongArray;.modMultiply(
+  LongArray;I[I)` is the spinning frame, helpers shiftUp/addBoth at pcs
+  +0007/+0009. Per-activation step counts never hit 5M because the loop is
+  spread across small method calls (each a fresh activation).
+- The EC inversion arithmetic (modMultiply/modInverse chain) loops because
+  a bitLength/degree value never decreases — prime suspect is sign/zero
+  extension or bitLength miscomputation on intermediate values, not the
+  leaf shift ops (verified correct). UNVERIFIED: int-to-long sign ext,
+  cmpl/cmpg-long, lit8/lit16 forms, long array element pair semantics.
+- Also seen spinning in the same run: constraintlayout solver
+  (`ArrayRow.chooseSubjectInVariables` — known layout leaf, separate).
+- NEXT: (1) extract BC LongArray dex bytecode from the apk and disassemble
+  modMultiply/modInverse/reduce to identify the exact loop-variant ops;
+  (2) test those ops in isolation in dexrt unit tests; (3) OR bypass: the
+  F2m curve init is incidental BC-provider-init work — check whether
+  keepassdx even needs EC at runtime (it doesn't for KDBX AES) — if the
+  EC curve construction is lazy-on-demand, find what requests it during
+  startup and whether it's a stubbed host service (KeyStore? SecureRandom?
+  certificate path) whose proper implementation would avoid the curve
+  math entirely.
+
+## cont.401 — EC spin context refined: curve validation/WNAF precompute + BigInteger hypothesis
+
+- Frames before the spin: `ECPoint.satisfiesOrder` + ValidityPrecompInfo +
+  `WNafUtil.configureBasepoint`/`ECCurve.precompute` — the named-curve
+  construction does validation scalar-multiplication + WNAF table
+  precomputation. Back-of-envelope: a 163-bit F2m scalar mult is ~1M dex
+  instructions worst case — the observed 94M+ steps rules out "merely slow"
+  and implies the reduction/multiplication never converges.
+- Long intrinsics (bitCount/NLZ/reverse/reverseBytes/rotate/compareUnsigned)
+  all verified correct in ovelo's host impl. Binop shift masks correct.
+- NEW PRIME SUSPECT: curve parameters enter via `X962NamedCurves.fromHex` →
+  BigInteger — if ovelo's BigInteger hex parsing / byte-array conversion /
+  magnitude representation is subtly wrong, the reduction polynomial or
+  modulus is garbage and the F2m reduction loop never converges. Next:
+  unit-test BigInteger hex round-trips for the sect curve constants, then
+  the LongArray reduce loop with real curve params. Alternative bypass
+  worth testing regardless: keepassdx needs NONE of this EC math for KDBX —
+  find what triggers the curve load (one candidate chain: BC provider
+  registration of asymmetric algorithms validating test keys or the
+  SecureRandom/cert path) and whether a correct host implementation of the
+  triggering service avoids the curve construction entirely.
+
+## cont.402 — inversion loop structure (jadx LongArray.modInverse L607)
+
+- Almost-inverse loop: `while(true){ if(i6<0){swap/negate...}; u.addShiftedByBitsSafe(v, degV, i6); degU=u.degreeFrom(i5); if(degU==0) return ...; b.addShiftedByBitsSafe(...)}` — termination requires the top bits of u to cancel each round via XOR-shifted subtraction; infinite iff the shifted XOR arithmetic or degree scan diverges. Key unchecked ops: `addShiftedByBitsSafe` (index math `(i+63)>>>6`, shift-by-64 edge cases in `shiftUp` when i4==0 → `64-0` shift distance — dex shl-long masks 0x3f so `x<<(64&63)=x<<0` — JAVA SEMANTICS MATCH since Java long shifts also mask 64→0 — BUT BC relies on `j2 >>> (64-i4)` producing ZERO when i4==0: `64-0=64`, `>>>64` masks to `>>>0` = j2 itself NOT zero!! — WAIT: in real Java `(long)x >>> 64` masks to `>>> 0` = x — hmm — same in ovelo — so no divergence there — both mask. UNLESS dex `ushr-long` semantics differ from java — dex spec says shift distance masked 0x3f — same. no leaf there.)
+- BigInteger host impl delegates to num_bigint — verified sound design.
+- NEXT concrete step: extract sect163-style small repro — write dex-level test driving LongArray.modInverse on small inputs in ovelo's test harness, compare intermediate degree sequence vs a reference (python) implementation — the FIRST diverging operation is the bug.
+
+## cont.403 — AOT EXONERATED + slow-vs-infinite must be re-tested
+
+- kp333 OVELO_NO_AOT=1: IDENTICAL spin — same LongArray methods at 79.6M+
+  steps. AOT miscompilation ruled out; the interpreter itself executes this
+  loop either wrongly or just catastrophically slowly.
+- REOPENED QUESTION — infinite vs merely astronomically slow: validation
+  (`satisfiesOrder` scalar-mult) + WNAF precompute on a binary curve in
+  affine coordinates involves per-bit inversions — instruction count can
+  legitimately reach hundreds of millions in a dex interpreter. 145M steps
+  in kp332 does NOT prove non-convergence. Distinguish: instrument
+  `degreeFrom` returns (degree must strictly decrease across inversion
+  rounds if correct) OR run a 10-minute probe and see whether the EC region
+  is ever exited (look for post-curve methods like cipher init).
+- EITHER WAY the compat fix is the same: keepassdx doesn't need EC math for
+  KDBX — find what triggers the named-curve construction (X962NamedCurves$8
+  via ECNamedCurveTable.getByName — a BY-NAME lookup) and sever it.
+  Candidates: BC provider self-registration side effects, KeyStore/cert
+  path, or keepassdx explicit BC usage — probe with EXDBG covering the
+  caller chain (unfiltered trigger invisible in kp331 because the BC-only
+  filter drops non-BC frames).
