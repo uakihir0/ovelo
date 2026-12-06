@@ -11006,6 +11006,7 @@ conflated misaimed taps with hit-test nondeterminism. The level-2+ hit-test
 entity leaf (investigating.md cont.256-257) remains the real blocker past
 the first transition.
 
+<<<<<<< HEAD
 ## antennapod bottom-nav attr/colorError leak (investigated, partial fix)
 
 `E/BottomNavigation Resources$NotFoundException: resource id 0x7f04012a in
@@ -11036,3 +11037,33 @@ case additionally needs correct per-activity theme timing. Next leaf: trace
 when the main activity theme becomes active vs when bottom-nav inflation runs
 — possibly theme context must be captured per-inflation rather than read as a
 mutable global.
+=======
+## cont.305 — level-2 hit-test leaf CONFIRMED with correct coordinates: tap on-target does not advance
+
+Attribution upgrade: the lavender "Add an email account" pill band (capture
+y285-330, x150-320, threshold 380) cleanly separates the add-account screen
+(6409 bright px) from the email-field screen (0) — verified offline against
+/tmp/l2tap256.png and docs/captures/k9-typed-text.png (saved as
+docs/captures/k9-addaccount-screen.png). screen_hint's existing
+"welcome-or-addaccount" bucket is correct for the add-account screen.
+
+Level-2 scan (/tmp/l2scan.sh): after a WORKING level-1 tap (173,480 —
+screen advanced to Add Account in all three runs, visually confirmed),
+single taps at logical (156,230/256/280) all failed to advance. y256 is
+vertically centered on the pill (capture y285-330 -> logical center ~253
+with the cont.304 correction) and x156 is well inside the horizontal pill
+extent (capture x143-330 -> logical x109-251). Lottery runs M1/M2 with the
+full triple-tap script at the same corrected coordinates also stuck on the
+add-account screen (typing-verify exit 2, attributed honestly). Conclusion:
+the level-2+ navigation failure is NOT a coordinate problem — the tap lands
+on the button yet nothing happens. This is independent confirmation of the
+hit-test zero-pointer-input-entities leaf (investigating.md cont.256-257,
+parallel-owned): nodes exist but the entity search finds nothing, so
+pointer input never reaches the clickable. Level-1 works because [unproven
+hypothesis: the splash screen's hit region spans most of the window or its
+clickable is attached through a different path — the y400/y440 failures
+were purely geometric].
+
+Harness flake note: overlapping harness runs kill each other via pkill —
+only one instrumented run at a time (M3 voided by window-not-found).
+>>>>>>> origin/main
