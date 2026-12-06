@@ -2092,3 +2092,43 @@ state transitions, which is a separate large feature.
   invalidate churn (same fill loop), and the parse/kotlinx starvation
   (symptom). Fixing the degenerate row measurement is the highest-leverage
   fix in the project.
+
+## cont.354 — row heights CORRECT at 56px; draw leaf remains (kp267)
+- content-height floor (42 fires): rows stabilize at 56px — re-evaluation:
+  56px is the CORRECT row height (MaterialCardView 48 + margins 8); the 156
+  measurements were the edit-mode card content. The degenerate 8px collapse
+  is FIXED. EntryActivity repro x3 in the same probe.
+- Visual: GroupActivity renders title + "Database opened" overlay but rows
+  still do not draw despite correct heights/visibility — the draw leaf is
+  now isolated from measurement. Also the overlay itself should auto-
+  dismiss (kotlinx continuation leaf) and may cover the list.
+
+## cont.355 — clip experiment kp268: partial confirmation
+- OVELO_NO_CLIP=1 (env gate disabling child clipping in widget draw):
+  unlock screen shows green Unlock button; GroupActivity shows additional
+  previously-clipped chrome (orange toolbar element, "Lock" menu text at
+  top-left) — ancestor clip chain culls legitimate content. Rows STILL
+  not visible even unclipped, so row-invisibility has a second cause
+  beyond clipping (content capture or overlay coverage).
+- Row stack geometry confirmed correct: rows at y 0/56/112 in RV at
+  (0,375,360,1996) — on-screen positions — leaf is purely paint-side.
+
+## cont.356 — overlay cover hypothesis
+- The "Database opened" overlay composites as a MATCH_PARENT overlay layer
+  (guest.rs overlay path) — if its root carries a solid dark background at
+  full-window size it covers the row list beneath regardless of row paint
+  correctness. Rows at y375-543 logical sit exactly under the observed dark
+  box. Snackbar should auto-dismiss via async callback (kotlinx leaf) AND
+  should be small/bottom-anchored — both its persistence and size trace
+  back to known leaves (kotlinx async starvation + measure collapse).
+
+## cont.357 — no-overlay experiment kp269: overlay hypothesis REFUTED for snackbar
+- OVELO_NO_OVERLAY=1 removed the white-covering overlay but the
+  "Database opened" dark box REMAINS — it is inline activity content,
+  not a popup overlay. Row-invisibility is not overlay coverage either.
+  The dark box itself may be the snackbar inline at wrong geometry, or
+  the entire content region rendering with wrong background. Rows'
+  paint-side leaf remains open: candidates now (a) row canvas capture
+  empty (text ops never captured), (b) rows paint with identical
+  foreground/background (dark-on-dark), (c) row materialization reuses
+  stale zero-size capture (cache_fresh logic keeps 0x0 ops forever).
