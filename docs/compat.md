@@ -13342,7 +13342,6 @@ All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
 framework 26/26.
 ## cont.468 — probe-obstruction note: post-typing tap resolutions are timing-flaky under narrow filters
 
-<<<<<<< HEAD
 
 
 land in correct causal order never resolve through the chain. The write side
@@ -13567,7 +13566,6 @@ All PASS: passwordgenerator (welcome + asterisks), solitaire (cards + New Game),
 ## 2026-12-08 — sweep batch: streaktracker, myexpenses, felicity, hayago
 
 ||||||| 6beeb3ff
-=======
 Three combo-script probes (k9combo2/3/4 — nav + type abcdef + tap x70 +
 hold x70, 70-150s runtimes) consistently show ONLY the startup-era
 empty-field resolutions; the post-typing tap and hold produce NO
@@ -13841,4 +13839,3 @@ getStartOffset joined the shared arm. Both filemanager and 2048 boot
 zero-stub again. Lesson recorded: the else-if dispatch chain makes
 every new arm a potential shadow — grep for existing class arms before
 adding one.
->>>>>>> origin/main
