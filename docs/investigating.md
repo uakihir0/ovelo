@@ -2398,3 +2398,26 @@ of target; then a second tap anywhere tests the post-first-gesture death directl
   same script that worked in kp296/kp248. Input timing is flaky across runs;
   consider keying probes off view presence (tapview file entry text) instead
   of fixed ms offsets when scripting the file-picker step.
+
+## cont.380 — full progress-dialog dismiss chain mapped (jadx)
+
+Chain (all verified in jadx sources):
+1. `DatabaseActivity.onCreate` launches TWO lifecycleScope StateFlow collectors:
+   collector A on `DatabaseViewModel.actionState` — maps
+   OnDatabaseActionStarted/Updated→`progressTaskViewModel.show(msg)`,
+   OnDatabaseActionStopped→`progressTaskViewModel.hide()`,
+   OnDatabaseActionFinished→error handling + `onDatabaseActionFinished(db)`;
+   collector B on `progressTaskState` — Show→startDialog(), Hide→stopDialog().
+2. `stopDialog()` = `progressTaskDialogFragment.dismissAllowingStateLoss()` +
+   null the field (DatabaseActivity.java:365).
+3. `DatabaseViewModel` registers ONE `ActionTaskListener` on
+   `DatabaseTaskProvider` (DatabaseViewModel.java:110-131); service-side
+   completion calls provider → viewModel.onActionStopped →
+   `mActionState.setValue(OnDatabaseActionStopped)`.
+So dismissal needs: service fires onActionStopped (funnel said 1x in kp295)
+AND collector A emits Hide AND collector B calls stopDialog. kp297 showed
+`DatabaseActivity$onCreate$1$1.invokeSuspend` running, so collectors DO start.
+The remaining unverified segment is setValue→StateFlow delivery to
+collecting coroutines post-lifecycle-fix (onChanged restored 37x suggests
+delivery works — watch kp298/kp299 METHDBG for
+stopDialog/dismissAllowingStateLoss now).
