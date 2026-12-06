@@ -3723,3 +3723,14 @@ are row text widths still collapsed? probe VIEWDBG final-era frames for
 (same family as TIL); if fixed, the leaf is in the mirror draw of rows.
 (2) the stale unlock decor retirement. (3) row-tap -> EntryActivity.
 (4) TIL/unlock-screen measure leaf (lower priority now — unlock works).
+## cont.429 — rows absent because the group list never populates; unlock tree dominates
+
+kp378 VIEWDBG final era: zero RecyclerView nodes anywhere; the walked
+tree is dominated by UNLOCK-screen classes (TextInputLayout,
+MaterialSwitch, CheckableImageButton) even post-transition — either the
+unlock tree never retires and crowds the walk, or GroupActivity's
+content fragment (GroupFragment with its RecyclerView) never attaches/
+populates. kp379 RUNNING (EXDBG=GroupFragment): check whether the
+fragment instantiates, attaches, and its load chain runs. NOTE the
+toolbar renders from GroupActivity's decor — so the activity root IS
+picked correctly; the fragment layer inside it is the suspect.
