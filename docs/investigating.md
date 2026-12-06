@@ -2924,3 +2924,10 @@ navigation-sized invalidations produce, failing-first.
   probe on readDocumentStreamed,readGroup,GroupDatabaseInput methods to see
   exactly which method entry never returns; (c) check cpu% of the stalled
   process — 100% = busy loop in dex logic, ~0% = suspended-never-resumed.
+
+## cont.394 — parse loop structure decoded + stall is a dex busy-loop at 99.9% CPU
+
+- readDocumentStreamed loop (jadx): `while(true){ if(readNextNode){ if(xpp.next()==1) break } else readNextNode=true; eventType=xpp.getEventType(); if 2→readXmlElement, if 3→endXmlElement }`. Sub-readers consume child tokens internally and set readNextNode=false to signal position already advanced.
+- kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
+- Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
+- Also unexplained: events array is built eagerly, so total size is known — if pos never advances, END_DOCUMENT never arrives and the loop can't break. Verify by checking what next() returns at pos=154 in a unit repro: feed nested1 XML plaintext into the host parser directly in a dexrt test.
