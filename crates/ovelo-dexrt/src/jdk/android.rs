@@ -11680,6 +11680,43 @@ fn resolve_pkg_color(vm: &mut Vm, args: &[V], res_id: u32) -> Option<u32> {
     None
 }
 
+/// `<selector>` color XML (res/color/*.xml) → the resting-state item's
+/// color as either a literal or a resource reference for the caller's
+/// resolution loop to chase. Items match in document order; the resting
+/// state selects the first item carrying no `state_*` attributes,
+/// falling back to the first item overall. Pure `res` extraction so it
+/// composes inside `resolve_color_id`'s borrow of the resource table.
+enum SelColor {
+    Lit(u32),
+    Ref(u32),
+}
+fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Option<SelColor> {
+    use ovelo_apk::manifest::Value as MV;
+    let doc = res.document(res_id)?;
+    let mut first: Option<SelColor> = None;
+    let mut resting: Option<SelColor> = None;
+    for e in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
+        let pick = match e.android("color") {
+            Some(MV::Reference(r)) => Some(SelColor::Ref(*r)),
+            Some(MV::Int(i)) => Some(SelColor::Lit(*i as u32)),
+            Some(MV::Str(s)) => vector::parse_color(s).map(SelColor::Lit),
+            _ => None,
+        };
+        let Some(pick) = pick else { continue };
+        if first.is_none() {
+            first = Some(match pick {
+                SelColor::Lit(c) => SelColor::Lit(c),
+                SelColor::Ref(r) => SelColor::Ref(r),
+            });
+        }
+        if !e.attrs.iter().any(|a| a.name.starts_with("state_")) {
+            resting = Some(pick);
+            break;
+        }
+    }
+    resting.or(first)
+}
+
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
@@ -11708,21 +11745,30 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                 None => break,
             },
             0x03 => {
-                data = ev
-                    .string
-                    .as_deref()
-                    .and_then(vector::parse_color)
-                    .or_else(|| {
-                        vector::drawable_flat_color(
-                            vector::RCtx {
-                                res,
-                                theme: vm.theme_id,
-                                depth: 0,
-                            },
-                            id,
-                        )
-                    })
-                    .unwrap_or(0xFF00_0000);
+                if let Some(c) = ev.string.as_deref().and_then(vector::parse_color) {
+                    data = c;
+                    break;
+                }
+                match selector_xml_color_pick(res, id) {
+                    Some(SelColor::Ref(r)) => {
+                        id = r;
+                        continue;
+                    }
+                    Some(SelColor::Lit(c)) => {
+                        data = c;
+                        break;
+                    }
+                    None => {}
+                }
+                data = vector::drawable_flat_color(
+                    vector::RCtx {
+                        res,
+                        theme: vm.theme_id,
+                        depth: 0,
+                    },
+                    id,
+                )
+                .unwrap_or(0xFF00_0000);
                 break;
             }
             _ => {
