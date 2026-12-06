@@ -3228,3 +3228,59 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   cannot yet distinguish infinite loop from astronomically slow (scalar
   mult in affine coords is legitimately huge in an interpreter). The stall
   pcs cycling the same small helper set is consistent with both.
+
+## cont.405 — BC provider constructor skip made unconditional (merged)
+
+The OVELO_BC_STUB experiment graduated: the BouncyCastleProvider dex
+constructor is now skipped unconditionally in invoke_inner. Rationale:
+host Security.addProvider/insertProviderAt drops providers anyway, Cipher
+is host-resolved, dex-direct BC use (Twofish) never needs the registry,
+and the constructor's eager named-curve validation (F2m inversion chains)
+was the non-deterministic whole-VM starvation leaf of cont.399-404.
+Tests 296/296. Verified: decrypt now completes deterministically —
+kp343 (no env flags) reproduces kp334's BC_STUB parse progress exactly.
+
+## cont.406 — stall-total semantics CORRECTED + the true starvation leaf
+
+Re-read of the tracer: [stall-total] prints whatever method is executing
+when GLOBAL total_steps crosses each 200k multiple — it is a sampling of
+where process time goes, NOT single-activation step counts. The earlier
+"one activation of getVariableValue spun 20.2M steps" inference was wrong.
+
+kp344 (nested1, STALLDBG, BC skip built-in): 279 samples, ~100% inside
+androidx.constraintlayout.core — ArrayLinkedVariables.add/getVariable(33/32),
+PriorityGoalRow(24), put(18), SolverVariable.addToRow(15) — and ZERO keepass
+parse methods ever sampled. The simplex solver churn IS the starvation:
+it runs on kotlinx workers (stall-root frames: CoroutineScheduler$Worker
+run/runWorker/tryPark/park), flooding the same dispatcher family the parse
+continuation needs. Workers ARE preemptible (100k quantum,
+suspend_worker_until(now) reschedules), but the churn is ENDLESS — the
+solver never converges because the constraint system is fed degenerate
+specs from the measure-collapse leaf — so the parse continuation never
+gets a meaningful slice: RAF still stops dead at next#64 Start(Group),
+zero parse progress in 60s+.
+
+UNIFIED MODEL (high confidence): unlock-screen ConstraintLayout measure
+never settles (the TIL/collapse leaf) → invalidate/re-measure feedback
+re-runs the simplex solver forever on kotlinx workers → IO dispatcher
+starved → decrypt/parse continuation frozen at whatever point it reached
+→ "nested-group parse stall" and the historical flat7 non-determinism are
+both this. There is NO evidence of a parse-side bug at all: bytes16ToUuid
+and the nested-group branch were never even reached by the sampler.
+The kicker's "Kdbx4UUID.fromBytes spin" leaf is NOT supported by evidence
+(no such class exists in jadx; no UUID methods in stall samples).
+
+## cont.407 — consequences for fix ordering
+
+1. The unlock-screen measure-collapse/invalidate-churn leaf is the root
+   of roots: fixing it should simultaneously unblock parse completion,
+   the nested vault, the 7-entry vault, the kotlinx epilogue leaf
+   (onActionStopped continuations are equally starved), and the
+   Snackbar/progress-dialog dismiss chain.
+2. Verify-after-fix experiment: kp343-style probe — RAF should advance
+   past next#64, "Stop retrieving database content" should print.
+3. Interim mitigation candidate (unproven): suspend_worker_until with a
+   small nonzero delay instead of now(), or fairer requeue ordering —
+   would let starved continuations interleave even while churn persists.
+   Risk: timing-sensitive regression; measure first whether requeue order
+   is actually the monopoly mechanism.
