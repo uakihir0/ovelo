@@ -13165,6 +13165,13 @@ fn default_lp(vm: &mut Vm, parent: u32) -> V {
         (-1, -1)
     } else if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
         (-1, -2)
+    } else if parent_desc.contains("RecyclerView") || vm.extends_named(&parent_desc, "RecyclerView") {
+        // AOSP LinearLayoutManager.generateDefaultLayoutParams: rows fill
+        // the RV width and wrap their content height. The generic
+        // wrap/wrap default leaves width content-dependent, which in the
+        // emulation's measure ordering collapses rows to degenerate
+        // EXACTLY/0-10 width specs (kp261 evidence).
+        (-1, -2)
     } else {
         (-2, -2)
     };
