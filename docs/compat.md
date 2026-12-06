@@ -12020,6 +12020,33 @@ input, custom-view board rendering, game-state validation, and continuous recomp
 in one flow — the broadest interactivity evidence in the project to date. Note the entry
 digit was 2 not the intended 5 because the numpad row estimate was off by one row —
 input coordinates are precise, the script author was not (y542 is row2, y482 is row1).
+<<<<<<< HEAD
+
+cont.312 — framework-method phantom-resolution leaf: decisive evidence
+
+Opcode-level tracing (OVELO_TRACE_CALL) on osmand settled the shape of
+the createDisplayContext leaf: the invoke executes with a VALID receiver
+(`this=Ref(6)` the OsmandApplication instance) and a VALID argument
+(`h663` — a live host `Landroid/view/Display;` object, so DisplayManager
+display plumbing partly works), and returns `Some(Ref(0))` — null. The
+invoke-miss→call_builtin path is NOT taken (instrumented probe never
+fired), and stub_placeholder is not hit (STUBDBG clean), yet jdk::call
+never runs either. Resolution therefore "succeeds" into a phantom
+bodyless method whose execution yields null defaults — the resolution
+cache / resolve_defined fallback chain materializes framework methodrefs
+as successful resolutions without any host dispatch. Earlier dex scan
+proved no shim defs exist in the app dexes, so this is purely host-side
+resolution behavior. This single leaf family (shared with setTheme /
+cont.307) blocks: osmand Application.onCreate, every splash-themed
+app's setTheme propagation, and likely hundreds of framework virtuals
+on guest-hierarchy receivers (707 invoke-misses counted in one osmand
+boot — though note some fraction of those DO take the miss path).
+Next probe: trace `resolve_virtual` outcome (hit vs miss) for the exact
+createDisplayContext midx — the resolution-cache state divergence
+across boots suggests ordering-dependent nondeterminism worth
+characterizing; then audit what the executor does with a resolved Loc
+whose EncodedMethod has no code_off.
+=======
 ## cont.348 — hardware KEYCODE_DEL in compose: anomalous field-clearing leaf
 
 Added the `del` input-script primitive (KEYCODE_DEL=67, distinct from
@@ -12093,4 +12120,22 @@ full-span deletion, (b) the edit-construction itself mis-executes in dex
 (e.g. the delete-range computation) and writes empty. next: MTRACEA on
 the TextFieldValue getValue/setValue inside the key-input frame to see
 what selection the chain observes.
+## cont.352 — counting experiment falsifies per-char deletion theories: stale-read family confirmed
 
+Script /tmp/k9del8.txt typed `abcdefgh` (8 chars) then ONE `key del`;
+capture docs/captures/k9-del8-count.png shows the field rendering `a` —
+a single char. No per-char deletion miscount explains this: down+up
+double-processing yields `abcdef` (6), correct single-delete yields
+`abcdefg` (7), delete-everything yields empty. `a` is exactly what the
+field showed after the FIRST typed char — i.e. the recomposition
+triggered by the delete renders a STALE snapshot generation, not any
+deletion result at all. Combined with cont.350 (`abcd` → empty), the
+post-delete render is inconsistent with the logical text state in both
+directions — strong evidence the leaf is the dex snapshot READ/generation
+machinery (the cont.349 hypothesis), surfacing through the key-input
+chain's recomposition rather than through the deletion arithmetic itself.
+The dex-side write of the delete may even be correct; what is broken is
+what recomposition observes afterwards. next: MTRACERET on the compose
+state read in the post-delete frame vs the generation of the last write.
+
+>>>>>>> origin/main
