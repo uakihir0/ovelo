@@ -15959,6 +15959,16 @@ fn dispatch_key_inner(
             let ctrl = meta_state & 0x1000 != 0;
             if ctrl && keycode == 29 {
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(1));
+                // Reflect the selection in the selection pseudos too, so
+                // getSelectionStart/End observe it — Android's ctrl+A
+                // goes through the same selection state as selectAll.
+                let len = pseudo_get(vm, view, P_TEXT)
+                    .or_else(|| attr_find(vm, view, "text"))
+                    .and_then(|v| text_value_string(vm, v))
+                    .map(|t| t.encode_utf16().count() as i32)
+                    .unwrap_or(0);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(0));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(len));
                 return Ok(true);
             }
             let text = pseudo_get(vm, view, P_TEXT)

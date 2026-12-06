@@ -11563,3 +11563,11 @@ single-line inputTypes keep enter for editor actions. Visual proof on
 fossify Notes: "line1"+enter+"line2" renders as two lines
 (docs/captures/notes-newline-cont325.png). Regression test
 pseudo_edit_enter_inserts_newline_when_multiline. dexrt 292/292.
+
+## cont.326 — ctrl+A reflects in the selection pseudos
+
+ctrl+A set only the select-all flag, so getSelectionStart/End still
+reported the old caret. Android's select-all key goes through the same
+selection state as selectAll(); the flag is kept (it tracks length at
+edit time) but the pseudos now mirror the 0..len range immediately.
+dexrt 292/292.
