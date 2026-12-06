@@ -12869,6 +12869,36 @@ getOffsetForPosition → MultiParagraph offset resolution → selection
 update → visible caret rendering (cont.454) → mid-text insertion at tap
 position (this entry). The capture-dependent caret path is operational
 end-to-end under the cont.452 thread-id fix.
+## cont.457 — hard-key caret-movement leaf isolated with behavioral evidence
+
+Probe /tmp/k9hardkey.txt (wiped; type "abcdef", 3x KEYCODE_DPAD_LEFT(21),
+type "XY") with KEYDBG+MTRACE KeyInput tracing (/tmp/k9hk2.log, wiped —
+rerun to reproduce). Findings:
+- Typing commits correctly via the input-connection path (commitText
+  handled=true, readback text correct).
+- DPAD_LEFT events ARE delivered through the compose key-input chain:
+  FocusOwnerImpl.dispatchKeyEvent → KeyInputModifierNode.onPreKeyEvent/
+  onKeyEvent fire on the chain nodes (h25665/76767-76770/77200) for every
+  down/up pair — delivery machinery operational post-cont.452.
+- BUT the caret never moves: post-DPAD typing appends at end — readback
+  `text=abcdefX` then `abcdefXY` (lines 179/190) instead of the
+  `abcXYdef` a working caret would produce. No selection-update write
+  follows the DPAD key processing.
+- Text is NOT wiped by DPAD keys (contrary to the first uninstrumented
+  capture — that empty field was a typing-timing artifact, not data loss).
+- Suspicious identity evidence: the DPAD-processed nodes h76767-77200 are
+  the STARTUP-ERA key-input nodes (created lines 21-27), while typing
+  triggered recomposition that created NEW TextFieldKeyInput nodes
+  (h77546, line 196) — the focus/key dispatch may be routing to detached
+  zombie nodes rather than the live recomposed chain, same zombie-family
+  pattern as the pre-cont.452 gesture coroutines.
+
+LEAF precisely scoped: verify whether the node handles receiving DPAD
+events belong to the current composition (check node attachment/freshness
+at dispatch time vs the nodes created by the latest CoreTextField
+recomposition). If zombie: the leaf is focus-owner's key-dispatch target
+staleness — the focus system keeps references to detached nodes.
+Selection handles remain unverified (needs long-press probe).
 
 cont.325 — binaryeye CameraX: service IS declared, meta-data content unclear
 Direct binary-xml scan of the installed APK manifest: the camera2
@@ -12894,6 +12924,23 @@ fidelity question is the live hypothesis) and translator (JNA native
 interop — out of scope without native execution). secuso sudoku's
 resume=0 is correct behavior: first-boot puzzle-database generation
 runs real guest work (32 difficulty combos observed in logs).
+## cont.458 — next-window instructions for the DPAD zombie-node leaf
+
+Verification probe needed: in the k9hk2-style run, the DPAD-dispatched
+KeyInputModifierNode handles (h25665/76767-77200) do NOT match any
+KeyInputElement <init> handles traced at startup (h72771-83757 era) —
+modifier nodes are created by element update paths, so identity matching
+needs OVELO_EXDBG on KeyInputModifierNode.<init> or a node-create trace
+on the modifier-node constructor, plus correlation with which
+CoreTextField recomposition generation they belong to. Decisive test:
+trace TextFieldKeyInput.process / the key-input node's edit application
+path during DPAD — if it never fires, the leaf is upstream (focus
+dispatch targeting detached nodes); if it fires but writes to stale
+captured state, the leaf is the cont.356-family capture staleness in the
+hard-key path specifically. Either way the fix is in the focus/modifier
+node lifecycle, not the key delivery. Script and probe command are in
+cont.457. All gates green at push f35f9ff7.
+
 
 cont.327 — anki boot stubs zero: createConfigurationContext + ResolveInfoFlags
 
