@@ -15207,6 +15207,35 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
                 *out = Some(h);
                 return;
             }
+            // List-row containers are clickable but textless — the label
+            // lives in child TextViews. Aggregate descendant text so a
+            // row can be targeted by any string it displays.
+            fn deep_text(vm: &Vm, h: u32, depth: usize, acc: &mut String) {
+                if depth > 8 || acc.len() > 512 {
+                    return;
+                }
+                for c in children(vm, h) {
+                    if let V::Ref(ch) = c {
+                        if ch == 0 || ch == h {
+                            continue;
+                        }
+                        if let Some(t) = pseudo_get(vm, ch, P_TEXT)
+                            .or_else(|| pseudo_get(vm, ch, P_TEXT_DISPLAY))
+                            .and_then(|v| text_value_string(vm, v))
+                        {
+                            acc.push_str(&t);
+                            acc.push(' ');
+                        }
+                        deep_text(vm, ch, depth + 1, acc);
+                    }
+                }
+            }
+            let mut agg = String::new();
+            deep_text(vm, h, 0, &mut agg);
+            if agg.to_ascii_lowercase().contains(needle) {
+                *out = Some(h);
+                return;
+            }
         }
         for c in children(vm, h) {
             if let V::Ref(ch) = c {
