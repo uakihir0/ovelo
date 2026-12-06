@@ -249,7 +249,7 @@ pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 /// activity-wide fallback in `vm.theme_id`.
 pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
-pub(crate) const P_THEME_ID: u32 = u32::MAX - 5049;
+pub const P_THEME_ID: u32 = u32::MAX - 5049;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;

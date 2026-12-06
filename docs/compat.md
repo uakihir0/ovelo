@@ -12710,3 +12710,15 @@ never reaches the resolution path actually used (per-TypedArray
 P_THEME_ID provenance), or (b) a trampoline activity/startActivity
 transition resets theme_id without re-applying the target activity's
 theme (drain_pending_activity path lacks the main.rs:1349 logic?).
+
+cont.321 — activity contexts now carry P_THEME_ID at instantiation
+
+The drain/instantiate path stamps the resolved vm.theme_id onto the
+activity object (when nonzero) — durable against the launch-time
+restore transient. Necessary infrastructure but NOT sufficient for
+files: crashes unchanged, meaning vm.theme_id is already 0 at the
+instantiation moment for its launcher. The zero is established even
+earlier — reexamine the boot-time assignment at main.rs:2235 (the
+first-activity path may never run the per-activity theme resolution
+that drain does at 1349, or `info.manifest` there is a different parse
+than the MANIFESTDBG-instrumented one).
