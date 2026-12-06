@@ -3128,3 +3128,27 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   and long array ops against the dex spec; (4) consider a step-limit yield
   in exec_frame_loop so a spinning activation can't starve the whole VM
   (correctness-neutral robustness win regardless).
+
+## cont.400 — spin pinpointed: LongArray.modMultiply (BC F2m inversion chain) at 94M+ steps
+
+- kp332 OVELO_STALLDBG=1 (existing tracer — no rebuild needed): stall-total
+  lines at 94M+ steps — `Lorg/bouncycastle/math/ec/LongArray;.modMultiply(
+  LongArray;I[I)` is the spinning frame, helpers shiftUp/addBoth at pcs
+  +0007/+0009. Per-activation step counts never hit 5M because the loop is
+  spread across small method calls (each a fresh activation).
+- The EC inversion arithmetic (modMultiply/modInverse chain) loops because
+  a bitLength/degree value never decreases — prime suspect is sign/zero
+  extension or bitLength miscomputation on intermediate values, not the
+  leaf shift ops (verified correct). UNVERIFIED: int-to-long sign ext,
+  cmpl/cmpg-long, lit8/lit16 forms, long array element pair semantics.
+- Also seen spinning in the same run: constraintlayout solver
+  (`ArrayRow.chooseSubjectInVariables` — known layout leaf, separate).
+- NEXT: (1) extract BC LongArray dex bytecode from the apk and disassemble
+  modMultiply/modInverse/reduce to identify the exact loop-variant ops;
+  (2) test those ops in isolation in dexrt unit tests; (3) OR bypass: the
+  F2m curve init is incidental BC-provider-init work — check whether
+  keepassdx even needs EC at runtime (it doesn't for KDBX AES) — if the
+  EC curve construction is lazy-on-demand, find what requests it during
+  startup and whether it's a stubbed host service (KeyStore? SecureRandom?
+  certificate path) whose proper implementation would avoid the curve
+  math entirely.
