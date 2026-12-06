@@ -3863,3 +3863,26 @@ showActionErrorIfNeeded stalls/dies inside the collector body —
 consistent with the whole snackbar/coordinator view-machinery family.
 kp406 RUNNING (EXDBG=DatabaseActivity$onCreate,showActionErrorIfNeeded):
 does the collector emit fire post-parse, does the error-view call enter?
+## cont.438 — leaf isolated to StateFlow conflation in the collector
+
+kp406: the actionState collector inner emit (DatabaseActivity$onCreate
+$1$2$1) FIRES post-parse — values reach the collector. kp407:
+ProgressTaskViewModel.hide fires 2x POST-parse — the
+OnDatabaseActionStopped BRANCH fully processes in the collector body —
+branch machinery works. But errorCoordinatorView/showActionErrorIfNeeded
+never enter (note: errorCoordinatorView is trivial — R8-inlining caveat
+applies; showActionErrorIfNeeded is non-trivial static — its zero is
+meaningful). kp405 ordering: Finished/Stopped events construct in a
+TIGHT cascade (lines 227-250, back-to-back with no interleaved
+processing). THEORY — StateFlow conflation: the epilogue emits Finished
+then Stopped in one synchronous dex cascade; collector resumptions
+dispatch to the main queue which cannot drain mid-cascade; when the
+collector finally runs, the StateFlow holds only the LATEST (Stopped) —
+the Finished state is conflated away, so the Finished branch (which
+calls activity.onDatabaseActionFinished → navigation to GroupActivity)
+never executes. On real Android the emissions are separated by real time
+so the collector sees both. FIX DIRECTIONS: (a) drain/execute main-queue
+resumptions synchronously at StateFlow emission boundaries, (b) yield
+the dex cascade between listener emissions, (c) make StateFlow
+setValue-resumption processing prompt. This is THE unified leaf for the
+navigation chain — and likely the dismiss-chain family too.
