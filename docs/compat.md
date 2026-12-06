@@ -13340,6 +13340,41 @@ chain (state propagation already exonerated per cont.465).
 
 All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
 framework 26/26.
+## cont.468 — probe-obstruction note: post-typing tap resolutions are timing-flaky under narrow filters
+
+Three combo-script probes (k9combo2/3/4 — nav + type abcdef + tap x70 +
+hold x70, 70-150s runtimes) consistently show ONLY the startup-era
+empty-field resolutions; the post-typing tap and hold produce NO
+getOffsetForPosition entries at all, and in two runs the log ends
+immediately after the last typing key — the post-typing input events
+either process too late for the probe window or the narrow-filtered
+resolution path differs after focus is established. NOT app-behavior
+evidence: sel6 (same tap geometry, 800ms gaps, XY-typing after)
+produced correct post-typing resolutions (I32(1)). The flakiness is an
+instrumentation/timing artifact of the churn-saturated interpreter.
+
+WORKAROUND FOR NEXT WINDOW: instead of correlating handles in one run,
+use the behavioral discriminator — long-press then type: if the
+selection were correctly non-empty, typing would REPLACE the selection;
+observed behavior (append at caret) already tells the selection is
+empty/degenerate. The remaining unknown is only WHY resolution targets
+an empty-layout object. A cheaper decisive probe: OVELO_TRACE_FIELD or
+iput-watch on the MultiParagraph paragraphInfoList field of the object
+the selection path queries — needs the field-name resolution tooling
+gap from cont.464 closed first (ftrace prints offsets, not names).
+ALTERNATIVE cheap path: read the merged dex bytecode of
+TextFieldSelectionManager's long-press/update-selection chain to see
+WHICH object reference it resolves through — static analysis, no probe
+timing dependency. classes.dex is at ~/.ovelo/store/apks/f2b7f383…
+(extracted copy /tmp/k9x is wiped on restart — re-extract with
+`cd /tmp && mkdir k9x && cd k9x && unzip -o <apk> classes*.dex`).
+
+STATUS UNCHANGED: gates 6/6 green (a808d739 era, no code changes since),
+dexrt 298/298, framework 26/26. Kicker items state: (1) composition
+root fix landed cont.452 + validated; (2) caret ✔ hard-key ✔ selection
+pipeline fires but resolution-target leaf isolated to object-capture —
+static dex analysis is the next step; (3) no new runtime bug exposed —
+nothing failing-first to test yet; (4) census axis mined out cont.451.
 
 
 cont.334 — Drawable.onStateChange host impl; interface-inherited-resolution leaf
