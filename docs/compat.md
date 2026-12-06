@@ -11860,3 +11860,39 @@ verification problem: the email field may simply never appear because the sign-i
 destination never composes — or because taps land on the wrong element. The
 typing-verify harness stays blocked on that downstream leaf, not on input.
 >>>>>>> a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
+
+## cont.338 — TLS socket typed by receiver, not declared owner: K-9 boot ClassCastException eliminated
+
+**Bug**: `SSLSocketFactory.createSocket` is declared on the abstract `javax.net.SocketFactory`
+base, so a virtual invocation carries the base-class method reference. The host implementation
+keyed TLS-ness on the *declared* owner and minted a plain-`java.net.Socket`-typed object; K-9's
+`DefaultTrustedSocketFactory.<clinit>` then died on its own `check-cast … -> SSLSocket` (observed:
+`[throwdbg] vm-throw Ljava/lang/ClassCastException; (check-cast Ljava/net/Socket; -> Ljavax/net/ssl/SSLSocket;)`
+at the clinit, boot census cont.332). Real Android returns an SSLSocket regardless of the static
+reference type. **Fix**: `socket_factory_call` derives TLS-ness from the receiver's runtime type
+(host desc or dex instance class, via `desc_is_a`) in addition to the declared owner.
+**Evidence**: failing-first test `ssl_create_socket_through_base_class_reference_is_ssl_typed`
+— before fix: `left: "Ljava/net/Socket;"` vs `right: "Ljavax/net/ssl/SSLSocket;"` FAILED;
+after fix PASS. Boot re-census (`OVELO_THROWDBG=1 ./target/debug/ovelo run com.fsck.k9`, 35s):
+**ClassCastException count 0** (was 1 per boot); remaining fingerprint unchanged —
+NoSuchFieldException×16, AbortFlowException×14, ClassNotFoundException×11, NoSuchMethodException×3.
+dexrt **296/296**, framework 26/26 green. Impact: K-9's TLS socket factory now initializes —
+a prerequisite for any credentialed mail-sync exercise.
+
+## cont.339 — census regeneration: no hot unimplemented methods remain in K-9 boot path
+
+Fresh OVELO_MCOUNT boot census on current main (45s window, top-40 dump): the hot list is
+dominated by *implemented* machinery — Object.getClass 57.7k (kotlin-reflection noise,
+faithful), Unsafe.getObjectVolatile/ConcurrentHashMap desugared machinery 9.5k,
+Intrinsics.areEqual 9k, compose SlotWriter gapbuffer internals 5.8k/3.6k/3.1k,
+Koin/kotlin-reflection KClass machinery 5k/4.5k/4.2k/2.1k (the cont.306 Class-equality
+fix serves exactly this cluster), StackTraceElement.getClassName 3.8k (the kotlinx
+NoSuchField probing dismissed as faithful in cont.336). No hot unimplemented or
+stubbed methods surface — the STUBDBG boot census in the same window records zero
+lines. Disposition per the cont.327 plan: the boot-path implementation surface is
+saturated; remaining K-9 gaps are behavioral (the coroutine-resumption leaf,
+parallel-session-owned) rather than missing methods. Performance note: the hot list
+is intrinsic/reflection noise Android also pays — host-accelerating individual entries
+(e.g. Intrinsics.compare 4.6k, numberOfTrailingZeros 2.6k) is available but low-yield
+per-unit; a general dex-method acceleration mechanism would be the leverage if profiling
+ever shows interpretation dominates frame cost.
