@@ -1817,6 +1817,45 @@ pub(crate) fn call(
             "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/res/AssetFileDescriptor;" {
+        // Host-backed descriptors wrap whole assets — offset zero and
+        // unknown length are the truthful values for uncompressed reads.
+        match name {
+            "getStartOffset" => Some(Some(V::I64(0))),
+            "getLength" | "getDeclaredLength" => Some(Some(V::I64(-1))),
+            "close" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/usage/StorageStatsManager;" {
+        // No real per-volume accounting exists for the install store;
+        // report roomy constants so size-formatting paths render
+        // plausible numbers instead of crashing (fossify filemanager).
+        match name {
+            "getTotalBytes" => Some(Some(V::I64(64 * 1024 * 1024 * 1024))),
+            "getFreeBytes" => Some(Some(V::I64(32 * 1024 * 1024 * 1024))),
+            _ => None,
+        }
+    } else if class == "Landroid/telecom/TelecomManager;" {
+        match name {
+            // No telephony on the host — an empty account list is the
+            // truthful answer (fossify phone dialer setup).
+            "getCallCapablePhoneAccounts" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/content/RestrictionsManager;" {
+        // Enterprise restrictions — absent any MDM the restriction set
+        // is empty; guests iterate it and find nothing to enforce.
+        match name {
+            "getApplicationRestrictions" | "getManifestRestrictions" => {
+                Some(Some(host(vm, "Landroid/os/Bundle;", HostState::Empty)))
+            }
+            "hasRestrictionsProvider" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
@@ -1902,6 +1941,45 @@ pub(crate) fn call(
         || class == "Landroid/preference/PreferenceFragment;"
     {
         fragment_call(vm, name, args)
+    } else if class == "Landroid/hardware/display/DisplayManager;" {
+        match name {
+            // Display hotplug does not exist on the host surface — the
+            // listener registration is advisory; a no-op keeps the
+            // display-metrics read path alive (binaryeye camera setup).
+            "registerDisplayListener" | "unregisterDisplayListener" => Some(None),
+            "getDisplay" => Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty))),
+            "getDisplays" => {
+                let d = host(vm, "Landroid/view/Display;", HostState::Empty);
+                Some(Some(arr(vm, "Landroid/view/Display;", vec![d])))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/text/format/Time;" {
+        // Deprecated but still used by files' date formatting — store the
+        // timestamp as a slot; field access falls to guest-side logic.
+        match name {
+            "<init>" | "clear" => Some(None),
+            "set" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    if let Some(ms) = args.get(1).copied() {
+                        pseudo_set(vm, *this, crate::jdk::P_DATA, ms);
+                    }
+                }
+                Some(None)
+            }
+            "setToNow" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    pseudo_set(vm, *this, crate::jdk::P_DATA, V::I64(crate::jdk::now_ms()));
+                }
+                Some(None)
+            }
+            "toMillis" => Some(Some(match args.first() {
+                Some(V::Ref(this)) => pseudo_get(vm, *this, crate::jdk::P_DATA)
+                    .unwrap_or(V::I64(0)),
+                _ => V::I64(0),
+            })),
+            _ => None,
+        }
     } else if class == "Landroid/hardware/SensorManager;" {
         sensor_manager_call(vm, name, args)?
     } else if class == "Landroid/hardware/Sensor;" {
@@ -3568,6 +3646,12 @@ pub(crate) fn call(
                 );
                 Some(Some(prefs_file(vm, &name)))
             }
+            // setDefaultValues(ctx, resId, readAgain) seeds defaults from a
+            // preference XML. Guests almost always re-supply their own
+            // defaults at every getBoolean/getString call site, so treating
+            // the seeding as a no-op preserves observable behavior while
+            // keeping the call chain alive (anuto boot hits this).
+            "setDefaultValues" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/content/SharedPreferences;"
@@ -3709,6 +3793,21 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/PackageManager$ResolveInfoFlags;" {
+        // API 33+ typed flag wrapper — a plain value carrier; guests
+        // pass it straight back into queryIntentActivities-style calls.
+        match name {
+            "of" => Some(Some(host(
+                vm,
+                "Landroid/content/pm/PackageManager$ResolveInfoFlags;",
+                HostState::Slot(args.get(1).copied().unwrap_or(V::I64(0))),
+            ))),
+            "getValue" => Some(Some(slot_of(vm, match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            }).unwrap_or(V::I64(0)))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/ShortcutManager;" {
         match name {
             // Launcher integration is out of scope, but the boolean
@@ -3730,11 +3829,12 @@ pub(crate) fn call(
         match name {
             // Fluent surface — the builder is a plain data holder whose
             // `build` mints the ShortcutInfo carrying what was set.
-            "<init>" | "setIcon" | "setIntent" | "setShortLabel" | "setLongLabel"
+            "<init>" | "setIcon" | "setIntent" | "setIntents" | "setShortLabel" | "setLongLabel"
             | "setDisabledMessage" | "setCategories" | "setActivity" | "setPerson"
-            | "setLongLived" | "setRank" | "setExtras" | "setLocusId" => {
+            | "setLongLived" | "setRank" | "setExtras" | "setLocusId"
+            | "setExcludedFromSurfaces" | "setSliceUri" | "setIsConversation" => {
                 if let Some(V::Ref(bh)) = args.first().copied() {
-                    if name == "setIntent" {
+                    if name == "setIntent" || name == "setIntents" {
                         if let Some(intent) = args.get(1).copied() {
                             pseudo_set(vm, bh, crate::jdk::P_DATA, intent);
                         }
@@ -4704,6 +4804,14 @@ pub(crate) fn call(
             "loadInterpolator" => Some(Some(host(
                 vm,
                 "Landroid/view/animation/LinearInterpolator;",
+                HostState::Empty,
+            ))),
+            // Animations drive file-list transitions in files (7 hits per
+            // boot); a plain AlphaAnimation placeholder keeps startAnimation
+            // chains alive without XML parsing.
+            "loadAnimation" => Some(Some(host(
+                vm,
+                "Landroid/view/animation/AlphaAnimation;",
                 HostState::Empty,
             ))),
             _ => None,
@@ -10736,6 +10844,14 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        // Dialog-scoped back dispatch: dialogs participate in the host
+        // window's back handling, so a fresh dispatcher object covers
+        // registration bookkeeping (fossify phone).
+        "getOnBackInvokedDispatcher" => Some(host(
+            vm,
+            "Landroid/window/OnBackInvokedDispatcher;",
+            HostState::Empty,
+        )),
         "getWindow" => {
             let w = args
                 .first()
@@ -13439,6 +13555,7 @@ fn context_call(
         | "createAttributionContext"
         | "createDisplayContext"
         | "createWindowContext"
+        | "createConfigurationContext"
         | "moveResources"
         | "reloadResources"
         | "updateServiceGroup" => {
@@ -13533,7 +13650,10 @@ fn context_call(
                     }
                 }
                 Some(Some(cx))
-            } else if name == "createDisplayContext" || name == "createWindowContext" {
+            } else if name == "createDisplayContext"
+                || name == "createWindowContext"
+                || name == "createConfigurationContext"
+            {
                 let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
                 if let V::Ref(ch) = cx {
                     let base = args.first().copied().unwrap_or(V::Ref(0));
@@ -17224,6 +17344,11 @@ fn graphics_call(
             Some(Some(vm.alloc_array("I", vec![])))
         }
         ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
+        // StateListDrawable/DrawableContainer drawables hand back their
+        // current child; for host-minted drawables there is no child
+        // chain, so the drawable itself is the truthful answer (null
+        // NPEs fossify filemanager icon setup, 4 hits per boot).
+        ("Landroid/graphics/drawable/Drawable;", "getCurrent") => Some(Some(args[0])),
         ("Landroid/graphics/drawable/Drawable;", "setLayoutDirection") => {
             // Store the direction and answer whether it changed — RTL
             // resolution machinery gates on the result (26 stub hits in
@@ -18570,6 +18695,10 @@ fn graphics_call(
             }))
         }
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
+        // Reusing a bitmap for a differently-sized decode target — the
+        // host backing store is size-agnostic, so a no-op preserves the
+        // object for the decoder to scribble into (fossify filemanager).
+        ("Landroid/graphics/Bitmap;", "reconfigure") => Some(None),
         ("Landroid/graphics/Bitmap;", "prepareToDraw") => Some(None),
         ("Landroid/graphics/Bitmap;", "getConfig") => Some(Some(lang::enum_const(vm, "Landroid/graphics/Bitmap$Config;", "ARGB_8888"))),
         ("Landroid/graphics/Bitmap;", "getAllocationByteCount") => {

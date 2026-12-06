@@ -114,6 +114,41 @@ pub(crate) fn call(
         zip_entry_call(vm, name, args)
     } else if class == "Landroid/util/AtomicFile;" {
         atomic_file_call(vm, name, args)?
+    } else if class == "Ljava/security/cert/CertificateFactory;" {
+        // X.509 factory — applicationsinfo inspects signing certificates
+        // through this path (46 stubs per boot). The stream is almost
+        // always a host ByteArrayInputStream wrapping the signature
+        // bytes, so the cert can carry the real DER payload.
+        match name {
+            "getInstance" => Some(Some(host(
+                vm,
+                "Ljava/security/cert/CertificateFactory;",
+                HostState::Empty,
+            ))),
+            "generateCertificate" => {
+                let der: std::rc::Rc<Vec<u8>> = match args.get(1).copied() {
+                    Some(V::Ref(sh)) => match vm.heap.get(sh) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => b.clone(),
+                        _ => std::rc::Rc::new(Vec::new()),
+                    },
+                    _ => std::rc::Rc::new(Vec::new()),
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/security/cert/X509Certificate;",
+                    HostState::Bytes(der, 0),
+                )))
+            }
+            "generateCertificates" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
     } else if class == "Ljava/security/CodeSigner;"
         || class == "Ljava/security/Key;"
         || class == "Ljava/security/PublicKey;"

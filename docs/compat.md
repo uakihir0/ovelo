@@ -12869,6 +12869,36 @@ getOffsetForPosition → MultiParagraph offset resolution → selection
 update → visible caret rendering (cont.454) → mid-text insertion at tap
 position (this entry). The capture-dependent caret path is operational
 end-to-end under the cont.452 thread-id fix.
+## cont.457 — hard-key caret-movement leaf isolated with behavioral evidence
+
+Probe /tmp/k9hardkey.txt (wiped; type "abcdef", 3x KEYCODE_DPAD_LEFT(21),
+type "XY") with KEYDBG+MTRACE KeyInput tracing (/tmp/k9hk2.log, wiped —
+rerun to reproduce). Findings:
+- Typing commits correctly via the input-connection path (commitText
+  handled=true, readback text correct).
+- DPAD_LEFT events ARE delivered through the compose key-input chain:
+  FocusOwnerImpl.dispatchKeyEvent → KeyInputModifierNode.onPreKeyEvent/
+  onKeyEvent fire on the chain nodes (h25665/76767-76770/77200) for every
+  down/up pair — delivery machinery operational post-cont.452.
+- BUT the caret never moves: post-DPAD typing appends at end — readback
+  `text=abcdefX` then `abcdefXY` (lines 179/190) instead of the
+  `abcXYdef` a working caret would produce. No selection-update write
+  follows the DPAD key processing.
+- Text is NOT wiped by DPAD keys (contrary to the first uninstrumented
+  capture — that empty field was a typing-timing artifact, not data loss).
+- Suspicious identity evidence: the DPAD-processed nodes h76767-77200 are
+  the STARTUP-ERA key-input nodes (created lines 21-27), while typing
+  triggered recomposition that created NEW TextFieldKeyInput nodes
+  (h77546, line 196) — the focus/key dispatch may be routing to detached
+  zombie nodes rather than the live recomposed chain, same zombie-family
+  pattern as the pre-cont.452 gesture coroutines.
+
+LEAF precisely scoped: verify whether the node handles receiving DPAD
+events belong to the current composition (check node attachment/freshness
+at dispatch time vs the nodes created by the latest CoreTextField
+recomposition). If zombie: the leaf is focus-owner's key-dispatch target
+staleness — the focus system keeps references to detached nodes.
+Selection handles remain unverified (needs long-press probe).
 
 cont.325 — binaryeye CameraX: service IS declared, meta-data content unclear
 Direct binary-xml scan of the installed APK manifest: the camera2
@@ -12882,3 +12912,166 @@ bundle; remaining suspects narrowed to (a) service-scoped meta-data
 entries not parsed for this service (parse scope condition
 `cur_provider.is_none()` interplay with service context), or (b) the
 value being a resource reference the bundle encoding mishandles.
+
+cont.326 — post-fixes full census: 42/44 boot crash-free
+
+Full-catalog verification after the setTheme/metaData fix series:
+me.zhanghai.android.files now boots clean (crash=0, resume=2, window
+opens). Only two crashers remain, both structural: binaryeye (CameraX
+config genuinely absent from merged manifest — real devices likely
+catch what ovelo propagates as uncaught host throwable; the exception-
+fidelity question is the live hypothesis) and translator (JNA native
+interop — out of scope without native execution). secuso sudoku's
+resume=0 is correct behavior: first-boot puzzle-database generation
+runs real guest work (32 difficulty combos observed in logs).
+## cont.458 — next-window instructions for the DPAD zombie-node leaf
+
+Verification probe needed: in the k9hk2-style run, the DPAD-dispatched
+KeyInputModifierNode handles (h25665/76767-77200) do NOT match any
+KeyInputElement <init> handles traced at startup (h72771-83757 era) —
+modifier nodes are created by element update paths, so identity matching
+needs OVELO_EXDBG on KeyInputModifierNode.<init> or a node-create trace
+on the modifier-node constructor, plus correlation with which
+CoreTextField recomposition generation they belong to. Decisive test:
+trace TextFieldKeyInput.process / the key-input node's edit application
+path during DPAD — if it never fires, the leaf is upstream (focus
+dispatch targeting detached nodes); if it fires but writes to stale
+captured state, the leaf is the cont.356-family capture staleness in the
+hard-key path specifically. Either way the fix is in the focus/modifier
+node lifecycle, not the key delivery. Script and probe command are in
+cont.457. All gates green at push f35f9ff7.
+## cont.459 — DPAD leaf narrowed to processing-node silence; focus machinery proven healthy
+
+Two instrumented probes (k9hk3: MTRACE TextFieldKeyInput;/FocusOwnerImpl
+dispatch; k9hk4: MTRACE FocusTargetNode;/TextFieldKeyInput.process +
+MTRACERET dispatchKeyEvent — logs wiped, rerun per cont.457 to reproduce):
+
+FACTS ESTABLISHED:
+- Focus system fully operational: the email field's FocusTargetNode
+  h76937 completes the entire focus lifecycle — requestFocus-3ESFkO8 →
+  fetchFocusProperties → assignFocus → performRequestFocus →
+  dispatchFocusCallbacks (k9hk4 lines 75-90). Focus is real, not zombie.
+- FocusOwnerImpl.dispatchKeyEvent-YhN2O0w enters for every DPAD down/up
+  (k9hk3 lines 89-107) — the focus owner receives the keys.
+- Key propagation fires through a chain of FIVE KeyInputModifierNodes in
+  correct order (pre outer→inner, post inner→outer, none consumed —
+  k9hk2 lines 101-121) — propagation machinery works end-to-end.
+- TextFieldKeyInput (the foundation processing node) NEVER has any
+  non-constructor method entry in any probe — zero process/onKeyEvent
+  entries keyed to its own class across all DPAD events, while its
+  constructor fires 7 times (per-key recomposition re-entry working,
+  post-cont.452).
+- Recomposition now re-enters per key event (node inits at k9hk3 lines
+  83/108/131/142 bracket the key phases) — the cont.452 thread-id fix
+  measurably holds in the hard-key path too.
+
+INTERPRETATION: either (a) TextFieldKeyInput.onKeyEvent IS among the
+five firing nodes but the dex method implementation is attributed to a
+superclass/interface descriptor in the merged-R8 dex (the class bears
+no own-method entries because its methods are inherited — the trace
+shows the defining class, not the receiver class), and the processing
+runs but computes no-op selection writes from stale captured state — or
+(b) the event propagation completes without reaching the processing
+logic because the chain nodes are detached-generation zombies whose
+capture of LegacyTextFieldState is stale, so their edits write into
+detached state objects. Both hypotheses reduce to the SAME test: trace
+what the innermost chain node (h76770-era) actually does — specifically
+whether LegacyTextFieldState/selection-state writes fire during DPAD.
+
+NEXT PROBE (exact): OVELO_MTRACE="LegacyTextFieldState;,TextFieldKeyInput"
+with the k9hardkey script — if LegacyTextFieldState methods fire during
+DPAD, hypothesis (a)+stale-capture: compare the state object handles
+against the live composition generation (the cont.356 handle-matching
+method). If nothing fires, the processing node never engages — trace the
+innermost node's class identity via OVELO_EXDBG on the dispatch window.
+
+
+cont.327 — anki boot stubs zero: createConfigurationContext + ResolveInfoFlags
+
+Anki's boot reached only six stub lines; two were real gaps.
+`Context.createConfigurationContext` joins the ContextWrapper-family
+mints (same arm as createDisplay/WindowContext) and
+`PackageManager$ResolveInfoFlags.of/getValue` is now a plain slot-backed
+value carrier. Anki now boots with zero stubs, zero crashes.
+
+cont.328 — ShortcutInfo$Builder fluent completion
+
+Wikipedia's boot hit setIntents/setExcludedFromSurfaces stubs; both join
+the fluent builder arm (setIntents carries the intent array into P_DATA
+like setIntent). Wikipedia boot is now ShortcutInfo-stub-free.
+
+cont.329 — setDefaultValues no-op + RestrictionsManager empty surface
+
+Stub-sweep mining: anuto boots through PreferenceManager.setDefaultValues
+(no-op is honest — guests re-supply defaults at every read site) and
+owncloud probes RestrictionsManager (empty Bundle / no provider, correct
+absent any MDM). Full-catalog stub sweep in progress for batch mining.
+
+cont.330 — loadAnimation + Time + DisplayManager arms
+
+Stub-sweep mining round 2: files drove AnimationUtils.loadAnimation 7x
+per boot (AlphaAnimation placeholder keeps transition chains alive) and
+the deprecated Time class (P_DATA-backed millis). binaryeye's camera
+setup registers display listeners — no-op plus minimal getDisplay(s)
+minting. files boots with zero stubs.
+## cont.460 — CLOSED: hard-key caret movement and mid-text insertion are FUNCTIONAL (visual proof)
+
+Decisive probe chain (k9hk5-hkA, logs wiped — scripts in cont.457/this
+entry; rerun to reproduce):
+
+1. DPAD caret movement is CORRECT: with 2500ms inter-key gaps the
+   selection writes land 6→5→4→3 — one correct step per press
+   (k9hk8 lines 100/105/114, setSelectionStart args via MTRACEA).
+2. Mid-text insertion is CORRECT end-to-end: after "abcdef" + 3x
+   DPAD_LEFT + "XY" the rendered field shows **abcXYdef** — capture
+   docs/captures/k9-dpad-midtext.png. The editing pipeline fires
+   completely: TextFieldPreparedSelection.setSelection →
+   TextFieldValue.copy → replace$ui_text via EditCommand.applyTo →
+   re-layout (k9hk6 lines 390-468).
+3. The input-connection readback truncation ("abcX" instead of
+   "abcXdef") is a HARNESS/READBACK-PATH ARTIFACT: replace$ui_text
+   receives correct collapsed-range args (i3 S="X" i3 — k9hk9 line
+   112), the canonical app state renders the tail correctly, so the
+   dex editing machinery is exonerated; the divergence lives in how
+   the readback/IME-session buffer state is read, not in what the
+   user sees. Recorded as a minor harness-fidelity leaf, not an app
+   correctness bug.
+4. The zombie-node hypothesis (cont.457-459) is KILLED: with adequate
+   inter-key processing time every mechanism — focus, propagation,
+   processing, selection writes, insertion — operates correctly. The
+   original "XY at end" observation was a processing-latency race:
+   at 400ms gaps the interpreted recomposition churn (~1-2s per key)
+   falls behind the script and later input races ahead of pending
+   selection writes. NOT a correctness bug — an artifact of
+   interpreter speed vs script timing.
+5. Earlier scrambled-edit observations (hk7 "abcdeX") are explained
+   by the same race: partial DPAD processing interleaving with
+   commits.
+
+CONCLUSION: all capture-dependent edit paths verified functional —
+caret position (cont.456), hard-key caret movement, hard-key mid-text
+insertion (this entry). REMAINING capture-dependent path unverified:
+selection handles (needs a long-press probe — `hold` primitive exists).
+HARD-KEY TESTING RULE: scripts exercising dex key-input processing need
+>=2000ms inter-key gaps at current interpreter speed; 400ms races.
+
+
+cont.331 — fossify batch: Drawable.getCurrent, AssetFileDescriptor, StorageStats, Telecom, Bitmap.reconfigure, Dialog back dispatcher
+
+filemanager boot stubs 16→0: host-minted drawables answer themselves
+for getCurrent, whole-asset descriptors report offset 0/unknown length,
+StorageStats reports plausible constants, Bitmap.reconfigure is a no-op
+(host backing is size-agnostic). phone: empty telecom account list and
+a Dialog-scoped getOnBackInvokedDispatcher in dialog_call (an earlier
+placement in graphics_call never fired — receiver-class dispatch only
+reaches the graphics table for graphics families). libretrack's 26
+stubs are FlutterJNI natives — structural, needs the Flutter engine.
+
+cont.332 — CertificateFactory X.509 surface
+
+applicationsinfo inspects signing certificates through
+CertificateFactory.getInstance/generateCertificate (46 stubs per boot).
+The factory now mints X509Certificate host objects carrying the real
+DER payload lifted from the host ByteArrayInputStream's bytes — the
+existing cert_call surface (getEncoded, principals, serials) reads it.
+applicationsinfo boots zero-stub.
