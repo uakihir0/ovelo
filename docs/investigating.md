@@ -1864,3 +1864,16 @@ measure chain; check whether the weighted-layout second pass fires.
   the leaf narrows to in-coroutine resumption of the action bodies, not pool
   dispatch. awaitPending/awaitReusability ballooning (cont.325) supports:
   continuations queue but never get re-dispatched to completion.
+
+## cont.336 — memo-provenance fix VALIDATED: toolbar chain un-collapses (kp242)
+Root-caused the over-measure mechanism: MaterialToolbar/CollapsingToolbarLayout
+measured heights adopted their AT_MOST offer wholesale (640/712) whenever the
+re-entrancy skip or framework fallback produced the value instead of real dex
+onMeasure — and the spec-keyed memo then CEMENTED the ballooned value for every
+later pass (kp233 evidence: AT_MOST 640 offer → measured height exactly 640).
+Fix: memoize only genuine dex-measured results (dex_ran gate), merged c99ab04b.
+kp242 FRAMEDBG validation: MaterialToolbar 360x64 (correct actionBarSize),
+CollapsingToolbarLayout 360x136/141 (was 712), NestedScrollView 360x576 @y136 —
+the unlock form is back ON-SCREEN (was y=712, fully below the 640 screen).
+Remaining collapse: TextInputLayout still 12x33/36x51 — the circular wrap/match
+in the text-input chain is a separate narrower leaf.
