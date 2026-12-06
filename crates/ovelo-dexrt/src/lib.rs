@@ -5196,6 +5196,19 @@ impl Vm {
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {
+            // Re-pin window-like overlays (toasts): the hosting parent's
+            // dex layout rewrites their frame every pass.
+            if let Some(V::I64(packed)) = jdk::pseudo_get(self, r, jdk::view::P_PINNED_FRAME) {
+                let l = ((packed >> 48) & 0xFFFF) as i32;
+                let t = ((packed >> 32) & 0xFFFF) as i32;
+                let rr = ((packed >> 16) & 0xFFFF) as i32;
+                let b = (packed & 0xFFFF) as i32;
+                let cur = self.dex_view_frame(r);
+                if cur != Some((l, t, rr, b)) {
+                    jdk::view::frame_set(self, r, l, t, rr, b);
+                    changed = true;
+                }
+            }
             if jdk::view::ensure_subtree_frames(self, r) {
                 changed = true;
             }

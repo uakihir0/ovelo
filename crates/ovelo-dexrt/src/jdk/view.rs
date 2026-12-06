@@ -369,6 +369,9 @@ pub const P_BGRES: u32 = 0xFFFD_FFE0;
 /// Live object passed to `setBackground` — gradient/color drawables
 /// contribute their current color to the host-rendered background.
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
+/// Fixed geometry for window-like overlays (toasts) — re-applied
+/// per sweep because the hosting parent re-lays the attached root out.
+pub const P_PINNED_FRAME: u32 = u32::MAX - 915;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -19564,6 +19567,17 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     vm.toast_overlays.push((root, deadline));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
+    // Pin the geometry: the toast is attached into the activity tree only
+    // for hit-testing, but the parent's dex measure/layout treats it as a
+    // normal child and inflates it to content size (the 248x364 balloon
+    // covering KeepassDX's entry list). AOSP toasts are separate windows
+    // — re-apply this frame every sweep so the pass cannot corrupt it.
+    // 16 bits per edge (window coordinates stay well under 32k).
+    let packed = (((x - pl) as i64 & 0xFFFF) << 48)
+        | (((y - pt) as i64 & 0xFFFF) << 32)
+        | (((x - pl + width) as i64 & 0xFFFF) << 16)
+        | ((y - pt + height) as i64 & 0xFFFF);
+    pseudo_set(vm, root, P_PINNED_FRAME, V::I64(packed));
     mark_layout_requested(vm, root);
 }
 

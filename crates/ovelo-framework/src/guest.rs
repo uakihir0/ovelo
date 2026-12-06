@@ -3140,6 +3140,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // Re-snapshot: the layout pass may have attached children.
         let kids = vm.dex_view(h).map(|i| i.children).unwrap_or_default();
         for ch in kids {
+            // Popup/Toast/dialog roots composite as overlay windows — in
+            // AOSP they live outside the activity hierarchy entirely.
+            // Measuring them in-place inflates their small fixed geometry
+            // to content size (the "Database opened" toast ballooning to
+            // 248x364 and covering the row list), so the activity pass
+            // leaves their frames untouched.
+            if ovelo_dexrt::is_popup_root(vm, ch) {
+                continue;
+            }
             walk(vm, ch, depth + 1, win_w, win_h, drove, drive);
         }
     }
