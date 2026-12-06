@@ -3992,3 +3992,21 @@ The obfuscated Tink flow in `Lfm.e()Lnq3;` (classes.dex):
 cont.469 — pthread interposition reviewed (native.rs sh_pthread_create/tramp): design is thread-agnostic — the tramp installs its own guest TCB + sigaltstack, should work regardless of parent thread. So the stall is either (a) inside the shim itself — the Box::from_raw handoff is fine, but the spawned parent thread calling pthread_create from libsystem — WAIT — the parent thread was spawned by std::thread::spawn — it IS a real pthread — pthread_create should work — hmm; (b) argon2's pthread JOIN or the synchronization primitives (condvars/barriers) — the workers never even START per the missing prints, so the create itself never happens or never returns — the KDF entry may stall BEFORE pthread_create: argon2's threaded fill first allocates/blots memory segments — huge allocations (the vault's memory-hardness parameter — often 64-256MiB) through the guest malloc zone — CHECK whether guest malloc is thread-safe/offload-thread-safe — the zone machinery may assume interpreter-thread allocation or the zone lock may be held by the suspended interpreter invoke chain — THAT is the strongest remaining suspect: guest malloc/free inside the .so resolve to the ovelo zone allocator, whose lock/state may be held or aliased while the interpreter concurrently allocates. NEXT: find the zone allocator lock model (grep malloc zone in native.rs) — if it's a plain mutex, a deadlock is impossible, but if allocation routes back into VM-owned state (it does — the zone is VM memory), concurrent access from the offload thread + interpreter is a real data race even when no deadlock — this may be a fundamental constraint requiring either a lock around guest memory or accepting the race. Document before next probe.
 
 cont.470 — window closing. malloc zones are native macOS zones (thread-safe) — malloc theory weak. NEXT WINDOW concrete steps: (1) test whether the offload stall reproduces with a NON-crypto JNI call — probe any app with a trivial native lib or add a micro-test harness: if even trivial natives stall on the offload thread, the leaf is in the trampoline/spawn mechanics not argon2 — decisive cheap discriminator; (2) if crypto-specific, inspect libargon2's entry behavior — it may read pthread_getspecific/JNI env attachments expecting the calling thread to be JNI-attached; (3) consider the dedicated pre-warmed JNI worker thread design (single thread, TCB installed once, jobs fed via channel — avoids repeated spawn+TLS setup and lets us mimic interpreter-thread setup exactly); (4) the sigaltstack gap: offload threads lack one — a guest segv there SIGKILLs the whole task silently — install sigaltstack in the offload closure mirroring the tramp.
+
+## cont.447 (this session): chompass Tink clinit — protobuf schema-factory registry miss
+Post-crypto-chain state: master-key selftest passes end-to-end; the block is now
+inside Tink's own class initialization. Chain: ChompassApp.onCreate → Luq3.<init>
+→ Lx8.<clinit> → Lx74.<clinit> → Luw1(Context) → Lkm2.b/c → Lve4.p(int) →
+Lpu5.a(Class) → Lx94.a(Class) → Lre4.r(String) → UnsupportedOperationException.
+Lre4.r is protobuf-lite's INTENTIONAL dead-end stub ("No factory is available for
+message type: " + class.getName()) — not a missing host primitive. Lx94.a scans
+its `a [Lje4;` factory array; none of the registered factories claims the Tink
+proto class, so the composite factory falls through to the stub. Investigation
+directions: (1) log the exact class name in the message (which proto type has no
+factory — Tink's own Keyset or a protobuf-internal type); (2) check how x94's
+factory array is populated in clinit — if factories are discovered reflectively
+(Class.forName of generated ProtoApi/MessageFactory classes) an ovelo reflection
+gap would empty the registry; if constructed statically, a clinit failure in one
+factory class (silent swallow) would do the same; (3) verify whether protobuf-lite
+expects schema generation via methodhandle-free GeneratedMessageLite machinery
+that ovelo's invoke machinery partially implements.
