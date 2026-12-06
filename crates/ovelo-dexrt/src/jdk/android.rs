@@ -444,11 +444,20 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
     Ok(Some(out))
 }
 
-fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
-    vm.installed_apk_paths
+fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<std::rc::Rc<ovelo_apk::ApkInfo>> {
+    if let Some(hit) = vm.installed_apk_info_cache.borrow().get(pkg) {
+        return Some(hit.clone());
+    }
+    let info = vm
+        .installed_apk_paths
         .get(pkg)
         .and_then(|p| std::fs::read(p).ok())
         .and_then(|b| ovelo_apk::inspect_apk(&b).ok())
+        .map(std::rc::Rc::new)?;
+    vm.installed_apk_info_cache
+        .borrow_mut()
+        .insert(pkg.to_string(), info.clone());
+    Some(info)
 }
 
 /// Resource index for an installed package. The running APK uses the
