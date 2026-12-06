@@ -12876,6 +12876,28 @@ mod tests {
         key(&mut vm, 22);
         assert_eq!(sel(&mut vm, view), (3, 3), "right collapses to the range end");
 
+        // Forward delete removes the char after the caret, not before.
+        key(&mut vm, 123);
+        key(&mut vm, 122);
+        key(&mut vm, 112);
+        key(&mut vm, 112);
+        let out = vw::call(&mut vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        let Some(Some(V::Ref(h))) = out else { panic!() };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(s),
+                ..
+            }) => assert_eq!(s, "c", "forward delete removed the leading chars"),
+            other => panic!("editable must be a StrBuf host, got {other:?}"),
+        }
+        assert_eq!(sel(&mut vm, view), (0, 0));
+        // Forward delete at end-of-text is a no-op.
+        key(&mut vm, 123);
+        key(&mut vm, 112);
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
         // Insertion after movement lands at the caret.
         key(&mut vm, 122);
         type_str(&mut vm, "Z");
@@ -12887,7 +12909,7 @@ mod tests {
             Some(crate::value::Obj::Host {
                 state: crate::value::HostState::StrBuf(s),
                 ..
-            }) => assert_eq!(s, "Zabc"),
+            }) => assert_eq!(s, "Zc"),
             other => panic!("editable must be a StrBuf host, got {other:?}"),
         }
     }
