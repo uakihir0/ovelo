@@ -1951,3 +1951,14 @@ state transitions, which is a separate large feature.
   dark. Rows exist in the view tree (clickview resolves them) yet never draw —
   the rendering leaf, not the input leaf, is now the visual blocker: rows
   measure thin (8px parent chain) and/or never re-measure post-bind.
+
+## cont.342 — row oscillation caught red-handed (kp251 rvdbg)
+- Rows measure CORRECTLY first (156px each, stacked y=0/156/312 — proper
+  vertical RV layout), then a later pass RE-MEASURES the same rows to 8px
+  slivers (y 0-8/8-16/16-24). The collapse is a re-measure event, not a
+  first-pass failure — same signature as the TextInputEditText zero-height
+  leaf (text leaf measuring height 0 collapses wrap_content parents).
+- text_height_floor fix merged (one-line minimum for dex-measured text
+  leaves, regression test text_height_floor_lifts_zero_measured_text_leaf,
+  282/282). kp252 probe validates whether rows now hold their height and
+  the TIL chain heals.
