@@ -1906,3 +1906,17 @@ state transitions, which is a separate large feature.
   scan now collects all matches and prefers the smallest-y on-screen center.
 - "Database opened" overlay persists in the entry list — suspected
   toast/snackbar dismissal gap; unconfirmed whether it blocks rows visually.
+
+## cont.339 — clickview harness live; auto-lock interference discovered (kp247)
+- clickview Entry1 fired in kp247 but the scan found NO matching view at fire
+  time — correlated with `MainCredentialActivity` reappearing: keepassdx's
+  TimeoutHelper auto-locks the database during the long post-parse window and
+  the entry list is destroyed before scripted interaction lands. Validation
+  scripting must either fire repeated attempts across the open window or the
+  auto-lock must be out-paced (parse is now ~75s post-sha256-fix; entry list
+  ready ~150s; lock timeout appears shorter than the tap latency budget).
+- Frame coordinate-space inconsistency is now THE rendering/input leaf:
+  hit-test arithmetic itself is correct, but mixed parent-relative/absolute
+  frames in the RV subtree place rows outside their own viewport clip — no
+  client-side math can compensate; the layout writer side must be made
+  consistent (drive_dex_layout_pass vs dex-layout chain).
