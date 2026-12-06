@@ -15685,6 +15685,34 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                                 id,
                             );
                         }
+                    } else if vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.type_name(id).map(|t| t == "attr"))
+                        .unwrap_or(false)
+                    {
+                        // App-namespace attr ids (?attr/colorError et al.)
+                        // leak downstream exactly like framework attrs —
+                        // material's bottom-nav tint chain hands them to
+                        // ResourcesCompat, where the unfilled TypedValue
+                        // crashes into getXml's NotFoundException. Same
+                        // rescue as the framework range above, keyed on
+                        // the arsc type lookup rather than a hardcoded
+                        // range since app type ids vary per package.
+                        if let Some(color) = crate::theme_color_apk(vm, id)
+                            .or_else(|| crate::theme_color(vm, id))
+                        {
+                            fill_typed_value_ev(
+                                vm,
+                                tv,
+                                &ovelo_apk::arsc::EntryValue {
+                                    data_type: 0x1c,
+                                    data: color,
+                                    string: None,
+                                },
+                                id,
+                            );
+                        }
                     } else if let Some(color) = crate::res::framework_color(id) {
                         // android.R.color entries live in the framework
                         // table, not the APK arsc. ResourcesCompat still
