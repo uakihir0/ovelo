@@ -12273,4 +12273,22 @@ in the dex execution for the input-session state chain). Discriminator:
 the object the key-input chain reads should be the value object from the
 composition frame in which it was CAPTURED, not the latest — verifiable
 by matching h65209's allocation timing to the field's initial composition.
+## cont.358 — re-tap does not refresh the stale capture (weak negative)
+
+Script /tmp/k9delG.txt: type abcd, re-tap the field (181,447), waitidle,
+then one del — the field still renders empty (capture /tmp/k9-delG.png).
+A fresh tap-driven interaction with the field does not rescue the delete
+path. Caveat: the tap itself goes through the same selection machinery
+that reads the stale object, so this is weak evidence — it does not
+falsify capture-staleness, it only shows a tap does not force the needed
+refresh. Open discriminator (cheaper next step): inspect WHAT object
+h65209-equivalent is — the initial empty value or an early typed one —
+by logging string content of the updateState old-value args (extend
+MTRACEA: TextFieldValue-typed args should print their text field content
+via the dex toString or by reading the annotatedString slot host-side).
+Fix-direction hypothesis to test after that: the key-input modifier
+captures the TextFieldValue at composition time and recomposition never
+refreshes it because modifier-update equality or observation starvation
+keeps the stale capture — if confirmed, the correct fix is in the dex
+snapshot observation/equality path, not in input dispatch.
 
