@@ -12924,3 +12924,20 @@ fidelity question is the live hypothesis) and translator (JNA native
 interop — out of scope without native execution). secuso sudoku's
 resume=0 is correct behavior: first-boot puzzle-database generation
 runs real guest work (32 difficulty combos observed in logs).
+## cont.458 — next-window instructions for the DPAD zombie-node leaf
+
+Verification probe needed: in the k9hk2-style run, the DPAD-dispatched
+KeyInputModifierNode handles (h25665/76767-77200) do NOT match any
+KeyInputElement <init> handles traced at startup (h72771-83757 era) —
+modifier nodes are created by element update paths, so identity matching
+needs OVELO_EXDBG on KeyInputModifierNode.<init> or a node-create trace
+on the modifier-node constructor, plus correlation with which
+CoreTextField recomposition generation they belong to. Decisive test:
+trace TextFieldKeyInput.process / the key-input node's edit application
+path during DPAD — if it never fires, the leaf is upstream (focus
+dispatch targeting detached nodes); if it fires but writes to stale
+captured state, the leaf is the cont.356-family capture staleness in the
+hard-key path specifically. Either way the fix is in the focus/modifier
+node lifecycle, not the key delivery. Script and probe command are in
+cont.457. All gates green at push f35f9ff7.
+
