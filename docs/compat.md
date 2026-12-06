@@ -12701,3 +12701,12 @@ or (b) activity_themes lookup succeeds and yields a splash theme whose
 own chain never connects to the app theme. Next probe: THEMEDBG chase
 lines with OVELO_NO_POSTSPLASH=1 A/B comparison — if boot improves with
 NO_POSTSPLASH, the chase is the culprit.
+
+cont.320b — NO_POSTSPLASH A/B: still 5 crashes — the splash chase is NOT
+the culprit. theme_id is 0 even with the chase disabled, yet
+manifest.theme=Some(0x7F140123). Remaining suspects: (a) the launch
+`qualified` key misses activity_themes AND the .or(manifest.theme) value
+never reaches the resolution path actually used (per-TypedArray
+P_THEME_ID provenance), or (b) a trampoline activity/startActivity
+transition resets theme_id without re-applying the target activity's
+theme (drain_pending_activity path lacks the main.rs:1349 logic?).
