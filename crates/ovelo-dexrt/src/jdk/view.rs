@@ -13721,11 +13721,14 @@ fn notify_before_text_watchers(
     for w in text_watchers(vm, view) {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
-            let _ = vm.call_virtual(
+            let r = vm.call_virtual(
                 watcher,
                 "beforeTextChanged",
                 &[old_text, V::I32(start), V::I32(count), V::I32(after)],
             );
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] beforeTextChanged h{watcher} view h{view} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
+            }
         }
     }
 }
@@ -13739,20 +13742,29 @@ fn notify_text_changed_watchers(
     after: i32,
 ) {
     let watchers = text_watchers(vm, view);
+    if crate::dbg_flag("OVELO_KEYDBG") {
+        eprintln!("[keydbg] notify watchers view h{view} count={}", watchers.len());
+    }
     for w in watchers.iter().copied() {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
-            let _ = vm.call_virtual(
+            let r = vm.call_virtual(
                 watcher,
                 "onTextChanged",
                 &[new_text, V::I32(start), V::I32(count), V::I32(after)],
             );
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] onTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
+            }
         }
     }
     for w in watchers {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
-            let _ = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
+            let r = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] afterTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
+            }
         }
     }
 }

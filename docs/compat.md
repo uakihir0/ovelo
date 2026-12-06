@@ -11286,3 +11286,41 @@ exists but no keycode-61 routing wires it) — irrelevant for compose since
 compose handles keyboard focus dex-side. The keyboard-navigation bypass
 around the hit-test leaf is not viable cheaply; validation of compose
 input stays blocked on the parallel-owned hit-test entity leaf.
+
+## cont.314 — notes persistence investigation: watcher notification chain proven HEALTHY, leaf is downstream
+
+End-to-end data-plane probe: typed "persist test 123" into fossify Notes,
+killed, relaunched — the field shows the placeholder again. Host evidence:
+notes.db exists with row `1|General note||0||-1|` — the note row exists
+but its content column is EMPTY; the typed text never reached sqlite.
+Since fossify Notes uses an incremental TextWatcher-driven save, the
+suspects were (a) watcher notification never fires in the pseudo-edit
+insertion path, (b) the save execution downstream.
+
+New keydbg-gated instrumentation in the watcher notification path (which
+previously swallowed call_virtual errors with `let _ =`) — permanent
+debug improvement: before/on/afterTextChanged now report per-watcher
+ok/ERR. Typed run evidence: 2 watchers registered on the editor, every
+callback fires "ok" for every keystroke — the notification chain is
+PROVEN HEALTHY. Suspect (a) eliminated. The leaf is downstream in the
+save execution: either the db write coroutine starves (same kotlinx
+starvation family as the parallel-owned leaf — notes save is
+room/coroutine-based) or fossify saves on pause (untriggerable in ovelo
+since there is no background/pause input path — itself a gap worth
+noting). The db file mtime does update on relaunch, proving sqlite
+writes in general reach the host filesystem; only the content write is
+missing. Open lead, boundary: downstream-of-watcher is coroutine
+territory (parallel-owned).
+
+## cont.315 — input pipeline extended validation: unicode clean, debounce theory eliminated
+
+Unicode probe: typed "héllo wörld ünïcode" — renders perfectly with all
+diacritics correct (docs/captures/notes-unicode.png). The multi-byte
+input path (script encoding → key events → insertion → shaping) is clean
+end-to-end.
+
+Persistence follow-up (cont.314): typed then sampled notes.db twice
+in-run at +29s and +49s after typing — content column still empty in
+both. The debounce theory is eliminated: the save execution is genuinely
+broken downstream of the healthy watcher callbacks (room/coroutine
+territory, parallel boundary as recorded).
