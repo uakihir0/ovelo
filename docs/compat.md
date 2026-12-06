@@ -13694,4 +13694,35 @@ BreakIterator improvement is regression-free. Next segment: execute
 the cont.476 discrimination (candidate c first — editing-lambda
 creation counts during typing) toward the composition capture-staleness
 root fix.
+## cont.478 — input-connection mechanics decoded: construction-time TextFieldValue capture; the restartInput refresh cycle is the discriminating probe target
+
+Static disassembly of Landroidx/compose/ui/text/input/RecordingInputConnection;:
+- <init>(TextFieldValue, Fragment$7 eventCallback, Z) — captures
+  mTextFieldValue AT CONSTRUCTION (upstream-faithful design: edits
+  batch as EditCommands against that snapshot).
+- commitText(text, i): wraps CommitTextCommand and calls
+  addEditCommandWithBatch — the edit applies against the connection's
+  captured value chain.
+UPSTREAM SEMANTICS: after each applied edit AND after selection-state
+changes, compose's TextInputServiceAndroid restartInput cycle creates
+a NEW RecordingInputConnection with a FRESH snapshot. If that refresh
+never fires in this runtime, every edit computes against the
+construction-time snapshot — for selection replacement specifically:
+typing X after long-press reads the launch-era/empty selection rather
+than the committed selection -> append instead of replace. EXACTLY the
+cont.475 observation — and notably this mechanism does NOT require
+composition re-execution of the field content itself, only the
+restartInput observer chain, which is snapshot-observation driven.
+DISCRIMINATING PROBE (next segment, decisive and cheap):
+MTRACEA on RecordingInputConnection;<init> during the selbehav script
+(type abcdef, hold, type X). EXPECTED-HEALTHY: a fresh <init> after the
+long-press selection commit (before the X). If <init> count stays flat
+after the initial focus, the refresh cycle is dead — leaf isolated to
+the restartInput trigger chain (imm.restartInput -> updateInputConnection
+callback), NOT to text-field composition at all. ALSO trace whether
+imm.restartInput is ever called dex-side (MTRACE restartInput). The fix
+target then is whatever observation/dispatch link in the restart chain
+is broken — potentially a narrow fix in the host InputMethodManager
+bridge rather than the composition core. This is now the most
+promising concrete leaf in the entire input investigation.
 
