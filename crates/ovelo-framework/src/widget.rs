@@ -355,7 +355,7 @@ impl Drawable for ViewGroup {
             if ch.visibility() != 0 {
                 continue;
             }
-            if self.clip_children {
+            if self.clip_children && std::env::var_os("OVELO_NO_CLIP").is_none() {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
                         "[clipdbg] parent clip {},{} {s:?}",

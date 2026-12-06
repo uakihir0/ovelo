@@ -2102,3 +2102,13 @@ state transitions, which is a separate large feature.
   still do not draw despite correct heights/visibility — the draw leaf is
   now isolated from measurement. Also the overlay itself should auto-
   dismiss (kotlinx continuation leaf) and may cover the list.
+
+## cont.355 — clip experiment kp268: partial confirmation
+- OVELO_NO_CLIP=1 (env gate disabling child clipping in widget draw):
+  unlock screen shows green Unlock button; GroupActivity shows additional
+  previously-clipped chrome (orange toolbar element, "Lock" menu text at
+  top-left) — ancestor clip chain culls legitimate content. Rows STILL
+  not visible even unclipped, so row-invisibility has a second cause
+  beyond clipping (content capture or overlay coverage).
+- Row stack geometry confirmed correct: rows at y 0/56/112 in RV at
+  (0,375,360,1996) — on-screen positions — leaf is purely paint-side.
