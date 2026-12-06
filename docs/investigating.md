@@ -2421,3 +2421,21 @@ The remaining unverified segment is setValue→StateFlow delivery to
 collecting coroutines post-lifecycle-fix (onChanged restored 37x suggests
 delivery works — watch kp298/kp299 METHDBG for
 stopDialog/dismissAllowingStateLoss now).
+
+## cont.381 — kp299: input delivered but unlock screen never appears; busy-spin regression suspected
+
+- INPUTDBG proof: script taps ARE dispatched (`touch x=271 y=602 a0 t=45s
+  returned`), so input delivery works. But `tapview "unlock" -> None` — the
+  unlock view lookup finds nothing at t≈166s: the file-entry tap never opened
+  the vault this run. `clickview Entry1 fired` lines are unconditional harness
+  fires, not evidence of row presence.
+- Process sits at 100% CPU with the log frozen (~2.2KB) — a busy spin during
+  FileDatabaseSelect/unlock phase. kp296 with the SAME script reached
+  GroupActivity on an older binary; /tmp/ovelo-copy was refreshed from
+  target/debug after concurrent-session commits. Either a regression in
+  current main (measure/repost churn in the file-picker/unlock phase) or
+  nondeterministic startup race. Next: bisect by re-running kp248 script on
+  this binary 2-3 times; if consistent, diff concurrent-session commits since
+  kp296's build for measure/scheduler changes. The UriUtil permission-check
+  repetition in the log tail suggests a permission/SAF rescan loop may be the
+  spin itself — check who calls checkUriPermission repeatedly.
