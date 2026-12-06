@@ -2211,3 +2211,11 @@ state transitions, which is a separate large feature.
 - kotlinx dispatch sites: jdk/mod.rs:853/862 (dispatch→enqueue_runnable main=true), :952/:971 (delayed), :3138 (Main dispatcher). The IO dispatcher dispatch must be near :3138 — audit what `on_main` value IO-attributed continuations get and trace one failing IO continuation end-to-end (dispatch→enqueue→drain→invoke) with a targeted handle filter.
 - repost-cap: extend to enqueue_runnable_delayed or revert — currently ineffective (0 engagements).
 - All other state through cont.370 in this file; memory entries synced.
+
+## cont.372 — Panel identity RESOLVED: it's the progress UI, not Toast/Snackbar
+
+- `DatabaseTaskNotificationService` line 162: `mProgressMessage = new ProgressMessage(R.string.database_opened, ...)` — the panel text is the INITIAL progress message. The visible panel is the progress-task UI (dialog fragment/updater) that never updates or dismisses because the progress-notification chain (service → ActionTaskListener → fragment dismiss) stalls.
+- kp288 METHDBG: full action cycle onStartRun→onActionRun→onFinishRun completes for the load action — actions DO run end-to-end. The kotlinx machinery (real dex HandlerContext + CoroutineScheduler) is largely functional; afterTask 1290x confirms mass task execution.
+- The earlier "onActionRun 1/12" is likely a downstream symptom: subsequent actions require row-tap interactions that fail for drawing/measure reasons, not coroutine failures.
+- Shim-preemption hypothesis examined and weakened: `universal` shims fire only after dex resolution fails, so dex-implemented CombinedContext.get etc. run correctly. `executeAction`/`withContext` did NOT appear in METHDBG — needs verification whether the tracer misses static suspend invokes or the path differs.
+- Next leaf: progress-task registration/update chain — registerProgressTask binding, notifyProgressMessage firing, ActionTaskListener delivery, fragment dismiss. Probe with METHDBG=notifyProgressMessage,dismiss,onPostExecute,registerProgressTask,hideProgress,updateProgress.
