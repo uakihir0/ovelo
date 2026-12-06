@@ -10937,6 +10937,10 @@ The interactive-compose end-to-end validation (typed text visibly rendered in
 the field) remains UNPROVEN in the current build pending the hit-test entity
 leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.
 
+## 2026-06 boot-stall census closure + JNI hiddenapi chain state
+
+- **44-app boot census CLOSED**: every lines=3 signature explained — heavy first-init (K-9 onResume within ~2min, notes ~15-25s warm-vs-cold, Material Files ~30s), first-boot compute (sudoku puzzle generation, activitytracker init), picker-block (tinymusicplayer — fixed in #618). No unexplained boot stalls remain. GC-thrash hypothesis tested dead (OVELO_NOGC identical), method_sig resolution already cached.
+- **Material Files JNI chain**: libhiddenapi.so loads, `FindClass dalvik/system/VMRuntime` now resolves (Ldalvik/ whitelisted — exemptions are meaningless in ovelo but the class must resolve); chain then dies at unimplemented env fn — JNI `Call*Method` family is entirely unimplemented, only metadata resolution (FindClass/GetMethodID/GetFieldID) exists. COSMETIC for Material Files — boot completes to window-open despite JNI_OnLoad -1 (app treats hiddenapi as optional, as designed). JNI method-invocation bridging is an architectural leaf, not a defect affecting this app.
 ## cont.301 — input-connection architectural gap identified: compose uses PlatformTextInputSession, not view-level onCreateInputConnection
 
 Why `input conn h0` for every key: K-9 bundles the MODERN compose input
