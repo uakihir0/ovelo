@@ -11563,3 +11563,26 @@ single-line inputTypes keep enter for editor actions. Visual proof on
 fossify Notes: "line1"+enter+"line2" renders as two lines
 (docs/captures/notes-newline-cont325.png). Regression test
 pseudo_edit_enter_inserts_newline_when_multiline. dexrt 292/292.
+
+cont.310 — framework theme seeding: the material-enforcement root cause
+
+Wikipedia's NavTabLayout constructor threw `This component requires that
+you specify a valid TextAppearance attribute` — material's
+ThemeEnforcement check resolving `android:textAppearance` through the
+theme chain. The chain chase (`themecrawl` harness) proved the app-side
+chain intact: AppTheme.Splash → AppTheme → full material/appcompat chain,
+terminating at `Platform.V25.AppCompat.Light parent=0x01030241` — a
+framework style (package 0x01) missing from every apk, which real Android
+resolves from framework-res. ovelo had no framework styles, so the chase
+died there and every framework attr (textAppearance et al.) was
+unresolvable — collapsing every material custom view into a hollow host
+stub. `android:Theme` really does define `textAppearance` (AOSP
+themes.xml). Fix: seed missing framework-package style parents with the
+conservative base-theme items (textAppearance, textAppearanceInverse,
+windowIsFloating). After: NavTabLayout constructs, wikipedia boot depth
+goes from ~50 lines to 113k lines of guest execution. Remaining wikipedia
+leaf: `Attribute not found ID=2130969961` in NotificationButtonView — an
+app-namespace attr the theme genuinely lacks through resolution — next
+chain leaf. AntennaPod's 0x7f04012a (attr/colorError) remains: the splash
+chain legitimately lacks material definitions — the postSplashScreenTheme
+application leaf, not a resolution defect.
