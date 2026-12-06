@@ -3303,6 +3303,20 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             HostState::StrBuf(name.to_string()),
         ));
     }
+    // CameraCharacteristics keys carry their value type — the statics are
+    // framework-final Keys constructed with a name, so mint them with the
+    // name in the host state. `get` dispatches scalar vs array answers on
+    // it: phyphox check-casts REQUEST_AVAILABLE_CAPABILITIES to [I and a
+    // uniform Integer answer crashed its experiment loading.
+    if owner == "Landroid/hardware/camera2/CameraCharacteristics;"
+        && ftype == "Landroid/hardware/camera2/CameraCharacteristics$Key;"
+    {
+        return Some(host(
+            vm,
+            "Landroid/hardware/camera2/CameraCharacteristics$Key;",
+            HostState::StrBuf(name.to_string()),
+        ));
+    }
     // Settings.System.DEFAULT_*_URI: javac cannot inline object
     // constants, so every `DEFAULT_RINGTONE_URI.toString()` arrives as
     // a real static read — null here NPEs app startup (chess-clock).
@@ -5928,6 +5942,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/security/Signature;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
+        | "Landroid/security/keystore/KeyGenParameterSpec;"
+        | "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
         | "Ljavax/crypto/KeyGenerator;"
         | "Ljavax/crypto/SecretKeyFactory;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
