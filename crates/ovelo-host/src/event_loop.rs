@@ -381,7 +381,21 @@ impl ApplicationHandler for HostWindow {
             el.exit();
             return;
         }
-        let Ok(Some(presented)) = self.presenter.display(self.surface_id) else {
+        let presented = self.presenter.display(self.surface_id);
+        if std::env::var_os("OVELO_PRESENTDBG").is_some() {
+            match &presented {
+                Ok(Some(p)) => eprintln!(
+                    "[presentdbg] gen={} size={:?} first={:02x?} mid={:02x?}",
+                    p.frame.generation,
+                    p.frame.size,
+                    &p.frame.buffer[..4],
+                    &p.frame.buffer[p.frame.buffer.len() / 2..p.frame.buffer.len() / 2 + 4]
+                ),
+                Ok(None) => eprintln!("[presentdbg] no-frame"),
+                Err(_) => eprintln!("[presentdbg] err"),
+            }
+        }
+        let Ok(Some(presented)) = presented else {
             return;
         };
         let (w, h) = presented.frame.size;

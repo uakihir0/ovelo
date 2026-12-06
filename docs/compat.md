@@ -11820,7 +11820,6 @@ requires either dex disassembly of the clinit (is there a try/catch around
 the cast?) or exercising actual mail sync (needs account credentials —
 human-deferred). Not in the input path; recorded for the networking
 correctness queue.
-<<<<<<< HEAD
 
 cont.311 — createDisplayContext/createWindowContext context materialization
 
@@ -11848,10 +11847,7 @@ dispatch. Next probe: trace methodref resolution for
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
 ||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
-=======
-
 ## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
-
 Cross-reference investigating.md cont.384: the complete input chain — hit-test,
 gesture coroutines, click, navigate() — verifiably works post-navigation. The
 "hit-test entity leaf" framing is permanently dead; the failure is navigation
@@ -11859,7 +11855,6 @@ destination materialization or tap targeting, not input. This rewrites the typin
 verification problem: the email field may simply never appear because the sign-in
 destination never composes — or because taps land on the wrong element. The
 typing-verify harness stays blocked on that downstream leaf, not on input.
->>>>>>> a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
 
 ## cont.338 — TLS socket typed by receiver, not declared owner: K-9 boot ClassCastException eliminated
 
@@ -12020,7 +12015,6 @@ input, custom-view board rendering, game-state validation, and continuous recomp
 in one flow — the broadest interactivity evidence in the project to date. Note the entry
 digit was 2 not the intended 5 because the numpad row estimate was off by one row —
 input coordinates are precise, the script author was not (y542 is row2, y482 is row1).
-<<<<<<< HEAD
 
 cont.312 — framework-method phantom-resolution leaf: decisive evidence
 
@@ -12046,15 +12040,12 @@ createDisplayContext midx — the resolution-cache state divergence
 across boots suggests ordering-dependent nondeterminism worth
 characterizing; then audit what the executor does with a resolved Loc
 whose EncodedMethod has no code_off.
-=======
 ## cont.348 — hardware KEYCODE_DEL in compose: anomalous field-clearing leaf
-
 Added the `del` input-script primitive (KEYCODE_DEL=67, distinct from
 `back`=KEYCODE_BACK=4 navigation) in `crates/ovelo-cli/src/main.rs` —
 the first correct tool for testing backward-delete in compose text
 fields (soft IMEs use deleteSurroundingText, but hardware keys are the
 legitimate compose key-input path).
-
 First probe anomalous (script /tmp/k9del5.txt: type test@example.com +
 3× key del; capture /tmp/k9-del3.png): the field rendered EMPTY with
 caret after 3 deletes of a 16-char text — expected `test@example.`.
@@ -12065,14 +12056,12 @@ renders blank, (c) key events delivered with wrong action/meta bits.
 Recorded as an open input-correctness leaf; next experiment is
 MTRACEA/KEYDBG attribution on the compose KeyEvent dispatch path.
 ## cont.349 — KEYCODE_DEL wipes the field: decisive reproduction and read-staleness hypothesis
-
 Sharpened the cont.348 leaf with a minimal repro (script /tmp/k9del6.txt,
 capture docs/captures/k9-del-wipes-field.png): type `abcd` + ONE `key del`
 → the compose email field renders EMPTY (expected `abc`). OVELO_KEYDBG=1
 confirms key dispatch (49 keydbg lines incl. the del down/up pair).
 Deletion is not partial or mistimed — a single hard-key DEL erases
 everything.
-
 Mechanism hypothesis: compose hard-key deletion is a read-modify-write —
 the dex reads the current TextFieldValue, computes text-minus-one-char,
 writes back. Typing (IME commitText) appends through the input-connection
@@ -12086,14 +12075,12 @@ Next experiment: MTRACERET on the TextFieldValue state read inside the
 KeyInputModifier chain vs the composition read — compare the object
 identity/value each observes for the same tap-typed text.
 ## cont.350 — DEL wipe confirmed by before/after captures in a single run
-
 Decisive evidence for the cont.349 leaf (script /tmp/k9del7.txt):
 docs/captures/k9-del-before.png shows `abcd` with caret in the compose
 email field moments before the key event; docs/captures/k9-del-after.png
 shows the field EMPTY 14s later, after exactly one `key del` (down+up).
 Typing is confirmed landed in the same run, so the wipe is the delete
 path's own doing — not a typing failure.
-
 One DEL erasing 4 chars rules out per-char deletion miscounts. The
 sharpest hypothesis: the compose key-input chain's read of the current
 TextFieldValue observes wrong selection state (e.g. a full-span
@@ -12103,7 +12090,6 @@ whole text and writes back empty. Classic-view DEL is correct
 pseudo-edit path — the leaf is specific to the dex-side compose
 read-modify-write, consistent with the cont.349 read-staleness family.
 ## cont.351 — DEL dispatch attribution: the wipe lives in the dex compose key-input chain
-
 KEYDBG attribution from /tmp/k9del6.log: typing keys take the input-
 connection path (`input commitText conn ... NullableInputConnectionWrapperApi34
 handled=true` per key-down) — that chain is correct. KEYCODE_DEL instead
@@ -12121,7 +12107,6 @@ full-span deletion, (b) the edit-construction itself mis-executes in dex
 the TextFieldValue getValue/setValue inside the key-input frame to see
 what selection the chain observes.
 ## cont.352 — counting experiment falsifies per-char deletion theories: stale-read family confirmed
-
 Script /tmp/k9del8.txt typed `abcdefgh` (8 chars) then ONE `key del`;
 capture docs/captures/k9-del8-count.png shows the field rendering `a` —
 a single char. No per-char deletion miscount explains this: down+up
@@ -12137,8 +12122,6 @@ chain's recomposition rather than through the deletion arithmetic itself.
 The dex-side write of the delete may even be correct; what is broken is
 what recomposition observes afterwards. next: MTRACERET on the compose
 state read in the post-delete frame vs the generation of the last write.
-
->>>>>>> origin/main
 
 cont.313 — CRITICAL PROCESS LESSON: stale-binary probe poisoning + osmand breakthrough
 
@@ -12164,3 +12147,280 @@ HYGIENE RULES, mandatory for all future probe work:
    is in the binary.
 3. Any negative instrumentation result predating a verified-fresh
    binary is void — re-probe rather than theorize.
+## cont.353 — SNAPFAST=1 control: navigation stalls at Add Account (visual re-proof of the inversion)
+Ran the del script under OVELO_SNAPFAST=1 as a control experiment for the
+stale-read hypothesis; captures docs/captures/k9-snapfast-navstall.png
+(pre and post identical) show the run stalled on the level-2 Add Account
+screen — the pill tap never navigated to the email field. The DEL leaf
+could not be probed under snapfast at all, which is itself direct visual
+reconfirmation of the cont.343 inversion mechanism: with read-observation
+starved, the pill's navigation write never invalidates the nav host, so
+post-nav destinations never compose. The snapfast control for the delete
+leaf is therefore inconclusive by construction — the dex read machinery
+must be traced in the default (non-accelerated) configuration, e.g. by
+composing a state-read generation probe inside dexrt rather than by
+toggling the bypass.
+## cont.354 — neutral-key control exonerates recomposition reads: the corruption is IN the delete edit computation
+Control experiment (script /tmp/k9tab1.txt, capture
+docs/captures/k9-tab-neutral.png): type `abcd` then one `key tab` — the
+field keeps `abcd` perfectly (TAB correctly moved focus away; the caret
+is gone and the layout reflowed). A key event that triggers the same
+dex-tree dispatch + recomposition machinery but no deletion leaves the
+text intact, while KEYCODE_DEL corrupts it (cont.350/352). Two sharp
+conclusions:
+1. Recomposition reads are NOT stale — the post-key render accurately
+   reflects logical state. The cont.352 stale-generation hypothesis is
+   refuted for this leaf.
+2. The post-delete renders (empty / `a`) therefore show the ACTUAL
+   corrupted logical state: the dex-side delete edit computation
+   (read TextFieldValue → compute backspace → write back) writes wrong
+   text. The write path itself is proven good by typing — so the leaf
+   is the READ side of the read-modify-write inside the key-input chain:
+   the selection/offset values the delete arithmetic observes, or the
+   AnnotatedString/text extraction from the current TextFieldValue.
+   Also confirmed by trace (cont.351 rerun): deleteSurroundingText is
+   NEVER called — the edit is pure dex compose key-input code, and K-9
+   uses the NEW foundation input system (RecordingInputConnection in
+   foundation/text/input/internal).
+next: MTRACERET the TextFieldValue getters (getText/getSelection) inside
+the delete frame — if getText returns the full `abcd` but the written
+value is empty, the corruption is in the command arithmetic; if getText
+itself returns garbage, the leaf is the state-read of the input-session
+transformed value (the input session applies edits to a TRANSFORMED
+buffer in the new input system — a wrong transformed-buffer read would
+exactly produce delete-computes-on-empty/garbage).
+## cont.355 — throwdbg negative evidence: the delete corruption is silent dex misexecution
+THROWDBG=1 run over the del script (/tmp/k9delB.log, 136 throws): zero
+IndexOutOfBounds/StringIndexOutOfBounds anywhere, zero throws from any
+foundation/text/input or editing-chain class. The only non-cancellation
+throws are the known-benign census entries (kotlinx.serialization
+Companion probes per nav route, appcompat makeOptionalFitsSystemWindows /
+getLocalSavedStateRegistryOwner reflection probes — all optional-path
+probing). The delete corruption therefore is NOT a mid-chain crash or
+partial write: the edit computation completes without exceptions and
+commits a wrong value — consistent with wrong operand values (selection
+offsets / transformed-buffer content) rather than control-flow failure.
+This raises the priority of the cont.354 trace: read what the chain
+actually observes for the current value at delete time.
+## cont.356 — SMOKING GUN: the key-input/selection machinery reads a stale frozen object while rendering reads fresh
+MTRACERET over `ui/text/input` + EditingBuffer + TransformedText during
+the abcd+del run (/tmp/k9delD.log) — two independent converging signals:
+1. `TextFieldSelectionManager.getTransformedText$foundation` is called 7
+   times across the typing+delete sequence and returns THE SAME object
+   handle h72518 every time. TransformedText is immutable and rebuilt
+   from the current value — after four keystrokes the object must differ.
+   The selection/key-input machinery is reading a frozen initial object
+   (very plausibly the initial EMPTY transformed text).
+2. `OffsetMapping.originalToTransformed` returns I32(0) on all 169
+   observed calls — exactly what an EMPTY text produces for every offset
+   (and inconsistent with the correctly-rendered end-of-text caret, which
+   the fresh-read pipeline produces).
+Meanwhile the render path displays correct text — so there are TWO read
+views of the field state: the composition/render reads fresh values, the
+selection/key-input machinery reads a stale frozen object. This is the
+same object-identity bifurcation the typing saga isolated at cont.284-285
+(the written object is not the object some readers read), now caught in
+the act with object handles. It fully explains the delete evidence: the
+delete edit arithmetic computes over the stale empty text, so the
+write-back commits empty/near-empty regardless of the real content —
+abcd→empty, abcdefgh→a (a different stale generation). No delete edit
+commands appear in the trace at all because the arithmetic never sees
+anything to delete per-char — the corruption is the write-back of a value
+computed from the frozen read. deleteSurroundingText never fires (traced,
+cont.351), no exceptions fire (cont.355) — all consistent.
+next: identity-trace the state objects — MTRACEA the receivers/args of
+TextInputSession.updateState (the write side) vs the state read inside
+getTransformedText (the stale read side) and compare object handles; if
+they differ, the leaf is the same split-state-object defect as the typing
+saga, and the fix belongs in the input session's state object wiring,
+not in snapshot generations at all.
+## cont.357 — CONFIRMED: the delete write-back reads an alien stale object (handle-level proof)
+MTRACE+MTRACEA identity trace of `TextInputSession.updateState` over the
+abcd+del sequence (/tmp/k9delF.log). The full write chain with object
+handles (receiver h82899):
+```
+init:   h72516 -> h72516   (CoreTextField setup)
+type a: null   -> h79996   (Function1 invoke — the IME edit lambda)
+type b: null   -> h79958
+type c: null   -> h79934
+type d: null   -> h79910   (final typed value "abcd")
+write6: h79910 -> h78090   (caller CoreTextField — the onValueChange write-back)
+write7: h65209 -> h60934   (caller CoreTextField — THE DELETE)
+```
+write7's old value h65209 NEVER appears as the product of any prior write
+in the chain — and its handle numerically predates the typed values, i.e.
+it is an object frozen from BEFORE typing (consistent with the initial
+empty or an early-generation value). The delete arithmetic therefore
+computes backspace over a stale near-empty/empty TextFieldValue and
+commits the corrupted result — exactly matching the renders
+(cont.350 empty, cont.352 `a`). The write machinery itself is correct:
+write6 proves the chain CAN read the true current value h79910. The leaf
+is thus confirmed at object-identity level: the key-input/edit path
+sometimes resolves the current field value to a stale captured object
+instead of the latest written one — the same bifurcation family as the
+typing saga (cont.284-285) and the frozen getTransformedText handle
+(cont.356), now proven with object identity on the write side.
+Unifying theory (testable): the stale reads are of objects captured in
+the input session rather than re-read through the observed snapshot state
+— reads that never subscribed to invalidation (the same starvation
+mechanism snapfast imposed globally, cont.343, here occurring naturally
+in the dex execution for the input-session state chain). Discriminator:
+the object the key-input chain reads should be the value object from the
+composition frame in which it was CAPTURED, not the latest — verifiable
+by matching h65209's allocation timing to the field's initial composition.
+## cont.358 — re-tap does not refresh the stale capture (weak negative)
+Script /tmp/k9delG.txt: type abcd, re-tap the field (181,447), waitidle,
+then one del — the field still renders empty (capture /tmp/k9-delG.png).
+A fresh tap-driven interaction with the field does not rescue the delete
+path. Caveat: the tap itself goes through the same selection machinery
+that reads the stale object, so this is weak evidence — it does not
+falsify capture-staleness, it only shows a tap does not force the needed
+refresh. Open discriminator (cheaper next step): inspect WHAT object
+h65209-equivalent is — the initial empty value or an early typed one —
+by logging string content of the updateState old-value args (extend
+MTRACEA: TextFieldValue-typed args should print their text field content
+via the dex toString or by reading the annotatedString slot host-side).
+Fix-direction hypothesis to test after that: the key-input modifier
+captures the TextFieldValue at composition time and recomposition never
+refreshes it because modifier-update equality or observation starvation
+keeps the stale capture — if confirmed, the correct fix is in the dex
+snapshot observation/equality path, not in input dispatch.
+## cont.359 — sharper anomaly: write7's old contradicts write6's new within the SAME session
+Re-reading the cont.357 chain: receiver h82899 is the same TextInputSession
+throughout. write6 (the post-typing write-back) commits new=h78090 — so
+the very next session-state read should observe h78090. write7 (the
+delete) instead passes old=h65209. Either (a) the session's stored field
+write in updateState does not stick in the dex interpreter (a write-hole —
+the same family as cont.290's lost writes), or (b) the old value passed to
+updateState is not read from the session's stored field at all but from a
+second captured reference held by the caller (CoreTextField's composition
+state), which is itself stale. Both readings keep the leaf in the same
+object-identity/write-visibility family; they differ in which layer to
+fix. Discriminator: MTRACERET the session's getValue-equivalent read
+immediately after write6 — if it returns h78090 the write sticks and the
+leaf is the caller-side captured reference; if it returns something older,
+the write itself is lost in the interpreter and this is a dexrt field-write
+bug — a much smaller, directly fixable leaf. ALSO note: typing writes pass
+old=null (should be the previous value) — the session never observes its
+own prior state even in the working path, suggesting the old-value argument
+semantics themselves may be mis-wired rather than the storage.
+## cont.360 — FIXED: compose backward-delete works end-to-end via the input-connection path
+Fix (crates/ovelo-dexrt/src/jdk/view.rs): KEYCODE_DEL/FORWARD_DEL key-downs
+now translate to `deleteSurroundingText(1,0)`/`(0,1)` on the active input
+connection when one exists — exactly what a real Android IME does with
+hardware delete keys before the view hierarchy ever sees them. This routes
+deletion through the proven edit-command channel (RecordingInputConnection,
+the same path as commitText typing) instead of the compose key-input chain
+whose captured-value read is stale in this runtime (cont.356-359).
+Verification (script /tmp/k9del7.txt — type abcd + one key del): capture
+docs/captures/k9-del-fixed.png shows `abc` with the caret correctly after
+it — exactly one char deleted, the first correct compose delete in the
+project. Before: empty field or stale renders (cont.350/352). Regression
+guards: dexrt 296/296, framework 26/26 (unrebuilt but unaffected),
+fossify Notes typing-verify exit 0 — the classic pseudo-edit DEL path is
+untouched (it consumes DEL before the input-connection fallback).
+Note the leaf this routes around, not fix the dex-side staleness itself —
+the bifurcated captured-value read in the key-input chain (cont.357/359)
+remains an open dexrt correctness leaf, now sharply isolated with a
+handle-level reproduction. It likely affects other capture-driven
+machinery (selection handles, drag selection); the discriminator designed
+in cont.359 is the next probe for it.
+## cont.361 — canonical sweep 4/4 byte-exact with the delete fix; regression-gate gap recorded
+tools/canonical-sweep.sh after the cont.360 fix: all four pins byte-exact
+(K-9 52573374…, sudoku 3e5505db…, math 0dcd8635…, notes bdb64ae4…) — the
+delete-routing change disturbs nothing in the boot/render canon. dexrt
+296/296 + notes-typing-verify exit 0 also green post-fix.
+Recorded gap: there is no permanent regression gate for the compose
+delete fix yet. typing-verify.sh covers typing only; a del gate needs a
+detector distinguishing `abc`/`abcd`/empty robustly — the cheap durable
+design is md5-pinning a verified post-delete capture the way canonical
+sweep pins boots, but capture timing must first be made deterministic
+(waitidle-settled fixed-point capture). Until then the fix is guarded
+only by the manual capture evidence at docs/captures/k9-del-fixed.png.
+Next units, in order: (a) del-verify gate via md5 pin, (b) the cont.359
+discriminator for the dex-side captured-value staleness leaf — the real
+correctness fix, which likely also repairs selection handles/drag, (c)
+backspace-verify.sh in tools/ already exists for classic — extend to
+compose once (a) lands.
+## cont.363 — key-input construction trace + the field-write invisibility wall; next instrumentation unit defined
+MTRACE TextFieldKeyInput over the abcd+del run: the node constructor fires
+only 5 times total (all screens' compositions). Args: positions 2-3 are
+constant long-lived objects (h72620/h72703 — state/manager), position 4
+varies per construction (h72524/h78215/h71043/h60133) — but NONE matches
+either the typed write-chain values (h79996..h79910) or the delete's alien
+old-value h65209. Two readings: (a) the constructions all predate typing
+(screen compositions), meaning post-typing refresh would have to happen
+through modifier-node UPDATE rather than reconstruction — and compose
+modifier updates are plain dex FIELD WRITES, invisible to method tracing;
+(b) constructor args are not the value at all. Either way the capture
+refresh mechanism is invisible to the current instrumentation — this is
+the wall that blocks the cont.359 discriminator.
+NEXT UNIT (defined): field-access tracing in dexrt — an OVELO_FTRACE=<
+substring> hook printing iput/iget on instance fields of interest (object
+handle + field name + value handle), which makes modifier-node refresh
+directly observable: trace the value field of the TextFieldKeyInput object
+(identity known from construction traces) across the typing sequence. If
+the field never updates post-typing while recomposition runs, capture-
+staleness is mechanically confirmed and the leaf reduces to WHY the
+update doesn't run (observation starvation in the modifier-update scope).
+If it does update, the leaf is inside the node's read of it — smaller
+still. Implement failing-first with a synthetic dex object in dexrt tests.
+## cont.364 — MECHANICAL CONFIRMATION: the key-input node's value field is never updated after construction
+OVELO_TRACE_FIELD=value over the abcd+del run (84574 ftrace lines): the
+only iputs to `TextFieldKeyInput.value` in the entire run are the four
+constructor-time writes (objects h72893/h83819 ← h72529 initial empty,
+h78077 ← h78186, h63389 ← h63591 — all pre-typing values). ZERO post-init
+writes — during four keystrokes that provably recompose the field
+(render updates correctly), the key-input modifier node never receives
+the fresh TextFieldValue. Capture-staleness is no longer a theory: the
+modifier-update write path simply never executes in this runtime.
+Crucially this also implies the text render does NOT depend on the
+composition re-executing the modifier chain — the render pipeline reads
+state through a deferred path (layout/draw-phase or the recomposition
+pump), while composition-phase captures like the key-input node are only
+refreshed when the modifier block re-executes. Why it never re-executes
+is the remaining leaf, with two candidates now sharply separated: (a)
+the restart scope for CoreTextField never re-runs the modifier
+construction (observation starvation in the composition scope — the
+cont.343 mechanism in dex), or (b) the chain re-runs but the modifier
+element equality comparison in dex falsely reports unchanged, so the
+apply phase skips the node update. Discriminator: trace iput on the
+modifier ELEMENT's value field — elements reconstruct per recomposition
+in case (b) but not in case (a). Also note the delete's alien old-value
+h65209 does not match ANY construction-time value handle either —
+consistent with the node value being the initial empty object whose
+state the delete arithmetic then round-trips.
+The input-connection routing fix (cont.360) remains correct regardless —
+it is the faithful IME path. This leaf now explains why compose hard-key
+editing could never have worked through the dex key-input chain, and very
+likely why selection handles/caret positioning misbehave in compose
+fields (same capture machinery).
+## cont.365 — composition does not re-run per keystroke: the starvation mechanism confirmed end-to-end
+MTRACE BasicTextKt;.CoreText over the abcd+del run: CoreTextField is
+entered only 10 times in the ENTIRE run (boot + 2 navigations + 4
+keystrokes + delete). Under healthy compose semantics every keystroke
+that changes the field value re-enters CoreTextField — the count should
+be dominated by typing. It is not: composition essentially does not
+re-fire per keystroke, while the render provably updates per keystroke.
+The full mechanism chain is now closed:
+1. commitText writes correct fresh values (proven cont.290-296/357)
+2. the writes invalidate whatever drives repaint/layout — text renders
+   correctly without composition re-execution (deferred-phase reads)
+3. but composition scopes do not re-run per keystroke — so every
+   composition-phase capture (TextFieldKeyInput.value cont.364, the
+   selection machinery's transformed text cont.356) freezes at its
+   initial object
+4. any composition-driven editing path (hard keys, selection ops) then
+   computes over frozen state — the cont.350/352 corruption
+This unifies the entire input saga: typing looked fixed post-inversion
+because the IME edit path + deferred rendering don't need composition
+refresh; every capture-dependent path is still broken underneath. The
+leaf is now precisely scoped: state writes from the input path do not
+invalidate the composition scope that captured the state — either the
+write lands in a snapshot generation the scope's invalidation path does
+not observe, or the scope's read was never recorded for THIS state
+object (partial starvation — nav state invalidation works, cont.343+).
+Next probe: compare invalidation behavior between the working nav-state
+writes and the broken field-value writes — the difference is the fix.
+The input-connection routing (cont.360) remains the correct IME-faithful
+behavior regardless; this leaf still blocks selection/caret correctness.

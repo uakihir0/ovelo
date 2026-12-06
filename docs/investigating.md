@@ -3201,3 +3201,733 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   path, or keepassdx explicit BC usage — probe with EXDBG covering the
   caller chain (unfiltered trigger invisible in kp331 because the BC-only
   filter drops non-BC frames).
+
+## cont.404 — trigger identified + bypass plan sketched (not yet implemented)
+
+- TRIGGER FOUND (jadx com/kunzisoft/encrypt/CipherFactory.java): static
+  clinit does `Security.removeProvider("BC"); Security.addProvider(new
+  BouncyCastleProvider())` — runs at first getAES, i.e. exactly after
+  "Start decrypting database content..." — matches the stall point. The EC
+  spin is inside the BouncyCastleProvider dex constructor/registration
+  chain (curve parameter validation + WNAF precompute).
+- ovelo already drops `Security.addProvider` host-side ("accepted and
+  dropped") and host-implements `Cipher.getInstance` AES/CBC — BUT the dex
+  constructor `new BouncyCastleProvider()` still runs before the call,
+  and that's where the spin lives.
+- Concurrent session is already fixing BC arithmetic correctness from the
+  op-semantics side (see ECConstants.ONE note at lib.rs:13947, compareTo
+  fix at mod.rs:3029). COMPLEMENTARY bypass plan (do not collide):
+  intercept construction of `Lorg/bouncycastle/jce/provider/BouncyCastleProvider;`
+  behind experiment flag (e.g. OVELO_BC_STUB) — skip the dex constructor
+  body; verify vault opens. RISK: Twofish vaults genuinely need BC crypto —
+  bypass breaks them; AES vaults (both test vaults) don't care. If bypass
+  proves the decrypt+parse completes, the leaf is fully severed while the
+  arithmetic correctness work proceeds in parallel for the general case.
+- OPEN convergence question: kp333 (AOT off) spun in same helpers but
+  reduceWordWise appears — reduction phase reached within modMultiply —
+  cannot yet distinguish infinite loop from astronomically slow (scalar
+  mult in affine coords is legitimately huge in an interpreter). The stall
+  pcs cycling the same small helper set is consistent with both.
+
+## cont.405 — BC provider constructor skip made unconditional (merged)
+
+The OVELO_BC_STUB experiment graduated: the BouncyCastleProvider dex
+constructor is now skipped unconditionally in invoke_inner. Rationale:
+host Security.addProvider/insertProviderAt drops providers anyway, Cipher
+is host-resolved, dex-direct BC use (Twofish) never needs the registry,
+and the constructor's eager named-curve validation (F2m inversion chains)
+was the non-deterministic whole-VM starvation leaf of cont.399-404.
+Tests 296/296. Verified: decrypt now completes deterministically —
+kp343 (no env flags) reproduces kp334's BC_STUB parse progress exactly.
+
+## cont.406 — stall-total semantics CORRECTED + the true starvation leaf
+
+Re-read of the tracer: [stall-total] prints whatever method is executing
+when GLOBAL total_steps crosses each 200k multiple — it is a sampling of
+where process time goes, NOT single-activation step counts. The earlier
+"one activation of getVariableValue spun 20.2M steps" inference was wrong.
+
+kp344 (nested1, STALLDBG, BC skip built-in): 279 samples, ~100% inside
+androidx.constraintlayout.core — ArrayLinkedVariables.add/getVariable(33/32),
+PriorityGoalRow(24), put(18), SolverVariable.addToRow(15) — and ZERO keepass
+parse methods ever sampled. The simplex solver churn IS the starvation:
+it runs on kotlinx workers (stall-root frames: CoroutineScheduler$Worker
+run/runWorker/tryPark/park), flooding the same dispatcher family the parse
+continuation needs. Workers ARE preemptible (100k quantum,
+suspend_worker_until(now) reschedules), but the churn is ENDLESS — the
+solver never converges because the constraint system is fed degenerate
+specs from the measure-collapse leaf — so the parse continuation never
+gets a meaningful slice: RAF still stops dead at next#64 Start(Group),
+zero parse progress in 60s+.
+
+UNIFIED MODEL (high confidence): unlock-screen ConstraintLayout measure
+never settles (the TIL/collapse leaf) → invalidate/re-measure feedback
+re-runs the simplex solver forever on kotlinx workers → IO dispatcher
+starved → decrypt/parse continuation frozen at whatever point it reached
+→ "nested-group parse stall" and the historical flat7 non-determinism are
+both this. There is NO evidence of a parse-side bug at all: bytes16ToUuid
+and the nested-group branch were never even reached by the sampler.
+The kicker's "Kdbx4UUID.fromBytes spin" leaf is NOT supported by evidence
+(no such class exists in jadx; no UUID methods in stall samples).
+
+## cont.407 — consequences for fix ordering
+
+1. The unlock-screen measure-collapse/invalidate-churn leaf is the root
+   of roots: fixing it should simultaneously unblock parse completion,
+   the nested vault, the 7-entry vault, the kotlinx epilogue leaf
+   (onActionStopped continuations are equally starved), and the
+   Snackbar/progress-dialog dismiss chain.
+2. Verify-after-fix experiment: kp343-style probe — RAF should advance
+   past next#64, "Stop retrieving database content" should print.
+3. Interim mitigation candidate (unproven): suspend_worker_until with a
+   small nonzero delay instead of now(), or fairer requeue ordering —
+   would let starved continuations interleave even while churn persists.
+   Risk: timing-sensitive regression; measure first whether requeue order
+   is actually the monopoly mechanism.
+
+## cont.408 — nested-group stall localized by EXDBG whittle-down (kp341-350)
+
+Fact chain (all deterministic — stop point invariant across quantum sizes
+63k/100k, rejecting the preemption-resumption leaf):
+- Parse reaches nested Start(Group) (RAF next#64 pos=154) and the nested
+  group IS created: DatabaseKDBX.createGroup entered 2x, GroupKDBX.<init>
+  2x, initNodeId 2x (kp341/kp347). Root group's field setters complete
+  before that (setEnableAutoType/setEnableSearching/setLastTopVisibleEntry).
+- GroupVersioned.addChildGroup entered exactly 1x (kp349) — the nested
+  group IS added to root. Monitors are no-ops in ovelo — no deadlock there,
+  and addChildGroup's body is trivial for an empty child list.
+- After that: NOTHING. No further GroupKDBX/parse methods, no exceptions
+  in throwdbg (only startup noise), no budget errors, no vm errors in log.
+  RAF next#65 never prints although the main loop must call xpp.next()
+  immediately after readXmlElement returns.
+- The dex death window is therefore exactly: setParent(trivial field
+  store), ctxGroups.push (java.util.Stack host impl), switchContext
+  (isEmptyElementTag false for nested Group — no consumption), the
+  readXmlElement return path, or the loop transition back to next().
+- Stall samples show ZERO keepass frames during the freeze — the parse
+  coroutine is not spinning, it is GONE (silent death, cont.355 style) or
+  terminally suspended. The constraintlayout solver churn that fills the
+  samples is the unlock screen's measure churn, a vacuum-filler, not the
+  killer.
+- ProgressTaskViewModel.show/ProgressMessage.equals entries in kp348 are
+  few (4/8) — ordinary progress posts, not a spin.
+
+Open discriminating probe (kp350): readUuid entries — 1 = death before
+nested UUID processing (loop-transition leaf), 2 = parse continued past.
+Next candidates if 1: java.util.Stack host push/peek misbehavior on
+second use, or silent exception in the push/cast path that kills the
+coroutine without a trace (the throw path itself may be broken —
+cont.355's silent misexecution).
+
+## cont.409 — ROOT CAUSE FIXED: java.util.Stack.push void return killed the nested-group parse
+
+THE LEAF, after a weeks-long chain (cont.394-408): the host implementation
+of java.util.Stack.push answered void. Java's Stack.push returns the
+pushed item, so dex callers emit move-result-object after the invoke.
+The first push (root group, case 10) survived on register-pressure luck;
+the second push (nested group, case 11) read the void result into a live
+slot, silently corrupting the frame — the parse coroutine died with no
+exception, no spin, no dex-step samples: the signature matched every
+observation (deterministic stop at RAF next#64 Start(Group), quantum-
+independent, invisible in stall samples).
+
+Evidence chain that isolated it: full EXDBG trace (kp351) showed the
+complete sequence addChildGroup -> setIndexInParent -> setParent and then
+nothing but kotlinx scheduler polling — the only operation between
+setParent and the next expected entry (switchContext) is ctxGroups.push,
+a host call invisible to the tracer.
+
+FIX: host Stack.push now returns args[1] when the receiver is a
+java.util.Stack. Regression test stack_push_returns_the_pushed_item.
+Tests 297/297. Merged.
+
+VERIFIED END-TO-END:
+- nested1 vault (kp356): parse completes — RAF 116 events, EndDocument,
+  "Stop retrieving database content", the nested entry "NestedEntry"
+  parses, GroupActivity starts, database save works.
+- flat7 vault (kp357): "Stop retrieving database content... 118 ms",
+  database saved — no regression.
+
+This was never a parse-logic bug at all: the constraintlayout solver
+churn, the "nested group" correlation, the flat7 non-determinism — all
+downstream or independent. The constraintlayout measure churn leaf
+(unlock screen) remains REAL and open — it just wasn't what killed the
+parse.
+
+## cont.410 — epilogue leaf CONFIRMED in dex IO dispatch: HOSTIO makes onActionFinished fire
+
+kp362 (nested1, OVELO_HOSTIO=1, after the Stack.push fix): onActionFinished
+fires 2x — versus ZERO in every non-HOSTIO probe ever. The parse was
+already completing (cont.409) but the epilogue continuation — the parent
+of the nested withContext(Dispatchers.IO) — never resumed: the leaf is in
+the dex CoroutineScheduler's dispatch/resumption path for IO blocks, not
+in the parse, not in job-context composition (cont.372 fix was necessary
+but insufficient), and NOT a host-void-return mismatch (resultvoid probe
+kp361 clean — zero hits on the vault path).
+
+HOSTIO routes dispatch/dispatchYield on any dex kotlinx dispatcher
+(except Main/HandlerContext) through the host runnable queue instead of
+the dex CoroutineScheduler — semantically a thread-pool implementation
+detail, so graduating it to default is sound: the dex scheduler's
+lock-free machinery is not load-bearing for correctness in user code.
+
+## cont.411 — HOSTIO graduated + verified by default; realistic vault opens
+
+kp363 (no env flags, HOSTIO default): onActionFinished 2x, parse completes,
+GroupActivity alive with menu machinery running. Earlier kp360: realistic
+keepass.kdbx — "Stop retrieving database content", GroupActivity started.
+All three vaults (flat7, nested1, keepass) now open end to end.
+
+REMAINING CHAIN (in order): (a) row tap -> EntryActivity — clickview
+NestedEntry/Entry1 fires but EntryActivity never starts; suspects: rows
+still not rendered/hittable (the rendering leaf), progress dialog remnant
+covering, or clickview target mismatch. (b) unlock-screen constraintlayout
+measure churn — real and open, dominant CPU. (c) TIL/collapse leaf.
+(d) backlog per kicker.
+
+## cont.412 — visual state after the parse/epilogue fixes (kp364 screenshot)
+
+docs/evidence/keepassdx-postunlock-ui-kp364.png (t=88s of a full successful
+unlock+parse+GroupActivity run): the window still shows the UNLOCK screen —
+pale green, almost entirely collapsed, only the green Unlock button renders.
+GroupActivity content is NOT visually present even though the activity
+lifecycle runs. Confirms both open leaves in one image: (a) unlock-screen
+measure collapse (only the button survives), (b) GroupActivity rows/panels
+never drawn — the rendering leaf is now THE user-facing blocker for the
+row-tap -> EntryActivity chain. Capture method: plain macOS `screencapture
+-x` while the probe window is up — no special tooling needed.
+
+## cont.413 — RESUME POINT: GroupActivity rendering leaf hunt
+
+State: parse + epilogue + all three vaults SOLVED (cont.409-411). kp364
+screenshot proves the remaining user-facing blocker: after a fully
+successful run the window still shows the collapsed unlock screen —
+GroupActivity content never reaches the display.
+
+Where the hunt stands: frame production calls `unlock_and_post` in
+crates/ovelo-framework/src/root.rs and crates/ovelo-dexrt/src/jdk/view.rs;
+`Presenter::display_layers` (crates/ovelo-host/src/present.rs) exists but
+is NOT called from main.rs — so the app likely uses the single-surface
+`display` path. NEXT STEPS in order: (1) read root.rs frame production —
+which activity's view tree it rasterizes and whether it re-targets when
+GroupActivity starts (suspect: stuck on the first activity's decor view);
+(2) check whether the new activity's canvas ops post frames at all —
+FRAMEDBG lives in crates/ovelo-cli/src/main.rs and jdk/view.rs; (3) the
+earlier row-level evidence (measured 56px, text bound, visible, correct
+coords, capture empty/0x0 — cont.39x) may be downstream of the
+wrong-activity frame production rather than a row-composite bug. Verify
+(1) first — it's the cheapest decisive experiment.
+
+## cont.414 — RESUME POINT 2: the render pump targets u.root (framework mirror)
+
+main.rs:3063 — the ONLY frame production for dex apps:
+`u.root.perform_traversals(prod)` where `u.root` is an ovelo-framework
+ViewRoot (crates/ovelo-framework/src/root.rs). Dex view trees do NOT
+render directly — they are MIRRORED into the framework root's content.
+Therefore the GroupActivity-black-screen leaf lives in the mirror/sync
+path: either (a) the mirror never re-targets to GroupActivity's decor
+when the activity switches (the unlock screen would remain visible —
+EXACTLY what kp364 shows), or (b) it re-targets but mirrors nothing.
+NEXT: find where root.content is assigned / the dex->framework mirror
+sync (search: root.content=, sync, mirror in main.rs + dexrt view.rs
+around the `view_roots` flat cross-activity registry — note view.rs:148
+documents stale-dialog cross-activity issues in the same flat registry).
+Key lines: activity_content() at jdk/view.rs:671 (fallback to owner 0!);
+retire_activity lib.rs:5407 removes finished-activity roots; content
+inserted per-owner at view.rs:16867.
+
+## cont.415 — mirror re-targets correctly; leaf is downstream in draw/materialize content
+
+kp365 (OVELO_VIEWDBG): after GroupActivity starts the materialize root
+SWITCHES h1698 (unlock) -> h21684 and the walk reaches GroupActivity's
+real tree (DrawerLayout, NavigationDatabaseView, NavigationMenuView) —
+the activity switch + content lookup + materialize walk all WORK. The
+mirror re-materializes root h21684 25 times (gen never stable — churn).
+Yet kp364 shows nothing drawn. Therefore the leaf is inside
+materialize_dex's per-node conversion or the framework draw of the
+materialized tree — NOT the re-target. NEXT: OVELO_PIXDBG probe —
+root.rs PIXDBG prints nonwhite/rejects/ok/BLEND_COLORS per posted frame;
+check whether the materialized tree produces any non-white pixels and
+whether CLIP_REJECT dominates. Also worth checking: getChildAt on
+DrawerLayout children returning plain Ljava/lang/Object; handles
+(materialize may skip unrecognized classes silently).
+
+## cont.416 — RESUME POINT 3: paint verified rich — leaf is in PRESENTATION
+
+kp366 (OVELO_PIXDBG): the surface buffer is essentially FULLY painted —
+nonwhite=230377/230400, ok=873382 blends, colors include keepassdx orange
+f57c00ff — IDENTICAL across frames. Yet the window shows a stale unlock
+screen (kp364). Painting is NOT the leaf; presentation is. Two live
+hypotheses: (a) presenter.display never picks up new posted frames
+(queue bookkeeping, generation latch, registry gate) — the window shows
+whatever frame displayed early; note even the unlock screen's own
+progress panel never appeared visually in kp364, supporting a GENERAL
+display stall rather than an activity-switch issue; (b) the drawn
+content really is static wrong content (h21684 re-materialize walk
+wanders the flat view_roots registry) — but then the unlock button
+wouldn't show. IMPLEMENTED: OVELO_PRESENTDBG in event_loop.rs — logs
+generation+first/mid pixels of every DISPLAYED frame per vsync beat.
+NEXT: build, probe with PRESENTDBG, compare displayed generation/pixels
+against PIXDBG posted content — if displayed first/mid pixels never
+match the painted content or generation freezes, the leaf is in
+Presenter::display / the queue / registry. Read present.rs display() +
+registry.present() + is_alive gating next.
+
+## cont.417 — display EXONERATED: leaf is materialize_dex content conversion
+
+kp367 (PRESENTDBG+PIXDBG): displays DO update — 63 frames uniform pale
+green e5f6e4 (unlock era), last 3 frames uniform orange f57c00 (post-
+switch era). generation staying 1 is NORMAL (gen = resize epoch, not
+frame counter). The painted+displayed frames are essentially uniform
+background color — no foreground content (rows, text, buttons) lands in
+the materialized host tree even though the materialize WALK reaches the
+real GroupActivity dex tree (cont.415). LEAF ISOLATED to
+materialize_dex per-node conversion in crates/ovelo-framework/src/
+guest.rs: it builds the mirror but the mirror carries no drawable
+content — or frames/visibility/alpha on the mirrored nodes zero them
+out. NEXT: read materialize_dex fully — check (a) which dex node
+classes map to which GuestView and what happens to unrecognized ones
+(getChildAt showed plain Ljava/lang/Object; handles), (b) how mirrored
+node geometry is set — dex frames may never be copied so everything
+draws at 0x0 or offscreen, (c) text/bitmap content transfer. The
+52%-memo / RV composite / capture-empty evidence from cont.38x-39x
+likely all lives inside this conversion.
+
+## cont.418 — MILESTONE: GroupActivity visually renders (kp368 screenshot)
+
+docs/evidence/keepassdx-groupactivity-rendering-kp368.png (t=97s):
+GroupActivity IS on screen — toolbar title "Passwords (V2 - KDBX4.0)",
+Lock menu item, "Database opened" panel text, list region below. The
+unlock-to-group transition renders. Materialize frames verified correct
+at build time in the final run era (cont.417 correction: 1510 Some vs
+199 None frames, zero zero-size — the earlier all-None reading was an
+early-era artifact). REMAINING VISUAL LEAFS in priority order:
+(a) orange floods most of the window — a background element (toolbar or
+root bg) expands way beyond its correct bounds — measure/clip leaf;
+(b) rows still not visible in the list region — content smaller/lighter
+than the flood or zero-height still in the mirror draw; (c) "Database
+opened" panel never dismisses even with HOSTIO — the dismiss chain
+completes dex-side but the visual panel persists — snackbar vs dialog
+still TBD. NOTE for future probes: screenshot at t~95s+, the transition
+completes LATE (orange frames only appear in the final displays).
+
+## cont.419 — row content EXISTS but text frames collapse to 4-34px wide; 3 stacked progress panels
+
+kp365 final-era node dump (all vis=1, correct text):
+- 'Root' h71483 frame 0,0,10,48 — 10px wide (should be ~300)
+- 'Sub' h69148 frame 0,4,34,24 — 34x20
+- count '1' h71525 frame 0,0,4,45 — 4px wide
+- drawer badge '1' h69158 frame 8,8,352,56 — CORRECT 344x48 (contrast!)
+The group rows are in the tree with correct content but the text nodes
+inside rows measure collapsed-width — the long-standing circular
+wrap/match measure leaf, now proven to hit exactly the row content.
+ALSO: THREE coexisting 'Database opened' panels (h60468/h63099/h71106,
+each a small 224x20 text in a large container) — dismiss never happens
+AND the panel gets recreated; the big light rectangle in kp368 is the
+panel CONTAINER (text node itself measures fine). NEXT in priority:
+(1) trace the row text width collapse — same circular measure family as
+TIL, high leverage; (2) why the progress panel container is giant +
+never dismissed + tripled — the dismiss chain is epilogue-adjacent but
+visually dominant; (3) orange flood element identification.
+
+## cont.420 — RESUME POINT 4: row-text width collapse probe in flight
+
+kp369 RUNNING (TEXTMEAS): tests whether host Paint.measureText returns
+sane widths during row measurement (gfx.rs:2270 — measure_text(text,
+size)). If measureText is sane, the collapse is in the container
+solver/measure chain (the 0dp ConstraintLayout collapse family — note
+the existing fixup at view.rs:7063-7090 only covers ConstraintLayout
+direct children; the group rows' text nodes sit inside nested
+containers). Frame evidence cont.419: 'Root' 10px wide, count '1' 4px,
+while the DRAWER badge (different container path) measures 344px fine.
+AFTER kp369: if widths sane -> instrument which spec the row text
+receives in measureChild (MEASDBG) and whether the ConstraintLayout
+fixup needs generalizing to nested/row containers; if widths collapsed
+-> fix measure_text/measureText input extraction (empty_extract flag in
+the debug line hints at a known text-extraction failure mode — check
+`empty_extract=` values in the log!). Remember: screenshot timing —
+transitions complete late (t~95s); panels triple; orange flood element
+still unidentified (lowest of the three leafs).
+
+## cont.421 — RESUME POINT 5: measureText fix verified numerically, visual confirm in flight
+
+measureText fix committed (zero-size -> default fallback): kp370 shows
+len=12 text now measures 74px at size 12 (was w=0 for everything).
+Remaining w=0 cases have no len>0 samples — legitimately empty strings.
+kp371 RUNNING: OVELO_FRAMEDUMP=/tmp/kp371.ppm — writes the exact surface
+pixels as P6 PPM every frame (overwrites; the LAST frame persists after
+the probe exits — no window focus needed, unlike screencapture which
+missed because Chrome came front). AFTER IT FINISHES: convert ppm->png
+(sips or python) and inspect whether rows/text now render in
+GroupActivity; commit as evidence. THEN the remaining chain in priority:
+(1) triple 'Database opened' panels + no dismiss — the dismiss chain
+downstream of onActionFinished (which fires now): trace
+ProgressTaskViewModel stopDialog/hideProgressTask -> dialog dismiss ->
+view removal; ALSO why THREE panels (re-creation per what?); (2) orange
+flood element; (3) row-tap -> EntryActivity once rows are visible;
+(4) TIL/collapse + unlock-screen circular measure leaf (the same family
+as the text collapse — check whether the measureText fix already
+improved the unlock screen in the kp371 frame!).
+
+## cont.422 — dismiss chain architecture mapped (jadx); onActionStopped is a red herring
+
+The chain: executeAction -> withContext(IO) -> async runs the action ->
+withContext(Main) onPostExecute -> service onActionFinished (FIRES 2x
+since HOSTIO) -> DatabaseViewModel.onActionFinished FIRST STATEMENT is
+`mActionState.setValue(OnDatabaseActionFinished)` -> fragment observer
+of mActionState drives the progress dialog dismiss. onActionStopped is
+NEVER emitted by the service in normal flow (only DefaultImpls dead-
+binding fallbacks) — do NOT chase it; the dismiss is finished-driven.
+Since onActionFinished fires and setValue is inline in the same dex
+method, the emission provably happens — the leaf is DOWNSTREAM:
+(a) the fragment/activity observer of mActionState never fires (the
+repeatOnLifecycle/LiveData path — note onChanged fired 37x post-fix in
+cont.38x-era probes but maybe not for GroupActivity's observer), or
+(b) the observer fires but the dialog dismiss/removeView path leaves
+the panel. ALSO OPEN: why THREE coexisting 'Database opened' panels
+(h60468/h63099/h71106) — re-creation per activity? The big pale panel
+is the progress dialog CONTAINER, giant because of the same measure
+leaf family; killing the dismiss kills it regardless of size.
+NEXT: probe EXDBG=OnDatabaseActionFinished or hideProgress / dismiss /
+ProgressTaskDialogFragment to see how far the chain gets. kp371.ppm
+conversion script (pure-python png) lives in shell history — reuse:
+P6 header, convert rows to png, read.
+
+## cont.423 — RESUME POINT 6: progress-state collector emits 2x but Show NEVER constructed
+
+kp372 (EXDBG=ProgressTask): DatabaseActivity$onCreate$1$1$3$1.emit fires
+2x (progress-state collector alive — initial Hide replay) but
+**ProgressTaskState$Show.<init> NEVER appears** — show() never runs even
+though onActionStarted fires 12x service-side. So either (a) the
+ACTION-state observer (mActionState, a different collector) never fires
+in GroupActivity so show()/hide() are never invoked — meaning the
+visible 'Database opened' panels come from a DIFFERENT path than
+ProgressTaskViewModel (perhaps unlock-era remnants or a dialog fragment
+shown directly), or (b) Show construction happens through a path EXDBG
+misses. KEY JADX FACTS: hide() is ONLY triggered by the
+OnDatabaseActionStopped branch; onDatabaseActionFinished is an empty
+hook in DatabaseActivity (subclass-overridden); the service NEVER emits
+onActionStopped in normal flow per jadx — yet real keepassdx dismisses,
+so emission must exist in a form jadx hides (synthetic accessors,
+binder inner class — mActionRunning is never even incremented in
+visible service code!). NEXT PROBES in order: (1) EXDBG=OnDatabaseAction
+to see if the action-state observer/collector fires in GroupActivity;
+(2) identify what actually inflates the 'Database opened' panels —
+they might not be progress-task UI at all: grep the view tree ancestry
+of h60468/h63099/h71106 in a VIEWDBG probe (parents!). If they're not
+the progress dialog, the dismiss chain is irrelevant to the cover and
+the real question is what those panels are (possibly the database-open
+confirmation dialog or a fragment).
+
+## cont.424 — RESUME POINT 7: action states construct + flow machinery processes them
+
+kp373 (EXDBG=OnDatabaseAction): OnDatabaseActionFinished.<init> 2x,
+equals() calls on all states — setValue + StateFlow pipeline run.
+INCONCLUSIVE whether the activity collector emits (filter couldn't see
+emit()). NEXT PROBE (decisive, run first): EXDBG=DatabaseActivity$onCreate
+— catches every collector emit in the activity; count emit(ActionState)
+vs emit(ProgressTaskState) invocations and whether the Finished branch
+runs. If the collector never fires despite states being set: the leaf is
+in the repeatOnLifecycle/flow-collection activation for GroupActivity
+(the lifecycle-state gating — remember the flapping fix cont.38x: check
+registry state actually reaches RESUMED for the new activity AND the
+collector restart logic). If it fires and branches run: the leaf is in
+the dialog view removal itself. IN PARALLEL the big open question from
+cont.423: what ARE the three 'Database opened' panels — parent chain
+stalls at LinearLayout h60466 with no further attach lines in the log
+window; better probe: VIEWDBG + grep 'addView' lines mentioning the
+panel container handles to walk full ancestry. ALSO: mActionRunning is
+never visibly incremented in jadx service code — the stopped-emission
+mystery suggests dex/jadx blindness; treat empirical probes as truth.
+
+## cont.425 — RESUME POINT 8: collectors fire, death localized INSIDE emit between getProgressTaskViewModel and show()
+
+kp374 (EXDBG=DatabaseActivity$onCreate): ALL collectors alive —
+emit(ActionState) 12x, emit(ProgressTaskState) 7x, emit(ContextualDatabase)
+5x. Yet kp372 proves ProgressTaskViewModel.show NEVER enters while
+getProgressTaskViewModel fires 2x. The emit body is a when-cascade; the
+Started branch is `progressTaskViewModel.show(actionState.getProgressMessage())`.
+DEATH WINDOW: inside emit, after getProgressTaskViewModel() returns,
+before/during show() invocation — candidates: actionState.getProgressMessage()
+accessor failing, Show construction, or setValue machinery — with the
+error SWALLOWED by coroutine machinery (no resultvoid hits — verified
+kp372/373/374 all clean). Because emit is suspend and dies mid-body,
+the collector probably stops processing after the first death — yet 12
+entries happen (restarts? multiple pre-death emissions for states whose
+branches don't hit the death point — e.g. Finished branch has no show
+call!). NOTE: emit(ActionState) fired 12x — death only occurs on
+Started/Updated branches (show path); Finished branches complete fine.
+NEXT PROBE (decisive): OVELO_THROWDBG=1 + EXDBG=emit — catch the exact
+swallowed exception with class+message; or EXDBG=getProgressMessage.
+THE FIX depends on what the exception is. This is currently THE leaf
+blocking panel dismiss + possibly row visibility.
+## cont.426 — kp375 RUNNING: THROWDBG=1 + EXDBG=getProgressMessage
+
+When done: grep kp375.log for throw/exception lines near emit entries —
+the swallowed exception inside the emit death window (cont.425) should
+surface with class+message. That determines the fix. If getProgressMessage
+entries appear and return cleanly, the death is in Show construction or
+setValue instead — narrow further with EXDBG=MutableStateFlow.
+
+## cont.427 — RESUME POINT 9: epilogue death = check-cast Class->Comparable in invokeSuspend$lambda$6
+
+kp375 THROWDBG GOLD: the post-action epilogue
+(DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend$lambda$6)
+dies with `check-cast Ljava/lang/Class; -> Ljava/lang/Comparable` —
+thrown TWICE (two actions), rethrown through ResultKt.throwOnFailure —
+the epilogue NEVER COMPLETES: mActionRunning never decrements, stop
+emission never happens, hide() never fires, panels never dismiss. This
+is THE dismiss-chain root cause. onActionFinished fires because listener
+emission precedes the cast failure inside the same lambda.
+FULL KOTLIN SOURCE of the epilogue now at
+docs/reference/DatabaseTaskNotificationService.kt (fetched from upstream
+Kunzisoft/KeePassDX master) — the lambda: result.data Bundle ops ->
+listener emission -> finally { saveDatabaseInfo / removeIntentData /
+updateSavingActionRunning(increment=false) /
+TimeoutHelper.releaseTemporarilyDisableTimeout / checkTimeAndLockIfTimeout
+-> maybe startService(Intent(applicationContext,
+DatabaseTaskNotificationService::class.java)) }. KEY SUSPECT: the only
+java.lang.Class object in the lambda is `DatabaseTaskNotificationService::
+class.java` — kotlin ::class.java intrinsic. THEORY: a host type-
+confusion upstream puts a Class object in a slot where bytecode expects
+Comparable — possibly our Reflection.getOrCreateKotlinClass/.java or
+our Intent(Context,Class) ctor or kotlin `!!`/when machinery. NOTE the
+SECOND suspicious throw in kp375: ClassNotFoundException
+Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl at Reflection.<clinit>
+— kotlin reflection partially broken in ovelo — supports the reflection-
+intrinsic theory. ALSO: StringIndexOutOfBounds at StringUtil.
+toFormattedColorInt (index 0 length 0) — separate minor leaf.
+NEXT STEPS in order: (1) disassemble lambda$6 (472 instrs) and find the
+exact check-cast instruction + what feeds it — ovelo-dex tooling or
+python dex parse; the dex is in the keepass apk in ~/ovelo-test-assets.
+(2) Test the theory cheaply: EXDBG=Reflection or implement/fix the
+kotlin-reflection stub so ::class.java is sane. (3) Whatever the cast
+site — verify the epilogue completes -> mActionRunning decrements ->
+the stop/hide chain -> panel dismisses -> rows visible -> row tap.
+
+## cont.428 — MILESTONE: dismiss chain FIXED — panel gone, orange flood gone
+
+The startService ComponentName fix (cont.427 root cause) verified end to
+end (kp377): ZERO ClassCastException, epilogue completes, and the final
+frame (docs/evidence/keepassdx-panel-dismissed-kp377.png) shows:
+- 'Database opened' panels GONE — the dismiss chain fires correctly
+- orange flood GONE — background is the correct pale window color
+- toolbar 'Passwords (V2 - KDBX4.0)' + Lock renders correctly at top
+- content area empty pale green — rows STILL not drawn, but nothing
+  covers them anymore: the row leaf is now purely measure/render
+- a stale green 'Unlock' button remnant sits at top-right — the unlock
+  activity's decor probably never retires (or it's a leftover overlay)
+REMAINING CHAIN in order: (1) rows — re-measure post-measureText-fix:
+are row text widths still collapsed? probe VIEWDBG final-era frames for
+'Root'/'Sub' — if still collapsed the circular measure leaf is next
+(same family as TIL); if fixed, the leaf is in the mirror draw of rows.
+(2) the stale unlock decor retirement. (3) row-tap -> EntryActivity.
+(4) TIL/unlock-screen measure leaf (lower priority now — unlock works).
+## cont.429 — rows absent because the group list never populates; unlock tree dominates
+
+kp378 VIEWDBG final era: zero RecyclerView nodes anywhere; the walked
+tree is dominated by UNLOCK-screen classes (TextInputLayout,
+MaterialSwitch, CheckableImageButton) even post-transition — either the
+unlock tree never retires and crowds the walk, or GroupActivity's
+content fragment (GroupFragment with its RecyclerView) never attaches/
+populates. kp379 RUNNING (EXDBG=GroupFragment): check whether the
+fragment instantiates, attaches, and its load chain runs. NOTE the
+toolbar renders from GroupActivity's decor — so the activity root IS
+picked correctly; the fragment layer inside it is the suspect.
+## cont.430 — RecyclerView EXISTS; the rows leaf is the adapter data chain
+
+kp378 full log has 4542 RecyclerView mentions — the RV inflates fine.
+Correction to cont.429: final-era node walk lacked RV nodes because the
+walked root is not the RV's tree (or the RV subtree walk prunes), NOT
+because the fragment is missing. kp380 THROWDBG: zero exceptions in
+GroupActivity.onCreate — the fragment transaction at line 700 executes
+normally. kp381 FRAGDBG: fragments ARE in manager lists (2/1/3/1
+entries), all at state>=1 — dex lifecycle machinery works. But 'Root'
+text count in kp378 = ZERO — rows never bind. jadx GroupFragment:
+onCreateView inflates fragment_nodes (mNodesRecyclerView), onViewCreated
+launches a lifecycleScope coroutine observing GroupViewModel nodes.
+Rows bound in kp365 era (10px collapsed) — so binding is possible; the
+current zero is either non-deterministic or a regression. kp382 RUNNING
+(EXDBG=NodesAdapter): does onBindViewHolder / adapter activity fire?
+## cont.431 — fragment scan evidence: GroupFragment never enters the manager store
+
+kp386/kp387 FRAGDBG with full scan dump: across entire probes the ONLY
+fragment in any manager list is ProgressTaskDialogFragment (state=7,
+view_ok=false — the view-repair path fired for it). GroupFragment never
+appears in the store at all, and kp384 EXDBG showed zero GroupFragment
+method entries (constructor included) despite parse completing and zero
+exceptions in onCreate. EXDBG itself proven reliable (Toolbar control:
+808 entries, subclass names correct). Conclusion: GroupActivity.onCreate
+either never reaches the `new GroupFragment()` line or the transaction
+commits into a different manager instance. kp388 RUNNING
+(EXDBG=GroupActivity): which lifecycle methods fire, does onCreate
+complete? ALSO: disk filled to 100% mid-session (probe logs) — cleanup
+recovered 620Mi; note for probes: delete old kp logs regularly.
+View-repair path (state>=1 + unattached mView) committed — correct
+regardless of the GroupFragment question.
+## cont.432 — the rows leaf REDEFINED: GroupActivity never launches at all
+
+kp386 activity lines: only FileDatabaseSelectActivity then
+MainCredentialActivity start — GroupActivity NEVER STARTS. kp389 ACTDBG:
+exactly ONE startActivity fire in the whole probe (the startup
+transition to MainCredential). After parse completes, no startActivity
+toward GroupActivity ever fires — the navigation chain dies upstream of
+the launch, in the emission/observer chain (service → activity
+onDatabaseActionFinished → MainCredentialViewModel.onDatabaseRetrieved →
+coroutine → observer). REVISION of earlier analysis: the kp365-era
+'Root' rows prove the transition DID work in some runs — timing
+non-determinism or regression. The visual 'Passwords (V2 - KDBX4.0)'
+toolbar is MainCredentialActivity's OWN post-unlock UI, not
+GroupActivity — all prior 'row render' analysis post-kp365 was measuring
+the wrong activity. kp390 RUNNING (EXDBG=onDatabaseRetrieved): does the
+viewmodel chain fire?
+## cont.433 — navigation chain alive deep into the collector; leaf is inside the OpenGroup emit body
+
+kp390 EXDBG=onDatabaseRetrieved: FIRES in MainCredentialActivity AND
+MainCredentialViewModel — chain reaches the viewmodel. kp391
+EXDBG=MainCredentialActivity$onCreate: the lifecycleScope collector
+machinery WORKS — onCreate$5 create/invoke fire, inner collector emit
+lambdas fire ($1$1$1 x8, $1$2$1 x4, $1$3$1$1 x2). jadx: the
+databaseFileEvent collector is AnonymousClass2 ($1$2$1); on OpenGroup it
+calls clearCredentialsViews(true,true) then
+GroupActivity.Companion.launch(activity, database, lambda) → lambda does
+startActivity. Since ACTDBG shows no post-parse startActivity, death is
+inside the emit body: candidates clearCredentialsViews / Companion.launch
+/ the lambda invoke. kp392 RUNNING (EXDBG=GroupActivity$Companion):
+does launch enter?
+## cont.434 — leaf cornered: viewModelScope coroutine bodies never start
+
+kp392: GroupActivity$Companion methods NEVER enter. kp393:
+clearCredentialsViews fires 1x — BUT jadx shows it is also called for
+the ClearCredentialsView event, so that evidence is ambiguous. kp394:
+populate enters once, zero relevant throws. kp395/kp396 DECISIVE:
+neither MainCredentialViewModel$onDatabaseRetrieved$1 NOR ...$2 ever
+enters — the coroutine bodies launched from
+MainCredentialViewModel.onDatabaseRetrieved never start, even though
+onDatabaseRetrieved itself fires (kp390). Either (a) both guard
+conditions fail — database.getLoaded() false AND first-branch uri
+mismatch false — so launch is never even attempted, or (b)
+viewModelScope launch dispatch is broken. NOTE lifecycleScope collector
+coroutines DO run (kp391) and Dispatchers.IO epilogues run (cont.428) —
+so generic coroutine machinery works; this is specific to either the
+guards or viewModelScope. kp397 RUNNING (EXDBG=getLoaded): does the
+loaded flag read happen?
+## cont.435 — launch fires, bodies never run: dispatch is the leaf
+
+kp398 URIDBG: Uri content-equality works (true lines exist); crucially
+ZERO equals comparisons happen post-parse — the navigation guard's
+areEqual either short-circuits on identity or never evaluates. kp399
+multi-substring EXDBG (new capability — comma-separated): post-parse
+launch$default FIRES repeatedly + areEqual evaluates — so coroutine
+launches ARE attempted after parse, yet their bodies never enter
+($1/$2/invokeSuspend all zero). THEORY: lifecycleScope coroutines work
+because they launch ON the main thread (Main.immediate executes inline,
+no queue); post-parse launches happen on service/dex threads where
+Main.immediate must POST to the main queue — if that post path is
+broken the body never runs. This would be the unified root of the whole
+navigation/dismiss family. kp400 RUNNING (EXDBG=StandaloneCoroutine,
+resumeWith, HandlerContext, DispatchedContinuation): does dispatch
+machinery engage post-parse?
+## cont.436 — THE LEAF: the load-complete notification never arrives
+
+kp399 ordering proof: MainCredentialViewModel.onDatabaseRetrieved fires
+at line 513 — BEFORE parse completion (704) — an early intermediate
+event where getLoaded is correctly false. It NEVER fires again after
+the database actually loads. kp402: loadDatabase$1.invokeSuspend FIRES
+3x — viewModelScope coroutine bodies run fine; OpenGroup never
+constructed because the post-load retrieval notification never
+happens. All coroutine/dispatch/uri-equality theories EXONERATED. The
+missing link is upstream: MainCredentialActivity.onDatabaseActionFinished
+with ACTION_DATABASE_LOAD_TASK (the success branch calls
+viewModel.onDatabaseRetrieved). kp403 RUNNING
+(EXDBG=onDatabaseActionFinished): does the activity-level task-finished
+callback fire post-parse? NOTE R8-inlining caveat discovered: trivial
+getters (getLoaded/getFileUri) can be inlined at call sites — their
+zero-entries evidence is meaningless; only non-trivial method entries
+are reliable negative evidence.
+## cont.437 — emission chain verified working end-to-end into the StateFlow; leaf is the collector body
+
+kp404: addServiceListeners/addActionTaskListener fire — registration
+works; DatabaseViewModel$4 (the anonymous ActionTaskListener inside
+DatabaseViewModel) receives onActionStarted 6x pre-parse AND
+onActionFinished 2x POST-parse. kp405: post-parse
+ActionState$OnDatabaseActionFinished.<init> fires 2x — the listener body
+executes and constructs the event; .equals fires 2x — StateFlow
+setValue comparison runs. jadx: the listener does
+mActionState.setValue(OnDatabaseActionFinished(...)); the activity
+collector (DatabaseActivity$onCreate$1) branches on it: FIRST
+showActionErrorIfNeeded(errorCoordinatorView or activity, result) —
+view machinery — THEN DatabaseActivity.this.onDatabaseActionFinished(...)
+which never fires (kp403 zero anywhere). Prime suspect:
+showActionErrorIfNeeded stalls/dies inside the collector body —
+consistent with the whole snackbar/coordinator view-machinery family.
+kp406 RUNNING (EXDBG=DatabaseActivity$onCreate,showActionErrorIfNeeded):
+does the collector emit fire post-parse, does the error-view call enter?
+## cont.438 — leaf isolated to StateFlow conflation in the collector
+
+kp406: the actionState collector inner emit (DatabaseActivity$onCreate
+$1$2$1) FIRES post-parse — values reach the collector. kp407:
+ProgressTaskViewModel.hide fires 2x POST-parse — the
+OnDatabaseActionStopped BRANCH fully processes in the collector body —
+branch machinery works. But errorCoordinatorView/showActionErrorIfNeeded
+never enter (note: errorCoordinatorView is trivial — R8-inlining caveat
+applies; showActionErrorIfNeeded is non-trivial static — its zero is
+meaningful). kp405 ordering: Finished/Stopped events construct in a
+TIGHT cascade (lines 227-250, back-to-back with no interleaved
+processing). THEORY — StateFlow conflation: the epilogue emits Finished
+then Stopped in one synchronous dex cascade; collector resumptions
+dispatch to the main queue which cannot drain mid-cascade; when the
+collector finally runs, the StateFlow holds only the LATEST (Stopped) —
+the Finished state is conflated away, so the Finished branch (which
+calls activity.onDatabaseActionFinished → navigation to GroupActivity)
+never executes. On real Android the emissions are separated by real time
+so the collector sees both. FIX DIRECTIONS: (a) drain/execute main-queue
+resumptions synchronously at StateFlow emission boundaries, (b) yield
+the dex cascade between listener emissions, (c) make StateFlow
+setValue-resumption processing prompt. This is THE unified leaf for the
+navigation chain — and likely the dismiss-chain family too.
+## cont.439 — window-state bank: collector processes emissions; final leaf inside the Finished branch
+
+Summary of the verified chain (all probes this window):
+- service epilogue → mActionTaskListeners emission FIRES post-parse
+- DatabaseViewModel$4 listener receives onActionFinished 2x post-parse
+- OnDatabaseActionFinished.<init> x2 post-parse — listener body executes
+- actionState collector inner emit ($1$2$1) fires 4x post-parse —
+  matches the 4 post-parse emission count — ALL emissions arrive;
+  conflation theory WEAKENED (collector is not starved)
+- OnDatabaseActionStopped branch fully processes (ProgressTaskViewModel
+  .hide fires 2x post-parse)
+- yet errorCoordinatorView override in MainCredentialActivity (line 267,
+  non-trivial — returns coordinatorLayout field) never enters, neither
+  overload of showActionErrorIfNeeded enters, and the activity callback
+  onDatabaseActionFinished never fires anywhere
+- emit body guard: !getCredentialResultLaunched() — passes (other
+  branches process)
+OPEN THEORIES for next window, in plausibility order:
+(a) the 4 post-parse emits are replays/older values and the Finished
+    events specifically never reach the TERMINAL collector — possible
+    distinctUntilChanged/operator-chain suppression — probe
+    EXDBG=distinctUntilChanged, and check whether equals comparisons
+    happen collector-side (broken equality → suppression)
+(b) data-class equals on OnDatabaseActionFinished mis-evaluates in ovelo
+    (field comparison stalls/wrong) — the equals x2 evidence post-parse
+    is consistent with suppression checks
+(c) the Finished branch starts but dies before errorCoordinatorView —
+    no candidate instructions except instanceof/cast — unlikely
+NEXT PROBES: EXDBG=distinctUntilChanged,equals; and a dexscan read of
+the emit body's actual bytecode (jadx untrustworthy for R8 reordered
+control flow).
+
+cont.440 — exit-tracing (OVELO_EXEXIT) + arg-class printing cornered the navigation leaf decisively. Probe chain results: (kp409) the collector emit body ENTERS AND EXITS cleanly 4x post-parse — emit never dies inside; (kp410) OnDatabaseActionFinished equals returns I32(0) FALSE — equality-suppression theory DEAD, setValue should update state; (kp412) arg-class printing shows EXACTLY what arrives: pre-parse Wait x4, OnDatabaseActionRequested x2, OnDatabaseActionStarted x4 — the whole chain healthy — post-parse ONLY OnDatabaseActionStopped x4, NEVER Finished; (kp413) TWO collector instances (#3424, #26061) alive simultaneously, each double-emitting every value, interleaved — repeatOnLifecycle restart-replays still occurring. THEORY-SYNTHESIS: Finished is setValue'd (constructor evidence) but overwritten by Stopped before any collector reads it — StateFlow conflation by design drops intermediates; on Android the collector resumes fast enough to catch Finished; in ovelo the resume latency + restart-replay churn means collectors only ever see the final Stopped. OPEN: verify whether setValue(Finished) is actually called (kp414 tracing StateFlowImpl.setValue args) — if yes the leaf is resumption-latency/conflation, if no the leaf is in the listener's finish path. NOTE: double-emission per instance may be bridge-method duplication (enter-print both in wrapper and impl) — print artifacts need dedup care.
+
+cont.441 — NAVIGATION LEAF FULLY CHARACTERIZED (kp414/kp415 + upstream kt reference). Upstream DatabaseTaskNotificationService.kt epilogue: onActionFinished fires FIRST, then finally-block runs saveDatabaseInfo etc, then mActionRunning-- and onActionStopped — Finished-then-Stopped back-to-back is the app's real design, so on Android the collector MUST process Finished synchronously: the epilogue resumes on Dispatchers.Main after withContext, and lifecycleScope collectors use Dispatchers.Main.immediate — kotlinx HandlerContext.isDispatchNeeded returns `!invokeImmediately || Looper.myLooper() != handler.looper` — on main with matching looper it returns FALSE and the StateFlow resume executes INLINE inside setValue. PROBE EVIDENCE (kp415): post-parse stream shows setValue(OnDatabaseActionFinished) x2 then setValue(OnDatabaseActionStopped) x2 with ZERO emit interleaved — no inline resumption. dex HandlerContext executes in ovelo: isDispatchNeeded x222, getImmediate x57, dispatch x39 — the dex logic runs and CONCLUDES dispatch is needed (39 dispatches), i.e. either (a) the epilogue does not execute on the main thread in ovelo (resume-back-from-IO lands on wrong thread), or (b) Looper.myLooper() != handler.looper — thread identity or looper-singleton mismatch. Note: host-minted MainCoroutineDispatcher has a separate host isDispatchNeeded intercept (jdk/mod.rs ~3078) returning !on_main — but the DEX HandlerContext path is the one actually in use for these collectors. NEXT: determine which of (a)/(b) — instrument dex-side myLooper result vs handler looper or check cur_thread during epilogue (e.g. THROWDBG/ACTDBG style print in myLooper when OVELO_DDISDBG). If (b): unify looper identity. If (a): the withContext return-resume lands off-main — fix the dispatch-back path. ARCHITECTURAL NOTE: even correct immediate semantics require the epilogue itself be ON main — verify first. StateFlow conflation itself is faithful behavior (collect loop reads current _state) — NOT a bug.
+
+cont.442 — thread identity CORRECT on main (kp416: myLooper cur=112 main_h=112 on_main=1 x11 in the epilogue window). Host isDispatchNeeded intercept NEVER fires — collectors use dex HandlerContext exclusively. CRITICAL EVIDENCE: inside the setValue(Finished) windows NO myLooper/isDispatchNeeded consultation appears — either (i) collector continuations are not pending at setValue time (busy/restarting — conflation legitimately eats Finished), or (ii) isDispatchNeeded short-circuits because invokeImmediately=false — `!invokeImmediately || myLooper!=looper` evaluates true without ever calling myLooper. Experiment running (kp417): host-minted base dispatcher now built with invokeImmediately=1 — if navigation suddenly works the leaf is dispatcher immediacy; if not, collector pending-state is the leaf. NOTE the deeper structural fact: epilogue runs synchronously on main — Finished and Stopped are set in ONE burst — only INLINE resumption inside setValue can interleave; queued resumption always loses. On Android the same structure works BECAUSE immediate-dispatch inline resumption is the designed mechanism.
+
+cont.443 — immediate-base-dispatcher experiment (invokeImmediately=1 on the host-minted base) did NOT restore navigation (kp417: epilogue completes, "Database file saved" finally-block runs, zero GroupActivity) — reverted as semantically wrong anyway. Implication: collectors do not use the base dispatcher — they use .immediate instances — so the leaf is NOT base immediacy. REFINED LEAF: collector continuations are not pending at Finished setValue time, or the resume path never consults isDispatchNeeded — either way resumption never inlines. NEXT OPTIONS: (a) trace StateFlowImpl's slot-resume path directly (EXDBG on StateFlowImpl methods + CancellableContinuation resume) to see whether resume is attempted at all inside setValue; (b) the alternative navigation chain — MainCredentialViewModel.onDatabaseRetrieved → _databaseFileEvent.emit(OpenGroup) → collector → GroupActivity.launch — cont.434 showed viewModelScope coroutine bodies never start — possibly the SAME resumption leaf in a different shape; (c) pragmatic host-level fix: make the dex HandlerContext dispatch inline when posting to main from main — incorrect for post() semantics in general, but coroutine-dispatch-only correctness — consider intercepting at the kotlinx DispatchedContinuation level instead. NOTE kp417 log ended right after epilogue — probe may have been cut at 120s — timing budget for the script is tight.
+
+cont.444 — collect enter/exit counts are NOT restarts: in continuation-passing interpretation a suspending dex method's frame EXITS on suspension and RE-ENTERS on resume — the 56/28 pre-parse pairs are normal suspend/resume cycling. Refined open question: when setValue(Finished)→updateState runs, does the slot-resume path execute (StateFlowSlot methods — untraced in kp418) and is any collector continuation pending at that exact moment. kp418 stream shows collect exit at 1177 immediately before the Finished setValues at 1178 — suggestive that a collector had JUST suspended (pending!) — yet no emit interleaved — so either the resume path inside updateState is broken/not-inline, or the resumed continuation dispatches instead of inlining. NEXT PROBE: widen EXDBG to StateFlowImpl,StateFlowSlot,CancellableContinuation,DispatchedContinuation and watch exactly what fires inside the updateState windows. That distinguishes: (i) slots not pending → no resume attempted; (ii) resume attempted but dispatched (enqueue) → immediate-dispatch leaf; (iii) resume inline but emit crashes silently. All prior evidence banked through cont.443. Disk note: delete old kp*.log files regularly (they are 5-125MB each).
+
+cont.445 — DECISIVE: StateFlowSlot.makePending FIRES inside the Finished setValue window (kp419: 7044-7046, 7059-7061) but exits WITHOUT resuming anything — no CancellableContinuation/DispatchedContinuation resume methods inside — meaning the slot was NOT pending: the collector continuation is BUSY, not suspended, at the critical moment. Evidence line 7032-7033: DispatchedContinuation.takeState exits immediately before the first Finished setValue — the collector was still churning through backlog when the epilogue fired. STRUCTURAL ROOT: on Android the collector finishes processing earlier states long before parse-end (native speed), so it is pending when Finished arrives and makePending resumes it INLINE inside setValue (immediate dispatcher) — Finished is processed before Stopped overwrites. In ovelo the interpreted collector loop is slow and falls behind — it is never pending in the narrow Finished→Stopped window, so conflation eats Finished every time. FIX DIRECTIONS (priority order): (a) eliminate collector backlog — the duplicate emissions / repeatOnLifecycle restart churn (two live collector instances #3424/#26061) mean each collector reprocesses everything in lockstep — if cancellation propagated properly and each state were processed once, collectors would stay pending; investigate why repeatOnLifecycle leaks overlapping collectors — this is the most faithful fix; (b) host-level StateFlow queuing (unfaithful, last resort); (c) yield-point insertion in the service epilogue (can't change app code). INVESTIGATION HOOK for (a): probe whether the two collector instances are restart-leaked (old should have been cancelled) — check childCancelled/job cancellation propagation for the repeatOnLifecycle coroutine — the lifecycle flapping fix reduced restarts but overlapping live collectors persist.
+
+cont.446 — kp420 probe launched (analysis pending in /tmp/kp420.log): traces repeatOnLifecycle internals + collector classes to determine whether overlapping collector instances are cancellation leaks. NEXT-WINDOW INSTRUCTIONS: analyze kp420.log first (if missing/small rerun same command); look for whether the repeatOnLifecycle repeat block's old coroutine is cancelled before the new one starts, and whether duplicate emissions come from leaked collectors. Then implement cancellation propagation fix or whichever leaf (a) from cont.445 indicates, rebuild, reprobe with EXDBG emit-arg tracing to verify Finished reaches the collector, verify GroupActivity launches (ACTDBG/grep), capture framedump evidence to docs/evidence, commit with regression test.

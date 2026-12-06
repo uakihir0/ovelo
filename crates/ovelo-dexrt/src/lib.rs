@@ -7363,8 +7363,7 @@ impl Vm {
             // exact-class arm above never fires — match every kotlinx
             // dispatcher dispatch and steer by the receiver's class.
             (c, "dispatch" | "dispatchYield")
-                if std::env::var_os("OVELO_HOSTIO").is_some()
-                    && c.starts_with("Lkotlinx/coroutines/")
+                if c.starts_with("Lkotlinx/coroutines/")
                     && !c.contains("MainCoroutine")
                     && matches!(args.first(), Some(V::Ref(h)) if *h != 0
                         && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
@@ -7383,8 +7382,7 @@ impl Vm {
                 Ok(None)
             }
             ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
-            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
-                if std::env::var_os("OVELO_HOSTIO").is_some() =>
+            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield") =>
             {
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
@@ -7936,6 +7934,22 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Skip the BouncyCastleProvider dex constructor: its registration
+        // chain eagerly validates the full named-curve table (F2m
+        // inversion/scalar-mult), which is astronomically expensive in the
+        // interpreter and starves the cooperative VM (keepassdx decrypt
+        // freeze). The constructor's work is dead weight in ovelo either
+        // way: host `Security.addProvider`/`insertProviderAt` accept and
+        // drop providers, Cipher resolution is host-implemented, and dex
+        // code that needs BC algorithms directly (e.g. Twofish) uses the
+        // BC classes without going through the provider's registry — which
+        // never needed curve validation. Empirically keepassdx reads
+        // nothing off the provider object itself.
+        if let Ok(ms) = self.method_sig(midx) {
+            if ms.1 == "<init>" && ms.0 == "Lorg/bouncycastle/jce/provider/BouncyCastleProvider;" {
+                return Ok(None);
+            }
+        }
         // Caller-attribution stack for mtrace (cont.281 investigation):
         // the trace hook fires inside the callee's dispatch, so the
         // caller is whatever invoke_inner frame is outermost-active.
@@ -8546,7 +8560,7 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
-                if std::env::var_os("OVELO_HOSTIO").is_some() {
+                {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
                             && ms.0.starts_with("Lkotlinx/coroutines/")
@@ -10671,10 +10685,46 @@ impl Vm {
     }
 
     fn exec_frame_inner(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Exit-tracing wrapper: for XDBG-matched methods print both entry
+        // and exit — coroutine/collector chains die silently inside dex
+        // frames, and entry-only evidence cannot tell "never entered"
+        // apart from "entered and never returned".
+        static XDBGW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        let traced = match XDBGW.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
+            Some(f) if std::env::var_os("OVELO_EXEXIT").is_some() => {
+                let eff = self.describe_method(loc.midx);
+                if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
+                    // Print the class of the first object argument: for
+                    // collector emits this reveals exactly which values
+                    // arrive, which pure entry/exit counts cannot show.
+                    let argdesc = args.iter().filter_map(|a| match a {
+                        V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
+                        _ => None,
+                    }).collect::<Vec<_>>().join(",");
+                    eprintln!("[exec] enter {eff} arg={argdesc}");
+                    Some(eff)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let out = self.exec_frame_inner_impl(loc, args.clone());
+        if let Some(eff) = traced {
+            eprintln!("[exec] exit {eff} -> {}", match &out {
+                Ok(Some(v)) => format!("ok{v:?}"),
+                Ok(None) => "ok(none)".to_string(),
+                Err(_e) => "ERR".to_string(),
+            }.chars().take(80).collect::<String>());
+        }
+        out
+    }
+
+    fn exec_frame_inner_impl(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
             let eff = self.describe_method(loc.midx);
-            if f.is_empty() || eff.contains(f.as_str()) {
+            if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
                 eprintln!("[exec] enter {eff}");
             }
         }
@@ -10934,7 +10984,16 @@ impl Vm {
             // interleave with UI and surface callbacks instead of owning
             // the cooperative scheduler for 20M instructions at a time.
             let quantum = if self.worker_yielders.contains_key(&self.cur_runnable) {
-                100_000
+                // Experiment knob: shift the worker timeslice to test
+                // whether stall stop-points track the quantum boundary
+                // (preemption-resumption leaf) or stay fixed (logic leaf).
+                static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+                *WQ.get_or_init(|| {
+                    std::env::var("OVELO_WORKER_QUANTUM")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(100_000)
+                })
             } else {
                 budget
             };
@@ -11294,6 +11353,15 @@ impl Vm {
                     .take()
                     .ok_or_else(|| E::Vm(err("dexrt.result.missing")))?
                     .ok_or_else(|| {
+                        // Loud at the throw site: this error is usually
+                        // swallowed by coroutine Result machinery before
+                        // any log sees it (the Stack.push silent-death
+                        // leaf). A host method answering void for a
+                        // non-void signature is almost always a bug.
+                        eprintln!(
+                            "[resultvoid] {}",
+                            self.describe_method(fr.last_call)
+                        );
                         E::Vm(err(&format!(
                             "dexrt.result.void {}",
                             self.describe_method(fr.last_call)

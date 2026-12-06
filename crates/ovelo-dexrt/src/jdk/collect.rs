@@ -1967,6 +1967,10 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
             Some(if name.starts_with("offer") {
                 Some(V::I32(1))
+            } else if name == "push" && stack_push {
+                // java.util.Stack.push returns the pushed item — a void
+                // result leaves move-result-object reading a void register.
+                Some(args[1])
             } else {
                 None
             })
@@ -8977,6 +8981,26 @@ mod tests {
             .flatten()
             .flatten();
         assert!(matches!(ne, Some(V::I32(0))), "different-bits UUIDs must compare unequal, got {ne:?}");
+    }
+
+    #[test]
+    fn stack_push_returns_the_pushed_item() {
+        // Regression: java.util.Stack.push(E) returns its argument. The
+        // host implementation answered void, and the dex caller's
+        // move-result-object then read a void register — in the keepassdx
+        // KDBX parse, the second ctxGroups.push (nested group) corrupted
+        // the frame and silently killed the parse coroutine (cont.408).
+        let mut vm = mkvm();
+        let stack = crate::jdk::host(&mut vm, "Ljava/util/Stack;", HostState::List(Vec::new()));
+        let item = crate::jdk::host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        let out = crate::jdk::call(&mut vm, "Ljava/util/Stack;", "push", "(Ljava/lang/Object;)Ljava/lang/Object;", &[stack, item])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(
+            matches!(out, Some(V::Ref(r)) if r != 0 && matches!(item, V::Ref(i) if i == r)),
+            "Stack.push must return the pushed item, got {out:?}"
+        );
     }
 }
 

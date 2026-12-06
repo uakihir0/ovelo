@@ -9000,24 +9000,40 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 Some(v) => i32v(v),
                 _ => -1,
             };
-            if state >= 1 {
+            // state >= 1 means the dex machinery dispatched creation —
+            // but creation is not view attachment: a fragment can sit at
+            // CREATED with mView null or parentless forever when the
+            // dex fragment manager's view-add path no-ops. Repair those
+            // by host-driving only the view half of the lifecycle.
+            let view_ok = match vm.get_object_field(frag, fdesc, "mView") {
+                Some(V::Ref(v)) if v != 0 => pseudo_get(vm, v, P_PARENT).is_some(),
+                _ => false,
+            };
+            let needs_create = state < 1;
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!(
+                    "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} class={}",
+                    vm.dbg_class_of(frag)
+                );
+            }
+            if !needs_create && view_ok {
                 continue;
             }
             pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
             if crate::dbg_flag("OVELO_FRAGDBG") {
                 eprintln!(
-                    "[fragdbg] dynamic frag h{frag} state={state} — host-driving lifecycle ({})",
+                    "[fragdbg] dynamic frag h{frag} state={state} view_ok={view_ok} — host-driving lifecycle ({})",
                     vm.dbg_class_of(frag)
                 );
             }
-            drive_fragment_lifecycle(vm, frag, V::Ref(activity));
+            drive_fragment_lifecycle(vm, frag, V::Ref(activity), needs_create);
         }
     }
 }
 
 /// Shared lifecycle drive for host-intercepted fragments — the same
 /// sequence the static `<fragment>` inflation performs after wiring.
-fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V) {
+fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
         Some(v) => {
@@ -9036,10 +9052,12 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V) {
         }
         _ => 0,
     };
-    let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-    let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
-    if crate::dbg_flag("OVELO_FRAGDBG") {
-        eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
+    if include_create {
+        let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
+        let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
+        }
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
@@ -16436,6 +16454,27 @@ fn dispatch_key_inner(
         // its InputConnection, not as a direct View key insertion. ASCII
         // host keys become commitText; editing/navigation keys stay
         // KeyEvents so Compose's key-input node can consume them.
+        // KEYCODE_DEL/FORWARD_DEL translate to deleteSurroundingText on
+        // the active input connection — exactly what a real Android IME
+        // does with hardware delete keys before the view ever sees them
+        // (the key event only reaches the view hierarchy when no IME
+        // consumes it). This routes deletion through the same proven
+        // edit-command channel as commitText instead of the compose
+        // key-input chain, whose captured-value read is stale in this
+        // runtime (cont.356-359). Only on key-down; key-up of the same
+        // key then falls through harmlessly to the tree dispatch.
+        if action == 0 && unicode == 0 && matches!(keycode, 67 | 112) {
+            let (before, after) = if keycode == 67 { (1, 0) } else { (0, 1) };
+            if call_input(
+                vm,
+                ime_view,
+                "deleteSurroundingText",
+                &["I", "I"],
+                &[V::I32(before), V::I32(after)],
+            )? {
+                return Ok(true);
+            }
+        }
         if action == 0 && unicode != 0 {
             if let Some(ch) = char::from_u32(unicode as u32) {
                 if !ch.is_control() {
