@@ -2645,3 +2645,48 @@ if it grows, the failure is composition/render (a/b).
   METHDBG=onActionStopped,stopDialog,executeAction — if still 0, the break
   is provably inside job completion machinery (b) since IO delivery is
   then definitively bypassed and working.
+||||||| 83669783
+
+## cont.386 — calibration ground truth + nav#1 recomposes even at 30s: leaf is second-navigation recomposition (k9-boot/k9-late)
+
+Boot ground truth captured (docs/captures/k9-boot-welcome.png): welcome screen with
+"Get started" pill at capture (232,548) — and the successful tap was logical (173,480),
+establishing the vertical transform empirically: y_capture ≈ y_logical + 70 (titlebar
+offset, vertical scale ~1.0) while horizontal is the window-scale 1.311. The level-2
+pill at capture y286-326 is therefore logical y216-256 — the cont.379 grid's y240 row
+DID cover it, final confirmation that coordinates are not the leaf (independently
+already settled by correct-route navigation evidence). NEW KEY FACT: a single tap at
+30s — long after boot composition settles — still navigates AND visually recomposes to
+Add Account. Invalidation-driven recomposition therefore works at least once
+post-settling; the initial-composition-covering theory is dead. The leaf is precisely:
+SECOND-and-later navigation never recomposes. The first navigation's disposal
+(ForgottenCoroutineScope×31/PointerInputReset×11 noise) is the prime suspect for
+breaking the machinery the second recomposition would need — or the Recomposer's
+invalidation queue stops being drained after the first big disposal. Next probe:
+count Recomposer.runRecomposeAndApplyChanges (or the recomposition pump) across the
+two navigations — if recompositions fire for nav#1 but never for nav#2, the leaf is
+invalidation propagation/draining; if they fire but nothing changes, the leaf is
+inside composition content (the destination composable itself).
+
+## cont.387 — recomposition RUNS post-nav but yields stale content: leaf is state-collection visibility (k9rec1)
+
+performRecompose keeps firing after every tap including post-pill navigations
+(3-7 per inter-tap segment through the end of the run) — invalidation propagation
+and the recomposition pump are alive. Yet the screen never changes. The leaf is
+therefore what the recomposed composition READS: the NavHost derives its content
+from the navigation backstack state — in navigation-compose 2.8 the visible-entries
+are a StateFlow collected into snapshot state via collectAsState, whose collection
+runs in a composition-scoped coroutine. The prime suspect unifying every leaf this
+investigation has touched: the collecting coroutine (or the snapshot write it makes)
+never propagates post-nav#1 — either the LaunchedEffect collection scope dies in the
+first navigation's disposal and its restart never dispatches (the coroutine
+resumption family), or the snapshot write visibility bug the typing saga pinned
+(dex record-chain resolution losing writes — snapfast only covers direct state
+getValue/setValue, not StateFlow collection) applies to the flow-to-state transfer.
+Consistent with every observation: first navigation works (collector alive, initial
+composition reads correct state), all later ones stale. NOTE performRecompose firing
+proves the pump runs — it does not prove the NavHost's state read returns the new
+value. Next probe: read-side value tracing on the visible-entries state — MTRACERET
+on the NavHost's currentBackStackEntry/visibleEntries reads across a pill navigation,
+comparing the returned entry identity before/after (stale h32162-vs-new h59344 style
+handles are already known from cont.385's backstack trace).
