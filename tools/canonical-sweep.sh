@@ -56,10 +56,11 @@ for a in $apps; do
         sudoku)  check org.moire.opensudoku 3e5505db02f6d0aa9e3719244031b39e 60 ;;
         calc)    check org.fossify.math 0dcd863582459fe8135cb34a9169532d 55 ;;
         notes)
-            # The boot render depends on db content (a saved note shows
-            # its text) — reset the database so the pinned capture is
-            # the deterministic empty-note editor (cont.317).
-            rm -f ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases/notes.db* 2>/dev/null
+            # The boot render depends on app state (a saved note shows
+            # its text; evolved prefs switch to the multi-note tab
+            # strip — cont.319) — wipe the whole data dir so the pinned
+            # capture is the deterministic pristine first-run editor.
+            rm -rf ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/shared_prefs 2>/dev/null
             check org.fossify.notes bdb64ae4c04f76b98bf4ce0ea74f3508 42 ;;
         *) echo "unknown app key: $a" ;;
     esac

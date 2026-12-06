@@ -11419,3 +11419,17 @@ landed in the title area (capture showed the "General note" title editor
 rather than a popup) — no evidence either way about the menu path; not
 pursued (coordinate-independent tapview is the right tool when menu
 testing becomes a priority).
+
+## cont.319 — canonical notes pin state-dependency root-caused and fixed
+
+First full run-all-gates execution exposed it: notes-typing and
+notes-persist PASS but the canonical notes pin FAILED deterministically
+(same wrong md5 across retry — not contention). Cause: the typing/persist
+gates evolve app state — Prefs.xml accumulates (app_run_count, view
+flags) and the boot shifts from the pristine single-note editor to the
+multi-note tab strip ("General note" tab visible, capture evidence in
+the sweep artifact). The db-only reset was insufficient. Fix: the sweep
+now wipes the whole databases+shared_prefs state for notes before the
+capture. Re-verified: canonical exact. Lesson recorded in the harness
+itself: any interaction gate that runs before the sweep invalidates
+state-dependent pins unless the sweep resets ALL of it.
