@@ -12814,4 +12814,31 @@ Decisive measurements closing the caret investigation for this round:
 Caret-positioning is therefore NOT a composition-capture leaf anymore —
 cont.452 unblocked everything upstream; what remains is input/layout
 coordinate fidelity, a much smaller surface.
+## cont.455 — coordinate-scale leaf measured: hit-position arithmetic pinned at each pipeline stage
+
+MTRACEA probe (k9pos) on the re-aimed mid-text tap (logical x99, script
+k9caret3): packed Offset args decode the coordinate transformation at
+each stage —
+- TextLayoutResultProxy.getOffsetForPosition receives x=67.0 y=40.0
+- MultiParagraph.getOffsetForPosition receives x=51.0 y=20.0
+
+Reference geometry (capture/logical scale 1.31): the 6-char text spans
+capture x105-165 = logical x80-126 (~7.6px/char logical). The correct
+text-local x for the tap is 99-80 = 19 → caret offset ~2. The hit-test
+instead computes text-local x=51 → offset 6-7 (end) — implying the
+layout-side text origin is at logical x48 instead of x80, a 32px
+discrepancy (suspiciously exactly 2x the standard 16dp field padding —
+possible double-subtraction of padding, or scroll/offset misapplication
+in the proxy chain). The two subtraction steps are visible: 99→67 (32px)
+before the proxy, 67→51 (16px) inside it.
+
+NEXT UNIT precisely scoped: read the actual layout coordinates of the
+field's text layout (probe LayoutCoordinates/windowToLocal or the
+text-layout-position in the composition) and compare against the
+rendered glyph positions — whichever side disagrees with the layout
+math is the bug. Alternatively audit the offset subtraction chain for a
+double-counted padding: 32 = exactly 2x16dp is the prime suspect.
+Commands: probe `OVELO_INPUT_SCRIPT=/tmp/k9caret3.txt OVELO_KEYDBG=1
+OVELO_MTRACE="getOffsetForPosition,MultiParagraph;.getHorizontalPosition"
+OVELO_MTRACEA=1` — log /tmp/k9pos.log (wiped on restart; rerun).
 
