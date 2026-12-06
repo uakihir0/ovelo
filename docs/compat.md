@@ -11878,3 +11878,21 @@ after fix PASS. Boot re-census (`OVELO_THROWDBG=1 ./target/debug/ovelo run com.f
 NoSuchFieldException×16, AbortFlowException×14, ClassNotFoundException×11, NoSuchMethodException×3.
 dexrt **296/296**, framework 26/26 green. Impact: K-9's TLS socket factory now initializes —
 a prerequisite for any credentialed mail-sync exercise.
+
+## cont.339 — census regeneration: no hot unimplemented methods remain in K-9 boot path
+
+Fresh OVELO_MCOUNT boot census on current main (45s window, top-40 dump): the hot list is
+dominated by *implemented* machinery — Object.getClass 57.7k (kotlin-reflection noise,
+faithful), Unsafe.getObjectVolatile/ConcurrentHashMap desugared machinery 9.5k,
+Intrinsics.areEqual 9k, compose SlotWriter gapbuffer internals 5.8k/3.6k/3.1k,
+Koin/kotlin-reflection KClass machinery 5k/4.5k/4.2k/2.1k (the cont.306 Class-equality
+fix serves exactly this cluster), StackTraceElement.getClassName 3.8k (the kotlinx
+NoSuchField probing dismissed as faithful in cont.336). No hot unimplemented or
+stubbed methods surface — the STUBDBG boot census in the same window records zero
+lines. Disposition per the cont.327 plan: the boot-path implementation surface is
+saturated; remaining K-9 gaps are behavioral (the coroutine-resumption leaf,
+parallel-session-owned) rather than missing methods. Performance note: the hot list
+is intrinsic/reflection noise Android also pays — host-accelerating individual entries
+(e.g. Intrinsics.compare 4.6k, numberOfTrailingZeros 2.6k) is available but low-yield
+per-unit; a general dex-method acceleration mechanism would be the leverage if profiling
+ever shows interpretation dominates frame cost.
