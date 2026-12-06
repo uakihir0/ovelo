@@ -3548,3 +3548,23 @@ the debug line hints at a known text-extraction failure mode — check
 `empty_extract=` values in the log!). Remember: screenshot timing —
 transitions complete late (t~95s); panels triple; orange flood element
 still unidentified (lowest of the three leafs).
+
+## cont.421 — RESUME POINT 5: measureText fix verified numerically, visual confirm in flight
+
+measureText fix committed (zero-size -> default fallback): kp370 shows
+len=12 text now measures 74px at size 12 (was w=0 for everything).
+Remaining w=0 cases have no len>0 samples — legitimately empty strings.
+kp371 RUNNING: OVELO_FRAMEDUMP=/tmp/kp371.ppm — writes the exact surface
+pixels as P6 PPM every frame (overwrites; the LAST frame persists after
+the probe exits — no window focus needed, unlike screencapture which
+missed because Chrome came front). AFTER IT FINISHES: convert ppm->png
+(sips or python) and inspect whether rows/text now render in
+GroupActivity; commit as evidence. THEN the remaining chain in priority:
+(1) triple 'Database opened' panels + no dismiss — the dismiss chain
+downstream of onActionFinished (which fires now): trace
+ProgressTaskViewModel stopDialog/hideProgressTask -> dialog dismiss ->
+view removal; ALSO why THREE panels (re-creation per what?); (2) orange
+flood element; (3) row-tap -> EntryActivity once rows are visible;
+(4) TIL/collapse + unlock-screen circular measure leaf (the same family
+as the text collapse — check whether the measureText fix already
+improved the unlock screen in the kp371 frame!).
