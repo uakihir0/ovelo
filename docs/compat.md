@@ -12075,4 +12075,22 @@ whole text and writes back empty. Classic-view DEL is correct
 (cont.311-320, fossify Notes) because it never leaves the host
 pseudo-edit path — the leaf is specific to the dex-side compose
 read-modify-write, consistent with the cont.349 read-staleness family.
+## cont.351 — DEL dispatch attribution: the wipe lives in the dex compose key-input chain
+
+KEYDBG attribution from /tmp/k9del6.log: typing keys take the input-
+connection path (`input commitText conn ... NullableInputConnectionWrapperApi34
+handled=true` per key-down) — that chain is correct. KEYCODE_DEL instead
+finds no focused_edit, never touches any input-connection method
+(deleteSurroundingText is unimplemented anywhere in ovelo), and falls to
+dex-tree dispatch: `dispatch h24130 Landroidx/compose/ui/platform/AndroidComposeView;`
+on both down and up. The field wipe therefore happens inside the dex-side
+execution of the compose KeyInputModifier edit chain (read TextFieldValue
+→ compute backspace edit → write back), not in any host edit code —
+narrowing the leaf to the same dex snapshot read-modify-write family as
+cont.349-350 but now with the exact entry point. Two concrete suspects:
+(a) the read observes a stale/wrong selection so backspace computes a
+full-span deletion, (b) the edit-construction itself mis-executes in dex
+(e.g. the delete-range computation) and writes empty. next: MTRACEA on
+the TextFieldValue getValue/setValue inside the key-input frame to see
+what selection the chain observes.
 
