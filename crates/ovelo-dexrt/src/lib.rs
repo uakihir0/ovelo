@@ -10694,6 +10694,14 @@ impl Vm {
             Some(f) if std::env::var_os("OVELO_EXEXIT").is_some() => {
                 let eff = self.describe_method(loc.midx);
                 if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
+                    // Print the class of the first object argument: for
+                    // collector emits this reveals exactly which values
+                    // arrive, which pure entry/exit counts cannot show.
+                    let argdesc = args.iter().filter_map(|a| match a {
+                        V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
+                        _ => None,
+                    }).collect::<Vec<_>>().join(",");
+                    eprintln!("[exec] enter {eff} arg={argdesc}");
                     Some(eff)
                 } else {
                     None
@@ -10701,7 +10709,7 @@ impl Vm {
             }
             _ => None,
         };
-        let out = self.exec_frame_inner_impl(loc, args);
+        let out = self.exec_frame_inner_impl(loc, args.clone());
         if let Some(eff) = traced {
             eprintln!("[exec] exit {eff} -> {}", match &out {
                 Ok(Some(v)) => format!("ok{v:?}"),
