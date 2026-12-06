@@ -12722,3 +12722,16 @@ earlier — reexamine the boot-time assignment at main.rs:2235 (the
 first-activity path may never run the per-activity theme resolution
 that drain does at 1349, or `info.manifest` there is a different parse
 than the MANIFESTDBG-instrumented one).
+
+cont.322 — first-launcher path now stamps boot theme; files still zero
+
+The first-launcher instantiate path (main.rs:2382) now stamps P_THEME_ID
+like the drain path — yet files crashes unchanged. Logical elimination:
+main.rs:2248 assigns `activity_themes.get(&launcher).or(manifest.theme)`
+which MUST be nonzero (manifest.theme=Some(0x7F140123) proven) — unless
+`launcher` key lookup SUCCEEDS with a zero/undefined value (a malformed
+activity_themes entry), or theme_id is reset between assignment and the
+TypedArray use. Next probe: eprintln the resolved value at 2248 under
+THEMEDBG and compare with what the activity context carries at the
+failing obtainStyledAttributes — pin whether zero is assigned or
+clobbered.
