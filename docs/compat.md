@@ -13322,4 +13322,22 @@ substring — ret lines print `Class;;.method` with doubled semicolon;
 (2) verify method-name existence in the dex binary before interpreting
 zero MTRACE hits as evidence — R8 inlines trivial delegation accessors;
 (3) logical→capture coordinates are pure offsets (+56x/+70y), no scale.
+## cont.467 — line 890 data point + next-window state
+
+Probe k9selD (975 lines, wiped): the hold's MultiParagraph.
+getOffsetForPosition entry (line 890) again shows NO inner delegation —
+while android/text/Layout.getLineCount returns I32(1) in the rendering
+path (the underlying layout HAS line data). The resolution target's
+empty-descent behavior is confirmed consistent across probes. The
+discriminator from cont.466 stands unexecuted in part: getParagraphCount
+does not exist as a dex string (inlined) — the receiver-handle
+correlation in one run is the viable path: trace
+"MultiParagraph;.getOffsetForPosition" with MTRACEA during BOTH a plain
+mid-text tap (working path — use the k9caret4 script then a hold) and
+compare receiver handles; if they differ, the leaf is the capture of
+the resolved layout reference in the selection/pointer-input lambda
+chain (state propagation already exonerated per cont.465).
+
+All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
+framework 26/26.
 
