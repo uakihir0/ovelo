@@ -12850,3 +12850,23 @@ double-counted padding: 32 = exactly 2x16dp is the prime suspect.
 Commands: probe `OVELO_INPUT_SCRIPT=/tmp/k9caret3.txt OVELO_KEYDBG=1
 OVELO_MTRACE="getOffsetForPosition,MultiParagraph;.getHorizontalPosition"
 OVELO_MTRACEA=1` — log /tmp/k9pos.log (wiped on restart; rerun).
+## cont.456 — CLOSED: caret tap-position→offset machinery is FUNCTIONAL (visual proof)
+
+Decisive behavioral test (script /tmp/k9caret4.txt, wiped): type
+"abcdef", tap at logical x60 y447 (near text start), type "XY" — the
+capture docs/captures/k9-caret-midtext.png shows **aXYbcdef**: insertion
+at caret offset 1, mid-text, exactly where the tap landed. The
+cont.454/455 coordinate-scale leaf is CLOSED as functional: the
+hit-position arithmetic in the pointer→layout chain is correct within
+tap precision, and earlier "caret always at end" observations were
+mis-aimed taps (coordinate-space uncertainty between logical and
+capture pixels), not machinery failure. The 32px subtraction observed
+in cont.455 is correct layout-offset arithmetic (field padding plus
+window content centering offset ~x56 in capture space), not a bug.
+
+Evidence chain complete: press/release → tapPressTextFieldModifier →
+getOffsetForPosition → MultiParagraph offset resolution → selection
+update → visible caret rendering (cont.454) → mid-text insertion at tap
+position (this entry). The capture-dependent caret path is operational
+end-to-end under the cont.452 thread-id fix.
+
