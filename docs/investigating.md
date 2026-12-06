@@ -3734,3 +3734,18 @@ populates. kp379 RUNNING (EXDBG=GroupFragment): check whether the
 fragment instantiates, attaches, and its load chain runs. NOTE the
 toolbar renders from GroupActivity's decor — so the activity root IS
 picked correctly; the fragment layer inside it is the suspect.
+## cont.430 — RecyclerView EXISTS; the rows leaf is the adapter data chain
+
+kp378 full log has 4542 RecyclerView mentions — the RV inflates fine.
+Correction to cont.429: final-era node walk lacked RV nodes because the
+walked root is not the RV's tree (or the RV subtree walk prunes), NOT
+because the fragment is missing. kp380 THROWDBG: zero exceptions in
+GroupActivity.onCreate — the fragment transaction at line 700 executes
+normally. kp381 FRAGDBG: fragments ARE in manager lists (2/1/3/1
+entries), all at state>=1 — dex lifecycle machinery works. But 'Root'
+text count in kp378 = ZERO — rows never bind. jadx GroupFragment:
+onCreateView inflates fragment_nodes (mNodesRecyclerView), onViewCreated
+launches a lifecycleScope coroutine observing GroupViewModel nodes.
+Rows bound in kp365 era (10px collapsed) — so binding is possible; the
+current zero is either non-deterministic or a regression. kp382 RUNNING
+(EXDBG=NodesAdapter): does onBindViewHolder / adapter activity fire?
