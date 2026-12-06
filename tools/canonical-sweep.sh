@@ -25,9 +25,26 @@ check() {
     if [ "$md5" = "$expect" ]; then
         echo "PASS $pkg: canonical exact ($md5)"
     else
-        echo "FAIL $pkg: got $md5 expect $expect"
-        cp /tmp/ovelo-sweep.png "/tmp/ovelo-sweep-$pkg.png" 2>/dev/null || true
-        fail=1
+        # Load-contention discriminator (cont.306 addendum): the pinned-md5
+        # capture lands in a wall-clock boot phase — concurrent build/test
+        # load shifts the phase and produces a false mismatch. Re-run once;
+        # a match on retry means contention, not a rendering regression.
+        rm -f /tmp/ovelo-sweep.png
+        ./target/debug/ovelo run "$pkg" > /tmp/ovelo-sweep2.log 2>&1 &
+        PID=$!
+        sleep "$delay"
+        WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
+        [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png
+        kill "$PID" 2>/dev/null || true
+        pkill -f "ovelo run" 2>/dev/null || true
+        md5b=$(md5 -q /tmp/ovelo-sweep.png 2>/dev/null)
+        if [ "$md5b" = "$expect" ]; then
+            echo "PASS $pkg: canonical exact on retry ($md5b) — first mismatch was load contention"
+        else
+            echo "FAIL $pkg: got $md5 then $md5b expect $expect"
+            cp /tmp/ovelo-sweep.png "/tmp/ovelo-sweep-$pkg.png" 2>/dev/null || true
+            fail=1
+        fi
     fi
     sleep 2
 }

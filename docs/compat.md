@@ -11159,3 +11159,99 @@ Further arsc/source archaeology:
   style_item dead-ends there by construction. Framework theme tables would
   be needed for full fidelity, but material attrs wouldn't resolve through
   framework-only chains anyway.
+
+## cont.307 — census anomaly explained: R8 horizontal class merging, no misattribution
+
+Unit question: why does `Landroidx/camera/view/PreviewView$1;.current()V`
+appear x1531 in a mail client's boot+nav census? Dex forensics
+(method-table parse of classes.dex): `PreviewView$1` legitimately declares
+36 methods spanning compose animation (`<init>(FFLandroidx/compose/
+animation/core/AnimationVector;)V`, `isInfinite()Z`,
+`getValueFromNanos...`), compose ui node (`add(LayoutNode)`),
+camera (`onSurfaceRequested`) and even app-code signatures
+(`produce(...)Lcom/fsck/k9/mailstore/LocalFolder$12;`) — the fingerprint
+of R8 horizontal class merging: unrelated shape-compatible implementations
+are merged into one runtime class keeping one source name. Consequences:
+(1) the execution is REAL — no ovelo misattribution, no dispatch bug;
+virtual dispatch through merged classes is ordinary dex semantics;
+(2) METHODOLOGY RULE: hot-method names from describe_method on R8-processed
+apps are misleading — a merged host class aggregates unrelated
+implementations, so per-method census heat cannot be read as evidence
+about the named source class. Future census analysis must treat
+incongruous owner/name combinations as merged-class artifacts, not bugs.
+Unit closed as explained-without-defect.
+
+## cont.308 — render sanity sweep: Material Files healthy, tasks.org blank (known leaf unchanged)
+
+Fresh visual sanity (binary incl. cont.306 fix): Material Files renders
+the real file listing — Android/Documents/Download/Music/Pictures +
+readme.md with size and date, overflow buttons, FAB, loading spinner
+(docs/captures/mf-sanity-cont308.png) — consistent with the verified
+state, no regression from the class-equality/hash changes. tasks.org
+shows the blank white window — unchanged, consistent with the documented
+boot-stall leaf (SeekableTransitionState waitForComposition park,
+deferred). Canonical sweep remains 3/3 byte-exact.
+
+## cont.309 — census unit: System.arraycopy component-type semantics enforced (dexrt 284→285)
+
+arraycopy was a blind memcpy: primitive component-type mismatches
+(int[] into long[]) copied raw bits across types, and reference arrays
+never threw ArrayStoreException for non-assignable elements — silent
+type confusion (same family as the aput-object fix). Fixed with Java
+semantics: primitive component types must be identical (throw before any
+copying); mixed primitive/reference arrays throw immediately; reference
+arrays check element-wise with partial completion (already-copied prefix
+stays), reusing aput's conservative precise-class resolution. Regression
+test arraycopy_enforces_component_type_semantics covers the ASE cases
+and both happy paths. Note: the strict negative control (test-fails-
+without-fix) is not runnable because the test needs system_call's new
+pub(crate) visibility; the old path contained zero type checks so the
+failure is certain by inspection. Also note System.arraycopy overlap
+handling was already correct (staging buffer) — the overlapping-uuid
+corruption theory (memory line 336) is NOT explainable by arraycopy;
+if real it lives in dex-side kotlin stdlib execution.
+
+## cont.310 — census unit: Class.cast/asSubclass enforce Java semantics (dexrt 285→286)
+
+Both were blind pass-throughs: Class.cast returned the object unchecked
+and asSubclass returned the class unchecked — reflection-driven paths
+(serialization frameworks, Koin, service loaders) got silent type
+confusion instead of the ClassCastException their error handling expects.
+Fixed: cast throws CCE for non-assignable objects (null passes,
+assignable passes, loosely-resolved Object/host-synthesized instances are
+conservatively exempt exactly as in the aput/arraycopy resolution);
+asSubclass throws when the class is not a subclass. Failing-first test
+class_cast_throws_for_non_assignable (verified red before the fix),
+extended to asSubclass. Canonical sweep 3/3 byte-exact with the fix in
+the binary — real boot paths unaffected. Also closed as non-reproducing:
+the overlapping-uuid corruption theory (memory note) — current logs show
+only well-formed UUIDs and zero overlap patterns; likely a coincidental
+hex-chunk repetition misread at the time.
+
+## cont.311 — MILESTONE: end-to-end text input visually proven for the first time (classic views)
+
+fossify Notes (org.fossify.notes v13, freshly installed breadth app) boots
+DIRECTLY into a classic-views note editor — the only zero-navigation text
+field in the inventory, bypassing the K-9 hit-test navigation leaf
+entirely. Results (docs/captures/notes-hello-world.png,
+docs/captures/notes-backspace.png):
+
+1. tap (180,300) focuses the field, `type hello world` renders "hello
+   world" in the editor — the FIRST end-to-end visual proof of text input
+   in ovelo: tap focus → key dispatch → insertion → re-render all work.
+2. 5× keycode-67 DEL removes "world" leaving "hello" — editing keys work
+   end-to-end in classic views through the pseudo-edit path with NO input
+   connection. CORRECTION to the cont.301 framing: the missing-input-
+   connection gap is COMPOSE-SPECIFIC — classic EditText editing is not
+   blocked on it.
+
+New permanent regression gate tools/notes-typing-verify.sh: types into
+the field and discriminates typed-vs-placeholder content by the
+placeholder tail region (capture x165-195 y150-170 dark px: placeholder
+59, typed 0 — clean separation, threshold 8). Validated live: PASS exit 0.
+This is the project's first deterministic end-to-end INPUT regression
+gate (the K-9 harness remains blocked at the level-2 hit-test leaf and
+its typing evidence remains unproven-in-current-build for the compose
+path). Breadth install note: fossify apks pull from GitHub releases
+(`https://github.com/FossifyOrg/<App>/releases/latest` asset
+`*-foss-release.apk`).

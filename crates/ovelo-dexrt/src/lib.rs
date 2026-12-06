@@ -12547,6 +12547,126 @@ mod tests {
         assert_eq!(hm, hs, "cross-form class objects must hash consistently");
     }
 
+    // Census-unit regression (cont.309): System.arraycopy is not a blind
+    // memcpy — primitive component types must be identical and reference
+    // arrays throw ArrayStoreException on the first non-assignable
+    // element (already-copied prefix stays). The blind copy let type
+    // confusion through silently.
+    #[test]
+    fn arraycopy_enforces_component_type_semantics() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LE;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // reference-array element mismatch must throw
+        let e = vm.alloc_instance_raw("LE;").unwrap();
+        let src = vm.alloc_array("Ljava/lang/Object;", vec![V::Ref(e)]);
+        let dst = vm.alloc_array("LD;", vec![V::Ref(0)]);
+        let r = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[src, V::I32(0), dst, V::I32(0), V::I32(1)],
+        );
+        assert!(r.is_err(), "copying an unrelated class into LD[] must throw ArrayStoreException");
+        // assignable elements copy fine
+        let good = vm.alloc_instance_raw("LD;").unwrap();
+        let src2 = vm.alloc_array("Ljava/lang/Object;", vec![V::Ref(good)]);
+        let dst2 = vm.alloc_array("LD;", vec![V::Ref(0)]);
+        let r2 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[src2, V::I32(0), dst2, V::I32(0), V::I32(1)],
+        );
+        assert!(r2.is_ok(), "assignable copy must succeed");
+        // primitive type mismatch must throw even with equal lengths
+        let ints = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let longs = vm.alloc_array("J", vec![V::I64(0), V::I64(0)]);
+        let r3 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[ints, V::I32(0), longs, V::I32(0), V::I32(2)],
+        );
+        assert!(r3.is_err(), "int[] into long[] must throw ArrayStoreException");
+        // same-type primitive copies still work
+        let a = vm.alloc_array("I", vec![V::I32(7), V::I32(8)]);
+        let b = vm.alloc_array("I", vec![V::I32(0), V::I32(0)]);
+        let r4 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[a, V::I32(0), b, V::I32(0), V::I32(2)],
+        );
+        assert!(r4.is_ok(), "same-type primitive copy must succeed");
+    }
+
+    // Census-unit regression (cont.310): Class.cast must throw
+    // ClassCastException for non-assignable objects — the blind
+    // pass-through let type confusion through reflection-driven paths
+    // (serialization frameworks, Koin) instead of failing properly.
+    // Null casts and assignable casts must keep working.
+    #[test]
+    fn class_cast_throws_for_non_assignable() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LE;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let class_d = jdk::class_obj(&mut vm, "LD;".to_string());
+        // non-assignable must throw
+        let e = vm.alloc_instance_raw("LE;").unwrap();
+        let r = jdk::lang::class_call(&mut vm, "cast", "", &[class_d, V::Ref(e)]);
+        assert!(r.is_err(), "casting LE to LD must throw ClassCastException");
+        // assignable passes through
+        let d = vm.alloc_instance_raw("LD;").unwrap();
+        let r2 = jdk::lang::class_call(&mut vm, "cast", "", &[class_d, V::Ref(d)]);
+        assert!(r2.is_ok(), "assignable cast must succeed");
+        // null casts fine
+        let r3 = jdk::lang::class_call(&mut vm, "cast", "", &[class_d, V::Ref(0)]);
+        assert!(r3.is_ok(), "null cast must succeed");
+        // asSubclass: unrelated class must throw, same class passes
+        let class_e = jdk::class_obj(&mut vm, "LE;".to_string());
+        let r4 = jdk::lang::class_call(&mut vm, "asSubclass", "", &[class_e, class_d]);
+        assert!(r4.is_err(), "LE.asSubclass(LD) must throw ClassCastException");
+        let r5 = jdk::lang::class_call(&mut vm, "asSubclass", "", &[class_d, class_d]);
+        assert!(r5.is_ok(), "LD.asSubclass(LD) must succeed");
+    }
+
     // Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently
