@@ -3709,6 +3709,21 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+    } else if class == "Landroid/content/pm/PackageManager$ResolveInfoFlags;" {
+        // API 33+ typed flag wrapper — a plain value carrier; guests
+        // pass it straight back into queryIntentActivities-style calls.
+        match name {
+            "of" => Some(Some(host(
+                vm,
+                "Landroid/content/pm/PackageManager$ResolveInfoFlags;",
+                HostState::Slot(args.get(1).copied().unwrap_or(V::I64(0))),
+            ))),
+            "getValue" => Some(Some(slot_of(vm, match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            }).unwrap_or(V::I64(0)))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/ShortcutManager;" {
         match name {
             // Launcher integration is out of scope, but the boolean
@@ -13439,6 +13454,7 @@ fn context_call(
         | "createAttributionContext"
         | "createDisplayContext"
         | "createWindowContext"
+        | "createConfigurationContext"
         | "moveResources"
         | "reloadResources"
         | "updateServiceGroup" => {
@@ -13533,7 +13549,10 @@ fn context_call(
                     }
                 }
                 Some(Some(cx))
-            } else if name == "createDisplayContext" || name == "createWindowContext" {
+            } else if name == "createDisplayContext"
+                || name == "createWindowContext"
+                || name == "createConfigurationContext"
+            {
                 let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
                 if let V::Ref(ch) = cx {
                     let base = args.first().copied().unwrap_or(V::Ref(0));

@@ -12894,3 +12894,11 @@ fidelity question is the live hypothesis) and translator (JNA native
 interop — out of scope without native execution). secuso sudoku's
 resume=0 is correct behavior: first-boot puzzle-database generation
 runs real guest work (32 difficulty combos observed in logs).
+
+cont.327 — anki boot stubs zero: createConfigurationContext + ResolveInfoFlags
+
+Anki's boot reached only six stub lines; two were real gaps.
+`Context.createConfigurationContext` joins the ContextWrapper-family
+mints (same arm as createDisplay/WindowContext) and
+`PackageManager$ResolveInfoFlags.of/getValue` is now a plain slot-backed
+value carrier. Anki now boots with zero stubs, zero crashes.
