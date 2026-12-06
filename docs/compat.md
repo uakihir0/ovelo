@@ -11256,6 +11256,38 @@ path). Breadth install note: fossify apks pull from GitHub releases
 (`https://github.com/FossifyOrg/<App>/releases/latest` asset
 `*-foss-release.apk`).
 
+### cont.307 — setTheme never reaches host dispatch: resolution-layer defect (sharp evidence chain)
+
+Antennapod MainActivity.onCreate verifiably calls
+`setTheme(ThemeSwitcher.getNoTitleTheme(this))` as its first statement —
+this is how the app escapes the splash theme on real Android. In ovelo the
+host `setTheme` dispatch is never entered even in complete boots (verified
+with entry instrumentation across full 22k-line boots), and `context_call`
+never receives any setTheme invocation at all — the failure is in method
+RESOLUTION, before host routing.
+
+Key comparison evidence: `setContentView` follows the identical structural
+pattern (dex override in AppCompatActivity chaining invoke-super to the
+framework) and works fine. What differs for setTheme is unresolved —
+candidates: (a) invoke-virtual resolution never reaches the dex
+AppCompatActivity.setTheme override, (b) the dex override runs but its
+invoke-super to `Landroid/app/Activity;->setTheme` resolves nowhere,
+(c) `getNoTitleTheme` throws and an unseen catch swallows the sequence
+(unlikely — no catch visible in the disassembly, and onCreate completes).
+Next leaf: trace invoke-virtual resolution for the exact call —
+`MainActivity.onCreate` offset 0006, method idx 5542 — through the dex
+hierarchy into the framework boundary.
+
+Also documented separately: boot-speed nondeterminism — antennapod (and
+wikipedia) sometimes appear stalled at "dexes verified" for 5-10s before
+progressing. ROOT CAUSE IDENTIFIED: not a host defect — orphaned ovelo
+processes from prior probe kills accumulate and starve the CPU; after
+`pkill -x ovelo` the same binary boots 40 lines in 10s consistently. Probe
+hygiene lesson: always `pkill -x ovelo` before measurement probes, and treat
+apparent boot stalls as load artifacts until verified on a quiet system.
+The 2-thread no-worker sample observation was consistent with an
+already-exited worker in a slow-but-complete boot, not a spawn failure.
+
 ## cont.312 — breadth: fossify Calendar boots to a real month view
 
 org.fossify.calendar v25 (1.12.2 foss-release) installed clean and boots
