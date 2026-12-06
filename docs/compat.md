@@ -12540,15 +12540,44 @@ note was two fixes stale).
 aggregator previously covered only canonical-sweep + notes gates.
 Commands: `bash tools/backspace-verify.sh /tmp/bs451.png /tmp/bs451.log`
 → exit 0 (input events 21, rightmost x195).
-## cont.451 — full gate suite 6/6 PASS on merged main; census-unit queue status closed out
 
+cont.316 — post-attachBaseContext census: boot surface saturated
+
+Full-catalog census (44 apps, OVELO_PICKER_CANCEL=1) after the
+metaData+attachBaseContext fixes: 41/44 boot completely crash-free —
+including the entire previously-blocked modern-app family (k9, wikipedia,
+osmand reaches MapActivity with zero errors, aegis, anki at 46 lines,
+owncloud, binaryeye). Remaining crashers and their leaves:
+
+1. me.zhanghai.android.files (crash=5): onCreate NPE — theme attr
+   0x7f0401bb resolves to nothing in TypedArray.getColorStateList
+   (typed_array_color + ta_lookup both miss), null flows into
+   obfuscated material code calling getClass on it. Same resource-chain
+   family as cont.308/310 — needs the specific attr's resolution gap
+   identified (arsc chase harness approach). Downstream cascade:
+   lifecycle never reaches CREATED → consumeRestoredStateForKey
+   IllegalStateException in onActivityPostStarted.
+2. binaryeye (crash=1 in onResume): CameraX "not configured properly" —
+   the CameraX camera2 provider config path, not the metaData chain
+   (that part now works — androidx.startup discovery runs: verified
+   on translator where InitializationProvider.onCreate →
+   discoverAndInitialize → Initializer.create() all execute).
+3. dev.davidv.translator (crash=1): androidx.startup machinery fully
+   works but the app's initializer depends on JNA — clinit NPEs reading
+   null native-version strings, and real translation needs native-code
+   execution regardless. Structurally out of scope without a native
+   layer; graceful-degradation only.
+
+Notable: `stub` counts in the census read zero everywhere — either the
+stub log format changed or the grep pattern in census.sh is stale;
+worth re-verifying the stub surface before trusting it.
+## cont.451 — full gate suite 6/6 PASS on merged main; census-unit queue status closed out
 `sh tools/run-all-gates.sh` on current main (includes PR #639
 attachBaseContext wiring, the hostio opt-in revert, MAININLINE env-gated
 tooling): **PASS canonical-sweep, typing, del, backspace, notes-typing,
 notes-persist — exit 0**. First full-suite validation of the extended
 aggregator. dexrt 297/297 x5 consecutive runs (no flake reproduction),
 framework 26/26.
-
 Census-unit queue status for the record (all items resolved — do not
 re-mine): (1) ClassCastException Socket→SSLSocket — FIXED in cont.338
 (receiver-typed socket factory + failing-first test), predates the
@@ -12560,7 +12589,6 @@ main — no new correctness units, everything hot already accelerated or
 dex-faithful. Next census value must come from a different axis
 (interactive workloads beyond typing, or allocation/GC pressure) — the
 boot/typing method-hotness axis is exhausted.
-
 Open leaf ownership map (current): compose composition-starvation
 (cont.365/450 — recomposition never re-fires per keystroke) shares the
 coroutine-resumption root the parallel session is actively working
@@ -12568,4 +12596,68 @@ coroutine-resumption root the parallel session is actively working
 windows, cancellation-churn investigation); do not duplicate — re-probe
 composition re-entry counts when their cancellation/resumption fix
 lands. My lane's input/editing surface is complete and fully gated.
+## cont.452 — ROOT FIX: distinct thread ids restore composition re-entry after keystrokes
 
+THE composition-starvation leaf is fixed at its root. Chain of evidence:
+
+(1) Probe narrowing (k9inv/k9inv2): the invalidation pipeline is healthy
+end-to-end — per keystroke the exact write cascade fires
+(ParcelableSnapshotMutableState.setValue h72657/h72682 from the edit
+application, h72697 ← LegacyTextFieldState.setSelection…, h72702 ←
+…setDelete…), commitText readbacks correct (text=ab, abc), and
+performRecompose fires PROMPTLY after each keydown (lines +15/+72 after
+the keydown lines). Yet CoreTextField never re-entered — the field's
+recompose scope was never invalidated even though the recomposer ran.
+That isolated the leaf to read-observation registration: the scope's
+reads were never recorded against the state objects.
+
+(2) Root candidate: `Thread.getId()` returned the CONSTANT I64(1) for
+every thread object in the runtime, and the currentThreadId fast path
+constant-folded the same 1 (lib.rs). Compose's snapshot machinery keys
+its thread-local slots (SnapshotThreadLocal / current-thread read
+observers) by exactly this id — with every logical thread sharing id 1,
+slot entries collide across logical-thread interleavings and the
+composition's read-observer registration is clobbered/lost, so writes
+never invalidate the scope. The corruption is deterministic in a
+cooperative VM, not a race.
+
+(3) Fix: distinct lazy per-object ids — main thread object tid 1,
+others allocate incrementally (jdk/mod.rs thread_tid + P_THREAD_TID
+pseudo slot + vm.next_tid); getId recomputes per receiver; the
+currentThreadId fast path now replicates currentThread().getId() with
+the real per-object id instead of constant 1. Failing-first regression
+test thread_ids_are_distinct_per_object_and_stable (fails pre-fix:
+t1 == t2 == 1) — dexrt 298/298.
+
+(4) DECISIVE VALIDATION (k9inv5, same abcd probe as before): post-fix
+CoreTextField re-enters 19 times AFTER the first keydown (fresh handle
+h78304 vs initial h72648; modifier-chain lambdas reconstruct) versus
+ZERO post-keydown entries in every pre-fix run. Composition now
+re-executes per input-driven invalidation — the mechanism underlying
+hard-key editing, selection handles, caret positioning and all
+capture-dependent compose machinery is unblocked at the root.
+
+This also recontextualizes the parallel session's collector-pending
+leaf: thread-id-keyed machinery is kotlinx/compose-wide (thread-locals,
+schedulers, snapshot slots) — the constant id was a runtime-fidelity
+bug with ecosystem-wide blast radius. Guards re-run in cont.453.
+
+cont.317 — color selector XML resolution + files leaf partial analysis
+
+`resolve_color_id` now handles res/color/*.xml selector resources: when
+an arsc string value is a file path rather than a color literal, the
+binary XML is parsed (via the existing document() cache) and the
+resting-state item — first `state_*`-free `<item>` in document order,
+falling back to the first item — supplies the color, with references
+chased through the existing resolution loop. Complements the drawable
+selector path (vector::render_selector) on the color side; regression-
+clean, 297 tests pass.
+
+files app follow-up: the onCreate ColorStateList NPE is NOT the
+selector-XML gap — THEMEDBG shows the TypedArray resolves against
+`theme=0x0` (no theme context) so even defined attrs miss
+(125 miss lines/probe). Next leaf: provenance of theme-less TypedArrays
+in the obtainStyledAttributes(AttributeSet,…) path — why the array
+carries no theme when the activity context has one. Downstream
+consumeRestoredStateForKey crashes are cascade of the onCreate failure
+(lifecycle never reaches CREATED).
