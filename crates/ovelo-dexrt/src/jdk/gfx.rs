@@ -2268,10 +2268,17 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             )))
         }
         "measureText" => {
+            // A zero/unset text size is never a genuine guest choice in
+            // practice: it comes from a failed dimension extraction in the
+            // TextView constructor cascade (xml `textSize` with units —
+            // getDimensionPixelSize mishandling upstream), after which the
+            // paint measures every string at width 0 and wrap_content text
+            // collapses to a few px (keepassdx rows: 'Root' at 10px wide).
+            // Falling back to the platform-ish default keeps layout sane.
             let size = match pseudo_get(vm, h, PK_TSIZE) {
-                Some(V::F32(f)) => f,
-                Some(v) => f64v(v) as f32,
-                None => 12.0,
+                Some(V::F32(f)) if f > 0.0 => f,
+                Some(v) if f64v(v) as f32 > 0.0 => f64v(v) as f32,
+                _ => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
             let w = measure_text(&text, size);
