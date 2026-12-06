@@ -15189,8 +15189,8 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
 // over-measured CollapsingToolbarLayout) makes fixed script coordinates
 // useless — the tap must target the view wherever it actually landed.
 pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32)> {
-    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Option<u32>) {
-        if depth > 40 || out.is_some() {
+    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<u32>) {
+        if depth > 40 {
             return;
         }
         let desc = class_of(vm, V::Ref(h));
@@ -15204,8 +15204,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
-                *out = Some(h);
-                return;
+                out.push(h);
             }
             // List-row containers are clickable but textless — the label
             // lives in child TextViews. Aggregate descendant text so a
@@ -15233,8 +15232,7 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
             let mut agg = String::new();
             deep_text(vm, h, 0, &mut agg);
             if agg.to_ascii_lowercase().contains(needle) {
-                *out = Some(h);
-                return;
+                out.push(h);
             }
         }
         for c in children(vm, h) {
@@ -15246,34 +15244,50 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         }
     }
     let needle = needle.to_ascii_lowercase();
-    let mut found: Option<u32> = None;
+    let mut matches: Vec<u32> = Vec::new();
     for r in key_scan_roots(vm).iter().rev().copied().collect::<Vec<_>>() {
-        scan(vm, r, 0, &needle, &mut found);
-        if found.is_some() {
-            break;
-        }
+        scan(vm, r, 0, &needle, &mut matches);
     }
-    let target = found?;
-    // Accumulate offsets up the ancestor chain. Frames are stored
-    // parent-relative in this tree; window space is the sum.
-    let (mut x, mut y) = (
-        (pint(vm, target, P_LEFT) + pint(vm, target, P_RIGHT)) / 2,
-        (pint(vm, target, P_TOP) + pint(vm, target, P_BOTTOM)) / 2,
-    );
-    let mut cur = target;
-    for _ in 0..40 {
-        let parent = match pseudo_get(vm, cur, P_PARENT) {
-            Some(V::Ref(p)) if p != 0 && p != cur => p,
-            _ => break,
+    // RecyclerView scrap/hidden rows duplicate the visible row's text —
+    // prefer the match whose window-space center is on-screen.
+    let center_of = |vm: &mut Vm, target: u32| -> (i32, i32) {
+        let (mut x, mut y) = (
+            (pint(vm, target, P_LEFT) + pint(vm, target, P_RIGHT)) / 2,
+            (pint(vm, target, P_TOP) + pint(vm, target, P_BOTTOM)) / 2,
+        );
+        let mut cur = target;
+        for _ in 0..40 {
+            let parent = match pseudo_get(vm, cur, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 && p != cur => p,
+                _ => break,
+            };
+            if pseudo_get(vm, parent, P_LEFT).is_none() {
+                break;
+            }
+            x += pint(vm, parent, P_LEFT);
+            y += pint(vm, parent, P_TOP);
+            cur = parent;
+        }
+        (x, y)
+    };
+    let mut best: Option<(u32, (i32, i32))> = None;
+    for m in matches.iter().copied() {
+        let c = center_of(vm, m);
+        let onscreen = c.0 >= 0 && c.0 < 360 && c.1 >= 0 && c.1 < 640;
+        let better = match best {
+            None => true,
+            Some((_, bc)) => {
+                (onscreen && !(bc.0 >= 0 && bc.0 < 360 && bc.1 >= 0 && bc.1 < 640))
+                    || (onscreen == (bc.0 >= 0 && bc.0 < 360 && bc.1 >= 0 && bc.1 < 640)
+                        && c.1 < bc.1)
+            }
         };
-        if pseudo_get(vm, parent, P_LEFT).is_none() {
-            break;
+        if better {
+            best = Some((m, c));
         }
-        x += pint(vm, parent, P_LEFT);
-        y += pint(vm, parent, P_TOP);
-        cur = parent;
     }
-    Some((x, y))
+    let (target, _) = best?;
+    Some(center_of(vm, target))
 }
 
 fn text_value_string(vm: &Vm, v: V) -> Option<String> {
