@@ -13520,4 +13520,28 @@ sp confusion — prime suspect: size in wrong units making x/size≈0).
 Either outcome is a small targeted host fix in jdk/text.rs, after
 which long-press selection should resolve — verify behaviorally
 (long-press then type replaces selection) + capture.
+## cont.472 — probe-obstruction is now systematic; final probe design requires long windows
+
+k9selF (60s, getLineForVertical/getOffsetForHorizontal tracing): zero
+hits, log total 68 lines — the run barely reached typing before kill.
+The post-typing obstruction (cont.468) is systematic at 55-90s windows:
+the interpreter's per-key recomposition churn delays input processing
+well past probe windows when MTRACE filtering is active. NEXT-WINDOW
+REQUIREMENT: run the cont.471 final probe with a 180s+ window and
+capture-hold verification — or better, first fix the performance leaf
+(per-key full recomposition churn is orders of magnitude slower than
+it should be even for an interpreter — the churn itself is a perf bug
+worth a census: each keystroke triggers full CoreTextField
+recomposition + relayout + paint of the entire screen, visible in the
+selE log as endless paint-LG529CI loops). THE PAINT CHURN IS A LEAD:
+paint should only fire on actual frame invalidation, not continuously
+— the selE log shows the same paint sequence repeating back-to-back
+hundreds of times with no input events in between. If the render loop
+repaints unconditionally, it starves input processing — a host-side
+frame-scheduling bug, possibly the same root as the input-event
+starvation pattern seen across all post-nav probes. Investigating the
+paint loop's driver (who invalidates vs who repaints unconditionally)
+may be higher-value than the selection leaf itself — it would explain
+AND fix the probe obstruction, the scrambled-edit races, and general
+interactivity simultaneously.
 
