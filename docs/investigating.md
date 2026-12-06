@@ -2610,3 +2610,24 @@ Next probe: trace the backstack mutation (NavControllerImpl backstack add) after
 the pill navigate vs the level-1 navigate — if the backstack never grows for
 AccountSetup, the failure is inside navigate()'s argument/route resolution (c);
 if it grows, the failure is composition/render (a/b).
+
+## cont.386 — calibration ground truth + nav#1 recomposes even at 30s: leaf is second-navigation recomposition (k9-boot/k9-late)
+
+Boot ground truth captured (docs/captures/k9-boot-welcome.png): welcome screen with
+"Get started" pill at capture (232,548) — and the successful tap was logical (173,480),
+establishing the vertical transform empirically: y_capture ≈ y_logical + 70 (titlebar
+offset, vertical scale ~1.0) while horizontal is the window-scale 1.311. The level-2
+pill at capture y286-326 is therefore logical y216-256 — the cont.379 grid's y240 row
+DID cover it, final confirmation that coordinates are not the leaf (independently
+already settled by correct-route navigation evidence). NEW KEY FACT: a single tap at
+30s — long after boot composition settles — still navigates AND visually recomposes to
+Add Account. Invalidation-driven recomposition therefore works at least once
+post-settling; the initial-composition-covering theory is dead. The leaf is precisely:
+SECOND-and-later navigation never recomposes. The first navigation's disposal
+(ForgottenCoroutineScope×31/PointerInputReset×11 noise) is the prime suspect for
+breaking the machinery the second recomposition would need — or the Recomposer's
+invalidation queue stops being drained after the first big disposal. Next probe:
+count Recomposer.runRecomposeAndApplyChanges (or the recomposition pump) across the
+two navigations — if recompositions fire for nav#1 but never for nav#2, the leaf is
+invalidation propagation/draining; if they fire but nothing changes, the leaf is
+inside composition content (the destination composable itself).
