@@ -1817,6 +1817,35 @@ pub(crate) fn call(
             "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/res/AssetFileDescriptor;" {
+        // Host-backed descriptors wrap whole assets — offset zero and
+        // unknown length are the truthful values for uncompressed reads.
+        match name {
+            "getStartOffset" => Some(Some(V::I64(0))),
+            "getLength" | "getDeclaredLength" => Some(Some(V::I64(-1))),
+            "close" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/usage/StorageStatsManager;" {
+        // No real per-volume accounting exists for the install store;
+        // report roomy constants so size-formatting paths render
+        // plausible numbers instead of crashing (fossify filemanager).
+        match name {
+            "getTotalBytes" => Some(Some(V::I64(64 * 1024 * 1024 * 1024))),
+            "getFreeBytes" => Some(Some(V::I64(32 * 1024 * 1024 * 1024))),
+            _ => None,
+        }
+    } else if class == "Landroid/telecom/TelecomManager;" {
+        match name {
+            // No telephony on the host — an empty account list is the
+            // truthful answer (fossify phone dialer setup).
+            "getCallCapablePhoneAccounts" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
     } else if class == "Landroid/content/RestrictionsManager;" {
         // Enterprise restrictions — absent any MDM the restriction set
         // is empty; guests iterate it and find nothing to enforce.
@@ -10815,6 +10844,14 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        // Dialog-scoped back dispatch: dialogs participate in the host
+        // window's back handling, so a fresh dispatcher object covers
+        // registration bookkeeping (fossify phone).
+        "getOnBackInvokedDispatcher" => Some(host(
+            vm,
+            "Landroid/window/OnBackInvokedDispatcher;",
+            HostState::Empty,
+        )),
         "getWindow" => {
             let w = args
                 .first()
@@ -17307,6 +17344,11 @@ fn graphics_call(
             Some(Some(vm.alloc_array("I", vec![])))
         }
         ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
+        // StateListDrawable/DrawableContainer drawables hand back their
+        // current child; for host-minted drawables there is no child
+        // chain, so the drawable itself is the truthful answer (null
+        // NPEs fossify filemanager icon setup, 4 hits per boot).
+        ("Landroid/graphics/drawable/Drawable;", "getCurrent") => Some(Some(args[0])),
         ("Landroid/graphics/drawable/Drawable;", "setLayoutDirection") => {
             // Store the direction and answer whether it changed — RTL
             // resolution machinery gates on the result (26 stub hits in
@@ -18653,6 +18695,10 @@ fn graphics_call(
             }))
         }
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
+        // Reusing a bitmap for a differently-sized decode target — the
+        // host backing store is size-agnostic, so a no-op preserves the
+        // object for the decoder to scribble into (fossify filemanager).
+        ("Landroid/graphics/Bitmap;", "reconfigure") => Some(None),
         ("Landroid/graphics/Bitmap;", "prepareToDraw") => Some(None),
         ("Landroid/graphics/Bitmap;", "getConfig") => Some(Some(lang::enum_const(vm, "Landroid/graphics/Bitmap$Config;", "ARGB_8888"))),
         ("Landroid/graphics/Bitmap;", "getAllocationByteCount") => {

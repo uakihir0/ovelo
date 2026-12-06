@@ -13055,3 +13055,14 @@ selection handles (needs a long-press probe — `hold` primitive exists).
 HARD-KEY TESTING RULE: scripts exercising dex key-input processing need
 >=2000ms inter-key gaps at current interpreter speed; 400ms races.
 
+
+cont.331 — fossify batch: Drawable.getCurrent, AssetFileDescriptor, StorageStats, Telecom, Bitmap.reconfigure, Dialog back dispatcher
+
+filemanager boot stubs 16→0: host-minted drawables answer themselves
+for getCurrent, whole-asset descriptors report offset 0/unknown length,
+StorageStats reports plausible constants, Bitmap.reconfigure is a no-op
+(host backing is size-agnostic). phone: empty telecom account list and
+a Dialog-scoped getOnBackInvokedDispatcher in dialog_call (an earlier
+placement in graphics_call never fired — receiver-class dispatch only
+reaches the graphics table for graphics families). libretrack's 26
+stubs are FlutterJNI natives — structural, needs the Flutter engine.
