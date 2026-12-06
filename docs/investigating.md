@@ -3668,3 +3668,39 @@ the swallowed exception inside the emit death window (cont.425) should
 surface with class+message. That determines the fix. If getProgressMessage
 entries appear and return cleanly, the death is in Show construction or
 setValue instead — narrow further with EXDBG=MutableStateFlow.
+
+## cont.427 — RESUME POINT 9: epilogue death = check-cast Class->Comparable in invokeSuspend$lambda$6
+
+kp375 THROWDBG GOLD: the post-action epilogue
+(DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend$lambda$6)
+dies with `check-cast Ljava/lang/Class; -> Ljava/lang/Comparable` —
+thrown TWICE (two actions), rethrown through ResultKt.throwOnFailure —
+the epilogue NEVER COMPLETES: mActionRunning never decrements, stop
+emission never happens, hide() never fires, panels never dismiss. This
+is THE dismiss-chain root cause. onActionFinished fires because listener
+emission precedes the cast failure inside the same lambda.
+FULL KOTLIN SOURCE of the epilogue now at
+docs/reference/DatabaseTaskNotificationService.kt (fetched from upstream
+Kunzisoft/KeePassDX master) — the lambda: result.data Bundle ops ->
+listener emission -> finally { saveDatabaseInfo / removeIntentData /
+updateSavingActionRunning(increment=false) /
+TimeoutHelper.releaseTemporarilyDisableTimeout / checkTimeAndLockIfTimeout
+-> maybe startService(Intent(applicationContext,
+DatabaseTaskNotificationService::class.java)) }. KEY SUSPECT: the only
+java.lang.Class object in the lambda is `DatabaseTaskNotificationService::
+class.java` — kotlin ::class.java intrinsic. THEORY: a host type-
+confusion upstream puts a Class object in a slot where bytecode expects
+Comparable — possibly our Reflection.getOrCreateKotlinClass/.java or
+our Intent(Context,Class) ctor or kotlin `!!`/when machinery. NOTE the
+SECOND suspicious throw in kp375: ClassNotFoundException
+Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl at Reflection.<clinit>
+— kotlin reflection partially broken in ovelo — supports the reflection-
+intrinsic theory. ALSO: StringIndexOutOfBounds at StringUtil.
+toFormattedColorInt (index 0 length 0) — separate minor leaf.
+NEXT STEPS in order: (1) disassemble lambda$6 (472 instrs) and find the
+exact check-cast instruction + what feeds it — ovelo-dex tooling or
+python dex parse; the dex is in the keepass apk in ~/ovelo-test-assets.
+(2) Test the theory cheaply: EXDBG=Reflection or implement/fix the
+kotlin-reflection stub so ::class.java is sane. (3) Whatever the cast
+site — verify the epilogue completes -> mActionRunning decrements ->
+the stop/hide chain -> panel dismisses -> rows visible -> row tap.
