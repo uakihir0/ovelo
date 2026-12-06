@@ -737,11 +737,17 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         ("Landroid/content/pm/PermissionInfo;", P_PKG_PERMISSIONS),
         ("Landroid/content/pm/FeatureInfo;", P_PKG_FEATURES),
         ("Landroid/content/pm/ConfigurationInfo;", P_PKG_CONFIGS),
-        ("Landroid/content/pm/Signature;", P_PKG_SIGNATURES),
     ] {
         let empty = arr(vm, class, vec![]);
         pseudo_set(vm, h, key, empty);
     }
+    // Installed packages always carry at least one signer in real Android —
+    // apps read `signatures[0]` for fingerprint checks (NetGuard's
+    // Util.getFingerprint et al.) and an empty array crashes them with
+    // ArrayIndexOutOfBoundsException. Mirror the SigningInfo surface.
+    let sig = host(vm, "Landroid/content/pm/Signature;", HostState::Empty);
+    let sigs = arr(vm, "Landroid/content/pm/Signature;", vec![sig]);
+    pseudo_set(vm, h, P_PKG_SIGNATURES, sigs);
     if let Some(info) = installed.as_ref() {
         let write_array = |vm: &mut Vm, field: &str, value: V| {
             named_field_write(vm, h, "Landroid/content/pm/PackageInfo;", field, value);
