@@ -1920,3 +1920,23 @@ state transitions, which is a separate large feature.
   frames in the RV subtree place rows outside their own viewport clip — no
   client-side math can compensate; the layout writer side must be made
   consistent (drive_dex_layout_pass vs dex-layout chain).
+
+## cont.340 — BREAKTHROUGH: row tap → EntryActivity end-to-end (kp248)
+- Rapid-fire clickview schedule (Entry1 x5 at 20s intervals post-unlock) beats
+  the auto-lock race: the scan found the row container
+  `Landroidx/constraintlayout/widget/ConstraintLayout;` (h401733) repeatedly
+  and performClick dispatched — `EntryActivity (started)` appears in the log.
+  Row tap → entry detail flow is PROVEN end-to-end for the first time.
+- tapview-match instrumentation settled the coordinate-space question
+  empirically: the unlock Button's stored frame is parent-relative
+  (272,0)-(360,48) and ancestor accumulation added ~zero — the resolved center
+  (316,24) MATCHES the rendered reality (button genuinely at screen top
+  because the TIL chain is vertically collapsed). Hit-test coordinate math is
+  consistent; the leaf is the TIL-chain measure collapse itself, not spaces.
+- Font-metrics hypothesis checked and relaxed: measureText uses real bitmap
+  glyph advances and getFontMetrics returns size-scaled heuristics — not a
+  zero-stub. TIL vertical collapse (h 33-51 vs ~70 expected) cause still open;
+  suspects: measure-order vs EditText height resolution inside TIL.onMeasure.
+- Probe-hygiene note: input probes MUST NOT overlap — kp249 (MEASDBG, no
+  script) overlapped kp248 and its idle vault-picker window polluted
+  screenshots. Kill all ovelo-copy before launching any probe.
