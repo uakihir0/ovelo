@@ -2112,3 +2112,12 @@ state transitions, which is a separate large feature.
   beyond clipping (content capture or overlay coverage).
 - Row stack geometry confirmed correct: rows at y 0/56/112 in RV at
   (0,375,360,1996) — on-screen positions — leaf is purely paint-side.
+
+## cont.356 — overlay cover hypothesis
+- The "Database opened" overlay composites as a MATCH_PARENT overlay layer
+  (guest.rs overlay path) — if its root carries a solid dark background at
+  full-window size it covers the row list beneath regardless of row paint
+  correctness. Rows at y375-543 logical sit exactly under the observed dark
+  box. Snackbar should auto-dismiss via async callback (kotlinx leaf) AND
+  should be small/bottom-anchored — both its persistence and size trace
+  back to known leaves (kotlinx async starvation + measure collapse).
