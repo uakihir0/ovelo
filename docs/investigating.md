@@ -3201,3 +3201,30 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   path, or keepassdx explicit BC usage — probe with EXDBG covering the
   caller chain (unfiltered trigger invisible in kp331 because the BC-only
   filter drops non-BC frames).
+
+## cont.404 — trigger identified + bypass plan sketched (not yet implemented)
+
+- TRIGGER FOUND (jadx com/kunzisoft/encrypt/CipherFactory.java): static
+  clinit does `Security.removeProvider("BC"); Security.addProvider(new
+  BouncyCastleProvider())` — runs at first getAES, i.e. exactly after
+  "Start decrypting database content..." — matches the stall point. The EC
+  spin is inside the BouncyCastleProvider dex constructor/registration
+  chain (curve parameter validation + WNAF precompute).
+- ovelo already drops `Security.addProvider` host-side ("accepted and
+  dropped") and host-implements `Cipher.getInstance` AES/CBC — BUT the dex
+  constructor `new BouncyCastleProvider()` still runs before the call,
+  and that's where the spin lives.
+- Concurrent session is already fixing BC arithmetic correctness from the
+  op-semantics side (see ECConstants.ONE note at lib.rs:13947, compareTo
+  fix at mod.rs:3029). COMPLEMENTARY bypass plan (do not collide):
+  intercept construction of `Lorg/bouncycastle/jce/provider/BouncyCastleProvider;`
+  behind experiment flag (e.g. OVELO_BC_STUB) — skip the dex constructor
+  body; verify vault opens. RISK: Twofish vaults genuinely need BC crypto —
+  bypass breaks them; AES vaults (both test vaults) don't care. If bypass
+  proves the decrypt+parse completes, the leaf is fully severed while the
+  arithmetic correctness work proceeds in parallel for the general case.
+- OPEN convergence question: kp333 (AOT off) spun in same helpers but
+  reduceWordWise appears — reduction phase reached within modMultiply —
+  cannot yet distinguish infinite loop from astronomically slow (scalar
+  mult in affine coords is legitimately huge in an interpreter). The stall
+  pcs cycling the same small helper set is consistent with both.
