@@ -13241,4 +13241,43 @@ typing, del, backspace, notes-typing, notes-persist), dexrt 298/298,
 framework 26/26. No code changes needed for probes since — all green
 stands. Remaining work queue: this leaf fix + regression guard,
 then the census-new-axis unit (interactive workloads) per cont.451.
+## cont.465 — CORRECTION: layoutResult DOES propagate (4 fresh generations observed) — selection leaf is not state staleness
+
+Decisive probe k9selB2 (MTRACERET=getLayoutResult — note: ret lines
+print `Class;;.method` with a doubled semicolon, so class-qualified
+MTRACERET filters never match — use the bare method substring; same trap
+family as the MTRACE filter lesson, now documented):
+getLayoutResult returns evolve through the run —
+I32(0) (initial null) → h79381 (x16) → h84934 (x72, the typing era) →
+h72960 (x10) → h68749 (x37). The state write propagation WORKS — fresh
+TextLayoutResult objects reach LegacyTextFieldState on every
+recomposition. The cont.464 staleness theory for the selection leaf is
+WRONG as stated — and `setLayoutResult` does not exist in the dex at all
+(property is delegate-based `textLayoutResult$delegate`; R8 inlined the
+setter — a probe-filtering lesson: verify method existence in the dex
+before interpreting zero-hits as evidence).
+
+REMAINING CANDIDATES for the zero-resolution in the selection path
+(hold queries correct coords x52 but gets offset 0):
+(a) FLAG SEMANTICS: the caret path calls carry trailing `i1` args while
+    the selection/hold path carries `i0 i0` — if that boolean selects
+    the resolution direction/bounding-box mode, the i0 path may hit a
+    dex-fidelity bug in the reverse lookup branch (the forward branch,
+    used by the caret, provably works — I32(1) for the x60 tap).
+(b) SHARED-MUTATION: within-run the same MultiParagraph object serves
+    both pre-typing and post-typing queries (sel5: h79174 for both) —
+    layout objects may be stable wrappers whose internal data updates;
+    if the internal update path is broken the resolution reads empty
+    geometry even though the wrapper is current. Consistent with all
+    evidence including correct rendering (drawing reads layout data
+    directly, resolution reads derived structures).
+
+NEXT PROBE PRECISE: MTRACEA+MTRACERET on the MultiParagraph-internal
+offset resolution helpers (getLineForVerticalPosition, the
+paragraph-impl getOffsetForPosition) during a hold — if the inner
+lookup receives correct y/x but the line index or glyph run is empty,
+the leaf is (b) internal layout data; if the inner computation returns
+correct intermediate values but the outer composes zero, the leaf is in
+the flag-handling branch (a). Filter strings exist in the dex —
+verified getWordBoundary/getLineStart/getLineEnd all present.
 
