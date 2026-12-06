@@ -12735,3 +12735,38 @@ TypedArray use. Next probe: eprintln the resolved value at 2248 under
 THEMEDBG and compare with what the activity context carries at the
 failing obtainStyledAttributes — pin whether zero is assigned or
 clobbered.
+## cont.453 — post-fix validation: gates 6/6 green; caret-positioning leaf narrowed to the offset/selection-write boundary
+
+Full gate suite on the thread-id fix: **run-all-gates.sh exit 0 — all 6
+PASS** (canonical-sweep byte-exact incl. K-9 52573374…, typing, del,
+backspace, notes-typing, notes-persist). No regressions from the tid
+semantics change. dexrt 298/298, framework 26/26.
+
+Capture-dependent path verification (kicker item 2), three layers:
+(1) TextFieldKeyInput.value writes (TRACE_FIELD re-measure of the
+    cont.364 wall): still constructor-time `<init>` writes only — BUT
+    now with fresh typed values: obj=78270 ← value handle 78379 (a
+    post-keydown recomposition reconstruction, vs the initial shared
+    empty 72651). The capture mechanism is reconstruction-per-
+    recomposition rather than field-update — correct either way: the
+    captured value is now FRESH, which is what matters.
+(2) CARET POSITIONING behavioral test (k9caret/caret2): type abcdef,
+    tap mid-text, type XY — result "abcdefXY" (XY appended at end) in
+    both capture-geometry variants → caret does NOT move on tap. New
+    leaf recorded, narrower than before the tid fix.
+(3) Tap-chain probe (k9sel2) — the processing chain RUNS end-to-end:
+    tapPressTextFieldModifier starts, PressGestureScopeImpl.
+    tryAwaitRelease + release fire, **TextLayoutResultProxy.
+    getOffsetForPosition → MultiParagraph.getOffsetForPosition fire**
+    (the tap position is converted to a text offset), TapGestureDetector
+    reset/tryAwaitRelease completes, InputMethodManager.updateSelection
+    syncs. Yet no `setSelection$ui_text` write appears in the tap window
+    (they only ever come from EditCommand.applyTo during typing).
+    Remaining candidates: (a) getOffsetForPosition returns a wrong
+    offset (layout metrics degenerate → end-of-text), so the selection
+    write is a no-op or lands at end; (b) the write happens through a
+    path my filters miss; (c) the write fires but is then overwritten
+    back to end by the value-sync logic. MTRACERET probe on
+    getOffsetForPosition return values running (k9sel3) — decisive for
+    (a) vs (b/c).
+
