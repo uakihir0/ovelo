@@ -2931,3 +2931,28 @@ navigation-sized invalidations produce, failing-first.
 - kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
 - Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
 - Also unexplained: events array is built eagerly, so total size is known — if pos never advances, END_DOCUMENT never arrives and the loop can't break. Verify by checking what next() returns at pos=154 in a unit repro: feed nested1 XML plaintext into the host parser directly in a dexrt test.
+
+## cont.395 — probe artifact discovered + nested1 stall refined to pre-parse decrypt phase
+
+- RESTART ARTIFACT: the VM restart wiped `.ovelo-picked/` physical copies —
+  vault content URIs resolved to MISSING files. kp324's flat7 "stall" was
+  this artifact, not a regression. Copies must be recreated after any VM
+  restart: `cp <name>.kdbx .ovelo-picked/<hash>-<name>.kdbx` for each history
+  row (hashes: flat7=87cef5b41530a0a9, nested1=aabbccdd11223344, keepass=
+  2ed9bc9aff31d854+53fa79f08ddbc7ef).
+- nested1 stall (kp321/322/323, file present): consistently zero RAF events,
+  no xml dump — read_reader_text never returns OR is never reached. METHDBG
+  on readBytesLength/readSafeBlock shows ZERO hits — CAVEAT: stream_read_all
+  uses invoke_no_host which bypasses the invoke_inner methdbg tracer, so
+  inner-loop reads are invisible regardless; but the FIRST readBytesLength
+  calls in openDatabase (header hash + header hmac, on the raw stream) are
+  normal dex invokes and SHOULD trace — zero hits suggests the stall is
+  BEFORE them: cipher init (`getCipher(2, finalKey, encryptionIV)` with
+  ForcePaddingCompatibility) or even the getCipherEngine chain.
+- OVELO_HOSTIO changes nothing — IO dispatch delivery is not the leaf.
+- 97-100% CPU during stall — could be dex spin or normal event-loop burn
+  (unverified baseline).
+- Host-parser semantic deviation noted for later: isEmptyElementTag returns
+  true for `<A></A>` paired form (real KXmlParser: true only for `<A/>`);
+  switchContext consumes an extra token when true — desync risk IF kdbx xml
+  uses paired-empty form for container elements (unverified either way).
