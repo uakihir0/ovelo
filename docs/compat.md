@@ -10744,3 +10744,19 @@ the compose snapshot state with deliberately no-op bodies: without the
 acceleration getValue returns null (fails under OVELO_SNAPFAST=0 — negative
 control verified); with the default-on acceleration the written value round-trips.
 Guards the cont.294-295 fix against regression. dexrt 281/281, framework 26/26.
+
+## cont.297 — backspace/edit-ops census unit deferred with evidence: focus-tap nondeterminism blocks the probe, not the edit path
+
+Attempted unit: extend typing verification to editing operations — script variant
+types `test@example.com` then sends 5× KEYCODE_DEL (67), expecting visible text
+to shorten to `test@exampl` (/tmp/k9-backspace-script.txt, readback-based
+verification design). BLOCKED before reaching the edit path: 2/2 probe runs
+(/tmp/k9bs.log, /tmp/k9bs2.log) showed `focused_edit=None` on EVERY key including
+the typing portion — the initial focus taps never landed — while the identical
+tap sequence in tools/typing-verify.sh passed 2/2 in the same window (tv5/tv6,
+exit 0, 114 columns). The flake is the documented navigation/focus
+nondeterminism (cont.232-235), not the snapfast change and not the edit path.
+RESUME CONDITIONS: the focus-tap hit-verified stepping unit (designed cont.235)
+must land first — deterministic focus acquisition — then this edit-ops probe
+runs unchanged. The snapfast write-path fix is unaffected: typing-verify passes
+repeatedly with it default-on.
