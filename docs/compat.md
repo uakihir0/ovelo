@@ -11586,3 +11586,21 @@ Parallel session owns the kotlinx IO-continuation leaf (cont.368-371)
 method census on current main (the R8-merge artifact caveat of
 cont.307 applies) and mine unimplemented/stubbed hot methods outside
 the parallel-owned coroutine/dispatch machinery.
+
+## cont.328 — OVELO_MCOUNT counting method census
+
+New instrumentation: OVELO_MCOUNT counts every dex invoke per method
+and dumps the top 40 every 500k invokes to stderr (midx-keyed counting,
+names resolved at dump time; mutex-protected, debug-only). First K-9
+boot capture (boot window): Object.<init> 19.7k dominant, then
+Unsafe.getObjectVolatile/ConcurrentHashMap machinery 9.5k,
+Intrinsics.areEqual 9k, and a notable reflection cluster —
+ClassBasedDeclarationContainer.getJClass 5.1k, Class.isPrimitive 4.6k,
+ktor ParserKt.getJavaObjectType 4.5k, Koin Module.equals 4.2k,
+KClassExtKt.getFullName 2.1k — the KClass-keyed machinery the cont.306
+Class-equality fix serves. StackTraceElement.getClassName at 3.8k is
+anomalous (something builds throwables in a hot path — worth a census
+unit). Long.numberOfTrailingZeros 2.6k and other small intrinsics are
+host-acceleration candidates. The threshold constant is 500k invokes;
+the first run at 4M never fired within a boot window — documented so
+the next user does not conclude the instrumentation is broken.

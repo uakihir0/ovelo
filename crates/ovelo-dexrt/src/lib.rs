@@ -8017,6 +8017,37 @@ impl Vm {
                 eprintln!("[inv] {}", self.describe_method(midx));
             }
         }
+        // OVELO_MCOUNT: counting method census — every dex invoke bumps
+        // a per-method counter; every 4M invokes the top 40 dump to
+        // stderr. Mining hot unimplemented/stubbed methods starts here
+        // (cont.328).
+        static MCOUNT_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *MCOUNT_ON.get_or_init(|| std::env::var_os("OVELO_MCOUNT").is_some()) {
+            static COUNTS: std::sync::OnceLock<std::sync::Mutex<(u64, std::collections::HashMap<u64, u64>)>> =
+                std::sync::OnceLock::new();
+            let dump = {
+                let mut g = COUNTS
+                    .get_or_init(|| std::sync::Mutex::new((0, std::collections::HashMap::new())))
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                g.0 += 1;
+                *g.1.entry(midx as u64).or_insert(0) += 1;
+                if g.0 % 500_000 == 0 {
+                    let mut top: Vec<(u64, u64)> = g.1.iter().map(|(k, v)| (*k, *v)).collect();
+                    top.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+                    top.truncate(40);
+                    Some((g.0, top))
+                } else {
+                    None
+                }
+            };
+            if let Some((total, top)) = dump {
+                eprintln!("[mcount] total={total}");
+                for (m, c) in top {
+                    eprintln!("[mcount] {c:>9} {}", self.describe_method(m));
+                }
+            }
+        }
         let mtrace = crate::dbg_value("OVELO_MTRACE");
         if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
