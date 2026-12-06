@@ -6031,7 +6031,34 @@ pub(crate) fn call(
                 // FLASH_INFO_STRENGTH_MAXIMUM_LEVEL through Key objects;
                 // expose one capable virtual torch instead of failing camera
                 // acquisition on a desktop host without camera hardware.
-                Some(Some(super::boxed_integer(vm, 10)))
+                // Capability-list keys however carry int[] — phyphox reads
+                // REQUEST_AVAILABLE_CAPABILITIES and check-casts to [I, so a
+                // scalar Integer here crashed experiment loading. Branch on
+                // the key's name when it is readable.
+                let keyname = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(kh) if kh != 0 => Some(kh),
+                        _ => None,
+                    })
+                    .and_then(|kh| match vm.heap.get(kh) {
+                        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                            let keys = vm.field_keys_named("mName", "Ljava/lang/String;");
+                            keys.iter()
+                                .filter_map(|(_, k)| fields.get(k).copied())
+                                .find_map(|v| super::sv(vm, v))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                if keyname.contains("availableCapabilities") || keyname.contains("capabilities") {
+                    // Empty capability set: no depth output, no raw — the
+                    // virtual torch exposes flash only.
+                    Some(Some(arr(vm, "[I", vec![])))
+                } else {
+                    Some(Some(super::boxed_integer(vm, 10)))
+                }
             }
             ("Landroid/hardware/camera2/CameraManager;", "setTorchMode")
             | ("Landroid/hardware/camera2/CameraManager;", "turnOnTorchWithStrengthLevel")

@@ -10690,3 +10690,21 @@ first. NEXT: instrument the adapter/category addExperiment entry to log
 receiver nullness and the caller chain; disassemble
 ExperimentsInCategory.addExperiment to see whether it iterates a collection
 (which points to (a)) or passes the parameter straight through.
+
+### phyphox UPDATE — insertElementAt FIXED the NPE; residual leaf is camera2 key typing
+
+The Vector.insertElementAt sig-forwarding fix (PR #615) eliminated the
+null-title NPE completely: all 67 experiment files parse, adapters populate,
+boot reaches `onPostResume` + window dispatch. Residual crash:
+`check-cast Integer -> [I` in DepthInput.hasDepthOutput — phyphox reads
+`CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES` and casts to int[].
+The host `CameraCharacteristics.get` returns boxed Integer(10) for every key.
+A name-based dispatch was attempted but does not fire: the Key objects are
+host-side artifacts of framework statics — sget of REQUEST_AVAILABLE_CAPABILITIES
+never reads a dex object carrying mName, so the key is opaque. NEXT: mint
+typed keys in the CameraCharacteristics static surface itself — when the
+host resolves the static field it knows exactly which capability key it is,
+so type-tag the minted key object (HostState::Slot with a key id) and have
+`get` dispatch int[] vs Integer on that tag. Array-typed keys:
+REQUEST_AVAILABLE_CAPABILITIES, CONTROL_AVAILABLE_MODES, etc. — scalar keys
+keep the Integer path. Empty int[] is correct for desktop (no depth sensor).
