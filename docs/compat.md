@@ -12291,4 +12291,24 @@ captures the TextFieldValue at composition time and recomposition never
 refreshes it because modifier-update equality or observation starvation
 keeps the stale capture — if confirmed, the correct fix is in the dex
 snapshot observation/equality path, not in input dispatch.
+## cont.359 — sharper anomaly: write7's old contradicts write6's new within the SAME session
+
+Re-reading the cont.357 chain: receiver h82899 is the same TextInputSession
+throughout. write6 (the post-typing write-back) commits new=h78090 — so
+the very next session-state read should observe h78090. write7 (the
+delete) instead passes old=h65209. Either (a) the session's stored field
+write in updateState does not stick in the dex interpreter (a write-hole —
+the same family as cont.290's lost writes), or (b) the old value passed to
+updateState is not read from the session's stored field at all but from a
+second captured reference held by the caller (CoreTextField's composition
+state), which is itself stale. Both readings keep the leaf in the same
+object-identity/write-visibility family; they differ in which layer to
+fix. Discriminator: MTRACERET the session's getValue-equivalent read
+immediately after write6 — if it returns h78090 the write sticks and the
+leaf is the caller-side captured reference; if it returns something older,
+the write itself is lost in the interpreter and this is a dexrt field-write
+bug — a much smaller, directly fixable leaf. ALSO note: typing writes pass
+old=null (should be the previous value) — the session never observes its
+own prior state even in the working path, suggesting the old-value argument
+semantics themselves may be mis-wired rather than the storage.
 
