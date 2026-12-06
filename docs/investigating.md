@@ -3396,3 +3396,24 @@ measure collapse (only the button survives), (b) GroupActivity rows/panels
 never drawn — the rendering leaf is now THE user-facing blocker for the
 row-tap -> EntryActivity chain. Capture method: plain macOS `screencapture
 -x` while the probe window is up — no special tooling needed.
+
+## cont.413 — RESUME POINT: GroupActivity rendering leaf hunt
+
+State: parse + epilogue + all three vaults SOLVED (cont.409-411). kp364
+screenshot proves the remaining user-facing blocker: after a fully
+successful run the window still shows the collapsed unlock screen —
+GroupActivity content never reaches the display.
+
+Where the hunt stands: frame production calls `unlock_and_post` in
+crates/ovelo-framework/src/root.rs and crates/ovelo-dexrt/src/jdk/view.rs;
+`Presenter::display_layers` (crates/ovelo-host/src/present.rs) exists but
+is NOT called from main.rs — so the app likely uses the single-surface
+`display` path. NEXT STEPS in order: (1) read root.rs frame production —
+which activity's view tree it rasterizes and whether it re-targets when
+GroupActivity starts (suspect: stuck on the first activity's decor view);
+(2) check whether the new activity's canvas ops post frames at all —
+FRAMEDBG lives in crates/ovelo-cli/src/main.rs and jdk/view.rs; (3) the
+earlier row-level evidence (measured 56px, text bound, visible, correct
+coords, capture empty/0x0 — cont.39x) may be downstream of the
+wrong-activity frame production rather than a row-composite bug. Verify
+(1) first — it's the cheapest decisive experiment.
