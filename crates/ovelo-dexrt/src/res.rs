@@ -407,6 +407,7 @@ impl ApkResources {
                 res.plurals.entry(k).or_insert(v);
             }
         }
+        seed_framework_styles(&mut res);
         Some(res)
     }
 
@@ -610,6 +611,31 @@ impl ApkResources {
     /// Parent style res_id, for debugging resolution chains.
     pub fn style_parent(&self, style_id: u32) -> Option<u32> {
         self.styles.get(&style_id).map(|s| s.parent)
+    }
+
+    /// Debug/diagnostic view of a style entry: `(parent, items)`.
+    pub fn styles_dbg(&self, style_id: u32) -> Option<(u32, Vec<(u32, EntryValue)>)> {
+        self.styles
+            .get(&style_id)
+            .map(|s| (s.parent, s.items.clone()))
+    }
+
+    /// Debug accessor resolving a style key name to its resource id.
+    pub fn style_id_by_name(&self, name: &str) -> Option<u32> {
+        self.style_by_name.get(name).copied()
+    }
+
+    /// Diagnostic scan: every style id whose own items define `attr_id`,
+    /// with the style's key name.
+    pub fn styles_with_attr(&self, attr_id: u32) -> Vec<(u32, String)> {
+        let mut out = Vec::new();
+        for (sid, s) in &self.styles {
+            if s.items.iter().any(|(k, _)| *k == attr_id) {
+                out.push((*sid, self.entry_names.get(sid).cloned().unwrap_or_default()));
+            }
+        }
+        out.sort();
+        out
     }
 
     /// `<plurals>` entry → the item for `quantity`. CLDR plural rules
@@ -960,3 +986,56 @@ pub fn framework_color(res_id: u32) -> Option<u32> {
     }
 
 }
+
+/// App theme chains terminate in platform styles (package `0x01`) that the
+/// apk doesn't bundle — real Android resolves them from framework-res, so
+/// the parent walk continues into `android:Theme` and finds framework attrs
+/// like `textAppearance`. Without those entries the chase dies at the first
+/// framework parent and material components' theme-enforcement checks throw
+/// (`This component requires that you specify a valid TextAppearance
+/// attribute`), collapsing every material custom view into a hollow host
+/// stub. Seed missing framework style parents with the base framework theme
+/// items that real `android:Theme` defines.
+fn seed_framework_styles(res: &mut ApkResources) {
+    let reference = |data: u32| EntryValue {
+        data_type: 0x01,
+        data,
+        string: None,
+    };
+    let boolean = |data: u32| EntryValue {
+        data_type: 0x12,
+        data,
+        string: None,
+    };
+    // `android:Theme` items confirmed in framework-res themes.xml — keep this
+    // conservative: only attrs the framework theme really defines, so
+    // resolution never invents theme-level values real Android wouldn't find.
+    let framework_items: Vec<(u32, EntryValue)> = vec![
+        (0x0101_0034, reference(0x0103_0063)), // textAppearance → @android:style/TextAppearance
+        (0x0101_0035, reference(0x0103_0064)), // textAppearanceInverse → TextAppearance.Inverse
+        (0x0101_0057, boolean(0)),             // windowIsFloating → false
+    ];
+    let mut missing: Vec<u32> = res
+        .styles
+        .values()
+        .map(|s| s.parent)
+        .filter(|p| (p >> 24) == 0x01 && *p != 0 && !res.styles.contains_key(p))
+        .collect();
+    missing.sort_unstable();
+    missing.dedup();
+    for id in missing {
+        res.styles.entry(id).or_insert(StyleDef {
+            parent: 0,
+            items: framework_items.clone(),
+        });
+    }
+    // Seed the referenced appearance styles so downstream resolution of the
+    // textAppearance value itself doesn't hit a missing entry either.
+    for id in [0x0103_0063u32, 0x0103_0064] {
+        res.styles.entry(id).or_insert(StyleDef {
+            parent: 0,
+            items: Vec::new(),
+        });
+    }
+}
+
