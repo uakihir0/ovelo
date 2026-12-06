@@ -2192,3 +2192,9 @@ state transitions, which is a separate large feature.
 - Toast pinning merged (walk recursion skips popup roots; pinned frame re-applied per sweep): correct for real toasts, but kp285 validation shows the "Database opened" panel is NOT a Toast — `toast` appears 0 times in the probe log. Panel is a Snackbar whose auto-dismiss depends on kotlinx coroutine resumption (leaf 5).
 - Toast pin fix remains valid hardening (popups must not be inflated by the activity measure pass).
 - Queue flood: `TextInputLayout$3` self-reposts 2886x on main while coroutine continuations execute only 8x — the flood starves continuations. Next fix: per-runnable-instance repost cap in the main drain (continuations are distinct objects, so a per-object cap doesn't affect them).
+
+## cont.369 — Repost cap validated: flood is not the sole blocker
+
+- kp286 (repost cap default 400): visual unchanged — "Database opened" Snackbar still covers the row area, onActionRun 0x (previously 1/12, within variance). TextInputLayout log noise reduced but the Snackbar still never dismisses.
+- Conclusion: the main-queue flood is real but NOT the root cause of coroutine continuation starvation. The continuations (DispatchedContinuation instances) must be failing to resume for a deeper reason — candidates: (a) resumeWith fires but the continuation's state machine hits a stubbed/unsupported API and never completes, (b) the completion path that would dismiss the Snackbar (SnackbarManager callback) is itself a stub, (c) the delay-based dismissal uses coroutine_sleepers that never get promoted.
+- Next probe should use OVELO_DRAINDBG=1 + count actual TextInputLayout reposts vs continuation executions to verify the cap engages, then trace the snackbar dismiss path specifically: SnackbarManager/Handler postDelayed with 2750ms duration — check whether delayed_runnables promotion reaches it.
