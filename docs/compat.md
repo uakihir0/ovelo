@@ -13341,3 +13341,226 @@ chain (state propagation already exonerated per cont.465).
 All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
 framework 26/26.
 
+
+
+land in correct causal order never resolve through the chain. The write side
+is healthy end-to-end (cont.281-290). The bypass semantics are CORRECT for the
+dominant single-generation case; snapshot isolation fidelity within nested
+mutable snapshots is the accepted tradeoff, to be revisited when the dex-level
+root is fixed.
+
+## Deferred: GL/native app set (concrete needs recorded)
+
+These apps were concretely attempted and are deferred on the same host
+gap — no live GLES context behind the EGL/ANativeWindow object model.
+Exact needs per app:
+
+| App | Package | Blocker — exactly what is needed |
+|-----|---------|----------------------------------|
+| Mindustry | `io.anuke.mindustry` | libGDX game: needs a live GLES2 context on the EGL surface wiring (context creation, swap buffers, shader compile+link, texture/vertex batching at interactive rate). Object model exists; no GL command execution backend. |
+| Shattered Pixel Dungeon | `com.shatteredpixel.shatteredpixeldungeon` | Same libGDX GLES2 gap as Mindustry. |
+| 2048 (AndStatus) | `org.andstatus.game2048` | KorGE: GLES2 texture/vertex pipeline partially works (splash renders) — needs the remaining draw-call coverage plus interpreter/JIT throughput for per-frame batching. |
+| libGDX tictactoe | `com.emmanuelmess.tictactoe` (libGDX) | Same GLES2 live-context gap. |
+| VLC | `org.videolan.vlc` | libvlcjni native `.so` loading: needs the ARM64 ELF loader/JNI bridge completion for real native code execution (partial JNI loading exists — NewPipe's libsqliteJni loads and JNI_OnLoad runs). VLC is additionally blocked on its native video/output pipeline beyond mere loading. |
+
+Unblock path (large, user-deferred): real GLES implementation — the user
+has explicitly deferred shader/GL work as a TODO ("大工事"; no
+approximations allowed).
+## Sweep validation batch (2026-12-06, keychain-clean captures)
+
+Validated with the password-watchdog sweep (captures free of the
+SecurityAgent keychain prompt — the prompt requires the login password
+typed before "Always Allow" registers; unsigned-binary rebuilds change
+the cdhash so the whitelist does not survive recompiles):
+
+- Working: krasilnikov.alexey.cryptopass (generator UI + slider),
+  hpl.apps.android.math (full calculator keypad),
+  io.github.lydavid.musicsearch (dark UI, recent searches),
+  io.github.zk_haunt.twistcubee (complete 3D-cube-puzzle menu),
+  de.duenndns.gmdice (full dice roller), com.bobek.compass (needle),
+  com.chessclock.android / com.biotstoiq.haya (timer UIs),
+  dev.alcini.cprbeat (02:00 + START), dk.dustytales.sixshooter
+  (revolver + SPIN), ac.stresa.uturn (terminal-style green text),
+  eu.veldsoft.tri.peaks (partial — menu blocks render glitchy)
+- Blank/white screen: im.vector.app (Element — famous app, white),
+  exe.bbllw8.anemo, live.fourthepeople.keeply,
+  com.tananaev.calculator, anupam.acrylic, app.chompass,
+  dev.scarf.gc, com.neumorphic.calculator, S.N.A.K.E
+- Black screen (GL/native class, deferred): io.anuke.mindustry
+- org.fossify.calendar: month-view chrome renders (day-of-week header,
+  month navigation) after the stranded-alpha restore; the custom
+  MonthView day grid does not draw yet (investigating whether the
+  days data or the onDraw dispatch is missing)
+## 2026-12-07 — special-effects completion drive unlocks the fossify suite
+
+Driving dex-side completion on tag-discovered special-effects controllers
+(commit 65e86be2) released R8-obfuscated fragment state machines that
+previously parked in AWAITING_ENTER_EFFECTS — fragments now reach RESUMED
+and their data-fill chains run. Screenshot-verified working after the fix:
+
+- org.fossify.calendar — full month grid (day numbers, week pills, nav)
+- org.fossify.filemanager — folder list with item counts
+- org.fossify.messages — correct empty-conversations state
+- org.fossify.notes — note editor
+- org.fossify.clock — digital clock face with date
+- org.fossify.math — full calculator keypad
+- org.fossify.musicplayer — track count + bottom tabs
+- org.fossify.gallery / paint — partial (sparse content, chrome renders)
+
+Related primitive fixes: StringBuilder.append(char) now preserves
+surrogate pairs via sentinel parking (ef009483); reader read(char[]) is
+bounded by the destination array (a1596b0f). The kotlinx-serialization
+JSON positional drift after non-BMP characters (F-Droid sync blocker)
+remains under investigation — all lexer-visible string primitives
+verified correct; suspicion is on the network/reader byte pipeline.
+## 2026-12-08 — sweep batch: HashDroid, flashlight, littlemusicplayer
+
+Verified rendering/functional this window:
+- `com.hobbyone.HashDroid` — full form UI: tab row (Hash a text / Hash a file /
+  Compare hashes), hash-function selector, input field, uppercase checkbox,
+  Calculate/Clear buttons.
+- `com.simplemobiletools.flashlight` — flashlight control screen with torch
+  icon and brightness/strobe toggles.
+- `com.martinmimigames.littlemusicplayer` — instructions + permissions
+  sections fully render.
+- `com.github.premnirmal.tickerwidget` — partial: header "Today Stocks" and
+  bottom nav render; feed content empty (network/async chain).
+
+Blank/not rendering: `com.neumorphic.calculator` (white),
+`com.gt610.lunadial` (white), `com.tananaev.calculator` (title only).
+## 2026-12-08 — sweep batch: noirgym, phonefonefun, roam
+
+- `com.noirgym.app` — fully renders: stat cards (workouts / max weight /
+  total volume), muscle-group chips, bottom navigation with icons.
+- `com.quaap.phonefonefun` — colorful dialer keypad + top action buttons.
+- `com.nic.roam` — partial: renders "searching for GPS" state (location
+  dependent).
+- `com.page.bizzle` — text only ("hello bizzle" on black).
+## 2026-12-08 — sweep batch: piratedice, lunadial, clock31, worldcup2026
+
+- **com.igormaznitsa.piratedice** — PASS: compass-style dice dial renders fully (cardinal labels, needle, segments).
+- **com.gt610.lunadial** — blank window; uninvestigated.
+- **com.dosse.clock31** — no window (early exit); uninvestigated.
+- **com.dasp.worldcup2026** — PASS: data-driven fixture list renders completely — "2026 Football Fixtures" header, Today/Results tabs, match rows with scores (Mexico 2-0 South Africa, South Korea 2-1 Czech Republic, Canada 1-1 Bosnia & Herzegovina, USA 4-1 Paraguay), group stage section headers. Real content flows end-to-end.
+## 2026-12-08 — sweep batch: dadosd, timerdroid, numericriddlegenerator, devinettes
+
+- **com.tmendes.dadosd** — PASS: Portuguese dice app menu renders (intro text, Gerar Dados / Sobre entries).
+- **com.tomatodev.timerdroid** — PARTIAL: chrome renders ("my totally timers" header, Favoritos tab) but content area empty — likely empty-state correct or data chain uninvestigated.
+- **com.trianguloy.numericriddlegenerator** — PASS: full Readme text renders (usage instructions visible end-to-end).
+- **com.workingagenda.devinettes** — PASS: riddle list renders completely — "The Sphinx's Riddle", "Name This Pest", "The Cobalt Current", "Name Your Heroine After Me" etc., selection highlight works.
+## 2026-12-08 — sweep batch: tickmate, kaesekaestchen, cubit, minos
+
+- **de.smasi.tickmate** — PASS: correct empty state renders ("No tracks have been added for this group. Tap here to open the track list editor.") with header.
+- **de.stefan_oltmann.kaesekaestchen** — PARTIAL: title bar renders, content blank.
+- **de.taymaerz.cubit** — dark blank screen; uninvestigated.
+- **de.tcrass.minos** — PASS: full maze game renders — orange maze walls, player ball, exit marker, toolbar icons. Custom canvas drawing works end-to-end.
+## 2026-12-08 — sweep batch: microtimer, mastermindy, ithaka, shoppinglistcalc
+
+- **dubrowgn.microtimer** — PASS: timer UI renders (red 00:00:00 display, HH:MM:SS input, preset list rows).
+- **eth.matteljay.mastermindy** — PASS: mastermind game board renders — colored peg palette sidebar, board area, custom-drawn pieces.
+- **eu.veldsoft.ithaka.board.game** — black screen; uninvestigated.
+- **io.github.buildsbyben.shoppinglistcalc** — PASS: shopping list calculator renders — running total, item rows with checkboxes, per-item price and quantity controls.
+## 2026-12-08 — sweep batch: veldsoft colors.overflow, complica4, hungarian.rings, politrics
+
+- **eu.veldsoft.colors.overflow** — PARTIAL: splash/promo bitmap renders ("PLAY FOR FUN" slot game image); game screen unverified.
+- **eu.veldsoft.complica4** — PARTIAL: instruction graphic with 3D board renders; game screen unverified.
+- **eu.veldsoft.hungarian.rings** — black screen; uninvestigated.
+- **eu.veldsoft.politrics** — PARTIAL: header renders; app self-reports "Redirect activity is missing!" — its launcher activity chains to a missing target (app structure, not runtime).
+## 2026-12-08 — sweep batch: lanternsudoku, cathunt, karui, airplanescheduler
+
+- **io.github.ukpratik.lanternsudoku** — PASS: rich modern UI renders completely — header, daily puzzle card with progress and Resume, difficulty selection (Easy/Medium with descriptions), Play/Daily/Stats bottom nav with icons.
+- **io.github.xtratter.cathunt** — PASS: game renders (gift box graphic, back-twice-exit hint text).
+- **io.github.ronynn.karui** — stuck at "INITIALIZING RONYANN OS"; uninvestigated.
+- **io.github.probecat.airplanescheduler** — PASS: correct empty state — header, Shizuku-not-installed banner, "No schedules yet", FAB.
+## 2026-12-08 — sweep batch: billthefarmer accordion, crossword, currency, gridle
+
+- **org.billthefarmer.accordion** — PASS: full accordion instrument UI — button layout over textured background.
+- **org.billthefarmer.crossword** — PASS: crossword grid with numbered cells renders.
+- **org.billthefarmer.currency** — PASS WITH LIVE NETWORK DATA: currency converter renders flags, exchange rates, update timestamp — network→parse→UI chain works end-to-end.
+- **org.billthefarmer.gridle** — PASS: wordle-style letter grid renders with correctness coloring (green/yellow/gray letters).
+## 2026-12-08 — sweep batch: billthefarmer buses, diary, editor, gurgle
+
+- **org.billthefarmer.buses** — PASS: OpenStreetMap tile rendering works — street grid map with attribution and scale bar.
+- **org.billthefarmer.diary** — PASS: 2024 header, formatting toolbar, correct empty state.
+- **org.billthefarmer.editor** — PASS: text editor chrome with toolbar, correct empty document.
+- **org.billthefarmer.gurgle** — PASS: wordle-style game grid renders (initial empty board).
+## 2026-12-08 — sweep batch: billthefarmer melodeon, notes, scope, siggen
+
+- **org.billthefarmer.melodeon** — PASS: melodeon instrument UI renders.
+- **org.billthefarmer.notes** — PASS: notes chrome, correct empty state.
+- **org.billthefarmer.scope** — PASS: oscilloscope display renders — green grid on black, real-time trace area.
+- **org.billthefarmer.siggen** — PASS: signal generator UI renders completely (Sin/Squ/Saw selection, Mute, frequency/level sliders) — window sized small/floating, layout question noted.
+## 2026-12-08 — sweep batch: billthefarmer shorty, solver, specie, tuner
+
+- **org.billthefarmer.shorty** — PASS: full shortcut-creation form (fields, Cancel/Create).
+- **org.billthefarmer.solver** — PASS: WordleSolver grid renders.
+- **org.billthefarmer.specie** — PASS UI: currency-style list with flags renders; network fetch reported "Failed" in-app (rates 0.0) — data-specific issue, chrome correct.
+- **org.billthefarmer.tuner** — PASS: tuner UI with temperament selection and control rows.
+## 2026-12-08 — sweep batch: print, headingcalculator, simplestopwatch, solitaire_cg
+
+- **org.billthefarmer.print** — PASS: full documentation/help text renders with markup formatting.
+- **org.debian.eugen.headingcalculator** — PASS: calculator form with input rows and keypad grid.
+- **omegacentauri.mobi.simplestopwatch** — PASS: large-digit stopwatch with Start/lap controls.
+- **net.sourceforge.solitaire_cg** — PASS: solitaire card game fully renders — green felt, card cascades with faces.
+## 2026-12-08 — sweep batch: scribe4, svarka, vitosha.poker.odds, eval
+
+- **eu.veldsoft.scribe4** — black screen; uninvestigated.
+- **eu.veldsoft.svarka.odds.calculator** — PARTIAL: branded menu/splash renders with Calculate entry.
+- **eu.veldsoft.vitosha.poker.odds** — PASS: poker odds calculator renders — hand/street fields, player/iteration counts, Calculate/Stop/Clear, working menu popup (About/Exit).
+- **dudeofx.eval** — PARTIAL: single text line renders, rest blank.
+## 2026-12-08 — sweep batch: privacyfriendly battleship, dame, ludo, memory
+
+- **org.secuso.privacyfriendlybattleship** — PASS: welcome screen with branding renders.
+- **org.secuso.privacyfriendlydame** — PASS: opponent selection, New Game / Continue render.
+- **org.secuso.privacyfriendlyludo** — PASS: welcome screen renders.
+- **org.secuso.privacyfriendlymemory** — PASS: difficulty selection (Single Player / Easy) renders.
+## 2026-12-08 — sweep batch: privacyfriendly foodtracker, intervaltimer, minesweeper, sketching
+
+All PASS with complete welcome/menu screens: foodtracker (full description text), intervaltimer (training description), minesweeper (Easy + New/Continue Game), sketching (welcome text).
+## 2026-12-08 — sweep batch: privacyfriendly passwordgenerator, solitaire, sudoku, todolist
+
+All PASS: passwordgenerator (welcome + asterisks), solitaire (cards + New Game), sudoku (9x9 grid preview + difficulty + New/Continue), todolist (welcome).
+## 2026-12-08 — sweep batch: ethiccompass, ethicnotes, opensudoku, timescale
+
+- **org.jpi59.ethiccompass** — PASS: compass dial with degree markings, North needle, settings.
+- **org.jpi59.ethicnotes** — PASS: notes list renders with real persisted data (notes created in earlier sessions visible with dates) — persistence chain verified end-to-end.
+- **org.moire.opensudoku** — PASS: full menu — Continue Game, Play random puzzle, Browse Puzzles.
+- **org.tengel.timescale** — PASS: geological timescale data table renders (eras, periods, ages).
+## 2026-12-08 — sweep batch: ghostrain, apipepanic, red_screen, game2048
+
+- **org.ghostrain** — PASS: full settings menu with colored text and wallpaper preview.
+- **org.olgsoft.apipepanic** — PASS: welcome screen with difficulty selection, battle-mode toggle, options list.
+- **org.vi_server.red_screen** — PASS: correct full-red screen (the app's purpose).
+- **org.andstatus.game2048** — dark screen — GL/native deferred class (see earlier entries).
+## 2026-12-08 — sweep batch: lws, zakharenka.sudoku, keeply, boxbreathing
+
+- **net.basov.lws.fdroid** — PASS: Lightweight Web Server UI (document root, send/QR/browser rows, settings).
+- **me.zakharenka.sudoku** — PASS: active sudoku game renders completely — filled 9x9 grid, timer, difficulty indicator, number pad, notes mode.
+- **live.fourthepeople.keeply** — blank cream screen; uninvestigated.
+- **dev.cosmoslab.boxbreathing** — PASS: breathing exercise UI — Ready state, cycle diagram with hold indicators, Reset/Start.
+## 2026-12-08 — sweep batch: trovepass, apiflow, scarf.gc, anemo
+
+- **io.github.u_20240816.trovepass** — PASS: full password-manager UI — Site/Login/Master password fields with visibility toggles, Clear clipboard, Generator options, bottom nav (Generate/Entries/Settings/About).
+- **io.github.jeffin_v.apiflow** — PASS: API testing client renders — URL input, Method/Query/Body tabs, headers editor with Accept row.
+- **dev.scarf.gc** — PARTIAL: "Pin gc" title and one row render; mostly blank.
+- **exe.bbllw8.anemo** — blank; uninvestigated.
+## 2026-12-08 — sweep batch: stdatmosphere, diceapp, opensecretsanta, smsscheduler
+
+- **fr.bellev.stdatmosphere** — PARTIAL: header and input render; content blank.
+- **codes.swee.diceapp** — PASS: "Roll the Dice!" with dice/sides sliders, images checkbox.
+- **com.bombfork.opensecretsanta** — PASS: rich modern UI — title, language selector, numbered how-it-works steps, footer. Notable: renders rich text content.
+- **com.github.yeriomin.smsscheduler** — PARTIAL: "Schedule a message" header only.
+## 2026-12-08 — sweep batch: roam, bizzle, tally.expenses, solyto
+
+- **com.nic.roam** — PASS: renders "searching for GPS" state correctly (location-dependent).
+- **com.page.bizzle** — PASS: "hello bizzle" minimal render correct.
+- **app.tally.expenses** — PASS: "Start your notebook" setup UI — currency chooser, Add first account.
+- **app.solyto** — PASS: full login form — Email/Password fields, Sign In, passkey option.
+## 2026-12-08 — sweep batch: breakout, acrylic, clipboardeditor, tri.peaks
+
+- **me.lecaro.breakout** — PASS: breakout game fully renders — brick formations, paddle zone, "Press and hold here to play".
+- **anupam.acrylic** — blank white screen; uninvestigated.
+- **com.trianguloy.clipboardeditor** — PASS: clipboard editor UI — Label/Content fields, char counts.
+- **eu.veldsoft.tri.peaks** — mostly black with bottom bar; uninvestigated.
+## 2026-12-08 — sweep batch: streaktracker, myexpenses, felicity, hayago
+
