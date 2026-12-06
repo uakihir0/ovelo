@@ -1912,6 +1912,45 @@ pub(crate) fn call(
         || class == "Landroid/preference/PreferenceFragment;"
     {
         fragment_call(vm, name, args)
+    } else if class == "Landroid/hardware/display/DisplayManager;" {
+        match name {
+            // Display hotplug does not exist on the host surface — the
+            // listener registration is advisory; a no-op keeps the
+            // display-metrics read path alive (binaryeye camera setup).
+            "registerDisplayListener" | "unregisterDisplayListener" => Some(None),
+            "getDisplay" => Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty))),
+            "getDisplays" => {
+                let d = host(vm, "Landroid/view/Display;", HostState::Empty);
+                Some(Some(arr(vm, "Landroid/view/Display;", vec![d])))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/text/format/Time;" {
+        // Deprecated but still used by files' date formatting — store the
+        // timestamp as a slot; field access falls to guest-side logic.
+        match name {
+            "<init>" | "clear" => Some(None),
+            "set" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    if let Some(ms) = args.get(1).copied() {
+                        pseudo_set(vm, *this, crate::jdk::P_DATA, ms);
+                    }
+                }
+                Some(None)
+            }
+            "setToNow" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    pseudo_set(vm, *this, crate::jdk::P_DATA, V::I64(crate::jdk::now_ms()));
+                }
+                Some(None)
+            }
+            "toMillis" => Some(Some(match args.first() {
+                Some(V::Ref(this)) => pseudo_get(vm, *this, crate::jdk::P_DATA)
+                    .unwrap_or(V::I64(0)),
+                _ => V::I64(0),
+            })),
+            _ => None,
+        }
     } else if class == "Landroid/hardware/SensorManager;" {
         sensor_manager_call(vm, name, args)?
     } else if class == "Landroid/hardware/Sensor;" {
@@ -4736,6 +4775,14 @@ pub(crate) fn call(
             "loadInterpolator" => Some(Some(host(
                 vm,
                 "Landroid/view/animation/LinearInterpolator;",
+                HostState::Empty,
+            ))),
+            // Animations drive file-list transitions in files (7 hits per
+            // boot); a plain AlphaAnimation placeholder keeps startAnimation
+            // chains alive without XML parsing.
+            "loadAnimation" => Some(Some(host(
+                vm,
+                "Landroid/view/animation/AlphaAnimation;",
                 HostState::Empty,
             ))),
             _ => None,
