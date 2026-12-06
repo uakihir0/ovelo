@@ -2548,3 +2548,31 @@ y~400) and check whether the navigate pattern/destination differs, plus horizont
 extent calibration of the level-1 button (its hit bounds are knowable from
 single-tap hit/miss runs). NOTE for harness design: every future input investigation
 must start from the null hypothesis that input works — the failure is downstream.
+
+## cont.385 — COMPLETE INPUT EXONERATION: pill taps navigate to the CORRECT destination; leaf is AccountSetup composition (k9nav14)
+
+String-content argument tracing (MTRACEA extended to print string arg contents)
+settles everything: the level-1 tap navigates to ThundermailRoute.AddAccount
+(correct), and EVERY pill tap navigates to
+`ThundermailRoute.AccountSetup?accountId=null&basePath=app%3A%2F%2Faccount` —
+the CORRECT destination for "Add an email account". Input is exonerated totally:
+targeting, hit-test, gestures, click, navigation — all correct end-to-end.
+The leaf is definitively: the AccountSetup destination never composes/renders —
+navigate() fires correctly but the screen never changes. Candidate mechanisms in
+order: (a) the destination's composition aborts — Koin injection failure for the
+AccountSetup viewmodel (the cont.256 NoDefinitionFoundException lead returns —
+it fires exactly once per boot in some runs), (b) navigation-state snapshot
+invalidation does not propagate to the NavHost recomposition — though level-1
+navigation recomposed fine, so it would have to be a per-second-navigation
+breakdown (the recomposition-machinery family yet again), (c) the route's
+`accountId=null` argument parsing fails in dex (kotlinx.serialization of the
+route args — the NoSuchFieldException cluster is exactly this machinery!) and
+the destination never enters the backstack. NOTE (c) is concrete and testable:
+kotlinx.serialization route-arg parsing is precisely the reflection machinery
+throwing NoSuchFieldException×16-18 per boot — if serialization of the
+AccountSetup route fails, navigation silently no-ops. This is now the prime
+suspect: the census anomaly and the navigation leaf may be THE SAME BUG.
+Next probe: trace the backstack mutation (NavControllerImpl backstack add) after
+the pill navigate vs the level-1 navigate — if the backstack never grows for
+AccountSetup, the failure is inside navigate()'s argument/route resolution (c);
+if it grows, the failure is composition/render (a/b).
