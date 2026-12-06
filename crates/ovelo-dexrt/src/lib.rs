@@ -13777,6 +13777,30 @@ fn tapview_center_accumulates_ancestor_offsets() {
 }
 
 #[test]
+fn text_height_floor_lifts_zero_measured_text_leaf() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let v = crate::jdk::host(&mut vm, "Landroid/widget/EditText;", HostState::Empty);
+    let V::Ref(h) = v else { panic!("ref") };
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_IS_VIEW, V::I32(1));
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(0));
+    crate::jdk::view::text_height_floor(&mut vm, h);
+    let got = crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF;
+    assert!(got >= 12, "empty EditText must reserve one line, got {got}");
+    // a view already measuring non-zero is untouched
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(48));
+    crate::jdk::view::text_height_floor(&mut vm, h);
+    assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 48);
+}
+
 fn measure_memo_invalidated_by_layout_request() {
     let (bytes, _ix) = build(&[C {
         ext: false,

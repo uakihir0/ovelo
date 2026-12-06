@@ -1920,3 +1920,45 @@ state transitions, which is a separate large feature.
   frames in the RV subtree place rows outside their own viewport clip — no
   client-side math can compensate; the layout writer side must be made
   consistent (drive_dex_layout_pass vs dex-layout chain).
+
+## cont.340 — BREAKTHROUGH: row tap → EntryActivity end-to-end (kp248)
+- Rapid-fire clickview schedule (Entry1 x5 at 20s intervals post-unlock) beats
+  the auto-lock race: the scan found the row container
+  `Landroidx/constraintlayout/widget/ConstraintLayout;` (h401733) repeatedly
+  and performClick dispatched — `EntryActivity (started)` appears in the log.
+  Row tap → entry detail flow is PROVEN end-to-end for the first time.
+- tapview-match instrumentation settled the coordinate-space question
+  empirically: the unlock Button's stored frame is parent-relative
+  (272,0)-(360,48) and ancestor accumulation added ~zero — the resolved center
+  (316,24) MATCHES the rendered reality (button genuinely at screen top
+  because the TIL chain is vertically collapsed). Hit-test coordinate math is
+  consistent; the leaf is the TIL-chain measure collapse itself, not spaces.
+- Font-metrics hypothesis checked and relaxed: measureText uses real bitmap
+  glyph advances and getFontMetrics returns size-scaled heuristics — not a
+  zero-stub. TIL vertical collapse (h 33-51 vs ~70 expected) cause still open;
+  suspects: measure-order vs EditText height resolution inside TIL.onMeasure.
+- Probe-hygiene note: input probes MUST NOT overlap — kp249 (MEASDBG, no
+  script) overlapped kp248 and its idle vault-picker window polluted
+  screenshots. Kill all ovelo-copy before launching any probe.
+
+## cont.341 — EntryActivity reproduction + row-render gap visual evidence (kp250)
+- kp250 (clean single probe, rapid-fire clickview) REPRODUCED the breakthrough:
+  row ConstraintLayout found (h422755), performClick dispatched, EntryActivity
+  started — deterministic scripting is now reliable.
+- Visual evidence captured (docs/evidence/keepassdx-groupactivity-rows-invisible-kp250.png):
+  GroupActivity renders toolbar title "Passwords (V2 - KDBX4.0)", "Database
+  opened" overlay, orange lock FAB — but the entry-list content area is EMPTY
+  dark. Rows exist in the view tree (clickview resolves them) yet never draw —
+  the rendering leaf, not the input leaf, is now the visual blocker: rows
+  measure thin (8px parent chain) and/or never re-measure post-bind.
+
+## cont.342 — row oscillation caught red-handed (kp251 rvdbg)
+- Rows measure CORRECTLY first (156px each, stacked y=0/156/312 — proper
+  vertical RV layout), then a later pass RE-MEASURES the same rows to 8px
+  slivers (y 0-8/8-16/16-24). The collapse is a re-measure event, not a
+  first-pass failure — same signature as the TextInputEditText zero-height
+  leaf (text leaf measuring height 0 collapses wrap_content parents).
+- text_height_floor fix merged (one-line minimum for dex-measured text
+  leaves, regression test text_height_floor_lifts_zero_measured_text_leaf,
+  282/282). kp252 probe validates whether rows now hold their height and
+  the TIL chain heals.
