@@ -3417,3 +3417,21 @@ earlier row-level evidence (measured 56px, text bound, visible, correct
 coords, capture empty/0x0 — cont.39x) may be downstream of the
 wrong-activity frame production rather than a row-composite bug. Verify
 (1) first — it's the cheapest decisive experiment.
+
+## cont.414 — RESUME POINT 2: the render pump targets u.root (framework mirror)
+
+main.rs:3063 — the ONLY frame production for dex apps:
+`u.root.perform_traversals(prod)` where `u.root` is an ovelo-framework
+ViewRoot (crates/ovelo-framework/src/root.rs). Dex view trees do NOT
+render directly — they are MIRRORED into the framework root's content.
+Therefore the GroupActivity-black-screen leaf lives in the mirror/sync
+path: either (a) the mirror never re-targets to GroupActivity's decor
+when the activity switches (the unlock screen would remain visible —
+EXACTLY what kp364 shows), or (b) it re-targets but mirrors nothing.
+NEXT: find where root.content is assigned / the dex->framework mirror
+sync (search: root.content=, sync, mirror in main.rs + dexrt view.rs
+around the `view_roots` flat cross-activity registry — note view.rs:148
+documents stale-dialog cross-activity issues in the same flat registry).
+Key lines: activity_content() at jdk/view.rs:671 (fallback to owner 0!);
+retire_activity lib.rs:5407 removes finished-activity roots; content
+inserted per-owner at view.rs:16867.
