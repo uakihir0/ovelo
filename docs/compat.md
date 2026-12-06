@@ -12335,4 +12335,23 @@ remains an open dexrt correctness leaf, now sharply isolated with a
 handle-level reproduction. It likely affects other capture-driven
 machinery (selection handles, drag selection); the discriminator designed
 in cont.359 is the next probe for it.
+## cont.361 — canonical sweep 4/4 byte-exact with the delete fix; regression-gate gap recorded
+
+tools/canonical-sweep.sh after the cont.360 fix: all four pins byte-exact
+(K-9 52573374…, sudoku 3e5505db…, math 0dcd8635…, notes bdb64ae4…) — the
+delete-routing change disturbs nothing in the boot/render canon. dexrt
+296/296 + notes-typing-verify exit 0 also green post-fix.
+
+Recorded gap: there is no permanent regression gate for the compose
+delete fix yet. typing-verify.sh covers typing only; a del gate needs a
+detector distinguishing `abc`/`abcd`/empty robustly — the cheap durable
+design is md5-pinning a verified post-delete capture the way canonical
+sweep pins boots, but capture timing must first be made deterministic
+(waitidle-settled fixed-point capture). Until then the fix is guarded
+only by the manual capture evidence at docs/captures/k9-del-fixed.png.
+Next units, in order: (a) del-verify gate via md5 pin, (b) the cont.359
+discriminator for the dex-side captured-value staleness leaf — the real
+correctness fix, which likely also repairs selection handles/drag, (c)
+backspace-verify.sh in tools/ already exists for classic — extend to
+compose once (a) lands.
 
