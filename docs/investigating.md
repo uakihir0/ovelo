@@ -2846,3 +2846,25 @@ handles are already known from cont.385's backstack trace).
   or delete/older-stamp the other rows — then re-probe. If
   MainCredentialActivity then starts and decrypt stalls, the original
   nested decrypt/parse leaf is finally testable in isolation.
+||||||| c7dd8ac1
+||||||| parent of 81e0e4de (docs: destination composables never run — collector resumption is the root leaf (cont.388))
+
+## cont.388 — destination composables NEVER run: stale-read confirmed, leaf is collector-coroutine resumption (k9scr1)
+
+Direct evidence: zero CreateAccountScreen composable invocations across the whole run
+including after three correct pill navigations (taps at lines 37/64/91/118/145, 152
+lines total). The AccountSetup destination never composes — yet navigate() fires with
+the correct route, the backstack grows (new NavBackStackEntry per tap), lifecycle
+states update, populateVisibleEntries runs, and the recomposition pump keeps firing.
+The inference chain is now nearly closed: navigation state is a StateFlow; the
+NavHost reads it through collectAsState-style flow collection whose collector writes
+into a snapshot MutableState; snapfast guarantees reads see whatever was last written
+— so the only way recomposition can yield stale content is that THE COLLECTOR
+COROUTINE NEVER RESUMES to make the write. This is the coroutine dispatch/resumption
+leaf — the same root the typing write-path saga pinned (continuations dispatched but
+never re-driven) and the reason snapfast had to bypass rather than fix. EVERY leaf in
+K-9 — typing, second-navigation, likely tasks.org and Material Files stalls — now
+traces to one root: kotlinx coroutine dispatched-continuation resumption in ovelo.
+This is the highest-leverage fix in the project: the dexrt unit should reproduce a
+dispatched coroutine that fails to resume after the dispatcher/looper cycle that
+navigation-sized invalidations produce, failing-first.
