@@ -3035,3 +3035,38 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   lock/unlock with a death detector — if a pthread exits while holding,
   log it; (4) check whether the argon2 JNI thread interaction can leave
   the VM lock held (call_native "releases all levels" — miscount?).
+
+## cont.397 — openDatabase IS entered (EXDBG) — execution vaporizes mid-frame, green-thread scheduling leaf
+
+- kp328 OVELO_EXDBG=openDatabase: `[exec] enter DatabaseInputKDBX.openDatabase`
+  FIRES — the interpreter enters the method, runs startKeyTimer → KDF →
+  stopKeyTimer → startContentTimer (all logs print), then vaporizes before
+  getCipher/readBytesLength (no further trace of any kind, total dex silence
+  for the remaining probe time).
+- Threading model clarified: guest pthreads ([tls] starts) are BIONIC
+  pthreads for native .so code only. kotlinx workers are dex threads —
+  ovelo is a cooperative green-thread VM: dex execution happens on the
+  host pump threads. At stall no OS thread carries dex frames because the
+  green thread is a parked STATE OBJECT, not an OS thread — consistent
+  with a lost green-thread reschedule. The open question: openDatabase has
+  NO suspension points between the log line and getCipher — so either
+  (a) green-thread switching can happen at invoke boundaries inside plain
+  dex execution (preemption points) and the resumption enqueue is lost,
+  or (b) the interpreter thread-state itself is corrupted/destroyed by the
+  argon2 JNI interaction that completed just before (call_native
+  without_vm_lock depth accounting: VM_DEPTH is a PROCESS-GLOBAL counter
+  swapped to 0 and restored by fetch_add — a concurrent second holder
+  corrupts the count — see jni.rs:without_vm_lock comment claiming
+  soundness; a miscount leaves the mutex over/under-released — if the
+  count over-releases, two threads interleave interpreter state (corrupt);
+  under-release deadlocks future lock attempts — matches total freeze IF
+  any pump thread then blocks on the mutex — but the sample showed no
+  blocked threads, favoring (a) or lost-wakeup over mutex deadlock).
+- NEXT: (1) find the green-thread preemption/resumption mechanism in
+  dexrt (how a dex thread yields at invoke boundaries and what re-enqueues
+  it) — search for yield/switch/quantize in lib.rs exec loop; (2) test
+  whether ANY dex executes post-stall by injecting a delayed no-op
+  runnable — actually simpler: check whether the clickview input script
+  taps after the stall still resolve views (tapview logs resolution
+  host-side even when dex is dead — need a dex-side signal instead);
+  (3) instrument the interpreter's thread-switch point with a tracer.
