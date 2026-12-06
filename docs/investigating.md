@@ -2710,3 +2710,33 @@ handles are already known from cont.385's backstack trace).
   catch which stage of the completion chain runs for the inner withContext
   and where it stops. Compare counts against a control token that provably
   runs (onActionFinished) to normalize tracer visibility.
+
+## cont.386 — completion machinery runs but DispatchedCoroutine.afterCompletion never fires
+
+- kp309 funnel (completion machinery trace): invokeOnCompletionInternal 269x,
+  Continuation.resumeWith 254x, AbstractCoroutine.makeCompletingOnce 43x,
+  AbstractCoroutine.afterCompletion 32x, ScopeCoroutine.makeCompletingOnce
+  9x, CancellableContinuation.tryResume 2x, onActionFinished 2x — coroutine
+  completion machinery is broadly HEALTHY; scope coroutines complete.
+- BUT `DispatchedCoroutine.afterCompletion` NEVER appears (the token
+  "afterCompletion" would match it if the override fired). In kotlinx,
+  withContext(different-dispatcher) creates exactly a DispatchedCoroutine,
+  whose afterCompletion uses the `_decision` atomic counter
+  (tryResume/trySuspend: UNDECIDED→SUSPENDED/RESUMED) to choose inline vs
+  dispatched resumption of the parent continuation. If `_decision` never
+  transitions correctly — an atomicfu/atomic-int emulation failure on this
+  field — tryResume() returns false forever and the parent continuation is
+  never resumed, producing EXACTLY the observed signature: inner block runs
+  to completion (onActionFinished fires inside it), nothing propagates.
+  Caveat: if DispatchedCoroutine inherits afterCompletion without
+  overriding, the 32 AbstractCoroutine hits may include it — the decisive
+  test is tracing the decision counter itself.
+- Next probe kp310: METHDBG=DispatchedCoroutine,tryResume,trySuspend,
+  getDecision,decision,afterResume,undispatched — verify (a) whether
+  DispatchedCoroutine instances are created for the withContext calls,
+  (b) whether tryResume/trySuspend fire and in what order, (c) whether
+  afterResume runs. Also check ovelo's atomicfu/AtomicInteger field
+  emulation for per-instance state corruption: the same atomicfield
+  updater pattern used by JobSupport state works (jobs complete), so a
+  per-class emulation gap is plausible specifically for
+  atomicfu-generated fields.
