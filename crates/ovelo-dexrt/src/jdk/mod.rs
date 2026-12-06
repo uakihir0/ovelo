@@ -4083,6 +4083,12 @@ fn context_service_name(n: &str) -> &'static str {
 /// `DisplayMetrics.density`, `Point.x`…).
 pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
     match (owner, name) {
+        ("Landroid/accounts/Account;", "name") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/accounts/Account;", "type") => {
+            Some(pseudo_get(vm, h, P_TYPE).unwrap_or(V::Ref(0)))
+        }
         ("Landroid/util/Pair;" | "Landroidx/core/util/Pair;", "first") => {
             Some(slot_of(vm, h).unwrap_or(V::Ref(0)))
         }
