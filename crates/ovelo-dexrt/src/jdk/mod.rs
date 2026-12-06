@@ -1039,9 +1039,23 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     let looper = main_looper(vm);
     let hh = vm.alloc_host("Landroid/os/Handler;", HostState::Empty);
     pseudo_set(vm, hh, P_HANDLER_LOOPER, looper);
+    // invokeImmediately must be FALSE here: this is the base
+    // Dispatchers.Main, which always posts — Main.immediate is a
+    // separate object the dex side derives via getImmediate(). Minting
+    // the base dispatcher with invokeImmediately=true makes every Main
+    // dispatch inline-resume, a reentrancy regression that breaks K-9
+    // onboarding navigation (compat.md cont.443: typing-verify exit 2,
+    // stuck on the add-account screen). The keepassdx immediate-
+    // resumption experiment (investigating.md cont.441-442) can opt in
+    // with OVELO_MAIN_IMMEDIATE=1.
+    let immediate = if crate::dbg_flag("OVELO_MAIN_IMMEDIATE") {
+        1
+    } else {
+        0
+    };
     match vm.instantiate_with(
         "Lkotlinx/coroutines/android/HandlerContext;",
-        &[V::Ref(hh), V::Ref(0), V::I32(0)],
+        &[V::Ref(hh), V::Ref(0), V::I32(immediate)],
     ) {
         Ok(h) => {
             vm.main_dispatcher_h = h;
