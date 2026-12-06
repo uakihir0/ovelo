@@ -10872,3 +10872,67 @@ Evidence chain this unit:
 - **44-app boot census methodology note**: sequential probes must run in isolation — parallel probe load produces false-positive stall signatures (phyphox lines=3 under load vs clean onCreate/onPostCreate/onStart progression isolated). Boot-depth classes: healthy (resume callbacks within 9s), first-boot-compute (sudoku generation, activitytracker init — complete given time), picker-blocked (tinymusicplayer — FIXED for probes), heavy-enumeration (applicationsinfo — see below).
 - **applicationsinfo leaf**: boot burns CPU in repeated `inspect_apk`/`mint_package_info`/`drain_loaders` — the app enumerates and inspects installed packages; either the enumeration set is unexpectedly large or per-package inspection re-parses full APKs. Performance leaf, not yet isolated.
 - wikipedia: bottom-nav crash no longer reproduces after upstream resource work; app still stalls pre-interaction in the compose-heavy startup path (the known compose visibility leaf family).
+## cont.299 — METHODOLOGY COLLAPSE AND RECOVERY: typing-verify was false-passing on welcome-screen furniture; detector redesigned with clean separation; navigation correctness is the reopened leaf
+
+DISCOVERY: both current-era captures (/tmp/k9bs-vis.png, /tmp/tv-fresh.png)
+show the K-9 WELCOME screen — navigation never reached the email field —
+yet typing-detect v1 scored 114 = PASS. The v1 window (x190-420, y390-545)
+intersects the "Sign in with Thundermail" box border: furniture alone scores
+114 with zero typing and zero navigation. ALL typing-verify PASS results are
+therefore void as typing evidence — including the cont.294-295 snapfast
+validation matrix. The dex-side evidence chain (cont.271-290: correct values
+constructed and written to state objects) is unaffected — it never depended
+on pixels — but "typed text renders in the field" is UNVERIFIED in the current
+build. Ground truth that typing once rendered end-to-end:
+docs/captures/k9-typed-text.png (earlier era) — correct order, cursor visible.
+
+RECOVERY — detector v2 (tools/typing-detect.py): bright pixels in x195-420,
+y406-418 (the typed-text tail band). Offline calibration: typed ground truth
+158, welcome 0/0, get-started 8 — clean separation; threshold 30. The resting
+empty-field label stays left of x195. Harness is failing-first again: every
+screen except the typed field fails the gate.
+
+Coordinate model established by capture geometry: logical input space is
+360x640 (touchdbg root frame); screencapture output is 472x784 including the
+title bar. Screen flow: Get-started splash -> Add Account -> email field.
+"Get started" button center ~(173,448) logical; "Add an email account"
+~(156,239); field tap target ~(133,331).
+
+OPEN LEAF — compose tap activation: dead-center waitidle-gated taps at
+(173,448) do NOT advance the Get-started screen in the current build
+(/tmp/k9nav2.png, /tmp/k9nav3.png), while host hit-tests register the taps
+inside AndroidComposeView. Whether taps reach the correct composable with
+correct coordinates inside the dex tree is unverified — compose-internal
+pointer input processing is the next investigation leaf, and it blocks all
+end-to-end typing re-validation.
+
+## cont.300 — navigation coordinate model validated + typing-verify re-validated as honest FAIL; consolidated state of the interactive-compose investigation
+
+Empirical validation this unit (all captures visually verified):
+- Level-1 navigation (Get-started splash) DOES advance in the current build —
+  non-deterministically. y-scan probe (/tmp/k9scan.png) and a stock-script run
+  (/tmp/tv-v2-1.png) both reached the Add Account screen. dead-center single
+  taps often fail; the advance is the documented race, not a hard wall.
+- Level-2+ (Add an email account -> account-setup form) is the parallel-session
+  leaf (investigating.md cont.256-257): post-navigation hit-test traversal runs
+  fully but surfaces zero pointer-input entities; nodes exist/attach/insert yet
+  the entity search never finds them. Suspect: aggregateChildKindSet propagation
+  in NodeChain.structuralUpdate or coordinator-chain reuse mismatch. The
+  coroutine-resumption theory was RETRACTED (resumption healthy, 313/run) —
+  do not reopen it.
+- typing-verify.sh with detector v2 now fails honestly: tv-v2-1 run — 16/16
+  keystroke input events fired, capture stuck on Add Account, exit 2 with the
+  new screen attribution ("navigation stuck on welcome-or-addaccount"). The
+  harness distinguishes navigation-stuck (exit 2) from field-empty (exit 1).
+- tools/k9-typing-script.txt rewritten with calibrated coordinates:
+  get-started (173,448), add-email-account (156,239), field focus (133,331),
+  each triple-tapped in time-layered order — wrong-screen taps land on empty
+  areas by construction.
+- Monitor-noop race theory examined and DROPPED: dex execution is
+  green-threaded on a single host thread (worker_thread is a logical handle,
+  no OS-thread fanout for dex), so interleaving inside non-suspending
+  synchronized critical sections cannot occur; monitors-as-noops are sound.
+
+The interactive-compose end-to-end validation (typed text visibly rendered in
+the field) remains UNPROVEN in the current build pending the hit-test entity
+leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.

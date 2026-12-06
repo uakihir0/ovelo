@@ -2015,3 +2015,58 @@ state transitions, which is a separate large feature.
 - Rows still collapse 156 -> 8. Three falsifications complete: memo,
   dex-setText, negative-clamp. The leaf is the circular measure ordering
   itself — child measured dims read before they are final.
+
+## cont.347 — COLLAPSE tracer pinpoints the writes (kp260)
+- Row-content ConstraintLayouts collapse 156 -> 48 via completed dex
+  setMeasuredDimension writes — the dex measure COMPLETES but computes 48
+  for content that correctly measured 156 in an earlier pass. Also caught:
+  MaterialToolbar 141 -> 64, ViewStubCompat/Guideline 640 -> 0.
+- This is measure-time content dependence: the same row measures tall when
+  bound and short when empty/mid-rebind. In AOSP layout only follows the
+  final post-bind measure; the emulation lets the collapsed intermediate
+  measurement reach frames. Fix direction: re-measure+re-layout must be
+  driven after onBindViewHolder completes — the invalidation fires but the
+  layout pass does not re-run for the rebound row (timing in the
+  cooperative VM), OR the row measure must not be adopted while the bind
+  is in flight.
+
+## cont.348 — second-pass falsified too (kp261); leaf is dex-vs-fallback divergence
+- OVELO_MEAS_SECOND_PASS=1: rows still collapse 156 -> 8 permanently.
+  Re-measuring with final child dims does NOT heal — therefore the correct
+  156 measurement almost certainly comes from the HOST FALLBACK leaf
+  measure (which reserves proper line heights), while the dex
+  ConstraintLayout/LinearLayout measure consistently computes the
+  collapsed value for the same bound content. The leaf is inside the dex
+  measure computation itself — what it reads (child measured dims, text
+  metrics, or constraint solver inputs) differs from what the fallback
+  assumes. Next instrumentation: per-row comparison log of measured
+  heights as produced by fallback vs dex paths for the same handle.
+
+## cont.349 — rows measure with DEGENERATE SPECS (kp261 decisive)
+- Row measure specs alternate width EXACTLY/0 | EXACTLY/10 and height
+  AT_MOST/3 — the rows never receive a sane constraint at all. AT_MOST/3
+  height directly explains the collapse: content clamps to 3px + padding.
+  Corrected earlier mis-inference: rows DO measure through the dex dispatch
+  (handles differ per probe). The leaf is upstream: the LinearLayoutManager
+  child-spec arithmetic computes degenerate specs from garbage remaining-
+  space/dimension reads — the same circular-measure-ordering corruption,
+  now pinned to the spec-composition inputs rather than the rows'
+  intrinsic measurement.
+
+## cont.350 — LP fix partial: width specs sane, height feedback circular (kp262)
+- RV default LP now MATCH_PARENT width (regression test merged): row width
+  specs improved to EXACTLY/360 — but rows STILL collapse 156 -> 8. Height
+  specs show the circular feedback: once a row measures 48, the layout pass
+  re-measures it at EXACTLY/48 and the collapse self-cements. The initial
+  degenerate measurement still originates upstream (remaining-space
+  arithmetic reading garbage during the RV layout pass).
+
+## cont.351 — rowsmall tracer zero: collapse is not a dex-measure product (kp263)
+- Zero rowsmall hits: the collapsed row heights are NOT produced by completed
+  dex LinearLayout measures. Combined with COLLAPSE evidence (dex writes
+  156 -> 48 on ConstraintLayouts DO occur) the row LinearLayout 8px frames
+  must come from the LAYOUT pass reading degraded measured-height state
+  (memo/stale/zero reads), not from fresh measurement. Next instrumentation:
+  log getMeasuredHeight reads of row handles during layout passes — the
+  corruption is in the read path or in what state persists, not in measure
+  arithmetic.

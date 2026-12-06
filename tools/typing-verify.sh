@@ -19,13 +19,24 @@ WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
 if [ -z "$WID" ]; then echo "FAIL: no ovelo window found"; pkill -f "ovelo run" 2>/dev/null || true; exit 2; fi
 screencapture -x -l"$WID" "$OUT"
 pkill -f "ovelo run" 2>/dev/null || true
-keys=$(grep -c "readback" "$LOG" 2>/dev/null || echo 0)
-echo "keystroke readbacks: $keys/16"
+keys=$(grep -c "keydbg] input" "$LOG" 2>/dev/null || true)
+keys=$(echo "$keys" | head -1)
+echo "keystroke input events: $keys/16"
 if [ "$keys" -lt 10 ]; then echo "FAIL: keys not dispatched (harness issue)"; exit 2; fi
 if python3 tools/typing-detect.py "$OUT"; then
   echo "PASS: typed text visible in field"
   exit 0
 else
-  echo "FAIL: field empty despite $keys committed keystrokes (composition write-path bug)"
+  hint=$(python3 -c "
+import importlib.util
+spec = importlib.util.spec_from_file_location('td','tools/typing-detect.py')
+td = importlib.util.module_from_spec(spec); spec.loader.exec_module(td)
+print(td.screen_hint('$OUT'))
+" 2>/dev/null)
+  if [ "$hint" != "other" ]; then
+    echo "FAIL: navigation stuck on $hint screen — field never reached (hit-test/navigation leaf, not the write path)"
+    exit 2
+  fi
+  echo "FAIL: field screen reached but empty despite $keys committed keystrokes (composition write-path bug)"
   exit 1
 fi

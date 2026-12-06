@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Bright-column detector for typed text in a K-9 email-field capture.
 
-Counts columns in x 190..420 (beyond the floating label's width) that carry
-bright pixels anywhere in y 390..545. Typed text extends into that range
-(~40 columns when "test@example.com" renders); an empty field with only the
-label and cursor scores ~8. Threshold at 20. Calibrated in cont.245."""
+Counts bright pixels in the typed-text tail region (x195-420, y406-418).
+Threshold 30. Calibrated in cont.299 against ground-truth captures: typed 158,
+welcome-screen furniture 0, get-started 8. v1 was void — see cont.299."""
 import sys
 import zlib
 
@@ -61,19 +60,46 @@ def png_rows(path):
 
 
 def bright_columns(path):
+    """v2 (cont.299): bright PIXEL count in x195-420, y406-418 — the typed
+    text tail region. v1 counted columns in x190-420/y390-545 which the
+    welcome screen's sign-in box border saturates (114 = false PASS with
+    zero navigation). Calibrated: typed ground truth 158, welcome 0,
+    get-started 8. Empty field rests its label left of x195."""
     w, h, ch, rows = png_rows(path)
-    cols = set()
-    for y in range(390, 545):
+    n = 0
+    for y in range(406, 418):
         if y >= h:
             break
-        for x in range(190, 420):
+        for x in range(195, 420):
             o = x * ch
             if ch >= 3 and rows[y][o] + rows[y][o + 1] + rows[y][o + 2] > 420:
-                cols.add(x)
-    return len(cols)
+                n += 1
+    return n
+
+
+def screen_hint(path):
+    """Best-effort screen attribution for harness diagnostics (cont.299):
+    welcome = sign-in box border band (y396-404) hot; getstarted = tagline
+    band (y420-424) hot; otherwise 'other' (possibly the field screen)."""
+    w, h, ch, rows = png_rows(path)
+
+    def px(x0, x1, y0, y1):
+        n = 0
+        for y in range(y0, min(y1, h)):
+            for x in range(x0, x1):
+                o = x * ch
+                if ch >= 3 and rows[y][o] + rows[y][o + 1] + rows[y][o + 2] > 420:
+                    n += 1
+        return n
+
+    if px(190, 420, 396, 405) > 60:
+        return "welcome-or-addaccount"
+    if px(90, 420, 420, 425) > 60:
+        return "getstarted-splash"
+    return "other"
 
 
 if __name__ == "__main__":
     n = bright_columns(sys.argv[1])
     print(n)
-    sys.exit(0 if n >= 20 else 1)
+    sys.exit(0 if n >= 30 else 1)
