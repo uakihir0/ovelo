@@ -2363,6 +2363,112 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
     Some(base)
 }
 
+/// JNI dispatch with worker-coroutine offload. Long native calls —
+/// KeePass vault Argon2 KDFs block ~1.8s wall inside libargon2 — freeze
+/// the cooperative VM completely when run inline: the interpreter's
+/// single host thread sits in guest machine code and no drain activation
+/// can run, so StateFlow collectors never process emissions produced
+/// during the window (investigating.md cont.454-463 — the Finished-drop
+/// leaf). When the caller executes on a yieldable worker coroutine, run
+/// the native function on a spawned host thread and suspend the worker
+/// until completion; the scheduler keeps pumping other work meanwhile.
+/// Known limitation: native code that synchronously calls back into JNI
+/// env functions can deadlock against the suspended invoke chain's VM
+/// lock levels — pure-compute libraries (argon2/aes) never call back.
+/// Disable with OVELO_JNI_OFFLOAD=0.
+#[cfg(target_arch = "aarch64")]
+fn call_native_offloadable(
+    vm: &mut Vm,
+    addr: usize,
+    iargs: &[u64; 8],
+    fargs: &[f64; 8],
+    sargs: &[u64],
+) -> (u64, u64) {
+    static OFFLOAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let enabled = *OFFLOAD.get_or_init(|| {
+        std::env::var("OVELO_JNI_OFFLOAD").map(|v| v != "0").unwrap_or(true)
+    });
+    let r = vm.cur_runnable;
+    if !enabled || r == 0 || !vm.worker_yielders.contains_key(&r) {
+        return with_vm(vm, |_| call_native(addr, iargs, fargs, sargs));
+    }
+    let ia = *iargs;
+    let fa = *fargs;
+    let sa = sargs.to_vec();
+    let shared = std::sync::Arc::new([
+        std::sync::atomic::AtomicU64::new(0),
+        std::sync::atomic::AtomicU64::new(0),
+        std::sync::atomic::AtomicU64::new(0),
+    ]);
+    let sh = shared.clone();
+    std::thread::spawn(move || {
+        if crate::dbg_flag("OVELO_NCALL") {
+            eprintln!("[ncall] offload {addr:#x} thread-entry");
+        }
+        let mut out = [0u64; 2];
+        crate::native::with_guest_tls_at("jni_offload", || unsafe {
+            if crate::dbg_flag("OVELO_NCALL") {
+                eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+            }
+            ovelo_jni_call(
+                addr,
+                ia.as_ptr(),
+                fa.as_ptr(),
+                out.as_mut_ptr(),
+                sa.as_ptr(),
+                sa.len() as u64,
+            );
+            if crate::dbg_flag("OVELO_NCALL") {
+                eprintln!("[ncall] offload {addr:#x} post-call");
+            }
+        });
+        sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
+        sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
+        sh[2].store(1, std::sync::atomic::Ordering::Release);
+        if crate::dbg_flag("OVELO_NCALL") {
+            eprintln!("[ncall] offload {addr:#x} native-complete");
+        }
+    });
+    if crate::dbg_flag("OVELO_NCALL") {
+        eprintln!("[ncall] offload {addr:#x} spawned");
+    }
+    loop {
+        if shared[2].load(std::sync::atomic::Ordering::Acquire) != 0 {
+            break;
+        }
+        if crate::dbg_flag("OVELO_NCALL") {
+            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n % 200 == 0 {
+                eprintln!("[ncall] offload {addr:#x} wait-cycle {n}");
+            }
+        }
+        if !crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms() as u64 + 2) {
+            // Lost the yielder mid-wait (should not happen) — fall back
+            // to a spin so the dex frame still completes correctly.
+            while shared[2].load(std::sync::atomic::Ordering::Acquire) == 0 {
+                std::thread::yield_now();
+            }
+            break;
+        }
+    }
+    (
+        shared[0].load(std::sync::atomic::Ordering::Relaxed),
+        shared[1].load(std::sync::atomic::Ordering::Relaxed),
+    )
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn call_native_offloadable(
+    vm: &mut Vm,
+    addr: usize,
+    iargs: &[u64; 8],
+    fargs: &[f64; 8],
+    sargs: &[u64],
+) -> (u64, u64) {
+    with_vm(vm, |_| call_native(addr, iargs, fargs, sargs))
+}
+
 /// Marshal dex args and call the native function. `iargs[0..2]` are the
 /// env + receiver/class — params occupy int regs x2-x7 and float regs
 /// d0-d7; anything beyond rides the AAPCS64 stack area (`sargs`, in
@@ -2430,7 +2536,7 @@ pub(crate) fn dispatch_native(
             }
         }
     }
-    let (x0, d0) = with_vm(vm, |_| call_native(addr, &iargs, &fargs, &sargs));
+    let (x0, d0) = call_native_offloadable(vm, addr, &iargs, &fargs, &sargs);
     Ok(Some(match ret {
         "V" => return Ok(None),
         "Z" | "B" | "C" | "S" | "I" => V::I32(x0 as u32 as i32),

@@ -13054,6 +13054,38 @@ insertion (this entry). REMAINING capture-dependent path unverified:
 selection handles (needs a long-press probe — `hold` primitive exists).
 HARD-KEY TESTING RULE: scripts exercising dex key-input processing need
 >=2000ms inter-key gaps at current interpreter speed; 400ms races.
+## cont.461 — selection machinery fully fires on long-press; visuals absent — rendering/state-width leaf scoped
+
+Probe /tmp/k9selhandle.txt (nav + type "abcdef" + `hold 100 447` — hold x
+corrected to mid-text logical; 150 mapped past end). Evidence
+(k9sel2.log, wiped — rerun to reproduce):
+
+MACHINERY OPERATIONAL END-TO-END: the hold triggers the complete
+compose selection pipeline — TextFieldSelectionManager.
+enterSelectionMode → updateSelection-jSglsI8 (via TextDragObserver) →
+setHandleState → showSelectionToolbar → updateClipboardEntry →
+getHandlePosition → maybeSuggestSelection-OEnZFl4 — the word-suggestion,
+toolbar, clipboard-entry and handle-position computations ALL run
+(lines 30-67).
+
+VISUAL RESULT: capture docs/captures/k9-longpress-nosel.png — text
+"abcdef" present but NO selection highlight, NO selection handles, no
+visible caret. Two candidate leaves:
+(a) selection visuals do not render — the highlight/handle overlay path
+    (draw or layout of the selection containers) is broken/absent;
+(b) the selection itself is zero-width — the long-press position
+    resolution or word-suggestion produced an empty selection, in which
+    case compose correctly renders nothing.
+DISCRIMINATOR (next probe): MTRACERET/MTRACEA on maybeSuggestSelection
+and the selection-state writes — capture the actual selection range
+values. Non-empty range + no visuals → rendering leaf (a). Empty range
+→ position-resolution leaf (b), likely coordinate-mapping adjacent.
+Either way the input-side machinery is exonerated — the pipeline fires
+completely and in order.
+
+HARD-KEY/SELECTION VERIFICATION STATUS: caret position ✔ (cont.456),
+hard-key caret movement ✔, mid-text insertion ✔ (cont.460), selection
+pipeline ✔-with-visual-leaf (this entry). Gates 6/6 green at 0fe3a803.
 
 
 cont.331 — fossify batch: Drawable.getCurrent, AssetFileDescriptor, StorageStats, Telecom, Bitmap.reconfigure, Dialog back dispatcher
@@ -13075,6 +13107,44 @@ The factory now mints X509Certificate host objects carrying the real
 DER payload lifted from the host ByteArrayInputStream's bytes — the
 existing cert_call surface (getEncoded, principals, serials) reads it.
 applicationsinfo boots zero-stub.
+## cont.462 — selection leaf narrowed: word-boundary resolution receives offset ZERO and returns degenerate range
+
+Discriminator probe (k9sel3, wiped — rerun per cont.461): MTRACERET on
+getWordBoundary during the hold. Decisive lines:
+- `getWordBoundary--jx7JFs h84630 i0` — the word-boundary query is made
+  for OFFSET ZERO regardless of the mid-text hold position (x100 logical
+  ≈ text offset 2-3). Fired twice (down/up or double-anchor), same i0.
+- Returns I64(0) — packed TextRange (0,0), degenerate. Even FOR offset
+  zero the correct boundary of the 6-char word "abcdef" is (0,6) — so
+  either the queried layout object h84630 has no glyph data at that
+  position (stale/empty generation), or the boundary computation itself
+  misbehaves on the merged-layout internals.
+
+TWO SUB-CANDIDATES, both consistent with prior evidence:
+(a) STALE LAYOUT: the selection/drag observer captured a pre-typing
+    TextLayoutResult — same capture-staleness family as cont.356/364
+    (composition-phase captured values). The post-cont.452 recomposition
+    re-fires but the long-press observer's captured layout reference is
+    the startup-era object, whose text is empty.
+(b) COORDINATE RESOLUTION: the press offset resolves to 0 because the
+    position-mapping subtracts layout offsets beyond the tap (cont.455
+    arithmetic) — but even then the (0,6)-vs-(0,0) discrepancy means the
+    layout queried is degenerate regardless, favoring (a) as the primary
+    leaf with (b) possibly compounding.
+
+NEXT PROBE: trace the TextLayoutResult h84630's text length at query
+time (MTRACERET on its getLayoutInput/length-read methods or the
+MultiParagraph length path) vs the live layout generation — confirms (a)
+directly. Also worth tracing which offset the position resolution
+produced BEFORE the word-boundary query (the getOffsetForPosition-arg
+method in the drag path) to separate (b) cleanly.
+
+STATUS ROLLUP (gates 6/6 green at a808d739, dexrt 298/298, framework
+26/26): caret ✔ cont.456, hard-key movement+insertion ✔ cont.460,
+selection pipeline fires fully ✔ but position/word resolution inputs
+degenerate (this entry) — the selection leaf is now isolated to the
+layout-capture/position input stage, machinery downstream exonerated.
+
 
 cont.333 — AccountManager in-memory store + interaction sweep saturation
 
