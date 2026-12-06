@@ -11538,3 +11538,17 @@ clipboard round-trips through the existing ClipData infrastructure, so
 app-level ClipboardManager readers see shortcut-copied text and vice
 versa. Regression test pseudo_edit_clipboard_shortcuts_copy_cut_paste.
 dexrt 291/291.
+
+cont.309 — osmand boot chain surface (post-index, post-collect-guard)
+
+With host registration indexed and the collection empty-args guard fixed,
+OsmAnd reaches window dispatch inside ~35 s. Remaining chain, innermost
+first: `OsmandApplication.onCreate` throws NPE — a null receiver invoke of
+`Context.createWindowContext` through the desugar shim
+`ToastHelper$1$$ExternalSyntheticApiModelOutline0.m`. The host implements
+`createWindowContext` (android.rs dispatch), so the null is in the receiver
+the shim was captured/invoked with — desugar lambda capture or context
+materialization upstream of ToastHelper is the next leaf. Downstream
+symptoms (probably all rooted in the Application.onCreate failure):
+`FragmentManagerViewModel.setIsStateSaved` null receiver in
+FragmentManager.dispatchResume, MapActivity onCreate NPE.
