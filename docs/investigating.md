@@ -2359,3 +2359,21 @@ post-nav. Discriminating experiment: trace PointerEventType of delivered events 
 if Release arrives at the entity, the coroutine is the leaf; if not, the UP event path.
 Note tapview is classic-view-only (compose text invisible to view_center_by_text) —
 it silently no-ops on K-9 and cannot be used for coordinate-independent compose taps.
+
+## cont.380 — REFRAME: the first tap works — failure is post-first-gesture, not level-2-specific (k9-onetap)
+
+A SINGLE level-1 tap at (173,480) navigates to Add Account — one tap suffices,
+no double-tap needed. So the gesture machinery is fully functional for the first
+post-boot gesture, and the "level-2 leaf" reframes: after the first successful
+gesture+navigation, ALL further taps fail to complete gestures (15-tap grid,
+cont.379). This is no longer obviously navigation-state-specific — candidates:
+(a) per-navigation breakdown: recomposition post-nav kills the gesture coroutine
+machinery (the cont.256-264 session-scope family — dead scopes after recomposition,
+same root as the typing write-path), (b) time/ordering-dependent: the input
+pipeline's later events misordering (UP arriving before DOWN processing completes —
+redrive/looper-bypass ordering issues documented in cont.263), (c) the first
+navigation's teardown cancels something global (the ForgottenCoroutineScope ×31
+disposal noise of cont.256 — one of those scopes may own the shared pointer-input
+machinery). Discriminating experiment: tap "Sign in with Thundermail" FIRST
+(no level-1 tap) — if it navigates, first-gesture-is-fine confirmed independent
+of target; then a second tap anywhere tests the post-first-gesture death directly.
