@@ -1886,3 +1886,23 @@ so there is never an in-progress transition to truncate — the existing no-op
 stub is the correct semantics, not a missing feature. Closing the census item
 as assessed-no-op-needed; the remaining value would arrive only with animated
 state transitions, which is a separate large feature.
+
+## cont.338 — entry-row structure decoded; thin-row leaf is measure-order, tapview fixed twice (kp245)
+- rvdbg kp245 full tree decode: RV count=5 kids=5 frame 0,141,360,717 (healthy).
+  Row = LinearLayout(8px!) > ViewSwitcher(8px!) > 2x MaterialCardView (one
+  640-tall edit-mode card, one 156px normal card). The thin-row bug visible
+  structurally: the 8px row containers fail to wrap their 156px card children —
+  cards measured tall but the parent chain measured early (children zero) and
+  never re-measured. FrameLayout/max semantics in group_measure_fallback are
+  correct as written — the leaf is measure ORDER/invalidation, not arithmetic:
+  no re-measure fires when async binding completes the card content.
+- hit-test coordinate math verified CORRECT: ox/oy parent offsets accumulate
+  down the walk, translation included — window-space consistent.
+- tapview flaw #1 fixed: scan required the clickable view's OWN text — row
+  containers are clickable-but-textless with labels in child TextViews; scan
+  now aggregates descendant text.
+- tapview flaw #2 fixed: first match could be an off-screen scrap/recycled row
+  duplicate (Entry1 initially resolved y=736 below the RV viewport bottom 717);
+  scan now collects all matches and prefers the smallest-y on-screen center.
+- "Database opened" overlay persists in the entry list — suspected
+  toast/snackbar dismissal gap; unconfirmed whether it blocks rows visually.
