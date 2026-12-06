@@ -50,10 +50,10 @@ impl<'a> Canvas<'a> {
     /// Shift `r` by the current origin.
     fn tr(&self, r: Rect) -> Rect {
         Rect {
-            x: r.x + self.dx,
-            y: r.y + self.dy,
-            x1: r.x1 + self.dx,
-            y1: r.y1 + self.dy,
+            x: r.x.saturating_add(self.dx),
+            y: r.y.saturating_add(self.dy),
+            x1: r.x1.saturating_add(self.dx),
+            y1: r.y1.saturating_add(self.dy),
         }
     }
 
@@ -253,10 +253,10 @@ impl<'a> Canvas<'a> {
             return;
         }
         self.surf.draw_line(
-            x0 + self.dx,
-            y0 + self.dy,
-            x1 + self.dx,
-            y1 + self.dy,
+            x0.saturating_add(self.dx),
+            y0.saturating_add(self.dy),
+            x1.saturating_add(self.dx),
+            y1.saturating_add(self.dy),
             w,
             self.scaled_color(p.color),
         );
@@ -337,7 +337,7 @@ impl<'a> Canvas<'a> {
     ) {
         let cov = self.scaled_cov(255);
         self.surf
-            .blit_scaled(x + self.dx, y + self.dy, w, h, src_w, src_h, src, cov);
+            .blit_scaled(x.saturating_add(self.dx), y.saturating_add(self.dy), w, h, src_w, src_h, src, cov);
     }
 
     /// `drawText` — run of text with the pen at `(x, baseline)`.
@@ -352,8 +352,8 @@ impl<'a> Canvas<'a> {
             self.erase_with_mask(|mc| mc.draw_text(text, x, baseline, Paint { clear: false, ..p }));
             return;
         }
-        let mut pen = (x + self.dx) as f32;
-        let base = baseline + self.dy;
+        let mut pen = (x.saturating_add(self.dx)) as f32;
+        let base = baseline.saturating_add(self.dy);
         if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
             for g in run {
                 let gx = (pen + g.x_off).round() as i32 + g.bmp.xmin;
