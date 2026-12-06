@@ -4086,3 +4086,8 @@ onStartJob FIRES for the RepoUpdateWorker workspec — worker execution is no
 longer the blocker; what remains open is the 76MB download + full parse + DB
 insert completing end-to-end (soak running in /tmp/fdfresh.log as of commit
 time; check for cache file regrowth and AppMetadata row count).
+
+## cont.452b: JNI offload does NOT close the worker-start gap (negative result)
+Fresh-sync probe with OVELO_JNI_OFFLOAD=1: onStartJob fires but no download
+activity follows, DB static — same signature as without offload. The worker
+construction/coroutine-start leaf is independent of the JNI-freeze starvation.
