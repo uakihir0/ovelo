@@ -11407,3 +11407,15 @@ hit-test-bypassing performClick path cannot reach them. The level-2
 navigation leaf has no cheap bypass: not keynav (cont.313), not
 clickview. Validation of compose input remains gated on the
 parallel-owned hit-test entity leaf.
+
+### cont.318 addendum — gate runner + menu probe inconclusive
+
+tools/run-all-gates.sh consolidates the three deterministic gates
+(canonical-sweep 4 apps, notes-typing, notes-persist) into one command
+with a summary — the pre-push check for the input/render/storage stack.
+
+The notes overflow-menu probe was inconclusive: the guessed coordinates
+landed in the title area (capture showed the "General note" title editor
+rather than a popup) — no evidence either way about the menu path; not
+pursued (coordinate-independent tapview is the right tool when menu
+testing becomes a priority).
