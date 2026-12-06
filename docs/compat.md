@@ -10828,3 +10828,34 @@ DEVICE_ID_DEFAULT 0.
 Also census-clean this round (boot+deep): owncloud (large sync app),
 libretrack, fossify filemanager/phone/messages/contacts,
 privacyfriendlymemory. Boot-only clean: binaryeye.
+
+## cont.298 — backspace/edit-ops census unit: DELIVERY confirmed into compose, deletion never happens; funnel is the focus-chain key input, NOT commitText (failing-first harness landed)
+
+Unit: type `test@example.com` then 5x KEYCODE_DEL (tools/k9-backspace-script.txt);
+visible text must shrink. Failing-first harness tools/backspace-verify.sh —
+bright columns must land in [20,105] (full text scores 114). Verified FAIL:
+114 columns identical to full text — zero deletion despite delivery
+(/tmp/k9bs-vis.png, /tmp/k9bs-vis.log).
+
+Evidence chain this unit:
+1. All 5 DEL key pairs dispatch (`[keydbg] script a0/a1 code67`, 42 script
+   lines = 16 chars x2 + 5 del x2) and reach AndroidComposeView.dispatchKeyEvent
+   — 3 dispatch lines after each DEL down-event, same as char keys. Delivery
+   into compose is NOT the leaf.
+2. The host input-connection channel is ABSENT for compose: `input conn h0`
+   on every key — onCreateInputConnection returns null, so commitText never
+   fires through the host path (zero `[keydbg] input commitText` lines ever).
+   The readback instrumentation in typing-verify.sh is collateral-dead: its
+   conn!=0 guard never passes — typing-verify's `keys` count is broken 0\n0
+   cosmetic-harness bug; the visual detector is the only live gate.
+3. mtrace sanity-verified working (126 hits for dispatchKeyEvent filter):
+   the key funnel in the CURRENT build is AndroidComposeView.dispatchKeyEvent
+   -> FocusOwnerImpl.dispatchKeyEvent -> focus chain — NOT commitText, which
+   produces ZERO mtrace hits during typing despite firing per-keystroke in
+   the cont.271-281 era. The input path changed under parallel-session work;
+   chars now land through compose's key-input focus chain directly.
+4. Refinement of the leaf: DEL-specific processing inside the focus-chain key
+   input — char keys produce text through the same chain, so keyCode/unicode
+   reads and chain delivery work; the break is DEL-branch-specific (delete
+   edit op generation/application, or branch dispatch — cf. the packed-switch
+   wrong-case family of cont.275-279).

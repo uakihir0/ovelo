@@ -1,0 +1,14 @@
+14000 tap 180 425
+3000 tap 180 445
+3000 tap 180 465
+5000 tap 180 200
+3000 tap 180 215
+3000 tap 180 230
+4000 tap 204 457
+500 waitidle 1200
+300 type test@example.com
+200 key 67
+200 key 67
+200 key 67
+200 key 67
+200 key 67
