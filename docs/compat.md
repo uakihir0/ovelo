@@ -12781,3 +12781,18 @@ Capture-dependent path verification (kicker item 2), three layers:
     back to end by the value-sync logic. MTRACERET probe on
     getOffsetForPosition return values running (k9sel3) — decisive for
     (a) vs (b/c).
+
+cont.324 — ApplicationInfo.metaData now populated; CameraX needs more
+
+app_info_for_package never attached P_METABUNDLE (the read side expects
+it since the metaData ifield mapping) — application-level manifest
+meta-data was invisible to guests. Now attaches meta_bundle("") like
+the component paths. Regression-clean, 298 tests pass. binaryeye's
+CameraX leaf persists: "No default CameraXConfig.Provider in meta-data"
+— CameraX reads the camera2 MetadataHolderService's service-scoped
+meta-data via getServiceInfo (fixed in #640), so the remaining gap is
+upstream: either the merged library manifest entries are absent from
+the parsed manifest (service declarations from AAR library manifests
+do get merged into the APK manifest at build time — verify the camera2
+MetadataHolderService is actually in binaryeye's parsed services) or
+the meta-data owner key format mismatches the lookup key.
