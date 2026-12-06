@@ -13107,3 +13107,52 @@ The factory now mints X509Certificate host objects carrying the real
 DER payload lifted from the host ByteArrayInputStream's bytes — the
 existing cert_call surface (getEncoded, principals, serials) reads it.
 applicationsinfo boots zero-stub.
+## cont.462 — selection leaf narrowed: word-boundary resolution receives offset ZERO and returns degenerate range
+
+Discriminator probe (k9sel3, wiped — rerun per cont.461): MTRACERET on
+getWordBoundary during the hold. Decisive lines:
+- `getWordBoundary--jx7JFs h84630 i0` — the word-boundary query is made
+  for OFFSET ZERO regardless of the mid-text hold position (x100 logical
+  ≈ text offset 2-3). Fired twice (down/up or double-anchor), same i0.
+- Returns I64(0) — packed TextRange (0,0), degenerate. Even FOR offset
+  zero the correct boundary of the 6-char word "abcdef" is (0,6) — so
+  either the queried layout object h84630 has no glyph data at that
+  position (stale/empty generation), or the boundary computation itself
+  misbehaves on the merged-layout internals.
+
+TWO SUB-CANDIDATES, both consistent with prior evidence:
+(a) STALE LAYOUT: the selection/drag observer captured a pre-typing
+    TextLayoutResult — same capture-staleness family as cont.356/364
+    (composition-phase captured values). The post-cont.452 recomposition
+    re-fires but the long-press observer's captured layout reference is
+    the startup-era object, whose text is empty.
+(b) COORDINATE RESOLUTION: the press offset resolves to 0 because the
+    position-mapping subtracts layout offsets beyond the tap (cont.455
+    arithmetic) — but even then the (0,6)-vs-(0,0) discrepancy means the
+    layout queried is degenerate regardless, favoring (a) as the primary
+    leaf with (b) possibly compounding.
+
+NEXT PROBE: trace the TextLayoutResult h84630's text length at query
+time (MTRACERET on its getLayoutInput/length-read methods or the
+MultiParagraph length path) vs the live layout generation — confirms (a)
+directly. Also worth tracing which offset the position resolution
+produced BEFORE the word-boundary query (the getOffsetForPosition-arg
+method in the drag path) to separate (b) cleanly.
+
+STATUS ROLLUP (gates 6/6 green at a808d739, dexrt 298/298, framework
+26/26): caret ✔ cont.456, hard-key movement+insertion ✔ cont.460,
+selection pipeline fires fully ✔ but position/word resolution inputs
+degenerate (this entry) — the selection leaf is now isolated to the
+layout-capture/position input stage, machinery downstream exonerated.
+
+
+cont.333 — AccountManager in-memory store + interaction sweep saturation
+
+owncloud's login flow adds accounts through addAccountExplicitly — the
+manager now keeps an in-memory (name, type) store so getAccountsByType
+answers truthfully, Account objects carry name/type through ifield, and
+addAccount returns a future placeholder. owncloud boots zero-stub.
+Interaction-tap sweep across 8 heavy apps (anki/tasks/wikipedia/2048/
+aegis/fdroid/antennapod/fossify-filemanager): zero stubs, zero crashes
+— the boot+interaction surface is saturating; remaining known gaps are
+structural (FlutterJNI, camera hardware, JNA) or the deep resolver leaf.

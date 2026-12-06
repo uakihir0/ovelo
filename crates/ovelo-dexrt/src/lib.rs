@@ -1176,6 +1176,10 @@ pub struct Vm {
     /// Registered Thread.defaultUncaughtExceptionHandler — real dex
     /// handlers (crash reporters) must actually receive thread deaths.
     pub default_uncaught_handler: Option<V>,
+    /// AccountManager's in-memory account store — (name, type) pairs as
+    /// strings. No sync adapters or authenticators exist host-side, but
+    /// presence/absence queries must reflect what the guest added.
+    pub accounts: Vec<(String, String)>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1761,6 +1765,7 @@ impl Vm {
             job_work: HashMap::new(),
             picker_file_override: None,
             default_uncaught_handler: None,
+            accounts: Vec::new(),
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the
