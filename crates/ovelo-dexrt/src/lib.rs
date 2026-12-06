@@ -12680,7 +12680,105 @@ mod tests {
         assert!(r5.is_ok(), "LD.asSubclass(LD) must succeed");
     }
 
-    // Regression test for the render-delay fix (#485): when the popup
+        // Failing-first regression for selection-aware pseudo editing
+    // (cont.320): Android inserts typed text at the cursor, replaces a
+    // non-collapsed selection, and backspace deletes the selection or
+    // the char before the cursor. Pre-fix the pseudo-edit path appended
+    // at end-of-text unconditionally — proven visually on fossify Notes
+    // where a mid-text tap followed by typing produced "helloworldXY"
+    // instead of inserting at the tap position.
+    #[test]
+    fn pseudo_edit_honors_selection_for_insert_and_delete() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+
+        fn type_str(vm: &mut Vm, s: &str) {
+            for ch in s.chars() {
+                vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+            }
+        }
+        fn text_of(vm: &mut Vm, view: u32) -> String {
+            let out = vw::call(vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap();
+            let Some(Some(V::Ref(h))) = out else {
+                panic!("getText must return the editable object, got {out:?}")
+            };
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(s),
+                    ..
+                }) => s.clone(),
+                other => panic!("editable must be a StrBuf host, got {other:?}"),
+            }
+        }
+        fn sel(vm: &mut Vm, view: u32, name: &str) -> i32 {
+            match vw::call(vm, "Landroid/widget/EditText;", name, "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap()
+            {
+                Some(Some(V::I32(v))) => v,
+                other => panic!("{name} must return an int, got {other:?}"),
+            }
+        }
+        fn set_sel(vm: &mut Vm, view: u32, args: &[V]) {
+            let mut a = vec![V::Ref(view)];
+            a.extend_from_slice(args);
+            vw::call(vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+                .map_err(|_| ())
+                .unwrap();
+        }
+
+        // Default insertion appends at end; the caret tracks the end.
+        type_str(&mut vm, "abc");
+        assert_eq!(text_of(&mut vm, view), "abc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 3);
+        assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 3);
+
+        // Collapse the cursor at offset 1 and insert — the char must
+        // land mid-text, and the caret moves past the insertion.
+        set_sel(&mut vm, view, &[V::I32(1)]);
+        type_str(&mut vm, "X");
+        assert_eq!(text_of(&mut vm, view), "aXbc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 2);
+
+        // Backspace with a collapsed caret deletes the char before it.
+        vm.dispatch_key(0, 67, 0, false, 0).unwrap();
+        assert_eq!(text_of(&mut vm, view), "abc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 1);
+
+        // A range selection is replaced by the next typed char.
+        set_sel(&mut vm, view, &[V::I32(1), V::I32(3)]);
+        type_str(&mut vm, "Y");
+        assert_eq!(text_of(&mut vm, view), "aY");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 2);
+
+        // Backspace over a range selection deletes the range, not just
+        // one char.
+        set_sel(&mut vm, view, &[V::I32(0), V::I32(2)]);
+        vm.dispatch_key(0, 67, 0, false, 0).unwrap();
+        assert_eq!(text_of(&mut vm, view), "");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 0);
+
+        // Out-of-range setSelection arguments clamp to the text bounds.
+        type_str(&mut vm, "ab");
+        set_sel(&mut vm, view, &[V::I32(-5), V::I32(99)]);
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 0);
+        assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 2);
+    }
+
+// Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently
     // assigned frames never reached the screen for seconds (cont.273).
