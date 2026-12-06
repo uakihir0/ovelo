@@ -12735,3 +12735,17 @@ TypedArray use. Next probe: eprintln the resolved value at 2248 under
 THEMEDBG and compare with what the activity context carries at the
 failing obtainStyledAttributes — pin whether zero is assigned or
 clobbered.
+
+cont.323 — files leaf CLOSED: register_host setTheme arms shadowed the guard
+
+Root cause of the multi-session files investigation: TWO unguarded
+register_host arms in view.rs — ContextThemeWrapper.<init>(Context,I) and
+the Activity/FragmentActivity/AppCompatActivity setTheme(I)V — write
+P_THEME_ID (and the latter vm.theme_id) with raw values including zero,
+shadowing the android.rs arm guarded in cont.319. Guest appcompat code
+calls setTheme(0)/wraps with theme 0 during delegate setup, blanking the
+correctly-assigned boot theme (proven nonzero at assignment: boot print
+shows 0x7f1303a3). Both arms now ignore zero writes. files boots with
+ZERO crashes (was 5/launch); k9 regression-clean; 298 tests pass. The
+entire 44-app catalog census now boots crash-free except binaryeye
+(CameraX provider config) and translator (JNA — structural).
