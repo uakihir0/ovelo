@@ -11319,6 +11319,15 @@ impl Vm {
                     .take()
                     .ok_or_else(|| E::Vm(err("dexrt.result.missing")))?
                     .ok_or_else(|| {
+                        // Loud at the throw site: this error is usually
+                        // swallowed by coroutine Result machinery before
+                        // any log sees it (the Stack.push silent-death
+                        // leaf). A host method answering void for a
+                        // non-void signature is almost always a bug.
+                        eprintln!(
+                            "[resultvoid] {}",
+                            self.describe_method(fr.last_call)
+                        );
                         E::Vm(err(&format!(
                             "dexrt.result.void {}",
                             self.describe_method(fr.last_call)
