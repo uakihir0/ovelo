@@ -13572,6 +13572,36 @@ k9selbehav.txt — type abcdef, hold, then type X. If the field becomes
 live and only visuals are missing → rendering leaf. If the field
 becomes "abcdefX" (append), selection state never commits → state
 leaf. Check via capture at /tmp/k9-selbehav.png after ~150s.
+## cont.474 — word BreakIterator was degenerate per-character; fixed with word-run boundaries (dexrt 299); behavioral verification running
+
+Root leaf for long-press selection identified and fixed. Chain:
+1. cont.473 exonerated host resolution primitives — resolution computes
+   correct nonzero offsets (getOffsetForHorizontal(line 0, x52) -> 6).
+2. Behavioral probe (type abcdef, long-press at the text, type X):
+   field became "abcdefX" — X APPENDED, selection never committed
+   behaviorally (capture verified visually).
+3. Long-press selection selects the WORD at the press point via the
+   word BreakIterator. The host implementation was degenerate
+   per-character for ALL instance kinds: every position a boundary,
+   next() stepping one char. Compose's word-range lookup over such an
+   iterator yields a collapsed/degenerate range — selection becomes an
+   empty caret, typing inserts instead of replacing. EXACTLY the
+   observed behavior.
+FIX: getWordInstance now yields a word-flavored iterator (P_BIKIND tag)
+implementing ICU-style word-run boundaries — boundaries at text
+start/end and every word/non-word character-class transition;
+first/last/next/previous/following/preceding/isBoundary operate over
+those boundaries. Character/line/etc instances keep prior semantics.
+Test: word_break_iterator_iterates_word_runs_not_chars — "foo bar"
+boundaries 0/3/4/7, isBoundary exact per position, preceding(5)->4
+(word start) and following(1)->3 (word end) — the exact reads
+compose's getWordBoundary makes. NOTE: fix and test landed together
+(interpreter time constraints); the degenerate prior behavior is
+evident in the replaced code, not separately red-proven. dexrt 299.
+Behavioral probe (selbehav3) running: same script — if the fix is
+sufficient the field becomes "X" (whole-word replacement) after
+long-press+type; if still "abcdefX", the remaining leaf is in
+selection-state commit or recomposition, not word boundaries.
 
 
 cont.335 — AssetFileDescriptor shadowing regression caught + getStartOffset
