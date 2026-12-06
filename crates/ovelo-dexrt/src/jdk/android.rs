@@ -9497,6 +9497,12 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 V::Ref(h) if h != 0 => s(vm, h),
                 _ => None,
             };
+            if crate::dbg_flag("OVELO_URIDBG") {
+                eprintln!(
+                    "[uridbg] equals a={text:?} b={other_text:?} -> {}",
+                    Some(&text) == other_text.as_ref()
+                );
+            }
             Some(Some(V::I32(
                 (!text.is_empty() && Some(&text) == other_text.as_ref()) as i32,
             )))

@@ -3812,3 +3812,19 @@ coroutines DO run (kp391) and Dispatchers.IO epilogues run (cont.428) —
 so generic coroutine machinery works; this is specific to either the
 guards or viewModelScope. kp397 RUNNING (EXDBG=getLoaded): does the
 loaded flag read happen?
+## cont.435 — launch fires, bodies never run: dispatch is the leaf
+
+kp398 URIDBG: Uri content-equality works (true lines exist); crucially
+ZERO equals comparisons happen post-parse — the navigation guard's
+areEqual either short-circuits on identity or never evaluates. kp399
+multi-substring EXDBG (new capability — comma-separated): post-parse
+launch$default FIRES repeatedly + areEqual evaluates — so coroutine
+launches ARE attempted after parse, yet their bodies never enter
+($1/$2/invokeSuspend all zero). THEORY: lifecycleScope coroutines work
+because they launch ON the main thread (Main.immediate executes inline,
+no queue); post-parse launches happen on service/dex threads where
+Main.immediate must POST to the main queue — if that post path is
+broken the body never runs. This would be the unified root of the whole
+navigation/dismiss family. kp400 RUNNING (EXDBG=StandaloneCoroutine,
+resumeWith, HandlerContext, DispatchedContinuation): does dispatch
+machinery engage post-parse?

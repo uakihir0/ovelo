@@ -10688,7 +10688,7 @@ impl Vm {
         static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
             let eff = self.describe_method(loc.midx);
-            if f.is_empty() || eff.contains(f.as_str()) {
+            if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
                 eprintln!("[exec] enter {eff}");
             }
         }
