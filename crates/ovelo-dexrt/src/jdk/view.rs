@@ -6953,7 +6953,18 @@ pub(crate) fn call(
                 } else {
                     pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
                 }
-                pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
+                // Width collapses feedback-loop the same way: the
+                // TextInputLayout chain's constraint degrades 360→100→12
+                // across passes once an intermediate measure adopts a
+                // narrow result, and the narrow layout then re-offers
+                // narrow constraints — self-cementing. Apply the same
+                // severe-collapse rejection so width cannot ratchet down.
+                let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+                if prevw >= 100 && fw > 0 && fw < prevw / 2 {
+                    // keep prev width — collapse rejected
+                } else {
+                    pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
+                }
                 return Ok(Some(None));
             }
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
