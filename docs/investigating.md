@@ -2166,3 +2166,18 @@ state transitions, which is a separate large feature.
   panel is inline dex-positioned content measuring 248x364 — a mis-sized
   snackbar covering the row area. Correct fix is the auto-dismiss async
   path (kotlinx leaf); size collapse is secondary.
+
+## cont.366 — main-queue flood identified: TextInputLayout$3 self-reposting (kp283)
+- drain histogram kp283: TextInputLayout$3 executes 2886x on main — a
+  self-reposting runnable flooding the main queue; DispatchedContinuation
+  resumes only 8x. Worker unparks resolve 98/98 (kp280) — the scheduler
+  wake machinery works; the flood is the starvation driver.
+- Coroutine resume evidence: resumeWith fires 2577x (kp282) — resumes
+  ARE executing — so the leaf is not resumption mechanics but either
+  ping-pong re-dispatch without progress or the awaited IO operations
+  themselves stalling mid-chain. The main-drain pinning of cur_thread
+  is correct (run_on_main pins main_thread_h).
+- unpark RESOLVED evidence + run_on_main pinning eliminate the scheduler
+  layer; remaining suspects: (a) animator-type self-reposts (TIL$3)
+  starving timing-sensitive continuations, (b) the measure/layout
+  invalidation feedback generating the re-posts in the first place.
