@@ -2377,3 +2377,24 @@ disposal noise of cont.256 — one of those scopes may own the shared pointer-in
 machinery). Discriminating experiment: tap "Sign in with Thundermail" FIRST
 (no level-1 tap) — if it navigates, first-gesture-is-fine confirmed independent
 of target; then a second tap anywhere tests the post-first-gesture death directly.
+
+## cont.379 — dismiss chain traced app-side; kp297 input race noted
+
+- **App-side dismiss chain fully mapped** (jadx): DatabaseActivity.onCreate
+  launches a lifecycleScope collector on
+  `progressTaskViewModel.progressTaskState` (StateFlow); emissions
+  `ProgressTaskState.Show`/`Hide` call startDialog/stopDialog; stopDialog is a
+  plain call to `progressTaskDialogFragment.dismissAllowingStateLoss()`. There
+  is NO other gate — if the collector coroutine runs and the StateFlow emits
+  Hide, the dialog dismisses. kp297 METHDBG evidence:
+  `DatabaseActivity$onCreate$1$1.invokeSuspend` DOES run (the collector body
+  starts), so the remaining leaf is upstream: does
+  ProgressTaskViewModel.progressTaskState ever emit Hide — i.e. does the
+  service→listener→viewmodel completion notification fire? Next trace target:
+  ProgressTaskViewModel.setValue/emit + DatabaseTaskNotificationService
+  listener callbacks (notifyActionFinished/stopAction) with METHDBG.
+- **kp297 input race**: the probe never left FileDatabaseSelectActivity
+  (GroupActivity 0 hits, log frozen at 6.2KB) — the 45s file-list tap missed,
+  same script that worked in kp296/kp248. Input timing is flaky across runs;
+  consider keying probes off view presence (tapview file entry text) instead
+  of fixed ms offsets when scripting the file-picker step.
