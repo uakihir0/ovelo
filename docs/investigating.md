@@ -2826,3 +2826,23 @@ handles are already known from cont.385's backstack trace).
   the click lands yet MainCredentialActivity never starts, the vault-open
   intent flow itself is the leaf; if the row never resolves, it is a picker
   materialization gap instead.
+
+## cont.391 — nested1 selectable after history injection; tap target ambiguity at y=679
+
+- File-history injection WORKS: inserting a row into
+  `databases/com.kunzisoft.keepass.database` table `file_database_history`
+  (uri content://.../Documents%2Fnested1.kdbx) makes the vault selectable —
+  kp316 tapview resolves nested1 at center (190, 679) and UriUtil takes
+  read/write permission for it. Schema: database_uri, database_alias,
+  keyfile_uri, hardware_key, read_only, user_verification, updated.
+- BUT MainCredentialActivity still never starts; instead SettingsActivity
+  appears — the tap at y=679 plausibly hit a different row or the settings
+  affordance (the permission-taking may be incidental list-binding behavior,
+  since UriUtil permission checks iterate ALL history entries). Sort order
+  of the history list is unknown (insertion used updated=now; if sorted
+  ascending or by insertion, nested1 lands at the bottom near the settings
+  gear).
+- Next: make nested1 sort FIRST — either set its updated far in the future
+  or delete/older-stamp the other rows — then re-probe. If
+  MainCredentialActivity then starts and decrypt stalls, the original
+  nested decrypt/parse leaf is finally testable in isolation.
