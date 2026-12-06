@@ -11006,6 +11006,37 @@ conflated misaimed taps with hit-test nondeterminism. The level-2+ hit-test
 entity leaf (investigating.md cont.256-257) remains the real blocker past
 the first transition.
 
+## antennapod bottom-nav attr/colorError leak (investigated, partial fix)
+
+`E/BottomNavigation Resources$NotFoundException: resource id 0x7f04012a in
+ResourcesCompat.getColorStateList` — the id is `attr/colorError` (type attr),
+an app-namespace theme attribute leaking downstream unresolved.
+
+Investigation chain (arsc direct inspection):
+- `colorError` IS defined in the material base themes
+  (`Base.V14.Theme.Material3.*`, `Base.V14.Theme.MaterialComponents.*`,
+  `Base.V7.Theme.AppCompat`) as data_type 1 references to color resources.
+- `style_item` chases parent styles correctly including dot-notation inference.
+- The getValue rescue FIRES but theme resolution returns None — decisive
+  instrumentation showed `theme=0x7f1402ff` = `Theme.AntennaPod.Splash`, the
+  SPLASH theme. Chain: Splash → Theme.SplashScreen → Theme.SplashScreen.Common
+  → Base.Theme.SplashScreen.DayNight — no material themes, no colorError.
+- The MAIN theme chain (Theme.AntennaPod.Dark → Dynamic.Dark →
+  Theme.Base.AntennaPod.Dynamic.Dark → ...) would plausibly resolve it.
+- Conclusion: this is a THEME CONTEXT defect — vm.theme_id tracks the most
+  recently launched activity (per-activity switching exists in main.rs), but
+  the bottom-nav inflation resolves against the splash theme. Either the main
+  activity's theme switch happens after inflation, or inflation runs in a
+  context that should carry the activity theme rather than the global one.
+
+Partial fix landed: the getValue rescue now covers app-namespace attr ids
+(detected via arsc type lookup, not just the hardcoded framework range). It
+helps whenever the active theme DOES define the attr; antennapod's specific
+case additionally needs correct per-activity theme timing. Next leaf: trace
+when the main activity theme becomes active vs when bottom-nav inflation runs
+— possibly theme context must be captured per-inflation rather than read as a
+mutable global.
+
 ## cont.305 — level-2 hit-test leaf CONFIRMED with correct coordinates: tap on-target does not advance
 
 Attribution upgrade: the lavender "Add an email account" pill band (capture

@@ -15370,6 +15370,15 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
                 out.push(h);
             }
+            // Icon-only buttons (FABs, toolbar actions) carry their label
+            // in contentDescription — the probe harness otherwise cannot
+            // reach the primary actions of most modern UIs at all.
+            let cd = pseudo_get(vm, h, P_CDESC)
+                .and_then(|v| text_value_string(vm, v))
+                .unwrap_or_default();
+            if !cd.is_empty() && cd.to_ascii_lowercase().contains(needle) {
+                out.push(h);
+            }
             // List-row containers are clickable but textless — the label
             // lives in child TextViews. Aggregate descendant text so a
             // row can be targeted by any string it displays.
@@ -15494,9 +15503,22 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
                 .or_else(|| attr_find(vm, h, "text"))
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
+            let mut matched = false;
             if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
                 out.push(h);
-            } else {
+                matched = true;
+            }
+            // Icon-only buttons (FABs, toolbar actions) carry their label
+            // in contentDescription — the probe harness otherwise cannot
+            // reach the primary actions of most modern UIs at all.
+            let cd = pseudo_get(vm, h, P_CDESC)
+                .and_then(|v| text_value_string(vm, v))
+                .unwrap_or_default();
+            if !cd.is_empty() && cd.to_ascii_lowercase().contains(needle) {
+                out.push(h);
+                matched = true;
+            }
+            if !matched {
                 fn deep_text(vm: &Vm, h: u32, depth: usize, acc: &mut String) {
                     if depth > 8 || acc.len() > 512 {
                         return;
