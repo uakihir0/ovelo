@@ -476,6 +476,10 @@ pub struct Vm {
     /// OVELO_SNAPFAST diagnostic store: latest host-visible value per
     /// snapshot-state object handle (cont.294 bisect).
     pub(crate) snapfast_vals: HashMap<u32, V>,
+    /// Test-controllable snapfast enable — the env flag is process-global
+    /// and racy under parallel tests, so the regression guard sets this
+    /// instead (cont.343).
+    pub(crate) snapfast_on: bool,
     /// Thread handle `Thread.currentThread()` returns right now — the
     /// worker handle while an executor job runs, main otherwise.
     pub(crate) cur_thread: u32,
@@ -1547,6 +1551,7 @@ impl Vm {
             stub_trace: Vec::new(),
             main_thread_h: 0,
             snapfast_vals: HashMap::new(),
+            snapfast_on: false,
             cur_thread: 0,
             worker_thread_h: 0,
             main_looper_h: 0,
@@ -7345,6 +7350,52 @@ impl Vm {
             // ServiceLoader cannot discover kotlinx-coroutines-android's
             // factory here; the dex getter otherwise degrades to a typed
             // placeholder. Materialize the bundled HandlerContext instead.
+            // kotlinx IO dispatch host bypass (experiment, OVELO_HOSTIO):
+            // resumptions targeting Dispatchers.IO otherwise travel the
+            // dex CoroutineScheduler's guest-pthread worker pool, where
+            // the post-idle wakeup path loses them — the nested-withContext
+            // completion that should resume the parent continuation
+            // (executeAction epilogue, onActionStopped) never runs
+            // (cont.383). Route IO-dispatched blocks through the proven
+            // host runnable queue instead.
+            // Virtual dispatch resolves through the STATIC reference class
+            // here (CoroutineDispatcher.dispatch at the call site), so the
+            // exact-class arm above never fires — match every kotlinx
+            // dispatcher dispatch and steer by the receiver's class.
+            (c, "dispatch" | "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some()
+                    && c.starts_with("Lkotlinx/coroutines/")
+                    && !c.contains("MainCoroutine")
+                    && matches!(args.first(), Some(V::Ref(h)) if *h != 0
+                        && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
+            {
+                // Host-minted Main dispatchers are intercepted upstream in
+                // jdk — only dex receiver objects take this path.
+                if let Some(&V::Ref(r)) = args.get(2) {
+                    if r != 0 {
+                        if crate::dbg_flag("OVELO_DDISDBG") {
+                            let rc = jdk::class_of(self, args[0]);
+                            eprintln!("[ddis] hostio dispatch h{r} recv={rc}");
+                        }
+                        self.enqueue_runnable(r, false);
+                    }
+                }
+                Ok(None)
+            }
+            ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
+            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some() =>
+            {
+                if let Some(&V::Ref(r)) = args.get(2) {
+                    if r != 0 {
+                        if crate::dbg_flag("OVELO_DDISDBG") {
+                            eprintln!("[ddis] hostio dispatch h{r} enqueued worker");
+                        }
+                        self.enqueue_runnable(r, false);
+                    }
+                }
+                Ok(None)
+            }
             ("Lkotlinx/coroutines/Dispatchers;", "getMain") => Ok(Some(jdk::main_dispatcher(self))),
             ("Ljava/lang/Object;", "<init>") => Ok(None),
             ("Ljava/lang/Object;", "getClass") => {
@@ -8095,7 +8146,19 @@ impl Vm {
                                         match a {
                                             V::I32(i) => s.push_str(&format!(" i{i}")),
                                             V::I64(i) => s.push_str(&format!(" j{i}")),
-                                            V::Ref(h) => s.push_str(&format!(" h{h}")),
+                                            V::Ref(h) => {
+                                                // String-typed args print
+                                                // their content (route names,
+                                                // class names) — the handle
+                                                // alone is meaningless for
+                                                // navigation tracing.
+                                                if let Some(Obj::Str(sv)) = self.heap.get(*h) {
+                                                    let snip: String = sv.chars().take(120).collect();
+                                                    s.push_str(&format!(" S=\"{snip}\""));
+                                                } else {
+                                                    s.push_str(&format!(" h{h}"));
+                                                }
+                                            }
                                             V::F32(x) => s.push_str(&format!(" f{x}")),
                                             V::F64(x) => s.push_str(&format!(" d{x}")),
                                         }
@@ -8475,6 +8538,42 @@ impl Vm {
                         return self.call_builtin(midx, &args, true);
                     }
                 };
+                // kotlinx dispatcher host bypass (experiment, OVELO_HOSTIO):
+                // the resolved-virtual view — dispatch/dispatchYield landing
+                // on ANY dex kotlinx dispatcher/scheduler implementation
+                // enqueues the block through the host runnable queue instead
+                // of the dex CoroutineScheduler, whose post-idle guest
+                // worker wakeup loses resumptions (cont.383: nested
+                // withContext completion never resumes the parent, so the
+                // action epilogue — onActionStopped, dialog dismiss — dies).
+                if std::env::var_os("OVELO_HOSTIO").is_some() {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
+                            && ms.0.starts_with("Lkotlinx/coroutines/")
+                            && !ms.0.contains("MainCoroutine")
+                            // HandlerContext is the MAIN dispatcher
+                            // implementation — routing its blocks to the
+                            // worker queue would break main-thread
+                            // attribution for the whole UI.
+                            && ms.0 != "Lkotlinx/coroutines/android/HandlerContext;"
+                            && matches!(self.heap.get(recv), Some(Obj::Instance { .. }))
+                        {
+                            if let Some(&V::Ref(r)) = args.get(2) {
+                                if r != 0 {
+                                    if crate::dbg_flag("OVELO_DDISDBG") {
+                                        eprintln!(
+                                            "[ddis] hostio dispatch h{r} recv={} resolved={}",
+                                            jdk::class_of(self, args[0]),
+                                            ms.0
+                                        );
+                                    }
+                                    self.enqueue_runnable(r, false);
+                                }
+                            }
+                            return Ok(None);
+                        }
+                    }
+                }
                 // Host-materialized dialogs: the androidx AlertDialog dex
                 // override of getButton reads AlertController fields that
                 // never exist on host-allocated dialogs (the dex ctor never
@@ -8712,7 +8811,17 @@ impl Vm {
             // semantics matches correct global-snapshot behavior for the
             // dominant case; never-written states still fall through to dex so
             // initial invalidation registration happens.
-            if !std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "0") && !matches!(kind, InvokeKind::Static) {
+            // cont.342-343: INVERTED — snapfast is now an opt-in diagnostic
+            // (default off). The read bypass starves snapshot
+            // read-observation, so recompose scopes never subscribe to the
+            // states they read: navigation and every invalidation-driven
+            // recompose silently stalled (cont.390-392). With the coroutine
+            // machinery fixed the dex path works unaccelerated end-to-end —
+            // K-9 typing composes with SNAPFAST=0. The acceleration remains
+            // available for bisection via OVELO_SNAPFAST=1 or the vm flag.
+            let snapfast_enabled = self.snapfast_on
+                || std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "1");
+            if snapfast_enabled && !matches!(kind, InvokeKind::Static) {
                 if let Some(V::Ref(recv)) = args.first().copied() {
                     let nm = self
                         .dex_of(loc.midx)
@@ -13757,7 +13866,9 @@ mod tests {
         // visible to subsequent reads through the host-accelerated
         // direct-value path. The dex bodies below are deliberate no-ops —
         // without the acceleration, getValue returns null and this test
-        // fails.
+        // fails. The acceleration is opt-in since cont.343 (its read
+        // bypass starved read-observation — cont.390), so the test
+        // enables it explicitly on the vm.
         let state = cls(
             "Landroidx/compose/runtime/ParcelableSnapshotMutableState;",
             vec![
@@ -13822,6 +13933,7 @@ mod tests {
             }
         }
         let mut v = vm(b);
+        v.snapfast_on = true;
         match v.run("LT;", "main", &[]).unwrap() {
             Some(V::Ref(h)) => assert!(h != 0, "snapfast read must return the written value"),
             other => panic!("expected non-null Ref, got {other:?}"),

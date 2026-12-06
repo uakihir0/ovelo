@@ -498,6 +498,9 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                             text.len()
                         );
                     }
+                    if std::env::var_os("OVELO_XMLDUMP").is_some() {
+                        let _ = std::fs::write("/tmp/ovelo-xml-dump.xml", &text);
+                    }
                     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
                         *state = HostState::TextXml {
                             events: std::rc::Rc::new(events),

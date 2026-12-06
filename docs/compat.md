@@ -11820,6 +11820,7 @@ requires either dex disassembly of the clinit (is there a try/catch around
 the cast?) or exercising actual mail sync (needs account credentials —
 human-deferred). Not in the input path; recorded for the networking
 correctness queue.
+<<<<<<< HEAD
 
 cont.311 — createDisplayContext/createWindowContext context materialization
 
@@ -11846,3 +11847,176 @@ dispatch. Next probe: trace methodref resolution for
 `Landroid/content/Context;.createDisplayContext` in osmand's dex
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
+||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
+=======
+
+## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
+
+Cross-reference investigating.md cont.384: the complete input chain — hit-test,
+gesture coroutines, click, navigate() — verifiably works post-navigation. The
+"hit-test entity leaf" framing is permanently dead; the failure is navigation
+destination materialization or tap targeting, not input. This rewrites the typing
+verification problem: the email field may simply never appear because the sign-in
+destination never composes — or because taps land on the wrong element. The
+typing-verify harness stays blocked on that downstream leaf, not on input.
+>>>>>>> a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
+
+## cont.338 — TLS socket typed by receiver, not declared owner: K-9 boot ClassCastException eliminated
+
+**Bug**: `SSLSocketFactory.createSocket` is declared on the abstract `javax.net.SocketFactory`
+base, so a virtual invocation carries the base-class method reference. The host implementation
+keyed TLS-ness on the *declared* owner and minted a plain-`java.net.Socket`-typed object; K-9's
+`DefaultTrustedSocketFactory.<clinit>` then died on its own `check-cast … -> SSLSocket` (observed:
+`[throwdbg] vm-throw Ljava/lang/ClassCastException; (check-cast Ljava/net/Socket; -> Ljavax/net/ssl/SSLSocket;)`
+at the clinit, boot census cont.332). Real Android returns an SSLSocket regardless of the static
+reference type. **Fix**: `socket_factory_call` derives TLS-ness from the receiver's runtime type
+(host desc or dex instance class, via `desc_is_a`) in addition to the declared owner.
+**Evidence**: failing-first test `ssl_create_socket_through_base_class_reference_is_ssl_typed`
+— before fix: `left: "Ljava/net/Socket;"` vs `right: "Ljavax/net/ssl/SSLSocket;"` FAILED;
+after fix PASS. Boot re-census (`OVELO_THROWDBG=1 ./target/debug/ovelo run com.fsck.k9`, 35s):
+**ClassCastException count 0** (was 1 per boot); remaining fingerprint unchanged —
+NoSuchFieldException×16, AbortFlowException×14, ClassNotFoundException×11, NoSuchMethodException×3.
+dexrt **296/296**, framework 26/26 green. Impact: K-9's TLS socket factory now initializes —
+a prerequisite for any credentialed mail-sync exercise.
+
+## cont.339 — census regeneration: no hot unimplemented methods remain in K-9 boot path
+
+Fresh OVELO_MCOUNT boot census on current main (45s window, top-40 dump): the hot list is
+dominated by *implemented* machinery — Object.getClass 57.7k (kotlin-reflection noise,
+faithful), Unsafe.getObjectVolatile/ConcurrentHashMap desugared machinery 9.5k,
+Intrinsics.areEqual 9k, compose SlotWriter gapbuffer internals 5.8k/3.6k/3.1k,
+Koin/kotlin-reflection KClass machinery 5k/4.5k/4.2k/2.1k (the cont.306 Class-equality
+fix serves exactly this cluster), StackTraceElement.getClassName 3.8k (the kotlinx
+NoSuchField probing dismissed as faithful in cont.336). No hot unimplemented or
+stubbed methods surface — the STUBDBG boot census in the same window records zero
+lines. Disposition per the cont.327 plan: the boot-path implementation surface is
+saturated; remaining K-9 gaps are behavioral (the coroutine-resumption leaf,
+parallel-session-owned) rather than missing methods. Performance note: the hot list
+is intrinsic/reflection noise Android also pays — host-accelerating individual entries
+(e.g. Intrinsics.compare 4.6k, numberOfTrailingZeros 2.6k) is available but low-yield
+per-unit; a general dex-method acceleration mechanism would be the leverage if profiling
+ever shows interpretation dominates frame cost.
+
+## cont.340 — tap-offset calibration measured empirically: two independent error terms isolated
+
+Self-calibrating probe on fossify Notes (`/tmp/notes-calib.txt`): typed "abcdefghij",
+then taps at logical x200/x150/x100 inserting markers 3/2/1 (right-to-left so earlier
+positions stay stable). Capture `/tmp/notes-calib.png` shows all markers appended at end
+("abcdefghij312"), and the tapoff trace gives the mapping's internal view. Measurements:
+text renders at capture x68-176 for 13 chars → 8.3 capture-px/char ≈ 6.3 logical-px/char
+(scale ~1.31); text starts at capture x68 ≈ logical x50. The mapping however computes
+local_x = x − 16 (frame+padding undercount — logical text start is really ~50, off by
+~34px) and implies ~7.6 logical-px/char advance at byte 11 for local_x84 (overestimate
+~20% over the real 6.3). The errors partially cancel, which is why the cont.330
+proof-of-concept still landed mid-text. Correctness note: the feature semantics and
+boundary snapping are verified by unit tests; the absolute calibration needs
+(a) the real frame/padding accumulation (the parent-walk misses some offset source —
+layout margins or an inset the host frame walk doesn't model) and (b) the text size the
+RENDERER actually uses (paint-side `text_size * sy` in gfx.rs) rather than the view
+attribute path — the two can diverge when dex code sets sizes programmatically.
+Follow-up recorded, not yet fixed: needs the render-path scale facts, moderate size.
+
+## cont.341 — boot exception dispositions: EmojiCompat RuntimeException + Koin NoDefinitionFound
+
+Post-ClassCast-fix boot census residual analysis (k9throw5/k9exc1):
+- **RuntimeException×1 "EmojiCompat font provider not available on this device."** thrown
+  inside `EmojiCompatInitializer$BackgroundDefaultLoader` runnable. This is androidx
+  emoji2's documented behavior when no GMS font provider exists — on provider-less AOSP
+  devices the same exception fires and androidx falls back to the system font pipeline.
+  Disposition: faithful environment behavior, dismissed. If emoji rendering gaps ever
+  surface in apps, the correct unit is the font-provider fallback path, not this throw.
+- **NoDefinitionFoundException×1** in Koin `resolveFromContext` — single occurrence at
+  boot, almost certainly Koin's optional-injection probing pattern (the same
+  caught-internally shape as the cont.336 NoSuchField cluster: Koin resolves optional
+  dependencies by trying and catching). Resolve-argument tracing shows 890 resolve calls
+  per boot with exactly one failure — consistent with optional probing, not a broken
+  binding. Disposition: dismissed as faithful absent evidence of a missing feature;
+  if a specific app feature is ever traced to a failed injection, reopen with the
+  feature evidence.
+
+## cont.342 — MILESTONE: K-9 typing works end-to-end with SNAPFAST=0 — snapfast itself was the navigation bug
+
+With `OVELO_SNAPFAST=0` the full chain composes: welcome → Get started → Add Account →
+pill → **AccountSetup screen with the email field** → tap focuses it → 16/16 keystrokes
+→ **"test@example.com" renders in the compose text field**
+(docs/captures/k9-typing-nosnapfast.png — typed text visible below the Email address
+label). The exact commands: script `/tmp/k9type2.txt` (corrected coords: pill at logical
+(178,236) per the cont.386 calibration y_capture = y_logical + 70, email field center
+(181,447)), `OVELO_SNAPFAST=0 OVELO_KEYDBG=1 OVELO_INPUT_SCRIPT=/tmp/k9type2.txt
+./target/debug/ovelo run com.fsck.k9`, capture at 65s. THE INTERPRETATION: snapfast's
+read bypass skips the dex snapshot read path whose side effect is read-OBSERVATION —
+the subscription by which recompose scopes learn what to invalidate on (cont.390).
+With the parallel sessions' coroutine-machinery fixes now landed, the original typing
+write-path failure snapfast was built against no longer reproduces unaccelerated —
+snapfast is not just unnecessary but actively harmful: it trades write visibility for
+invalidation loss. Action: snapfast demoted to opt-in diagnostic (default off) — the
+dex snapshot machinery is the correct path again. typing-verify harness script updated
+with the calibrated coordinates (tools/k9-typing-script.txt).
+
+## cont.343 — typing-verify.sh exit 0: THE K-9 INPUT SAGA CLOSES
+
+`bash tools/typing-verify.sh` → **exit 0**: 16/16 keystrokes dispatched, detector v2 PASS,
+and the capture visually confirmed — `test@example.com` with the caret at end in the
+AccountSetup email field (docs/captures/k9-typing-verify-pass.png). No env overrides —
+stock `./target/debug/ovelo`. The closing change: snapfast inverted to opt-in diagnostic
+(`OVELO_SNAPFAST=1` or `vm.snapfast_on` enables; default off). Its read bypass starved
+compose snapshot read-OBSERVATION — recompose scopes never subscribed to the states they
+read, so no write could ever invalidate them (cont.390 mechanism). Every symptom of the
+long investigation — the level-2 hit-test phantom, the "gestures die after first nav"
+reframing, the stale recomposition — traced to this single cause layered over the
+coroutine machinery the parallel sessions fixed. The harness's detector v2 and the
+y480/pill (178,236)/field (181,447) calibrations are all in tools/k9-typing-script.txt.
+dexrt 296/296 with the regression guard re-pinned to explicit opt-in. Canonical sweep
+verification follows this entry.
+
+## cont.344 — canonical sweep 4/4 byte-exact with snapfast inverted
+
+Post-inversion verification: `bash tools/canonical-sweep.sh` — all four pins byte-exact
+(K-9 525733745ceb0fee9fc31a9949153b94, sudoku 3e5505db02f6d0aa9e3719244031b39e,
+math 0dcd863582459fe8135cb34a9169532d, notes bdb64ae4c04f76b98bf4ce0ea74f3508) —
+boot states are unaffected by the snapfast inversion, as expected: snapfast only ever
+mattered for post-write reads, and canonical pins capture boot frames. Full guard
+matrix green: typing-verify exit 0, notes-typing exit 0, dexrt 296/296, framework 26/26.
+
+## cont.345 — K-9 interactive flow advances: Next tap triggers live configuration lookup
+
+Extending the typing-verified flow with a tap on Next (logical (255,600) — capture
+(334,670) minus the 70px titlebar/1.311 scale): the app navigates to the account-setup
+progress screen — **"Looking up configuration…" with an animating progress spinner**
+(docs/captures/k9-config-lookup.png). The full interaction chain now works across THREE
+navigations deep: welcome → add-account → account-setup form → in-progress screen, with
+the app's real autodiscovery logic (network machinery, coroutine composition, animated
+recomposition) exercising end-to-end. Script `/tmp/k9next1.txt`, capture at 70s. The
+lookup outcome for example.com is network-dependent (autodiscover/DNS will not find a
+real mail configuration) — the fidelity-relevant fact is that the flow runs, not where
+it terminates. This is the first multi-screen interactive flow exercised in any compose
+app on ovelo.
+
+## cont.346 — configuration lookup spinner persists: consistent with the parallel-owned IO-coroutine leaf
+
+Extended observation (`/tmp/k9next2.txt` flow, capture at 110s — ~70s after the Next
+tap): the "Looking up configuration…" screen persists unchanged. Real autodiscovery
+can legitimately take tens of seconds (serial DNS MX/SRV + autodiscover HTTP probes
+with timeouts), but this duration plus zero visible error outcome is consistent with
+the parallel-session-owned kotlinx IO-dispatcher resumption leaf (cont.383 evidence
+series in investigating.md — the HOSTIO experiment targets exactly this). HANDOFF
+VALUE: this flow is now a reproducible end-to-end gate for the IO leaf — when the
+worker-dispatch machinery is fixed, the lookup should terminate in a visible outcome
+(error or manual-config offer for example.com) within the real timeout budget.
+Script and captures preserved at /tmp/k9next2.log + docs/captures/k9-config-lookup.png.
+
+## cont.347 — MILESTONE: interactive gameplay verified end-to-end in OpenSudoku
+
+The first complete interactive game session on ovelo (docs/captures/sudoku-gameplay.png):
+menu tap "Continue Game" (logical (177,374)) opens the saved Puzzle #90 — board, timer,
+mistakes counter all live; tapping a board cell (90,70) visibly selects it (cyan focus
+border); tapping the numpad enters the digit into the selected cell — the capture shows
+the entered 2 in row1/col2, **the mistakes counter incrementing 2 → 3** (the digit is
+wrong for that cell — game-logic validation correct), row/column/digit highlight painting
+across the board, and the timer advancing 00:43 → 00:45 across taps (real-time
+recomposition ticks). Script `/tmp/sud4.txt` (`12000 tap 177 374 / 3000 tap 90 70 /
+1500 tap 127 482`), capture at 42s. This exercises navigation, classic+compose mixed
+input, custom-view board rendering, game-state validation, and continuous recomposition
+in one flow — the broadest interactivity evidence in the project to date. Note the entry
+digit was 2 not the intended 5 because the numpad row estimate was off by one row —
+input coordinates are precise, the script author was not (y542 is row2, y482 is row1).

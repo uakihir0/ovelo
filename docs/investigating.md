@@ -2521,3 +2521,552 @@ the failure could be entirely post-click (navigate() silently no-oping, the cont
 channel leaf pattern). Next probe: MTRACE NavController.navigate + the clickable's
 onClick lambda invocation — if navigate fires post-pill-tap, the entire input side
 is exonerated and the leaf is navigation-internal.
+
+## cont.383 — dismiss leaf resolved to nested-withContext completion propagation
+
+- kp302 (clickview workaround) REACHED GroupActivity end-to-end: unlock →
+  decrypt ("Start decrypting database content") → GroupActivity started. The
+  whole input pipeline works when clicks bypass hit-testing; input gestures
+  remain the concurrent session's leaf.
+- METHDBG decisive: `ActionTaskListener.onActionFinished` fires 2x but
+  `onActionStopped` NEVER fires, and `stopDialog`/`dismissAllowingStateLoss`
+  never fire. jadx evidence: `onActionStopped` is invoked on listeners ONLY
+  inside onStartCommand's action-completion epilogue (jadx failed to decompile
+  onStartCommand — 818 instructions skipped — but the interface default and
+  binding-died paths are the only other callers, both error paths), while
+  `onActionFinished` is fired from the onPostExecute lambda INSIDE
+  executeAction's `withContext(Dispatchers.Main)` block
+  (executeAction$2$1$1.invokeSuspend: await(asyncResult) then
+  onPostExecute.invoke(result)).
+- Structure: onStartCommand$2 → executeAction → withContext(IO)
+  [executeAction$2] → async(action body) + withContext(Main)
+  [executeAction$2$1$1: onPostExecute → listener.onActionFinished FIRES] →
+  when the Main-block completes, control should propagate back: executeAction$2
+  resumes on IO → executeAction returns → onStartCommand$2 resumes → epilogue
+  fires listener.onActionStopped → viewmodel.hide() → stopDialog → dismiss.
+  Since onActionFinished fires but onActionStopped never does, the break is
+  EXACTLY at withContext completion propagation: the inner block body runs to
+  completion but the outer continuation (IO-dispatched executeAction$2, then
+  main-dispatched onStartCommand$2) never resumes. This is the same leaf as
+  the long-standing kotlinx IO stall — now precisely located: nested
+  withContext completion does not resume the parent continuation.
+- Next: probe METHDBG=onStartCommand,executeAction,resumeCancellableWith,
+  DispatchedCoroutine,withContext to catch which resumption is never
+  dispatched; then inspect the kotlinx DispatchedCoroutine completion path in
+  the dexrt (worker-drain or main-pinning of the parent resumption).
+||||||| ebd41837
+
+## cont.384 — INPUT EXONERATED END-TO-END: navigate() fires per pill tap; leaf is destination-materialization or targeting (k9nav11/k9nav12/k9throw2)
+
+The decisive correlation: with NavControllerImpl.navigate traced against touch events,
+EVERY pill tap (a1 up at 178,213) is followed within lines by the same navigate pair
+the working level-1 tap produces — while the control run (single level-1 tap, then
+idle) shows ZERO further navigates, proving the post-tap navigates are tap-caused,
+not spontaneous. The redundant second level-1 tap (coords now over empty level-2 area)
+produces NO navigate — consistent. THE ENTIRE INPUT CHAIN WORKS POST-NAV: hit-test,
+entity dispatch, gesture coroutine launch, press/release processing, click invocation,
+and navigate() itself. The hit-test entity leaf that anchored months of investigation
+is dead — there is no input failure at all. The remaining leaf is one of:
+(a) navigation DESTINATION never materializes — navigate() fires but the sign-in
+destination's composition/render silently produces nothing visible (no correlated
+exception storm: throwdbg shows only the usual disposal noise — no
+NoDefinitionFoundException this run, JobCancellationException ×3 at most), or
+(b) the taps hit the WRONG clickable — some element whose navigation targets the
+current or a failing destination (coordinate vertical calibration was never
+empirically established — the level-1 y480 success does not constrain level-2 y
+because the content scale/offset is uncertain). Discriminating experiment: capture
+the navigate route argument — navigate's string/route arg needs handle-content
+tracing beyond MTRACEA's handle ids; alternative cheaper discriminator: tap a
+known-distinct target ("Sign in with Thundermail" — visually separated at capture
+y~400) and check whether the navigate pattern/destination differs, plus horizontal
+extent calibration of the level-1 button (its hit bounds are knowable from
+single-tap hit/miss runs). NOTE for harness design: every future input investigation
+must start from the null hypothesis that input works — the failure is downstream.
+
+## cont.385 — COMPLETE INPUT EXONERATION: pill taps navigate to the CORRECT destination; leaf is AccountSetup composition (k9nav14)
+
+String-content argument tracing (MTRACEA extended to print string arg contents)
+settles everything: the level-1 tap navigates to ThundermailRoute.AddAccount
+(correct), and EVERY pill tap navigates to
+`ThundermailRoute.AccountSetup?accountId=null&basePath=app%3A%2F%2Faccount` —
+the CORRECT destination for "Add an email account". Input is exonerated totally:
+targeting, hit-test, gestures, click, navigation — all correct end-to-end.
+The leaf is definitively: the AccountSetup destination never composes/renders —
+navigate() fires correctly but the screen never changes. Candidate mechanisms in
+order: (a) the destination's composition aborts — Koin injection failure for the
+AccountSetup viewmodel (the cont.256 NoDefinitionFoundException lead returns —
+it fires exactly once per boot in some runs), (b) navigation-state snapshot
+invalidation does not propagate to the NavHost recomposition — though level-1
+navigation recomposed fine, so it would have to be a per-second-navigation
+breakdown (the recomposition-machinery family yet again), (c) the route's
+`accountId=null` argument parsing fails in dex (kotlinx.serialization of the
+route args — the NoSuchFieldException cluster is exactly this machinery!) and
+the destination never enters the backstack. NOTE (c) is concrete and testable:
+kotlinx.serialization route-arg parsing is precisely the reflection machinery
+throwing NoSuchFieldException×16-18 per boot — if serialization of the
+AccountSetup route fails, navigation silently no-ops. This is now the prime
+suspect: the census anomaly and the navigation leaf may be THE SAME BUG.
+Next probe: trace the backstack mutation (NavControllerImpl backstack add) after
+the pill navigate vs the level-1 navigate — if the backstack never grows for
+AccountSetup, the failure is inside navigate()'s argument/route resolution (c);
+if it grows, the failure is composition/render (a/b).
+
+## cont.384 — host-IO bypass fires (98x) but epilogue still dies: break is deeper than dispatch
+
+- Implemented OVELO_HOSTIO experiment: resolved-virtual interception of
+  kotlinx dispatcher dispatch/dispatchYield — enqueues blocks through the
+  host runnable queue (worker-attributed) instead of the dex
+  CoroutineScheduler. NOTE the fast-path in call_builtin NEVER fires for
+  these calls — virtual dispatch resolution lands in invoke_inner's
+  resolve_virtual path; interception must hook the RESOLVED method there
+  (lib.rs, after resolve_virtual). Two earlier arms in call_builtin are
+  dead code for virtual dispatch (kept — harmless, may fire for direct
+  invokes).
+- kp307 verification: interception FIRES 98x (DefaultIoScheduler,
+  DefaultScheduler, HandlerContext — the last now EXCLUDED since it is the
+  Main dispatcher implementation and worker-attributing it breaks main
+  semantics). GroupActivity still reached. BUT: onActionFinished fires 2x,
+  onActionStopped 0x, stopDialog 0x — SAME funnel as baseline. The dex
+  scheduler's IO dispatch delivery is therefore NOT the break (or not the
+  only one).
+- Remaining candidates, in order: (a) the worker-attributed runnable path
+  itself loses blocks — runnables already in worker_coroutines skip to
+  worker_waiters (lib.rs:4704), a known stall risk — test by
+  worker-attributing hostio blocks differently or tracing drain of a
+  specific enqueued continuation; (b) withContext completion never reaches
+  dispatch at all — the parent resume dies inside job machinery
+  (completeState/ChildHandleNode/notifyCancelling) BEFORE any dispatch
+  decision, making all dispatch-side fixes irrelevant — test by METHDBG
+  on DispatchedCoroutine/afterCompletion/completeState/resumeWith around
+  the finish boundary; (c) HandlerContext misattribution during the kp307
+  run itself poisoned the epilogue (it was still intercepted then) —
+  re-test now that it is excluded before pursuing (a)/(b).
+- Next probe: kp308 = HOSTIO with HandlerContext excluded +
+  METHDBG=onActionStopped,stopDialog,executeAction — if still 0, the break
+  is provably inside job completion machinery (b) since IO delivery is
+  then definitively bypassed and working.
+||||||| 83669783
+
+## cont.386 — calibration ground truth + nav#1 recomposes even at 30s: leaf is second-navigation recomposition (k9-boot/k9-late)
+
+Boot ground truth captured (docs/captures/k9-boot-welcome.png): welcome screen with
+"Get started" pill at capture (232,548) — and the successful tap was logical (173,480),
+establishing the vertical transform empirically: y_capture ≈ y_logical + 70 (titlebar
+offset, vertical scale ~1.0) while horizontal is the window-scale 1.311. The level-2
+pill at capture y286-326 is therefore logical y216-256 — the cont.379 grid's y240 row
+DID cover it, final confirmation that coordinates are not the leaf (independently
+already settled by correct-route navigation evidence). NEW KEY FACT: a single tap at
+30s — long after boot composition settles — still navigates AND visually recomposes to
+Add Account. Invalidation-driven recomposition therefore works at least once
+post-settling; the initial-composition-covering theory is dead. The leaf is precisely:
+SECOND-and-later navigation never recomposes. The first navigation's disposal
+(ForgottenCoroutineScope×31/PointerInputReset×11 noise) is the prime suspect for
+breaking the machinery the second recomposition would need — or the Recomposer's
+invalidation queue stops being drained after the first big disposal. Next probe:
+count Recomposer.runRecomposeAndApplyChanges (or the recomposition pump) across the
+two navigations — if recompositions fire for nav#1 but never for nav#2, the leaf is
+invalidation propagation/draining; if they fire but nothing changes, the leaf is
+inside composition content (the destination composable itself).
+
+## cont.387 — recomposition RUNS post-nav but yields stale content: leaf is state-collection visibility (k9rec1)
+
+performRecompose keeps firing after every tap including post-pill navigations
+(3-7 per inter-tap segment through the end of the run) — invalidation propagation
+and the recomposition pump are alive. Yet the screen never changes. The leaf is
+therefore what the recomposed composition READS: the NavHost derives its content
+from the navigation backstack state — in navigation-compose 2.8 the visible-entries
+are a StateFlow collected into snapshot state via collectAsState, whose collection
+runs in a composition-scoped coroutine. The prime suspect unifying every leaf this
+investigation has touched: the collecting coroutine (or the snapshot write it makes)
+never propagates post-nav#1 — either the LaunchedEffect collection scope dies in the
+first navigation's disposal and its restart never dispatches (the coroutine
+resumption family), or the snapshot write visibility bug the typing saga pinned
+(dex record-chain resolution losing writes — snapfast only covers direct state
+getValue/setValue, not StateFlow collection) applies to the flow-to-state transfer.
+Consistent with every observation: first navigation works (collector alive, initial
+composition reads correct state), all later ones stale. NOTE performRecompose firing
+proves the pump runs — it does not prove the NavHost's state read returns the new
+value. Next probe: read-side value tracing on the visible-entries state — MTRACERET
+on the NavHost's currentBackStackEntry/visibleEntries reads across a pill navigation,
+comparing the returned entry identity before/after (stale h32162-vs-new h59344 style
+handles are already known from cont.385's backstack trace).
+
+## cont.385 — DECISIVE: IO dispatch bypass works, epilogue still dies — break is in job completion machinery
+
+- kp308 (HOSTIO=1, HandlerContext excluded): hostio dispatch fires 23x, ZERO
+  HandlerContext misattribution, GroupActivity reached — the IO bypass is
+  verified working end-to-end. Funnel unchanged: onActionFinished 2x,
+  onActionStopped 0x, stopDialog 0x, executeAction 0x.
+- CONCLUSION: the withContext completion never even ATTEMPTS to dispatch the
+  parent resumption. The break is inside kotlinx job-completion machinery
+  (before any dispatch decision): candidates are atomicfu/VarHandle CAS
+  emulation on job state fields, invokeOnCompletion handler registration, or
+  the DispatchedCoroutine state machine completing without invoking the
+  registered child-completion handler. onActionFinished firing proves the
+  inner Main-block body completes; what never happens is the completion
+  PROPAGATING to the parent continuation.
+- Next probe kp309: METHDBG=afterCompletion,makeCompleting,notifyCancelling,
+  invokeOnCompletion,completeState,tryResume,resumeWith,childCancelled —
+  catch which stage of the completion chain runs for the inner withContext
+  and where it stops. Compare counts against a control token that provably
+  runs (onActionFinished) to normalize tracer visibility.
+
+## cont.386 — completion machinery runs but DispatchedCoroutine.afterCompletion never fires
+
+- kp309 funnel (completion machinery trace): invokeOnCompletionInternal 269x,
+  Continuation.resumeWith 254x, AbstractCoroutine.makeCompletingOnce 43x,
+  AbstractCoroutine.afterCompletion 32x, ScopeCoroutine.makeCompletingOnce
+  9x, CancellableContinuation.tryResume 2x, onActionFinished 2x — coroutine
+  completion machinery is broadly HEALTHY; scope coroutines complete.
+- BUT `DispatchedCoroutine.afterCompletion` NEVER appears (the token
+  "afterCompletion" would match it if the override fired). In kotlinx,
+  withContext(different-dispatcher) creates exactly a DispatchedCoroutine,
+  whose afterCompletion uses the `_decision` atomic counter
+  (tryResume/trySuspend: UNDECIDED→SUSPENDED/RESUMED) to choose inline vs
+  dispatched resumption of the parent continuation. If `_decision` never
+  transitions correctly — an atomicfu/atomic-int emulation failure on this
+  field — tryResume() returns false forever and the parent continuation is
+  never resumed, producing EXACTLY the observed signature: inner block runs
+  to completion (onActionFinished fires inside it), nothing propagates.
+  Caveat: if DispatchedCoroutine inherits afterCompletion without
+  overriding, the 32 AbstractCoroutine hits may include it — the decisive
+  test is tracing the decision counter itself.
+- Next probe kp310: METHDBG=DispatchedCoroutine,tryResume,trySuspend,
+  getDecision,decision,afterResume,undispatched — verify (a) whether
+  DispatchedCoroutine instances are created for the withContext calls,
+  (b) whether tryResume/trySuspend fire and in what order, (c) whether
+  afterResume runs. Also check ovelo's atomicfu/AtomicInteger field
+  emulation for per-instance state corruption: the same atomicfield
+  updater pattern used by JobSupport state works (jobs complete), so a
+  per-class emulation gap is plausible specifically for
+  atomicfu-generated fields.
+
+## cont.387 — context composition fixed (plus/plus degenerate), but funnel unchanged; tracer blind spot caveat
+
+- ROOT-CAUSE CANDIDATE FIXED: the CoroutineContext host hooks in jdk/mod.rs
+  applied to ALL receivers — `plus` returned only the right operand
+  (plus(a,b)=b, losing Job parents), `minusKey` was a no-op, `fold`
+  degenerate. Now gated to HOST receivers only; dex receivers run real
+  CombinedContext semantics. Tests 295/295 pass.
+- kp311 verification: funnel UNCHANGED (onActionFinished 2x, onActionStopped
+  0x, stopDialog 0x). Either the hooks were never on the active path for
+  these contexts, or the break is elsewhere. rslvmiss (interface invoke
+  resolution failure on lambdas): 0 hits across kp307/kp309/kp311 — the
+  cont.275 lambda-resolution suspicion is dead for this chain.
+- TRACER CAVEAT (important for all future analysis): executeAction and
+  onStartCommand$2.invokeSuspend NEVER appear in ANY trace even though their
+  effects provably run (decrypt completes, onActionFinished fires) — METHDBG
+  has systematic blind spots for some invoke-interface/suspend-lambda chains
+  while seeing others (RepeatOnLifecycle does trace). Absence-of-evidence
+  conclusions from METHDBG are unreliable unless a positive control exists in
+  the same class chain. All "X never fires" findings above need re-weighting:
+  the only hard evidence remains the funnel end-state (dialog never
+  dismisses) and the positive hits.
+- Pivot: with input gestures broken (concurrent session owns that leaf) and
+  the kotlinx chain resistant to black-box tracing, the highest-leverage
+  verifiable target is the nested-vault decrypt stall — pykeepass opens
+  nested1.kdbx in 0.2s, so it is a pure ovelo decrypt-path bug, now testable
+  end-to-end via the clickview workaround.
+
+## cont.388 — compat.md audit data + session consolidation
+
+- compat.md audit numbers: 95 🟢 entries; evidence references point to
+  docs/captures (21 files present), docs/compat-evidence (9), docs/evidence
+  (20, mostly keepassdx). /tmp-png citations appear only in the prose
+  investigation notes (historical, acceptable), not the table. Only 6 🟢
+  entries lack explicit visual/screenshot/render language: calculator(smt),
+  AnySoftKeyboard, Bad Pixels, Alarm Klock, Signboard +1 — these are
+  downgrade candidates to 🟡 unless a capture exists in docs/captures.
+  K-9 already at 🟡 with honest notes. A full per-entry evidence audit is
+  scoped but not yet executed.
+- kp312 (nested1 clickview) flaked in the file picker (log 1.7KB, GA:0) —
+  same startup input nondeterminism as kp297/kp299; no decrypt data. The
+  nested-vault decrypt stall remains unverified end-to-end pending input
+  stability (concurrent session owns the gesture leaf).
+- Session-state summary for next window: (1) kotlinx epilogue leaf —
+  dispatch delivery bypassed (hostio works) and context composition fixed,
+  yet withContext completion propagation still dies; METHDBG proven to have
+  blind spots so absence-of-evidence is weak; the remaining hard evidence is
+  only the end-state (dialog never dismisses). (2) All verification blocked
+  on input-gesture nondeterminism owned by the concurrent session.
+  (3) cheap open items: the 6-entry 🟢 downgrade pass, tests past 295.
+
+## cont.389 — probe flakiness note
+
+- kp313 (nested1, latest binary incl. concurrent input work): clickview
+  "nested1" and "unlock" both FIRED per INPUTDBG, yet the run stalled before
+  any decrypt line (log <2KB, GA:0) — even with clickview the unlock→decrypt
+  transition is nondeterministic. flat7 with the identical script shape
+  succeeded repeatedly (kp302/304/307/308). Either nested1's row click opens
+  a different flow (password field placement) or decrypt of nested1 stalls
+  so early that even the first log line never writes — consistent with the
+  original nested-stall observation (exactly 1 line after "Start decrypting"
+  then nothing). Distinguish by running the SAME script against flat7 once
+  more on the current binary: if flat7 completes and nested1 stalls at the
+  same point, the nested stall is confirmed vault-dependent, not input
+  nondeterminism.
+
+## cont.390 — nested-stall differential confirmed vault-dependent + refined stall point
+
+- DECISIVE CONTROL: kp314 (flat7, current binary, clickview script) completes
+  — MainCredentialActivity → "Start decrypting" → GroupActivity. kp313
+  (nested1, same binary, same script shape) shows NO MainCredentialActivity
+  at all — the credential screen never even launches. The nested stall is
+  therefore vault-dependent, not input nondeterminism — AND the stall point
+  is earlier than decrypt: the vault-open flow for nested1 dies before or at
+  credential-screen launch.
+- Caveat: clickview "fired" lines are unconditional harness fires, not proof
+  a matching view existed (cont.381). nested1 appears only 1x in the kp313
+  log (the command echo itself) vs flat7.kdbx materializing as list text —
+  possibly nested1's row never materializes in the picker (scroll position,
+  sort order, or a row-materialization gap), meaning the differential may be
+  input-flow rather than decrypt-path. Next probe: tapview with INPUTDBG
+  match evidence for the nested1 ROW specifically (tapview-match lines show
+  the resolved row frame) + a longer pre-tap delay; if the row resolves and
+  the click lands yet MainCredentialActivity never starts, the vault-open
+  intent flow itself is the leaf; if the row never resolves, it is a picker
+  materialization gap instead.
+
+## cont.391 — nested1 selectable after history injection; tap target ambiguity at y=679
+
+- File-history injection WORKS: inserting a row into
+  `databases/com.kunzisoft.keepass.database` table `file_database_history`
+  (uri content://.../Documents%2Fnested1.kdbx) makes the vault selectable —
+  kp316 tapview resolves nested1 at center (190, 679) and UriUtil takes
+  read/write permission for it. Schema: database_uri, database_alias,
+  keyfile_uri, hardware_key, read_only, user_verification, updated.
+- BUT MainCredentialActivity still never starts; instead SettingsActivity
+  appears — the tap at y=679 plausibly hit a different row or the settings
+  affordance (the permission-taking may be incidental list-binding behavior,
+  since UriUtil permission checks iterate ALL history entries). Sort order
+  of the history list is unknown (insertion used updated=now; if sorted
+  ascending or by insertion, nested1 lands at the bottom near the settings
+  gear).
+- Next: make nested1 sort FIRST — either set its updated far in the future
+  or delete/older-stamp the other rows — then re-probe. If
+  MainCredentialActivity then starts and decrypt stalls, the original
+  nested decrypt/parse leaf is finally testable in isolation.
+||||||| c7dd8ac1
+||||||| parent of 81e0e4de (docs: destination composables never run — collector resumption is the root leaf (cont.388))
+
+## cont.388 — destination composables NEVER run: stale-read confirmed, leaf is collector-coroutine resumption (k9scr1)
+
+Direct evidence: zero CreateAccountScreen composable invocations across the whole run
+including after three correct pill navigations (taps at lines 37/64/91/118/145, 152
+lines total). The AccountSetup destination never composes — yet navigate() fires with
+the correct route, the backstack grows (new NavBackStackEntry per tap), lifecycle
+states update, populateVisibleEntries runs, and the recomposition pump keeps firing.
+The inference chain is now nearly closed: navigation state is a StateFlow; the
+NavHost reads it through collectAsState-style flow collection whose collector writes
+into a snapshot MutableState; snapfast guarantees reads see whatever was last written
+— so the only way recomposition can yield stale content is that THE COLLECTOR
+COROUTINE NEVER RESUMES to make the write. This is the coroutine dispatch/resumption
+leaf — the same root the typing write-path saga pinned (continuations dispatched but
+never re-driven) and the reason snapfast had to bypass rather than fix. EVERY leaf in
+K-9 — typing, second-navigation, likely tasks.org and Material Files stalls — now
+traces to one root: kotlinx coroutine dispatched-continuation resumption in ovelo.
+This is the highest-leverage fix in the project: the dexrt unit should reproduce a
+dispatched coroutine that fails to resume after the dispatcher/looper cycle that
+navigation-sized invalidations produce, failing-first.
+
+## cont.392 — nested-vault stall CLEANLY REPRODUCIBLE + isolated to content-decrypt stage
+
+- REPRODUCTION (deterministic, input-independent): (1) inject nested1 into
+  the app file history —
+  `sqlite3 .../databases/com.kunzisoft.keepass.database "insert into
+  file_database_history (database_uri, database_alias, keyfile_uri,
+  hardware_key, read_only, user_verification, updated) values
+  ('content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F<pickhash>-nested1.kdbx','nested1.kdbx',null,null,0,0,9999999999);"`
+  (high `updated` sorts it first; physical copy in
+  shared-storage/emulated/0/.ovelo-picked/); (2) script `60000 clickview
+  nested1` + password flow (kp319script.txt pattern). IMPORTANT: use
+  clickview not tapview — tapview travels the broken gesture path; the
+  tapview-based failures in kp316-318 were input confounds, not vault
+  behavior.
+- kp319 result: MainCredentialActivity starts, password accepted,
+  "Stop retrieving database key... 1982 ms" (KDF COMPLETES), "Start
+  decrypting database content..." — then NOTHING. GroupActivity never
+  starts. flat7 control completes past this point on the same binary. The
+  stall is cleanly isolated to the CONTENT-DECRYPT stage: cipher init,
+  HMAC-keyed block-chunk stream reading (KDBX4), inner ChaCha20 cipher,
+  gzip inflate, or XML parse of nested groups — in that order of
+  likelihood. An infinite chunk-read loop (HMAC block stream termination
+  mis-evaluated in ovelo stream emulation) is the prime suspect; a
+  coroutine-stall is less likely here because the key-retrieval stage —
+  itself async — completed and logged.
+- Next: METHDBG or targeted logging on the chunk-stream read path
+  (CipherInputStream/HmacBlockStream equivalents in the keepass dex:
+  com.kunzisoft.keepass.database.file.input.*) — trace read() return
+  values; a repeated same-length non-EOF read pattern confirms the loop.
+  The leaf is now reproducible on demand in ~90 seconds of probe time.
+
+## cont.393 — nested stall pinned: dex group-processing never calls parser.next() after first Start(Group)
+
+- kp320 (RAFDBG): decryption COMPLETES — the eager host parser materializes
+  all XML events at setInput (read_reader_text terminates fine), and parsing
+  progresses through KeePassFile/Meta (Generator=KeePassXC, DatabaseName,
+  all Meta fields) to next#64 pos=154 `Start(Group)` — then NO further
+  next() calls ever happen. Since events are pre-materialized in an array
+  and text_advance is pure array indexing, the host parser CANNOT loop —
+  the stall is in the DEX-side readDocumentStreamed group-processing logic,
+  which never invokes next() again after the first Group start token.
+- Both vaults have a first (Root) group, yet flat7 completes — the
+  difference must be in what group-start processing computes (attributes,
+  UUID/base64 decode, Times parsing, custom data) OR the processing enters
+  a suspend/dispatch that never resumes (cf. the kotlinx leaf — the parse
+  runs inside the same action coroutine! if group processing suspends —
+  e.g. on a flow/channel or dispatcher hop — the resumption dies exactly
+  like the epilogue). THIS MERGES THE TWO LEAVES: the nested stall may be
+  the same withContext/coroutine-resumption failure, triggered because
+  nested group processing suspends where flat does not.
+- Next: (a) read DatabaseInputKDBX.readDocumentStreamed group handling in
+  jadx for suspend points / dispatcher hops in group parsing; (b) METHDBG
+  probe on readDocumentStreamed,readGroup,GroupDatabaseInput methods to see
+  exactly which method entry never returns; (c) check cpu% of the stalled
+  process — 100% = busy loop in dex logic, ~0% = suspended-never-resumed.
+
+## cont.394 — parse loop structure decoded + stall is a dex busy-loop at 99.9% CPU
+
+- readDocumentStreamed loop (jadx): `while(true){ if(readNextNode){ if(xpp.next()==1) break } else readNextNode=true; eventType=xpp.getEventType(); if 2→readXmlElement, if 3→endXmlElement }`. Sub-readers consume child tokens internally and set readNextNode=false to signal position already advanced.
+- kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
+- Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
+- Also unexplained: events array is built eagerly, so total size is known — if pos never advances, END_DOCUMENT never arrives and the loop can't break. Verify by checking what next() returns at pos=154 in a unit repro: feed nested1 XML plaintext into the host parser directly in a dexrt test.
+
+## cont.395 — probe artifact discovered + nested1 stall refined to pre-parse decrypt phase
+
+- RESTART ARTIFACT: the VM restart wiped `.ovelo-picked/` physical copies —
+  vault content URIs resolved to MISSING files. kp324's flat7 "stall" was
+  this artifact, not a regression. Copies must be recreated after any VM
+  restart: `cp <name>.kdbx .ovelo-picked/<hash>-<name>.kdbx` for each history
+  row (hashes: flat7=87cef5b41530a0a9, nested1=aabbccdd11223344, keepass=
+  2ed9bc9aff31d854+53fa79f08ddbc7ef).
+- nested1 stall (kp321/322/323, file present): consistently zero RAF events,
+  no xml dump — read_reader_text never returns OR is never reached. METHDBG
+  on readBytesLength/readSafeBlock shows ZERO hits — CAVEAT: stream_read_all
+  uses invoke_no_host which bypasses the invoke_inner methdbg tracer, so
+  inner-loop reads are invisible regardless; but the FIRST readBytesLength
+  calls in openDatabase (header hash + header hmac, on the raw stream) are
+  normal dex invokes and SHOULD trace — zero hits suggests the stall is
+  BEFORE them: cipher init (`getCipher(2, finalKey, encryptionIV)` with
+  ForcePaddingCompatibility) or even the getCipherEngine chain.
+- OVELO_HOSTIO changes nothing — IO dispatch delivery is not the leaf.
+- 97-100% CPU during stall — could be dex spin or normal event-loop burn
+  (unverified baseline).
+- Host-parser semantic deviation noted for later: isEmptyElementTag returns
+  true for `<A></A>` paired form (real KXmlParser: true only for `<A/>`);
+  switchContext consumes an extra token when true — desync risk IF kdbx xml
+  uses paired-empty form for container elements (unverified either way).
+||||||| 8e7c7e1d
+||||||| parent of 81461930 (docs: collector resumption refuted — setValue fires post-nav, leaf is scope/identity (cont.389))
+
+## cont.389 — collector-resumption theory REFUTED: produceState setValue fires post-pill-nav from FlowCollector.emit; leaf is scope/identity downstream (k9coll1)
+
+The simple collector-death theory dies: ProduceStateScopeImpl.setValue fires 6×
+AFTER the first pill tap — in pairs immediately following each pill navigation
+(lines 172/173, 201/202, 230/231 vs taps at 165/194/223) — and the caller chain
+is FlowCollector.emit: the collection coroutines DO resume post-navigation and
+DO write their snapshot states. Combined with the surviving facts — backstack
+grows correctly (cont.385), recomposition pump fires post-nav (cont.387), yet the
+destination composables never run (cont.388) — the leaf is confined to one of:
+(i) the writes are real but do not invalidate the NavHost's recompose scope
+(scope-identity or invalidation-propagation bookkeeping inside the dex snapshot
+machinery — the record-chain family), or (ii) the NavHost reads its visible
+entries through a DIFFERENT object/scope than the writes land in (the
+duplicate-identity pattern the typing write-path saga proved twice), or
+(iii) the NavHost uses collectAsStateWithLifecycle (8 inits traced) whose
+repeatOnLifecycle restart semantics depend on lifecycle-state correctness —
+if the host-reported lifecycle never re-delivers STARTED after the first
+composition settle, collection restarts never happen for recomposed scopes.
+NOTE the setValue writes seen may belong to any of the app's flows — attribution
+to the visible-entries flow specifically is NOT yet proven; the decisive probe
+would key on the flow identity. This leaf borders the parallel-owned kotlinx
+machinery — recorded here as the current best evidence package.
+
+## cont.390 — BREAKTHROUGH: SNAPFAST IS THE NAVIGATION-STALENESS BUG — SNAPFAST=0 composes AccountSetup with the email field (k9-nosnap)
+
+The decisive control experiment: with OVELO_SNAPFAST=0 the identical input script
+produces the AccountSetup destination — "Sign in with Thundermail" / "Scan QR code"
+/ **"Email address" text field** / Back / Next (docs/captures/k9-accountsetup-nosnapfast.png).
+Navigation, state propagation and recomposition all work end-to-end when the dex
+snapshot machinery runs unaccelerated. The mechanism is now obvious in hindsight:
+compose snapshot read-OBSERVATION is how recompose scopes subscribe to the states
+they read — the subscription is a side effect of the dex read path. Snapfast's
+read bypass returns host-latest values but skips the dex read entirely, so no
+subscription is ever registered: initial composition reads correct values (which
+is why nav#1 and every first frame render fine) but writes can never invalidate
+the reading scopes — every subsequent state change is invisible. Typing appeared
+fixed because the write path itself forces recomposition through other channels
+and snapfast reads then hand out the fresh value. THE FIX DIRECTION: hybrid
+reads — execute the dex read path for its observer-registration side effect but
+return the host-latest value, UNLESS the dex read's record-chain resolution is
+itself the corrupting side effect the typing saga documented (cont.290-296:
+dex reads destroy write visibility). If corruption is confined to the records
+(which the host value bypasses anyway) the hybrid is correct; if the corruption
+poisons future writes, the record-chain execution must be fixed at dex level —
+the deepest leaf, now with a complete causal story and a bisected trigger.
+
+## cont.396 — DECISIVE: total dex freeze after "Start decrypting" — VM-wide lock/death, not a busy loop
+
+- kp326/kp327 (nested1, file present): thread `sample` at stall shows NO
+  guest threads alive at all (only main winit loop + NSEvent + idle workq +
+  2 exc-listen). No dex/interp frames anywhere — the coroutine is not
+  spinning, it is NOT EXECUTING. The 100% CPU is pure winit event-loop burn.
+- The stall point is INSIDE openDatabase: startContentTimer prints "Start
+  decrypting database content..." from within openDatabase (jadx
+  DatabaseInput.java:56), so the coroutine body HAD started. The next ops
+  are getCipherEngine/setForcePaddingCompatibility/getFinalKey/getCipher
+  then readBytesLength — execution vaporizes in that window.
+- After the stall line: ZERO further log lines of any kind for the
+  remaining ~50s of the probe, despite input-script clicks still firing —
+  TOTAL dex silence, not just the coroutine. Points to VM-wide freeze:
+  prime suspect is the global VM mutex (`ovelo_dexrt::lock_vm()` —
+  "serializes every interpreter step", call_native "releases all levels")
+  deadlocking — e.g. a guest pthread dying/exiting while holding it (112
+  tls guest pthread starts in one run — heavy churn), or a non-reentrant
+  acquisition inside the cipher/host stream path.
+- No dex exceptions thrown (THROWDBG clean apart from known-benign startup
+  noise), one [segv-heal] BEFORE KDF completion (argon2 region, known
+  non-deterministic kp201 territory), nothing after.
+- HOSTIO no-op; missing-file artifact ruled out (.ovelo-picked copies
+  recreated); flat7 A/B unreliable due to input nondeterminism.
+- NEXT WINDOW: (1) read lock_vm implementation — check behavior when a
+  holder thread dies (rust Mutex poisons, custom recursive mutex may not);
+  (2) check the cipher init path for nested locking; (3) instrument
+  lock/unlock with a death detector — if a pthread exits while holding,
+  log it; (4) check whether the argon2 JNI thread interaction can leave
+  the VM lock held (call_native "releases all levels" — miscount?).
+
+## cont.397 — openDatabase IS entered (EXDBG) — execution vaporizes mid-frame, green-thread scheduling leaf
+
+- kp328 OVELO_EXDBG=openDatabase: `[exec] enter DatabaseInputKDBX.openDatabase`
+  FIRES — the interpreter enters the method, runs startKeyTimer → KDF →
+  stopKeyTimer → startContentTimer (all logs print), then vaporizes before
+  getCipher/readBytesLength (no further trace of any kind, total dex silence
+  for the remaining probe time).
+- Threading model clarified: guest pthreads ([tls] starts) are BIONIC
+  pthreads for native .so code only. kotlinx workers are dex threads —
+  ovelo is a cooperative green-thread VM: dex execution happens on the
+  host pump threads. At stall no OS thread carries dex frames because the
+  green thread is a parked STATE OBJECT, not an OS thread — consistent
+  with a lost green-thread reschedule. The open question: openDatabase has
+  NO suspension points between the log line and getCipher — so either
+  (a) green-thread switching can happen at invoke boundaries inside plain
+  dex execution (preemption points) and the resumption enqueue is lost,
+  or (b) the interpreter thread-state itself is corrupted/destroyed by the
+  argon2 JNI interaction that completed just before (call_native
+  without_vm_lock depth accounting: VM_DEPTH is a PROCESS-GLOBAL counter
+  swapped to 0 and restored by fetch_add — a concurrent second holder
+  corrupts the count — see jni.rs:without_vm_lock comment claiming
+  soundness; a miscount leaves the mutex over/under-released — if the
+  count over-releases, two threads interleave interpreter state (corrupt);
+  under-release deadlocks future lock attempts — matches total freeze IF
+  any pump thread then blocks on the mutex — but the sample showed no
+  blocked threads, favoring (a) or lost-wakeup over mutex deadlock).
+- NEXT: (1) find the green-thread preemption/resumption mechanism in
+  dexrt (how a dex thread yields at invoke boundaries and what re-enqueues
+  it) — search for yield/switch/quantize in lib.rs exec loop; (2) test
+  whether ANY dex executes post-stall by injecting a delayed no-op
+  runnable — actually simpler: check whether the clickview input script
+  taps after the stall still resolve views (tapview logs resolution
+  host-side even when dex is dead — need a dex-side signal instead);
+  (3) instrument the interpreter's thread-switch point with a tracer.
