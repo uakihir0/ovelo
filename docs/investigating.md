@@ -1793,3 +1793,46 @@ specs in the measurement chain (kp216 evidence: width spec cycling E300→E61→
 pass never arrives or arrives with the memo serving the zero result).
 Next: FRAMEDBG probe mapping the unlock-screen TextInputEditText/TextInputLayout
 measure chain; check whether the weighted-layout second pass fires.
+
+## cont.333 — unlock collapse: layout-stage clipping, not measure (kp232/kp233)
+- tilw-check fixup IS reached (fires 40x) but width floor can't help: the TIL is
+  offered AT_MOST/0 — the offer itself is the collapse artifact, propagated DOWN
+  from ancestors. Zero-width offers are partly NORMAL (LinearLayout weight first
+  pass, ActionMenuView overflow) but here hit leaf content views too.
+- OVELO_UNDEAD_SPEC experiment (rewrite AT_MOST/0 → UNSPEC at measure entry,
+  merged env-gated): leaf content then measures nonzero (cur 89-100) yet final
+  TIL frame stays 12x33 — the clip happens at LAYOUT time in the parent, not at
+  measure. The circular chain: ancestor wrap measured narrow (padding-only 12px)
+  before children could measure intrinsic — chicken-and-egg downward.
+- Next hypothesis: fix must propagate intrinsic minimum UPWARD — wrap_content
+  containers in the broken chain measured padding-only because at THEIR measure
+  time the zero-offer hadn't been rewritten. Root cause still open: where the
+  first zero/nonzero oscillation enters the chain (measure pass ordering).
+- EditText sizes mixed: 264x96 healthy, 264x8/0x29/36x47 squished — same systemic
+  circular wrap/match feedback documented in cont.332.
+- Pivoted validation strategy: unlock+parse end-to-end already proven in earlier
+  probes (kp219 post-parse evidence, entry-list screenshot milestone) — the input
+  timing in kp224script may be mistuned post-perf-fix; treat visual collapse as a
+  rendering bug tracked separately from downstream-flow validation.
+
+## cont.334 — unlock input chain re-lit: typing WORKS, focus fallback works (kp235)
+- KEYDBG decisive: `scan` finds focused_edit=Some(h) via the first_edit_text
+  fallback; `insert` lines show progressive text "t"→"te"→…→"test1234" routed=true.
+  The earlier "type lands nowhere" theory was WRONG — key injection reaches the
+  password field even under the collapsed layout.
+- CASDBG (kp234): the AtomicIntegerFieldUpdater machinery is HEALTHY —
+  resolved=true across JobSupport/DispatchedContinuation/LockFreeTaskQueueCore
+  updaters, CAS+get churning normally. ZERO inFlightTasks lines in the pre-parse
+  phase (expected — actions not launched yet). Slot-mismatch hypothesis NOT
+  supported so far; coroutine machinery itself operates.
+- Remaining unlock leaf: whether the unlock BUTTON TAP at fixed script coords
+  (304,600) still hits the button in the collapsed layout — the layout collapse
+  moves/reshapes targets, so input-script coordinate drift is the prime suspect
+  for parse not starting. Also: kp224script's early taps (45s/70s) were written
+  for the native-picker flow; with OVELO_PICKER_FILE the picker never opens and
+  those taps may mis-navigate (kp235 shows FileDatabaseSelectActivity lingering,
+  "No default database to prepare").
+- Next: (a) rewrite the probe script for the pickerless flow with waitidle
+  markers instead of fixed timings; (b) INPUTDBG the unlock tap target
+  resolution; (c) if the tap hits but parse still doesn't start, trace the
+  unlock button's click listener dispatch.

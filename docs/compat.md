@@ -10550,3 +10550,113 @@ Two-part investigation (setInput fix merged in the de-collision PR):
    NEXT: instrument field writes on ExperimentShortInfo instances (title iput
    vs iget identity), and log which experiment xmlFile the crashed entry
    corresponds to.
+## cont.290 — VALUE-LEVEL PROOF: reads return constant pre-write objects while writes create fresh records; the input session's writes are trapped in its coroutine snapshot context
+
+Instrumentation: new `OVELO_MTRACERET` post-invocation result capture (lib.rs
+`invoke` wrapper — comma-substring filter, prints STR content or result handle;
+committed this round). Probe /tmp/k9ret2.log (16/16 readbacks, 9351 result
+captures + setValue arg tracing). Per-key cycle decoded:
+
+1. correct consumer writes land with FRESH objects per key
+   (`setValue h72885 h63212`, `setValue h72899 h63417` — new handles each key).
+2. the composition's reads CONSTANTLY return the same pre-existing objects —
+   `getValue -> h10269` every key, written into h73043 unchanged; h24064,
+   h73057, h73062 similarly constant. NO read ever returns any of the fresh
+   h63xxx write values (7/43 apparent intersections are pre-existing constant
+   objects rewritten as-is, e.g. h10269/h412 the empty singleton).
+3. `SnapshotMutableStateImpl$StateStateRecord.<init>` fires right after keys —
+   the writes DO create new state records; the reads simply never resolve to
+   them — the records are written into a snapshot generation the recomposition's
+   reads never advance into.
+
+SYNTHESIS with cont.256-264/286-289: focus and selection states written by the
+input system on the main context DO become visible (they render) — visibility
+is not globally broken. The invisible writes are exactly those originating in
+the INPUT SESSION coroutine. Compose threads snapshot state through coroutine
+contexts (snapshot context elements); the session's edits land in its coroutine
+snapshot and become globally visible only when the batch/apply continuation runs
+in the right context. ovelo's coroutine machinery mis-resumes or drops those
+continuations (the same root as the orphaned session scope of cont.256-264 and
+the connection churn of cont.288), so the writes stay trapped forever and the
+composition faithfully re-reads and backflows the pre-write empty value.
+
+ROOT FIX, now fully determined: ovelo's coroutine dispatcher ordering/resumption
+fidelity for the compose input session — specifically the continuations that
+apply the session's snapshot at batch end. NEXT: trace continuation resumption
+order in the edit path (`endBatchEditInternal` → apply continuation) vs the
+recomposition invalidation, then fix the dispatcher. The measurement flags
+already exist (MTRACE/MTRACERET); the decisive experiment is ordering of
+`MutableSnapshot.apply` relative to the edit write within the SAME continuation
+chain rather than delayed by several keys (cont.288 evidence: applies lag keys).
+
+## cont.291 — thread-attribution fix landed (architecturally required), visibility leaf survives: thread-local keying already normalizes, so the trap is NOT thread-local keying
+
+Work this round:
+1. OVELO_MTRACET thread attribution tracing: correct consumer writes ran 83×
+   unattributed (t0) vs 3× main (t9623) before the fix; CoreTextField composition
+   writes ran mostly on t9623 (main). Initial composition ALSO ran unattributed.
+2. FIX LANDED: `dispatch_key`/`dispatch_touch` now pin `cur_thread` to
+   `main_thread_h` for the whole input delivery chain (input is main-thread work
+   in Android). Post-fix distribution: correct writes 70× main / 16× t0 (the
+   remaining t0 are startup/initial-composition writes, still unattributed).
+3. typing-verify STILL FAILS (16/16 committed, field empty) — thread attribution
+   of the input path is necessary but NOT sufficient.
+4. THEORY CORRECTION: ovelo's `tls_thread` (lang.rs) already normalizes
+   `cur_thread == 0` to `main_thread_h` for ThreadLocal keying — so thread-local
+   key mismatch is NOT the trap mechanism (except possibly a startup window
+   before main_thread_h exists). The visibility failure must be inside the
+   snapshot algorithm's dex execution itself: which snapshot the write resolves
+   as current (thread-local but coroutine-interleaving-sensitive) and whether
+   the write records' snapshot ids ever become valid in the reading generation.
+
+REFINED MECHANISM CANDIDATE (matches all evidence): recomposition enters its
+mutable composition snapshot on the main thread-local stack; if ovelo's coroutine
+interleaving resumes the input session ON THE SAME THREAD while that snapshot is
+still entered (no proper suspension boundaries — the cont.256-264 structural
+deviation), the session's writes nest inside the composition snapshot instead of
+going to the global snapshot; they then fail to become visible either because
+the composition snapshot's apply discards nested foreign records or because the
+session snapshot never applies in the right order. Evidence FOR: writes create
+StateStateRecords yet reads stay blind; applies lag keys by hundreds of
+instructions (cont.288); focus/blink writes (inside composition-controlled
+contexts) ARE visible.
+NEXT: trace the exact current-snapshot at the session write — instrument
+`SnapshotKt` current-snapshot resolution (`currentSnapshot`/`getCurrentSnapshot`
+callers) correlated with the write, or host-accelerate the state machinery as a
+controlled experiment to bisect dex-execution vs algorithmic semantics.
+
+## cont.292 — REFRAMED ROOT: broken edit atomicity — recomposition interleaves mid-edit-cycle, reading half-applied state; correct writes come LAST in the scrambled per-key ordering
+
+Decisive reordering evidence (k9ret2.log per-key cycle): within one keypress the
+observed order is (1) some backflow writes, (2) selection-preview highlight
+writes, (3) the correct consumer TFV/string writes LAST. In correct compose the
+causal order is inverted: the TFV write comes FIRST (the edit application), and
+selection/cursor updates are downstream consequences. The cycle is temporally
+scrambled — the input session coroutine suspends mid-edit and recomposition runs
+in the gap, reading state before the TFV write lands. Snapshot generational
+semantics then do the rest: the in-flight recomposition reads through the
+snapshot generation valid at its start — the TFV write, landing later in program
+order, is outside that generation — and the backflow writes the stale empty
+value back. LAST-WRITER ordering guarantees the visible end state is empty.
+
+This unifies every observation without any thread-local or record-chain defect:
+correct values computed and written (cont.281), reads post-write-in-program-order
+still returning stale (cont.287 — recomposition's snapshot predates the write
+even though the read instruction follows it), applies lagging keys (cont.288),
+connection churn, orphaned session scopes (cont.256-264), and why main-attributed
+writes (focus/blink) are visible: those are written inside composition-controlled
+contexts whose apply ordering is internally consistent.
+
+THE FIX, final form: ovelo's coroutine dispatcher must run the input session's
+edit continuation chain ATOMICALLY ahead of the recomposition it invalidates —
+in real Android both are posted to the same main looper and the edit work is
+already queued ahead (synchronous within commitText processing), so recomposition
+never starts mid-edit. In ovelo the invalidation-triggered recomposition must not
+overtake the still-suspended edit continuation. Concretely: examine the
+resumption ordering of kotlinx.coroutines continuations in the main dispatcher —
+the compose Recomposer's recomposition continuation vs the input session's edit
+continuations — and enforce FIFO ordering per dispatcher queue (or fix whatever
+causes the session continuation to be re-queued behind the recomposition).
+NEXT: instrument resume ordering — log runnable/continuation identity in the
+drain loop (already partially present behind OVELO_DRAINDBG-ish paths) for one
+keypress, correlate with the write/read interleaving, then fix the queue ordering.

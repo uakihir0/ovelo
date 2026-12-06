@@ -3015,6 +3015,13 @@ impl Vm {
         jdk::view::dispatch_touch(self, x, y, action)
     }
 
+    /// Locate a clickable/Button view whose text contains `needle` and
+    /// return its center in window space (cont.335 coordinate-independent
+    /// scripted input for collapsed layouts).
+    pub fn view_center_by_text(&mut self, needle: &str) -> Option<(i32, i32)> {
+        jdk::view::view_center_by_text(self, needle)
+    }
+
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
     /// container, returning its handle and resulting scroll offsets.
     pub fn dispatch_scroll(
@@ -7782,7 +7789,30 @@ impl Vm {
                 }
             }
         }
-        self.invoke_inner(midx, args, kind, false)
+        let out = self.invoke_inner(midx, args, kind, false);
+        // OVELO_MTRACERET=<comma-substrings>: post-invocation result trace —
+        // the read-side visibility probe: what a state read actually returns.
+        if let Some(f) = crate::dbg_value("OVELO_MTRACERET") {
+            if let Ok(ms) = self.method_sig(midx) {
+                let td = format!("{};.{}", ms.0, ms.1);
+                if f.split(',').any(|p| !p.is_empty() && td.contains(p)) {
+                    let rs = match &out {
+                        Ok(Some(V::Ref(h))) if *h != 0 => {
+                            if let Some(Obj::Str(sv)) = self.heap.get(*h) {
+                                format!("STR=\"{sv}\"")
+                            } else {
+                                format!("h{h}")
+                            }
+                        }
+                        Ok(Some(v)) => format!("{v:?}"),
+                        Ok(None) => "void/null".to_string(),
+                        Err(_) => "ERR".to_string(),
+                    };
+                    eprintln!("[mtraceret] {td} -> {rs}");
+                }
+            }
+        }
+        out
     }
 
     /// Re-enter the dex implementation beneath a host fast path when
@@ -8000,7 +8030,7 @@ impl Vm {
                                         "?".to_string()
                                     }
                                 });
-                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}");
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}{tstr}", tstr = if crate::dbg_flag("OVELO_MTRACET") { format!(" t{}", self.cur_thread) } else { String::new() });
                                 // OVELO_MTRACEDUMP: dump the receiver's
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.
