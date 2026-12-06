@@ -2181,3 +2181,8 @@ state transitions, which is a separate large feature.
   layer; remaining suspects: (a) animator-type self-reposts (TIL$3)
   starving timing-sensitive continuations, (b) the measure/layout
   invalidation feedback generating the re-posts in the first place.
+
+## cont.367 — width dampening VALIDATED: full-width layout restored (kp284)
+- Width collapse dampening: the app background now paints the full window
+  width (was a ~62px strip) — the 360→100→12 width ratchet is broken.
+  The mis-sized "Database opened" panel still covers the center content.
