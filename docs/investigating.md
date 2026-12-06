@@ -4056,3 +4056,23 @@ the bytes around the snake against the genuine index bytes. Also in the same log
 /data/local/ovelo/no_backup failed` — workdb migration target unimplemented;
 workdb staying 0 bytes may be fallout (WorkManager falls back on real Android, but
 verify ovelo's rename failure doesn't abort the migration open path).
+
+## cont.450 (this session): non-BMP JSON parse chain CLOSED — three UTF-16 fixes, feed renders
+Root causes (commit ae3d1f6c, verified zero JsonDecodingExceptions on the real
+index, F-Droid feed fully renders — variance 3864 full-feed signature):
+(1) lib.rs String.length host fast path counted Unicode SCALARS — duplicate of
+the lang.rs implementation fixed earlier; the lexer believed input ended one
+unit early per non-BMP char ("Expected end of object '}', EOF instead").
+(2) kser.rs StringJsonLexer fast paths (scan_json_string/byte_for_java) counted
+positions in scalars — half-migrated (escape accounting already len_utf16).
+(3) StringBuilder.append(char) silently DROPPED surrogate halves
+(char::from_u32 → None → unwrap_or_default); high halves are now parked in a
+pseudo-field and combined when the low half arrives.
+Also resolved this session: the workdb zero-byte lead was a red herring — the
+real WorkManager DB lives in no_backup/androidx.work.workdb (98KB, 3 WorkSpecs
+ENQUEUED, migration succeeds; the "rename failed" log is benign noise from a
+vestigial 0-byte file in databases/). OPEN: fresh-sync end-to-end verification
+(worker trigger timing — periodic jobs wait for intervals; the startup fetch
+path is the one to watch); two remaining chars().count() scalar sites at
+gfx.rs:2308 and io.rs:1778 unaudited (may be UTF-16-domain bugs of the same
+class); chompass protobuf schema-factory miss (cont.447) untouched.
