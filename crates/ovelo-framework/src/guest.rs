@@ -2374,6 +2374,19 @@ impl GuestUi {
                 .or_insert_with(|| Rc::new(RefCell::new(make_dex_view(vm, &info, &fonts))))
                 .clone(),
         };
+        if dbg_flag("OVELO_MTRLDBG") {
+            static MN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = MN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n.is_multiple_of(97) || info.desc.contains("AppCompatTextView") {
+                eprintln!(
+                    "[mtrldbg] mat h{h} {} frame={:?} vis={} text={:?}",
+                    info.desc,
+                    info.frame,
+                    info.visible as u8,
+                    info.text.as_deref().map(|t| t.chars().take(16).collect::<String>()),
+                );
+            }
+        }
         // Guest `onDraw`: a dex view class that overrides onDraw paints
         // through Canvas — record its ops for the host draw pass. Done
         // before `rc.borrow_mut` since it runs guest code.
