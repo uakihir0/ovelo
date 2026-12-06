@@ -13006,3 +13006,11 @@ Stub-sweep mining: anuto boots through PreferenceManager.setDefaultValues
 (no-op is honest — guests re-supply defaults at every read site) and
 owncloud probes RestrictionsManager (empty Bundle / no provider, correct
 absent any MDM). Full-catalog stub sweep in progress for batch mining.
+
+cont.330 — loadAnimation + Time + DisplayManager arms
+
+Stub-sweep mining round 2: files drove AnimationUtils.loadAnimation 7x
+per boot (AlphaAnimation placeholder keeps transition chains alive) and
+the deprecated Time class (P_DATA-backed millis). binaryeye's camera
+setup registers display listeners — no-op plus minimal getDisplay(s)
+minting. files boots with zero stubs.
