@@ -2956,3 +2956,51 @@ navigation-sized invalidations produce, failing-first.
   true for `<A></A>` paired form (real KXmlParser: true only for `<A/>`);
   switchContext consumes an extra token when true — desync risk IF kdbx xml
   uses paired-empty form for container elements (unverified either way).
+||||||| 8e7c7e1d
+||||||| parent of 81461930 (docs: collector resumption refuted — setValue fires post-nav, leaf is scope/identity (cont.389))
+
+## cont.389 — collector-resumption theory REFUTED: produceState setValue fires post-pill-nav from FlowCollector.emit; leaf is scope/identity downstream (k9coll1)
+
+The simple collector-death theory dies: ProduceStateScopeImpl.setValue fires 6×
+AFTER the first pill tap — in pairs immediately following each pill navigation
+(lines 172/173, 201/202, 230/231 vs taps at 165/194/223) — and the caller chain
+is FlowCollector.emit: the collection coroutines DO resume post-navigation and
+DO write their snapshot states. Combined with the surviving facts — backstack
+grows correctly (cont.385), recomposition pump fires post-nav (cont.387), yet the
+destination composables never run (cont.388) — the leaf is confined to one of:
+(i) the writes are real but do not invalidate the NavHost's recompose scope
+(scope-identity or invalidation-propagation bookkeeping inside the dex snapshot
+machinery — the record-chain family), or (ii) the NavHost reads its visible
+entries through a DIFFERENT object/scope than the writes land in (the
+duplicate-identity pattern the typing write-path saga proved twice), or
+(iii) the NavHost uses collectAsStateWithLifecycle (8 inits traced) whose
+repeatOnLifecycle restart semantics depend on lifecycle-state correctness —
+if the host-reported lifecycle never re-delivers STARTED after the first
+composition settle, collection restarts never happen for recomposed scopes.
+NOTE the setValue writes seen may belong to any of the app's flows — attribution
+to the visible-entries flow specifically is NOT yet proven; the decisive probe
+would key on the flow identity. This leaf borders the parallel-owned kotlinx
+machinery — recorded here as the current best evidence package.
+
+## cont.390 — BREAKTHROUGH: SNAPFAST IS THE NAVIGATION-STALENESS BUG — SNAPFAST=0 composes AccountSetup with the email field (k9-nosnap)
+
+The decisive control experiment: with OVELO_SNAPFAST=0 the identical input script
+produces the AccountSetup destination — "Sign in with Thundermail" / "Scan QR code"
+/ **"Email address" text field** / Back / Next (docs/captures/k9-accountsetup-nosnapfast.png).
+Navigation, state propagation and recomposition all work end-to-end when the dex
+snapshot machinery runs unaccelerated. The mechanism is now obvious in hindsight:
+compose snapshot read-OBSERVATION is how recompose scopes subscribe to the states
+they read — the subscription is a side effect of the dex read path. Snapfast's
+read bypass returns host-latest values but skips the dex read entirely, so no
+subscription is ever registered: initial composition reads correct values (which
+is why nav#1 and every first frame render fine) but writes can never invalidate
+the reading scopes — every subsequent state change is invisible. Typing appeared
+fixed because the write path itself forces recomposition through other channels
+and snapfast reads then hand out the fresh value. THE FIX DIRECTION: hybrid
+reads — execute the dex read path for its observer-registration side effect but
+return the host-latest value, UNLESS the dex read's record-chain resolution is
+itself the corrupting side effect the typing saga documented (cont.290-296:
+dex reads destroy write visibility). If corruption is confined to the records
+(which the host value bypasses anyway) the hybrid is correct; if the corruption
+poisons future writes, the record-chain execution must be fixed at dex level —
+the deepest leaf, now with a complete causal story and a bisected trigger.

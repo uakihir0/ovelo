@@ -11933,3 +11933,47 @@ Post-ClassCast-fix boot census residual analysis (k9throw5/k9exc1):
   binding. Disposition: dismissed as faithful absent evidence of a missing feature;
   if a specific app feature is ever traced to a failed injection, reopen with the
   feature evidence.
+
+## cont.342 — MILESTONE: K-9 typing works end-to-end with SNAPFAST=0 — snapfast itself was the navigation bug
+
+With `OVELO_SNAPFAST=0` the full chain composes: welcome → Get started → Add Account →
+pill → **AccountSetup screen with the email field** → tap focuses it → 16/16 keystrokes
+→ **"test@example.com" renders in the compose text field**
+(docs/captures/k9-typing-nosnapfast.png — typed text visible below the Email address
+label). The exact commands: script `/tmp/k9type2.txt` (corrected coords: pill at logical
+(178,236) per the cont.386 calibration y_capture = y_logical + 70, email field center
+(181,447)), `OVELO_SNAPFAST=0 OVELO_KEYDBG=1 OVELO_INPUT_SCRIPT=/tmp/k9type2.txt
+./target/debug/ovelo run com.fsck.k9`, capture at 65s. THE INTERPRETATION: snapfast's
+read bypass skips the dex snapshot read path whose side effect is read-OBSERVATION —
+the subscription by which recompose scopes learn what to invalidate on (cont.390).
+With the parallel sessions' coroutine-machinery fixes now landed, the original typing
+write-path failure snapfast was built against no longer reproduces unaccelerated —
+snapfast is not just unnecessary but actively harmful: it trades write visibility for
+invalidation loss. Action: snapfast demoted to opt-in diagnostic (default off) — the
+dex snapshot machinery is the correct path again. typing-verify harness script updated
+with the calibrated coordinates (tools/k9-typing-script.txt).
+
+## cont.343 — typing-verify.sh exit 0: THE K-9 INPUT SAGA CLOSES
+
+`bash tools/typing-verify.sh` → **exit 0**: 16/16 keystrokes dispatched, detector v2 PASS,
+and the capture visually confirmed — `test@example.com` with the caret at end in the
+AccountSetup email field (docs/captures/k9-typing-verify-pass.png). No env overrides —
+stock `./target/debug/ovelo`. The closing change: snapfast inverted to opt-in diagnostic
+(`OVELO_SNAPFAST=1` or `vm.snapfast_on` enables; default off). Its read bypass starved
+compose snapshot read-OBSERVATION — recompose scopes never subscribed to the states they
+read, so no write could ever invalidate them (cont.390 mechanism). Every symptom of the
+long investigation — the level-2 hit-test phantom, the "gestures die after first nav"
+reframing, the stale recomposition — traced to this single cause layered over the
+coroutine machinery the parallel sessions fixed. The harness's detector v2 and the
+y480/pill (178,236)/field (181,447) calibrations are all in tools/k9-typing-script.txt.
+dexrt 296/296 with the regression guard re-pinned to explicit opt-in. Canonical sweep
+verification follows this entry.
+
+## cont.344 — canonical sweep 4/4 byte-exact with snapfast inverted
+
+Post-inversion verification: `bash tools/canonical-sweep.sh` — all four pins byte-exact
+(K-9 525733745ceb0fee9fc31a9949153b94, sudoku 3e5505db02f6d0aa9e3719244031b39e,
+math 0dcd863582459fe8135cb34a9169532d, notes bdb64ae4c04f76b98bf4ce0ea74f3508) —
+boot states are unaffected by the snapfast inversion, as expected: snapfast only ever
+mattered for post-write reads, and canonical pins capture boot frames. Full guard
+matrix green: typing-verify exit 0, notes-typing exit 0, dexrt 296/296, framework 26/26.
