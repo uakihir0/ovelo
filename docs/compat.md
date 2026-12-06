@@ -10517,3 +10517,36 @@ rows, suspect interrupted initialization before suspecting copy/write bugs.
 REMAINING real issue: interpreter insert throughput — 209k DAO inserts take
 minutes where native does it in seconds. First-boot experience for such apps
 is effectively frozen. Not a correctness bug; noted as a performance leaf.
+
+## phyphox — XML pipeline FIXED at parser level; residual addExperiment null-title crash is the next leaf
+
+Two-part investigation (setInput fix merged in the de-collision PR):
+
+1. FIXED — `android.util.Xml.newPullParser` minted a bare HostState::Empty
+   object, and `pull_call` routed `setInput` by current state: the text-parse
+   conversion existed only in text_pull_call (reachable when ALREADY TextXml),
+   while the binary-resource branch absorbed setInput as a no-op. Every parser
+   created through the android.util.Xml path therefore sat at END_DOCUMENT
+   forever and phyphox's 67 bundled .phyphox experiment files loaded nothing.
+   The hoist makes setInput transition any parser into text mode; RAFDBG then
+   shows correct extraction across files (Start(title) x137, correct depth
+   values root=1/children=2, nextText "Acceleration Spectrum" len=21).
+2. RESIDUAL — `addExperiment` still NPEs on `iget ExperimentShortInfo.title`
+   inside onResume. Eliminated by runtime evidence: parse correctness (titles
+   extracted per-file), getDepth values (correct 1/2/3), element names
+   (correct lowercase matchable forms), getAttributeValue namespace matching
+   (correct null/empty handling). phyphox's own logic (GitHub source) makes a
+   null title at addExperiment seemingly impossible: invalid files route
+   through invalidExperiment which sets title=xmlFile, and the sanity check
+   `if (title == null) return invalidExperiment(...)` guards the rest.
+   Remaining candidates: (a) field write/read identity on dex instances of
+   ExperimentShortInfo — the write `shortInfo.title = ...` and the adapter's
+   read may resolve different field slots or objects; (b) the crashing entry
+   is not a parsed asset experiment at all — bluetooth/saved-state entries
+   flow through different construction; (c) loading is concurrent and the
+   adapter binds before the field write is visible — ordering/threading.
+   NOTE the boot is also non-deterministic: some probes stall after
+   "dexes 3 verified" with no lifecycle (multidex timing?).
+   NEXT: instrument field writes on ExperimentShortInfo instances (title iput
+   vs iget identity), and log which experiment xmlFile the crashed entry
+   corresponds to.
