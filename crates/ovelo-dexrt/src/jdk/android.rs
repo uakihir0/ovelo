@@ -17379,7 +17379,37 @@ fn graphics_call(
                 "getCurrent" => Some(Some(V::Ref(h))),
                 "getLevel" => Some(Some(V::I32(0))),
                 "setLevel" => Some(Some(V::I32(1))),
-                "getState" => Some(Some(arr(vm, "I", vec![]))),
+                "getState" => Some(Some(
+                    pseudo_get(vm, h, P_DRAWABLE_STATE)
+                        .unwrap_or_else(|| arr(vm, "I", vec![])),
+                )),
+                // boolean contract — dex callers fault when the void
+                // fallthrough answers a `[I)Z` call. Report change by
+                // comparing the incoming state set against the stored one.
+                "setState" => {
+                    let ints = |v: V| -> Vec<i32> {
+                        match v {
+                            V::Ref(ah) => match vm.heap.get(ah) {
+                                Some(Obj::Array { data, .. }) => {
+                                    data.iter().map(|x| i32v(*x)).collect()
+                                }
+                                _ => vec![],
+                            },
+                            _ => vec![],
+                        }
+                    };
+                    let incoming_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let incoming = ints(incoming_v);
+                    let prior = pseudo_get(vm, h, P_DRAWABLE_STATE)
+                        .map(ints)
+                        .unwrap_or_default();
+                    let changed = incoming != prior;
+                    if changed {
+                        pseudo_set(vm, h, P_DRAWABLE_STATE, incoming_v);
+                        invalidate_drawable(vm, h)?;
+                    }
+                    Some(Some(V::I32(changed as i32)))
+                }
                 "isStateful" => Some(Some(V::I32(0))),
                 "isVisible" => Some(Some(V::I32(
                     if matches!(pseudo_get(vm, h, 0xFFFD_FE40u64), Some(V::I32(0))) {
