@@ -11065,3 +11065,39 @@ were purely geometric].
 
 Harness flake note: overlapping harness runs kill each other via pkill —
 only one instrumented run at a time (M3 voided by window-not-found).
+
+## cont.306 — census-driven unit: cross-form java.lang.Class equality fixed (dexrt 283→284)
+
+Census harvest (OVELO_TOPMETHODS, K-9 boot+nav window, 400k frames):
+slot-writer internals dominate (groupIndexToAddress x11643) as inherent
+compose cost; the reflection-cache cluster is the actionable anomaly —
+Intrinsics.areEqual x8144, Module.equals x4199, ClassReference.hashCode
+x2642, KClassExtKt.getFullName x2102, plus ConcurrentHashMap tab-at
+intrinsics x9543 — consistent with Koin re-resolving instead of hitting
+its KClass-keyed cache.
+
+Audit trail: class_obj interns dex types via class_mirror (identity
+stable); non-dex types mint StrBuf host objects which value_eq already
+compares by content, and lang::hashcode hashes them by content — both
+consistent. add_dex clears type_idx_cache so the stale-None ordering is
+handled. The remaining crack, confirmed by reading: CROSS-FORM pairs —
+an Obj::Class mirror and a StrBuf host form of the same type — fell
+through to `_ => false` in value_eq, violating Java's class-object
+singleton semantics; any cache keyed by KClass fractures when both forms
+circulate (one minted before/without the type index, one after).
+
+Failing-first test class_mirror_and_strbuf_form_compare_equal failed
+exactly as predicted, then passed after the fix: a mixed-pair arm in
+value_eq compares the mirror's resolved descriptor against the StrBuf
+payload (symmetric both orders). dexrt 284/284, framework 26/26 green.
+
+### canonical-sweep load-contention artifact (cont.306 addendum)
+
+The pinned-md5 sweep is wall-clock sensitive: a FAIL for K-9
+(4e659b747721c25c5f3be84d719ba46d vs pinned 525733745ceb0fee9fc31a9949153b94)
+was observed while `cargo test` ran concurrently — CPU contention shifts
+which boot phase the fixed-delay capture lands in. Two clean re-runs on an
+idle machine reproduced the pinned md5 byte-exactly (525733.../525733...).
+Rule: canonical-sweep results are only meaningful on an otherwise-idle
+machine; a mismatch under concurrent build/test load is not evidence of a
+rendering regression.
