@@ -13030,6 +13030,83 @@ mod tests {
         assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(2)));
     }
 
+    #[test]
+    fn snapfast_state_write_read_roundtrip() {
+        // cont.294-295 regression guard: snapshot-state writes must be
+        // visible to subsequent reads through the host-accelerated
+        // direct-value path. The dex bodies below are deliberate no-ops —
+        // without the acceleration, getValue returns null and this test
+        // fails.
+        let state = cls(
+            "Landroidx/compose/runtime/ParcelableSnapshotMutableState;",
+            vec![
+                M {
+                    name: "setValue",
+                    ret: "V",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "getValue",
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x0012, // const/4 v0,0
+                        0x0011, // return-object v0
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        );
+        let entry = cls(
+            "LT;",
+            vec![dir(
+                "main",
+                0,
+                vec![
+                    0x0022, 0x0000, // new-instance v0,state (patched)
+                    0x206e, 0x0000, 0x0100, // invoke-virtual {v0,v0},setValue (patched)
+                    0x106e, 0x0000, 0x0000, // invoke-virtual {v0},getValue (patched)
+                    0x020c, // move-result-object v2
+                    0x0211, // return-object v2
+                ],
+            )],
+        );
+        let (mut b, ix) = build(&[state, entry]);
+        let tc = ix.t("Landroidx/compose/runtime/ParcelableSnapshotMutableState;");
+        let ms = ix.m("Landroidx/compose/runtime/ParcelableSnapshotMutableState;", "setValue");
+        let mg = ix.m("Landroidx/compose/runtime/ParcelableSnapshotMutableState;", "getValue");
+        let mut seen_set = false;
+        for i in (0..b.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([b[i], b[i + 1]]);
+            if w == 0x0022 {
+                b[i + 2..i + 4].copy_from_slice(&(tc as u16).to_le_bytes());
+            }
+            if w == 0x206e && !seen_set {
+                b[i + 2..i + 4].copy_from_slice(&(ms as u16).to_le_bytes());
+                seen_set = true;
+            } else if w == 0x106e {
+                b[i + 2..i + 4].copy_from_slice(&(mg as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        match v.run("LT;", "main", &[]).unwrap() {
+            Some(V::Ref(h)) => assert!(h != 0, "snapfast read must return the written value"),
+            other => panic!("expected non-null Ref, got {other:?}"),
+        }
+    }
+
     // Regression test for the interface-statics fix: a static field
     // declared on an interface (`LI.x`) but referenced through an
     // implementor (`LC.x`) must resolve to the declaring interface —

@@ -10670,6 +10670,44 @@ Also observed: `setValue h72864 h72875 <- invoke()` INSIDE doFrame — the state
 What survives (the hardest fact in the investigation): plain snapshot-state writes executed outside any composition, on the main-attributed thread, create StateStateRecords, complete before recomposition starts — and the recomposition's reads still resolve to the pre-write record. Meanwhile other writes (focus/blink/selection-preview — e.g. h73037/h73042 written per key right beside the invisible ones!) DO become visible — the selection preview states are read and re-written each key, so their values DO propagate. THE DISCRIMINATOR between visible and invisible writes is now the sharpest question in the project: h73037/h73042 (selection previews, written per key by internal field logic) propagate fine; h72864/h72878 (the app consumer write targets) never do. Both are plain snapshot states written in the same execution regions. DIFFERENCE: the preview states are written by the SAME composable generation that reads them; the app states are written by a consumer lambda captured at input-session establishment — the objects may differ in WHICH snapshot generation their initial records belong to (initial composition ran unattributed, pre-fix) — OR the read side never re-reads them because the invalidation for those specific objects never reaches the reading scope (their recordRead registrations are missing — cont.286-287 showed recordReadIn firing for the write target, but if that registration belongs to a scope whose recomposition reads through a stale pinned snapshot, visibility still fails).
 NEXT: compare the firstStateRecord snapshot ids of a propagating state (h73037-family) vs a non-propagating one (h72864-family) at runtime — heap-level inspection via dbg_dump of the two objects after writes — the id ordering decides whether the defect is write-side (records created with non-advancing/invalid ids) or read-side (reading snapshot pinned behind).
 
+### phyphox CRITICAL REFRAME — the NPE means the ExperimentShortInfo OBJECT is null, not its title
+
+`iget` throws NullPointerException only when the RECEIVER is null — a null
+field value reads back as null without throwing. Therefore
+`iget ExperimentShortInfo.title` NPE in `ExperimentItemAdapter.addExperiment`
+means `addExperiment(null)` was called: the entire title-extraction pipeline
+investigated above (parser correctness, depth values, getName forms) is
+exonerated, consistent with all runtime evidence showing correct parsing.
+The null object must enter the category/adapter chain itself. Prime suspects,
+in order: (a) the categories list or per-category experiment list contains
+null holes — a collection backing-store/element-identity VM issue (same
+family as the pseudo-slot collisions, e.g. Vector elementAt on a host-backed
+collection returning null for indexes that were never written or written to
+a different backing); (b) `loadExperimentShortInfo`'s static return value is
+dropped/replaced — return-value identity across the dex boundary; (c) the
+concurrent loader race — but ovelo dex threads' memory model needs checking
+first. NEXT: instrument the adapter/category addExperiment entry to log
+receiver nullness and the caller chain; disassemble
+ExperimentsInCategory.addExperiment to see whether it iterates a collection
+(which points to (a)) or passes the parameter straight through.
+
+### phyphox UPDATE — insertElementAt FIXED the NPE; residual leaf is camera2 key typing
+
+The Vector.insertElementAt sig-forwarding fix (PR #615) eliminated the
+null-title NPE completely: all 67 experiment files parse, adapters populate,
+boot reaches `onPostResume` + window dispatch. Residual crash:
+`check-cast Integer -> [I` in DepthInput.hasDepthOutput — phyphox reads
+`CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES` and casts to int[].
+The host `CameraCharacteristics.get` returns boxed Integer(10) for every key.
+A name-based dispatch was attempted but does not fire: the Key objects are
+host-side artifacts of framework statics — sget of REQUEST_AVAILABLE_CAPABILITIES
+never reads a dex object carrying mName, so the key is opaque. NEXT: mint
+typed keys in the CameraCharacteristics static surface itself — when the
+host resolves the static field it knows exactly which capability key it is,
+so type-tag the minted key object (HostState::Slot with a key id) and have
+`get` dispatch int[] vs Integer on that tag. Array-typed keys:
+REQUEST_AVAILABLE_CAPABILITIES, CONTROL_AVAILABLE_MODES, etc. — scalar keys
+keep the Integer path. Empty int[] is correct for desktop (no depth sensor).
 ## cont.294-295 — ROOT CAUSE FIXED: typing lands in compose state — the dex snapshot record-chain resolution loses writes; host-accelerated direct-value semantics restored visibility; typing-verify.sh PASSES (16/16 committed, field non-empty, exit 0)
 
 THE FIX (lib.rs, default-on, OVELO_SNAPFAST=0 disables): snapshot-state
@@ -10698,3 +10736,11 @@ is healthy end-to-end (cont.281-290). The bypass semantics are CORRECT for the
 dominant single-generation case; snapshot isolation fidelity within nested
 mutable snapshots is the accepted tradeoff, to be revisited when the dex-level
 root is fixed.
+
+## cont.296 — dexrt extended to 281: snapfast_state_write_read_roundtrip regression guard
+
+`tests::snapfast_state_write_read_roundtrip` — synthetic dex class named after
+the compose snapshot state with deliberately no-op bodies: without the
+acceleration getValue returns null (fails under OVELO_SNAPFAST=0 — negative
+control verified); with the default-on acceleration the written value round-trips.
+Guards the cont.294-295 fix against regression. dexrt 281/281, framework 26/26.
