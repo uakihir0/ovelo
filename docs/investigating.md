@@ -3070,3 +3070,24 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   taps after the stall still resolve views (tapview logs resolution
   host-side even when dex is dead — need a dex-side signal instead);
   (3) instrument the interpreter's thread-switch point with a tracer.
+
+## cont.398 — stall localized: execution dies inside BouncyCastle CryptoServicesRegistrar/SecureRandom init
+
+- SAMPLE REANALYSIS (cont.396 reversal): the main thread IS spinning in dex
+  at stall — 219 samples in Vm::step, 109 invoke_inner, 83 exec_frame_inner,
+  plus flate(8)/xml(8) frames. Not a lost reschedule — a genuine dex busy
+  execution. (Earlier grep regex missed the mangled names.)
+- kp330 EXDBG=read probe: last entries before freeze —
+  CopyInputStream.read/readBytes4ToUInt/readBytesLength (normal header parse)
+  then `org/bouncycastle/crypto/CryptoServicesRegistrar$ThreadLocalSecureRandomProvider.<init>`
+  and `CryptoServicesRegistrar.localSetThread` x2 — then NOTHING. Execution
+  dies inside BouncyCastle SecureRandom/cipher-init territory.
+  CAVEAT: filter "read" matches only methods with read/hread in the name
+  (incl. all Thread methods — noise) — non-matching methods inside the spin
+  are invisible.
+- NEXT: probe EXDBG=ouncycastle (all BC methods) to see exact last method;
+  suspects: java/lang/ThreadLocal host implementation spinning under green
+  threads (open-addressed ThreadLocalMap rehash loop), BC entropy/seed
+  generation blocking/looping, or the AES cipher init itself. Also possible:
+  javax crypto Cipher.getInstance host path missing BC provider so BC's own
+  fallback spins. Check ovelo's host ThreadLocal + SecureRandom impls.
