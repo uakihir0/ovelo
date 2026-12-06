@@ -77,6 +77,28 @@ def bright_columns(path):
     return n
 
 
+def screen_hint(path):
+    """Best-effort screen attribution for harness diagnostics (cont.299):
+    welcome = sign-in box border band (y396-404) hot; getstarted = tagline
+    band (y420-424) hot; otherwise 'other' (possibly the field screen)."""
+    w, h, ch, rows = png_rows(path)
+
+    def px(x0, x1, y0, y1):
+        n = 0
+        for y in range(y0, min(y1, h)):
+            for x in range(x0, x1):
+                o = x * ch
+                if ch >= 3 and rows[y][o] + rows[y][o + 1] + rows[y][o + 2] > 420:
+                    n += 1
+        return n
+
+    if px(190, 420, 396, 405) > 60:
+        return "welcome-or-addaccount"
+    if px(90, 420, 420, 425) > 60:
+        return "getstarted-splash"
+    return "other"
+
+
 if __name__ == "__main__":
     n = bright_columns(sys.argv[1])
     print(n)
