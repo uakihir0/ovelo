@@ -1400,6 +1400,19 @@ fn drain_pending_activity(
                 if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[appv]) {
                     println!("activity attachBaseContext failed: {e}");
                 }
+                // Stamp the resolved theme on the activity context —
+                // TypedArray resolution reads the receiver's P_THEME_ID
+                // before falling back to the global, and launch-time
+                // vm.theme_id is a transient (restored after the
+                // transition), so object-local is the durable home.
+                if vm.theme_id != 0 {
+                    ovelo_dexrt::pseudo_set(
+                        vm,
+                        h2,
+                        ovelo_dexrt::P_THEME_ID,
+                        ovelo_dexrt::V::I32(vm.theme_id as i32),
+                    );
+                }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
                     vm.activity_back.push(*this);
@@ -2239,6 +2252,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .copied()
                     .or(info.manifest.theme)
                     .unwrap_or(0);
+                if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                    eprintln!("[themedbg] boot launcher={launcher} acthit={:?} apptheme={:?} -> {:#x}", info.manifest.activity_themes.get(&launcher), info.manifest.theme, v.theme_id);
+                }
                 // Install-time grants: manifest <uses-permission> ∩
                 // normal-level; the rest stay denied until the app
                 // calls requestPermissions.
@@ -2373,6 +2389,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             &[ovelo_dexrt::V::Ref(app_h)],
                         ) {
                             println!("activity attachBaseContext failed: {e}");
+                        }
+                        // First-launcher path bypasses drain's per-activity
+                        // resolution — stamp the boot-time theme here too.
+                        let boot_theme = v.theme_id;
+                        if boot_theme != 0 {
+                            ovelo_dexrt::pseudo_set(
+                                &mut *v,
+                                h,
+                                ovelo_dexrt::P_THEME_ID,
+                                ovelo_dexrt::V::I32(boot_theme as i32),
+                            );
                         }
                         (v, h)
                     })

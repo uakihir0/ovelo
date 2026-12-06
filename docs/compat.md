@@ -12688,3 +12688,157 @@ postSplashScreenTheme chase dead-ending). Next probe: THEMEDBG
 attr_id_named/chase lines were absent in the files boot — verify whether
 the postSplash block runs at all and what activity_themes contains for
 the launcher activity's qualified name.
+
+cont.320 — files theme: manifest parse is CORRECT, break is downstream
+
+MANIFESTDBG proves files declares `application/@android:theme =
+Reference(0x7F140123)` — manifest.theme is populated. Yet runtime
+resolution runs with theme 0. The break is between parse and use:
+either (a) the postSplashScreenTheme chase at main.rs:1360-1400
+overwrites theme_id with a dead-end (files uses a splash theme — the
+chase writes ev.data without validating data_type/chain termination),
+or (b) activity_themes lookup succeeds and yields a splash theme whose
+own chain never connects to the app theme. Next probe: THEMEDBG chase
+lines with OVELO_NO_POSTSPLASH=1 A/B comparison — if boot improves with
+NO_POSTSPLASH, the chase is the culprit.
+
+cont.320b — NO_POSTSPLASH A/B: still 5 crashes — the splash chase is NOT
+the culprit. theme_id is 0 even with the chase disabled, yet
+manifest.theme=Some(0x7F140123). Remaining suspects: (a) the launch
+`qualified` key misses activity_themes AND the .or(manifest.theme) value
+never reaches the resolution path actually used (per-TypedArray
+P_THEME_ID provenance), or (b) a trampoline activity/startActivity
+transition resets theme_id without re-applying the target activity's
+theme (drain_pending_activity path lacks the main.rs:1349 logic?).
+
+cont.321 — activity contexts now carry P_THEME_ID at instantiation
+
+The drain/instantiate path stamps the resolved vm.theme_id onto the
+activity object (when nonzero) — durable against the launch-time
+restore transient. Necessary infrastructure but NOT sufficient for
+files: crashes unchanged, meaning vm.theme_id is already 0 at the
+instantiation moment for its launcher. The zero is established even
+earlier — reexamine the boot-time assignment at main.rs:2235 (the
+first-activity path may never run the per-activity theme resolution
+that drain does at 1349, or `info.manifest` there is a different parse
+than the MANIFESTDBG-instrumented one).
+
+cont.322 — first-launcher path now stamps boot theme; files still zero
+
+The first-launcher instantiate path (main.rs:2382) now stamps P_THEME_ID
+like the drain path — yet files crashes unchanged. Logical elimination:
+main.rs:2248 assigns `activity_themes.get(&launcher).or(manifest.theme)`
+which MUST be nonzero (manifest.theme=Some(0x7F140123) proven) — unless
+`launcher` key lookup SUCCEEDS with a zero/undefined value (a malformed
+activity_themes entry), or theme_id is reset between assignment and the
+TypedArray use. Next probe: eprintln the resolved value at 2248 under
+THEMEDBG and compare with what the activity context carries at the
+failing obtainStyledAttributes — pin whether zero is assigned or
+clobbered.
+
+cont.323 — files leaf CLOSED: register_host setTheme arms shadowed the guard
+
+Root cause of the multi-session files investigation: TWO unguarded
+register_host arms in view.rs — ContextThemeWrapper.<init>(Context,I) and
+the Activity/FragmentActivity/AppCompatActivity setTheme(I)V — write
+P_THEME_ID (and the latter vm.theme_id) with raw values including zero,
+shadowing the android.rs arm guarded in cont.319. Guest appcompat code
+calls setTheme(0)/wraps with theme 0 during delegate setup, blanking the
+correctly-assigned boot theme (proven nonzero at assignment: boot print
+shows 0x7f1303a3). Both arms now ignore zero writes. files boots with
+ZERO crashes (was 5/launch); k9 regression-clean; 298 tests pass. The
+entire 44-app catalog census now boots crash-free except binaryeye
+(CameraX provider config) and translator (JNA — structural).
+## cont.453 — post-fix validation: gates 6/6 green; caret-positioning leaf narrowed to the offset/selection-write boundary
+Full gate suite on the thread-id fix: **run-all-gates.sh exit 0 — all 6
+PASS** (canonical-sweep byte-exact incl. K-9 52573374…, typing, del,
+backspace, notes-typing, notes-persist). No regressions from the tid
+semantics change. dexrt 298/298, framework 26/26.
+Capture-dependent path verification (kicker item 2), three layers:
+(1) TextFieldKeyInput.value writes (TRACE_FIELD re-measure of the
+    cont.364 wall): still constructor-time `<init>` writes only — BUT
+    now with fresh typed values: obj=78270 ← value handle 78379 (a
+    post-keydown recomposition reconstruction, vs the initial shared
+    empty 72651). The capture mechanism is reconstruction-per-
+    recomposition rather than field-update — correct either way: the
+    captured value is now FRESH, which is what matters.
+(2) CARET POSITIONING behavioral test (k9caret/caret2): type abcdef,
+    tap mid-text, type XY — result "abcdefXY" (XY appended at end) in
+    both capture-geometry variants → caret does NOT move on tap. New
+    leaf recorded, narrower than before the tid fix.
+(3) Tap-chain probe (k9sel2) — the processing chain RUNS end-to-end:
+    tapPressTextFieldModifier starts, PressGestureScopeImpl.
+    tryAwaitRelease + release fire, **TextLayoutResultProxy.
+    getOffsetForPosition → MultiParagraph.getOffsetForPosition fire**
+    (the tap position is converted to a text offset), TapGestureDetector
+    reset/tryAwaitRelease completes, InputMethodManager.updateSelection
+    syncs. Yet no `setSelection$ui_text` write appears in the tap window
+    (they only ever come from EditCommand.applyTo during typing).
+    Remaining candidates: (a) getOffsetForPosition returns a wrong
+    offset (layout metrics degenerate → end-of-text), so the selection
+    write is a no-op or lands at end; (b) the write happens through a
+    path my filters miss; (c) the write fires but is then overwritten
+    back to end by the value-sync logic. MTRACERET probe on
+    getOffsetForPosition return values running (k9sel3) — decisive for
+    (a) vs (b/c).
+## cont.454 — caret leaf resolved down to the coordinate-scale fidelity leaf (cont.340); caret RENDERS now
+
+Decisive measurements closing the caret investigation for this round:
+
+(1) MTRACERET on getOffsetForPosition (k9sel3): the tap at logical x135
+    returns **I32(10)** — past the 6-char text end — so the selection
+    clamps to end and XY appends. Initially read as broken layout
+    metrics, but the correct reading is coordinate scaling: capture
+    space is 472px wide vs 360 logical (ratio 1.31 — consistent with the
+    proven field-center hit at logical x181 ≈ capture x237 center).
+    Logical x135 → capture ~177 — past the text end x165 — so
+    caret-at-end was the CORRECT behavior for that tap. The mid-text
+    test was mis-aimed; the machinery itself never failed.
+(2) Re-aimed behavioral test (k9caret3, tap logical x99 ≈ capture x130,
+    truly mid-text): still "abcdefXY" appended — BUT the capture shows
+    something new and important: **a thin caret cursor visibly renders
+    after the text** — caret rendering now works post-tid-fix (never
+    visible in any pre-fix capture). The chain tap→offset→selection→
+    recomposition→caret-draw is operational end-to-end.
+(3) The residual failure is therefore the pre-recorded coordinate-scale
+    fidelity leaf (cont.340: tap calibration needs render-path scale
+    facts): compose hit positions evidently arrive in a scale that maps
+    even logical x99 past the text end — i.e. input coords and layout
+    coords disagree by the window scale factor somewhere in the pointer
+    pipeline. This affects only precision hit-testing (text offsets);
+    large-target taps are insensitive. NEXT UNIT: trace the x value
+    handed to MultiParagraph.getOffsetForPosition (MTRACEA args) vs the
+    logical tap x and the layout width — the disagreement point is the
+    fix site.
+
+Caret-positioning is therefore NOT a composition-capture leaf anymore —
+cont.452 unblocked everything upstream; what remains is input/layout
+coordinate fidelity, a much smaller surface.
+## cont.455 — coordinate-scale leaf measured: hit-position arithmetic pinned at each pipeline stage
+
+MTRACEA probe (k9pos) on the re-aimed mid-text tap (logical x99, script
+k9caret3): packed Offset args decode the coordinate transformation at
+each stage —
+- TextLayoutResultProxy.getOffsetForPosition receives x=67.0 y=40.0
+- MultiParagraph.getOffsetForPosition receives x=51.0 y=20.0
+
+Reference geometry (capture/logical scale 1.31): the 6-char text spans
+capture x105-165 = logical x80-126 (~7.6px/char logical). The correct
+text-local x for the tap is 99-80 = 19 → caret offset ~2. The hit-test
+instead computes text-local x=51 → offset 6-7 (end) — implying the
+layout-side text origin is at logical x48 instead of x80, a 32px
+discrepancy (suspiciously exactly 2x the standard 16dp field padding —
+possible double-subtraction of padding, or scroll/offset misapplication
+in the proxy chain). The two subtraction steps are visible: 99→67 (32px)
+before the proxy, 67→51 (16px) inside it.
+
+NEXT UNIT precisely scoped: read the actual layout coordinates of the
+field's text layout (probe LayoutCoordinates/windowToLocal or the
+text-layout-position in the composition) and compare against the
+rendered glyph positions — whichever side disagrees with the layout
+math is the bug. Alternatively audit the offset subtraction chain for a
+double-counted padding: 32 = exactly 2x16dp is the prime suspect.
+Commands: probe `OVELO_INPUT_SCRIPT=/tmp/k9caret3.txt OVELO_KEYDBG=1
+OVELO_MTRACE="getOffsetForPosition,MultiParagraph;.getHorizontalPosition"
+OVELO_MTRACEA=1` — log /tmp/k9pos.log (wiped on restart; rerun).
+
