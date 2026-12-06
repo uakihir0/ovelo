@@ -4814,6 +4814,17 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
                         Some(Obj::Str(_)) => {
                             pseudo_set(vm, h, P_DATA, a);
                             field_set(vm, h, THROWABLE, "detailMessage", a);
+                            // Mirror into the host representation's detail
+                            // slot so crash reporting (describe_throw)
+                            // prints constructor messages — previously every
+                            // guest-built exception reported an empty detail.
+                            if let Some(text) = vm.heap.str_val(fh).map(|t| t.to_string()) {
+                                if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+                                    if detail.is_empty() {
+                                        *detail = text;
+                                    }
+                                }
+                            }
                         }
                         _ => {
                             field_set(vm, h, THROWABLE, "cause", a);
