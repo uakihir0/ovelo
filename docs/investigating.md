@@ -3152,3 +3152,25 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   startup and whether it's a stubbed host service (KeyStore? SecureRandom?
   certificate path) whose proper implementation would avoid the curve
   math entirely.
+
+## cont.401 — EC spin context refined: curve validation/WNAF precompute + BigInteger hypothesis
+
+- Frames before the spin: `ECPoint.satisfiesOrder` + ValidityPrecompInfo +
+  `WNafUtil.configureBasepoint`/`ECCurve.precompute` — the named-curve
+  construction does validation scalar-multiplication + WNAF table
+  precomputation. Back-of-envelope: a 163-bit F2m scalar mult is ~1M dex
+  instructions worst case — the observed 94M+ steps rules out "merely slow"
+  and implies the reduction/multiplication never converges.
+- Long intrinsics (bitCount/NLZ/reverse/reverseBytes/rotate/compareUnsigned)
+  all verified correct in ovelo's host impl. Binop shift masks correct.
+- NEW PRIME SUSPECT: curve parameters enter via `X962NamedCurves.fromHex` →
+  BigInteger — if ovelo's BigInteger hex parsing / byte-array conversion /
+  magnitude representation is subtly wrong, the reduction polynomial or
+  modulus is garbage and the F2m reduction loop never converges. Next:
+  unit-test BigInteger hex round-trips for the sect curve constants, then
+  the LongArray reduce loop with real curve params. Alternative bypass
+  worth testing regardless: keepassdx needs NONE of this EC math for KDBX —
+  find what triggers the curve load (one candidate chain: BC provider
+  registration of asymmetric algorithms validating test keys or the
+  SecureRandom/cert path) and whether a correct host implementation of the
+  triggering service avoids the curve construction entirely.
