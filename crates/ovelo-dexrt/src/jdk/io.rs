@@ -593,6 +593,22 @@ pub(crate) fn call(
                             ..
                         }) => {
                             let s = String::from_utf8_lossy(&b[*p..]).into_owned();
+                            if let Some(dp) = std::env::var_os("OVELO_DUMP_READER") {
+                                use std::io::Write as _;
+                                let _ = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(&dp)
+                                    .map(|mut f| {
+                                        let _ = write!(
+                                            f,
+                                            "=== InputStreamReader srclen={} len={}\n{}\n",
+                                            b.len() - *p,
+                                            s.chars().count(),
+                                            &s[..s.len().min(200000)]
+                                        );
+                                    });
+                            }
                             Some(s.encode_utf16().collect())
                         }
                         _ => None,

@@ -1630,9 +1630,42 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             let p = params(sig);
             let add = match p.first().copied().unwrap_or("") {
                 "Z" => (i32v(args[1]) != 0).to_string(),
-                "C" => char::from_u32(i32v(args[1]) as u32)
-                    .map(|c| c.to_string())
-                    .unwrap_or_default(),
+                "C" => {
+                    // Surrogate halves arrive as separate append(char)
+                    // calls from UTF-8 decoders (okio/kotlinx read 4-byte
+                    // sequences as code point pairs). A Rust String can't
+                    // carry an unpaired surrogate, so the high half is
+                    // parked in a pseudo-field until the low half shows up
+                    // — dropping it (char::from_u32 → None) lost every
+                    // non-BMP char and desynced lexer positions.
+                    const P_HI_SURR: u32 = u32::MAX - 401;
+                    let u = i32v(args[1]) as u32;
+                    let pending = crate::jdk::pseudo_get(vm, h, P_HI_SURR)
+                        .map(|v| i32v(v) as u32)
+                        .unwrap_or(0);
+                    if (0xD800..0xDC00).contains(&u) {
+                        crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(u as i32));
+                        String::new()
+                    } else if (0xDC00..0xE000).contains(&u) {
+                        if pending != 0 {
+                            crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(0));
+                            let cp = 0x10000 + ((pending - 0xD800) << 10) + (u - 0xDC00);
+                            char::from_u32(cp).unwrap_or('\u{FFFD}').to_string()
+                        } else {
+                            '\u{FFFD}'.to_string()
+                        }
+                    } else {
+                        let mut out = String::new();
+                        if pending != 0 {
+                            crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(0));
+                            out.push('\u{FFFD}');
+                        }
+                        if let Some(c) = char::from_u32(u) {
+                            out.push(c);
+                        }
+                        out
+                    }
+                }
                 "I" | "B" | "S" => i32v(args[1]).to_string(),
                 "J" => i64v(args[1]).to_string(),
                 "F" => fmt_f32(f64v(args[1]) as f32),
