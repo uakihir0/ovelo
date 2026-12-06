@@ -11742,6 +11742,26 @@ leaf candidates; neither is in the input path. Next unit step: capture
 the NoSuchFieldException throw sites (throwdbg prints the chain — the
 boot log /tmp/k9throw1.log holds them) and classify probe-vs-bug.
 
+cont.312 — setTheme global-propagation: the antennapod root cause, closed
+
+The long-running antennapod `attr/colorError` NotFoundException is fixed.
+Final root cause, correcting the cont.307 resolution-defect theory:
+method resolution worked all along — MainActivity.onCreate's invoke-virtual
+`AppCompatActivity.setTheme` resolves to the dex override and invoke-super
+reaches the registered host implementation (proven by instrumenting the
+register_host closure — earlier instrumentation watched only the parallel
+context_call dispatch, which is not the path registrations take). The host
+registration deliberately set only the per-context P_THEME_ID — but
+`theme_attr_entry` (backing Theme.resolveAttribute and resource-value
+chains) resolves against the global vm.theme_id with no per-context
+override, and nothing updated it. The activity therefore resolved forever
+against the manifest splash theme, whose chain lacks material definitions.
+Fix: the Activity-receiver setTheme registration now also propagates to
+vm.theme_id (matching the parallel android.rs dispatch's existing intent).
+After: notfound=0 crash=0 on antennapod; wikipedia/notes/flashlight/
+contacts regression-clean. Chain verification: style_item for colorError
+through Theme.AntennaPod.Dark.NoTitle resolves dt=0x1 — the correct theme
+was always reachable once the global theme tracked the activity.
 ## cont.333 — hit-test leaf: geometry refuted too; selection/dispatch internals remain
 
 Cross-reference investigating.md cont.377: withinLayerBounds passes 96%
