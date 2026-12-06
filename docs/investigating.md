@@ -2121,3 +2121,14 @@ state transitions, which is a separate large feature.
   box. Snackbar should auto-dismiss via async callback (kotlinx leaf) AND
   should be small/bottom-anchored — both its persistence and size trace
   back to known leaves (kotlinx async starvation + measure collapse).
+
+## cont.357 — no-overlay experiment kp269: overlay hypothesis REFUTED for snackbar
+- OVELO_NO_OVERLAY=1 removed the white-covering overlay but the
+  "Database opened" dark box REMAINS — it is inline activity content,
+  not a popup overlay. Row-invisibility is not overlay coverage either.
+  The dark box itself may be the snackbar inline at wrong geometry, or
+  the entire content region rendering with wrong background. Rows'
+  paint-side leaf remains open: candidates now (a) row canvas capture
+  empty (text ops never captured), (b) rows paint with identical
+  foreground/background (dark-on-dark), (c) row materialization reuses
+  stale zero-size capture (cache_fresh logic keeps 0x0 ops forever).
