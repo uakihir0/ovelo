@@ -11933,3 +11933,22 @@ Post-ClassCast-fix boot census residual analysis (k9throw5/k9exc1):
   binding. Disposition: dismissed as faithful absent evidence of a missing feature;
   if a specific app feature is ever traced to a failed injection, reopen with the
   feature evidence.
+
+## cont.342 — MILESTONE: K-9 typing works end-to-end with SNAPFAST=0 — snapfast itself was the navigation bug
+
+With `OVELO_SNAPFAST=0` the full chain composes: welcome → Get started → Add Account →
+pill → **AccountSetup screen with the email field** → tap focuses it → 16/16 keystrokes
+→ **"test@example.com" renders in the compose text field**
+(docs/captures/k9-typing-nosnapfast.png — typed text visible below the Email address
+label). The exact commands: script `/tmp/k9type2.txt` (corrected coords: pill at logical
+(178,236) per the cont.386 calibration y_capture = y_logical + 70, email field center
+(181,447)), `OVELO_SNAPFAST=0 OVELO_KEYDBG=1 OVELO_INPUT_SCRIPT=/tmp/k9type2.txt
+./target/debug/ovelo run com.fsck.k9`, capture at 65s. THE INTERPRETATION: snapfast's
+read bypass skips the dex snapshot read path whose side effect is read-OBSERVATION —
+the subscription by which recompose scopes learn what to invalidate on (cont.390).
+With the parallel sessions' coroutine-machinery fixes now landed, the original typing
+write-path failure snapfast was built against no longer reproduces unaccelerated —
+snapfast is not just unnecessary but actively harmful: it trades write visibility for
+invalidation loss. Action: snapfast demoted to opt-in diagnostic (default off) — the
+dex snapshot machinery is the correct path again. typing-verify harness script updated
+with the calibrated coordinates (tools/k9-typing-script.txt).
