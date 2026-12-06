@@ -12058,4 +12058,21 @@ reads work (text renders), but the key-input chain's state read does not.
 Next experiment: MTRACERET on the TextFieldValue state read inside the
 KeyInputModifier chain vs the composition read — compare the object
 identity/value each observes for the same tap-typed text.
+## cont.350 — DEL wipe confirmed by before/after captures in a single run
+
+Decisive evidence for the cont.349 leaf (script /tmp/k9del7.txt):
+docs/captures/k9-del-before.png shows `abcd` with caret in the compose
+email field moments before the key event; docs/captures/k9-del-after.png
+shows the field EMPTY 14s later, after exactly one `key del` (down+up).
+Typing is confirmed landed in the same run, so the wipe is the delete
+path's own doing — not a typing failure.
+
+One DEL erasing 4 chars rules out per-char deletion miscounts. The
+sharpest hypothesis: the compose key-input chain's read of the current
+TextFieldValue observes wrong selection state (e.g. a full-span
+selection), so the backspace edit computes delete-selection over the
+whole text and writes back empty. Classic-view DEL is correct
+(cont.311-320, fossify Notes) because it never leaves the host
+pseudo-edit path — the leaf is specific to the dex-side compose
+read-modify-write, consistent with the cont.349 read-staleness family.
 
