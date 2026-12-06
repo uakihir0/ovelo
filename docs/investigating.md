@@ -3510,3 +3510,22 @@ opened" panel never dismisses even with HOSTIO — the dismiss chain
 completes dex-side but the visual panel persists — snackbar vs dialog
 still TBD. NOTE for future probes: screenshot at t~95s+, the transition
 completes LATE (orange frames only appear in the final displays).
+
+## cont.419 — row content EXISTS but text frames collapse to 4-34px wide; 3 stacked progress panels
+
+kp365 final-era node dump (all vis=1, correct text):
+- 'Root' h71483 frame 0,0,10,48 — 10px wide (should be ~300)
+- 'Sub' h69148 frame 0,4,34,24 — 34x20
+- count '1' h71525 frame 0,0,4,45 — 4px wide
+- drawer badge '1' h69158 frame 8,8,352,56 — CORRECT 344x48 (contrast!)
+The group rows are in the tree with correct content but the text nodes
+inside rows measure collapsed-width — the long-standing circular
+wrap/match measure leaf, now proven to hit exactly the row content.
+ALSO: THREE coexisting 'Database opened' panels (h60468/h63099/h71106,
+each a small 224x20 text in a large container) — dismiss never happens
+AND the panel gets recreated; the big light rectangle in kp368 is the
+panel CONTAINER (text node itself measures fine). NEXT in priority:
+(1) trace the row text width collapse — same circular measure family as
+TIL, high leverage; (2) why the progress panel container is giant +
+never dismissed + tripled — the dismiss chain is epilogue-adjacent but
+visually dominant; (3) orange flood element identification.
