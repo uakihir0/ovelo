@@ -13155,7 +13155,7 @@ fn lp_class_for(vm: &Vm, parent: u32) -> String {
 
 /// Default `Foo$LayoutParams` (wrap_content × wrap_content) for a
 /// host-stub parent.
-fn default_lp(vm: &mut Vm, parent: u32) -> V {
+pub(crate) fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
     let parent_desc = class_of(vm, V::Ref(parent));
