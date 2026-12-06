@@ -3529,3 +3529,22 @@ panel CONTAINER (text node itself measures fine). NEXT in priority:
 TIL, high leverage; (2) why the progress panel container is giant +
 never dismissed + tripled — the dismiss chain is epilogue-adjacent but
 visually dominant; (3) orange flood element identification.
+
+## cont.420 — RESUME POINT 4: row-text width collapse probe in flight
+
+kp369 RUNNING (TEXTMEAS): tests whether host Paint.measureText returns
+sane widths during row measurement (gfx.rs:2270 — measure_text(text,
+size)). If measureText is sane, the collapse is in the container
+solver/measure chain (the 0dp ConstraintLayout collapse family — note
+the existing fixup at view.rs:7063-7090 only covers ConstraintLayout
+direct children; the group rows' text nodes sit inside nested
+containers). Frame evidence cont.419: 'Root' 10px wide, count '1' 4px,
+while the DRAWER badge (different container path) measures 344px fine.
+AFTER kp369: if widths sane -> instrument which spec the row text
+receives in measureChild (MEASDBG) and whether the ConstraintLayout
+fixup needs generalizing to nested/row containers; if widths collapsed
+-> fix measure_text/measureText input extraction (empty_extract flag in
+the debug line hints at a known text-extraction failure mode — check
+`empty_extract=` values in the log!). Remember: screenshot timing —
+transitions complete late (t~95s); panels triple; orange flood element
+still unidentified (lowest of the three leafs).
