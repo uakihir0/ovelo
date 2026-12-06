@@ -2441,3 +2441,31 @@ for STATE objects; gesture bookkeeping in compose uses snapshot-mutating collect
 or the same coroutine resumption path that trapped typing writes), (b) PointerInputReset
 mis-firing on nodes that stay attached. Next probe: MTRACERET on the clickable's
 click-invocation site + PressInteraction emission (press/release bookkeeping).
+
+## cont.382 — UNIFYING THEORY: dead-scope gesture starvation, consistent with all evidence
+
+Reconciling the apparent contradiction between cont.256 (the lazy pointerInputJob launch
+never happens post-nav — no PointerEventHandlerCoroutine.<init>) and cont.378
+(awaitPointerEvent DOES fire post-nav in tap clusters): the post-nav awaitPointerEvent
+fires are plausibly ZOMBIE coroutines — pre-nav handler coroutines on detached nodes
+still suspended at their await point, occasionally resuming when events pump through
+stale chains — while the NEW post-navigation clickable nodes' onPointerEvent receives
+events (proven) but the lazy `coroutineScope.launch` of the gesture job never fires
+(no <init> — cont.256's observation stands). Mechanism: the launch goes through the
+modifier node's RememberedCoroutineScope — the same scope family proven to die at
+recomposition in the typing write-path saga (cont.256-264/268): the scope is either
+the cancelled pre-nav scope or a fresh scope whose dispatcher never resumes
+continuations. Launch into a dead scope silently no-ops the gesture job: press
+arrives, nothing processes it, no click. This unifies: (a) first gesture works
+(pre-navigation scopes alive), (b) every post-nav gesture dies regardless of target,
+coordinates, or timing, (c) events verifiably reach the entities, (d) the typing
+write-path failure (same root, bypassed only because snapfast host-accelerated the
+state reads — impossible for gestures). TESTABLE PREDICTION: PointerEventHandlerCoroutine
+<init> count is zero post-nav while onPointerEvent fires (already consistent with
+cont.256+378) — and the coroutineScope the launch uses has a cancelled job post-nav.
+Direct experiment: trace Job.isActive/job-state reads on the node scopes across
+navigation, or the kotlinx launch funnel (BuildersKt.launch → the dispatcher's
+enqueue/dispatch). THE FIX direction is the coroutine dispatcher/resumption machinery —
+the deepest leaf in the project, shared with the typing write-path's root cause
+(which snapfast bypassed rather than fixed — the dex-level record-chain item in
+cont.296's follow-ups).
