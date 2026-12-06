@@ -1974,6 +1974,25 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/webkit/WebSettings;" {
+        match name {
+            // A plausible desktop UA — apps concatenate this into request
+            // headers; null would NPE their sync setup.
+            "getDefaultUserAgent" => Some(Some(jstr(
+                vm,
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            ))),
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/webkit/CookieManager;" {
+        match name {
+            // Single shared cookie jar — in-memory only, no persistence.
+            "getInstance" => Some(Some(host(vm, "Landroid/webkit/CookieManager;", HostState::Empty))),
+            "setCookie" | "removeAllCookie" | "removeSessionCookie" | "flush"
+            | "setAcceptCookie" | "acceptCookie" | "setAcceptThirdPartyCookies" => Some(None),
+            "getCookie" => Some(Some(V::Ref(0))),
+            _ => Some(Some(V::I32(1))),
+        }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
         fn mime_of(ext: &str) -> Option<&'static str> {
             Some(match ext {
@@ -2943,6 +2962,8 @@ pub(crate) fn call(
         // `maxSize <= 0` before image fetching even starts.
         match name {
             "getMemoryClass" => Some(Some(V::I32(256))),
+            // No monkey/exerciser drives the input — always false.
+            "isUserAMonkey" => Some(Some(V::I32(0))),
             "getLargeMemoryClass" => Some(Some(V::I32(384))),
             "isLowRamDevice" => Some(Some(V::I32(0))),
             // Contract: a list of exit-reason records, possibly empty —
@@ -4792,6 +4813,12 @@ pub(crate) fn call(
         // single-process, so ids are constants and most calls have
         // libcore fallbacks that never reach here.
         match name {
+            // Environment lookups: no guest-visible variables are set on a
+            // desktop host, so null is the contract-correct answer for every
+            // name; setenv is absorbed — the process environment is not a
+            // guest-observable surface here.
+            "getenv" => Some(Some(V::Ref(0))),
+            "setenv" => Some(None),
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
             }
@@ -19970,6 +19997,10 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
         return None;
     };
     match name {
+        // Lifecycle-callback registration: the androidx fragment host path
+        // drives lifecycle directly; registered app-level observers are
+        // rare and never load-bearing for boot, so registration absorbs.
+        "registerFragmentLifecycleCallbacks" | "unregisterFragmentLifecycleCallbacks" => Some(None),
         "beginTransaction" => {
             let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
             crate::jdk::pseudo_set(vm, tx, P_FRAG_TX_FM, V::Ref(fm));
