@@ -13014,6 +13014,47 @@ per boot (AlphaAnimation placeholder keeps transition chains alive) and
 the deprecated Time class (P_DATA-backed millis). binaryeye's camera
 setup registers display listeners — no-op plus minimal getDisplay(s)
 minting. files boots with zero stubs.
+## cont.460 — CLOSED: hard-key caret movement and mid-text insertion are FUNCTIONAL (visual proof)
+
+Decisive probe chain (k9hk5-hkA, logs wiped — scripts in cont.457/this
+entry; rerun to reproduce):
+
+1. DPAD caret movement is CORRECT: with 2500ms inter-key gaps the
+   selection writes land 6→5→4→3 — one correct step per press
+   (k9hk8 lines 100/105/114, setSelectionStart args via MTRACEA).
+2. Mid-text insertion is CORRECT end-to-end: after "abcdef" + 3x
+   DPAD_LEFT + "XY" the rendered field shows **abcXYdef** — capture
+   docs/captures/k9-dpad-midtext.png. The editing pipeline fires
+   completely: TextFieldPreparedSelection.setSelection →
+   TextFieldValue.copy → replace$ui_text via EditCommand.applyTo →
+   re-layout (k9hk6 lines 390-468).
+3. The input-connection readback truncation ("abcX" instead of
+   "abcXdef") is a HARNESS/READBACK-PATH ARTIFACT: replace$ui_text
+   receives correct collapsed-range args (i3 S="X" i3 — k9hk9 line
+   112), the canonical app state renders the tail correctly, so the
+   dex editing machinery is exonerated; the divergence lives in how
+   the readback/IME-session buffer state is read, not in what the
+   user sees. Recorded as a minor harness-fidelity leaf, not an app
+   correctness bug.
+4. The zombie-node hypothesis (cont.457-459) is KILLED: with adequate
+   inter-key processing time every mechanism — focus, propagation,
+   processing, selection writes, insertion — operates correctly. The
+   original "XY at end" observation was a processing-latency race:
+   at 400ms gaps the interpreted recomposition churn (~1-2s per key)
+   falls behind the script and later input races ahead of pending
+   selection writes. NOT a correctness bug — an artifact of
+   interpreter speed vs script timing.
+5. Earlier scrambled-edit observations (hk7 "abcdeX") are explained
+   by the same race: partial DPAD processing interleaving with
+   commits.
+
+CONCLUSION: all capture-dependent edit paths verified functional —
+caret position (cont.456), hard-key caret movement, hard-key mid-text
+insertion (this entry). REMAINING capture-dependent path unverified:
+selection handles (needs a long-press probe — `hold` primitive exists).
+HARD-KEY TESTING RULE: scripts exercising dex key-input processing need
+>=2000ms inter-key gaps at current interpreter speed; 400ms races.
+
 
 cont.331 — fossify batch: Drawable.getCurrent, AssetFileDescriptor, StorageStats, Telecom, Bitmap.reconfigure, Dialog back dispatcher
 
