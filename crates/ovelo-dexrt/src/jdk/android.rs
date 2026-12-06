@@ -10186,26 +10186,80 @@ fn mime_to_uti(mime: &str) -> Option<&'static str> {
     }
 }
 
+/// Wait for a spawned child with a hard bound; on timeout the child is
+/// killed and reaped so it cannot outlive the runtime as an orphan.
+/// Returns `None` both for spawn-exit failure and timeout — callers
+/// already treat `None` as the cancelled/failure path.
+fn wait_bounded(
+    mut child: std::process::Child,
+    limit: std::time::Duration,
+) -> Option<std::process::Output> {
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stdout = Vec::new();
+                if let Some(mut pipe) = child.stdout.take() {
+                    use std::io::Read;
+                    let _ = pipe.read_to_end(&mut stdout);
+                }
+                return Some(std::process::Output {
+                    status,
+                    stdout,
+                    stderr: Vec::new(),
+                });
+            }
+            Ok(None) => {
+                if start.elapsed() >= limit {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
 fn host_pick_document(vm: &mut Vm, mime: Option<String>) -> Option<String> {
+    // Probe affordance: deterministic user-cancel semantics without
+    // touching the window server (osascript hangs forever in GUI-less
+    // sessions, and interactive probes can never answer the panel).
+    if std::env::var_os("OVELO_PICKER_CANCEL").is_some() {
+        return None;
+    }
     let path = if let Some(p) = vm.picker_file_override.clone() {
         Some(p)
     } else if let Ok(p) = std::env::var("OVELO_PICKER_FILE") {
         let p = p.trim();
         (!p.is_empty()).then(|| std::path::PathBuf::from(p))
     } else {
+        // `with timeout` bounds the panel inside AppleScript itself, so
+        // even an osascript orphaned by the runtime's death terminates on
+        // its own instead of hanging forever (GUI-less sessions never
+        // answer the panel).
         let script = match mime.as_deref().and_then(mime_to_uti) {
             Some(uti) => format!(
-                "POSIX path of (choose file with prompt \"Choose a file\" of type {{\"{uti}\"}})"
+                "with timeout of 120 seconds\nPOSIX path of (choose file with prompt \"Choose a file\" of type {{\"{uti}\"}})\nend timeout"
             ),
-            None => "POSIX path of (choose file with prompt \"Choose a file\")".to_string(),
+            None => "with timeout of 120 seconds\nPOSIX path of (choose file with prompt \"Choose a file\")\nend timeout".to_string(),
         };
-        let out = std::process::Command::new("osascript")
+        // osascript's `choose file` hangs forever in sessions without
+        // window-server access instead of erroring, and `.output()` would
+        // block the caller for just as long — worse, the child survives
+        // as an orphan when the runtime is killed, leaking one process
+        // per picker invocation. Spawn + poll with a bound, and kill the
+        // child on timeout so nothing outlives the runtime.
+        let spawned = std::process::Command::new("osascript")
             .arg("-e")
             .arg(&script)
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .spawn()
             .ok()?;
+        let out = wait_bounded(spawned, std::time::Duration::from_secs(120))?;
         if !out.status.success() {
             // Non-zero exit is the user cancelling the panel.
             return None;

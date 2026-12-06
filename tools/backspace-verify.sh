@@ -21,16 +21,31 @@ screencapture -x -l"$WID" "$OUT"
 pkill -f "ovelo run" 2>/dev/null || true
 inputs=$(grep -c "keydbg] input" "$LOG" 2>/dev/null || true)
 echo "input events: $inputs"
-cols=$(python3 tools/typing-detect.py "$OUT" 2>/dev/null) || true
-echo "bright columns: $cols"
-if [ -z "$cols" ] || [ "$cols" -lt 20 ]; then
+# v2 metric (cont.299-300): rightmost bright x in the text row band
+# y406-418 — full text ends at x247, five deletions move the end to ~x201.
+rightmost=$(python3 - "$OUT" 2>/dev/null <<'PYEOF'
+import sys, importlib.util
+spec = importlib.util.spec_from_file_location('td','tools/typing-detect.py')
+td = importlib.util.module_from_spec(spec); spec.loader.exec_module(td)
+w,h,ch,rows = td.png_rows(sys.argv[1])
+best=0
+for y in range(406, min(418,h)):
+    for x in range(100, 420):
+        o=x*ch
+        if ch>=3 and rows[y][o]+rows[y][o+1]+rows[y][o+2]>420:
+            best=max(best,x)
+print(best)
+PYEOF
+)
+echo "text rightmost x: $rightmost"
+if [ -z "$rightmost" ] || [ "$rightmost" -lt 150 ]; then
   echo "FAIL: typing itself did not land (harness/navigation issue)"
   exit 2
 fi
-if [ "$cols" -le 105 ]; then
-  echo "PASS: backspace deletion visible in field ($cols columns < 114 full-text)"
+if [ "$rightmost" -lt 225 ]; then
+  echo "PASS: backspace deletion visible (text ends at x$rightmost < 225; full text x247)"
   exit 0
 else
-  echo "FAIL: no deletion despite delivery ($cols columns = full text; edit-op path bug)"
+  echo "FAIL: no deletion despite delivery (text still ends at x$rightmost; edit-op path bug)"
   exit 1
 fi
