@@ -485,6 +485,7 @@ pub struct Vm {
     pub(crate) cur_thread: u32,
     /// The background thread object (see `worker_thread`).
     pub(crate) worker_thread_h: u32,
+    pub(crate) next_tid: i64,
     /// Interned main `Looper` — `Looper.myLooper()` and
     /// `Handler.getLooper()` must return the same handle.
     pub(crate) main_looper_h: u32,
@@ -1557,6 +1558,7 @@ impl Vm {
             snapfast_on: false,
             cur_thread: 0,
             worker_thread_h: 0,
+            next_tid: 2,
             main_looper_h: 0,
             main_dispatcher_h: 0,
             app_h: 0,
@@ -9178,7 +9180,21 @@ impl Vm {
                             v
                         });
                         if is_ctid {
-                            return Ok(void_resolved(Some(V::I64(1))));
+                            // The body is exactly
+                            // Thread.currentThread().getId(); replicate it
+                            // with real per-object ids (thread ids are
+                            // distinct since cont.452 — the constant-1
+                            // fast path would corrupt that semantics).
+                            let th = if self.cur_thread != 0 {
+                                self.cur_thread
+                            } else {
+                                match jdk::main_thread(self) {
+                                    V::Ref(h) => h,
+                                    _ => 0,
+                                }
+                            };
+                            let tid = jdk::thread_tid(self, th);
+                            return Ok(void_resolved(Some(V::I64(tid))));
                         }
                     }
                 }
@@ -10716,7 +10732,7 @@ impl Vm {
                         V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
                         _ => None,
                     }).collect::<Vec<_>>().join(",");
-                    eprintln!("[exec] enter {eff} arg={argdesc}");
+                    eprintln!("[exec] enter {eff} arg={argdesc} cur={} mh={}", self.cur_thread, self.main_thread_h);
                     Some(eff)
                 } else {
                     None
@@ -14465,6 +14481,38 @@ mod tests {
                 .unwrap(),
             Some(V::I32(0)),
             "distinct refs must fall through to the dex body"
+        );
+    }
+
+    #[test]
+    fn thread_ids_are_distinct_per_object_and_stable() {
+        // java semantics: unique positive id per Thread object, stable
+        // across calls; the main thread object gets 1. Before cont.452
+        // getId was the constant 1 for every object — this test fails
+        // there (t1 == t2 == 1, first assert fires).
+        let (b, _ix) = build(&[cls(
+            "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+            vec![],
+        )]);
+        let mut v = vm(b);
+        let main = crate::jdk::main_thread(&mut v);
+        let V::Ref(mh) = main else { panic!() };
+        let wa = crate::jdk::host(&mut v, "Ljava/lang/Thread;", crate::HostState::Empty);
+        let wb = crate::jdk::host(&mut v, "Ljava/lang/Thread;", crate::HostState::Empty);
+        let (V::Ref(ha), V::Ref(hb)) = (wa, wb) else { panic!() };
+        let t1 = crate::jdk::thread_tid(&mut v, ha);
+        let t2 = crate::jdk::thread_tid(&mut v, hb);
+        assert_ne!(t1, t2, "distinct thread objects must have distinct ids");
+        assert!(t1 > 0 && t2 > 0, "ids are positive");
+        assert_eq!(
+            crate::jdk::thread_tid(&mut v, ha),
+            t1,
+            "id stable across calls"
+        );
+        assert_eq!(
+            crate::jdk::thread_tid(&mut v, mh),
+            1,
+            "main thread object is tid 1"
         );
     }
 
