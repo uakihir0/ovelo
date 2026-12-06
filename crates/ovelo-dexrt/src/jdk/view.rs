@@ -16200,8 +16200,6 @@ fn dispatch_key_inner(
                     }
                     hi = lo;
                     cursor_char = lo;
-                    notif_start = lo;
-                    notif_removed = orig.len() - chars.len();
                     pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
                 } else if ctrl {
                     let before = chars.len();
@@ -16228,8 +16226,6 @@ fn dispatch_key_inner(
                     hi = lo;
                     cursor_char = lo;
                     changed = chars.len() != before;
-                    notif_start = lo;
-                    notif_removed = orig.len() - chars.len();
                 } else if hi > lo {
                     chars.drain(lo..hi);
                     hi = lo;

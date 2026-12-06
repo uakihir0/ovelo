@@ -12492,4 +12492,41 @@ Standing coordination note: keepassdx coroutine probes need
 OVELO_HOSTIO=1 in the environment from now on; K-9 guards must run
 without it. If a future fix makes the bypass unnecessary (the real dex
 CoroutineScheduler resumption-loss leaf), the flag can retire.
+## cont.450 — census regenerated + mined on current main; backspace-verify repaired and passing; gates aggregator updated
+
+(1) MCOUNT census regeneration (cont.327 plan). Boot window (500k
+invokes): same profile as cont.328 — Object.getClass dominant (57.7k),
+then ConcurrentHashMap/Unsafe machinery, Intrinsics.areEqual 8.9k,
+reflection cluster (getJClass 5.1k/isPrimitive 4.6k/getJavaObjectType
+4.5k/Module.equals 4.2k). Typing-window census (NEW — abcd script, 1M
+invokes): getClass 83k (8.3%), Intrinsics.compare 26.7k, areEqual 19.5k,
+compose gapbuffer machinery (SlotWriter.groupIndexToAddress 17k,
+getCapacity 13k), snapshot machinery hot per keystroke —
+SnapshotIdSet.get 6.1k, Snapshot.getSnapshotId 5.7k,
+SnapshotKt.currentSnapshot 4.2k — and an anomaly: MenuHostHelper.get
+5.5k (menu invalidation churn — smell consistent with the
+restart/backlog family, noted for the parallel cancellation work).
+MINING OUTCOME: no new correctness units — everything hot is either
+already host-accelerated (getClass/String.length/Object.<init> arms in
+lib.rs) or dex-faithful (snapshot/gapbuffer machinery). The
+cont.185/196 records already cap the perf fast-path ROI; correctness
+units remain in the coroutine-resumption family owned in parallel.
+
+(2) backspace-verify.sh REPAIRED + PASSING. The harness had silently
+rotted: k9-backspace-script.txt still used pre-calibration tap
+coordinates (180,425/180,200-series from before cont.311), so typing
+never reached the field — the FAIL was harness staleness, not the
+runtime. Recalibrated to the typing-verify script's coordinates
+(173,480 x2 → 178,236 pill → 181,447 x2). Result: PASS — 21 input
+events, text rightmost x195 vs full-text x247 (5 deletions from
+test@example.com → test@exampl at realistic scale). This is now the
+strongest compose-editing gate: realistic 16-char input + 5 backspaces
+verified end-to-end. Header comment updated (the "Currently FAILS"
+note was two fixes stale).
+
+(3) run-all-gates.sh updated: typing/del/backspace gates added — the
+aggregator previously covered only canonical-sweep + notes gates.
+
+Commands: `bash tools/backspace-verify.sh /tmp/bs451.png /tmp/bs451.log`
+→ exit 0 (input events 21, rightmost x195).
 
