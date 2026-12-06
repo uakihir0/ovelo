@@ -12139,3 +12139,28 @@ what recomposition observes afterwards. next: MTRACERET on the compose
 state read in the post-delete frame vs the generation of the last write.
 
 >>>>>>> origin/main
+
+cont.313 — CRITICAL PROCESS LESSON: stale-binary probe poisoning + osmand breakthrough
+
+The phantom-resolution theory (cont.312) was WRONG — an artifact. Root
+cause of all paradoxes: `cargo` on PATH is a broken mise shim (fails with
+"mise ERROR Version: 2026.10.17" while exiting 0-ish silently), so
+`cargo build -p ovelo-cli` intermittently did NOTHING — probes ran a
+stale binary (Dec 6 15:17) regardless of source edits. Every negative
+instrumentation result (JDKCALL=0, [cdc]=0, [cdv]=0, [cdk]=0) was
+invalid. With a real build (`/Users/N3275/.cargo/bin/cargo build`), the
+SAME probes show invoke_inner and virtual dispatch ARE entered, and —
+decisively — the createDisplayContext/createWindowContext fix from #634
+WORKS: OsmandApplication.onCreate no longer fails, the createWindowContext
+NPE is gone, osmand reaches `dispatch done — opening window` with only
+the downstream chain remaining (applyTheme null receiver in
+MapActivity.onCreate — application object wiring leaf; FragmentManager-
+ViewModel; consumeRestoredStateForKey host throwable).
+HYGIENE RULES, mandatory for all future probe work:
+1. NEVER use bare `cargo` here — always `/Users/N3275/.cargo/bin/cargo`.
+2. After every build, verify `ls -la target/debug/ovelo` timestamp is
+   fresh before probing; for instrumentation additionally verify with
+   `strings target/debug/ovelo | grep <marker>` that the probe marker
+   is in the binary.
+3. Any negative instrumentation result predating a verified-fresh
+   binary is void — re-probe rather than theorize.
