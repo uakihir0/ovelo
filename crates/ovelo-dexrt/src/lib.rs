@@ -1486,6 +1486,9 @@ impl Vm {
     /// `attachInfo`; dex overrides can validate authority metadata the
     /// runtime does not yet model, while the behavioral requirement
     /// here is that `getContext()` answers the application.
+    pub fn app_handle(&self) -> u32 {
+        self.app_h
+    }
     pub fn set_provider_context(&mut self, provider: u32, context: V) {
         jdk::pseudo_set(self, provider, jdk::view::P_CONTEXT, context);
     }

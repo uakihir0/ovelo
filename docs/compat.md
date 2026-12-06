@@ -12424,3 +12424,31 @@ Next probe: compare invalidation behavior between the working nav-state
 writes and the broken field-value writes — the difference is the fix.
 The input-connection routing (cont.360) remains the correct IME-faithful
 behavior regardless; this leaf still blocks selection/caret correctness.
+
+cont.314 — activity attachBaseContext wiring + appcompat boolean leaf
+
+Real Android runs attachBaseContext(base) before onCreate on every
+activity; ovelo instantiated activities straight into lifecycle
+callbacks, so overrides never ran — the systemic gap behind osmand's
+`app` field staying null (assigned in the osmand base-activity chain's
+attachBaseContext) and Koin-style base-context initialization in K-9.
+Now wired at both instantiation sites (initial launcher activity in the
+guest-dispatch closure, and drain_pending_activity transitions) with the
+application object as base, mirroring the boot-time application attach;
+failures are non-fatal (printed) like the existing application path.
+Regression-clean: k9/wikipedia boot depth and crash counts unchanged.
+
+Surfaced leaf (next target, blocks ALL appcompat activities):
+`AppCompatActivity.attachBaseContext` crashes mid-override in
+`AppCompatDelegate.isAutoStorageOptedIn` — `Boolean.booleanValue()`
+invoked on a null/scalar receiver. The androidx chain reads
+`serviceInfo.metaData.getBoolean("autoStoreLocales")`; when metaData is
+null or the box never lands in `sIsAutoStoreLocalesOptedIn`, the
+unboxing at return NPEs. metaData plumbing exists (P_METABUNDLE +
+iget mapping at mod.rs:4060) so the divergence is subtler — candidates:
+static-field null representation (I32(0) vs Ref(0) in registers),
+getServiceInfo long-flags signature variants, or the boxing invoke of
+Boolean.valueOf not reaching lang.rs. The exception is non-fatal in
+ovelo but the override body dies before base activities finish setup —
+same net behavior as pre-wiring for affected apps, correct semantics
+for everything else.

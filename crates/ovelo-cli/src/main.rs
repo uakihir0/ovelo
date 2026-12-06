@@ -1390,6 +1390,10 @@ fn drain_pending_activity(
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
+                let appv = ovelo_dexrt::V::Ref(vm.app_handle());
+                if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[appv]) {
+                    println!("activity attachBaseContext failed: {e}");
+                }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
                     vm.activity_back.push(*this);
@@ -2356,7 +2360,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             println!("application {app} onCreate failed: {e}");
                         }
                     }
-                    v.instantiate(&desc).map(|h| (v, h))
+                    v.instantiate(&desc).map(|h| {
+                        if let Err(e) = v.call_virtual(
+                            h,
+                            "attachBaseContext",
+                            &[ovelo_dexrt::V::Ref(app_h)],
+                        ) {
+                            println!("activity attachBaseContext failed: {e}");
+                        }
+                        (v, h)
+                    })
                 })
                 .map_err(|e| {
                     println!("guest    {desc_safe} not dispatched: {e}");
