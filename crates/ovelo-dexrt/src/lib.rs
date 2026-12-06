@@ -7936,6 +7936,22 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Skip the BouncyCastleProvider dex constructor: its registration
+        // chain eagerly validates the full named-curve table (F2m
+        // inversion/scalar-mult), which is astronomically expensive in the
+        // interpreter and starves the cooperative VM (keepassdx decrypt
+        // freeze). The constructor's work is dead weight in ovelo either
+        // way: host `Security.addProvider`/`insertProviderAt` accept and
+        // drop providers, Cipher resolution is host-implemented, and dex
+        // code that needs BC algorithms directly (e.g. Twofish) uses the
+        // BC classes without going through the provider's registry — which
+        // never needed curve validation. Empirically keepassdx reads
+        // nothing off the provider object itself.
+        if let Ok(ms) = self.method_sig(midx) {
+            if ms.1 == "<init>" && ms.0 == "Lorg/bouncycastle/jce/provider/BouncyCastleProvider;" {
+                return Ok(None);
+            }
+        }
         // Caller-attribution stack for mtrace (cont.281 investigation):
         // the trace hook fires inside the callee's dispatch, so the
         // caller is whatever invoke_inner frame is outermost-active.
