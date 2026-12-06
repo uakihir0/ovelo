@@ -12235,4 +12235,60 @@ getTransformedText (the stale read side) and compare object handles; if
 they differ, the leaf is the same split-state-object defect as the typing
 saga, and the fix belongs in the input session's state object wiring,
 not in snapshot generations at all.
+## cont.357 — CONFIRMED: the delete write-back reads an alien stale object (handle-level proof)
+
+MTRACE+MTRACEA identity trace of `TextInputSession.updateState` over the
+abcd+del sequence (/tmp/k9delF.log). The full write chain with object
+handles (receiver h82899):
+
+```
+init:   h72516 -> h72516   (CoreTextField setup)
+type a: null   -> h79996   (Function1 invoke — the IME edit lambda)
+type b: null   -> h79958
+type c: null   -> h79934
+type d: null   -> h79910   (final typed value "abcd")
+write6: h79910 -> h78090   (caller CoreTextField — the onValueChange write-back)
+write7: h65209 -> h60934   (caller CoreTextField — THE DELETE)
+```
+
+write7's old value h65209 NEVER appears as the product of any prior write
+in the chain — and its handle numerically predates the typed values, i.e.
+it is an object frozen from BEFORE typing (consistent with the initial
+empty or an early-generation value). The delete arithmetic therefore
+computes backspace over a stale near-empty/empty TextFieldValue and
+commits the corrupted result — exactly matching the renders
+(cont.350 empty, cont.352 `a`). The write machinery itself is correct:
+write6 proves the chain CAN read the true current value h79910. The leaf
+is thus confirmed at object-identity level: the key-input/edit path
+sometimes resolves the current field value to a stale captured object
+instead of the latest written one — the same bifurcation family as the
+typing saga (cont.284-285) and the frozen getTransformedText handle
+(cont.356), now proven with object identity on the write side.
+
+Unifying theory (testable): the stale reads are of objects captured in
+the input session rather than re-read through the observed snapshot state
+— reads that never subscribed to invalidation (the same starvation
+mechanism snapfast imposed globally, cont.343, here occurring naturally
+in the dex execution for the input-session state chain). Discriminator:
+the object the key-input chain reads should be the value object from the
+composition frame in which it was CAPTURED, not the latest — verifiable
+by matching h65209's allocation timing to the field's initial composition.
+## cont.358 — re-tap does not refresh the stale capture (weak negative)
+
+Script /tmp/k9delG.txt: type abcd, re-tap the field (181,447), waitidle,
+then one del — the field still renders empty (capture /tmp/k9-delG.png).
+A fresh tap-driven interaction with the field does not rescue the delete
+path. Caveat: the tap itself goes through the same selection machinery
+that reads the stale object, so this is weak evidence — it does not
+falsify capture-staleness, it only shows a tap does not force the needed
+refresh. Open discriminator (cheaper next step): inspect WHAT object
+h65209-equivalent is — the initial empty value or an early typed one —
+by logging string content of the updateState old-value args (extend
+MTRACEA: TextFieldValue-typed args should print their text field content
+via the dex toString or by reading the annotatedString slot host-side).
+Fix-direction hypothesis to test after that: the key-input modifier
+captures the TextFieldValue at composition time and recomposition never
+refreshes it because modifier-update equality or observation starvation
+keeps the stale capture — if confirmed, the correct fix is in the dex
+snapshot observation/equality path, not in input dispatch.
 
