@@ -27,6 +27,225 @@ fn bi_pos(vm: &Vm, this: u32) -> i64 {
     pseudo_get(vm, this, P_BIPOS).map(i64v).unwrap_or(0)
 }
 
+
+const P_DF_MINFRAC: u64 = 0xFFFD_FF10;
+const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
+const P_DF_MININT: u64 = 0xFFFD_FF12;
+const P_DF_GROUPING: u64 = 0xFFFD_FF13;
+const P_DFS_SYM: u64 = 0xFFFD_FF14;
+
+fn dfs_sep(vm: &Vm, h: u32, key: u64, default: i64) -> i64 {
+    if h == 0 {
+        return default;
+    }
+    pseudo_get(vm, h, key).map(i64v).unwrap_or(default)
+}
+
+fn df_format(vm: &Vm, this: u32, val: f64) -> String {
+    let pat = pseudo_get(vm, this, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_else(|| "#,##0.###".to_string());
+    if val.is_nan() {
+        return "NaN".to_string();
+    }
+    if val.is_infinite() {
+        return if val > 0.0 { "\u{221e}".to_string() } else { "-\u{221e}".to_string() };
+    }
+    let syms = match pseudo_get(vm, this, P_DFS_SYM) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let dec = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF20u64, b'.' as i64) as u32).unwrap_or('.');
+    let grp = char::from_u32(dfs_sep(vm, syms, 0xFFFD_FF21u64, b',' as i64) as u32).unwrap_or(',');
+    let pct = pat.contains('%');
+    let v = if pct { val * 100.0 } else { val };
+    let mantissa = pat.trim_start_matches(|c: char| c != '0' && c != '#' && c != '.' && c != ',');
+    let mantissa = mantissa.trim_end_matches(|c: char| c != '0' && c != '#');
+    let grouping_pat = mantissa.contains(',');
+    let intpart = mantissa.split('.').next().unwrap_or("0");
+    let fracpart = mantissa.split('.').nth(1).unwrap_or("");
+    let pat_minfrac = fracpart.chars().take_while(|c| *c == '0').count() as i64;
+    let pat_maxfrac = fracpart.chars().filter(|c| *c == '0' || *c == '#').count() as i64;
+    let pat_minint = intpart.chars().filter(|c| *c == '0').count().max(1) as i64;
+    let minfrac = pseudo_get(vm, this, P_DF_MINFRAC).map(i64v).unwrap_or(pat_minfrac).max(0);
+    let maxfrac = pseudo_get(vm, this, P_DF_MAXFRAC).map(i64v).unwrap_or(pat_maxfrac).max(minfrac);
+    let minint = pseudo_get(vm, this, P_DF_MININT).map(i64v).unwrap_or(pat_minint).max(1);
+    let grouping = pseudo_get(vm, this, P_DF_GROUPING).map(|v| i64v(v) != 0).unwrap_or(grouping_pat);
+    let rounded = format!("{:.*}", maxfrac as usize, v);
+    let neg = rounded.starts_with('-');
+    let body = rounded.trim_start_matches('-');
+    let (is, fs) = match body.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.to_string()),
+        None => (body.to_string(), String::new()),
+    };
+    let mut is = is;
+    while (is.len() as i64) < minint {
+        is.insert(0, '0');
+    }
+    if grouping {
+        let mut out = String::new();
+        for (i, c) in is.chars().enumerate() {
+            if i > 0 && (is.len() - i) % 3 == 0 {
+                out.push(grp);
+            }
+            out.push(c);
+        }
+        is = out;
+    }
+    let mut fs = fs;
+    while (fs.len() as i64) < minfrac {
+        fs.push('0');
+    }
+    let mut out = String::new();
+    if neg {
+        out.push('-');
+    }
+    out.push_str(&is);
+    if !fs.is_empty() {
+        out.push(dec);
+        out.push_str(&fs);
+    }
+    if pct {
+        out.push('%');
+    }
+    out
+}
+
+fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    match name {
+        "<init>" => {
+            if class == "Ljava/text/DecimalFormatSymbols;" {
+                return Some(None);
+            }
+            let pat = if args.len() >= 2 {
+                sv(vm, args[1]).unwrap_or_else(|| "#,##0.###".to_string())
+            } else {
+                "#,##0.###".to_string()
+            };
+            let ph = vm.heap.intern_str(&pat);
+            pseudo_set(vm, this, P_DATA, V::Ref(ph));
+            Some(None)
+        }
+        "getInstance" | "getNumberInstance" | "getIntegerInstance" => {
+            let fmt = host(vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+            if let V::Ref(h) = fmt {
+                let pat = if name == "getIntegerInstance" { "#,##0" } else { "#,##0.###" };
+                let ph = vm.heap.intern_str(pat);
+                pseudo_set(vm, h, P_DATA, V::Ref(ph));
+            }
+            Some(Some(fmt))
+        }
+        "getCurrencyInstance" | "getPercentInstance" => {
+            let fmt = host(vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+            if let V::Ref(h) = fmt {
+                let pat = if name == "getPercentInstance" { "#,##0%" } else { "#,##0.00" };
+                let ph = vm.heap.intern_str(pat);
+                pseudo_set(vm, h, P_DATA, V::Ref(ph));
+            }
+            Some(Some(fmt))
+        }
+        "format" => {
+            let val = match args.get(1).copied() {
+                Some(V::F64(d)) => d,
+                Some(V::I64(l)) => l as f64,
+                Some(V::I32(i)) => i as f64,
+                _ => 0.0,
+            };
+            let s = df_format(vm, this, val);
+            Some(Some(V::Ref(vm.heap.intern_str(&s))))
+        }
+        "applyPattern" | "applyLocalizedPattern" => {
+            if let Some(V::Ref(p)) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DATA, V::Ref(p));
+            }
+            Some(None)
+        }
+        "toPattern" | "toLocalizedPattern" => {
+            let pat = pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0));
+            Some(Some(pat))
+        }
+        "setMinimumFractionDigits" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_MINFRAC, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setMaximumFractionDigits" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_MAXFRAC, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setMinimumIntegerDigits" | "setMaximumIntegerDigits" => {
+            if name == "setMinimumIntegerDigits" {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, this, P_DF_MININT, V::I64(i64v(v)));
+                }
+            }
+            Some(None)
+        }
+        "setGroupingUsed" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_GROUPING, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setGroupingSize" | "setRoundingMode" | "setParseIntegerOnly" | "setParseBigDecimal"
+        | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
+        | "setNegativeSuffix" | "setMultiplier" => Some(None),
+        "getMinimumFractionDigits" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DF_MINFRAC).map(i64v).unwrap_or(0) as i32,
+        ))),
+        "getMaximumFractionDigits" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DF_MAXFRAC).map(i64v).unwrap_or(3) as i32,
+        ))),
+        "getGroupingSize" => Some(Some(V::I32(3))),
+        "isGroupingUsed" => Some(Some(V::I32(
+            if pseudo_get(vm, this, P_DF_GROUPING).map(|v| i64v(v) != 0).unwrap_or(true) { 1 } else { 0 },
+        ))),
+        "setDecimalFormatSymbols" => {
+            if let Some(V::Ref(h)) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DFS_SYM, V::Ref(h));
+            }
+            Some(None)
+        }
+        "getDecimalFormatSymbols" => {
+            let sym = host(vm, "Ljava/text/DecimalFormatSymbols;", HostState::Empty);
+            Some(Some(sym))
+        }
+        "setDecimalSeparator" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, 0xFFFD_FF20u64, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setGroupingSeparator" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, 0xFFFD_FF21u64, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "getDecimalSeparator" => Some(Some(V::I32(
+            dfs_sep(vm, this, 0xFFFD_FF20u64, b'.' as i64) as i32,
+        ))),
+        "getGroupingSeparator" => Some(Some(V::I32(
+            dfs_sep(vm, this, 0xFFFD_FF21u64, b',' as i64) as i32,
+        ))),
+        "getPercent" => Some(Some(V::I32(b'%' as i32))),
+        "getMinusSign" => Some(Some(V::I32(b'-' as i32))),
+        "setPercent" | "setMinusSign" | "setInfinity" | "setNaN" | "setDigit"
+        | "setPatternSeparator" | "setZeroDigit" => Some(None),
+        "getInfinity" => Some(Some(V::Ref(vm.heap.intern_str("\u{221e}")))),
+        "getNaN" => Some(Some(V::Ref(vm.heap.intern_str("NaN")))),
+        "getZeroDigit" => Some(Some(V::I32(b'0' as i32))),
+        _ => None,
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -35,6 +254,8 @@ pub(crate) fn call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     match class {
+        "Ljava/text/DecimalFormat;" | "Ljava/text/NumberFormat;"
+        | "Ljava/text/DecimalFormatSymbols;" => Ok(decfmt_call(vm, class, name, args)),
         "Ljava/text/BreakIterator;" | "Landroid/icu/text/BreakIterator;" => {
             Ok(breakiter_call(vm, name, args))
         }
