@@ -23,10 +23,10 @@ const P_WINDOW_INFLATER: u32 = u32::MAX - 503;
 const P_MENU_INFLATER: u32 = u32::MAX - 504;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
-pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
-const P_CHILDREN: u32 = u32::MAX - 8;
-pub(crate) const P_PARENT: u32 = u32::MAX - 9;
-const P_TAG: u32 = u32::MAX - 10;
+pub(crate) const P_VIEW_ID: u32 = u32::MAX - 5003;
+const P_CHILDREN: u32 = u32::MAX - 5004;
+pub(crate) const P_PARENT: u32 = u32::MAX - 5005;
+const P_TAG: u32 = u32::MAX - 5006;
 /// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
 /// draw-only capture sequence. It deliberately does not dirty layout.
 pub(crate) const P_INVALID_SEQ: u32 = u32::MAX - 49;
@@ -39,14 +39,14 @@ const P_ATTACH_QUEUED: u32 = u32::MAX - 70;
 /// Live `setText`/`setHint` argument — read by `dex_view` before the
 /// inflated `android:text` attribute. `pub`: the guest bridge's setter
 /// overrides write it for dex-inflated (non-GuestView) receivers.
-pub const P_TEXT: u32 = u32::MAX - 11;
+pub const P_TEXT: u32 = u32::MAX - 5007;
 /// `setContentDescription` value — accessibility label, never drawn.
 pub const P_CDESC: u32 = u32::MAX - 28;
 /// Pseudo key: `android:hint` / `setHint` text — kept separate from
 /// P_TEXT so `getText` on a search box returns the user's input (empty)
 /// rather than the hint.
 const P_HINT: u32 = u32::MAX - 26;
-const P_CONTENT: u32 = u32::MAX - 12;
+const P_CONTENT: u32 = u32::MAX - 5008;
 const P_WINDOW: u32 = u32::MAX - 13;
 /// The SurfaceHolder pseudo object handed out by `getHolder` — held
 /// per SurfaceView so callbacks registered on it survive.
@@ -55,8 +55,8 @@ const P_HOLDER: u32 = u32::MAX - 46;
 /// plus a "created" flag so surfaceCreated/surfaceChanged fire once.
 const P_HOLDER_CBS: u32 = u32::MAX - 47;
 /// Bitmap backing a software SurfaceHolder between lock/unlock posts.
-const P_HOLDER_BITMAP: u32 = u32::MAX - 50;
-const P_HOLDER_CANVAS: u32 = u32::MAX - 51;
+const P_HOLDER_BITMAP: u32 = u32::MAX - 5024;
+const P_HOLDER_CANVAS: u32 = u32::MAX - 5025;
 // Marker keys are pub(crate): `is_instance` consults them so inflated
 // views pass `instanceof View`/`ViewGroup` checks.
 pub(crate) const P_IS_VIEW: u32 = u32::MAX - 14;
@@ -70,8 +70,8 @@ const P_LONG_LISTENER: u32 = u32::MAX - 71;
 const P_FOCUS_LISTENER: u32 = u32::MAX - 72;
 const P_KEY_LISTENER: u32 = u32::MAX - 73;
 const P_ATTACH_LISTENER: u32 = u32::MAX - 74;
-const P_EDITOR_LISTENER: u32 = u32::MAX - 75;
-const P_IME_OPTIONS: u32 = u32::MAX - 76;
+const P_EDITOR_LISTENER: u32 = u32::MAX - 5030;
+const P_IME_OPTIONS: u32 = u32::MAX - 5031;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
@@ -96,19 +96,19 @@ const P_VTO: u32 = u32::MAX - 25;
 pub(crate) const P_IMAGE: u32 = u32::MAX - 27;
 /// Stable placeholder returned by `getDrawable()` before any image is
 /// set. Kept separate from P_IMAGE so it does not suppress XML src.
-const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
+const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 5010;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
-pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 31;
-const P_POPUP_OWNER: u32 = u32::MAX - 32;
-const P_POPUP_POS: u32 = u32::MAX - 33;
+pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 5011;
+const P_POPUP_OWNER: u32 = u32::MAX - 5012;
+const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
-const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 34;
+const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
 /// Overflow popup whose rows were compressed to fit the available height.
-const P_POPUP_COMPACT: u32 = u32::MAX - 53;
+const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 /// Synthetic dialog button state: target dialog, button which, and marker.
-const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 54;
+const P_DIALOG_BUTTON_DIALOG: u32 = u32::MAX - 5029;
 const P_DIALOG_BUTTON_WHICH: u32 = u32::MAX - 55;
 const P_DIALOG_HAS_BUTTONS: u32 = u32::MAX - 56;
 const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
@@ -124,7 +124,7 @@ const P_DIALOG_TITLE: u32 = u32::MAX - 1185;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 1186;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// ViewAnimator/ViewSwitcher index of the one visible child.
-const P_DISPLAYED_CHILD: u32 = u32::MAX - 821;
+const P_DISPLAYED_CHILD: u32 = u32::MAX - 5039;
 /// Date/TimePickerDialog constructor state and its synthetic pickers.
 const P_PICKER_LISTENER: u32 = u32::MAX - 831;
 const P_PICKER_KIND: u32 = u32::MAX - 832;
@@ -136,12 +136,12 @@ const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
 const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
-const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
-pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
+const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5015;
+pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 5046;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
-const P_DURATION: u32 = u32::MAX - 36;
+const P_DURATION: u32 = u32::MAX - 5018;
 /// Synthetic AlertDialog panel wrapping custom content.
-pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
+pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 5016;
 /// Owning activity of a popup/dialog root, captured at show time. Android
 /// scopes input per window: a dialog belonging to a background activity
 /// must neither receive nor modally consume touches aimed at the
@@ -249,7 +249,7 @@ pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 /// activity-wide fallback in `vm.theme_id`.
 pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
-pub(crate) const P_THEME_ID: u32 = u32::MAX - 903;
+pub(crate) const P_THEME_ID: u32 = u32::MAX - 5049;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -277,7 +277,7 @@ const P_RIGHT: u32 = 0xFFFD_FFE7;
 const P_BOTTOM: u32 = 0xFFFD_FFE6;
 /// Set by the real `layout()` builtin — host size pushes must not
 /// overwrite frames the dex layout pass computed.
-const P_LAYOUT_DONE: u32 = u32::MAX - 52;
+const P_LAYOUT_DONE: u32 = u32::MAX - 5026;
 /// A host-computed frame was published for a bridged view. Dex
 /// `layout()` ownership stays in P_LAYOUT_DONE, while View.post only
 /// needs to know that some layout pass has completed.
@@ -294,8 +294,8 @@ const P_MINH: u32 = 0xFFFD_FFDE;
 /// Marks an application-level `setMinimum*` call. Constructor/style
 /// materialization also writes P_MIN*, but only the explicit setter may
 /// clear an XML-inflated minimum back to zero.
-const P_MINW_SET: u32 = u32::MAX - 941;
-const P_MINH_SET: u32 = u32::MAX - 942;
+const P_MINW_SET: u32 = u32::MAX - 5055;
+const P_MINH_SET: u32 = u32::MAX - 5056;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
 const P_MAXH: u32 = 0xFFFD_FFCB;
@@ -323,7 +323,7 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
-const P_ALPHA: u32 = u32::MAX - 603;
+const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
@@ -343,7 +343,7 @@ const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
-const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 614;
+const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
 const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 /// Set while a checked-change callback is on the dex stack.
@@ -371,30 +371,30 @@ pub const P_BGRES: u32 = 0xFFFD_FFE0;
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
-const P_LP_DIR: u32 = u32::MAX - 29;
+const P_LP_DIR: u32 = u32::MAX - 5009;
 /// Relative margins (`startMargin`/`endMargin`) — pseudos because
 /// `MarginLayoutParams.startMargin`/`endMargin` are never referenced
 /// by dex, so they get no canon field key to store under.
-const P_MSTART: u32 = u32::MAX - 42;
+const P_MSTART: u32 = u32::MAX - 5019;
 const P_MEND: u32 = u32::MAX - 43;
 /// `setOnTouchListener` target — kept apart from P_LISTENER (click)
 /// so a view can carry both.
-const P_TOUCH_L: u32 = u32::MAX - 44;
+const P_TOUCH_L: u32 = u32::MAX - 5020;
 /// MotionEvent pseudo fields (host-bridged pointer events).
-const P_ME_ACTION: u32 = u32::MAX - 45;
+const P_ME_ACTION: u32 = u32::MAX - 5021;
 const P_KE_ACTION: u32 = u32::MAX - 64;
 const P_KE_CODE: u32 = u32::MAX - 65;
 const P_KE_UNICODE: u32 = u32::MAX - 66;
 const P_KE_REPEAT: u32 = u32::MAX - 67;
-const P_KE_META: u32 = u32::MAX - 903;
+const P_KE_META: u32 = u32::MAX - 5050;
 const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
-const P_FOCUSABLE: u32 = u32::MAX - 902;
-const P_ENABLED: u32 = u32::MAX - 903;
-const P_FOCUSABLE_TOUCH: u32 = u32::MAX - 904;
-const P_ME_X: u32 = u32::MAX - 46;
-const P_ME_Y: u32 = u32::MAX - 47;
+const P_FOCUSABLE: u32 = u32::MAX - 5048;
+const P_ENABLED: u32 = u32::MAX - 5051;
+const P_FOCUSABLE_TOUCH: u32 = u32::MAX - 5052;
+const P_ME_X: u32 = u32::MAX - 5022;
+const P_ME_Y: u32 = u32::MAX - 5023;
 const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
 const P_ME_EVENT_TIME: u32 = u32::MAX - 61;
 const P_ME_RAWX: u32 = u32::MAX - 62;
@@ -2732,17 +2732,17 @@ const P_CURSORADAPTER_CURSOR: u32 = u32::MAX - 790;
 const P_CURSORADAPTER_FROM: u32 = u32::MAX - 791;
 const P_CURSORADAPTER_TO: u32 = u32::MAX - 792;
 const P_CURSORADAPTER_BINDER: u32 = u32::MAX - 793;
-const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
-const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
-const P_ADAPTERVIEW_HEADERS: u32 = u32::MAX - 828;
-const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 827;
+const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 5040;
+const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 5044;
+const P_ADAPTERVIEW_HEADERS: u32 = u32::MAX - 5047;
+const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 5045;
 /// NumberPicker value bounds/current value. The host renders a compact
 /// text picker approximation rather than Android's full wheel selector.
-const P_NPICK_MIN: u32 = u32::MAX - 823;
-const P_NPICK_MAX: u32 = u32::MAX - 824;
-const P_NPICK_VALUE: u32 = u32::MAX - 825;
+const P_NPICK_MIN: u32 = u32::MAX - 5041;
+const P_NPICK_MAX: u32 = u32::MAX - 5042;
+const P_NPICK_VALUE: u32 = u32::MAX - 5043;
 /// GestureDetector listener and ACTION_DOWN snapshot used for fling detection.
-const P_GESTURE_LISTENER: u32 = u32::MAX - 957;
+const P_GESTURE_LISTENER: u32 = u32::MAX - 5057;
 const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
 const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
 const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
@@ -2752,9 +2752,9 @@ const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
-const P_WINDOW_ATTRS: u32 = u32::MAX - 1175;
-const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 1176;
-const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 1177;
+const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
+const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
+const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -2763,10 +2763,10 @@ pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
 pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1033;
 /// Notification content captured from Notification$Builder and the
 /// synthetic status-bar-style overlay generated for it.
-pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1035;
-pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1036;
-pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1037;
-pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1038;
+pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 5062;
+pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 5063;
+pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 5064;
+pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 5065;
 pub(crate) const P_NOTIF_CONTENT_INTENT: u32 = u32::MAX - 1039;
 pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
 pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;

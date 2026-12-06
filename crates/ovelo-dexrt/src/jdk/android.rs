@@ -18,8 +18,8 @@ const P_SCR_CURR_Y: u32 = u32::MAX - 305;
 const P_SCR_START_T: u32 = u32::MAX - 306;
 const P_SCR_DURATION: u32 = u32::MAX - 307;
 const P_SCR_STATE: u32 = u32::MAX - 308;
-const P_EE_DISTANCE: u32 = u32::MAX - 1015;
-const P_EE_STATE: u32 = u32::MAX - 1016;
+const P_EE_DISTANCE: u32 = u32::MAX - 5058;
+const P_EE_STATE: u32 = u32::MAX - 5059;
 const P_TASK_CANCELLED: u64 = 0xFFFD_FD00;
 const P_AUDIO_SAMPLE_RATE: u32 = u32::MAX - 320;
 const P_AUDIO_CHANNEL_MASK: u32 = u32::MAX - 321;
@@ -28,19 +28,19 @@ const P_AUDIO_BUFFER_SIZE: u32 = u32::MAX - 323;
 const P_AUDIO_SESSION: u32 = u32::MAX - 324;
 const P_AUDIO_TRANSFER: u32 = u32::MAX - 325;
 const P_AUDIO_PLAYING: u32 = u32::MAX - 326;
-const P_SOUNDPOOL_NEXT_SOUND: u32 = u32::MAX - 1017;
-const P_SOUNDPOOL_NEXT_STREAM: u32 = u32::MAX - 1018;
+const P_SOUNDPOOL_NEXT_SOUND: u32 = u32::MAX - 5060;
+const P_SOUNDPOOL_NEXT_STREAM: u32 = u32::MAX - 5061;
 const P_AUDIO_START_MS: u32 = u32::MAX - 327;
 const P_AUDIO_WRITTEN: u32 = u32::MAX - 328;
-const P_AUDIO_CONSUMED_BASE: u32 = u32::MAX - 333;
+const P_AUDIO_CONSUMED_BASE: u32 = u32::MAX - 5032;
 const P_AUDIO_PLAY_STATE: u32 = 0xFFFD_FE50;
 const P_AUDIO_RESUME_ON_WRITE: u32 = 0xFFFD_FE51;
 const P_PLAY_STATE: u32 = u32::MAX - 329;
 const P_PLAY_POSITION: u32 = u32::MAX - 330;
 const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
-const P_NET_CAPS: u32 = u32::MAX - 334;
-const P_NET_TRANSPORTS: u32 = u32::MAX - 335;
+const P_NET_CAPS: u32 = u32::MAX - 5033;
+const P_NET_TRANSPORTS: u32 = u32::MAX - 5034;
 const P_CLIP_LABEL: u32 = u32::MAX - 821;
 const P_CLIP_TEXT: u32 = u32::MAX - 822;
 const P_CLIP_URI: u32 = u32::MAX - 823;
@@ -2548,8 +2548,8 @@ pub(crate) fn call(
         // Size's width/height are private final fields in the framework;
         // keep them as pseudo state because the constructor receiver can
         // be either a host object or a classless dex instance.
-        const P_SIZE_WIDTH: u32 = u32::MAX - 335;
-        const P_SIZE_HEIGHT: u32 = u32::MAX - 336;
+        const P_SIZE_WIDTH: u32 = u32::MAX - 5035;
+        const P_SIZE_HEIGHT: u32 = u32::MAX - 5036;
         let this = match args.first().copied() {
             Some(V::Ref(h)) => h,
             _ => 0,
@@ -19322,8 +19322,8 @@ const P_LOADER_CALLBACK: u32 = u32::MAX - 1036;
 const P_LOADER_STARTED: u32 = u32::MAX - 1037;
 const P_LOADER_CONTEXT: u32 = u32::MAX - 1038;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
-const P_IMMERSIVE: u32 = u32::MAX - 940;
-pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
+const P_IMMERSIVE: u32 = u32::MAX - 5053;
+pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 5054;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {

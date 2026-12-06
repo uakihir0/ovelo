@@ -55,17 +55,17 @@ pub(crate) const P_PACKAGE: u32 = u32::MAX - 76;
 pub(crate) const P_BINDER_INTERFACE: u32 = u32::MAX - 77;
 pub(crate) const P_BINDER_DESCRIPTOR: u32 = u32::MAX - 78;
 /// The `P_COMPONENT` pseudo key (Intent component, `*Info` package).
-pub const P_COMPONENT: u32 = u32::MAX - 4;
+pub const P_COMPONENT: u32 = u32::MAX - 5000;
 /// Resolved `GIdx` of the `<init>` a `Constructor` mirror stands for.
-pub(crate) const P_CTOR: u32 = u32::MAX - 36;
+pub(crate) const P_CTOR: u32 = u32::MAX - 5017;
 /// Resolved `GIdx` of the method a `Method` mirror stands for.
 pub(crate) const P_METH: u32 = u32::MAX - 44;
 /// A `Drawable`'s cached `Paint` host (ShapeDrawable.getPaint).
 pub(crate) const P_PAINT: u32 = u32::MAX - 37;
 /// The `P_TARGET` pseudo key (ResolveInfo's `*Info` member, ...).
-pub const P_TARGET: u32 = u32::MAX - 5;
+pub const P_TARGET: u32 = u32::MAX - 5001;
 pub(crate) const P_MONITOR_GEN: u32 = u32::MAX - 401;
-pub(crate) const P_EDIT_PARENT: u32 = u32::MAX - 6;
+pub(crate) const P_EDIT_PARENT: u32 = u32::MAX - 5002;
 // Rect pseudo-fields (left/top/right/bottom ints) + a Drawable's
 // cached bounds Rect handle.
 pub(crate) const P_RECT_L: u32 = u32::MAX - 7;
@@ -202,7 +202,7 @@ pub(crate) const P_BOUNDS: u32 = u32::MAX - 11;
 /// Thread was `start()`ed once — JVM forbids a second start.
 pub(crate) const P_STARTED: u32 = u32::MAX - 12;
 /// ApplicationInfo.processName (the package name for the default process).
-pub(crate) const P_PROCESS: u32 = u32::MAX - 53;
+pub(crate) const P_PROCESS: u32 = u32::MAX - 5027;
 /// ApplicationInfo.name — the manifest's `android:name` Application
 /// subclass; null when the manifest declares none.
 pub(crate) const P_APPCLASS: u32 = u32::MAX - 54;
@@ -1618,7 +1618,7 @@ pub fn pseudo_get(vm: &Vm, h: u32, key: impl Into<u64>) -> Option<V> {
 /// Write a pseudo field (`P_*` key) on a host/instance object.
 pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
     let key = key.into();
-    if key == u32::MAX as u64 - 7 && crate::dbg_flag("OVELO_VIEWDBG") {
+    if key == view::P_VIEW_ID as u64 && crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!("[viewdbg] P_VIEW_ID h{h} <- {v:?}");
     }
     if let Some(f) = fields_mut(vm, h) {
