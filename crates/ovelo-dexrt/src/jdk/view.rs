@@ -5759,6 +5759,16 @@ pub(crate) fn call(
                         pseudo_get(vm, this, P_TEXT)
                     );
                 }
+                // Dex TextView.onMeasure reads the mText field and its
+                // Layout objects DIRECTLY — intercepted setText leaves the
+                // dex-side text state empty, so every dex-measured text
+                // leaf sees zero content height (the row-collapse leaf).
+                // Fall through to the dex implementation so the real
+                // fields populate; the pseudo stays authoritative for
+                // host-side measurement/drawing.
+                if std::env::var_os("OVELO_SETTEXT_DEX").is_some() {
+                    return Ok(None);
+                }
             }
             Some(None)
         }
