@@ -3451,3 +3451,24 @@ check whether the materialized tree produces any non-white pixels and
 whether CLIP_REJECT dominates. Also worth checking: getChildAt on
 DrawerLayout children returning plain Ljava/lang/Object; handles
 (materialize may skip unrecognized classes silently).
+
+## cont.416 — RESUME POINT 3: paint verified rich — leaf is in PRESENTATION
+
+kp366 (OVELO_PIXDBG): the surface buffer is essentially FULLY painted —
+nonwhite=230377/230400, ok=873382 blends, colors include keepassdx orange
+f57c00ff — IDENTICAL across frames. Yet the window shows a stale unlock
+screen (kp364). Painting is NOT the leaf; presentation is. Two live
+hypotheses: (a) presenter.display never picks up new posted frames
+(queue bookkeeping, generation latch, registry gate) — the window shows
+whatever frame displayed early; note even the unlock screen's own
+progress panel never appeared visually in kp364, supporting a GENERAL
+display stall rather than an activity-switch issue; (b) the drawn
+content really is static wrong content (h21684 re-materialize walk
+wanders the flat view_roots registry) — but then the unlock button
+wouldn't show. IMPLEMENTED: OVELO_PRESENTDBG in event_loop.rs — logs
+generation+first/mid pixels of every DISPLAYED frame per vsync beat.
+NEXT: build, probe with PRESENTDBG, compare displayed generation/pixels
+against PIXDBG posted content — if displayed first/mid pixels never
+match the painted content or generation freezes, the leaf is in
+Presenter::display / the queue / registry. Read present.rs display() +
+registry.present() + is_alive gating next.
