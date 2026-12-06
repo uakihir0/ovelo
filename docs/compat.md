@@ -12540,3 +12540,32 @@ note was two fixes stale).
 aggregator previously covered only canonical-sweep + notes gates.
 Commands: `bash tools/backspace-verify.sh /tmp/bs451.png /tmp/bs451.log`
 → exit 0 (input events 21, rightmost x195).
+## cont.451 — full gate suite 6/6 PASS on merged main; census-unit queue status closed out
+
+`sh tools/run-all-gates.sh` on current main (includes PR #639
+attachBaseContext wiring, the hostio opt-in revert, MAININLINE env-gated
+tooling): **PASS canonical-sweep, typing, del, backspace, notes-typing,
+notes-persist — exit 0**. First full-suite validation of the extended
+aggregator. dexrt 297/297 x5 consecutive runs (no flake reproduction),
+framework 26/26.
+
+Census-unit queue status for the record (all items resolved — do not
+re-mine): (1) ClassCastException Socket→SSLSocket — FIXED in cont.338
+(receiver-typed socket factory + failing-first test), predates the
+standing queue; (2) NoSuchFieldException x16 — DISMISSED as faithful
+kotlinx.serialization probing (cont.336); (3) ClassNotFoundException
+x11 / NoSuchMethodException x3 / AbortFlowException x14 — all classified
+faithful in cont.332; (4) cont.450 method-hotness re-census on current
+main — no new correctness units, everything hot already accelerated or
+dex-faithful. Next census value must come from a different axis
+(interactive workloads beyond typing, or allocation/GC pressure) — the
+boot/typing method-hotness axis is exhausted.
+
+Open leaf ownership map (current): compose composition-starvation
+(cont.365/450 — recomposition never re-fires per keystroke) shares the
+coroutine-resumption root the parallel session is actively working
+(investigating.md cont.445-448: collector never pending in narrow event
+windows, cancellation-churn investigation); do not duplicate — re-probe
+composition re-entry counts when their cancellation/resumption fix
+lands. My lane's input/editing surface is complete and fully gated.
+
