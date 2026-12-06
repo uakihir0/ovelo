@@ -1836,3 +1836,31 @@ measure chain; check whether the weighted-layout second pass fires.
   markers instead of fixed timings; (b) INPUTDBG the unlock tap target
   resolution; (c) if the tap hits but parse still doesn't start, trace the
   unlock button's click listener dispatch.
+
+## cont.335 — tapview merged + unlock chain fully validated; kotlinx evidence refined (kp239/kp240)
+- tapview script command (kind=3) merged with regression test: coordinate-independent
+  tap resolving a clickable/Button view by visible text at fire time, center
+  accumulated up the ancestor chain in window space. kp239/kp241: unlock flow
+  completes end to end (type → tapview unlock → "Start decrypting database
+  content" → GroupActivity) despite the collapsed layout.
+- TOUCHDBG kp238 decisive layout evidence: NestedScrollView frame starts at
+  y=712 (fully below the 640-tall screen) because CollapsingToolbarLayout/
+  MaterialToolbar over-measure to 712 — the whole unlock form is pushed
+  offscreen. Toolbar chain frames show inconsistent coordinate spaces
+  (parent-relative vs huge values like 1448,324) — layout positioning broken in
+  the collapsing-toolbar chain. kp233 MEASDBG: CoordinatorLayout height spec
+  flip-flops between EXACTLY/0 (x336) and EXACTLY/640 (x176) — zero-height
+  spec dominates; origin still open (decor fitWindows subtraction suspect).
+- kp240 kotlinx refined evidence: onActionStarted x12 / onActionRun x1 /
+  onActionStopped x0 reproduced deterministically. CASDBG: ZERO inFlightTasks
+  updater traffic — BUT atomicfu compile-time transformation inlines the
+  field-updater logic in real kotlinx bytecode, so updater silence is expected
+  and the slot-mismatch hypothesis is formally dead. methdbg caps not hit (753
+  total). tryUnpark/tryCreateWorker genuinely never trace while signalCpuWork
+  fires x17 — likely R8 inlining of small private methods (invoke instructions
+  eliminated), so zero-trace is inconclusive there too. parkedWorkersStack CAS
+  machinery actively churning (x217) — worker wakeup infrastructure operates.
+  afterTask x202 vs dispatchWithContext x16 — tasks DO complete at high rate;
+  the leaf narrows to in-coroutine resumption of the action bodies, not pool
+  dispatch. awaitPending/awaitReusability ballooning (cont.325) supports:
+  continuations queue but never get re-dispatched to completion.
