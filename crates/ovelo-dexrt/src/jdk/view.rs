@@ -15287,7 +15287,17 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         }
     }
     let (target, _) = best?;
-    let _ = target;
+    if crate::dbg_flag("OVELO_INPUTDBG") {
+        let c = center_of(vm, target);
+        eprintln!(
+            "[inputdbg] tapview-match h{target} {} frame={},{},{},{} center={c:?}",
+            vm.dbg_class_of(target),
+            pint(vm, target, P_LEFT),
+            pint(vm, target, P_TOP),
+            pint(vm, target, P_RIGHT),
+            pint(vm, target, P_BOTTOM),
+        );
+    }
     Some(center_of(vm, target))
 }
 
