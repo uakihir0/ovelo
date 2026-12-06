@@ -2235,3 +2235,10 @@ Evidence chain (kp290/kp291):
 ## cont.374 — Lifecycle fix validated: coroutine landscape stabilized
 
 kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onChanged 0→37 (LiveData observation chain revived). onActionStarted 12x / onActionFinished still 2x. Visual unchanged: "Database opened" panel persists, rows invisible — the completion/dismissal last-mile is a separate leaf. Evidence: docs/evidence/keepassdx-lifecycle-fix-kp292.png.
+
+## cont.375 — Nested vault stall isolated: genuine decrypt-path bug, not KDF cost
+
+- pykeepass opens BOTH vaults in 0.2s each (flat7: 1 group/3 entries; nested1: Root>Sub nested, 1 entry) — KDF is weak/fast, so the multi-minute stall in ovelo is not computational cost.
+- kp292 (flat7): 199 log lines follow "Start decrypting" — parse constructs the node tree (setLocationChanged methdbg), GroupActivity appears. kp293 (nested1): exactly 1 line after decrypt start, nothing ever again — decrypt produces no output and no error.
+- Since decryption is structurally independent of group nesting, candidates: (a) the decrypt/parse continuation chain loses a wakeup mid-stream for this particular byte layout (both are tiny — different padding/chunking), (b) inner-stream cipher divergence, (c) gzip decompression path of the content stream. Next: probe nested1 with crypto-path methdbg filter (Cipher/argon/ChaCha/inflate/GZIP) to find the last live call.
+- Also this window: lifecycle flap fix validated (cont.374). Dialog dismiss chain: stopDialog never runs because the ProgressTaskViewModel completion state never reaches the activity observer — DatabaseActivity observes and calls stopDialog → dismissAllowingStateLoss (0 hits). The service-side onActionFinished DOES fire 2x, so the break is between DatabaseViewModel emission and activity collection OR the actions that should hide the dialog aren't among the 2 that finish.
