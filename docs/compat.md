@@ -10865,3 +10865,37 @@ Evidence chain this unit:
 - binaryeye CameraX: meta-data infra verified correct at parser level (`owner=androidx.camera.core.impl.MetadataHolderService` key/value extract correctly), but `getServiceInfo` is **never invoked** during discovery (svcdbg instrumentation, callcount=0) — the break is upstream in CameraX's initialization path, before the PackageManager query. Next leaf: trace why discovery never reaches the PM call (exception during ComponentName/PM construction silently swallowed, or alternate discovery path).
 - org.secuso.privacyfriendlysudoku / activitytracker: `stub=0 crash=0`; boot output stops after "dexes verified" but is NOT stalled — sudoku's GeneratorService pre-generates puzzles across sizes×difficulties on first boot (observed `Generated: Default_6x6, Easy/Moderate` progressing). Same first-boot-compute pattern as pfweather's city inserts. Long probes needed before concluding stall.
 - fossify phone/messages/contacts + privacyfriendlymemory: deep probes all `stub=0 crash=0`.
+
+## cont.299 — METHODOLOGY COLLAPSE AND RECOVERY: typing-verify was false-passing on welcome-screen furniture; detector redesigned with clean separation; navigation correctness is the reopened leaf
+
+DISCOVERY: both current-era captures (/tmp/k9bs-vis.png, /tmp/tv-fresh.png)
+show the K-9 WELCOME screen — navigation never reached the email field —
+yet typing-detect v1 scored 114 = PASS. The v1 window (x190-420, y390-545)
+intersects the "Sign in with Thundermail" box border: furniture alone scores
+114 with zero typing and zero navigation. ALL typing-verify PASS results are
+therefore void as typing evidence — including the cont.294-295 snapfast
+validation matrix. The dex-side evidence chain (cont.271-290: correct values
+constructed and written to state objects) is unaffected — it never depended
+on pixels — but "typed text renders in the field" is UNVERIFIED in the current
+build. Ground truth that typing once rendered end-to-end:
+docs/captures/k9-typed-text.png (earlier era) — correct order, cursor visible.
+
+RECOVERY — detector v2 (tools/typing-detect.py): bright pixels in x195-420,
+y406-418 (the typed-text tail band). Offline calibration: typed ground truth
+158, welcome 0/0, get-started 8 — clean separation; threshold 30. The resting
+empty-field label stays left of x195. Harness is failing-first again: every
+screen except the typed field fails the gate.
+
+Coordinate model established by capture geometry: logical input space is
+360x640 (touchdbg root frame); screencapture output is 472x784 including the
+title bar. Screen flow: Get-started splash -> Add Account -> email field.
+"Get started" button center ~(173,448) logical; "Add an email account"
+~(156,239); field tap target ~(133,331).
+
+OPEN LEAF — compose tap activation: dead-center waitidle-gated taps at
+(173,448) do NOT advance the Get-started screen in the current build
+(/tmp/k9nav2.png, /tmp/k9nav3.png), while host hit-tests register the taps
+inside AndroidComposeView. Whether taps reach the correct composable with
+correct coordinates inside the dex tree is unverified — compose-internal
+pointer input processing is the next investigation leaf, and it blocks all
+end-to-end typing re-validation.
