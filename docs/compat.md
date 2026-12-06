@@ -10936,3 +10936,35 @@ Empirical validation this unit (all captures visually verified):
 The interactive-compose end-to-end validation (typed text visibly rendered in
 the field) remains UNPROVEN in the current build pending the hit-test entity
 leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.
+
+## cont.301 — input-connection architectural gap identified: compose uses PlatformTextInputSession, not view-level onCreateInputConnection
+
+Why `input conn h0` for every key: K-9 bundles the MODERN compose input
+architecture (`Landroidx/compose/ui/platform/AndroidPlatformTextInputSession;`,
+`InputMethodSession` — present in classes.dex). In this architecture the input
+connection is not produced by a bare `onCreateInputConnection` call on the
+view — it is established through the InputMethodManager-driven session
+handshake (startInput), which ovelo never performs because there is no IME
+service. The host's per-key connection resolution therefore always yields null
+and falls through to tree dispatch. Consequences:
+- Char keys still land because compose's key-input focus chain consumes
+  KeyEvents directly (the focus-chain funnel documented in cont.298).
+- DEL/editing keys have no working path: the focus chain does not convert
+  them to edit ops in the current build, and the input-connection channel
+  (deleteSurroundingText / sendKeyEvent) is architecturally absent.
+Fix direction: either drive the compose platform text input session
+establishment the way InputMethodManager.startInput would (heavyweight —
+session handshake machinery), or synthesize connection-level delivery by
+locating the session's input connection object inside the compose dex state
+once the session exists. Failing-first gate: tools/backspace-verify.sh.
+This gap is INDEPENDENT of the hit-test entity leaf — it persists even after
+navigation is fixed.
+
+## cont.302 — guards green post-consolidation
+
+dexrt 283/283 (parallel sessions extended past 281), framework 26/26,
+canonical sweep 3/3 byte-exact (K-9 52573374, sudoku 3e5505db, fossify.math
+0dcd8635). Harness verification infrastructure this arc: typing-detect v2
+(false-positive-free), typing-verify keystroke counting fix + screen
+attribution (exit 2 = navigation-stuck with screen identification,
+exit 1 = field-empty), backspace-verify rightmost-x deletion metric.
