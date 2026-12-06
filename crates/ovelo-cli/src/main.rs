@@ -1592,22 +1592,31 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         if cb == "onCreate" {
             // AOSP performCreate calls onPostCreate after the activity's
             // own onCreate; small legacy games often create their content
-            // there rather than in onCreate itself.
-            let r2 = vm
+            // there rather than in onCreate itself. ActivityThread skips
+            // the call entirely when the activity already finished itself
+            // in onCreate (`if (!r.activity.mFinished)`) — AnkiDroid's
+            // first-run path finish()es DeckPicker before initNavigationDrawer
+            // runs, so dispatching onPostCreate there crashes on the
+            // deliberately-uninitialized lateinit drawerToggle.
+            let r2 = (!vm.is_finishing(this)).then(|| {
+                vm
                 .call_virtual(this, "onPostCreate", &[])
                 .and_then(|v| match v {
                     s @ Some(_) => Ok(s),
                     None => vm.call_virtual(this, "onPostCreate", &[ovelo_dexrt::V::Ref(0)]),
                 })
-                .inspect_err(|e| println!("callback onPostCreate crashed: {e}"));
-            println!(
-                "callback onPostCreate ({})",
-                if matches!(r2, Ok(Some(_))) {
-                    "dex"
-                } else {
-                    "framework"
-                }
-            );
+                .inspect_err(|e| println!("callback onPostCreate crashed: {e}"))
+            });
+            if let Some(r2) = r2 {
+                println!(
+                    "callback onPostCreate ({})",
+                    if matches!(r2, Ok(Some(_))) {
+                        "dex"
+                    } else {
+                        "framework"
+                    }
+                );
+            }
         }
         if cb == "onResume" {
             let r2 = vm
