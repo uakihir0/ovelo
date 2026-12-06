@@ -3147,8 +3147,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // `flowOn`'s `checkFlowContext` saw a phantom Job in every
         // context and aborted the composition (F-Droid, Compose 1.7).
         "get"
-            if class == "Lkotlin/coroutines/CoroutineContext;"
-                || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
+            if (class == "Lkotlin/coroutines/CoroutineContext;"
+                || class == "Lkotlin/coroutines/CoroutineContext$Element;")
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h), Some(Obj::Host { .. })
+                )) =>
         {
             let kd = args.get(1).map(|v| class_of(vm, *v)).unwrap_or_default();
             // The dispatcher answers as its ContinuationInterceptor;
@@ -3160,14 +3163,20 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             }
         }
         "fold"
-            if class == "Lkotlin/coroutines/CoroutineContext;"
-                || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
+            if (class == "Lkotlin/coroutines/CoroutineContext;"
+                || class == "Lkotlin/coroutines/CoroutineContext$Element;")
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h), Some(Obj::Host { .. })
+                )) =>
         {
             Some(Some(args.get(1).copied().unwrap_or(args[0])))
         }
         "plus" | "minusKey"
-            if class == "Lkotlin/coroutines/CoroutineContext;"
-                || class == "Lkotlin/coroutines/CoroutineContext$Element;" =>
+            if (class == "Lkotlin/coroutines/CoroutineContext;"
+                || class == "Lkotlin/coroutines/CoroutineContext$Element;")
+                && matches!(args.first(), Some(V::Ref(h)) if matches!(
+                    vm.heap.get(*h), Some(Obj::Host { .. })
+                )) =>
         {
             if crate::dbg_flag("OVELO_CTXDBG") {
                 let recv = args.first().map(|v| class_of(vm, *v)).unwrap_or_default();

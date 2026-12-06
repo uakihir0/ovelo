@@ -2740,3 +2740,30 @@ handles are already known from cont.385's backstack trace).
   updater pattern used by JobSupport state works (jobs complete), so a
   per-class emulation gap is plausible specifically for
   atomicfu-generated fields.
+
+## cont.387 — context composition fixed (plus/plus degenerate), but funnel unchanged; tracer blind spot caveat
+
+- ROOT-CAUSE CANDIDATE FIXED: the CoroutineContext host hooks in jdk/mod.rs
+  applied to ALL receivers — `plus` returned only the right operand
+  (plus(a,b)=b, losing Job parents), `minusKey` was a no-op, `fold`
+  degenerate. Now gated to HOST receivers only; dex receivers run real
+  CombinedContext semantics. Tests 295/295 pass.
+- kp311 verification: funnel UNCHANGED (onActionFinished 2x, onActionStopped
+  0x, stopDialog 0x). Either the hooks were never on the active path for
+  these contexts, or the break is elsewhere. rslvmiss (interface invoke
+  resolution failure on lambdas): 0 hits across kp307/kp309/kp311 — the
+  cont.275 lambda-resolution suspicion is dead for this chain.
+- TRACER CAVEAT (important for all future analysis): executeAction and
+  onStartCommand$2.invokeSuspend NEVER appear in ANY trace even though their
+  effects provably run (decrypt completes, onActionFinished fires) — METHDBG
+  has systematic blind spots for some invoke-interface/suspend-lambda chains
+  while seeing others (RepeatOnLifecycle does trace). Absence-of-evidence
+  conclusions from METHDBG are unreliable unless a positive control exists in
+  the same class chain. All "X never fires" findings above need re-weighting:
+  the only hard evidence remains the funnel end-state (dialog never
+  dismisses) and the positive hits.
+- Pivot: with input gestures broken (concurrent session owns that leaf) and
+  the kotlinx chain resistant to black-box tracing, the highest-leverage
+  verifiable target is the nested-vault decrypt stall — pykeepass opens
+  nested1.kdbx in 0.2s, so it is a pure ovelo decrypt-path bug, now testable
+  end-to-end via the clickview workaround.
