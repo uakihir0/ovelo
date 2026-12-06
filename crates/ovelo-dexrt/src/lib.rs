@@ -8560,6 +8560,44 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
+                // Main-dispatcher inline resumption experiment: kotlinx's
+                // immediate-dispatch semantics resume collector continuations
+                // INSIDE the producing call when already on the main thread —
+                // that is the only ordering in which a transient StateFlow
+                // value (keepassdx OnDatabaseActionFinished, overwritten by
+                // OnDatabaseActionStopped a few frames later) can reach the
+                // collector before conflation eats it. The dex HandlerContext
+                // otherwise posts through the host Handler, which queues, and
+                // the collector always wakes to the final value. When the
+                // dispatch originates on the main thread, run the block
+                // inline; off-main keeps the queued main-queue path.
+                if std::env::var_os("OVELO_MAININLINE").is_some() {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
+                            && ms.0 == "Lkotlinx/coroutines/android/HandlerContext;"
+                            && matches!(self.heap.get(recv), Some(Obj::Instance { .. }))
+                        {
+                            if let Some(&V::Ref(r)) = args.get(2) {
+                                if r != 0 {
+                                    let on_main = self.cur_thread == 0
+                                        || self.cur_thread == self.main_thread_h;
+                                    if crate::dbg_flag("OVELO_DDISDBG") {
+                                        eprintln!(
+                                            "[ddis] handlerctx dispatch h{r} on_main={} cur={} main_h={}",
+                                            on_main as i32, self.cur_thread, self.main_thread_h
+                                        );
+                                    }
+                                    if on_main {
+                                        let _ = self.call_virtual(r, "run", &[]);
+                                    } else {
+                                        self.enqueue_runnable(r, true);
+                                    }
+                                    return Ok(None);
+                                }
+                            }
+                        }
+                    }
+                }
                 {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
