@@ -1508,6 +1508,35 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                     }
                     da == db && pa == pb
                 }
+                // A `java.lang.Class` object exists in two forms: the
+                // interned `Obj::Class` mirror (dex types via `class_obj`)
+                // and the StrBuf host form (minted when the type-index
+                // lookup misses — ordering across dex loads). Java makes
+                // the class object a singleton per type: cross-form pairs
+                // of the same type must compare equal or KClass-keyed
+                // caches (Koin module index) fracture when both forms
+                // circulate (cont.306 census unit).
+                (
+                    Some(Obj::Class { type_idx: ti }),
+                    Some(Obj::Host {
+                        desc: hd,
+                        state: HostState::StrBuf(sd),
+                        ..
+                    }),
+                )
+                | (
+                    Some(Obj::Host {
+                        desc: hd,
+                        state: HostState::StrBuf(sd),
+                        ..
+                    }),
+                    Some(Obj::Class { type_idx: ti }),
+                ) if hd == "Ljava/lang/Class;" => {
+                    match vm.type_desc_of(*ti) {
+                        Ok(td) => td == *sd,
+                        _ => false,
+                    }
+                }
                 // Value-typed host objects carrying their payload in a
                 // StrBuf (Locale tags, type-specific string state) compare
                 // by content in the JDK, and `lang::hashcode` already

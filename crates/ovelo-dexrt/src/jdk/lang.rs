@@ -685,6 +685,15 @@ pub(crate) fn hashcode(vm: &mut Vm, args: &[V]) -> V {
                 state: HostState::StrBuf(t),
                 ..
             }) => V::I32(java_str_hash(t)),
+            // Class mirrors must hash by their type descriptor, not the
+            // handle: value_eq treats mirror/StrBuf cross-form pairs of
+            // the same type as equal (cont.306), and equal objects need
+            // equal hashes or HashMap lookups keyed by one form never
+            // find entries stored under the other.
+            Some(Obj::Class { type_idx }) => match vm.type_desc_of(*type_idx) {
+                Ok(d) => V::I32(java_str_hash(&d)),
+                _ => V::I32(h as i32),
+            },
             _ => V::I32(h as i32),
         },
         v => v_hash(v),
