@@ -12478,3 +12478,20 @@ OVELO_HOSTIO=1.
 Commands: `git revert --no-commit 21bfa26f`; `cargo build -p ovelo-cli`;
 `bash tools/typing-verify.sh /tmp/tv446.png /tmp/tv446.log` → exit 0.
 Guards following in cont.449.
+
+cont.315 — ComponentInfo.metaData broken on CLI-minted info objects
+
+The CLI registers its own PackageManager.getServiceInfo/getActivityInfo/
+getReceiverInfo host overrides (manifest-aware component resolution) which
+shadow the builtin pm_call path — but `mint_info` never attached the
+meta-data bundle, so `serviceInfo.metaData` read null even though the
+builtin arm and the P_METABUNDLE plumbing were correct. androidx
+appcompat's `isAutoStorageOptedIn` then skipped its assignment and the
+unboxing of the never-written static Boolean NPE'd inside every
+appcompat activity's attachBaseContext (K-9, Wikipedia, osmand — the
+entire modern-app family). Traced via OVELO_TRACE_FIELD + targeted
+probes: ifield resolution chain fine, pseudo write count zero — the
+shadowing override was the divergence. Fixed by exposing meta_bundle/
+P_METABUNDLE from dexrt and attaching the bundle in mint_info; k9 boot
+now completes attachBaseContext with zero crashes (was 2 per launch),
+wikipedia regression-clean.

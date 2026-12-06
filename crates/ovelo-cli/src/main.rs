@@ -1086,6 +1086,12 @@ fn register_compat_shims(
                 ovelo_dexrt::pseudo_set(vm, ah, ovelo_dexrt::P_COMPONENT, p);
             }
             ovelo_dexrt::pseudo_set(vm, h, ovelo_dexrt::P_APPINFO, ai);
+            // ComponentInfo.metaData — androidx appcompat/startup read
+            // the component's manifest <meta-data> bundle off the info
+            // object; the builtin pm_call path attaches it but this
+            // CLI-side mint shadows that dispatch.
+            let b = ovelo_dexrt::meta_bundle(vm, name);
+            ovelo_dexrt::pseudo_set(vm, h, ovelo_dexrt::P_METABUNDLE, b);
         }
         info
     }
