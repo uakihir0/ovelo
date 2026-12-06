@@ -6872,6 +6872,18 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
+            if crate::dbg_flag("OVELO_MEASDBG") && dex_ran {
+                let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                let desc = crate::jdk::class_of(vm, V::Ref(this));
+                // Row-collapse tracer: log small measured heights on row-ish
+                // containers with the spec that produced them — pinpoints the
+                // first degenerate measure (pre-bind or garbage-spec).
+                if desc.contains("LinearLayout") && mh < 100 && mh > 0 {
+                    eprintln!(
+                        "[measdbg] rowsmall h{this} {desc} mh={mh} wspec={ws_raw:#x} hspec={hs_raw:#x}"
+                    );
+                }
+            }
             if !measuring && dex_ran && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
