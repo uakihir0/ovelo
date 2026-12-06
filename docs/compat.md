@@ -12735,13 +12735,25 @@ TypedArray use. Next probe: eprintln the resolved value at 2248 under
 THEMEDBG and compare with what the activity context carries at the
 failing obtainStyledAttributes — pin whether zero is assigned or
 clobbered.
-## cont.453 — post-fix validation: gates 6/6 green; caret-positioning leaf narrowed to the offset/selection-write boundary
 
+cont.323 — files leaf CLOSED: register_host setTheme arms shadowed the guard
+
+Root cause of the multi-session files investigation: TWO unguarded
+register_host arms in view.rs — ContextThemeWrapper.<init>(Context,I) and
+the Activity/FragmentActivity/AppCompatActivity setTheme(I)V — write
+P_THEME_ID (and the latter vm.theme_id) with raw values including zero,
+shadowing the android.rs arm guarded in cont.319. Guest appcompat code
+calls setTheme(0)/wraps with theme 0 during delegate setup, blanking the
+correctly-assigned boot theme (proven nonzero at assignment: boot print
+shows 0x7f1303a3). Both arms now ignore zero writes. files boots with
+ZERO crashes (was 5/launch); k9 regression-clean; 298 tests pass. The
+entire 44-app catalog census now boots crash-free except binaryeye
+(CameraX provider config) and translator (JNA — structural).
+## cont.453 — post-fix validation: gates 6/6 green; caret-positioning leaf narrowed to the offset/selection-write boundary
 Full gate suite on the thread-id fix: **run-all-gates.sh exit 0 — all 6
 PASS** (canonical-sweep byte-exact incl. K-9 52573374…, typing, del,
 backspace, notes-typing, notes-persist). No regressions from the tid
 semantics change. dexrt 298/298, framework 26/26.
-
 Capture-dependent path verification (kicker item 2), three layers:
 (1) TextFieldKeyInput.value writes (TRACE_FIELD re-measure of the
     cont.364 wall): still constructor-time `<init>` writes only — BUT
@@ -12769,4 +12781,3 @@ Capture-dependent path verification (kicker item 2), three layers:
     back to end by the value-sync logic. MTRACERET probe on
     getOffsetForPosition return values running (k9sel3) — decisive for
     (a) vs (b/c).
-

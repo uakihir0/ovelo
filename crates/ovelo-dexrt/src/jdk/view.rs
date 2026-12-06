@@ -21575,7 +21575,11 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "(Landroid/content/Context;I)V",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
             if let (Some(V::Ref(cx)), Some(v)) = (a.first().copied(), a.get(2).copied()) {
-                pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
+                // Zero carries no theme (no 0x00 package exists) — writing
+                // it blanks resolution exactly like setTheme(0) does.
+                if i32v(v) != 0 {
+                    pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
+                }
             }
             Ok(None)
         })) as HostCall,
@@ -21597,16 +21601,23 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                     if std::env::var("OVELO_THEMEDBG").is_ok() {
                         eprintln!("[themedbg] setTheme-host cx=h{cx} val={:#x}", i32v(v));
                     }
-                    pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
-                    // The global fallback must track the foreground activity's
-                    // theme as well: `theme_attr_entry` (Theme.resolveAttribute
-                    // and the resource-value chains) resolves against
-                    // vm.theme_id with no per-context override — without this
-                    // the activity keeps resolving against the stale manifest
-                    // theme (the splash theme for splashscreen apps) forever.
-                    let desc = crate::jdk::class_of(vm, V::Ref(cx));
-                    if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
-                        vm.theme_id = i32v(v) as u32;
+                    // setTheme(0) carries no theme — package id 0x00 does
+                    // not exist — and writing it blanks every downstream
+                    // attr resolution (the files-app leaf, cont.318-322:
+                    // this register_host arm shadows the android.rs one,
+                    // which is why guarding only that arm changed nothing).
+                    if i32v(v) != 0 {
+                        pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
+                        // The global fallback must track the foreground activity's
+                        // theme as well: `theme_attr_entry` (Theme.resolveAttribute
+                        // and the resource-value chains) resolves against
+                        // vm.theme_id with no per-context override — without this
+                        // the activity keeps resolving against the stale manifest
+                        // theme (the splash theme for splashscreen apps) forever.
+                        let desc = crate::jdk::class_of(vm, V::Ref(cx));
+                        if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
+                            vm.theme_id = i32v(v) as u32;
+                        }
                     }
                 }
                 Ok(None)

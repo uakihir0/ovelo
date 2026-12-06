@@ -2252,6 +2252,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .copied()
                     .or(info.manifest.theme)
                     .unwrap_or(0);
+                if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                    eprintln!("[themedbg] boot launcher={launcher} acthit={:?} apptheme={:?} -> {:#x}", info.manifest.activity_themes.get(&launcher), info.manifest.theme, v.theme_id);
+                }
                 // Install-time grants: manifest <uses-permission> ∩
                 // normal-level; the rest stay denied until the app
                 // calls requestPermissions.
