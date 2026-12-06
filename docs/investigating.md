@@ -2186,3 +2186,9 @@ state transitions, which is a separate large feature.
 - Width collapse dampening: the app background now paints the full window
   width (was a ~62px strip) — the 360→100→12 width ratchet is broken.
   The mis-sized "Database opened" panel still covers the center content.
+
+## cont.368 — Toast geometry pinning + panel identity resolved
+
+- Toast pinning merged (walk recursion skips popup roots; pinned frame re-applied per sweep): correct for real toasts, but kp285 validation shows the "Database opened" panel is NOT a Toast — `toast` appears 0 times in the probe log. Panel is a Snackbar whose auto-dismiss depends on kotlinx coroutine resumption (leaf 5).
+- Toast pin fix remains valid hardening (popups must not be inflated by the activity measure pass).
+- Queue flood: `TextInputLayout$3` self-reposts 2886x on main while coroutine continuations execute only 8x — the flood starves continuations. Next fix: per-runnable-instance repost cap in the main drain (continuations are distinct objects, so a per-object cap doesn't affect them).
