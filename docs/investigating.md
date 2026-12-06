@@ -2246,3 +2246,7 @@ kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onC
 ## cont.376 — Post-lifecycle-fix visual unchanged; completion leaf remains
 
 kp294 (clean probe): "Database opened" panel persists, rows invisible. Lifecycle fix improved coroutine metrics dramatically but not the visual/functional leaf. onActionFinished still 2/12 — the withContext(IO) completion round-trip is the core remaining functional defect. Evidence: docs/evidence/keepassdx-post-lifecycle-panel-kp294.png.
+
+## cont.377 — Action funnel decisive: 12 started, 1 body runs, 2 finish
+
+kp295 funnel: onActionStarted 12x / onStartRun 1x / onActionRun 1x / onFinishRun 1x / onActionFinished 2x. 11 of 12 service actions never execute their bodies. `DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend` NEVER appears in invokeSuspend traces — the mainScope.launch coroutine body does not run for service-launched actions, while activity-scope collectors DO run (their invokeSuspend counts are high). No exceptions anywhere — silent dispatch loss, not crashes. Caveat: onActionStarted count is inflated by checkAction re-notifications (it re-fires per state check while mActionRunning>0), so the true distinct-action count is smaller; row taps may also fail upstream (drawing leaf) so several entry actions possibly never even launch. The interaction chain compounding means the DRAWING leaf (rows invisible + panel covering them) is the true bottleneck for downstream validation — prioritizing it.
