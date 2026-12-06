@@ -11571,3 +11571,18 @@ reported the old caret. Android's select-all key goes through the same
 selection state as selectAll(); the flag is kept (it tracks length at
 edit time) but the pseudos now mirror the 0..len range immediately.
 dexrt 292/292.
+
+## cont.327 — input-editing area status + next unit candidates
+
+The classic editing area is now feature-complete through cont.320-326:
+selection infra, caret keys, clipboard, newlines, exact watcher spans —
+all regression-tested (dexrt 292/292, canonical 4/4, both notes gates
+exit 0). Remaining open item in this lane: tap-position→text-offset
+mapping needs the host text layout metrics (measure_text exists in
+gfx.rs with per-glyph advances; multi-line hit-testing additionally
+needs line-break layout) — medium-size unit, high app-fidelity value.
+Parallel session owns the kotlinx IO-continuation leaf (cont.368-371)
+— do not duplicate. Next census unit candidates: regenerate the hot
+method census on current main (the R8-merge artifact caveat of
+cont.307 applies) and mine unimplemented/stubbed hot methods outside
+the parallel-owned coroutine/dispatch machinery.
