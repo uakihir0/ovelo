@@ -1753,11 +1753,14 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 return list_call(vm, "remove", sig, args);
             }
             // insertElementAt(obj, i) — note the inverted operand order
-            // vs List.add(i, obj).
+            // vs List.add(i, obj). The forwarded sig must be the indexed-add
+            // shape: list "add" branches on params(sig).first() == "I", and
+            // insertElementAt's own (Object,I) sig would fall through to the
+            // append path — pushing the integer index as the element.
             return list_call(
                 vm,
                 "add",
-                sig,
+                "(ILjava/lang/Object;)V",
                 &[args[0], args.get(2).copied().unwrap_or(V::I32(0)), args[1]],
             );
         }
@@ -6876,6 +6879,43 @@ mod vector_tests {
         }
         assert!(vals.iter().any(|d| *d != 0.0), "gaussian must not be constant zero");
         assert!(vals.windows(2).any(|w| w[0] != w[1]), "successive draws must vary");
+    }
+
+    // Regression test for the phyphox experiment-list crash: insertElementAt
+    // must insert the OBJECT at the index — forwarding insertElementAt's own
+    // (Object,I) sig to list "add" missed the indexed-add branch and pushed
+    // the integer index as the element, so Vector.get(i) read null holes.
+    #[test]
+    fn vector_insert_element_at_inserts_object_at_index() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyVector;",
+            sup: Some("Ljava/util/Vector;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("LMyVector;").unwrap();
+        let a = vm.heap.intern_str("aaa");
+        let b = vm.heap.intern_str("bbb");
+        list_call(&mut vm, "addElement", "(Ljava/lang/Object;)V", &[V::Ref(h), V::Ref(a)]).ok();
+        list_call(
+            &mut vm,
+            "insertElementAt",
+            "(Ljava/lang/Object;I)V",
+            &[V::Ref(h), V::Ref(b), V::I32(0)],
+        )
+        .ok();
+        let got = list_call(&mut vm, "elementAt", "(I)Ljava/lang/Object;", &[V::Ref(h), V::I32(0)]);
+        match got {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, b, "index 0 must hold the inserted object"),
+            _ => panic!("insertElementAt corrupted the vector"),
+        }
+        let n = list_call(&mut vm, "size", "()I", &[V::Ref(h)]);
+        assert!(matches!(n, Ok(Some(Some(V::I32(2))))), "size must be 2");
     }
 
     // Regression test for the Material Files file-list fix: Vector's legacy
