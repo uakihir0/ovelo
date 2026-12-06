@@ -3074,7 +3074,7 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // System / Runtime
 
-fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "currentTimeMillis" => Some(Some(V::I64(now_ms()))),
         "nanoTime" => Some(Some(V::I64(now_nanos()))),
@@ -3111,14 +3111,64 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 ));
             }
             let (sp, dp, len) = (spi as usize, dpi as usize, leni as usize);
+            // Type semantics (cont.309): arraycopy is not a blind memcpy.
+            // Primitive component types must be identical — an int[] into
+            // a long[] copy throws ArrayStoreException before anything is
+            // copied. Reference arrays check element-wise: the first
+            // non-assignable element throws and the already-copied prefix
+            // stays copied (partial completion is part of the spec).
+            let (selem, delem) = (
+                match vm.heap.get(src) {
+                    Some(Obj::Array { elem, .. }) => elem.clone(),
+                    _ => String::new(),
+                },
+                match vm.heap.get(dst) {
+                    Some(Obj::Array { elem, .. }) => elem.clone(),
+                    _ => String::new(),
+                },
+            );
+            let sref = selem.starts_with('L') || selem.starts_with('[');
+            let dref = delem.starts_with('L') || delem.starts_with('[');
+            if sref != dref || (!sref && selem != delem) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArrayStoreException;",
+                    &format!("arraycopy [{selem} into [{delem}"),
+                ));
+            }
             // Staging buffer gives correct memmove semantics for
             // overlapping copies (already present, kept).
             let vals: Vec<V> = match vm.heap.get(src) {
                 Some(Obj::Array { data, .. }) => data.iter().skip(sp).take(len).copied().collect(),
                 _ => vec![],
             };
-            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
-                for (i, v) in vals.into_iter().enumerate() {
+            for (i, v) in vals.into_iter().enumerate() {
+                if dref && delem != "Ljava/lang/Object;" {
+                    if let V::Ref(vh) = v {
+                        if vh != 0 {
+                            let sub_desc = match vm.heap.get(vh) {
+                                Some(Obj::Instance { class_idx, .. }) => {
+                                    vm.type_desc_of(*class_idx).unwrap_or_default()
+                                }
+                                Some(Obj::Str(_)) => "Ljava/lang/String;".to_string(),
+                                Some(Obj::Class { .. }) => "Ljava/lang/Class;".to_string(),
+                                Some(Obj::Array { elem: ae, .. }) => format!("[{ae}"),
+                                _ => "Ljava/lang/Object;".to_string(),
+                            };
+                            // Same conservative resolution as aput: only
+                            // fire on a precise non-Object dex class.
+                            if !sub_desc.is_empty()
+                                && sub_desc != "Ljava/lang/Object;"
+                                && !vm.assignable_desc(&sub_desc, &delem)
+                            {
+                                let dmsg = format!("arraycopy {sub_desc} into [{delem} at index {i}");
+                                return Err(
+                                    vm.throw_builtin("Ljava/lang/ArrayStoreException;", &dmsg)
+                                );
+                            }
+                        }
+                    }
+                }
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
                     if dp + i < data.len() {
                         data[dp + i] = v;
                     }
@@ -3246,7 +3296,7 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // Class / reflection
 
-fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "forName" => {
             let mut d = sv(vm, args[0]).unwrap_or_default();
@@ -3995,8 +4045,84 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         // `cast(obj)` yields the object arg; `asSubclass(Class)` yields
         // `this` Class (the arg is the bound to check, not the result).
-        "cast" => Some(Some(args.get(1).copied().unwrap_or(args[0]))),
-        "asSubclass" => Some(Some(args[0])),
+        "cast" => {
+            // Java semantics (cont.310): not a pass-through — throw
+            // ClassCastException when the object is not assignable to
+            // the class. Null always casts fine. Reflection-driven
+            // frameworks (kotlinx, Koin) depend on the failure.
+            let obj = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(obj, V::Ref(0)) {
+                Some(Some(obj))
+            } else {
+                let want = class_desc_of(
+                    vm,
+                    match args[0] {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                )
+                .unwrap_or_default();
+                let got = class_of(vm, obj);
+                // Same conservative resolution as aput/arraycopy: a loosely
+                // resolved Object must never throw — host-synthesized
+                // instances often resolve to plain Object.
+                if got.is_empty()
+                    || got == "Ljava/lang/Object;"
+                    || want.is_empty()
+                    || desc_is_a(&got, &want)
+                    || vm.assignable_desc(&got, &want)
+                {
+                    Some(Some(obj))
+                } else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ClassCastException;",
+                        &format!(
+                            "Cannot cast {} to {}",
+                            got.trim_start_matches('L').trim_end_matches(';').replace('/', "."),
+                            want.trim_start_matches('L').trim_end_matches(';').replace('/', ".")
+                        ),
+                    ));
+                }
+            }
+        }
+        "asSubclass" => {
+            // Same family as cast (cont.310): must throw CCE when this
+            // class is not a subclass of the argument. Null class
+            // argument is an NPE in Java — kept loose here; the common
+            // dex path always passes a real class.
+            let sub = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let sup = class_desc_of(
+                vm,
+                match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            if sub.is_empty()
+                || sup.is_empty()
+                || desc_is_a(&sub, &sup)
+                || vm.assignable_desc(&sub, &sup)
+            {
+                Some(Some(args[0]))
+            } else {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ClassCastException;",
+                    &format!(
+                        "{} cannot be cast to {}",
+                        sub.trim_start_matches('L').trim_end_matches(';').replace('/', "."),
+                        sup.trim_start_matches('L').trim_end_matches(';').replace('/', ".")
+                    ),
+                ));
+            }
+        }
         "desiredAssertionStatus" => Some(Some(V::I32(0))),
         "arrayType" | "componentType" => Some(Some(V::Ref(0))),
         "toString" => {

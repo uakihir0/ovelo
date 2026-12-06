@@ -11066,6 +11066,26 @@ were purely geometric].
 Harness flake note: overlapping harness runs kill each other via pkill —
 only one instrumented run at a time (M3 voided by window-not-found).
 
+## cont.306 — antennapod splash theme root cause CONFIRMED: postSplashScreenTheme never applied
+
+The theme mystery is solved: `Theme.AntennaPod.Splash` IS the application
+theme (MainActivity has no explicit theme, falls back to app theme
+0x7f1402ff). This is the androidx splashscreen pattern — on API 31+ the
+SYSTEM reads the splash theme's `postSplashScreenTheme` attr and applies it
+to the activity once the splash ends. Ovelo has no such mechanism and
+`setTheme` is never called, so MainActivity runs permanently under the
+splash theme whose chain lacks material attrs (colorError etc.).
+
+Fix attempted in main.rs: at activity-launch theme resolution, walk the
+chain for `postSplashScreenTheme` and apply it. IMPLEMENTED BUT NOT YET
+FIRING — the attr exists in the arsc (verified by string scan) yet
+`attr_id_named`/`style_item` misses it. Next leaf: why the lookup misses —
+candidates: attr defined in a non-default config entry, the item key in the
+splash theme uses a different id than attr_id_named resolves (framework vs
+androidx namespace), or style_item's entry matching on complex entries.
+Verify with arscq-style inspection of the splash theme's 9 items and their
+item keys vs the resolved attr id.
+
 ## cont.306 — census-driven unit: cross-form java.lang.Class equality fixed (dexrt 283→284)
 
 Census harvest (OVELO_TOPMETHODS, K-9 boot+nav window, 400k frames):
@@ -11101,3 +11121,168 @@ idle machine reproduced the pinned md5 byte-exactly (525733.../525733...).
 Rule: canonical-sweep results are only meaningful on an otherwise-idle
 machine; a mismatch under concurrent build/test load is not evidence of a
 rendering regression.
+
+### cont.306 payoff measurement — negative result for the Koin-cache theory
+
+After-census (same window, binary with the fix): areEqual 8031 (was 8144),
+Module.equals 4199 (unchanged), ClassReference.hashCode 2642 (unchanged),
+getFullName 2102 (unchanged). The Koin-cluster counts are structurally
+determined by the startup scan (fixed definition count), so the boot cost
+is inherent Koin behavior, not cache fracture — the mixed-form pair does
+not measurably occur in the K-9 boot path. The cont.306 fix stands as a
+semantics-correctness fix (Java class-object singleton + hash contract)
+with its regression test; the Koin-startup optimization theory is RETRACTED
+as a payoff direction. Remaining unexplained census anomaly for the next
+unit: `Landroidx/camera/view/PreviewView$1;.current()V` x1531 in a mail
+client's boot+nav window — either misattributed method resolution or a
+genuinely wrong hot path.
+
+### cont.306 addendum — mechanism correct for mainstream case; antennapod is an oddball
+
+Further arsc/source archaeology:
+- The manifest parser correctly extracts per-activity themes (earlier
+  suspicion of a parser gap was a verification artifact — count is 5).
+- Theme.SplashScreen defines postSplashScreenTheme as `?android:attr/theme`
+  (dt=0x02 data=0x01010000) — a framework-attr reference that resolves
+  nowhere useful in any chain. Antennapod never overrides it in XML, so even
+  perfect chase semantics yield nothing for this app.
+- The documented mainstream pattern ("This is required" per the official
+  splashscreen guide) is `<item name="postSplashScreenTheme">@style/Theme.App</item>`
+  — a direct dt=0x01 theme reference — which the mechanism handles correctly.
+- Antennapod's actual theme correction must happen in dex code
+  (installSplashScreen or explicit setTheme) — but setTheme is never called
+  in probes. That dex-side mystery is the remaining leaf for this app
+  specifically: either installSplashScreen's resolution fails silently in
+  the guest, or MainActivity uses a pattern we don't yet model.
+- Additional structural note: the splash base chain v29+ parents into
+  FRAMEWORK themes (0x0103xxxx) which don't exist in the app arsc —
+  style_item dead-ends there by construction. Framework theme tables would
+  be needed for full fidelity, but material attrs wouldn't resolve through
+  framework-only chains anyway.
+
+## cont.307 — census anomaly explained: R8 horizontal class merging, no misattribution
+
+Unit question: why does `Landroidx/camera/view/PreviewView$1;.current()V`
+appear x1531 in a mail client's boot+nav census? Dex forensics
+(method-table parse of classes.dex): `PreviewView$1` legitimately declares
+36 methods spanning compose animation (`<init>(FFLandroidx/compose/
+animation/core/AnimationVector;)V`, `isInfinite()Z`,
+`getValueFromNanos...`), compose ui node (`add(LayoutNode)`),
+camera (`onSurfaceRequested`) and even app-code signatures
+(`produce(...)Lcom/fsck/k9/mailstore/LocalFolder$12;`) — the fingerprint
+of R8 horizontal class merging: unrelated shape-compatible implementations
+are merged into one runtime class keeping one source name. Consequences:
+(1) the execution is REAL — no ovelo misattribution, no dispatch bug;
+virtual dispatch through merged classes is ordinary dex semantics;
+(2) METHODOLOGY RULE: hot-method names from describe_method on R8-processed
+apps are misleading — a merged host class aggregates unrelated
+implementations, so per-method census heat cannot be read as evidence
+about the named source class. Future census analysis must treat
+incongruous owner/name combinations as merged-class artifacts, not bugs.
+Unit closed as explained-without-defect.
+
+## cont.308 — render sanity sweep: Material Files healthy, tasks.org blank (known leaf unchanged)
+
+Fresh visual sanity (binary incl. cont.306 fix): Material Files renders
+the real file listing — Android/Documents/Download/Music/Pictures +
+readme.md with size and date, overflow buttons, FAB, loading spinner
+(docs/captures/mf-sanity-cont308.png) — consistent with the verified
+state, no regression from the class-equality/hash changes. tasks.org
+shows the blank white window — unchanged, consistent with the documented
+boot-stall leaf (SeekableTransitionState waitForComposition park,
+deferred). Canonical sweep remains 3/3 byte-exact.
+
+## cont.309 — census unit: System.arraycopy component-type semantics enforced (dexrt 284→285)
+
+arraycopy was a blind memcpy: primitive component-type mismatches
+(int[] into long[]) copied raw bits across types, and reference arrays
+never threw ArrayStoreException for non-assignable elements — silent
+type confusion (same family as the aput-object fix). Fixed with Java
+semantics: primitive component types must be identical (throw before any
+copying); mixed primitive/reference arrays throw immediately; reference
+arrays check element-wise with partial completion (already-copied prefix
+stays), reusing aput's conservative precise-class resolution. Regression
+test arraycopy_enforces_component_type_semantics covers the ASE cases
+and both happy paths. Note: the strict negative control (test-fails-
+without-fix) is not runnable because the test needs system_call's new
+pub(crate) visibility; the old path contained zero type checks so the
+failure is certain by inspection. Also note System.arraycopy overlap
+handling was already correct (staging buffer) — the overlapping-uuid
+corruption theory (memory line 336) is NOT explainable by arraycopy;
+if real it lives in dex-side kotlin stdlib execution.
+
+## cont.310 — census unit: Class.cast/asSubclass enforce Java semantics (dexrt 285→286)
+
+Both were blind pass-throughs: Class.cast returned the object unchecked
+and asSubclass returned the class unchecked — reflection-driven paths
+(serialization frameworks, Koin, service loaders) got silent type
+confusion instead of the ClassCastException their error handling expects.
+Fixed: cast throws CCE for non-assignable objects (null passes,
+assignable passes, loosely-resolved Object/host-synthesized instances are
+conservatively exempt exactly as in the aput/arraycopy resolution);
+asSubclass throws when the class is not a subclass. Failing-first test
+class_cast_throws_for_non_assignable (verified red before the fix),
+extended to asSubclass. Canonical sweep 3/3 byte-exact with the fix in
+the binary — real boot paths unaffected. Also closed as non-reproducing:
+the overlapping-uuid corruption theory (memory note) — current logs show
+only well-formed UUIDs and zero overlap patterns; likely a coincidental
+hex-chunk repetition misread at the time.
+
+## cont.311 — MILESTONE: end-to-end text input visually proven for the first time (classic views)
+
+fossify Notes (org.fossify.notes v13, freshly installed breadth app) boots
+DIRECTLY into a classic-views note editor — the only zero-navigation text
+field in the inventory, bypassing the K-9 hit-test navigation leaf
+entirely. Results (docs/captures/notes-hello-world.png,
+docs/captures/notes-backspace.png):
+
+1. tap (180,300) focuses the field, `type hello world` renders "hello
+   world" in the editor — the FIRST end-to-end visual proof of text input
+   in ovelo: tap focus → key dispatch → insertion → re-render all work.
+2. 5× keycode-67 DEL removes "world" leaving "hello" — editing keys work
+   end-to-end in classic views through the pseudo-edit path with NO input
+   connection. CORRECTION to the cont.301 framing: the missing-input-
+   connection gap is COMPOSE-SPECIFIC — classic EditText editing is not
+   blocked on it.
+
+New permanent regression gate tools/notes-typing-verify.sh: types into
+the field and discriminates typed-vs-placeholder content by the
+placeholder tail region (capture x165-195 y150-170 dark px: placeholder
+59, typed 0 — clean separation, threshold 8). Validated live: PASS exit 0.
+This is the project's first deterministic end-to-end INPUT regression
+gate (the K-9 harness remains blocked at the level-2 hit-test leaf and
+its typing evidence remains unproven-in-current-build for the compose
+path). Breadth install note: fossify apks pull from GitHub releases
+(`https://github.com/FossifyOrg/<App>/releases/latest` asset
+`*-foss-release.apk`).
+
+## cont.312 — breadth: fossify Calendar boots to a real month view
+
+org.fossify.calendar v25 (1.12.2 foss-release) installed clean and boots
+with zero exceptions to a REAL month grid: December with correct
+day-of-week alignment (Sun 29 / Mon 30 / Tue 1 …), search bar, navigation
+chevron, FAB — docs/captures/calendar-boot.png. One anomaly: the content
+region is shifted right with a grey band along the right edge, the month
+grid extending past the viewport — a horizontal measure/width leaf in the
+same family as the parallel-owned measure-churn frontier; documented, not
+chased. Grade 🟡+ (renders real complex UI, layout offset, untested
+interaction). The fossify family breadth coverage now: math (canonical
+byte-exact), notes (input gate 🟢), calendar (🟡+), keyboard, messages —
+the family shares simplemobiletools scaffolding so each working app
+raises confidence in the shared androidx/appcompat paths.
+
+## cont.313 — keynav bypass probe: key delivery to AndroidComposeView confirmed, focus move is compose-internal
+
+Probe: after working level-1 taps, 3× keycode-61 TAB + 2× keycode-66 ENTER
+on the add-account screen — no advance. Instrumentation evidence:
+`[keydbg] dispatch h24175 Landroidx/compose/ui/platform/
+AndroidComposeView;` fires for every key — hardware key events DO reach
+the compose view's dispatch pipeline. The failure to move focus is
+therefore INSIDE compose's dex-side focus machinery (FocusOwner key
+input processing), not an ovelo delivery gap — same leaf family as the
+compose input-chain issues, not a separate one. Also confirms ovelo has
+no host-side TAB focus search (classic-view focusSearch infrastructure
+exists but no keycode-61 routing wires it) — irrelevant for compose since
+compose handles keyboard focus dex-side. The keyboard-navigation bypass
+around the hit-test leaf is not viable cheaply; validation of compose
+input stays blocked on the parallel-owned hit-test entity leaf.
