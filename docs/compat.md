@@ -13685,4 +13685,13 @@ re-enters 19x, the leaf is scope-keying not visibility — then trace
 WHY that inner scope doesn't invalidate (which state read should have
 subscribed it). This is a measurement-only first step; do not write a
 fix before the discrimination completes.
+## cont.477 — gates 6/6 green after the word BreakIterator fix (dexrt 299)
+
+tools/run-all-gates.sh exit 0 after cont.474-475: canonical-sweep
+(K-9/sudoku md5 identity), typing, del, backspace, notes-typing,
+notes-persist — all PASS. dexrt 299/299, framework green. The word
+BreakIterator improvement is regression-free. Next segment: execute
+the cont.476 discrimination (candidate c first — editing-lambda
+creation counts during typing) toward the composition capture-staleness
+root fix.
 
