@@ -11255,3 +11255,31 @@ its typing evidence remains unproven-in-current-build for the compose
 path). Breadth install note: fossify apks pull from GitHub releases
 (`https://github.com/FossifyOrg/<App>/releases/latest` asset
 `*-foss-release.apk`).
+
+### cont.307 — setTheme never reaches host dispatch: resolution-layer defect (sharp evidence chain)
+
+Antennapod MainActivity.onCreate verifiably calls
+`setTheme(ThemeSwitcher.getNoTitleTheme(this))` as its first statement —
+this is how the app escapes the splash theme on real Android. In ovelo the
+host `setTheme` dispatch is never entered even in complete boots (verified
+with entry instrumentation across full 22k-line boots), and `context_call`
+never receives any setTheme invocation at all — the failure is in method
+RESOLUTION, before host routing.
+
+Key comparison evidence: `setContentView` follows the identical structural
+pattern (dex override in AppCompatActivity chaining invoke-super to the
+framework) and works fine. What differs for setTheme is unresolved —
+candidates: (a) invoke-virtual resolution never reaches the dex
+AppCompatActivity.setTheme override, (b) the dex override runs but its
+invoke-super to `Landroid/app/Activity;->setTheme` resolves nowhere,
+(c) `getNoTitleTheme` throws and an unseen catch swallows the sequence
+(unlikely — no catch visible in the disassembly, and onCreate completes).
+Next leaf: trace invoke-virtual resolution for the exact call —
+`MainActivity.onCreate` offset 0006, method idx 5542 — through the dex
+hierarchy into the framework boundary.
+
+Also documented separately: boot nondeterminism — antennapod (and wikipedia)
+sometimes stall at "dexes verified" with the main thread parked idle in the
+winit event loop, no dex frames active. The event loop iterates at 60Hz
+(WaitUntil) so the closure runs but boot doesn't progress. Flaky across
+identical runs — a host-side bootstrapping race, independent defect.

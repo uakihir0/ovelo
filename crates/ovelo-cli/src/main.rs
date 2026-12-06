@@ -1352,7 +1352,7 @@ fn drain_pending_activity(
         // this the activity runs permanently under the splash theme —
         // whose chain lacks material attrs like colorError, leaking raw
         // attr ids into ResourcesCompat downstream.
-        if let Some(res) = vm.apk_res.as_ref() {
+        if std::env::var_os("OVELO_NO_POSTSPLASH").is_none() { if let Some(res) = vm.apk_res.as_ref() {
             if std::env::var_os("OVELO_THEMEDBG").is_some() {
                 eprintln!("[themedbg] attr_id_named={:?}", res.attr_id_named("postSplashScreenTheme"));
             }
@@ -1383,7 +1383,7 @@ fn drain_pending_activity(
                     break;
                 }
             }
-        }
+        } }
         if std::env::var_os("OVELO_THEMEDBG").is_some() {
             eprintln!("[themedbg] {qualified} -> theme {:#x} (explicit={:?} app={:?})", vm.theme_id, manifest.activity_themes.get(&qualified), manifest.theme);
         }
