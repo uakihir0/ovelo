@@ -3004,3 +3004,34 @@ dex reads destroy write visibility). If corruption is confined to the records
 (which the host value bypasses anyway) the hybrid is correct; if the corruption
 poisons future writes, the record-chain execution must be fixed at dex level —
 the deepest leaf, now with a complete causal story and a bisected trigger.
+
+## cont.396 — DECISIVE: total dex freeze after "Start decrypting" — VM-wide lock/death, not a busy loop
+
+- kp326/kp327 (nested1, file present): thread `sample` at stall shows NO
+  guest threads alive at all (only main winit loop + NSEvent + idle workq +
+  2 exc-listen). No dex/interp frames anywhere — the coroutine is not
+  spinning, it is NOT EXECUTING. The 100% CPU is pure winit event-loop burn.
+- The stall point is INSIDE openDatabase: startContentTimer prints "Start
+  decrypting database content..." from within openDatabase (jadx
+  DatabaseInput.java:56), so the coroutine body HAD started. The next ops
+  are getCipherEngine/setForcePaddingCompatibility/getFinalKey/getCipher
+  then readBytesLength — execution vaporizes in that window.
+- After the stall line: ZERO further log lines of any kind for the
+  remaining ~50s of the probe, despite input-script clicks still firing —
+  TOTAL dex silence, not just the coroutine. Points to VM-wide freeze:
+  prime suspect is the global VM mutex (`ovelo_dexrt::lock_vm()` —
+  "serializes every interpreter step", call_native "releases all levels")
+  deadlocking — e.g. a guest pthread dying/exiting while holding it (112
+  tls guest pthread starts in one run — heavy churn), or a non-reentrant
+  acquisition inside the cipher/host stream path.
+- No dex exceptions thrown (THROWDBG clean apart from known-benign startup
+  noise), one [segv-heal] BEFORE KDF completion (argon2 region, known
+  non-deterministic kp201 territory), nothing after.
+- HOSTIO no-op; missing-file artifact ruled out (.ovelo-picked copies
+  recreated); flat7 A/B unreliable due to input nondeterminism.
+- NEXT WINDOW: (1) read lock_vm implementation — check behavior when a
+  holder thread dies (rust Mutex poisons, custom recursive mutex may not);
+  (2) check the cipher init path for nested locking; (3) instrument
+  lock/unlock with a death detector — if a pthread exits while holding,
+  log it; (4) check whether the argon2 JNI thread interaction can leave
+  the VM lock held (call_native "releases all levels" — miscount?).
