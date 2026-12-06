@@ -823,6 +823,12 @@ pub struct Vm {
     pub(crate) executor_active: HashMap<u32, u32>,
     /// runnable handle -> owning single-thread executor.
     pub(crate) runnable_executor: HashMap<u32, u32>,
+    /// Per-handle enqueue count for the self-repost cap: a Runnable
+    /// object reposting itself thousands of times (TextInputLayout$3 in
+    /// KeepassDX — 2886 executions in one probe) floods the main queue
+    /// and starves coroutine continuations. Gated by OVELO_REPOST_CAP
+    /// (default 400); continuations are distinct objects and unaffected.
+    pub(crate) runnable_posts: HashMap<u32, u32>,
     /// Single-thread executor handle → its long-lived worker Thread.
     pub(crate) executor_thread: HashMap<u32, u32>,
     /// Views whose attach state changed while guest composition/layout
@@ -1628,6 +1634,7 @@ impl Vm {
             executor_queues: HashMap::new(),
             executor_active: HashMap::new(),
             runnable_executor: HashMap::new(),
+            runnable_posts: HashMap::new(),
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
@@ -3525,6 +3532,23 @@ impl Vm {
         // makes idle kotlinx workers repark continuously and hides
         // whether LockSupport.unpark reached its target.
         self.wake_retired();
+        let cap: u32 = std::env::var("OVELO_REPOST_CAP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(400);
+        if cap > 0 {
+            let n = {
+                let e = self.runnable_posts.entry(r).or_insert(0);
+                *e += 1;
+                *e
+            };
+            if n > cap {
+                if crate::dbg_flag("OVELO_DRAINDBG") {
+                    eprintln!("[drain] repost-cap drop h{} n={} {}", r, n, self.dbg_class_of(r));
+                }
+                return;
+            }
+        }
         self.pending_runnables.push_back((r, on_main));
     }
 
