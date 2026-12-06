@@ -3828,3 +3828,20 @@ broken the body never runs. This would be the unified root of the whole
 navigation/dismiss family. kp400 RUNNING (EXDBG=StandaloneCoroutine,
 resumeWith, HandlerContext, DispatchedContinuation): does dispatch
 machinery engage post-parse?
+## cont.436 — THE LEAF: the load-complete notification never arrives
+
+kp399 ordering proof: MainCredentialViewModel.onDatabaseRetrieved fires
+at line 513 — BEFORE parse completion (704) — an early intermediate
+event where getLoaded is correctly false. It NEVER fires again after
+the database actually loads. kp402: loadDatabase$1.invokeSuspend FIRES
+3x — viewModelScope coroutine bodies run fine; OpenGroup never
+constructed because the post-load retrieval notification never
+happens. All coroutine/dispatch/uri-equality theories EXONERATED. The
+missing link is upstream: MainCredentialActivity.onDatabaseActionFinished
+with ACTION_DATABASE_LOAD_TASK (the success branch calls
+viewModel.onDatabaseRetrieved). kp403 RUNNING
+(EXDBG=onDatabaseActionFinished): does the activity-level task-finished
+callback fire post-parse? NOTE R8-inlining caveat discovered: trivial
+getters (getLoaded/getFileUri) can be inlined at call sites — their
+zero-entries evidence is meaningless; only non-trivial method entries
+are reliable negative evidence.
