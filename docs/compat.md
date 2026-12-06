@@ -12478,8 +12478,24 @@ OVELO_HOSTIO=1.
 Commands: `git revert --no-commit 21bfa26f`; `cargo build -p ovelo-cli`;
 `bash tools/typing-verify.sh /tmp/tv446.png /tmp/tv446.log` → exit 0.
 Guards following in cont.449.
-## cont.449 — all guards green on the reverted-bypass runtime
 
+cont.315 — ComponentInfo.metaData broken on CLI-minted info objects
+
+The CLI registers its own PackageManager.getServiceInfo/getActivityInfo/
+getReceiverInfo host overrides (manifest-aware component resolution) which
+shadow the builtin pm_call path — but `mint_info` never attached the
+meta-data bundle, so `serviceInfo.metaData` read null even though the
+builtin arm and the P_METABUNDLE plumbing were correct. androidx
+appcompat's `isAutoStorageOptedIn` then skipped its assignment and the
+unboxing of the never-written static Boolean NPE'd inside every
+appcompat activity's attachBaseContext (K-9, Wikipedia, osmand — the
+entire modern-app family). Traced via OVELO_TRACE_FIELD + targeted
+probes: ifield resolution chain fine, pseudo write count zero — the
+shadowing override was the divergence. Fixed by exposing meta_bundle/
+P_METABUNDLE from dexrt and attaching the bundle in mint_info; k9 boot
+now completes attachBaseContext with zero crashes (was 2 per launch),
+wikipedia regression-clean.
+## cont.449 — all guards green on the reverted-bypass runtime
 Full guard suite after cont.448, all on the same binary:
 - typing-verify.sh: exit 0 (16/16 keys, text span 158px)
 - del-verify.sh: exit 0 (x105-138 span 33px — surviving quartet exact)
@@ -12487,9 +12503,69 @@ Full guard suite after cont.448, all on the same binary:
 - canonical-sweep.sh: 4/4 byte-exact (K-9 52573374…, sudoku 3e5505db…,
   math 0dcd8635…, notes bdb64ae4…)
 - dexrt 297/297, framework 26/26
-
 Standing coordination note: keepassdx coroutine probes need
 OVELO_HOSTIO=1 in the environment from now on; K-9 guards must run
 without it. If a future fix makes the bypass unnecessary (the real dex
 CoroutineScheduler resumption-loss leaf), the flag can retire.
+## cont.450 — census regenerated + mined on current main; backspace-verify repaired and passing; gates aggregator updated
+(1) MCOUNT census regeneration (cont.327 plan). Boot window (500k
+invokes): same profile as cont.328 — Object.getClass dominant (57.7k),
+then ConcurrentHashMap/Unsafe machinery, Intrinsics.areEqual 8.9k,
+reflection cluster (getJClass 5.1k/isPrimitive 4.6k/getJavaObjectType
+4.5k/Module.equals 4.2k). Typing-window census (NEW — abcd script, 1M
+invokes): getClass 83k (8.3%), Intrinsics.compare 26.7k, areEqual 19.5k,
+compose gapbuffer machinery (SlotWriter.groupIndexToAddress 17k,
+getCapacity 13k), snapshot machinery hot per keystroke —
+SnapshotIdSet.get 6.1k, Snapshot.getSnapshotId 5.7k,
+SnapshotKt.currentSnapshot 4.2k — and an anomaly: MenuHostHelper.get
+5.5k (menu invalidation churn — smell consistent with the
+restart/backlog family, noted for the parallel cancellation work).
+MINING OUTCOME: no new correctness units — everything hot is either
+already host-accelerated (getClass/String.length/Object.<init> arms in
+lib.rs) or dex-faithful (snapshot/gapbuffer machinery). The
+cont.185/196 records already cap the perf fast-path ROI; correctness
+units remain in the coroutine-resumption family owned in parallel.
+(2) backspace-verify.sh REPAIRED + PASSING. The harness had silently
+rotted: k9-backspace-script.txt still used pre-calibration tap
+coordinates (180,425/180,200-series from before cont.311), so typing
+never reached the field — the FAIL was harness staleness, not the
+runtime. Recalibrated to the typing-verify script's coordinates
+(173,480 x2 → 178,236 pill → 181,447 x2). Result: PASS — 21 input
+events, text rightmost x195 vs full-text x247 (5 deletions from
+test@example.com → test@exampl at realistic scale). This is now the
+strongest compose-editing gate: realistic 16-char input + 5 backspaces
+verified end-to-end. Header comment updated (the "Currently FAILS"
+note was two fixes stale).
+(3) run-all-gates.sh updated: typing/del/backspace gates added — the
+aggregator previously covered only canonical-sweep + notes gates.
+Commands: `bash tools/backspace-verify.sh /tmp/bs451.png /tmp/bs451.log`
+→ exit 0 (input events 21, rightmost x195).
+## cont.451 — full gate suite 6/6 PASS on merged main; census-unit queue status closed out
+
+`sh tools/run-all-gates.sh` on current main (includes PR #639
+attachBaseContext wiring, the hostio opt-in revert, MAININLINE env-gated
+tooling): **PASS canonical-sweep, typing, del, backspace, notes-typing,
+notes-persist — exit 0**. First full-suite validation of the extended
+aggregator. dexrt 297/297 x5 consecutive runs (no flake reproduction),
+framework 26/26.
+
+Census-unit queue status for the record (all items resolved — do not
+re-mine): (1) ClassCastException Socket→SSLSocket — FIXED in cont.338
+(receiver-typed socket factory + failing-first test), predates the
+standing queue; (2) NoSuchFieldException x16 — DISMISSED as faithful
+kotlinx.serialization probing (cont.336); (3) ClassNotFoundException
+x11 / NoSuchMethodException x3 / AbortFlowException x14 — all classified
+faithful in cont.332; (4) cont.450 method-hotness re-census on current
+main — no new correctness units, everything hot already accelerated or
+dex-faithful. Next census value must come from a different axis
+(interactive workloads beyond typing, or allocation/GC pressure) — the
+boot/typing method-hotness axis is exhausted.
+
+Open leaf ownership map (current): compose composition-starvation
+(cont.365/450 — recomposition never re-fires per keystroke) shares the
+coroutine-resumption root the parallel session is actively working
+(investigating.md cont.445-448: collector never pending in narrow event
+windows, cancellation-churn investigation); do not duplicate — re-probe
+composition re-entry counts when their cancellation/resumption fix
+lands. My lane's input/editing surface is complete and fully gated.
 
