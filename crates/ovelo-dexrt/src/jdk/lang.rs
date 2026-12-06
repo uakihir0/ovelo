@@ -3296,7 +3296,7 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // Class / reflection
 
-fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "forName" => {
             let mut d = sv(vm, args[0]).unwrap_or_default();
@@ -4045,8 +4045,84 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         // `cast(obj)` yields the object arg; `asSubclass(Class)` yields
         // `this` Class (the arg is the bound to check, not the result).
-        "cast" => Some(Some(args.get(1).copied().unwrap_or(args[0]))),
-        "asSubclass" => Some(Some(args[0])),
+        "cast" => {
+            // Java semantics (cont.310): not a pass-through — throw
+            // ClassCastException when the object is not assignable to
+            // the class. Null always casts fine. Reflection-driven
+            // frameworks (kotlinx, Koin) depend on the failure.
+            let obj = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(obj, V::Ref(0)) {
+                Some(Some(obj))
+            } else {
+                let want = class_desc_of(
+                    vm,
+                    match args[0] {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                )
+                .unwrap_or_default();
+                let got = class_of(vm, obj);
+                // Same conservative resolution as aput/arraycopy: a loosely
+                // resolved Object must never throw — host-synthesized
+                // instances often resolve to plain Object.
+                if got.is_empty()
+                    || got == "Ljava/lang/Object;"
+                    || want.is_empty()
+                    || desc_is_a(&got, &want)
+                    || vm.assignable_desc(&got, &want)
+                {
+                    Some(Some(obj))
+                } else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/ClassCastException;",
+                        &format!(
+                            "Cannot cast {} to {}",
+                            got.trim_start_matches('L').trim_end_matches(';').replace('/', "."),
+                            want.trim_start_matches('L').trim_end_matches(';').replace('/', ".")
+                        ),
+                    ));
+                }
+            }
+        }
+        "asSubclass" => {
+            // Same family as cast (cont.310): must throw CCE when this
+            // class is not a subclass of the argument. Null class
+            // argument is an NPE in Java — kept loose here; the common
+            // dex path always passes a real class.
+            let sub = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let sup = class_desc_of(
+                vm,
+                match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            if sub.is_empty()
+                || sup.is_empty()
+                || desc_is_a(&sub, &sup)
+                || vm.assignable_desc(&sub, &sup)
+            {
+                Some(Some(args[0]))
+            } else {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ClassCastException;",
+                    &format!(
+                        "{} cannot be cast to {}",
+                        sub.trim_start_matches('L').trim_end_matches(';').replace('/', "."),
+                        sup.trim_start_matches('L').trim_end_matches(';').replace('/', ".")
+                    ),
+                ));
+            }
+        }
         "desiredAssertionStatus" => Some(Some(V::I32(0))),
         "arrayType" | "componentType" => Some(Some(V::Ref(0))),
         "toString" => {

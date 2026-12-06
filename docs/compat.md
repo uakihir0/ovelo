@@ -11167,3 +11167,20 @@ failure is certain by inspection. Also note System.arraycopy overlap
 handling was already correct (staging buffer) — the overlapping-uuid
 corruption theory (memory line 336) is NOT explainable by arraycopy;
 if real it lives in dex-side kotlin stdlib execution.
+
+## cont.310 — census unit: Class.cast/asSubclass enforce Java semantics (dexrt 285→286)
+
+Both were blind pass-throughs: Class.cast returned the object unchecked
+and asSubclass returned the class unchecked — reflection-driven paths
+(serialization frameworks, Koin, service loaders) got silent type
+confusion instead of the ClassCastException their error handling expects.
+Fixed: cast throws CCE for non-assignable objects (null passes,
+assignable passes, loosely-resolved Object/host-synthesized instances are
+conservatively exempt exactly as in the aput/arraycopy resolution);
+asSubclass throws when the class is not a subclass. Failing-first test
+class_cast_throws_for_non_assignable (verified red before the fix),
+extended to asSubclass. Canonical sweep 3/3 byte-exact with the fix in
+the binary — real boot paths unaffected. Also closed as non-reproducing:
+the overlapping-uuid corruption theory (memory note) — current logs show
+only well-formed UUIDs and zero overlap patterns; likely a coincidental
+hex-chunk repetition misread at the time.
