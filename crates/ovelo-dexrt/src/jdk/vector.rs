@@ -553,7 +553,19 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
             });
             if let Some(desc) = root_desc {
                 if desc != "Landroid/graphics/drawable/Drawable;" {
-                    return host(vm, desc, HostState::Empty);
+                    let d = host(vm, desc, HostState::Empty);
+                    // Ripple/layer-list placeholders still carry their item
+                    // ids — keyboard preview backgrounds reach through
+                    // findDrawableByLayerId on the unrasterized ripple.
+                    let layered = rctx_pkg(vm, pkg).is_some_and(|rv| {
+                        root_is(rv, res_id, "ripple") || root_is(rv, res_id, "layer-list")
+                    });
+                    if layered {
+                        if let V::Ref(dh) = d {
+                            record_layer_items(vm, dh, res_id, pkg);
+                        }
+                    }
+                    return d;
                 }
             }
             if crate::dbg_flag("OVELO_DRAWDBG") {

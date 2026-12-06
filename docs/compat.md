@@ -10745,6 +10745,57 @@ acceleration getValue returns null (fails under OVELO_SNAPFAST=0 — negative
 control verified); with the default-on acceleration the written value round-trips.
 Guards the cont.294-295 fix against regression. dexrt 281/281, framework 26/26.
 
+## AnkiDroid (com.ichi2.anki) — boots to intro wizard; residual lateinit leaf in self-finishing DeckPicker
+
+Large-app census (44MB, R8-obfuscated). Boot reaches IntroductionActivity
+fully clean: onCreate/onPostCreate/onStart/onResume/onPostResume all dex,
+window dispatch done. Six host-surface gaps fixed along the way:
+Os.getenv/setenv, ActivityManager.isUserAMonkey, WebSettings.getDefaultUserAgent,
+CookieManager, FragmentManager.registerFragmentLifecycleCallbacks.
+
+RESIDUAL LEAF: on first run DeckPicker launches IntroductionActivity and
+calls finishWithAnimation mid-onCreate ("Displaying app intro" evidence).
+ovelo then fires onPostCreate on the finishing DeckPicker, which reads the
+lateinit drawerToggle — UninitializedPropertyAccessException in the
+obfuscated NavigationDrawerActivity (if5.Y <- if5.onPostCreate <- am1.run).
+Open questions, in priority order: (a) whether initNavigationDrawer ran at
+all — if it did and the write happened, this is a field write/read identity
+bug (obfuscated R8 name reuse across unrelated fields is a canon_field
+hazard); (b) whether real AOSP fires onPostCreate after finish-in-onCreate —
+if not, ovelo's lifecycle driver over-fires and the fix is trivial; (c)
+version-drift caveat: main-branch source puts initNavigationDrawer after
+handleStartup, but the on-device behavior implies it must complete before
+the intro/finish path on real devices. NOTE the crash is confined to the
+dying activity — the user-facing boot (intro wizard) is unaffected.
+rsdroid native lib absent as expected (JNA/uniffi-class architectural
+blocker, same as translator) but the UI paths degrade gracefully without it.
+
+## Wikipedia (org.wikipedia) — boot mostly clean; material BottomNavigationView item population is the residual large leaf
+
+107MB large-app census. Zero stubs already (prior census fixes paying off).
+Two same-site crashes in MainFragment view creation:
+`NavTabLayout.setOverlayDot` does `findViewById(navTab.id)` then dereferences
+the result — null because the bottom-nav item views do not exist. The item
+views are created by MATERIAL LIBRARY internals: BottomNavigationView's
+constructor builds a BottomNavigationMenuView and populates one
+BottomNavigationItemView per menu entry (ids = menu item ids, which are the
+NavTab ids). ovelo's inflation never runs that population — the
+menu-to-item-view machinery (MenuBuilder presenters, BottomNavigationMenu
+inflation) is dex-side material logic with deep dependencies. NEXT: trace
+whether the BottomNavigationView constructor completes and whether
+BottomNavigationMenuView is ever added as a child; if the constructor runs,
+the gap is in the menu presenter chain (MenuBuilder.addMenuPresenter /
+BottomNavigationPresenter). TRACED FURTHER: the presenter chain executes —
+NavigationBarPresenter.initForMenu, NavigationBarMenuView.initialize and
+NavigationBarMenuBuilder.refreshItems all run — but no item view is ever
+constructed because MenuBuilder.add is never called: the menu is EMPTY.
+MenuInflater.inflate never enters at all, so the app:menu attribute read
+inside the NavigationBarView constructor yields nothing. Constructor
+chaining is exonerated (R8 inlines the chain; the attr-read logic is in
+the observed 2-arg constructor body). The gap is therefore inside
+obtainStyledAttributes/TypedArray resolution of the library styleable
+that carries app:menu — deep resource-machinery territory. This is the same class of deep-inflation work
+the SearchView fix belonged to, but larger. Everything else boot-clean.
 ## cont.297 — backspace/edit-ops census unit deferred with evidence: focus-tap nondeterminism blocks the probe, not the edit path
 
 Attempted unit: extend typing verification to editing operations — script variant
