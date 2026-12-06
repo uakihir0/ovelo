@@ -13482,4 +13482,42 @@ NEXT STEPS PRECISE (static-first, probes flaky post-typing):
 Everything committed through e0741b00; gates 6/6 green; dexrt 298/298;
 framework 26/26. androguard is now installed on this machine (pip3) —
 static analysis unblocked for all future leaves.
+## cont.471 — proxy internals decoded: write-once value + boolean-gated transform skip; staleness theory dead, host-primitive args are the leaf
+
+Static disassembly finals (androguard, both dexes):
+1. TextLayoutResultProxy.value is written EXACTLY ONCE in both dexes —
+   in <init> (1 write vs 29 reads). The proxy is write-once: fresh
+   proxy instances per layout generation, and state propagation of
+   those generations is verified working (cont.465 — 4 generations).
+   THE STALENESS THEORY IS DEAD as far as the state/proxy chain goes —
+   the selection path reads fresh layout data through the correct
+   lazy pattern.
+2. Proxy.getOffsetForPosition-3MmeM6k(JZ)I branching: `if-eqz bool`
+   skips BOTH coercedInVisibleBoundsOfInputText and
+   translateDecorationToInnerCoordinates (jump +6 code units = exactly
+   both invokes). The caret path passes i1 (transforms run); the
+   selection/hold path passes i0 — transforms SKIPPED. Same bytecode is
+   correct on Android, so the selection path must supply already-inner
+   coordinates — consistent with the measured correct inputs at the
+   multi (x52/y20). Inputs correct, state correct, bytecode faithful.
+3. THE LEAF IS NOW PINNED to the host primitives inside the multi
+   resolution: android/text/Layout.getLineForVertical and
+   getOffsetForHorizontal (jdk/text.rs:860-882). The host formula
+   `base + round(x/(size*0.55))` can only return 0 for x=52 if the
+   x actually delivered is ~0/negative (padding arithmetic in the
+   caller) or `size` is wildly wrong. NOTE the merged caller computes
+   the x as `getHorizontalPadding(line)*(-1.0) + length-as-float` —
+   suspicious arithmetic possibly R8-shuffled but faithful.
+
+NEXT PROBE PRECISE (final, decisive): MTRACEA+MTRACERET on
+`getLineForVertical,getOffsetForHorizontal` with the k9selhandle
+script — capture exact (line, x) args and return values during the
+hold. If x arrives ≈0/misscaled → the padding arithmetic upstream is
+the bug surface (read TextLayout.getHorizontalPadding host impl).
+If x correct ~52 but returns 0 → the host formula/`size` is wrong —
+check what `size` is for the compose layout (paint text size in px vs
+sp confusion — prime suspect: size in wrong units making x/size≈0).
+Either outcome is a small targeted host fix in jdk/text.rs, after
+which long-press selection should resolve — verify behaviorally
+(long-press then type replaces selection) + capture.
 
