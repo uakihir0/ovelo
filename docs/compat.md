@@ -12153,4 +12153,36 @@ leaf is therefore inconclusive by construction — the dex read machinery
 must be traced in the default (non-accelerated) configuration, e.g. by
 composing a state-read generation probe inside dexrt rather than by
 toggling the bypass.
+## cont.354 — neutral-key control exonerates recomposition reads: the corruption is IN the delete edit computation
+
+Control experiment (script /tmp/k9tab1.txt, capture
+docs/captures/k9-tab-neutral.png): type `abcd` then one `key tab` — the
+field keeps `abcd` perfectly (TAB correctly moved focus away; the caret
+is gone and the layout reflowed). A key event that triggers the same
+dex-tree dispatch + recomposition machinery but no deletion leaves the
+text intact, while KEYCODE_DEL corrupts it (cont.350/352). Two sharp
+conclusions:
+
+1. Recomposition reads are NOT stale — the post-key render accurately
+   reflects logical state. The cont.352 stale-generation hypothesis is
+   refuted for this leaf.
+2. The post-delete renders (empty / `a`) therefore show the ACTUAL
+   corrupted logical state: the dex-side delete edit computation
+   (read TextFieldValue → compute backspace → write back) writes wrong
+   text. The write path itself is proven good by typing — so the leaf
+   is the READ side of the read-modify-write inside the key-input chain:
+   the selection/offset values the delete arithmetic observes, or the
+   AnnotatedString/text extraction from the current TextFieldValue.
+   Also confirmed by trace (cont.351 rerun): deleteSurroundingText is
+   NEVER called — the edit is pure dex compose key-input code, and K-9
+   uses the NEW foundation input system (RecordingInputConnection in
+   foundation/text/input/internal).
+
+next: MTRACERET the TextFieldValue getters (getText/getSelection) inside
+the delete frame — if getText returns the full `abcd` but the written
+value is empty, the corruption is in the command arithmetic; if getText
+itself returns garbage, the leaf is the state-read of the input-session
+transformed value (the input session applies edits to a TRANSFORMED
+buffer in the new input system — a wrong transformed-buffer read would
+exactly produce delete-computes-on-empty/garbage).
 
