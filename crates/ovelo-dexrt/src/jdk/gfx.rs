@@ -2323,11 +2323,21 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 })
                 .unwrap_or(f32::MAX);
             let per = size * 0.55;
-            let count = if per > 0.0 {
+            let mut count = if per > 0.0 {
                 ((maxw / per).floor() as i32).clamp(0, len)
             } else {
                 len
             };
+            // Never return a break inside a surrogate pair — the guest
+            // slices at the returned index and a split yields malformed
+            // text. Units are UTF-16; a low surrogate at the boundary
+            // means the pair started one unit earlier.
+            if count > 0 && (count as usize) < text.encode_utf16().count() {
+                let at_boundary = text.encode_utf16().nth(count as usize).unwrap_or(0);
+                if (0xDC00..0xE000).contains(&at_boundary) {
+                    count -= 1;
+                }
+            }
             // Optional trailing float[] receives the measured width.
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {

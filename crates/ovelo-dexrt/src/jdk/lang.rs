@@ -4,6 +4,9 @@
 use super::*;
 use crate::value::{HostState, Obj, V};
 
+/// Pending high-surrogate pseudo key for StringBuilder append(char):
+/// the half is parked here until its low half arrives (see append).
+
 const P_REFQ_DEADLINE: u32 = u32::MAX - 402;
 const P_REF_QUEUE: u32 = u32::MAX - 1068;
 const P_ENQUEUED: u32 = u32::MAX - 1069;
@@ -1638,17 +1641,16 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     // parked in a pseudo-field until the low half shows up
                     // — dropping it (char::from_u32 → None) lost every
                     // non-BMP char and desynced lexer positions.
-                    const P_HI_SURR: u32 = u32::MAX - 401;
                     let u = i32v(args[1]) as u32;
-                    let pending = crate::jdk::pseudo_get(vm, h, P_HI_SURR)
+                    let pending = crate::jdk::pseudo_get(vm, h, u32::MAX - 401)
                         .map(|v| i32v(v) as u32)
                         .unwrap_or(0);
                     if (0xD800..0xDC00).contains(&u) {
-                        crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(u as i32));
+                        crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(u as i32));
                         String::new()
                     } else if (0xDC00..0xE000).contains(&u) {
                         if pending != 0 {
-                            crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(0));
+                            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
                             let cp = 0x10000 + ((pending - 0xD800) << 10) + (u - 0xDC00);
                             char::from_u32(cp).unwrap_or('\u{FFFD}').to_string()
                         } else {
@@ -1657,7 +1659,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     } else {
                         let mut out = String::new();
                         if pending != 0 {
-                            crate::jdk::pseudo_set(vm, h, P_HI_SURR, V::I32(0));
+                            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
                             out.push('\u{FFFD}');
                         }
                         if let Some(c) = char::from_u32(u) {
@@ -1826,6 +1828,9 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(None)
         }
         "setLength" => {
+            // Truncating discards any parked surrogate half too — otherwise
+            // the next append(char) resurrected it as U+FFFD.
+            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
             let ni = i32v(args[1]);
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),

@@ -605,7 +605,7 @@ pub(crate) fn call(
                                             "=== InputStreamReader srclen={} len={}\n{}\n",
                                             b.len() - *p,
                                             s.chars().count(),
-                                            &s[..s.len().min(200000)]
+                                            &s[..s.floor_char_boundary(s.len().min(200000))]
                                         );
                                     });
                             }
