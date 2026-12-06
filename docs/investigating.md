@@ -3472,3 +3472,23 @@ against PIXDBG posted content — if displayed first/mid pixels never
 match the painted content or generation freezes, the leaf is in
 Presenter::display / the queue / registry. Read present.rs display() +
 registry.present() + is_alive gating next.
+
+## cont.417 — display EXONERATED: leaf is materialize_dex content conversion
+
+kp367 (PRESENTDBG+PIXDBG): displays DO update — 63 frames uniform pale
+green e5f6e4 (unlock era), last 3 frames uniform orange f57c00 (post-
+switch era). generation staying 1 is NORMAL (gen = resize epoch, not
+frame counter). The painted+displayed frames are essentially uniform
+background color — no foreground content (rows, text, buttons) lands in
+the materialized host tree even though the materialize WALK reaches the
+real GroupActivity dex tree (cont.415). LEAF ISOLATED to
+materialize_dex per-node conversion in crates/ovelo-framework/src/
+guest.rs: it builds the mirror but the mirror carries no drawable
+content — or frames/visibility/alpha on the mirrored nodes zero them
+out. NEXT: read materialize_dex fully — check (a) which dex node
+classes map to which GuestView and what happens to unrecognized ones
+(getChildAt showed plain Ljava/lang/Object; handles), (b) how mirrored
+node geometry is set — dex frames may never be copied so everything
+draws at 0x0 or offscreen, (c) text/bitmap content transfer. The
+52%-memo / RV composite / capture-empty evidence from cont.38x-39x
+likely all lives inside this conversion.
