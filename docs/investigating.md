@@ -3370,3 +3370,17 @@ HOSTIO routes dispatch/dispatchYield on any dex kotlinx dispatcher
 the dex CoroutineScheduler — semantically a thread-pool implementation
 detail, so graduating it to default is sound: the dex scheduler's
 lock-free machinery is not load-bearing for correctness in user code.
+
+## cont.411 — HOSTIO graduated + verified by default; realistic vault opens
+
+kp363 (no env flags, HOSTIO default): onActionFinished 2x, parse completes,
+GroupActivity alive with menu machinery running. Earlier kp360: realistic
+keepass.kdbx — "Stop retrieving database content", GroupActivity started.
+All three vaults (flat7, nested1, keepass) now open end to end.
+
+REMAINING CHAIN (in order): (a) row tap -> EntryActivity — clickview
+NestedEntry/Entry1 fires but EntryActivity never starts; suspects: rows
+still not rendered/hittable (the rendering leaf), progress dialog remnant
+covering, or clickview target mismatch. (b) unlock-screen constraintlayout
+measure churn — real and open, dominant CPU. (c) TIL/collapse leaf.
+(d) backlog per kicker.
