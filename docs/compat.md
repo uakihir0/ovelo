@@ -12540,3 +12540,34 @@ note was two fixes stale).
 aggregator previously covered only canonical-sweep + notes gates.
 Commands: `bash tools/backspace-verify.sh /tmp/bs451.png /tmp/bs451.log`
 → exit 0 (input events 21, rightmost x195).
+
+cont.316 — post-attachBaseContext census: boot surface saturated
+
+Full-catalog census (44 apps, OVELO_PICKER_CANCEL=1) after the
+metaData+attachBaseContext fixes: 41/44 boot completely crash-free —
+including the entire previously-blocked modern-app family (k9, wikipedia,
+osmand reaches MapActivity with zero errors, aegis, anki at 46 lines,
+owncloud, binaryeye). Remaining crashers and their leaves:
+
+1. me.zhanghai.android.files (crash=5): onCreate NPE — theme attr
+   0x7f0401bb resolves to nothing in TypedArray.getColorStateList
+   (typed_array_color + ta_lookup both miss), null flows into
+   obfuscated material code calling getClass on it. Same resource-chain
+   family as cont.308/310 — needs the specific attr's resolution gap
+   identified (arsc chase harness approach). Downstream cascade:
+   lifecycle never reaches CREATED → consumeRestoredStateForKey
+   IllegalStateException in onActivityPostStarted.
+2. binaryeye (crash=1 in onResume): CameraX "not configured properly" —
+   the CameraX camera2 provider config path, not the metaData chain
+   (that part now works — androidx.startup discovery runs: verified
+   on translator where InitializationProvider.onCreate →
+   discoverAndInitialize → Initializer.create() all execute).
+3. dev.davidv.translator (crash=1): androidx.startup machinery fully
+   works but the app's initializer depends on JNA — clinit NPEs reading
+   null native-version strings, and real translation needs native-code
+   execution regardless. Structurally out of scope without a native
+   layer; graceful-degradation only.
+
+Notable: `stub` counts in the census read zero everywhere — either the
+stub log format changed or the grep pattern in census.sh is stale;
+worth re-verifying the stub surface before trusting it.
