@@ -444,6 +444,10 @@ pub struct Vm {
     /// the currently running APK. Package contexts and their
     /// AssetManager/Resources objects resolve against these.
     pub installed_apk_res: HashMap<String, Box<res::ApkResources>>,
+    /// `inspect_apk` results per installed package — package-minting
+    /// otherwise re-reads and reparses whole APKs (tens of MB) for every
+    /// single field a package enumerator reads.
+    pub installed_apk_info_cache: std::cell::RefCell<HashMap<String, std::rc::Rc<ovelo_apk::ApkInfo>>>,
     /// Last package-update timestamp per installed package, in Unix
     /// epoch milliseconds, for PackageInfo.firstInstallTime/lastUpdateTime.
     pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
@@ -1518,6 +1522,7 @@ impl Vm {
             service_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
             installed_apk_res: HashMap::new(),
+            installed_apk_info_cache: std::cell::RefCell::new(HashMap::new()),
             installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             sticky_broadcasts: HashMap::new(),
