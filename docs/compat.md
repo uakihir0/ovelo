@@ -10769,3 +10769,21 @@ the intro/finish path on real devices. NOTE the crash is confined to the
 dying activity — the user-facing boot (intro wizard) is unaffected.
 rsdroid native lib absent as expected (JNA/uniffi-class architectural
 blocker, same as translator) but the UI paths degrade gracefully without it.
+
+## Wikipedia (org.wikipedia) — boot mostly clean; material BottomNavigationView item population is the residual large leaf
+
+107MB large-app census. Zero stubs already (prior census fixes paying off).
+Two same-site crashes in MainFragment view creation:
+`NavTabLayout.setOverlayDot` does `findViewById(navTab.id)` then dereferences
+the result — null because the bottom-nav item views do not exist. The item
+views are created by MATERIAL LIBRARY internals: BottomNavigationView's
+constructor builds a BottomNavigationMenuView and populates one
+BottomNavigationItemView per menu entry (ids = menu item ids, which are the
+NavTab ids). ovelo's inflation never runs that population — the
+menu-to-item-view machinery (MenuBuilder presenters, BottomNavigationMenu
+inflation) is dex-side material logic with deep dependencies. NEXT: trace
+whether the BottomNavigationView constructor completes and whether
+BottomNavigationMenuView is ever added as a child; if the constructor runs,
+the gap is in the menu presenter chain (MenuBuilder.addMenuPresenter /
+BottomNavigationPresenter). This is the same class of deep-inflation work
+the SearchView fix belonged to, but larger. Everything else boot-clean.
