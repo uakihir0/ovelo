@@ -2805,3 +2805,24 @@ handles are already known from cont.385's backstack trace).
   more on the current binary: if flat7 completes and nested1 stalls at the
   same point, the nested stall is confirmed vault-dependent, not input
   nondeterminism.
+
+## cont.390 — nested-stall differential confirmed vault-dependent + refined stall point
+
+- DECISIVE CONTROL: kp314 (flat7, current binary, clickview script) completes
+  — MainCredentialActivity → "Start decrypting" → GroupActivity. kp313
+  (nested1, same binary, same script shape) shows NO MainCredentialActivity
+  at all — the credential screen never even launches. The nested stall is
+  therefore vault-dependent, not input nondeterminism — AND the stall point
+  is earlier than decrypt: the vault-open flow for nested1 dies before or at
+  credential-screen launch.
+- Caveat: clickview "fired" lines are unconditional harness fires, not proof
+  a matching view existed (cont.381). nested1 appears only 1x in the kp313
+  log (the command echo itself) vs flat7.kdbx materializing as list text —
+  possibly nested1's row never materializes in the picker (scroll position,
+  sort order, or a row-materialization gap), meaning the differential may be
+  input-flow rather than decrypt-path. Next probe: tapview with INPUTDBG
+  match evidence for the nested1 ROW specifically (tapview-match lines show
+  the resolved row frame) + a longer pre-tap delay; if the row resolves and
+  the click lands yet MainCredentialActivity never starts, the vault-open
+  intent flow itself is the leaf; if the row never resolves, it is a picker
+  materialization gap instead.
