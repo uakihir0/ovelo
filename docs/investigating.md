@@ -2242,3 +2242,26 @@ kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onC
 - kp292 (flat7): 199 log lines follow "Start decrypting" — parse constructs the node tree (setLocationChanged methdbg), GroupActivity appears. kp293 (nested1): exactly 1 line after decrypt start, nothing ever again — decrypt produces no output and no error.
 - Since decryption is structurally independent of group nesting, candidates: (a) the decrypt/parse continuation chain loses a wakeup mid-stream for this particular byte layout (both are tiny — different padding/chunking), (b) inner-stream cipher divergence, (c) gzip decompression path of the content stream. Next: probe nested1 with crypto-path methdbg filter (Cipher/argon/ChaCha/inflate/GZIP) to find the last live call.
 - Also this window: lifecycle flap fix validated (cont.374). Dialog dismiss chain: stopDialog never runs because the ProgressTaskViewModel completion state never reaches the activity observer — DatabaseActivity observes and calls stopDialog → dismissAllowingStateLoss (0 hits). The service-side onActionFinished DOES fire 2x, so the break is between DatabaseViewModel emission and activity collection OR the actions that should hide the dialog aren't among the 2 that finish.
+
+## cont.376 — Post-lifecycle-fix visual unchanged; completion leaf remains
+
+kp294 (clean probe): "Database opened" panel persists, rows invisible. Lifecycle fix improved coroutine metrics dramatically but not the visual/functional leaf. onActionFinished still 2/12 — the withContext(IO) completion round-trip is the core remaining functional defect. Evidence: docs/evidence/keepassdx-post-lifecycle-panel-kp294.png.
+||||||| parent of a393a8f7 (docs: hit-test leaf redirected — kindSet aggregation refuted (cont.331/373))
+
+## cont.373 — hit-test leaf REDIRECTED: kindSet aggregation refuted as the mechanism (k9nd1)
+
+Decisive nodedump comparison across navigation (K-9, script taps at 10/13/16/19s,
+7 dumps across the run): pointer-input modifier nodes (SuspendingPointerInputModifierNodeImpl,
+ks=17) are present in EVERY dump including the post-navigation ones, and the head-of-chain
+aggregateChildKindSet carries bit16 (pointer-input kind) in every chain that contains one —
+pre-nav AND post-nav alike (head ag values 31 = 0b11111 etc., verified bit arithmetic).
+The cont.256 structuralUpdate/kindSet-propagation theory is therefore REFUTED: the entity
+tree the nodedump walks is structurally correct for hit-testing at all times. Remaining
+suspects, in order: (a) hit-dispatch traverses a different root/tree than the rendered one —
+the object-identity-mismatch pattern already proven twice in the typing write-path saga
+(internal copies diverging across navigation); (b) withinLayerBounds geometry — entities
+never positioned in the hit path, though near-origin clicks hitting nothing argues against
+simple coordinate displacement and placement obviously runs (rendering is correct);
+(c) isAttached/placed-state gates inside the hit-test entity scan failing post-nav.
+Next experiment: identity-pin the root object — log the AndroidComposeView.root object id
+at nodedump time AND inside the hit-test dispatch entry, comparing across navigation.
