@@ -11501,3 +11501,40 @@ keys were previously swallowed whole. Regression test
 pseudo_edit_caret_keys_move_the_selection covers movement, edge
 clamping, range collapse, and insertion landing at the moved caret
 (type at home → text prepends). dexrt 288/288.
+
+## cont.322 — forward delete, precise watcher spans, slot collision repair
+
+Three small landings in the same input-editing area:
+
+1. KEYCODE_FORWARD_DEL (112): deletes the selection or the char after
+   the caret, no-op at end-of-text — was swallowed. Coverage folded
+   into the caret-keys regression test.
+2. Watcher notification spans are now exact per edit kind. The cont.320
+   rewrite computed removed from the selection range only, so a
+   collapsed-caret backspace/forward-delete reported removed=0 to
+   before/on/afterTextChanged — apps keying off the span (input
+   filters, formatters, undo stacks) saw corrupt deltas. Positions are
+   now tracked in original-text char units per branch and converted to
+   utf16 after the mutation.
+3. Repaired a pseudo-slot collision (MAX-915: P_LAYOUT_PUBLISHED vs
+   P_PINNED_FRAME) introduced by two parallel commits landing the same
+   slot — the uniqueness guard caught it; P_PINNED_FRAME moved to 618.
+
+dexrt 290/290, clippy clean, notes-typing-verify exit 0 re-verified on
+the final binary.
+
+## cont.323 — selectAll host bridge
+
+TextView.selectAll() now selects the whole text (0..len) through the
+selection pseudos — the next typed char replaces everything, matching
+Android. Covered in the caret-keys regression test. dexrt 290/290.
+
+## cont.324 — clipboard editing shortcuts
+
+ctrl+C copies the selection to the primary clip (no-op when collapsed,
+matching Android), ctrl+X copies and cuts, ctrl+V pastes over the
+selection at the caret with the same maxLength cap as typing. The
+clipboard round-trips through the existing ClipData infrastructure, so
+app-level ClipboardManager readers see shortcut-copied text and vice
+versa. Regression test pseudo_edit_clipboard_shortcuts_copy_cut_paste.
+dexrt 291/291.

@@ -371,7 +371,7 @@ pub const P_BGRES: u32 = 0xFFFD_FFE0;
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
 /// Fixed geometry for window-like overlays (toasts) — re-applied
 /// per sweep because the hosting parent re-lays the attached root out.
-pub const P_PINNED_FRAME: u32 = u32::MAX - 915;
+pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -3708,6 +3708,16 @@ pub(crate) fn call(
                 Some(v) => V::I32(i32v(v).clamp(0, len)),
                 None => V::I32(len),
             }))
+        }
+        "selectAll" if is_edit_text(vm, this) => {
+            let len = pseudo_get(vm, this, P_TEXT)
+                .or_else(|| attr_find(vm, this, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .map(|t| t.encode_utf16().count() as i32)
+                .unwrap_or(0);
+            pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(0));
+            pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(len));
+            Some(None)
         }
         "setSelection" if is_edit_text(vm, this) => {
             let len = pseudo_get(vm, this, P_TEXT)
@@ -15990,12 +16000,33 @@ fn dispatch_key_inner(
             let mut lo = u16_to_char(ss.min(se));
             let mut hi = u16_to_char(ss.max(se));
             let utf16_of = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as i32).sum::<i32>();
-            let start_u16 = utf16_of(&chars[..lo]);
-            let removed_u16 = utf16_of(&chars[lo..hi]);
-            let mut added_u16 = 0;
+            // Notification positions are tracked in original-text char
+            // units and converted to utf16 after the mutation — the
+            // removed span differs per edit kind (selection range, the
+            // char before/after a collapsed caret, a word) and cannot
+            // be precomputed from the selection alone.
+            let orig = chars.clone();
+            let mut notif_start = lo;
+            let mut notif_removed = hi - lo;
+            let mut notif_added = 0usize;
             let mut cursor_char = lo;
-            if keycode == 67 {
-                if ctrl {
+            if keycode == 67 || keycode == 112 {
+                if keycode == 112 {
+                    // KEYCODE_FORWARD_DEL: delete the selection or the
+                    // char AFTER the caret; no-op at end-of-text.
+                    if hi > lo {
+                        chars.drain(lo..hi);
+                        changed = true;
+                    } else if lo < chars.len() {
+                        chars.remove(lo);
+                        changed = true;
+                    }
+                    hi = lo;
+                    cursor_char = lo;
+                    notif_start = lo;
+                    notif_removed = orig.len() - chars.len();
+                    pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
+                } else if ctrl {
                     let before = chars.len();
                     if hi > lo {
                         chars.drain(lo..hi);
@@ -16020,6 +16051,8 @@ fn dispatch_key_inner(
                     hi = lo;
                     cursor_char = lo;
                     changed = chars.len() != before;
+                    notif_start = lo;
+                    notif_removed = orig.len() - chars.len();
                 } else if hi > lo {
                     chars.drain(lo..hi);
                     hi = lo;
@@ -16032,6 +16065,8 @@ fn dispatch_key_inner(
                     cursor_char = lo;
                     changed = true;
                 }
+                notif_start = lo;
+                notif_removed = orig.len() - chars.len();
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
             } else if unicode != 0 && !ctrl {
                 if let Some(ch) = char::from_u32(unicode as u32) {
@@ -16049,15 +16084,58 @@ fn dispatch_key_inner(
                     let capped = attr_positive_int(vm, view, "maxLength")
                         .is_some_and(|max| final_len as i32 > max);
                     if !ch.is_control() && !capped {
-                        added_u16 = utf16_of(&ins);
+                        notif_start = lo;
+                        notif_removed = hi - lo;
+                        notif_added = ins.len();
                         chars.splice(lo..hi, ins.iter().copied());
                         cursor_char = lo + ins.len();
                         changed = true;
                     }
                 }
             } else if unicode != 0 && ctrl {
-                // Ctrl-modified printable keys are shortcuts, not text input.
-                return Ok(true);
+                // Clipboard editing shortcuts (cont.324): ctrl+C copies
+                // the selection, ctrl+X copies and cuts it, ctrl+V
+                // pastes over the selection at the caret. Other
+                // ctrl-modified printable keys are shortcuts, not input.
+                match keycode {
+                    31 | 52 => {
+                        if hi > lo {
+                            let sel: String = chars[lo..hi].iter().collect();
+                            crate::jdk::android::clipboard_set_plain_text(vm, &sel);
+                            if keycode == 52 {
+                                chars.drain(lo..hi);
+                                hi = lo;
+                                cursor_char = lo;
+                                notif_start = lo;
+                                notif_removed = orig.len() - chars.len();
+                                changed = true;
+                            }
+                        }
+                        if !changed {
+                            return Ok(true);
+                        }
+                    }
+                    50 => {
+                        let Some(clip_text) = crate::jdk::android::clipboard_plain_text(vm) else {
+                            return Ok(true);
+                        };
+                        let ins: Vec<char> = clip_text.chars().collect();
+                        let final_len = chars.len() - (hi - lo) + ins.len();
+                        let capped = attr_positive_int(vm, view, "maxLength")
+                            .is_some_and(|max| final_len as i32 > max);
+                        if !capped && !ins.is_empty() {
+                            notif_start = lo;
+                            notif_removed = hi - lo;
+                            notif_added = ins.len();
+                            chars.splice(lo..hi, ins.iter().copied());
+                            cursor_char = lo + ins.len();
+                            changed = true;
+                        } else {
+                            return Ok(true);
+                        }
+                    }
+                    _ => return Ok(true),
+                }
             } else if matches!(keycode, 21 | 22 | 122 | 123) {
                 // Caret movement (cont.321): KEYCODE_DPAD_LEFT/RIGHT move
                 // one char, MOVE_HOME/MOVE_END jump to the text bounds
@@ -16119,7 +16197,9 @@ fn dispatch_key_inner(
                     .or_else(|| attr_find(vm, view, "text"))
                     .and_then(|v| text_value_string(vm, v))
                     .unwrap_or_default();
-                let (start, removed, added) = (start_u16, removed_u16, added_u16);
+                let start = utf16_of(&orig[..notif_start]);
+                let removed = utf16_of(&orig[notif_start..notif_start + notif_removed]);
+                let added = utf16_of(&chars[notif_start..notif_start + notif_added]);
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
                 notify_before_text_watchers(vm, view, old_v, start, removed, added);

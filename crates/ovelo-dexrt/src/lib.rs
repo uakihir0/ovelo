@@ -12802,6 +12802,75 @@ mod tests {
         assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 2);
     }
 
+    // Clipboard editing shortcuts (cont.324): ctrl+C copies the
+    // selection, ctrl+X cuts it, ctrl+V pastes at the caret over the
+    // selection. Copy with a collapsed caret is a no-op.
+    #[test]
+    fn pseudo_edit_clipboard_shortcuts_copy_cut_paste() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+
+        fn type_str(vm: &mut Vm, s: &str) {
+            for ch in s.chars() {
+                vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+            }
+        }
+        fn ctrl_key(vm: &mut Vm, keycode: i32, ch: char) {
+            vm.dispatch_key(0, keycode, ch as i32, false, 0x1000).unwrap();
+        }
+        fn text_of(vm: &mut Vm, view: u32) -> String {
+            let out = vw::call(vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap();
+            let Some(Some(V::Ref(h))) = out else { panic!() };
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(s),
+                    ..
+                }) => s.clone(),
+                other => panic!("editable must be a StrBuf host, got {other:?}"),
+            }
+        }
+        fn set_sel(vm: &mut Vm, view: u32, a: i32, b: i32) {
+            let args = [V::Ref(view), V::I32(a), V::I32(b)];
+            vw::call(vm, "Landroid/widget/EditText;", "setSelection", "", &args)
+                .map_err(|_| ())
+                .unwrap();
+        }
+
+        type_str(&mut vm, "hello");
+        // Copy with a collapsed caret must not change the clipboard.
+        ctrl_key(&mut vm, 31, 'c');
+        assert!(vm.clipboard_clip.is_none());
+
+        // Copy "ell", then paste over the end caret position.
+        set_sel(&mut vm, view, 1, 4);
+        ctrl_key(&mut vm, 31, 'c');
+        assert!(vm.clipboard_clip.is_some());
+        assert_eq!(text_of(&mut vm, view), "hello", "copy must not mutate");
+        set_sel(&mut vm, view, 5, 5);
+        ctrl_key(&mut vm, 50, 'v');
+        assert_eq!(text_of(&mut vm, view), "helloell");
+
+        // Cut removes the selection; paste reinserts at the caret.
+        set_sel(&mut vm, view, 0, 5);
+        ctrl_key(&mut vm, 52, 'x');
+        assert_eq!(text_of(&mut vm, view), "ell");
+        ctrl_key(&mut vm, 50, 'v');
+        assert_eq!(text_of(&mut vm, view), "helloell", "cut text pasted at caret");
+    }
+
     // Caret movement keys (cont.321): DPAD_LEFT/RIGHT move one char,
     // MOVE_HOME/MOVE_END jump to the text bounds, and a non-collapsed
     // selection collapses to its near edge instead of moving.
@@ -12876,6 +12945,36 @@ mod tests {
         key(&mut vm, 22);
         assert_eq!(sel(&mut vm, view), (3, 3), "right collapses to the range end");
 
+        // Forward delete removes the char after the caret, not before.
+        key(&mut vm, 123);
+        key(&mut vm, 122);
+        key(&mut vm, 112);
+        key(&mut vm, 112);
+        let out = vw::call(&mut vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        let Some(Some(V::Ref(h))) = out else { panic!() };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(s),
+                ..
+            }) => assert_eq!(s, "c", "forward delete removed the leading chars"),
+            other => panic!("editable must be a StrBuf host, got {other:?}"),
+        }
+        assert_eq!(sel(&mut vm, view), (0, 0));
+        // Forward delete at end-of-text is a no-op.
+        key(&mut vm, 123);
+        key(&mut vm, 112);
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
+        // selectAll selects the whole text; the next char replaces it.
+        vw::call(&mut vm, "Landroid/widget/EditText;", "selectAll", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        assert_eq!(sel(&mut vm, view), (0, 1));
+        type_str(&mut vm, "Q");
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
         // Insertion after movement lands at the caret.
         key(&mut vm, 122);
         type_str(&mut vm, "Z");
@@ -12887,7 +12986,7 @@ mod tests {
             Some(crate::value::Obj::Host {
                 state: crate::value::HostState::StrBuf(s),
                 ..
-            }) => assert_eq!(s, "Zabc"),
+            }) => assert_eq!(s, "ZQ"),
             other => panic!("editable must be a StrBuf host, got {other:?}"),
         }
     }

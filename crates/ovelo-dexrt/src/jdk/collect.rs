@@ -1708,7 +1708,7 @@ fn tree_contains_value(vm: &mut Vm, set: u32, needle: V) -> Rt<bool> {
 }
 
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
     Ok(match name {
@@ -2634,7 +2634,7 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
 }
 
 fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
     let class = class_of(vm, args[0]);
@@ -3492,7 +3492,7 @@ fn entry_of(vm: &mut Vm, k: V, v: V) -> V {
 // Iterator / Enumeration / Map.Entry
 
 fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
     Ok(match name {
@@ -5605,7 +5605,7 @@ fn strtokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
 }
 
 fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return None;
     };
     let p = params(sig);
@@ -5712,7 +5712,7 @@ fn width_coerce(class: &str, v: V) -> V {
 }
 
 fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return None;
     };
     // AtomicXxxArray — the same ops with a leading index. Backed by a
@@ -6367,7 +6367,7 @@ fn pair_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+    let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
     Ok(match name {
