@@ -2387,6 +2387,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         ) {
                             println!("activity attachBaseContext failed: {e}");
                         }
+                        // First-launcher path bypasses drain's per-activity
+                        // resolution — stamp the boot-time theme here too.
+                        let boot_theme = v.theme_id;
+                        if boot_theme != 0 {
+                            ovelo_dexrt::pseudo_set(
+                                &mut *v,
+                                h,
+                                ovelo_dexrt::P_THEME_ID,
+                                ovelo_dexrt::V::I32(boot_theme as i32),
+                            );
+                        }
                         (v, h)
                     })
                 })
