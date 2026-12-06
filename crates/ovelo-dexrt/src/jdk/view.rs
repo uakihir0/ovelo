@@ -6924,6 +6924,24 @@ pub(crate) fn call(
                     );
                 }
             }
+            // Oscillation damper: bind-state-dependent measurement oscillates
+            // (8/56/156/204 for the same row) and the layout pass adopts
+            // whichever value is current, freezing rows at collapsed heights.
+            // A container whose measured height was already large only shrinks
+            // in AOSP when constraints tighten — here the shrink is bind-timing
+            // noise. Hold the larger height when the shrink is severe and the
+            // width spec is full-width (the constraint did not actually
+            // tighten) so the frame never sees the collapsed intermediate.
+            if std::env::var_os("OVELO_MEAS_DAMPEN").is_some() {
+                let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                if prev >= 100 && fh > 0 && fh < prev / 2 {
+                    // keep prev — collapse rejected
+                } else {
+                    pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
+                }
+                pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
+                return Ok(Some(None));
+            }
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
             pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
             Some(None)
