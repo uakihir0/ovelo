@@ -1877,3 +1877,12 @@ CollapsingToolbarLayout 360x136/141 (was 712), NestedScrollView 360x576 @y136 �
 the unlock form is back ON-SCREEN (was y=712, fully below the 640 screen).
 Remaining collapse: TextInputLayout still 12x33/36x51 — the circular wrap/match
 in the text-input chain is a separate narrower leaf.
+
+## cont.337 — jumpToCurrentState census resolution: no-op is semantically correct
+`Drawable.jumpToCurrentState`/`StateListAnimator.jumpToCurrentState` end any
+in-progress transition animation and snap to the already-target state. ovelo
+applies drawable/animator states instantly (no transition animations are run),
+so there is never an in-progress transition to truncate — the existing no-op
+stub is the correct semantics, not a missing feature. Closing the census item
+as assessed-no-op-needed; the remaining value would arrive only with animated
+state transitions, which is a separate large feature.
