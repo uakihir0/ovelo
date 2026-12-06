@@ -11952,3 +11952,19 @@ snapfast is not just unnecessary but actively harmful: it trades write visibilit
 invalidation loss. Action: snapfast demoted to opt-in diagnostic (default off) — the
 dex snapshot machinery is the correct path again. typing-verify harness script updated
 with the calibrated coordinates (tools/k9-typing-script.txt).
+
+## cont.343 — typing-verify.sh exit 0: THE K-9 INPUT SAGA CLOSES
+
+`bash tools/typing-verify.sh` → **exit 0**: 16/16 keystrokes dispatched, detector v2 PASS,
+and the capture visually confirmed — `test@example.com` with the caret at end in the
+AccountSetup email field (docs/captures/k9-typing-verify-pass.png). No env overrides —
+stock `./target/debug/ovelo`. The closing change: snapfast inverted to opt-in diagnostic
+(`OVELO_SNAPFAST=1` or `vm.snapfast_on` enables; default off). Its read bypass starved
+compose snapshot read-OBSERVATION — recompose scopes never subscribed to the states they
+read, so no write could ever invalidate them (cont.390 mechanism). Every symptom of the
+long investigation — the level-2 hit-test phantom, the "gestures die after first nav"
+reframing, the stale recomposition — traced to this single cause layered over the
+coroutine machinery the parallel sessions fixed. The harness's detector v2 and the
+y480/pill (178,236)/field (181,447) calibrations are all in tools/k9-typing-script.txt.
+dexrt 296/296 with the regression guard re-pinned to explicit opt-in. Canonical sweep
+verification follows this entry.
