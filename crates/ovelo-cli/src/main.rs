@@ -1346,6 +1346,47 @@ fn drain_pending_activity(
             .copied()
             .or(manifest.theme)
             .unwrap_or(0);
+        // API 31+ platform splashscreen behavior: the system applies the
+        // theme's postSplashScreenTheme once the splash ends. Nothing in
+        // the guest or the runtime performs that application, so without
+        // this the activity runs permanently under the splash theme —
+        // whose chain lacks material attrs like colorError, leaking raw
+        // attr ids into ResourcesCompat downstream.
+        if let Some(res) = vm.apk_res.as_ref() {
+            if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                eprintln!("[themedbg] attr_id_named={:?}", res.attr_id_named("postSplashScreenTheme"));
+            }
+            if let Some(attr) = res.attr_id_named("postSplashScreenTheme") {
+                // Full platform semantics: the value may itself be an attr
+                // reference (?attr/x, data_type 0x02) — chase those through
+                // the theme until a resource reference or dead end, exactly
+                // as TypedArray resolution would.
+                let mut ev_opt = res.style_item(vm.theme_id, attr).cloned();
+                if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                    eprintln!("[themedbg] chase start attr={attr:#x} first={ev_opt:?}");
+                }
+                for _ in 0..8 {
+                    let Some(ev) = ev_opt else { break };
+                    if ev.data_type == 0x02 {
+                        ev_opt = res.style_item(vm.theme_id, ev.data).cloned();
+                        if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                            eprintln!("[themedbg] chase step data={:#x} next={ev_opt:?}", ev.data);
+                        }
+                        continue;
+                    }
+                    if ev.data_type == 0x01 && ev.data != 0 {
+                        if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                            eprintln!("[themedbg] postSplashScreenTheme {:#x} -> {:#x}", vm.theme_id, ev.data);
+                        }
+                        vm.theme_id = ev.data;
+                    }
+                    break;
+                }
+            }
+        }
+        if std::env::var_os("OVELO_THEMEDBG").is_some() {
+            eprintln!("[themedbg] {qualified} -> theme {:#x} (explicit={:?} app={:?})", vm.theme_id, manifest.activity_themes.get(&qualified), manifest.theme);
+        }
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
