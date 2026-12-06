@@ -10859,3 +10859,9 @@ Evidence chain this unit:
    reads and chain delivery work; the break is DEL-branch-specific (delete
    edit op generation/application, or branch dispatch — cf. the packed-switch
    wrong-case family of cont.275-279).
+## 2026-06 secuso census batch (#617 merged)
+
+- **#617**: service-scoped manifest `<meta-data>` chain — parser collects service-owned entries, `getServiceInfo` mints component-aware ServiceInfo with the meta bundle attached, `ServiceInfo.metaData` field resolves. Plus `Context.getDeviceId` and upstream compile fixes (measdbg `E`, dropped `#[test]` — second time upstream dropped it).
+- binaryeye CameraX: meta-data infra verified correct at parser level (`owner=androidx.camera.core.impl.MetadataHolderService` key/value extract correctly), but `getServiceInfo` is **never invoked** during discovery (svcdbg instrumentation, callcount=0) — the break is upstream in CameraX's initialization path, before the PackageManager query. Next leaf: trace why discovery never reaches the PM call (exception during ComponentName/PM construction silently swallowed, or alternate discovery path).
+- org.secuso.privacyfriendlysudoku / activitytracker: `stub=0 crash=0`; boot output stops after "dexes verified" but is NOT stalled — sudoku's GeneratorService pre-generates puzzles across sizes×difficulties on first boot (observed `Generated: Default_6x6, Easy/Moderate` progressing). Same first-boot-compute pattern as pfweather's city inserts. Long probes needed before concluding stall.
+- fossify phone/messages/contacts + privacyfriendlymemory: deep probes all `stub=0 crash=0`.
