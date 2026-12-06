@@ -15161,6 +15161,71 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     roots
 }
 
+// Coordinate-independent scripted input: locate a clickable view (or
+// Button) whose visible text contains `needle` and return its center in
+// window space, accumulating parent-frame offsets up the chain. Layout
+// collapse (cont.334: unlock content pushed below the screen by an
+// over-measured CollapsingToolbarLayout) makes fixed script coordinates
+// useless — the tap must target the view wherever it actually landed.
+pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32)> {
+    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Option<u32>) {
+        if depth > 40 || out.is_some() {
+            return;
+        }
+        let desc = class_of(vm, V::Ref(h));
+        let clickableish = desc.contains("Button")
+            || pseudo_get(vm, h, P_LISTENER).is_some()
+            || pseudo_get(vm, h, P_CLICKABLE).map(i32v) == Some(1);
+        if clickableish {
+            let txt = pseudo_get(vm, h, P_TEXT)
+                .or_else(|| pseudo_get(vm, h, P_TEXT_DISPLAY))
+                .or_else(|| attr_find(vm, h, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .unwrap_or_default();
+            if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
+                *out = Some(h);
+                return;
+            }
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 && ch != h {
+                    scan(vm, ch, depth + 1, needle, out);
+                }
+            }
+        }
+    }
+    let needle = needle.to_ascii_lowercase();
+    let mut found: Option<u32> = None;
+    for r in key_scan_roots(vm).iter().rev().copied().collect::<Vec<_>>() {
+        scan(vm, r, 0, &needle, &mut found);
+        if found.is_some() {
+            break;
+        }
+    }
+    let target = found?;
+    // Accumulate offsets up the ancestor chain. Frames are stored
+    // parent-relative in this tree; window space is the sum.
+    let (mut x, mut y) = (
+        (pint(vm, target, P_LEFT) + pint(vm, target, P_RIGHT)) / 2,
+        (pint(vm, target, P_TOP) + pint(vm, target, P_BOTTOM)) / 2,
+    );
+    let mut cur = target;
+    for _ in 0..40 {
+        let parent = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 && p != cur => p,
+            _ => break,
+        };
+        if pseudo_get(vm, parent, P_LEFT).is_none() {
+            break;
+        }
+        x += pint(vm, parent, P_LEFT);
+        y += pint(vm, parent, P_TOP);
+        cur = parent;
+    }
+    Some((x, y))
+}
+
 fn text_value_string(vm: &Vm, v: V) -> Option<String> {
     match v {
         V::I32(id) if id > 0 => vm

@@ -3015,6 +3015,13 @@ impl Vm {
         jdk::view::dispatch_touch(self, x, y, action)
     }
 
+    /// Locate a clickable/Button view whose text contains `needle` and
+    /// return its center in window space (cont.335 coordinate-independent
+    /// scripted input for collapsed layouts).
+    pub fn view_center_by_text(&mut self, needle: &str) -> Option<(i32, i32)> {
+        jdk::view::view_center_by_text(self, needle)
+    }
+
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
     /// container, returning its handle and resulting scroll offsets.
     pub fn dispatch_scroll(

@@ -2432,6 +2432,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // coordinates are logical surface pixels. Expanded to a timeline of
     // primitive events before the loop starts.
     let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
+    let mut tapview_targets: Vec<String> = Vec::new();
     if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
         if let Ok(body) = std::fs::read_to_string(&path) {
             // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
@@ -2467,6 +2468,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         // busy; 700ms made scripted holds race the poll.
                         script_events.push((t + 1400, 0, x, y, 1, 0));
                         t += 1460;
+                    }
+                    "tapview" if parts.len() >= 3 => {
+                        // Coordinate-independent tap: at fire time the
+                        // target view is located by visible text and the
+                        // tap lands at its actual center, wherever the
+                        // (possibly collapsed) layout put it.
+                        let needle = parts[2..].join(" ");
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(needle);
+                        script_events.push((t, 3, key, 0, 0, 0));
+                        script_events.push((t + 90, 3, key, 0, 1, 0));
+                        t += 120;
                     }
                     "type" if parts.len() >= 3 => {
                         let text = parts[2..].join(" ");
@@ -2576,7 +2589,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             script_pos += 1;
             if let Some((vm, _)) = &mut guest {
-                if kind == 0 {
+                if kind == 3 {
+                    let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+                    let center = vm.view_center_by_text(&needle);
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] tapview {needle:?} -> {center:?} a{act}");
+                    }
+                    if let Some((cx, cy)) = center {
+                        ovelo_dexrt::native_input_push(cx, cy, act);
+                        let _ = sup.supervise("touch", move || vm.dispatch_touch(cx, cy, act));
+                    }
+                } else if kind == 0 {
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] script touch x={a1} y={a2} a{act} t={:?}", script_started.elapsed());
                     }
