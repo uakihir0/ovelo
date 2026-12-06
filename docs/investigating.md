@@ -2790,3 +2790,18 @@ handles are already known from cont.385's backstack trace).
   only the end-state (dialog never dismisses). (2) All verification blocked
   on input-gesture nondeterminism owned by the concurrent session.
   (3) cheap open items: the 6-entry 🟢 downgrade pass, tests past 295.
+
+## cont.389 — probe flakiness note
+
+- kp313 (nested1, latest binary incl. concurrent input work): clickview
+  "nested1" and "unlock" both FIRED per INPUTDBG, yet the run stalled before
+  any decrypt line (log <2KB, GA:0) — even with clickview the unlock→decrypt
+  transition is nondeterministic. flat7 with the identical script shape
+  succeeded repeatedly (kp302/304/307/308). Either nested1's row click opens
+  a different flow (password field placement) or decrypt of nested1 stalls
+  so early that even the first log line never writes — consistent with the
+  original nested-stall observation (exactly 1 line after "Start decrypting"
+  then nothing). Distinguish by running the SAME script against flat7 once
+  more on the current binary: if flat7 completes and nested1 stalls at the
+  same point, the nested stall is confirmed vault-dependent, not input
+  nondeterminism.
