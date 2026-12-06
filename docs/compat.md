@@ -11137,3 +11137,14 @@ implementations, so per-method census heat cannot be read as evidence
 about the named source class. Future census analysis must treat
 incongruous owner/name combinations as merged-class artifacts, not bugs.
 Unit closed as explained-without-defect.
+
+## cont.308 — render sanity sweep: Material Files healthy, tasks.org blank (known leaf unchanged)
+
+Fresh visual sanity (binary incl. cont.306 fix): Material Files renders
+the real file listing — Android/Documents/Download/Music/Pictures +
+readme.md with size and date, overflow buttons, FAB, loading spinner
+(docs/captures/mf-sanity-cont308.png) — consistent with the verified
+state, no regression from the class-equality/hash changes. tasks.org
+shows the blank white window — unchanged, consistent with the documented
+boot-stall leaf (SeekableTransitionState waitForComposition park,
+deferred). Canonical sweep remains 3/3 byte-exact.
