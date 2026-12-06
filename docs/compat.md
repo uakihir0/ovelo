@@ -10558,3 +10558,39 @@ NEXT: trace the exact current-snapshot at the session write — instrument
 `SnapshotKt` current-snapshot resolution (`currentSnapshot`/`getCurrentSnapshot`
 callers) correlated with the write, or host-accelerate the state machinery as a
 controlled experiment to bisect dex-execution vs algorithmic semantics.
+
+## cont.292 — REFRAMED ROOT: broken edit atomicity — recomposition interleaves mid-edit-cycle, reading half-applied state; correct writes come LAST in the scrambled per-key ordering
+
+Decisive reordering evidence (k9ret2.log per-key cycle): within one keypress the
+observed order is (1) some backflow writes, (2) selection-preview highlight
+writes, (3) the correct consumer TFV/string writes LAST. In correct compose the
+causal order is inverted: the TFV write comes FIRST (the edit application), and
+selection/cursor updates are downstream consequences. The cycle is temporally
+scrambled — the input session coroutine suspends mid-edit and recomposition runs
+in the gap, reading state before the TFV write lands. Snapshot generational
+semantics then do the rest: the in-flight recomposition reads through the
+snapshot generation valid at its start — the TFV write, landing later in program
+order, is outside that generation — and the backflow writes the stale empty
+value back. LAST-WRITER ordering guarantees the visible end state is empty.
+
+This unifies every observation without any thread-local or record-chain defect:
+correct values computed and written (cont.281), reads post-write-in-program-order
+still returning stale (cont.287 — recomposition's snapshot predates the write
+even though the read instruction follows it), applies lagging keys (cont.288),
+connection churn, orphaned session scopes (cont.256-264), and why main-attributed
+writes (focus/blink) are visible: those are written inside composition-controlled
+contexts whose apply ordering is internally consistent.
+
+THE FIX, final form: ovelo's coroutine dispatcher must run the input session's
+edit continuation chain ATOMICALLY ahead of the recomposition it invalidates —
+in real Android both are posted to the same main looper and the edit work is
+already queued ahead (synchronous within commitText processing), so recomposition
+never starts mid-edit. In ovelo the invalidation-triggered recomposition must not
+overtake the still-suspended edit continuation. Concretely: examine the
+resumption ordering of kotlinx.coroutines continuations in the main dispatcher —
+the compose Recomposer's recomposition continuation vs the input session's edit
+continuations — and enforce FIFO ordering per dispatcher queue (or fix whatever
+causes the session continuation to be re-queued behind the recomposition).
+NEXT: instrument resume ordering — log runnable/continuation identity in the
+drain loop (already partially present behind OVELO_DRAINDBG-ish paths) for one
+keypress, correlate with the write/read interleaving, then fix the queue ordering.
