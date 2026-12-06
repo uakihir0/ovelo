@@ -3886,3 +3886,34 @@ resumptions synchronously at StateFlow emission boundaries, (b) yield
 the dex cascade between listener emissions, (c) make StateFlow
 setValue-resumption processing prompt. This is THE unified leaf for the
 navigation chain — and likely the dismiss-chain family too.
+## cont.439 — window-state bank: collector processes emissions; final leaf inside the Finished branch
+
+Summary of the verified chain (all probes this window):
+- service epilogue → mActionTaskListeners emission FIRES post-parse
+- DatabaseViewModel$4 listener receives onActionFinished 2x post-parse
+- OnDatabaseActionFinished.<init> x2 post-parse — listener body executes
+- actionState collector inner emit ($1$2$1) fires 4x post-parse —
+  matches the 4 post-parse emission count — ALL emissions arrive;
+  conflation theory WEAKENED (collector is not starved)
+- OnDatabaseActionStopped branch fully processes (ProgressTaskViewModel
+  .hide fires 2x post-parse)
+- yet errorCoordinatorView override in MainCredentialActivity (line 267,
+  non-trivial — returns coordinatorLayout field) never enters, neither
+  overload of showActionErrorIfNeeded enters, and the activity callback
+  onDatabaseActionFinished never fires anywhere
+- emit body guard: !getCredentialResultLaunched() — passes (other
+  branches process)
+OPEN THEORIES for next window, in plausibility order:
+(a) the 4 post-parse emits are replays/older values and the Finished
+    events specifically never reach the TERMINAL collector — possible
+    distinctUntilChanged/operator-chain suppression — probe
+    EXDBG=distinctUntilChanged, and check whether equals comparisons
+    happen collector-side (broken equality → suppression)
+(b) data-class equals on OnDatabaseActionFinished mis-evaluates in ovelo
+    (field comparison stalls/wrong) — the equals x2 evidence post-parse
+    is consistent with suppression checks
+(c) the Finished branch starts but dies before errorCoordinatorView —
+    no candidate instructions except instanceof/cast — unlikely
+NEXT PROBES: EXDBG=distinctUntilChanged,equals; and a dexscan read of
+the emit body's actual bytecode (jadx untrustworthy for R8 reordered
+control flow).
