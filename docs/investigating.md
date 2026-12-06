@@ -4076,3 +4076,13 @@ vestigial 0-byte file in databases/). OPEN: fresh-sync end-to-end verification
 path is the one to watch); two remaining chars().count() scalar sites at
 gfx.rs:2308 and io.rs:1778 unaudited (may be UTF-16-domain bugs of the same
 class); chompass protobuf schema-factory miss (cont.447) untouched.
+
+## cont.451 (this session): fresh-sync soak in progress + review round closed
+Review round 3 findings all fixed in 1a2a0f9a (dump floor_char_boundary,
+setLength clears parked surrogate, breakText never splits pairs). Fresh-sync
+verification: with fdroid_db + index cache removed, the first-run chain reaches
+"Fetching app repositories…", FDroidDatabase initial setup completes, and
+onStartJob FIRES for the RepoUpdateWorker workspec — worker execution is no
+longer the blocker; what remains open is the 76MB download + full parse + DB
+insert completing end-to-end (soak running in /tmp/fdfresh.log as of commit
+time; check for cache file regrowth and AppMetadata row count).
