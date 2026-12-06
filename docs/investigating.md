@@ -2132,3 +2132,11 @@ state transitions, which is a separate large feature.
   empty (text ops never captured), (b) rows paint with identical
   foreground/background (dark-on-dark), (c) row materialization reuses
   stale zero-size capture (cache_fresh logic keeps 0x0 ops forever).
+
+## cont.358 — rows DO receive text; rebind churn is the unifying root
+- TEXTDBG kp270: row TextViews receive "Entry1"/"Entry2"/"Entry3" —
+  text-content hypotheses eliminated. "Entry1" appears on multiple distinct
+  handles over time: rows are perpetually re-inflated — the RV rebind
+  churn (fill-loop non-termination) recreates them endlessly. Painting
+  never stabilizes because materialize samples transient recreation states.
+  Root fix target: the rebind feedback loop itself.
