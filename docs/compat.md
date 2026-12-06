@@ -11390,3 +11390,20 @@ remains a separate parallel-owned thread — unaffected.)
 Canonical-sweep correction: the notes pin is data-dependent (a saved
 note changes the boot render) — the sweep now resets notes.db before the
 capture so the pinned md5 is the deterministic empty-note state.
+
+## cont.318 — data-plane regression gate landed; clickview cannot bypass compose hit-test
+
+tools/notes-persist-verify.sh — permanent end-to-end DATA-PLANE gate:
+types a marker into Notes, fires pause, asserts the marker reached sqlite
+(host-side fast fail), relaunches input-free and asserts the persisted
+text renders (placeholder-tail discrimination). Validated live: PASS.
+Together with notes-typing-verify this gives the project deterministic
+regression coverage of the full input+storage stack in classic-views
+apps.
+
+Negative result: clickview "Add an email account" fires but never
+navigates K-9 — compose clickables are not classic views, so the
+hit-test-bypassing performClick path cannot reach them. The level-2
+navigation leaf has no cheap bypass: not keynav (cont.313), not
+clickview. Validation of compose input remains gated on the
+parallel-owned hit-test entity leaf.
