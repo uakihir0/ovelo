@@ -3284,3 +3284,37 @@ The kicker's "Kdbx4UUID.fromBytes spin" leaf is NOT supported by evidence
    would let starved continuations interleave even while churn persists.
    Risk: timing-sensitive regression; measure first whether requeue order
    is actually the monopoly mechanism.
+
+## cont.408 — nested-group stall localized by EXDBG whittle-down (kp341-350)
+
+Fact chain (all deterministic — stop point invariant across quantum sizes
+63k/100k, rejecting the preemption-resumption leaf):
+- Parse reaches nested Start(Group) (RAF next#64 pos=154) and the nested
+  group IS created: DatabaseKDBX.createGroup entered 2x, GroupKDBX.<init>
+  2x, initNodeId 2x (kp341/kp347). Root group's field setters complete
+  before that (setEnableAutoType/setEnableSearching/setLastTopVisibleEntry).
+- GroupVersioned.addChildGroup entered exactly 1x (kp349) — the nested
+  group IS added to root. Monitors are no-ops in ovelo — no deadlock there,
+  and addChildGroup's body is trivial for an empty child list.
+- After that: NOTHING. No further GroupKDBX/parse methods, no exceptions
+  in throwdbg (only startup noise), no budget errors, no vm errors in log.
+  RAF next#65 never prints although the main loop must call xpp.next()
+  immediately after readXmlElement returns.
+- The dex death window is therefore exactly: setParent(trivial field
+  store), ctxGroups.push (java.util.Stack host impl), switchContext
+  (isEmptyElementTag false for nested Group — no consumption), the
+  readXmlElement return path, or the loop transition back to next().
+- Stall samples show ZERO keepass frames during the freeze — the parse
+  coroutine is not spinning, it is GONE (silent death, cont.355 style) or
+  terminally suspended. The constraintlayout solver churn that fills the
+  samples is the unlock screen's measure churn, a vacuum-filler, not the
+  killer.
+- ProgressTaskViewModel.show/ProgressMessage.equals entries in kp348 are
+  few (4/8) — ordinary progress posts, not a spin.
+
+Open discriminating probe (kp350): readUuid entries — 1 = death before
+nested UUID processing (loop-transition leaf), 2 = parse continued past.
+Next candidates if 1: java.util.Stack host push/peek misbehavior on
+second use, or silent exception in the push/cast path that kills the
+coroutine without a trace (the throw path itself may be broken —
+cont.355's silent misexecution).

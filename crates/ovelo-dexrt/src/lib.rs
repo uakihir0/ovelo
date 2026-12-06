@@ -10950,7 +10950,16 @@ impl Vm {
             // interleave with UI and surface callbacks instead of owning
             // the cooperative scheduler for 20M instructions at a time.
             let quantum = if self.worker_yielders.contains_key(&self.cur_runnable) {
-                100_000
+                // Experiment knob: shift the worker timeslice to test
+                // whether stall stop-points track the quantum boundary
+                // (preemption-resumption leaf) or stay fixed (logic leaf).
+                static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+                *WQ.get_or_init(|| {
+                    std::env::var("OVELO_WORKER_QUANTUM")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(100_000)
+                })
             } else {
                 budget
             };
