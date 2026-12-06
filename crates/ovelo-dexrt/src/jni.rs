@@ -2386,7 +2386,7 @@ fn call_native_offloadable(
 ) -> (u64, u64) {
     static OFFLOAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let enabled = *OFFLOAD.get_or_init(|| {
-        std::env::var("OVELO_JNI_OFFLOAD").map(|v| v != "0").unwrap_or(true)
+        std::env::var("OVELO_JNI_OFFLOAD").map(|v| v != "0").unwrap_or(false)
     });
     let r = vm.cur_runnable;
     if !enabled || r == 0 || !vm.worker_yielders.contains_key(&r) {
