@@ -10463,3 +10463,23 @@ takeNestedMutableSnapshot/takeSnapshot around the EditProcessor apply path and
 where apply is invoked relative to the state write — then compare against AOSP
 expected ordering, and instrument continuation dispatch ordering in ovelo's
 coroutine machinery.
+
+## cont.289 — reinterpretation: composition-snapshot generation is the leaf; withMutableSnapshot evidence void (inline function)
+
+Correction and refinement of cont.288: (1) the 71 mutable snapshots are most
+plausibly the COMPOSITION's own snapshots (recomposition runs inside a mutable
+snapshot in real compose); the trapped backflow writes are then benign. (2)
+`withMutableSnapshot` zero hits is VOID evidence — it is an inline function in
+compose, invisible to invocation tracing. (3) The mega-lambda consumer chain
+(cont.283 disassembly) contains NO snapshot operations — correct writes go
+directly to the state, so in a single-threaded global-snapshot model they would
+be immediately visible. Since reads still return empty, the failing primitive
+is the SNAPSHOT GENERATION the recomposition reads through: if the recomposer's
+snapshot is taken once and reused (or thread-local snapshot context is wrong
+because ovelo resumes continuations on threads other than the ones real
+dispatchers would use — compose snapshots thread through ThreadLocal and
+coroutine context), every post-startup write is invisible to it. This unifies
+with the cont.256-264 dispatcher/looper structural deviations. NEXT: determine
+which snapshot object/generation the recomposing read resolves — inspect
+Snapshot.kt thread-local (`ThreadSnapshot`) usage in K-9 dex and ovelo's
+thread-local/coroutine-resume thread fidelity.
