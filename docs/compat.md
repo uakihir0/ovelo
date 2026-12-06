@@ -11896,3 +11896,40 @@ is intrinsic/reflection noise Android also pays — host-accelerating individual
 (e.g. Intrinsics.compare 4.6k, numberOfTrailingZeros 2.6k) is available but low-yield
 per-unit; a general dex-method acceleration mechanism would be the leverage if profiling
 ever shows interpretation dominates frame cost.
+
+## cont.340 — tap-offset calibration measured empirically: two independent error terms isolated
+
+Self-calibrating probe on fossify Notes (`/tmp/notes-calib.txt`): typed "abcdefghij",
+then taps at logical x200/x150/x100 inserting markers 3/2/1 (right-to-left so earlier
+positions stay stable). Capture `/tmp/notes-calib.png` shows all markers appended at end
+("abcdefghij312"), and the tapoff trace gives the mapping's internal view. Measurements:
+text renders at capture x68-176 for 13 chars → 8.3 capture-px/char ≈ 6.3 logical-px/char
+(scale ~1.31); text starts at capture x68 ≈ logical x50. The mapping however computes
+local_x = x − 16 (frame+padding undercount — logical text start is really ~50, off by
+~34px) and implies ~7.6 logical-px/char advance at byte 11 for local_x84 (overestimate
+~20% over the real 6.3). The errors partially cancel, which is why the cont.330
+proof-of-concept still landed mid-text. Correctness note: the feature semantics and
+boundary snapping are verified by unit tests; the absolute calibration needs
+(a) the real frame/padding accumulation (the parent-walk misses some offset source —
+layout margins or an inset the host frame walk doesn't model) and (b) the text size the
+RENDERER actually uses (paint-side `text_size * sy` in gfx.rs) rather than the view
+attribute path — the two can diverge when dex code sets sizes programmatically.
+Follow-up recorded, not yet fixed: needs the render-path scale facts, moderate size.
+
+## cont.341 — boot exception dispositions: EmojiCompat RuntimeException + Koin NoDefinitionFound
+
+Post-ClassCast-fix boot census residual analysis (k9throw5/k9exc1):
+- **RuntimeException×1 "EmojiCompat font provider not available on this device."** thrown
+  inside `EmojiCompatInitializer$BackgroundDefaultLoader` runnable. This is androidx
+  emoji2's documented behavior when no GMS font provider exists — on provider-less AOSP
+  devices the same exception fires and androidx falls back to the system font pipeline.
+  Disposition: faithful environment behavior, dismissed. If emoji rendering gaps ever
+  surface in apps, the correct unit is the font-provider fallback path, not this throw.
+- **NoDefinitionFoundException×1** in Koin `resolveFromContext` — single occurrence at
+  boot, almost certainly Koin's optional-injection probing pattern (the same
+  caught-internally shape as the cont.336 NoSuchField cluster: Koin resolves optional
+  dependencies by trying and catching). Resolve-argument tracing shows 890 resolve calls
+  per boot with exactly one failure — consistent with optional probing, not a broken
+  binding. Disposition: dismissed as faithful absent evidence of a missing feature;
+  if a specific app feature is ever traced to a failed injection, reopen with the
+  feature evidence.
