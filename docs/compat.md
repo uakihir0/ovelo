@@ -13145,3 +13145,14 @@ selection pipeline fires fully ✔ but position/word resolution inputs
 degenerate (this entry) — the selection leaf is now isolated to the
 layout-capture/position input stage, machinery downstream exonerated.
 
+
+cont.333 — AccountManager in-memory store + interaction sweep saturation
+
+owncloud's login flow adds accounts through addAccountExplicitly — the
+manager now keeps an in-memory (name, type) store so getAccountsByType
+answers truthfully, Account objects carry name/type through ifield, and
+addAccount returns a future placeholder. owncloud boots zero-stub.
+Interaction-tap sweep across 8 heavy apps (anki/tasks/wikipedia/2048/
+aegis/fdroid/antennapod/fossify-filemanager): zero stubs, zero crashes
+— the boot+interaction surface is saturating; remaining known gaps are
+structural (FlutterJNI, camera hardware, JNA) or the deep resolver leaf.

@@ -1812,8 +1812,73 @@ pub(crate) fn call(
                 Some(Some(V::Ref(h)))
             }
             "getAccounts" | "getAccountsByType" | "getAccountsByTypeAndFeatures" => {
-                Some(Some(vm.alloc_array("Landroid/accounts/Account;", vec![])))
+                let want = if name == "getAccountsByType" || name == "getAccountsByTypeAndFeatures" {
+                    args.get(1).and_then(|v| sv(vm, *v))
+                } else {
+                    None
+                };
+                let mut out = Vec::new();
+                for (aname, atype) in vm.accounts.clone() {
+                    if let Some(w) = &want {
+                        if *w != atype {
+                            continue;
+                        }
+                    }
+                    let acct = host(vm, "Landroid/accounts/Account;", HostState::Empty);
+                    if let V::Ref(ah) = acct {
+                        let nv = jstr(vm, &aname);
+                        pseudo_set(vm, ah, crate::jdk::P_DATA, nv);
+                        let tv = jstr(vm, &atype);
+                        pseudo_set(vm, ah, crate::jdk::P_TYPE, tv);
+                    }
+                    out.push(acct);
+                }
+                Some(Some(vm.alloc_array("Landroid/accounts/Account;", out)))
             }
+            "addAccountExplicitly" => {
+                // Authenticator-side insertion — record it so presence
+                // queries answer truthfully (owncloud login flow).
+                let mut added = false;
+                if let Some(V::Ref(ah)) = args.get(1).copied() {
+                    let aname = pseudo_get(vm, ah, crate::jdk::P_DATA).and_then(|v| sv(vm, v));
+                    let atype = pseudo_get(vm, ah, crate::jdk::P_TYPE).and_then(|v| sv(vm, v));
+                    if let (Some(n), Some(t)) = (aname, atype) {
+                        if !vm.accounts.iter().any(|(en, et)| *en == n && *et == t) {
+                            vm.accounts.push((n, t));
+                        }
+                        added = true;
+                    }
+                }
+                Some(Some(V::I32(added as i32)))
+            }
+            "removeAccountExplicitly" => {
+                let mut removed = false;
+                if let Some(V::Ref(ah)) = args.get(1).copied() {
+                    let aname = pseudo_get(vm, ah, crate::jdk::P_DATA).and_then(|v| sv(vm, v));
+                    let atype = pseudo_get(vm, ah, crate::jdk::P_TYPE).and_then(|v| sv(vm, v));
+                    if let (Some(n), Some(t)) = (aname, atype) {
+                        let before = vm.accounts.len();
+                        vm.accounts.retain(|(en, et)| !(*en == n && *et == t));
+                        removed = vm.accounts.len() != before;
+                    }
+                }
+                Some(Some(V::I32(removed as i32)))
+            }
+            // User-initiated add — no authenticator service exists to run
+            // the flow, but the future must exist so callback chains do
+            // not NPE (owncloud account setup).
+            "addAccount" => Some(Some(host(
+                vm,
+                "Landroid/accounts/AccountManagerFuture;",
+                HostState::Empty,
+            ))),
+            "hasFeatures" => Some(Some(host(
+                vm,
+                "Landroid/accounts/AccountManagerFuture;",
+                HostState::Empty,
+            ))),
+            "blockingGetResult" | "getResult" => Some(Some(V::Ref(0))),
+            "invalidateAuthToken" => Some(None),
             "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
             _ => None,
         }
@@ -1844,6 +1909,23 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::Empty,
             ))),
+            _ => None,
+        }
+    } else if class == "Landroid/accounts/Account;" {
+        match name {
+            "<init>" => {
+                // Account(String name, String type) — remember both for
+                // the ifield read-backs and the manager's store.
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(n) = args.get(1).copied() {
+                        pseudo_set(vm, this, crate::jdk::P_DATA, n);
+                    }
+                    if let Some(t) = args.get(2).copied() {
+                        pseudo_set(vm, this, crate::jdk::P_TYPE, t);
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/content/RestrictionsManager;" {
