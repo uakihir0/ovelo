@@ -6755,6 +6755,14 @@ pub(crate) fn call(
                     ],
                 );
                 pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                // A dex measure that aborts mid-way (unsupported text/span
+                // call inside TextView.onMeasure) never reaches
+                // setMeasuredDimension — the height stays zero and the
+                // TIL chain collapses. Apply the text-leaf floor on the
+                // error path too before propagating.
+                if r.is_err() && std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
+                    text_height_floor(vm, this);
+                }
                 let r = r?;
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
