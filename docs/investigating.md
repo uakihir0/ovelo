@@ -1962,3 +1962,56 @@ state transitions, which is a separate large feature.
   leaves, regression test text_height_floor_lifts_zero_measured_text_leaf,
   282/282). kp252 probe validates whether rows now hold their height and
   the TIL chain heals.
+
+## cont.343 — measure systemic evidence (kp253-255)
+- text_height_floor confirmed active (25 fires in kp253) — dex measures do NOT
+  error (measure-err count zero in kp255), yet rows/edit views never log
+  setMeasuredDimension — meaning their measure results come from fallback or
+  memo paths, not completed dex passes.
+- RV (h2657) measured height oscillates wildly: 0x3fffff33 (garbage negative
+  masked into 24 bits — LinearLayoutManager arithmetic overflow), 0x240 (576,
+  correct), 0x1b3 (435). The garbage pass poisons child measurement.
+- memo-hit serves 360x0 for the root CoordinatorLayout — a dex-measured zero
+  from an early pass (before async content) legitimately enters the memo and
+  invalidation does not re-fire when content arrives: THE systemic leaf —
+  the invalidation cascade does not reach memo-cached zero measurements.
+- Rows measured correct 156px exactly once then collapse to 8px permanently;
+  the stable state is the collapsed one.
+
+## cont.344 — memo falsified as the row-collapse leaf (kp256 control)
+- OVELO_NO_MEAS_MEMO=1 control probe: rows STILL collapse 156px -> 8px in the
+  same once-correct-then-collapsed pattern. Memo cementing is INNOCENT — the
+  re-measure genuinely computes 8px from content it sees as height-zero.
+- Refined leaf: the first (correct, 156px) measure is the host fallback leaf
+  measure (which reserves proper line heights); once the dex LinearLayout.
+  onMeasure path takes over, content measures zero and rows collapse to
+  padding-only 8px. measure-err count is zero — the dex measure COMPLETES but
+  computes zero content height for bound rows. Suspect the dex-side text
+  measurement integration inside TextView.onMeasure (Layout metrics seen by
+  dex code), not the layout container arithmetic.
+
+## cont.345 — dex-setText fall-through falsified too (kp257)
+- OVELO_SETTEXT_DEX=1 experiment: rows STILL collapse 156 -> 8px. The
+  dex-side mText population hypothesis is dead — even with real dex fields
+  the re-measure computes zero content. Remaining suspects for the
+  re-measure collapse: (a) the measured-height reads inside the RV layout
+  pass use stale/masked pseudo bits (0x3fffff33-style garbage heights seen
+  on the RV itself — the mask arithmetic), (b) the recycling rebind resets
+  row state and the re-measure happens mid-rebind with empty content,
+  (c) StaticLayout builder emulation does not propagate text/width into
+  P_DATA so dex getLineCount/desired-height math degenerates.
+- EntryActivity reproduction stays deterministic throughout (kp253/255/257).
+
+## cont.346 — negative-clamp insufficient: corruption is pre-mask (kp258)
+- 0x3fffff33 persists despite the setMeasuredDimension negative clamp.
+  Decode: 0x3fffff33 == (-205 as i32) & 0x3fffffff — a negative result of
+  spec arithmetic (UNSPEC 0 height minus ~205px of consumed space in the
+  LinearLayoutManager) masked positive by the MeasureSpec mask BEFORE
+  reaching setMeasuredDimension. The clamp at the store is therefore a
+  no-op for this path. The real leaf is dex layout arithmetic reading
+  not-yet-final dimensions and producing negative intermediate values
+  that the spec mask then inflates — the same circular-measurement
+  ordering problem noted in the spec-clamp comment.
+- Rows still collapse 156 -> 8. Three falsifications complete: memo,
+  dex-setText, negative-clamp. The leaf is the circular measure ordering
+  itself — child measured dims read before they are final.

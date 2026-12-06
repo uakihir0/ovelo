@@ -5759,6 +5759,16 @@ pub(crate) fn call(
                         pseudo_get(vm, this, P_TEXT)
                     );
                 }
+                // Dex TextView.onMeasure reads the mText field and its
+                // Layout objects DIRECTLY — intercepted setText leaves the
+                // dex-side text state empty, so every dex-measured text
+                // leaf sees zero content height (the row-collapse leaf).
+                // Fall through to the dex implementation so the real
+                // fields populate; the pseudo stays authoritative for
+                // host-side measurement/drawing.
+                if std::env::var_os("OVELO_SETTEXT_DEX").is_some() {
+                    return Ok(None);
+                }
             }
             Some(None)
         }
@@ -6763,13 +6773,11 @@ pub(crate) fn call(
                 if r.is_err() && std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
                     text_height_floor(vm, this);
                 }
-                if let Err(_e) = &r {
-                    if crate::dbg_flag("OVELO_MEASDBG") {
-                        static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-                        let n = MER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if n.is_multiple_of(20) {
-                            eprintln!("[measdbg] measure-err h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
-                        }
+                if r.is_err() && crate::dbg_flag("OVELO_MEASDBG") {
+                    static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = MER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n.is_multiple_of(20) {
+                        eprintln!("[measdbg] measure-err h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
                     }
                 }
                 let r = r?;
@@ -6885,8 +6893,14 @@ pub(crate) fn call(
                 let (w, h) = (vint(args.get(1)), vint(args.get(2)));
                 eprintln!("[measdbg] setMeasured h{this} {w:#x}x{h:#x}");
             }
-            pseudo_set(vm, this, P_MEAS_W, V::I32(vint(args.get(1)) & 0x00FF_FFFF));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(vint(args.get(2)) & 0x00FF_FFFF));
+            // AOSP resolveSize never yields negatives, but emulated
+            // arithmetic (LinearLayoutManager reading not-yet-final
+            // dimensions) can produce them — masking a negative into 24
+            // bits inflates it to a 16Mpx monster that poisons every
+            // descendant spec (0x3fffff33 RV height evidence). Clamp at
+            // the store or the garbage never washes out.
+            pseudo_set(vm, this, P_MEAS_W, V::I32(vint(args.get(1)).max(0) & 0x00FF_FFFF));
+            pseudo_set(vm, this, P_MEAS_H, V::I32(vint(args.get(2)).max(0) & 0x00FF_FFFF));
             Some(None)
         }
         "layout" => {
