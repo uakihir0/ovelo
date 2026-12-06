@@ -2070,3 +2070,12 @@ state transitions, which is a separate large feature.
   log getMeasuredHeight reads of row handles during layout passes — the
   corruption is in the read path or in what state persists, not in measure
   arithmetic.
+
+## cont.352 — dampen partial: rows stabilize at 56px, oscillation tamed (kp264)
+- OVELO_MEAS_DAMPEN=1: rows no longer collapse to 8px — they stabilize at
+  56px (h9633 steady across 133 frames) with residual 8/56 oscillation on
+  some rows. EntryActivity reproduction x3 in the same probe. The damper
+  proves the oscillation-noise model but is not the clean fix: correct
+  height is 156, achieved only in the first measurement. The steady-state
+  dex measure genuinely computes smaller heights for bound rows — the
+  remaining gap is real measurement error, not timing noise.
