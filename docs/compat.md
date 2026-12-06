@@ -11538,3 +11538,36 @@ clipboard round-trips through the existing ClipData infrastructure, so
 app-level ClipboardManager readers see shortcut-copied text and vice
 versa. Regression test pseudo_edit_clipboard_shortcuts_copy_cut_paste.
 dexrt 291/291.
+
+cont.309 — osmand boot chain surface (post-index, post-collect-guard)
+
+With host registration indexed and the collection empty-args guard fixed,
+OsmAnd reaches window dispatch inside ~35 s. Remaining chain, innermost
+first: `OsmandApplication.onCreate` throws NPE — a null receiver invoke of
+`Context.createWindowContext` through the desugar shim
+`ToastHelper$1$$ExternalSyntheticApiModelOutline0.m`. The host implements
+`createWindowContext` (android.rs dispatch), so the null is in the receiver
+the shim was captured/invoked with — desugar lambda capture or context
+materialization upstream of ToastHelper is the next leaf. Downstream
+symptoms (probably all rooted in the Application.onCreate failure):
+`FragmentManagerViewModel.setIsStateSaved` null receiver in
+FragmentManager.dispatchResume, MapActivity onCreate NPE.
+## cont.325 — newline insertion in multi-line fields
+
+Typing a line break was impossible: the pseudo-edit rejected all control
+chars and KEYCODE_ENTER carries no unicode. Now enter synthesizes a
+newline in multi-line fields and a typed \n unicode inserts as well.
+Multi-line detection: TYPE_TEXT_FLAG_MULTI_LINE (0x20000) when inputType
+is present, multi-line-capable when absent (plain EditText default);
+single-line inputTypes keep enter for editor actions. Visual proof on
+fossify Notes: "line1"+enter+"line2" renders as two lines
+(docs/captures/notes-newline-cont325.png). Regression test
+pseudo_edit_enter_inserts_newline_when_multiline. dexrt 292/292.
+
+## cont.326 — ctrl+A reflects in the selection pseudos
+
+ctrl+A set only the select-all flag, so getSelectionStart/End still
+reported the old caret. Android's select-all key goes through the same
+selection state as selectAll(); the flag is kept (it tracks length at
+edit time) but the pseudos now mirror the 0..len range immediately.
+dexrt 292/292.

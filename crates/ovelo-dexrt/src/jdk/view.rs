@@ -15959,6 +15959,16 @@ fn dispatch_key_inner(
             let ctrl = meta_state & 0x1000 != 0;
             if ctrl && keycode == 29 {
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(1));
+                // Reflect the selection in the selection pseudos too, so
+                // getSelectionStart/End observe it — Android's ctrl+A
+                // goes through the same selection state as selectAll.
+                let len = pseudo_get(vm, view, P_TEXT)
+                    .or_else(|| attr_find(vm, view, "text"))
+                    .and_then(|v| text_value_string(vm, v))
+                    .map(|t| t.encode_utf16().count() as i32)
+                    .unwrap_or(0);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(0));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(len));
                 return Ok(true);
             }
             let text = pseudo_get(vm, view, P_TEXT)
@@ -15996,6 +16006,18 @@ fn dispatch_key_inner(
                     }
                 }
                 text.chars().count()
+            };
+            let multiline = match attr_positive_int(vm, view, "inputType") {
+                Some(ty) => ty & 0x20000 != 0,
+                None => true,
+            };
+            // Enter inserts a line break in multi-line fields when no
+            // editor action consumes it — the key itself carries no
+            // unicode, so synthesize it here.
+            let unicode = if keycode == 66 && unicode == 0 && multiline {
+                10
+            } else {
+                unicode
             };
             let mut lo = u16_to_char(ss.min(se));
             let mut hi = u16_to_char(ss.max(se));
@@ -16083,7 +16105,11 @@ fn dispatch_key_inner(
                     let final_len = chars.len() - (hi - lo) + ins.len();
                     let capped = attr_positive_int(vm, view, "maxLength")
                         .is_some_and(|max| final_len as i32 > max);
-                    if !ch.is_control() && !capped {
+                    // Newlines are text in multi-line fields: the
+                    // is_control blanket reject otherwise makes it
+                    // impossible to enter a line break at all.
+                    let allowed = !ch.is_control() || (ch == '\n' && multiline);
+                    if allowed && !capped {
                         notif_start = lo;
                         notif_removed = hi - lo;
                         notif_added = ins.len();
