@@ -1974,6 +1974,25 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/webkit/WebSettings;" {
+        match name {
+            // A plausible desktop UA — apps concatenate this into request
+            // headers; null would NPE their sync setup.
+            "getDefaultUserAgent" => Some(Some(jstr(
+                vm,
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            ))),
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/webkit/CookieManager;" {
+        match name {
+            // Single shared cookie jar — in-memory only, no persistence.
+            "getInstance" => Some(Some(host(vm, "Landroid/webkit/CookieManager;", HostState::Empty))),
+            "setCookie" | "removeAllCookie" | "removeSessionCookie" | "flush"
+            | "setAcceptCookie" | "acceptCookie" | "setAcceptThirdPartyCookies" => Some(None),
+            "getCookie" => Some(Some(V::Ref(0))),
+            _ => Some(Some(V::I32(1))),
+        }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
         fn mime_of(ext: &str) -> Option<&'static str> {
             Some(match ext {
@@ -2943,6 +2962,8 @@ pub(crate) fn call(
         // `maxSize <= 0` before image fetching even starts.
         match name {
             "getMemoryClass" => Some(Some(V::I32(256))),
+            // No monkey/exerciser drives the input — always false.
+            "isUserAMonkey" => Some(Some(V::I32(0))),
             "getLargeMemoryClass" => Some(Some(V::I32(384))),
             "isLowRamDevice" => Some(Some(V::I32(0))),
             // Contract: a list of exit-reason records, possibly empty —
@@ -4792,6 +4813,12 @@ pub(crate) fn call(
         // single-process, so ids are constants and most calls have
         // libcore fallbacks that never reach here.
         match name {
+            // Environment lookups: no guest-visible variables are set on a
+            // desktop host, so null is the contract-correct answer for every
+            // name; setenv is absorbed — the process environment is not a
+            // guest-observable surface here.
+            "getenv" => Some(Some(V::Ref(0))),
+            "setenv" => Some(None),
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
             }
@@ -15792,6 +15819,30 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ) => Some(None),
         // static getComplexUnit(int data): bits 4-7 hold the unit —
         // COMPLEX_UNIT_SHIFT/MASK per the platform constant layout.
+        // Instance dimension read: the value the typed-value carries in
+        // its data field, scaled is unnecessary — guests use this for
+        // already-complex dimensions. Static applyDimension falls out of
+        // the same densityless host metrics the inflater uses.
+        ("Landroid/util/TypedValue;", "getDimension") => {
+            let data = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => {
+                        let keys = vm.field_keys_named("data", "I");
+                        match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                keys.iter().find_map(|(_, k)| fields.get(k).copied())
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::F32(crate::res::complex_to_float(data as u32))))
+        }
         ("Landroid/util/TypedValue;", "getComplexUnit") => {
             let data = args.first().copied().map(i32v).unwrap_or(0);
             Some(Some(V::I32((data >> 4) & 0xf)))
@@ -18111,13 +18162,34 @@ fn graphics_call(
             let want = args.get(1).copied().map(i32v).unwrap_or(0);
             let mut found = V::Ref(0);
             if let Some(V::Ref(this)) = args.first() {
-                if let Some(V::Ref(layers)) = pseudo_get(vm, *this, P_LAYERS) {
-                    if let Some(Obj::Array { data, .. }) = vm.heap.get(layers) {
-                        for d in data.clone() {
-                            if let V::Ref(dh) = d {
-                                if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
-                                    found = d;
-                                    break;
+                // The layers array may live on a sibling object rather than
+                // the receiver: mutate()/constantState sharing hands the app
+                // a different drawable instance than the one inflation
+                // stamped (keyboard preview backgrounds crash on this).
+                // Fall back to a one-level field walk for the carrier.
+                let mut carriers = vec![*this];
+                if pseudo_get(vm, *this, P_LAYERS).is_none() {
+                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                        vm.heap.get(*this)
+                    {
+                        for v in fields.values() {
+                            if let V::Ref(nh) = v {
+                                if *nh != 0 && pseudo_get(vm, *nh, P_LAYERS).is_some() {
+                                    carriers.push(*nh);
+                                }
+                            }
+                        }
+                    }
+                }
+                'outer: for c in carriers {
+                    if let Some(V::Ref(layers)) = pseudo_get(vm, c, P_LAYERS) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(layers) {
+                            for d in data.clone() {
+                                if let V::Ref(dh) = d {
+                                    if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
+                                        found = d;
+                                        break 'outer;
+                                    }
                                 }
                             }
                         }
@@ -19970,6 +20042,10 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
         return None;
     };
     match name {
+        // Lifecycle-callback registration: the androidx fragment host path
+        // drives lifecycle directly; registered app-level observers are
+        // rare and never load-bearing for boot, so registration absorbs.
+        "registerFragmentLifecycleCallbacks" | "unregisterFragmentLifecycleCallbacks" => Some(None),
         "beginTransaction" => {
             let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
             crate::jdk::pseudo_set(vm, tx, P_FRAG_TX_FM, V::Ref(fm));
