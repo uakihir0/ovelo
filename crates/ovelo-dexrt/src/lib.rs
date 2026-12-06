@@ -10685,6 +10685,34 @@ impl Vm {
     }
 
     fn exec_frame_inner(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Exit-tracing wrapper: for XDBG-matched methods print both entry
+        // and exit — coroutine/collector chains die silently inside dex
+        // frames, and entry-only evidence cannot tell "never entered"
+        // apart from "entered and never returned".
+        static XDBGW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        let traced = match XDBGW.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
+            Some(f) if std::env::var_os("OVELO_EXEXIT").is_some() => {
+                let eff = self.describe_method(loc.midx);
+                if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
+                    Some(eff)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let out = self.exec_frame_inner_impl(loc, args);
+        if let Some(eff) = traced {
+            eprintln!("[exec] exit {eff} -> {}", match &out {
+                Ok(Some(v)) => format!("ok{v:?}"),
+                Ok(None) => "ok(none)".to_string(),
+                Err(_e) => "ERR".to_string(),
+            }.chars().take(80).collect::<String>());
+        }
+        out
+    }
+
+    fn exec_frame_inner_impl(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
             let eff = self.describe_method(loc.midx);
