@@ -3318,3 +3318,38 @@ Next candidates if 1: java.util.Stack host push/peek misbehavior on
 second use, or silent exception in the push/cast path that kills the
 coroutine without a trace (the throw path itself may be broken —
 cont.355's silent misexecution).
+
+## cont.409 — ROOT CAUSE FIXED: java.util.Stack.push void return killed the nested-group parse
+
+THE LEAF, after a weeks-long chain (cont.394-408): the host implementation
+of java.util.Stack.push answered void. Java's Stack.push returns the
+pushed item, so dex callers emit move-result-object after the invoke.
+The first push (root group, case 10) survived on register-pressure luck;
+the second push (nested group, case 11) read the void result into a live
+slot, silently corrupting the frame — the parse coroutine died with no
+exception, no spin, no dex-step samples: the signature matched every
+observation (deterministic stop at RAF next#64 Start(Group), quantum-
+independent, invisible in stall samples).
+
+Evidence chain that isolated it: full EXDBG trace (kp351) showed the
+complete sequence addChildGroup -> setIndexInParent -> setParent and then
+nothing but kotlinx scheduler polling — the only operation between
+setParent and the next expected entry (switchContext) is ctxGroups.push,
+a host call invisible to the tracer.
+
+FIX: host Stack.push now returns args[1] when the receiver is a
+java.util.Stack. Regression test stack_push_returns_the_pushed_item.
+Tests 297/297. Merged.
+
+VERIFIED END-TO-END:
+- nested1 vault (kp356): parse completes — RAF 116 events, EndDocument,
+  "Stop retrieving database content", the nested entry "NestedEntry"
+  parses, GroupActivity starts, database save works.
+- flat7 vault (kp357): "Stop retrieving database content... 118 ms",
+  database saved — no regression.
+
+This was never a parse-logic bug at all: the constraintlayout solver
+churn, the "nested group" correlation, the flat7 non-determinism — all
+downstream or independent. The constraintlayout measure churn leaf
+(unlock screen) remains REAL and open — it just wasn't what killed the
+parse.
