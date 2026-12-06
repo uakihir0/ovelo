@@ -12379,4 +12379,37 @@ staleness is mechanically confirmed and the leaf reduces to WHY the
 update doesn't run (observation starvation in the modifier-update scope).
 If it does update, the leaf is inside the node's read of it — smaller
 still. Implement failing-first with a synthetic dex object in dexrt tests.
+## cont.364 — MECHANICAL CONFIRMATION: the key-input node's value field is never updated after construction
+
+OVELO_TRACE_FIELD=value over the abcd+del run (84574 ftrace lines): the
+only iputs to `TextFieldKeyInput.value` in the entire run are the four
+constructor-time writes (objects h72893/h83819 ← h72529 initial empty,
+h78077 ← h78186, h63389 ← h63591 — all pre-typing values). ZERO post-init
+writes — during four keystrokes that provably recompose the field
+(render updates correctly), the key-input modifier node never receives
+the fresh TextFieldValue. Capture-staleness is no longer a theory: the
+modifier-update write path simply never executes in this runtime.
+
+Crucially this also implies the text render does NOT depend on the
+composition re-executing the modifier chain — the render pipeline reads
+state through a deferred path (layout/draw-phase or the recomposition
+pump), while composition-phase captures like the key-input node are only
+refreshed when the modifier block re-executes. Why it never re-executes
+is the remaining leaf, with two candidates now sharply separated: (a)
+the restart scope for CoreTextField never re-runs the modifier
+construction (observation starvation in the composition scope — the
+cont.343 mechanism in dex), or (b) the chain re-runs but the modifier
+element equality comparison in dex falsely reports unchanged, so the
+apply phase skips the node update. Discriminator: trace iput on the
+modifier ELEMENT's value field — elements reconstruct per recomposition
+in case (b) but not in case (a). Also note the delete's alien old-value
+h65209 does not match ANY construction-time value handle either —
+consistent with the node value being the initial empty object whose
+state the delete arithmetic then round-trips.
+
+The input-connection routing fix (cont.360) remains correct regardless —
+it is the faithful IME path. This leaf now explains why compose hard-key
+editing could never have worked through the dex key-input chain, and very
+likely why selection handles/caret positioning misbehave in compose
+fields (same capture machinery).
 
