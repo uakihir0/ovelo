@@ -2205,3 +2205,9 @@ state transitions, which is a separate large feature.
 - repost-cap drops = 0 — cap never engaged even at 400, meaning TextInputLayout$3 reposts go through a path OTHER than enqueue_runnable (likely enqueue_runnable_delayed via postDelayed, or distinct instances). Cap is ineffective as implemented — either extend to delayed path or revert.
 - Massive simplification of the kotlinx leaf: coroutines DO work in general — unlock/decrypt/parse/GroupActivity-load all complete, requiring many successful resumptions. The failure is narrow: specific continuations never resume. Prime suspects now: (a) Dispatchers.IO worker-attributed continuations specifically (main-attributed ones work — that's how UI updates happen), (b) the DispatchedContinuation resume path losing the task when the worker thread's park/retire logic misclassifies it.
 - Next: trace ONE failing continuation end-to-end — pick the snackbar dismiss or a single onActionRun — with targeted logging of dispatch→enqueue→drain→invoke for IO-attributed tasks specifically.
+
+## cont.371 — Next-window starting points (context banked)
+
+- kotlinx dispatch sites: jdk/mod.rs:853/862 (dispatch→enqueue_runnable main=true), :952/:971 (delayed), :3138 (Main dispatcher). The IO dispatcher dispatch must be near :3138 — audit what `on_main` value IO-attributed continuations get and trace one failing IO continuation end-to-end (dispatch→enqueue→drain→invoke) with a targeted handle filter.
+- repost-cap: extend to enqueue_runnable_delayed or revert — currently ineffective (0 engagements).
+- All other state through cont.370 in this file; memory entries synced.
