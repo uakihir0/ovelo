@@ -69,7 +69,7 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
-const P_ZONED_OFF: u32 = u32::MAX - 1062;
+const P_ZONED_OFF: u32 = u32::MAX - 5066;
 
 /// Host timezone offset in milliseconds at the given epoch instant,
 /// resolved through libc localtime — correct for the host zone

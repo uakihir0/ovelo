@@ -1594,6 +1594,26 @@ pub(crate) fn pull_call(
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    // `setInput` transitions the parser into text-parse mode regardless of
+    // how it was minted: `android.util.Xml.newPullParser` creates a bare
+    // host object (the factory path creates an empty TextXml), so without
+    // hoisting this above the state check the binary-resource branch
+    // absorbed the call and the parser sat at END_DOCUMENT forever —
+    // phyphox experiments loaded zero titles.
+    if name == "setInput" {
+        if let Some(V::Ref(reader)) = args.get(1).copied() {
+            if let Some(text) = read_reader_text(vm, reader) {
+                let events = parse_text_xml(&text);
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    *state = HostState::TextXml {
+                        events: std::rc::Rc::new(events),
+                        pos: 0,
+                    };
+                }
+            }
+        }
+        return Ok(Some(None));
+    }
     if matches!(
         vm.heap.get(h),
         Some(Obj::Host {
