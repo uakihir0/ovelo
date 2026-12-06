@@ -2079,3 +2079,16 @@ state transitions, which is a separate large feature.
   height is 156, achieved only in the first measurement. The steady-state
   dex measure genuinely computes smaller heights for bound rows — the
   remaining gap is real measurement error, not timing noise.
+
+## cont.353 — UNIFYING LEAF: RV fill infinite loop starves everything (kp266)
+- METHDBG on the nested-stall probe: the tail of the log is an infinite spin
+  inside `LinearLayoutManager$LayoutState.next` — the RecyclerView fill loop.
+  Rows measuring zero/degenerate height never fill the viewport, so the fill
+  loop scrapes forever at 99% CPU — and because the VM is cooperatively
+  scheduled, the decrypt/parse coroutine starves: the "nested-group parse
+  stall" is not a parser bug at all but measure-churn starvation. The flat
+  vault parses only because its lighter content completes in the gaps.
+- This unifies three leaves: the thin-row collapse (cause), the active-time
+  invalidate churn (same fill loop), and the parse/kotlinx starvation
+  (symptom). Fixing the degenerate row measurement is the highest-leverage
+  fix in the project.
