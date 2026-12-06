@@ -3661,3 +3661,10 @@ NEXT PROBE (decisive): OVELO_THROWDBG=1 + EXDBG=emit — catch the exact
 swallowed exception with class+message; or EXDBG=getProgressMessage.
 THE FIX depends on what the exception is. This is currently THE leaf
 blocking panel dismiss + possibly row visibility.
+## cont.426 — kp375 RUNNING: THROWDBG=1 + EXDBG=getProgressMessage
+
+When done: grep kp375.log for throw/exception lines near emit entries —
+the swallowed exception inside the emit death window (cont.425) should
+surface with class+message. That determines the fix. If getProgressMessage
+entries appear and return cleanly, the death is in Show construction or
+setValue instead — narrow further with EXDBG=MutableStateFlow.
