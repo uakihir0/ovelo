@@ -11136,3 +11136,26 @@ as a payoff direction. Remaining unexplained census anomaly for the next
 unit: `Landroidx/camera/view/PreviewView$1;.current()V` x1531 in a mail
 client's boot+nav window — either misattributed method resolution or a
 genuinely wrong hot path.
+
+### cont.306 addendum — mechanism correct for mainstream case; antennapod is an oddball
+
+Further arsc/source archaeology:
+- The manifest parser correctly extracts per-activity themes (earlier
+  suspicion of a parser gap was a verification artifact — count is 5).
+- Theme.SplashScreen defines postSplashScreenTheme as `?android:attr/theme`
+  (dt=0x02 data=0x01010000) — a framework-attr reference that resolves
+  nowhere useful in any chain. Antennapod never overrides it in XML, so even
+  perfect chase semantics yield nothing for this app.
+- The documented mainstream pattern ("This is required" per the official
+  splashscreen guide) is `<item name="postSplashScreenTheme">@style/Theme.App</item>`
+  — a direct dt=0x01 theme reference — which the mechanism handles correctly.
+- Antennapod's actual theme correction must happen in dex code
+  (installSplashScreen or explicit setTheme) — but setTheme is never called
+  in probes. That dex-side mystery is the remaining leaf for this app
+  specifically: either installSplashScreen's resolution fails silently in
+  the guest, or MainActivity uses a pattern we don't yet model.
+- Additional structural note: the splash base chain v29+ parents into
+  FRAMEWORK themes (0x0103xxxx) which don't exist in the app arsc —
+  style_item dead-ends there by construction. Framework theme tables would
+  be needed for full fidelity, but material attrs wouldn't resolve through
+  framework-only chains anyway.
