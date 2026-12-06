@@ -3709,6 +3709,16 @@ pub(crate) fn call(
                 None => V::I32(len),
             }))
         }
+        "selectAll" if is_edit_text(vm, this) => {
+            let len = pseudo_get(vm, this, P_TEXT)
+                .or_else(|| attr_find(vm, this, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .map(|t| t.encode_utf16().count() as i32)
+                .unwrap_or(0);
+            pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(0));
+            pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(len));
+            Some(None)
+        }
         "setSelection" if is_edit_text(vm, this) => {
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))

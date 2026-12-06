@@ -12898,6 +12898,14 @@ mod tests {
         key(&mut vm, 112);
         assert_eq!(sel(&mut vm, view), (1, 1));
 
+        // selectAll selects the whole text; the next char replaces it.
+        vw::call(&mut vm, "Landroid/widget/EditText;", "selectAll", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        assert_eq!(sel(&mut vm, view), (0, 1));
+        type_str(&mut vm, "Q");
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
         // Insertion after movement lands at the caret.
         key(&mut vm, 122);
         type_str(&mut vm, "Z");
@@ -12909,7 +12917,7 @@ mod tests {
             Some(crate::value::Obj::Host {
                 state: crate::value::HostState::StrBuf(s),
                 ..
-            }) => assert_eq!(s, "Zc"),
+            }) => assert_eq!(s, "ZQ"),
             other => panic!("editable must be a StrBuf host, got {other:?}"),
         }
     }

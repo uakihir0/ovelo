@@ -11522,3 +11522,9 @@ Three small landings in the same input-editing area:
 
 dexrt 290/290, clippy clean, notes-typing-verify exit 0 re-verified on
 the final binary.
+
+## cont.323 — selectAll host bridge
+
+TextView.selectAll() now selects the whole text (0..len) through the
+selection pseudos — the next typed char replaces everything, matching
+Android. Covered in the caret-keys regression test. dexrt 290/290.
