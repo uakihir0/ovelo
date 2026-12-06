@@ -13156,3 +13156,16 @@ Interaction-tap sweep across 8 heavy apps (anki/tasks/wikipedia/2048/
 aegis/fdroid/antennapod/fossify-filemanager): zero stubs, zero crashes
 — the boot+interaction surface is saturating; remaining known gaps are
 structural (FlutterJNI, camera hardware, JNA) or the deep resolver leaf.
+
+cont.334 — Drawable.onStateChange host impl; interface-inherited-resolution leaf
+
+antennapod's BadgeDrawable exercises two distinct resolution paths:
+super.onStateChange resolves cleanly to the framework declaration (now
+implemented — returns false per AOSP) while TextDrawableHelper's
+invoke-interface of getState lands on the abstract interface methodref
+because the implementation is inherited from framework Drawable rather
+than declared in guest dex. The receiver-class retry fallback at the
+stub site walks host+dex supers, yet the interface-keyed host arm still
+did not catch it — the chain walk or the jdk::call probe for guest
+interface owners needs one more instrumentation round (the repro is
+timing-sensitive: the badge view inflation is not deterministic).
