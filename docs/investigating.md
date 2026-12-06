@@ -2554,3 +2554,59 @@ is exonerated and the leaf is navigation-internal.
   DispatchedCoroutine,withContext to catch which resumption is never
   dispatched; then inspect the kotlinx DispatchedCoroutine completion path in
   the dexrt (worker-drain or main-pinning of the parent resumption).
+||||||| ebd41837
+
+## cont.384 — INPUT EXONERATED END-TO-END: navigate() fires per pill tap; leaf is destination-materialization or targeting (k9nav11/k9nav12/k9throw2)
+
+The decisive correlation: with NavControllerImpl.navigate traced against touch events,
+EVERY pill tap (a1 up at 178,213) is followed within lines by the same navigate pair
+the working level-1 tap produces — while the control run (single level-1 tap, then
+idle) shows ZERO further navigates, proving the post-tap navigates are tap-caused,
+not spontaneous. The redundant second level-1 tap (coords now over empty level-2 area)
+produces NO navigate — consistent. THE ENTIRE INPUT CHAIN WORKS POST-NAV: hit-test,
+entity dispatch, gesture coroutine launch, press/release processing, click invocation,
+and navigate() itself. The hit-test entity leaf that anchored months of investigation
+is dead — there is no input failure at all. The remaining leaf is one of:
+(a) navigation DESTINATION never materializes — navigate() fires but the sign-in
+destination's composition/render silently produces nothing visible (no correlated
+exception storm: throwdbg shows only the usual disposal noise — no
+NoDefinitionFoundException this run, JobCancellationException ×3 at most), or
+(b) the taps hit the WRONG clickable — some element whose navigation targets the
+current or a failing destination (coordinate vertical calibration was never
+empirically established — the level-1 y480 success does not constrain level-2 y
+because the content scale/offset is uncertain). Discriminating experiment: capture
+the navigate route argument — navigate's string/route arg needs handle-content
+tracing beyond MTRACEA's handle ids; alternative cheaper discriminator: tap a
+known-distinct target ("Sign in with Thundermail" — visually separated at capture
+y~400) and check whether the navigate pattern/destination differs, plus horizontal
+extent calibration of the level-1 button (its hit bounds are knowable from
+single-tap hit/miss runs). NOTE for harness design: every future input investigation
+must start from the null hypothesis that input works — the failure is downstream.
+
+## cont.385 — COMPLETE INPUT EXONERATION: pill taps navigate to the CORRECT destination; leaf is AccountSetup composition (k9nav14)
+
+String-content argument tracing (MTRACEA extended to print string arg contents)
+settles everything: the level-1 tap navigates to ThundermailRoute.AddAccount
+(correct), and EVERY pill tap navigates to
+`ThundermailRoute.AccountSetup?accountId=null&basePath=app%3A%2F%2Faccount` —
+the CORRECT destination for "Add an email account". Input is exonerated totally:
+targeting, hit-test, gestures, click, navigation — all correct end-to-end.
+The leaf is definitively: the AccountSetup destination never composes/renders —
+navigate() fires correctly but the screen never changes. Candidate mechanisms in
+order: (a) the destination's composition aborts — Koin injection failure for the
+AccountSetup viewmodel (the cont.256 NoDefinitionFoundException lead returns —
+it fires exactly once per boot in some runs), (b) navigation-state snapshot
+invalidation does not propagate to the NavHost recomposition — though level-1
+navigation recomposed fine, so it would have to be a per-second-navigation
+breakdown (the recomposition-machinery family yet again), (c) the route's
+`accountId=null` argument parsing fails in dex (kotlinx.serialization of the
+route args — the NoSuchFieldException cluster is exactly this machinery!) and
+the destination never enters the backstack. NOTE (c) is concrete and testable:
+kotlinx.serialization route-arg parsing is precisely the reflection machinery
+throwing NoSuchFieldException×16-18 per boot — if serialization of the
+AccountSetup route fails, navigation silently no-ops. This is now the prime
+suspect: the census anomaly and the navigation leaf may be THE SAME BUG.
+Next probe: trace the backstack mutation (NavControllerImpl backstack add) after
+the pill navigate vs the level-1 navigate — if the backstack never grows for
+AccountSetup, the failure is inside navigate()'s argument/route resolution (c);
+if it grows, the failure is composition/render (a/b).

@@ -8095,7 +8095,19 @@ impl Vm {
                                         match a {
                                             V::I32(i) => s.push_str(&format!(" i{i}")),
                                             V::I64(i) => s.push_str(&format!(" j{i}")),
-                                            V::Ref(h) => s.push_str(&format!(" h{h}")),
+                                            V::Ref(h) => {
+                                                // String-typed args print
+                                                // their content (route names,
+                                                // class names) — the handle
+                                                // alone is meaningless for
+                                                // navigation tracing.
+                                                if let Some(Obj::Str(sv)) = self.heap.get(*h) {
+                                                    let snip: String = sv.chars().take(120).collect();
+                                                    s.push_str(&format!(" S=\"{snip}\""));
+                                                } else {
+                                                    s.push_str(&format!(" h{h}"));
+                                                }
+                                            }
                                             V::F32(x) => s.push_str(&format!(" f{x}")),
                                             V::F64(x) => s.push_str(&format!(" d{x}")),
                                         }
