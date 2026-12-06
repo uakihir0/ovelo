@@ -12424,15 +12424,41 @@ Next probe: compare invalidation behavior between the working nav-state
 writes and the broken field-value writes — the difference is the fix.
 The input-connection routing (cont.360) remains the correct IME-faithful
 behavior regardless; this leaf still blocks selection/caret correctness.
-## cont.448 — host-IO dispatcher bypass regresses K-9 navigation; reverted to opt-in
 
+cont.314 — activity attachBaseContext wiring + appcompat boolean leaf
+
+Real Android runs attachBaseContext(base) before onCreate on every
+activity; ovelo instantiated activities straight into lifecycle
+callbacks, so overrides never ran — the systemic gap behind osmand's
+`app` field staying null (assigned in the osmand base-activity chain's
+attachBaseContext) and Koin-style base-context initialization in K-9.
+Now wired at both instantiation sites (initial launcher activity in the
+guest-dispatch closure, and drain_pending_activity transitions) with the
+application object as base, mirroring the boot-time application attach;
+failures are non-fatal (printed) like the existing application path.
+Regression-clean: k9/wikipedia boot depth and crash counts unchanged.
+
+Surfaced leaf (next target, blocks ALL appcompat activities):
+`AppCompatActivity.attachBaseContext` crashes mid-override in
+`AppCompatDelegate.isAutoStorageOptedIn` — `Boolean.booleanValue()`
+invoked on a null/scalar receiver. The androidx chain reads
+`serviceInfo.metaData.getBoolean("autoStoreLocales")`; when metaData is
+null or the box never lands in `sIsAutoStoreLocalesOptedIn`, the
+unboxing at return NPEs. metaData plumbing exists (P_METABUNDLE +
+iget mapping at mod.rs:4060) so the divergence is subtler — candidates:
+static-field null representation (I32(0) vs Ref(0) in registers),
+getServiceInfo long-flags signature variants, or the boxing invoke of
+Boolean.valueOf not reaching lang.rs. The exception is non-fatal in
+ovelo but the override body dies before base activities finish setup —
+same net behavior as pre-wiring for affected apps, correct semantics
+for everything else.
+## cont.448 — host-IO dispatcher bypass regresses K-9 navigation; reverted to opt-in
 Regression bisect after the restart: typing-verify.sh failed 3x
 consecutively at exit 2 (stuck on the add-account screen — the pill tap
 at (178,236) never navigates; welcome taps at (173,480) still work).
 Log evidence (/tmp/tv444.log): every keystroke dispatches with
 `focused_edit=None` / `input conn h0` because the email-entry screen is
 never reached.
-
 Candidate range was 37462001..HEAD (13 commits — parallel-session work).
 Prime suspect 21bfa26f "graduate kotlinx dispatcher host bypass to
 default" (routing all kotlinx dispatch/dispatchYield through the host
@@ -12440,7 +12466,6 @@ runnable queue unconditionally). Experiment: `git revert --no-commit
 21bfa26f` (restores the OVELO_HOSTIO flag gates), rebuild,
 typing-verify.sh → **exit 0, PASS, 16/16 keys, text span 158px** —
 single-variable bisect confirms the bypass-as-default is the regression.
-
 Mechanistic reading: the bypass was verified only against the keepassdx
 vault-open path (onActionFinished 2x vs 0x) but never against the K-9
 compose guards. Routing IO dispatch through the host queue alters
@@ -12450,8 +12475,6 @@ CoroutineScheduler losing resumptions (the leaf the bypass papers over)
 is real but keepassdx-specific evidence so far — the bypass is NOT sound
 as a default. Restored as opt-in: keepassdx probes should run with
 OVELO_HOSTIO=1.
-
 Commands: `git revert --no-commit 21bfa26f`; `cargo build -p ovelo-cli`;
 `bash tools/typing-verify.sh /tmp/tv446.png /tmp/tv446.log` → exit 0.
 Guards following in cont.449.
-
