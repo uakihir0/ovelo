@@ -1940,3 +1940,14 @@ state transitions, which is a separate large feature.
 - Probe-hygiene note: input probes MUST NOT overlap — kp249 (MEASDBG, no
   script) overlapped kp248 and its idle vault-picker window polluted
   screenshots. Kill all ovelo-copy before launching any probe.
+
+## cont.341 — EntryActivity reproduction + row-render gap visual evidence (kp250)
+- kp250 (clean single probe, rapid-fire clickview) REPRODUCED the breakthrough:
+  row ConstraintLayout found (h422755), performClick dispatched, EntryActivity
+  started — deterministic scripting is now reliable.
+- Visual evidence captured (docs/evidence/keepassdx-groupactivity-rows-invisible-kp250.png):
+  GroupActivity renders toolbar title "Passwords (V2 - KDBX4.0)", "Database
+  opened" overlay, orange lock FAB — but the entry-list content area is EMPTY
+  dark. Rows exist in the view tree (clickview resolves them) yet never draw —
+  the rendering leaf, not the input leaf, is now the visual blocker: rows
+  measure thin (8px parent chain) and/or never re-measure post-bind.
