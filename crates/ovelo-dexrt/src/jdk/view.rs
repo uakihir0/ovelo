@@ -6899,8 +6899,21 @@ pub(crate) fn call(
             // bits inflates it to a 16Mpx monster that poisons every
             // descendant spec (0x3fffff33 RV height evidence). Clamp at
             // the store or the garbage never washes out.
-            pseudo_set(vm, this, P_MEAS_W, V::I32(vint(args.get(1)).max(0) & 0x00FF_FFFF));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(vint(args.get(2)).max(0) & 0x00FF_FFFF));
+            let fw = vint(args.get(1)).max(0) & 0x00FF_FFFF;
+            let fh = vint(args.get(2)).max(0) & 0x00FF_FFFF;
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                // Row-collapse tracer: log only meaningful height transitions
+                // (large -> small) so the write that collapses rows is visible.
+                if prev >= 100 && fh < prev / 2 {
+                    eprintln!(
+                        "[measdbg] COLLAPSE h{this} {} {prev} -> {fh}",
+                        crate::jdk::class_of(vm, V::Ref(this))
+                    );
+                }
+            }
+            pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
+            pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
             Some(None)
         }
         "layout" => {
