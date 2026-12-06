@@ -12097,7 +12097,25 @@ fn socket_factory_call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
-    let tls = class == "Ljavax/net/ssl/SSLSocketFactory;";
+    // TLS-ness belongs to the receiver, not the declared method-reference
+    // owner: `createSocket` is declared on the abstract SocketFactory base,
+    // so a virtual call on an SSLSocketFactory arrives with
+    // class = javax/net/SocketFactory. Real Android returns an SSLSocket
+    // regardless — typing by the declared owner minted plain sockets that
+    // then failed the app's own check-cast (K-9 DefaultTrustedSocketFactory
+    // clinit crash).
+    let recv_tls = match args.first() {
+        Some(V::Ref(h)) => match vm.heap.get(*h) {
+            Some(Obj::Host { desc, .. }) => crate::jdk::desc_is_a(desc, "Ljavax/net/ssl/SSLSocketFactory;"),
+            Some(Obj::Instance { class_idx, .. }) => vm
+                .type_desc_of(*class_idx)
+                .map(|d| crate::jdk::desc_is_a(&d, "Ljavax/net/ssl/SSLSocketFactory;"))
+                .unwrap_or(false),
+            _ => false,
+        },
+        _ => false,
+    };
+    let tls = class == "Ljavax/net/ssl/SSLSocketFactory;" || recv_tls;
     Ok(match name {
         "getDefault" => Some(Some(host(vm, class, HostState::Empty))),
         "createSocket" => {
@@ -12186,6 +12204,38 @@ mod stream_forward_tests {
             methods: vec![],
         }]);
         Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // K-9 DefaultTrustedSocketFactory clinit threw
+    // `check-cast Ljava/net/Socket; -> Ljavax/net/ssl/SSLSocket;` at boot:
+    // createSocket is invoked through the abstract base-class method
+    // reference (owner javax/net/SocketFactory) on an SSLSocketFactory
+    // receiver, and the tls decision keyed on the *declared* owner —
+    // minting a plain-Socket-desc result that real Android types as
+    // SSLSocket. The receiver's runtime type must decide.
+    #[test]
+    fn ssl_create_socket_through_base_class_reference_is_ssl_typed() {
+        let mut vm = bare_vm();
+        let factory = vm.alloc_host("Ljavax/net/ssl/SSLSocketFactory;", HostState::Empty);
+        let r = socket_factory_call(
+            &mut vm,
+            "Ljavax/net/SocketFactory;",
+            "createSocket",
+            "()Ljava/net/Socket;",
+            &[V::Ref(factory)],
+        );
+        let sock = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createSocket must be handled"),
+        };
+        let V::Ref(h) = sock else { panic!("socket must be a ref") };
+        match vm.heap.get(h) {
+            Some(Obj::Host { desc, .. }) => assert_eq!(
+                desc, "Ljavax/net/ssl/SSLSocket;",
+                "ssl factory must mint ssl sockets even through the base-class ref"
+            ),
+            other => panic!("socket host object missing: {other:?}"),
+        }
     }
 
     // java.security.KeyStore empty-store semantics: getInstance accepts the

@@ -11860,3 +11860,21 @@ verification problem: the email field may simply never appear because the sign-i
 destination never composes — or because taps land on the wrong element. The
 typing-verify harness stays blocked on that downstream leaf, not on input.
 >>>>>>> a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
+
+## cont.338 — TLS socket typed by receiver, not declared owner: K-9 boot ClassCastException eliminated
+
+**Bug**: `SSLSocketFactory.createSocket` is declared on the abstract `javax.net.SocketFactory`
+base, so a virtual invocation carries the base-class method reference. The host implementation
+keyed TLS-ness on the *declared* owner and minted a plain-`java.net.Socket`-typed object; K-9's
+`DefaultTrustedSocketFactory.<clinit>` then died on its own `check-cast … -> SSLSocket` (observed:
+`[throwdbg] vm-throw Ljava/lang/ClassCastException; (check-cast Ljava/net/Socket; -> Ljavax/net/ssl/SSLSocket;)`
+at the clinit, boot census cont.332). Real Android returns an SSLSocket regardless of the static
+reference type. **Fix**: `socket_factory_call` derives TLS-ness from the receiver's runtime type
+(host desc or dex instance class, via `desc_is_a`) in addition to the declared owner.
+**Evidence**: failing-first test `ssl_create_socket_through_base_class_reference_is_ssl_typed`
+— before fix: `left: "Ljava/net/Socket;"` vs `right: "Ljavax/net/ssl/SSLSocket;"` FAILED;
+after fix PASS. Boot re-census (`OVELO_THROWDBG=1 ./target/debug/ovelo run com.fsck.k9`, 35s):
+**ClassCastException count 0** (was 1 per boot); remaining fingerprint unchanged —
+NoSuchFieldException×16, AbortFlowException×14, ClassNotFoundException×11, NoSuchMethodException×3.
+dexrt **296/296**, framework 26/26 green. Impact: K-9's TLS socket factory now initializes —
+a prerequisite for any credentialed mail-sync exercise.
