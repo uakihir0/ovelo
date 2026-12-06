@@ -2092,3 +2092,13 @@ state transitions, which is a separate large feature.
   invalidate churn (same fill loop), and the parse/kotlinx starvation
   (symptom). Fixing the degenerate row measurement is the highest-leverage
   fix in the project.
+
+## cont.354 — row heights CORRECT at 56px; draw leaf remains (kp267)
+- content-height floor (42 fires): rows stabilize at 56px — re-evaluation:
+  56px is the CORRECT row height (MaterialCardView 48 + margins 8); the 156
+  measurements were the edit-mode card content. The degenerate 8px collapse
+  is FIXED. EntryActivity repro x3 in the same probe.
+- Visual: GroupActivity renders title + "Database opened" overlay but rows
+  still do not draw despite correct heights/visibility — the draw leaf is
+  now isolated from measurement. Also the overlay itself should auto-
+  dismiss (kotlinx continuation leaf) and may cover the list.
