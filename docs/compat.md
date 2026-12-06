@@ -10785,5 +10785,14 @@ inflation) is dex-side material logic with deep dependencies. NEXT: trace
 whether the BottomNavigationView constructor completes and whether
 BottomNavigationMenuView is ever added as a child; if the constructor runs,
 the gap is in the menu presenter chain (MenuBuilder.addMenuPresenter /
-BottomNavigationPresenter). This is the same class of deep-inflation work
+BottomNavigationPresenter). TRACED FURTHER: the presenter chain executes —
+NavigationBarPresenter.initForMenu, NavigationBarMenuView.initialize and
+NavigationBarMenuBuilder.refreshItems all run — but no item view is ever
+constructed because MenuBuilder.add is never called: the menu is EMPTY.
+MenuInflater.inflate never enters at all, so the app:menu attribute read
+inside the NavigationBarView constructor yields nothing. Constructor
+chaining is exonerated (R8 inlines the chain; the attr-read logic is in
+the observed 2-arg constructor body). The gap is therefore inside
+obtainStyledAttributes/TypedArray resolution of the library styleable
+that carries app:menu — deep resource-machinery territory. This is the same class of deep-inflation work
 the SearchView fix belonged to, but larger. Everything else boot-clean.
