@@ -11116,3 +11116,24 @@ as a payoff direction. Remaining unexplained census anomaly for the next
 unit: `Landroidx/camera/view/PreviewView$1;.current()V` x1531 in a mail
 client's boot+nav window — either misattributed method resolution or a
 genuinely wrong hot path.
+
+## cont.307 — census anomaly explained: R8 horizontal class merging, no misattribution
+
+Unit question: why does `Landroidx/camera/view/PreviewView$1;.current()V`
+appear x1531 in a mail client's boot+nav census? Dex forensics
+(method-table parse of classes.dex): `PreviewView$1` legitimately declares
+36 methods spanning compose animation (`<init>(FFLandroidx/compose/
+animation/core/AnimationVector;)V`, `isInfinite()Z`,
+`getValueFromNanos...`), compose ui node (`add(LayoutNode)`),
+camera (`onSurfaceRequested`) and even app-code signatures
+(`produce(...)Lcom/fsck/k9/mailstore/LocalFolder$12;`) — the fingerprint
+of R8 horizontal class merging: unrelated shape-compatible implementations
+are merged into one runtime class keeping one source name. Consequences:
+(1) the execution is REAL — no ovelo misattribution, no dispatch bug;
+virtual dispatch through merged classes is ordinary dex semantics;
+(2) METHODOLOGY RULE: hot-method names from describe_method on R8-processed
+apps are misleading — a merged host class aggregates unrelated
+implementations, so per-method census heat cannot be read as evidence
+about the named source class. Future census analysis must treat
+incongruous owner/name combinations as merged-class artifacts, not bugs.
+Unit closed as explained-without-defect.
