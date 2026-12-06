@@ -3795,3 +3795,20 @@ startActivity. Since ACTDBG shows no post-parse startActivity, death is
 inside the emit body: candidates clearCredentialsViews / Companion.launch
 / the lambda invoke. kp392 RUNNING (EXDBG=GroupActivity$Companion):
 does launch enter?
+## cont.434 — leaf cornered: viewModelScope coroutine bodies never start
+
+kp392: GroupActivity$Companion methods NEVER enter. kp393:
+clearCredentialsViews fires 1x — BUT jadx shows it is also called for
+the ClearCredentialsView event, so that evidence is ambiguous. kp394:
+populate enters once, zero relevant throws. kp395/kp396 DECISIVE:
+neither MainCredentialViewModel$onDatabaseRetrieved$1 NOR ...$2 ever
+enters — the coroutine bodies launched from
+MainCredentialViewModel.onDatabaseRetrieved never start, even though
+onDatabaseRetrieved itself fires (kp390). Either (a) both guard
+conditions fail — database.getLoaded() false AND first-branch uri
+mismatch false — so launch is never even attempted, or (b)
+viewModelScope launch dispatch is broken. NOTE lifecycleScope collector
+coroutines DO run (kp391) and Dispatchers.IO epilogues run (cont.428) —
+so generic coroutine machinery works; this is specific to either the
+guards or viewModelScope. kp397 RUNNING (EXDBG=getLoaded): does the
+loaded flag read happen?
