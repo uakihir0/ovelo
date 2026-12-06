@@ -11256,6 +11256,38 @@ path). Breadth install note: fossify apks pull from GitHub releases
 (`https://github.com/FossifyOrg/<App>/releases/latest` asset
 `*-foss-release.apk`).
 
+### cont.307 — setTheme never reaches host dispatch: resolution-layer defect (sharp evidence chain)
+
+Antennapod MainActivity.onCreate verifiably calls
+`setTheme(ThemeSwitcher.getNoTitleTheme(this))` as its first statement —
+this is how the app escapes the splash theme on real Android. In ovelo the
+host `setTheme` dispatch is never entered even in complete boots (verified
+with entry instrumentation across full 22k-line boots), and `context_call`
+never receives any setTheme invocation at all — the failure is in method
+RESOLUTION, before host routing.
+
+Key comparison evidence: `setContentView` follows the identical structural
+pattern (dex override in AppCompatActivity chaining invoke-super to the
+framework) and works fine. What differs for setTheme is unresolved —
+candidates: (a) invoke-virtual resolution never reaches the dex
+AppCompatActivity.setTheme override, (b) the dex override runs but its
+invoke-super to `Landroid/app/Activity;->setTheme` resolves nowhere,
+(c) `getNoTitleTheme` throws and an unseen catch swallows the sequence
+(unlikely — no catch visible in the disassembly, and onCreate completes).
+Next leaf: trace invoke-virtual resolution for the exact call —
+`MainActivity.onCreate` offset 0006, method idx 5542 — through the dex
+hierarchy into the framework boundary.
+
+Also documented separately: boot-speed nondeterminism — antennapod (and
+wikipedia) sometimes appear stalled at "dexes verified" for 5-10s before
+progressing. ROOT CAUSE IDENTIFIED: not a host defect — orphaned ovelo
+processes from prior probe kills accumulate and starve the CPU; after
+`pkill -x ovelo` the same binary boots 40 lines in 10s consistently. Probe
+hygiene lesson: always `pkill -x ovelo` before measurement probes, and treat
+apparent boot stalls as load artifacts until verified on a quiet system.
+The 2-thread no-worker sample observation was consistent with an
+already-exited worker in a slow-but-complete boot, not a spawn failure.
+
 ## cont.312 — breadth: fossify Calendar boots to a real month view
 
 org.fossify.calendar v25 (1.12.2 foss-release) installed clean and boots
@@ -11324,3 +11356,66 @@ in-run at +29s and +49s after typing — content column still empty in
 both. The debounce theory is eliminated: the save execution is genuinely
 broken downstream of the healthy watcher callbacks (room/coroutine
 territory, parallel boundary as recorded).
+
+## cont.316 — breadth: fossify Voice Recorder boots clean
+
+org.fossify.voicerecorder v22 (1.7.5 foss-release): zero exceptions,
+renders search bar + Recorder/Player/Recycle bin tab strip with icons —
+docs/captures/voicerecorder-boot.png. Empty-content state is correct
+(no recordings). Grade 🟡+ (real UI, interaction untested). Fossify
+family coverage now 4 working boots (math canonical, notes input-gated,
+calendar 🟡+ with the right-shift anomaly, voice recorder 🟡+).
+
+## cont.317 — MILESTONE: full data-plane validation + pause/resume lifecycle primitive; persistence analysis CORRECTED
+
+New input-script primitives: `pause` fires the onPause/onStop lifecycle
+chain on the current activity through run_activity_cbs (the same dispatch
+as boot), `resume` re-fires onStart/onResume — closing the noted gap that
+save-on-pause app behavior was untriggerable in ovelo.
+
+End-to-end proof (fossify Notes): type "pause save probe" → `pause` →
+notes.db row becomes `1|General note|pause save probe|0||-1|` — the
+sqlite write lands. Kill, relaunch without input: the editor renders
+"pause save probe" (docs/captures/notes-persisted-relaunch.png). Every
+data-plane layer verified working: text insertion → watcher → room write
+→ host sqlite file → fresh-boot read → render.
+
+CORRECTION to cont.314-315: the persistence failure was NEVER a broken
+save execution — fossify Notes saves ON PAUSE, not incrementally, and
+ovelo simply had no way to fire the pause lifecycle. The coroutine-
+starvation attribution is RETRACTED for notes persistence; room/sqlite
+writes are healthy. (The kotlinx starvation leaf in tasks.org/keepassdx
+remains a separate parallel-owned thread — unaffected.)
+
+Canonical-sweep correction: the notes pin is data-dependent (a saved
+note changes the boot render) — the sweep now resets notes.db before the
+capture so the pinned md5 is the deterministic empty-note state.
+
+## cont.318 — data-plane regression gate landed; clickview cannot bypass compose hit-test
+
+tools/notes-persist-verify.sh — permanent end-to-end DATA-PLANE gate:
+types a marker into Notes, fires pause, asserts the marker reached sqlite
+(host-side fast fail), relaunches input-free and asserts the persisted
+text renders (placeholder-tail discrimination). Validated live: PASS.
+Together with notes-typing-verify this gives the project deterministic
+regression coverage of the full input+storage stack in classic-views
+apps.
+
+Negative result: clickview "Add an email account" fires but never
+navigates K-9 — compose clickables are not classic views, so the
+hit-test-bypassing performClick path cannot reach them. The level-2
+navigation leaf has no cheap bypass: not keynav (cont.313), not
+clickview. Validation of compose input remains gated on the
+parallel-owned hit-test entity leaf.
+
+### cont.318 addendum — gate runner + menu probe inconclusive
+
+tools/run-all-gates.sh consolidates the three deterministic gates
+(canonical-sweep 4 apps, notes-typing, notes-persist) into one command
+with a summary — the pre-push check for the input/render/storage stack.
+
+The notes overflow-menu probe was inconclusive: the guessed coordinates
+landed in the title area (capture showed the "General note" title editor
+rather than a popup) — no evidence either way about the menu path; not
+pursued (coordinate-independent tapview is the right tool when menu
+testing becomes a priority).
