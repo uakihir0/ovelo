@@ -100,6 +100,9 @@ def screen_hint(path):
 
 
 if __name__ == "__main__":
-    n = bright_columns(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[1] == "screenhint":
+        print(screen_hint(sys.argv[2]))
+        sys.exit(0)
+    n = bright_columns(sys.argv[1] if len(sys.argv) < 3 else sys.argv[-1])
     print(n)
     sys.exit(0 if n >= 30 else 1)
