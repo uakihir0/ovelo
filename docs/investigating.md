@@ -2001,3 +2001,17 @@ state transitions, which is a separate large feature.
   (c) StaticLayout builder emulation does not propagate text/width into
   P_DATA so dex getLineCount/desired-height math degenerates.
 - EntryActivity reproduction stays deterministic throughout (kp253/255/257).
+
+## cont.346 — negative-clamp insufficient: corruption is pre-mask (kp258)
+- 0x3fffff33 persists despite the setMeasuredDimension negative clamp.
+  Decode: 0x3fffff33 == (-205 as i32) & 0x3fffffff — a negative result of
+  spec arithmetic (UNSPEC 0 height minus ~205px of consumed space in the
+  LinearLayoutManager) masked positive by the MeasureSpec mask BEFORE
+  reaching setMeasuredDimension. The clamp at the store is therefore a
+  no-op for this path. The real leaf is dex layout arithmetic reading
+  not-yet-final dimensions and producing negative intermediate values
+  that the spec mask then inflates — the same circular-measurement
+  ordering problem noted in the spec-clamp comment.
+- Rows still collapse 156 -> 8. Three falsifications complete: memo,
+  dex-setText, negative-clamp. The leaf is the circular measure ordering
+  itself — child measured dims read before they are final.
