@@ -1014,6 +1014,10 @@ fn seed_framework_styles(res: &mut ApkResources) {
         (0x0101_0034, reference(0x0103_0063)), // textAppearance → @android:style/TextAppearance
         (0x0101_0035, reference(0x0103_0064)), // textAppearanceInverse → TextAppearance.Inverse
         (0x0101_0057, boolean(0)),             // windowIsFloating → false
+        // Touch-feedback drawables appcompat bridge themes map their compat
+        // attrs onto — resolveOrThrow chains through these.
+        (0x0101_030e, reference(0x0108_0001)), // selectableItemBackground
+        (0x0101_045c, reference(0x0108_0002)), // selectableItemBackgroundBorderless
     ];
     let mut missing: Vec<u32> = res
         .styles
