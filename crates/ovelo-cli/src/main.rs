@@ -1400,6 +1400,19 @@ fn drain_pending_activity(
                 if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[appv]) {
                     println!("activity attachBaseContext failed: {e}");
                 }
+                // Stamp the resolved theme on the activity context —
+                // TypedArray resolution reads the receiver's P_THEME_ID
+                // before falling back to the global, and launch-time
+                // vm.theme_id is a transient (restored after the
+                // transition), so object-local is the durable home.
+                if vm.theme_id != 0 {
+                    ovelo_dexrt::pseudo_set(
+                        vm,
+                        h2,
+                        ovelo_dexrt::P_THEME_ID,
+                        ovelo_dexrt::V::I32(vm.theme_id as i32),
+                    );
+                }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
                     vm.activity_back.push(*this);

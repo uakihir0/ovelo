@@ -12688,3 +12688,37 @@ postSplashScreenTheme chase dead-ending). Next probe: THEMEDBG
 attr_id_named/chase lines were absent in the files boot — verify whether
 the postSplash block runs at all and what activity_themes contains for
 the launcher activity's qualified name.
+
+cont.320 — files theme: manifest parse is CORRECT, break is downstream
+
+MANIFESTDBG proves files declares `application/@android:theme =
+Reference(0x7F140123)` — manifest.theme is populated. Yet runtime
+resolution runs with theme 0. The break is between parse and use:
+either (a) the postSplashScreenTheme chase at main.rs:1360-1400
+overwrites theme_id with a dead-end (files uses a splash theme — the
+chase writes ev.data without validating data_type/chain termination),
+or (b) activity_themes lookup succeeds and yields a splash theme whose
+own chain never connects to the app theme. Next probe: THEMEDBG chase
+lines with OVELO_NO_POSTSPLASH=1 A/B comparison — if boot improves with
+NO_POSTSPLASH, the chase is the culprit.
+
+cont.320b — NO_POSTSPLASH A/B: still 5 crashes — the splash chase is NOT
+the culprit. theme_id is 0 even with the chase disabled, yet
+manifest.theme=Some(0x7F140123). Remaining suspects: (a) the launch
+`qualified` key misses activity_themes AND the .or(manifest.theme) value
+never reaches the resolution path actually used (per-TypedArray
+P_THEME_ID provenance), or (b) a trampoline activity/startActivity
+transition resets theme_id without re-applying the target activity's
+theme (drain_pending_activity path lacks the main.rs:1349 logic?).
+
+cont.321 — activity contexts now carry P_THEME_ID at instantiation
+
+The drain/instantiate path stamps the resolved vm.theme_id onto the
+activity object (when nonzero) — durable against the launch-time
+restore transient. Necessary infrastructure but NOT sufficient for
+files: crashes unchanged, meaning vm.theme_id is already 0 at the
+instantiation moment for its launcher. The zero is established even
+earlier — reexamine the boot-time assignment at main.rs:2235 (the
+first-activity path may never run the per-activity theme resolution
+that drain does at 1349, or `info.manifest` there is a different parse
+than the MANIFESTDBG-instrumented one).
