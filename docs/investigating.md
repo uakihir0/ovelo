@@ -2767,3 +2767,26 @@ handles are already known from cont.385's backstack trace).
   verifiable target is the nested-vault decrypt stall — pykeepass opens
   nested1.kdbx in 0.2s, so it is a pure ovelo decrypt-path bug, now testable
   end-to-end via the clickview workaround.
+
+## cont.388 — compat.md audit data + session consolidation
+
+- compat.md audit numbers: 95 🟢 entries; evidence references point to
+  docs/captures (21 files present), docs/compat-evidence (9), docs/evidence
+  (20, mostly keepassdx). /tmp-png citations appear only in the prose
+  investigation notes (historical, acceptable), not the table. Only 6 🟢
+  entries lack explicit visual/screenshot/render language: calculator(smt),
+  AnySoftKeyboard, Bad Pixels, Alarm Klock, Signboard +1 — these are
+  downgrade candidates to 🟡 unless a capture exists in docs/captures.
+  K-9 already at 🟡 with honest notes. A full per-entry evidence audit is
+  scoped but not yet executed.
+- kp312 (nested1 clickview) flaked in the file picker (log 1.7KB, GA:0) —
+  same startup input nondeterminism as kp297/kp299; no decrypt data. The
+  nested-vault decrypt stall remains unverified end-to-end pending input
+  stability (concurrent session owns the gesture leaf).
+- Session-state summary for next window: (1) kotlinx epilogue leaf —
+  dispatch delivery bypassed (hostio works) and context composition fixed,
+  yet withContext completion propagation still dies; METHDBG proven to have
+  blind spots so absence-of-evidence is weak; the remaining hard evidence is
+  only the end-state (dialog never dismisses). (2) All verification blocked
+  on input-gesture nondeterminism owned by the concurrent session.
+  (3) cheap open items: the 6-entry 🟢 downgrade pass, tests past 295.
