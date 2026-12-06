@@ -2246,6 +2246,12 @@ kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onC
 ## cont.376 — Post-lifecycle-fix visual unchanged; completion leaf remains
 
 kp294 (clean probe): "Database opened" panel persists, rows invisible. Lifecycle fix improved coroutine metrics dramatically but not the visual/functional leaf. onActionFinished still 2/12 — the withContext(IO) completion round-trip is the core remaining functional defect. Evidence: docs/evidence/keepassdx-post-lifecycle-panel-kp294.png.
+
+## cont.377 — Action funnel decisive: 12 started, 1 body runs, 2 finish
+
+kp295 funnel: onActionStarted 12x / onStartRun 1x / onActionRun 1x / onFinishRun 1x / onActionFinished 2x. 11 of 12 service actions never execute their bodies. `DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend` NEVER appears in invokeSuspend traces — the mainScope.launch coroutine body does not run for service-launched actions, while activity-scope collectors DO run (their invokeSuspend counts are high). No exceptions anywhere — silent dispatch loss, not crashes. Caveat: onActionStarted count is inflated by checkAction re-notifications (it re-fires per state check while mActionRunning>0), so the true distinct-action count is smaller; row taps may also fail upstream (drawing leaf) so several entry actions possibly never even launch. The interaction chain compounding means the DRAWING leaf (rows invisible + panel covering them) is the true bottleneck for downstream validation — prioritizing it.
+||||||| 48482d39
+
 ||||||| parent of a393a8f7 (docs: hit-test leaf redirected — kindSet aggregation refuted (cont.331/373))
 
 ## cont.373 — hit-test leaf REDIRECTED: kindSet aggregation refuted as the mechanism (k9nd1)
@@ -2265,3 +2271,71 @@ simple coordinate displacement and placement obviously runs (rendering is correc
 (c) isAttached/placed-state gates inside the hit-test entity scan failing post-nav.
 Next experiment: identity-pin the root object — log the AndroidComposeView.root object id
 at nodedump time AND inside the hit-test dispatch entry, comparing across navigation.
+
+
+## cont.378 — multi-activity compositing hypothesis DEAD; rows DO materialize (kp296)
+
+- **Window switching works**: CLI main.rs:1404 `*this = h2` correctly rebinds to
+  GroupActivity on startActivity; the kp296 visual toolbar ("Passwords (V2 -
+  KDBX4.0)" + Lock menu) IS GroupActivity's own chrome — the orange field is
+  GroupActivity's theme background, NOT the unlock screen leaking. The
+  multi-activity compositing leaf is closed as dead.
+- **Rows materialize with real content** (kp296 mtrldbg): AppCompatTextView
+  nodes carrying entry data — "user1"×8, "user2"×8, "user3"×4, "Root"×5,
+  "Modified"×13 — materialize repeatedly with vis=1 and plausible frames
+  (e.g. 50x20 for a small label, second column at y-offset 16). Row content is
+  NOT missing; the leaf is purely in final composite ordering/coverage.
+- **Zero mtrldbg lines reference the progress panel** ("database"/"progress"
+  case-insensitive = 0 hits) even though the "Database opened" panel visibly
+  renders — meaning the panel reaches the screen through a path that does NOT
+  materialize its text via the standard walk (popup/overlay compositing or a
+  DialogFragment window whose decor bypasses the activity walk). The overlay
+  popup-skip hardening (guest walk) does not cover it.
+- **stopDialog/dismiss remain 0 hits in kp296** even post-lifecycle-fix —
+  the completion-notification chain (service → listener → fragment observer
+  → stopDialog) still never fires; the lifecycle-flap fix restored LiveData
+  onChanged (37x) but the final dismiss segment needs its own trace.
+- Next concrete steps: (a) METHDBG trace ProgressTaskDialogFragment dismiss /
+  DialogFragment.dismissAllowingStateLoss / FragmentManager transaction
+  removal to find where the chain breaks; (b) verify whether the panel
+  materializes as a popup root (popup_view_roots census in a probe build);
+  (c) FRAMEDBG capture of the composite order — confirm rows paint UNDER the
+  panel or are skipped entirely.
+||||||| c4b305e1
+||||||| parent of 868c1ada (docs: hit-test leaf narrowed to selection/dispatch internals (cont.333/377))
+
+## cont.377 — hit-test leaf redirected AGAIN: withinLayerBounds passes 96% post-nav (k9wlb1)
+
+MTRACERET probe on withinLayerBounds across the nav sequence: 403 evaluations,
+386 true — and the post-navigation third of the log shows 129/135 true, statistically
+identical to pre-nav. Combined with cont.373 (entities exist, bitmasks correct post-nav)
+the hit-test leaf narrows decisively: the geometry is fine, the entities are fine, the
+machinery runs — the break is inside the hit-test's entity SELECTION/dispatch internals:
+either (a) the HitTestResult distance/layer comparison discards valid hits (the
+sort/dedup math — long-packed distance encoding is bit manipulation heavy, a prime
+dex-fidelity suspect), (b) the hit entity's pointer-input dispatch never invokes the
+handler (onPointerEvent not reached even though the hit succeeded — the "no job launch"
+evidence of cont.256 is consistent with EITHER no-hit OR hit-but-dispatch-broken), or
+(c) the tree the hit-test walks is a stale copy (identity mismatch — untested).
+Next experiment: MTRACERET on the hit-test result insertion/sorting methods
+(HitTestResult, hitInMinimumTouchTarget, distanceToMinimumSquareWithin) plus
+PointerInputModifierNode.onPointerEvent entry — discriminates (a) vs (b) directly.
+
+## cont.378 — hit-test leaf OVERTURNED: pointer events reach clickable entities post-nav (k9hit1)
+
+MTRACERET on the hit-test/dispatch internals across the nav sequence refutes the
+core cont.256 assumption. Evidence: AbstractClickableNode.onPointerEvent fires 24×
+in clusters correlated with every tap including the post-navigation level-2 taps
+(log-fraction clusters 0.71-0.74, 0.83-0.86, 0.96-0.98 for the level-2 tap train);
+SuspendingPointerInputModifierNodeImpl$PointerEventHandlerCoroutine.awaitPointerEvent
+fires 12× in the SAME clusters — the pointer-input handler coroutines exist, run, and
+await events post-nav. dispatchPointerEvent fires 90× spanning the whole run. The
+hit-test, entity selection, and event delivery ALL WORK post-navigation. The leaf is
+therefore downstream of delivery, in gesture completion or navigation: (a) UP/Release
+events may not reach post-nav (gesture never completes — press without release), (b)
+the clickable's gesture coroutine suspends forever at awaitRelease, or (c) the click
+fires but navigation delivery breaks (the cont.68 channel-consumer leaf). Level-1 nav
+works, so the machinery is fundamentally sound — discriminating experiment: trace the
+PointerEventType of delivered events per tap (Press vs Release presence post-nav) and
+the clickable's click-invocation site. If Release never arrives post-nav, the failure
+is in the input-script UP generation or the motion-event action mapping for later taps.

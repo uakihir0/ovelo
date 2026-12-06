@@ -11762,3 +11762,17 @@ After: notfound=0 crash=0 on antennapod; wikipedia/notes/flashlight/
 contacts regression-clean. Chain verification: style_item for colorError
 through Theme.AntennaPod.Dark.NoTitle resolves dt=0x1 — the correct theme
 was always reachable once the global theme tracked the activity.
+## cont.333 — hit-test leaf: geometry refuted too; selection/dispatch internals remain
+
+Cross-reference investigating.md cont.377: withinLayerBounds passes 96%
+including post-nav — combined with the cont.331 bitmask refutation the leaf
+is now confined to hit-selection/dispatch internals (HitTestResult distance
+math, handler dispatch, or tree identity). Experiments designed; no code change.
+
+## cont.334 — hit-test leaf overturned: delivery works post-nav; leaf is downstream
+
+Cross-reference investigating.md cont.378: AbstractClickableNode.onPointerEvent
+and awaitPointerEvent fire in per-tap clusters INCLUDING post-navigation level-2
+taps — the cont.256 "entities never receive events" assumption is dead. Hit-test,
+selection, and delivery all work; the leaf is gesture completion (Release events)
+or navigation delivery. No code change; discriminating experiment designed.
