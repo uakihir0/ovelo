@@ -3568,3 +3568,27 @@ flood element; (3) row-tap -> EntryActivity once rows are visible;
 (4) TIL/collapse + unlock-screen circular measure leaf (the same family
 as the text collapse — check whether the measureText fix already
 improved the unlock screen in the kp371 frame!).
+
+## cont.422 — dismiss chain architecture mapped (jadx); onActionStopped is a red herring
+
+The chain: executeAction -> withContext(IO) -> async runs the action ->
+withContext(Main) onPostExecute -> service onActionFinished (FIRES 2x
+since HOSTIO) -> DatabaseViewModel.onActionFinished FIRST STATEMENT is
+`mActionState.setValue(OnDatabaseActionFinished)` -> fragment observer
+of mActionState drives the progress dialog dismiss. onActionStopped is
+NEVER emitted by the service in normal flow (only DefaultImpls dead-
+binding fallbacks) — do NOT chase it; the dismiss is finished-driven.
+Since onActionFinished fires and setValue is inline in the same dex
+method, the emission provably happens — the leaf is DOWNSTREAM:
+(a) the fragment/activity observer of mActionState never fires (the
+repeatOnLifecycle/LiveData path — note onChanged fired 37x post-fix in
+cont.38x-era probes but maybe not for GroupActivity's observer), or
+(b) the observer fires but the dialog dismiss/removeView path leaves
+the panel. ALSO OPEN: why THREE coexisting 'Database opened' panels
+(h60468/h63099/h71106) — re-creation per activity? The big pale panel
+is the progress dialog CONTAINER, giant because of the same measure
+leaf family; killing the dismiss kills it regardless of size.
+NEXT: probe EXDBG=OnDatabaseActionFinished or hideProgress / dismiss /
+ProgressTaskDialogFragment to see how far the chain gets. kp371.ppm
+conversion script (pure-python png) lives in shell history — reuse:
+P6 header, convert rows to png, read.
