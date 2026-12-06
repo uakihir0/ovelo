@@ -2231,3 +2231,7 @@ Evidence chain (kp290/kp291):
 - Fix merged: state-aware delivery — read getCurrentState().ordinal() first; deliver only events whose target state (CREATED=2/STARTED=3/RESUMED=4) is strictly above current. Lifecycle.State ordinals: DESTROYED=0 INITIALIZED=1 CREATED=2 STARTED=3 RESUMED=4.
 - kp292 validating: expect invokeSuspend/childCancelled counts to collapse, onActionFinished to rise, possibly rows/progress to settle.
 - Also established: full action cycle completes for load (onStartRun→onActionRun→onFinishRun); service binding/start chain works; METHDBG's blind spot hypothesis void (invoke_inner hooks all invokes) — executeAction never appears in trace yet its effects fire, likely because suspend-function continuations invoke under different resolution; treat as tracer artifact, not evidence.
+
+## cont.374 — Lifecycle fix validated: coroutine landscape stabilized
+
+kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onChanged 0→37 (LiveData observation chain revived). onActionStarted 12x / onActionFinished still 2x. Visual unchanged: "Database opened" panel persists, rows invisible — the completion/dismissal last-mile is a separate leaf. Evidence: docs/evidence/keepassdx-lifecycle-fix-kp292.png.
