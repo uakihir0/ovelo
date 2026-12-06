@@ -2332,10 +2332,28 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // slices at the returned index and a split yields malformed
             // text. Units are UTF-16; a low surrogate at the boundary
             // means the pair started one unit earlier.
-            if count > 0 && (count as usize) < text.encode_utf16().count() {
-                let at_boundary = text.encode_utf16().nth(count as usize).unwrap_or(0);
-                if (0xDC00..0xE000).contains(&at_boundary) {
-                    count -= 1;
+            let total_units = text.encode_utf16().count();
+            if count > 0 && (count as usize) < total_units {
+                // measureForwards=false measures from the end: the span
+                // boundary sits at len-count, not count.
+                // The String overload passes measureForwards as the
+                // boolean at args[2] followed by the float maxWidth; the
+                // char[] overloads have no direction flag (always forward).
+                let forwards = match (args.get(2), args.get(3)) {
+                    (Some(&V::I32(b)), Some(V::F32(_))) => b != 0,
+                    _ => true,
+                };
+                if forwards {
+                    let at_boundary = text.encode_utf16().nth(count as usize).unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_boundary) {
+                        count -= 1;
+                    }
+                } else {
+                    let start = total_units - count as usize;
+                    let at_start = text.encode_utf16().nth(start).unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_start) {
+                        count -= 1;
+                    }
                 }
             }
             // Optional trailing float[] receives the measured width.
