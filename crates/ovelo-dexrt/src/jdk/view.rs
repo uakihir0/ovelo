@@ -16093,8 +16093,49 @@ fn dispatch_key_inner(
                     }
                 }
             } else if unicode != 0 && ctrl {
-                // Ctrl-modified printable keys are shortcuts, not text input.
-                return Ok(true);
+                // Clipboard editing shortcuts (cont.324): ctrl+C copies
+                // the selection, ctrl+X copies and cuts it, ctrl+V
+                // pastes over the selection at the caret. Other
+                // ctrl-modified printable keys are shortcuts, not input.
+                match keycode {
+                    31 | 52 => {
+                        if hi > lo {
+                            let sel: String = chars[lo..hi].iter().collect();
+                            crate::jdk::android::clipboard_set_plain_text(vm, &sel);
+                            if keycode == 52 {
+                                chars.drain(lo..hi);
+                                hi = lo;
+                                cursor_char = lo;
+                                notif_start = lo;
+                                notif_removed = orig.len() - chars.len();
+                                changed = true;
+                            }
+                        }
+                        if !changed {
+                            return Ok(true);
+                        }
+                    }
+                    50 => {
+                        let Some(clip_text) = crate::jdk::android::clipboard_plain_text(vm) else {
+                            return Ok(true);
+                        };
+                        let ins: Vec<char> = clip_text.chars().collect();
+                        let final_len = chars.len() - (hi - lo) + ins.len();
+                        let capped = attr_positive_int(vm, view, "maxLength")
+                            .is_some_and(|max| final_len as i32 > max);
+                        if !capped && !ins.is_empty() {
+                            notif_start = lo;
+                            notif_removed = hi - lo;
+                            notif_added = ins.len();
+                            chars.splice(lo..hi, ins.iter().copied());
+                            cursor_char = lo + ins.len();
+                            changed = true;
+                        } else {
+                            return Ok(true);
+                        }
+                    }
+                    _ => return Ok(true),
+                }
             } else if matches!(keycode, 21 | 22 | 122 | 123) {
                 // Caret movement (cont.321): KEYCODE_DPAD_LEFT/RIGHT move
                 // one char, MOVE_HOME/MOVE_END jump to the text bounds

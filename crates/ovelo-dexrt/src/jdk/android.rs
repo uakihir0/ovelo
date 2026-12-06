@@ -1061,6 +1061,24 @@ fn clip_coerced_text_value(vm: &mut Vm, clip: u32) -> Option<V> {
     Some(jdynstr(vm, &text))
 }
 
+/// Plain-text write for the ctrl+C/X/V editing shortcuts (cont.324) —
+/// same shape as ClipboardManager.setText.
+pub(crate) fn clipboard_set_plain_text(vm: &mut Vm, text: &str) {
+    let v = jdynstr(vm, text);
+    let item = new_clip_item(vm, v, V::Ref(0), V::Ref(0));
+    let label = jstr(vm, "text");
+    if let V::Ref(clip) = new_clip_data(vm, label, item) {
+        vm.clipboard_clip = Some(clip);
+    }
+}
+
+/// Plain-text read for the ctrl+V editing shortcut — falls back to the
+/// coerced uri text like ClipboardManager.getText consumers do.
+pub(crate) fn clipboard_plain_text(vm: &mut Vm) -> Option<String> {
+    let clip = vm.clipboard_clip?;
+    clip_coerced_text_value(vm, clip).map(|v| v_to_s(vm, v))
+}
+
 fn clip_mime_types(vm: &Vm, clip: u32) -> Vec<&'static str> {
     let mut out = Vec::new();
     if let Some(item) = clip_items(vm, clip).first().copied() {

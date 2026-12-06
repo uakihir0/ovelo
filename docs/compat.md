@@ -11528,3 +11528,13 @@ the final binary.
 TextView.selectAll() now selects the whole text (0..len) through the
 selection pseudos — the next typed char replaces everything, matching
 Android. Covered in the caret-keys regression test. dexrt 290/290.
+
+## cont.324 — clipboard editing shortcuts
+
+ctrl+C copies the selection to the primary clip (no-op when collapsed,
+matching Android), ctrl+X copies and cuts, ctrl+V pastes over the
+selection at the caret with the same maxLength cap as typing. The
+clipboard round-trips through the existing ClipData infrastructure, so
+app-level ClipboardManager readers see shortcut-copied text and vice
+versa. Regression test pseudo_edit_clipboard_shortcuts_copy_cut_paste.
+dexrt 291/291.
