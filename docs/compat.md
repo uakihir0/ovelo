@@ -12020,3 +12020,21 @@ input, custom-view board rendering, game-state validation, and continuous recomp
 in one flow — the broadest interactivity evidence in the project to date. Note the entry
 digit was 2 not the intended 5 because the numpad row estimate was off by one row —
 input coordinates are precise, the script author was not (y542 is row2, y482 is row1).
+## cont.348 — hardware KEYCODE_DEL in compose: anomalous field-clearing leaf
+
+Added the `del` input-script primitive (KEYCODE_DEL=67, distinct from
+`back`=KEYCODE_BACK=4 navigation) in `crates/ovelo-cli/src/main.rs` —
+the first correct tool for testing backward-delete in compose text
+fields (soft IMEs use deleteSurroundingText, but hardware keys are the
+legitimate compose key-input path).
+
+First probe anomalous (script /tmp/k9del5.txt: type test@example.com +
+3× key del; capture /tmp/k9-del3.png): the field rendered EMPTY with
+caret after 3 deletes of a 16-char text — expected `test@example.`.
+Hypotheses: (a) KEYCODE_DEL events mis-dispatched (e.g. unicode-0 key
+events taking a select-all/clear path in the compose key-input chain),
+(b) deletion corrupts the dex-side state object so recomposition
+renders blank, (c) key events delivered with wrong action/meta bits.
+Recorded as an open input-correctness leaf; next experiment is
+MTRACEA/KEYDBG attribution on the compose KeyEvent dispatch path.
+
