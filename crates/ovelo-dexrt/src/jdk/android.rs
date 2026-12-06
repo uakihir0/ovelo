@@ -15819,6 +15819,30 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ) => Some(None),
         // static getComplexUnit(int data): bits 4-7 hold the unit —
         // COMPLEX_UNIT_SHIFT/MASK per the platform constant layout.
+        // Instance dimension read: the value the typed-value carries in
+        // its data field, scaled is unnecessary — guests use this for
+        // already-complex dimensions. Static applyDimension falls out of
+        // the same densityless host metrics the inflater uses.
+        ("Landroid/util/TypedValue;", "getDimension") => {
+            let data = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => {
+                        let keys = vm.field_keys_named("data", "I");
+                        match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                keys.iter().find_map(|(_, k)| fields.get(k).copied())
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::F32(crate::res::complex_to_float(data as u32))))
+        }
         ("Landroid/util/TypedValue;", "getComplexUnit") => {
             let data = args.first().copied().map(i32v).unwrap_or(0);
             Some(Some(V::I32((data >> 4) & 0xf)))
@@ -18138,13 +18162,34 @@ fn graphics_call(
             let want = args.get(1).copied().map(i32v).unwrap_or(0);
             let mut found = V::Ref(0);
             if let Some(V::Ref(this)) = args.first() {
-                if let Some(V::Ref(layers)) = pseudo_get(vm, *this, P_LAYERS) {
-                    if let Some(Obj::Array { data, .. }) = vm.heap.get(layers) {
-                        for d in data.clone() {
-                            if let V::Ref(dh) = d {
-                                if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
-                                    found = d;
-                                    break;
+                // The layers array may live on a sibling object rather than
+                // the receiver: mutate()/constantState sharing hands the app
+                // a different drawable instance than the one inflation
+                // stamped (keyboard preview backgrounds crash on this).
+                // Fall back to a one-level field walk for the carrier.
+                let mut carriers = vec![*this];
+                if pseudo_get(vm, *this, P_LAYERS).is_none() {
+                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                        vm.heap.get(*this)
+                    {
+                        for v in fields.values() {
+                            if let V::Ref(nh) = v {
+                                if *nh != 0 && pseudo_get(vm, *nh, P_LAYERS).is_some() {
+                                    carriers.push(*nh);
+                                }
+                            }
+                        }
+                    }
+                }
+                'outer: for c in carriers {
+                    if let Some(V::Ref(layers)) = pseudo_get(vm, c, P_LAYERS) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(layers) {
+                            for d in data.clone() {
+                                if let V::Ref(dh) = d {
+                                    if pseudo_get(vm, dh, view::P_VIEW_ID).map(i32v) == Some(want) {
+                                        found = d;
+                                        break 'outer;
+                                    }
                                 }
                             }
                         }
