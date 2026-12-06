@@ -10483,3 +10483,42 @@ with the cont.256-264 dispatcher/looper structural deviations. NEXT: determine
 which snapshot object/generation the recomposing read resolves — inspect
 Snapshot.kt thread-local (`ThreadSnapshot`) usage in K-9 dex and ovelo's
 thread-local/coroutine-resume thread fidelity.
+
+## cont.290 — VALUE-LEVEL PROOF: reads return constant pre-write objects while writes create fresh records; the input session's writes are trapped in its coroutine snapshot context
+
+Instrumentation: new `OVELO_MTRACERET` post-invocation result capture (lib.rs
+`invoke` wrapper — comma-substring filter, prints STR content or result handle;
+committed this round). Probe /tmp/k9ret2.log (16/16 readbacks, 9351 result
+captures + setValue arg tracing). Per-key cycle decoded:
+
+1. correct consumer writes land with FRESH objects per key
+   (`setValue h72885 h63212`, `setValue h72899 h63417` — new handles each key).
+2. the composition's reads CONSTANTLY return the same pre-existing objects —
+   `getValue -> h10269` every key, written into h73043 unchanged; h24064,
+   h73057, h73062 similarly constant. NO read ever returns any of the fresh
+   h63xxx write values (7/43 apparent intersections are pre-existing constant
+   objects rewritten as-is, e.g. h10269/h412 the empty singleton).
+3. `SnapshotMutableStateImpl$StateStateRecord.<init>` fires right after keys —
+   the writes DO create new state records; the reads simply never resolve to
+   them — the records are written into a snapshot generation the recomposition's
+   reads never advance into.
+
+SYNTHESIS with cont.256-264/286-289: focus and selection states written by the
+input system on the main context DO become visible (they render) — visibility
+is not globally broken. The invisible writes are exactly those originating in
+the INPUT SESSION coroutine. Compose threads snapshot state through coroutine
+contexts (snapshot context elements); the session's edits land in its coroutine
+snapshot and become globally visible only when the batch/apply continuation runs
+in the right context. ovelo's coroutine machinery mis-resumes or drops those
+continuations (the same root as the orphaned session scope of cont.256-264 and
+the connection churn of cont.288), so the writes stay trapped forever and the
+composition faithfully re-reads and backflows the pre-write empty value.
+
+ROOT FIX, now fully determined: ovelo's coroutine dispatcher ordering/resumption
+fidelity for the compose input session — specifically the continuations that
+apply the session's snapshot at batch end. NEXT: trace continuation resumption
+order in the edit path (`endBatchEditInternal` → apply continuation) vs the
+recomposition invalidation, then fix the dispatcher. The measurement flags
+already exist (MTRACE/MTRACERET); the decisive experiment is ordering of
+`MutableSnapshot.apply` relative to the edit write within the SAME continuation
+chain rather than delayed by several keys (cont.288 evidence: applies lag keys).
