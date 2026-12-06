@@ -1047,6 +1047,7 @@ extern "C" fn find_class(_e: u64, name_p: u64) -> u64 {
                     "Lsun/",
                     "Lcom/sun/",
                     "Landroid/",
+                    "Ldalvik/",  // hidden-api helpers FindClass VMRuntime in JNI_OnLoad; exemptions are meaningless here but the class must resolve
                     "Lkotlin/",
                     "Lkotlinx/",
                     "Lorg/json/",

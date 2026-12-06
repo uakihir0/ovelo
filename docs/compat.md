@@ -10937,6 +10937,10 @@ The interactive-compose end-to-end validation (typed text visibly rendered in
 the field) remains UNPROVEN in the current build pending the hit-test entity
 leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.
 
+## 2026-06 boot-stall census closure + JNI hiddenapi chain state
+
+- **44-app boot census CLOSED**: every lines=3 signature explained — heavy first-init (K-9 onResume within ~2min, notes ~15-25s warm-vs-cold, Material Files ~30s), first-boot compute (sudoku puzzle generation, activitytracker init), picker-block (tinymusicplayer — fixed in #618). No unexplained boot stalls remain. GC-thrash hypothesis tested dead (OVELO_NOGC identical), method_sig resolution already cached.
+- **Material Files JNI chain**: libhiddenapi.so loads, `FindClass dalvik/system/VMRuntime` now resolves (Ldalvik/ whitelisted — exemptions are meaningless in ovelo but the class must resolve); chain then dies at unimplemented env fn — JNI `Call*Method` family is entirely unimplemented, only metadata resolution (FindClass/GetMethodID/GetFieldID) exists. COSMETIC for Material Files — boot completes to window-open despite JNI_OnLoad -1 (app treats hiddenapi as optional, as designed). JNI method-invocation bridging is an architectural leaf, not a defect affecting this app.
 ## cont.301 — input-connection architectural gap identified: compose uses PlatformTextInputSession, not view-level onCreateInputConnection
 
 Why `input conn h0` for every key: K-9 bundles the MODERN compose input
@@ -10986,3 +10990,18 @@ dead-center triple-taps — the level-1 hit-registration race dominates at
 current machine load. The harness correctly attributes each failure
 (exit 2, getstarted-splash). No typing evidence either way — the question
 remains open pending navigation reliability.
+
+## cont.304 — level-1 hit calibration: the working tap band is y~480, not y448 — coordinate transform error quantified
+
+Empirical y-scan (single taps at 12s, screen attribution per capture):
+y400 -> stuck on splash, y440 -> stuck on splash, y480 -> ADVANCED to
+Add Account (/tmp/ytap480.png). The capture-to-logical vertical transform
+used in cont.299-300 underestimates y by ~7% (nonuniform scaling artifact —
+the title-bar-inclusive capture does not scale uniformly). Corrected
+calibration: get-started button center ~(173,480); derived positions scaled
+by the same factor: add-email-account ~(156,256), field focus ~(133,354).
+tools/k9-typing-script.txt updated. Level-1 is therefore a COORDINATE
+problem (now fixed), not necessarily a race — earlier "race" observations
+conflated misaimed taps with hit-test nondeterminism. The level-2+ hit-test
+entity leaf (investigating.md cont.256-257) remains the real blocker past
+the first transition.
