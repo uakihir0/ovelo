@@ -2320,3 +2320,22 @@ evidence of cont.256 is consistent with EITHER no-hit OR hit-but-dispatch-broken
 Next experiment: MTRACERET on the hit-test result insertion/sorting methods
 (HitTestResult, hitInMinimumTouchTarget, distanceToMinimumSquareWithin) plus
 PointerInputModifierNode.onPointerEvent entry — discriminates (a) vs (b) directly.
+
+## cont.378 — hit-test leaf OVERTURNED: pointer events reach clickable entities post-nav (k9hit1)
+
+MTRACERET on the hit-test/dispatch internals across the nav sequence refutes the
+core cont.256 assumption. Evidence: AbstractClickableNode.onPointerEvent fires 24×
+in clusters correlated with every tap including the post-navigation level-2 taps
+(log-fraction clusters 0.71-0.74, 0.83-0.86, 0.96-0.98 for the level-2 tap train);
+SuspendingPointerInputModifierNodeImpl$PointerEventHandlerCoroutine.awaitPointerEvent
+fires 12× in the SAME clusters — the pointer-input handler coroutines exist, run, and
+await events post-nav. dispatchPointerEvent fires 90× spanning the whole run. The
+hit-test, entity selection, and event delivery ALL WORK post-navigation. The leaf is
+therefore downstream of delivery, in gesture completion or navigation: (a) UP/Release
+events may not reach post-nav (gesture never completes — press without release), (b)
+the clickable's gesture coroutine suspends forever at awaitRelease, or (c) the click
+fires but navigation delivery breaks (the cont.68 channel-consumer leaf). Level-1 nav
+works, so the machinery is fundamentally sound — discriminating experiment: trace the
+PointerEventType of delivered events per tap (Press vs Release presence post-nav) and
+the clickable's click-invocation site. If Release never arrives post-nav, the failure
+is in the input-script UP generation or the motion-event action mapping for later taps.
