@@ -12199,4 +12199,40 @@ commits a wrong value — consistent with wrong operand values (selection
 offsets / transformed-buffer content) rather than control-flow failure.
 This raises the priority of the cont.354 trace: read what the chain
 actually observes for the current value at delete time.
+## cont.356 — SMOKING GUN: the key-input/selection machinery reads a stale frozen object while rendering reads fresh
+
+MTRACERET over `ui/text/input` + EditingBuffer + TransformedText during
+the abcd+del run (/tmp/k9delD.log) — two independent converging signals:
+
+1. `TextFieldSelectionManager.getTransformedText$foundation` is called 7
+   times across the typing+delete sequence and returns THE SAME object
+   handle h72518 every time. TransformedText is immutable and rebuilt
+   from the current value — after four keystrokes the object must differ.
+   The selection/key-input machinery is reading a frozen initial object
+   (very plausibly the initial EMPTY transformed text).
+2. `OffsetMapping.originalToTransformed` returns I32(0) on all 169
+   observed calls — exactly what an EMPTY text produces for every offset
+   (and inconsistent with the correctly-rendered end-of-text caret, which
+   the fresh-read pipeline produces).
+
+Meanwhile the render path displays correct text — so there are TWO read
+views of the field state: the composition/render reads fresh values, the
+selection/key-input machinery reads a stale frozen object. This is the
+same object-identity bifurcation the typing saga isolated at cont.284-285
+(the written object is not the object some readers read), now caught in
+the act with object handles. It fully explains the delete evidence: the
+delete edit arithmetic computes over the stale empty text, so the
+write-back commits empty/near-empty regardless of the real content —
+abcd→empty, abcdefgh→a (a different stale generation). No delete edit
+commands appear in the trace at all because the arithmetic never sees
+anything to delete per-char — the corruption is the write-back of a value
+computed from the frozen read. deleteSurroundingText never fires (traced,
+cont.351), no exceptions fire (cont.355) — all consistent.
+
+next: identity-trace the state objects — MTRACEA the receivers/args of
+TextInputSession.updateState (the write side) vs the state read inside
+getTransformedText (the stale read side) and compare object handles; if
+they differ, the leaf is the same split-state-object defect as the typing
+saga, and the fix belongs in the input session's state object wiring,
+not in snapshot generations at all.
 
