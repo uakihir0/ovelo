@@ -2421,6 +2421,25 @@ The remaining unverified segment is setValue→StateFlow delivery to
 collecting coroutines post-lifecycle-fix (onChanged restored 37x suggests
 delivery works — watch kp298/kp299 METHDBG for
 stopDialog/dismissAllowingStateLoss now).
+
+## cont.381 — kp299: input delivered but unlock screen never appears; busy-spin regression suspected
+
+- INPUTDBG proof: script taps ARE dispatched (`touch x=271 y=602 a0 t=45s
+  returned`), so input delivery works. But `tapview "unlock" -> None` — the
+  unlock view lookup finds nothing at t≈166s: the file-entry tap never opened
+  the vault this run. `clickview Entry1 fired` lines are unconditional harness
+  fires, not evidence of row presence.
+- Process sits at 100% CPU with the log frozen (~2.2KB) — a busy spin during
+  FileDatabaseSelect/unlock phase. kp296 with the SAME script reached
+  GroupActivity on an older binary; /tmp/ovelo-copy was refreshed from
+  target/debug after concurrent-session commits. Either a regression in
+  current main (measure/repost churn in the file-picker/unlock phase) or
+  nondeterministic startup race. Next: bisect by re-running kp248 script on
+  this binary 2-3 times; if consistent, diff concurrent-session commits since
+  kp296's build for measure/scheduler changes. The UriUtil permission-check
+  repetition in the log tail suggests a permission/SAF rescan loop may be the
+  spin itself — check who calls checkUriPermission repeatedly.
+||||||| 508ab456
 ||||||| parent of 3ed1923e (cli: tapgap primitive + gap/miss experiments — trigger is first successful gesture (cont.381))
 
 ## cont.381 — miss-then-hit + gap experiments: trigger is the first SUCCESSFUL gesture; timing not the leaf (k9-after-miss/k9-after-gap)
@@ -2441,3 +2460,49 @@ for STATE objects; gesture bookkeeping in compose uses snapshot-mutating collect
 or the same coroutine resumption path that trapped typing writes), (b) PointerInputReset
 mis-firing on nodes that stay attached. Next probe: MTRACERET on the clickable's
 click-invocation site + PressInteraction emission (press/release bookkeeping).
+
+## cont.382 — UNIFYING THEORY: dead-scope gesture starvation, consistent with all evidence
+
+Reconciling the apparent contradiction between cont.256 (the lazy pointerInputJob launch
+never happens post-nav — no PointerEventHandlerCoroutine.<init>) and cont.378
+(awaitPointerEvent DOES fire post-nav in tap clusters): the post-nav awaitPointerEvent
+fires are plausibly ZOMBIE coroutines — pre-nav handler coroutines on detached nodes
+still suspended at their await point, occasionally resuming when events pump through
+stale chains — while the NEW post-navigation clickable nodes' onPointerEvent receives
+events (proven) but the lazy `coroutineScope.launch` of the gesture job never fires
+(no <init> — cont.256's observation stands). Mechanism: the launch goes through the
+modifier node's RememberedCoroutineScope — the same scope family proven to die at
+recomposition in the typing write-path saga (cont.256-264/268): the scope is either
+the cancelled pre-nav scope or a fresh scope whose dispatcher never resumes
+continuations. Launch into a dead scope silently no-ops the gesture job: press
+arrives, nothing processes it, no click. This unifies: (a) first gesture works
+(pre-navigation scopes alive), (b) every post-nav gesture dies regardless of target,
+coordinates, or timing, (c) events verifiably reach the entities, (d) the typing
+write-path failure (same root, bypassed only because snapfast host-accelerated the
+state reads — impossible for gestures). TESTABLE PREDICTION: PointerEventHandlerCoroutine
+<init> count is zero post-nav while onPointerEvent fires (already consistent with
+cont.256+378) — and the coroutineScope the launch uses has a cancelled job post-nav.
+Direct experiment: trace Job.isActive/job-state reads on the node scopes across
+navigation, or the kotlinx launch funnel (BuildersKt.launch → the dispatcher's
+enqueue/dispatch). THE FIX direction is the coroutine dispatcher/resumption machinery —
+the deepest leaf in the project, shared with the typing write-path's root cause
+(which snapfast bypassed rather than fixed — the dex-level record-chain item in
+cont.296's follow-ups).
+
+## cont.383 — dead-scope theory REFUTED: gesture coroutines launch AND process events post-nav (k9cor2)
+
+Timeline-correlated probe (MTRACE PointerEventHandlerCoroutine + TOUCHDBG) kills the
+cont.382 theory: PointerEventHandlerCoroutine.<init> FIRES POST-NAV on the first pill
+tap (a0 at 178,213 → init + awaits immediately after), exactly as on the first pre-nav
+tap. Moreover awaitPointerEvent fires after every tap event INCLUDING a1 (up) — down
+AND up events are processed by live handler coroutines post-navigation. The gesture
+input pipeline is intact end-to-end: hit-test, entity dispatch, coroutine launch,
+press processing, release processing. The leaf is now confined to the gesture logic
+INTERIOR or downstream: (a) release processed but the within-bounds/up-validation
+fails, (b) click invokes but navigation broken (not input at all!), or (c) the
+gesture state machine never advances because its snapshot state reads misbehave.
+CRITICAL NEW POSSIBILITY: the click may fire and navigation may even be attempted —
+the failure could be entirely post-click (navigate() silently no-oping, the cont.68
+channel leaf pattern). Next probe: MTRACE NavController.navigate + the clickable's
+onClick lambda invocation — if navigate fires post-pill-tap, the entire input side
+is exonerated and the leaf is navigation-internal.
