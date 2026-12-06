@@ -8565,7 +8565,6 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
-<<<<<<< HEAD
                 // Main-dispatcher inline resumption experiment: kotlinx's
                 // immediate-dispatch semantics resume collector continuations
                 // INSIDE the producing call when already on the main thread —
@@ -8604,40 +8603,7 @@ impl Vm {
                         }
                     }
                 }
-                {
-||||||| 38d5cd35
-                {
-=======
-                if std::env::var_os("OVELO_HOSTIO").is_some() {
->>>>>>> dceb3da4dc62f5f5821f6199e0451ed8ba5afd1f
-                    if let Ok(ms) = self.method_sig(rl.midx) {
-                        if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
-                            && ms.0.starts_with("Lkotlinx/coroutines/")
-                            && !ms.0.contains("MainCoroutine")
-                            // HandlerContext is the MAIN dispatcher
-                            // implementation — routing its blocks to the
-                            // worker queue would break main-thread
-                            // attribution for the whole UI.
-                            && ms.0 != "Lkotlinx/coroutines/android/HandlerContext;"
-                            && matches!(self.heap.get(recv), Some(Obj::Instance { .. }))
-                        {
-                            if let Some(&V::Ref(r)) = args.get(2) {
-                                if r != 0 {
-                                    if crate::dbg_flag("OVELO_DDISDBG") {
-                                        eprintln!(
-                                            "[ddis] hostio dispatch h{r} recv={} resolved={}",
-                                            jdk::class_of(self, args[0]),
-                                            ms.0
-                                        );
-                                    }
-                                    self.enqueue_runnable(r, false);
-                                }
-                            }
-                            return Ok(None);
-                        }
-                    }
-                }
-                // Host-materialized dialogs: the androidx AlertDialog dex
+// Host-materialized dialogs: the androidx AlertDialog dex
                 // override of getButton reads AlertController fields that
                 // never exist on host-allocated dialogs (the dex ctor never
                 // runs), answering null and killing validation rewiring
