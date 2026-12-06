@@ -1882,15 +1882,6 @@ pub(crate) fn call(
             "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
             _ => None,
         }
-    } else if class == "Landroid/content/res/AssetFileDescriptor;" {
-        // Host-backed descriptors wrap whole assets — offset zero and
-        // unknown length are the truthful values for uncompressed reads.
-        match name {
-            "getStartOffset" => Some(Some(V::I64(0))),
-            "getLength" | "getDeclaredLength" => Some(Some(V::I64(-1))),
-            "close" => Some(None),
-            _ => None,
-        }
     } else if class == "Landroid/app/usage/StorageStatsManager;" {
         // No real per-volume accounting exists for the install store;
         // report roomy constants so size-formatting paths render
@@ -5582,6 +5573,7 @@ pub(crate) fn call(
                 }
                 Some(Some(out))
             }
+            "getStartOffset" => Some(Some(V::I64(0))),
             "getStatSize" | "getLength" | "getDeclaredLength" => {
                 let n = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
@@ -17431,6 +17423,19 @@ fn graphics_call(
         // chain, so the drawable itself is the truthful answer (null
         // NPEs fossify filemanager icon setup, 4 hits per boot).
         ("Landroid/graphics/drawable/Drawable;", "getCurrent") => Some(Some(args[0])),
+        // Base implementation returns false (state unhandled) — guest
+        // drawables like material's BadgeDrawable invoke it through
+        // super.onStateChange from their override.
+        ("Landroid/graphics/drawable/Drawable;", "onStateChange") => Some(Some(V::I32(0))),
+        // Interface-dispatch resolution can land on the androidx delegate
+        // interface itself when the implementation is inherited from
+        // framework Drawable — the host answer matches Drawable.getState.
+        ("Lcom/google/android/material/internal/TextDrawableHelper$TextDrawableDelegate;", "getState") => {
+            Some(Some(vm.alloc_array("I", vec![])))
+        }
+        ("Lcom/google/android/material/internal/TextDrawableHelper$TextDrawableDelegate;", "onStateChange") => {
+            Some(Some(V::I32(0)))
+        }
         ("Landroid/graphics/drawable/Drawable;", "setLayoutDirection") => {
             // Store the direction and answer whether it changed — RTL
             // resolution machinery gates on the result (26 stub hits in
