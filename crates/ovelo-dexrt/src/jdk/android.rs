@@ -864,6 +864,13 @@ fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String
     );
     vm.installed_apk_paths
         .insert(info.manifest.package.clone(), rec.apk_path);
+    // Guest-driven installs mutate the package set mid-session (F-Droid
+    // installs through this path), so the per-package info/resource
+    // caches must not serve entries parsed from the superseded APK.
+    vm.installed_apk_info_cache
+        .borrow_mut()
+        .remove(&info.manifest.package);
+    vm.installed_apk_res.remove(&info.manifest.package);
     Ok(())
 }
 
