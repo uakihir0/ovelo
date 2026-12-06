@@ -11776,3 +11776,14 @@ and awaitPointerEvent fire in per-tap clusters INCLUDING post-navigation level-2
 taps — the cont.256 "entities never receive events" assumption is dead. Hit-test,
 selection, and delivery all work; the leaf is gesture completion (Release events)
 or navigation delivery. No code change; discriminating experiment designed.
+
+cont.313 — canvas coordinate-overflow panic + bottom-nav interaction verified
+
+First interaction-script verification of the theme work: tapview reaches
+wikipedia's BottomNavigationItemViews directly — the bottom nav is
+populated and tappable after the framework-seed/setTheme fixes. The tap
+surfaced a host panic in ovelo-ui: `Canvas::tr` coordinate translation
+overflowed i32 when layout produced extreme rect coordinates (broken
+layout metrics are a separate leaf — the item frames render as a vertical
+strip). Host rendering must never panic regardless of input coordinates:
+translation arithmetic across canvas.rs is now saturating.
