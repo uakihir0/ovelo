@@ -2521,3 +2521,36 @@ the failure could be entirely post-click (navigate() silently no-oping, the cont
 channel leaf pattern). Next probe: MTRACE NavController.navigate + the clickable's
 onClick lambda invocation — if navigate fires post-pill-tap, the entire input side
 is exonerated and the leaf is navigation-internal.
+
+## cont.383 — dismiss leaf resolved to nested-withContext completion propagation
+
+- kp302 (clickview workaround) REACHED GroupActivity end-to-end: unlock →
+  decrypt ("Start decrypting database content") → GroupActivity started. The
+  whole input pipeline works when clicks bypass hit-testing; input gestures
+  remain the concurrent session's leaf.
+- METHDBG decisive: `ActionTaskListener.onActionFinished` fires 2x but
+  `onActionStopped` NEVER fires, and `stopDialog`/`dismissAllowingStateLoss`
+  never fire. jadx evidence: `onActionStopped` is invoked on listeners ONLY
+  inside onStartCommand's action-completion epilogue (jadx failed to decompile
+  onStartCommand — 818 instructions skipped — but the interface default and
+  binding-died paths are the only other callers, both error paths), while
+  `onActionFinished` is fired from the onPostExecute lambda INSIDE
+  executeAction's `withContext(Dispatchers.Main)` block
+  (executeAction$2$1$1.invokeSuspend: await(asyncResult) then
+  onPostExecute.invoke(result)).
+- Structure: onStartCommand$2 → executeAction → withContext(IO)
+  [executeAction$2] → async(action body) + withContext(Main)
+  [executeAction$2$1$1: onPostExecute → listener.onActionFinished FIRES] →
+  when the Main-block completes, control should propagate back: executeAction$2
+  resumes on IO → executeAction returns → onStartCommand$2 resumes → epilogue
+  fires listener.onActionStopped → viewmodel.hide() → stopDialog → dismiss.
+  Since onActionFinished fires but onActionStopped never does, the break is
+  EXACTLY at withContext completion propagation: the inner block body runs to
+  completion but the outer continuation (IO-dispatched executeAction$2, then
+  main-dispatched onStartCommand$2) never resumes. This is the same leaf as
+  the long-standing kotlinx IO stall — now precisely located: nested
+  withContext completion does not resume the parent continuation.
+- Next: probe METHDBG=onStartCommand,executeAction,resumeCancellableWith,
+  DispatchedCoroutine,withContext to catch which resumption is never
+  dispatched; then inspect the kotlinx DispatchedCoroutine completion path in
+  the dexrt (worker-drain or main-pinning of the parent resumption).
