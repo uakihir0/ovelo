@@ -12999,3 +12999,10 @@ cont.328 — ShortcutInfo$Builder fluent completion
 Wikipedia's boot hit setIntents/setExcludedFromSurfaces stubs; both join
 the fluent builder arm (setIntents carries the intent array into P_DATA
 like setIntent). Wikipedia boot is now ShortcutInfo-stub-free.
+
+cont.329 — setDefaultValues no-op + RestrictionsManager empty surface
+
+Stub-sweep mining: anuto boots through PreferenceManager.setDefaultValues
+(no-op is honest — guests re-supply defaults at every read site) and
+owncloud probes RestrictionsManager (empty Bundle / no provider, correct
+absent any MDM). Full-catalog stub sweep in progress for batch mining.

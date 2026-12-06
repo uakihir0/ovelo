@@ -1817,6 +1817,16 @@ pub(crate) fn call(
             "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/content/RestrictionsManager;" {
+        // Enterprise restrictions — absent any MDM the restriction set
+        // is empty; guests iterate it and find nothing to enforce.
+        match name {
+            "getApplicationRestrictions" | "getManifestRestrictions" => {
+                Some(Some(host(vm, "Landroid/os/Bundle;", HostState::Empty)))
+            }
+            "hasRestrictionsProvider" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
@@ -3568,6 +3578,12 @@ pub(crate) fn call(
                 );
                 Some(Some(prefs_file(vm, &name)))
             }
+            // setDefaultValues(ctx, resId, readAgain) seeds defaults from a
+            // preference XML. Guests almost always re-supply their own
+            // defaults at every getBoolean/getString call site, so treating
+            // the seeding as a no-op preserves observable behavior while
+            // keeping the call chain alive (anuto boot hits this).
+            "setDefaultValues" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/content/SharedPreferences;"
