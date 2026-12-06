@@ -6633,14 +6633,26 @@ pub(crate) fn call(
             // rewrites an AT_MOST height spec to EXACTLY before dispatch,
             // testing whether constraint propagation is the broken link.
             let mut args_own: Vec<V>;
-            let args = if std::env::var_os("OVELO_COMPOSE_EXACT").is_some()
-                && class_of(vm, V::Ref(this)).contains("compose/ui/platform")
-            {
+            let compose_exact = std::env::var_os("OVELO_COMPOSE_EXACT").is_some()
+                && class_of(vm, V::Ref(this)).contains("compose/ui/platform");
+            let undead = std::env::var_os("OVELO_UNDEAD_SPEC").is_some();
+            let args = if compose_exact || undead {
                 args_own = args.to_vec();
                 if args_own.len() > 2 {
-                    if let V::I32(sp) = args_own[2] {
-                        if sp as u32 & 0xC000_0000 == 0x8000_0000 {
-                            args_own[2] = V::I32((sp & 0x3FFF_FFFF) | 0x4000_0000);
+                    if compose_exact {
+                        if let V::I32(sp) = args_own[2] {
+                            if sp as u32 & 0xC000_0000 == 0x8000_0000 {
+                                args_own[2] = V::I32((sp & 0x3FFF_FFFF) | 0x4000_0000);
+                            }
+                        }
+                    }
+                    if undead {
+                        for i in [1usize, 2] {
+                            if let V::I32(sp) = args_own[i] {
+                                if sp as u32 & 0xC000_0000 == 0x8000_0000 && sp & 0x3FFF_FFFF == 0 {
+                                    args_own[i] = V::I32(0);
+                                }
+                            }
                         }
                     }
                 }
@@ -6653,8 +6665,23 @@ pub(crate) fn call(
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
-            let ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            let hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            let mut ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let mut hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            // EXPERIMENT (env-gated): AT_MOST/0 offers are the circular-
+            // collapse artifact — a wrap chain that already collapsed
+            // offers nothing, and every descendant measure clamps to
+            // zero regardless of content. Rewriting the dead offer to
+            // UNSPECIFIED lets content measure intrinsically and the
+            // chain re-inflate from real sizes. kp232 evidence: password
+            // TextInputLayout offered 0x80000000 (AT_MOST 0) while its
+            // content measured 89-100px.
+            if std::env::var_os("OVELO_UNDEAD_SPEC").is_some() {
+                for spec in [&mut ws_raw, &mut hs_raw] {
+                    if *spec as u32 & 0xC000_0000 == 0x8000_0000 && *spec & 0x3FFF_FFFF == 0 {
+                        *spec = 0;
+                    }
+                }
+            }
             let cache_hit = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v) == Some(ws_raw)
                 && pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v) == Some(hs_raw)
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
