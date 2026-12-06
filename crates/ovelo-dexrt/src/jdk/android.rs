@@ -13029,6 +13029,7 @@ fn context_call(
             // P_COMPONENT holds a ComponentName (class name in P_DATA),
             // a Class mirror or a bare class-name string.
             let mut component = V::Ref(0);
+            let mut desc_out = String::new();
             let svc = (|| -> Option<u32> {
                 let V::Ref(ih) = args.get(1).copied()? else {
                     return None;
@@ -13048,6 +13049,7 @@ fn context_call(
                     }
                     _ => resolve_implicit_service(vm, ih)?,
                 };
+                desc_out = desc.clone();
                 let sh = match vm.services.get(&desc) {
                     Some(&h) => h,
                     None => {
@@ -13074,7 +13076,37 @@ fn context_call(
                 );
                 Some(sh)
             })();
-            Some(Some(if svc.is_some() { component } else { V::Ref(0) }))
+            // The return must be a real ComponentName — callers check-cast
+            // it to Comparable (ComponentName implements Comparable), and
+            // handing back the raw intent token (a java.lang.Class mirror
+            // for Intent(Context, Class) intents) kills the caller right
+            // there — keepassdx's post-action epilogue died exactly this
+            // way, stalling the whole progress-dismiss chain.
+            let ret = if svc.is_some() {
+                let already = matches!(component, V::Ref(ch) if ch != 0
+                    && vm.class_descriptor_of(ch)
+                        .is_some_and(|d| d == "Landroid/content/ComponentName;"));
+                if already {
+                    component
+                } else {
+                    let cn = host(vm, "Landroid/content/ComponentName;", HostState::Empty);
+                    if let V::Ref(cnh) = cn {
+                        let pkg = vm.guest_package.clone().unwrap_or_default();
+                        let cls = desc_out
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let pv = jstr(vm, &pkg);
+                        let cv = jstr(vm, &cls);
+                        pseudo_set(vm, cnh, P_COMPONENT, pv);
+                        pseudo_set(vm, cnh, P_DATA, cv);
+                    }
+                    cn
+                }
+            } else {
+                V::Ref(0)
+            };
+            Some(Some(ret))
         }
         "startForeground" => {
             let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
