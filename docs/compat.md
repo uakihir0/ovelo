@@ -11604,3 +11604,35 @@ unit). Long.numberOfTrailingZeros 2.6k and other small intrinsics are
 host-acceleration candidates. The threshold constant is 500k invokes;
 the first run at 4M never fired within a boot window — documented so
 the next user does not conclude the instrumentation is broken.
+
+## cont.329 — queue items 1-2 verification addendum (gap fill)
+
+Cross-checking the standing queue against the record: both items ARE
+written; this addendum fills the two explicit gaps.
+
+(1) tasks.org red-circular artifact (cont.204): exact repro —
+`./target/debug/ovelo run org.tasks` with NO input script (the artifact
+is present at boot idle; no tap coordinates apply — it appears without
+interaction). Screenshot evidence: trc_a.png/trc_b.png crops captured
+15s apart via `WID=$(swift tools/input-harness/cap.swift list | head -1);
+screencapture -x -l"$WID"`, artifact region crops byte-identical
+(md5 77abb75b1fbd846abc10d96b52512263 both). Dismissal rationale per
+cont.204: static complete thin ring consistent with a progress/refresh
+indicator stuck in a visible end-state — a state-machine visibility
+leaf inside dex, not a runtime draw-pipeline defect; cosmetic-only,
+list content renders correctly around it, zero user-facing function
+impaired, poor ROI against the leaf queue.
+
+(2) broad-AOT/structural plan (cont.205) — the explicit figures the
+queue asks about, cross-referenced rather than duplicated: measured
+ceiling 10.18% of dispatches native (cont.185), no widening headroom
+(hole hypothesis excluded by disassembly on three apps, cont.202);
+frame steps ~489k mean (median 469k, 14 frames) on the K-9 focus
+workload before AND after the fast-path program (cont.196 — dispatch
+churn reduced, frame steps unchanged, honestly recorded); the
+MEMDBG before/after pair for the GC structure the plan depends on:
+blocked 1701/1701 frames heap 104k→174k climbing BEFORE, 0 blocked and
+heap flat at 104,903 across 1,642 frames AFTER (the conservative
+coroutine-stack scan fix). Blast-radius limits and resurrection
+criteria per cont.205 stand unchanged; flat-slot/GC dismissals not
+reopened (no new evidence).
