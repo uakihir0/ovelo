@@ -12503,6 +12503,50 @@ mod tests {
         assert!(vm.aput(ah, 1, V::Ref(0)).is_ok(), "null store must succeed");
     }
 
+    // Failing-first census unit (cont.306): a `java.lang.Class` object can
+    // exist in two forms — the interned `Obj::Class` mirror (dex types via
+    // `class_obj`) and the StrBuf host form (minted when the type index
+    // lookup misses, e.g. ordering across dex loading). Java semantics make
+    // the class object a singleton: both forms of the SAME type must
+    // compare equal and hash consistently, or Koin/kotlin reflection caches
+    // keyed by KClass fracture (census: Module.equals x4199,
+    // ClassReference.hashCode x2642 in a single boot+nav window).
+    #[test]
+    fn class_mirror_and_strbuf_form_compare_equal() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // mirror form — what class_obj returns when the type is indexed
+        let V::Ref(mirror) = jdk::class_obj(&mut vm, "LD;".to_string()) else {
+            panic!("class_obj must be a ref")
+        };
+        // StrBuf host form — what class_obj mints when the type lookup misses
+        let V::Ref(strbuf) = jdk::host(&mut vm, "Ljava/lang/Class;", HostState::StrBuf("LD;".into())) else {
+            panic!("host must be a ref")
+        };
+        assert_ne!(mirror, strbuf, "the two forms are distinct objects");
+        assert!(
+            jdk::value_eq(&vm, V::Ref(mirror), V::Ref(strbuf)),
+            "mirror and StrBuf forms of the same class must compare equal (Java Class singleton semantics)"
+        );
+        assert!(
+            jdk::value_eq(&vm, V::Ref(strbuf), V::Ref(mirror)),
+            "equality must be symmetric"
+        );
+        // hash contract: equal objects must hash equally, or HashMap
+        // lookups keyed by one form never find the other
+        let hm = jdk::lang::hashcode(&mut vm, &[V::Ref(mirror)]);
+        let hs = jdk::lang::hashcode(&mut vm, &[V::Ref(strbuf)]);
+        assert_eq!(hm, hs, "cross-form class objects must hash consistently");
+    }
+
     // Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently
