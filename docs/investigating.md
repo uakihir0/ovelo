@@ -2610,3 +2610,38 @@ Next probe: trace the backstack mutation (NavControllerImpl backstack add) after
 the pill navigate vs the level-1 navigate — if the backstack never grows for
 AccountSetup, the failure is inside navigate()'s argument/route resolution (c);
 if it grows, the failure is composition/render (a/b).
+
+## cont.384 — host-IO bypass fires (98x) but epilogue still dies: break is deeper than dispatch
+
+- Implemented OVELO_HOSTIO experiment: resolved-virtual interception of
+  kotlinx dispatcher dispatch/dispatchYield — enqueues blocks through the
+  host runnable queue (worker-attributed) instead of the dex
+  CoroutineScheduler. NOTE the fast-path in call_builtin NEVER fires for
+  these calls — virtual dispatch resolution lands in invoke_inner's
+  resolve_virtual path; interception must hook the RESOLVED method there
+  (lib.rs, after resolve_virtual). Two earlier arms in call_builtin are
+  dead code for virtual dispatch (kept — harmless, may fire for direct
+  invokes).
+- kp307 verification: interception FIRES 98x (DefaultIoScheduler,
+  DefaultScheduler, HandlerContext — the last now EXCLUDED since it is the
+  Main dispatcher implementation and worker-attributing it breaks main
+  semantics). GroupActivity still reached. BUT: onActionFinished fires 2x,
+  onActionStopped 0x, stopDialog 0x — SAME funnel as baseline. The dex
+  scheduler's IO dispatch delivery is therefore NOT the break (or not the
+  only one).
+- Remaining candidates, in order: (a) the worker-attributed runnable path
+  itself loses blocks — runnables already in worker_coroutines skip to
+  worker_waiters (lib.rs:4704), a known stall risk — test by
+  worker-attributing hostio blocks differently or tracing drain of a
+  specific enqueued continuation; (b) withContext completion never reaches
+  dispatch at all — the parent resume dies inside job machinery
+  (completeState/ChildHandleNode/notifyCancelling) BEFORE any dispatch
+  decision, making all dispatch-side fixes irrelevant — test by METHDBG
+  on DispatchedCoroutine/afterCompletion/completeState/resumeWith around
+  the finish boundary; (c) HandlerContext misattribution during the kp307
+  run itself poisoned the epilogue (it was still intercepted then) —
+  re-test now that it is excluded before pursuing (a)/(b).
+- Next probe: kp308 = HOSTIO with HandlerContext excluded +
+  METHDBG=onActionStopped,stopDialog,executeAction — if still 0, the break
+  is provably inside job completion machinery (b) since IO delivery is
+  then definitively bypassed and working.

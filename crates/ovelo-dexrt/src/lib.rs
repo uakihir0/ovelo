@@ -7345,6 +7345,52 @@ impl Vm {
             // ServiceLoader cannot discover kotlinx-coroutines-android's
             // factory here; the dex getter otherwise degrades to a typed
             // placeholder. Materialize the bundled HandlerContext instead.
+            // kotlinx IO dispatch host bypass (experiment, OVELO_HOSTIO):
+            // resumptions targeting Dispatchers.IO otherwise travel the
+            // dex CoroutineScheduler's guest-pthread worker pool, where
+            // the post-idle wakeup path loses them — the nested-withContext
+            // completion that should resume the parent continuation
+            // (executeAction epilogue, onActionStopped) never runs
+            // (cont.383). Route IO-dispatched blocks through the proven
+            // host runnable queue instead.
+            // Virtual dispatch resolves through the STATIC reference class
+            // here (CoroutineDispatcher.dispatch at the call site), so the
+            // exact-class arm above never fires — match every kotlinx
+            // dispatcher dispatch and steer by the receiver's class.
+            (c, "dispatch" | "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some()
+                    && c.starts_with("Lkotlinx/coroutines/")
+                    && !c.contains("MainCoroutine")
+                    && matches!(args.first(), Some(V::Ref(h)) if *h != 0
+                        && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
+            {
+                // Host-minted Main dispatchers are intercepted upstream in
+                // jdk — only dex receiver objects take this path.
+                if let Some(&V::Ref(r)) = args.get(2) {
+                    if r != 0 {
+                        if crate::dbg_flag("OVELO_DDISDBG") {
+                            let rc = jdk::class_of(self, args[0]);
+                            eprintln!("[ddis] hostio dispatch h{r} recv={rc}");
+                        }
+                        self.enqueue_runnable(r, false);
+                    }
+                }
+                Ok(None)
+            }
+            ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
+            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some() =>
+            {
+                if let Some(&V::Ref(r)) = args.get(2) {
+                    if r != 0 {
+                        if crate::dbg_flag("OVELO_DDISDBG") {
+                            eprintln!("[ddis] hostio dispatch h{r} enqueued worker");
+                        }
+                        self.enqueue_runnable(r, false);
+                    }
+                }
+                Ok(None)
+            }
             ("Lkotlinx/coroutines/Dispatchers;", "getMain") => Ok(Some(jdk::main_dispatcher(self))),
             ("Ljava/lang/Object;", "<init>") => Ok(None),
             ("Ljava/lang/Object;", "getClass") => {
@@ -8487,6 +8533,42 @@ impl Vm {
                         return self.call_builtin(midx, &args, true);
                     }
                 };
+                // kotlinx dispatcher host bypass (experiment, OVELO_HOSTIO):
+                // the resolved-virtual view — dispatch/dispatchYield landing
+                // on ANY dex kotlinx dispatcher/scheduler implementation
+                // enqueues the block through the host runnable queue instead
+                // of the dex CoroutineScheduler, whose post-idle guest
+                // worker wakeup loses resumptions (cont.383: nested
+                // withContext completion never resumes the parent, so the
+                // action epilogue — onActionStopped, dialog dismiss — dies).
+                if std::env::var_os("OVELO_HOSTIO").is_some() {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
+                            && ms.0.starts_with("Lkotlinx/coroutines/")
+                            && !ms.0.contains("MainCoroutine")
+                            // HandlerContext is the MAIN dispatcher
+                            // implementation — routing its blocks to the
+                            // worker queue would break main-thread
+                            // attribution for the whole UI.
+                            && ms.0 != "Lkotlinx/coroutines/android/HandlerContext;"
+                            && matches!(self.heap.get(recv), Some(Obj::Instance { .. }))
+                        {
+                            if let Some(&V::Ref(r)) = args.get(2) {
+                                if r != 0 {
+                                    if crate::dbg_flag("OVELO_DDISDBG") {
+                                        eprintln!(
+                                            "[ddis] hostio dispatch h{r} recv={} resolved={}",
+                                            jdk::class_of(self, args[0]),
+                                            ms.0
+                                        );
+                                    }
+                                    self.enqueue_runnable(r, false);
+                                }
+                            }
+                            return Ok(None);
+                        }
+                    }
+                }
                 // Host-materialized dialogs: the androidx AlertDialog dex
                 // override of getButton reads AlertController fields that
                 // never exist on host-allocated dialogs (the dex ctor never
