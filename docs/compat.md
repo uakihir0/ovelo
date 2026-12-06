@@ -11793,3 +11793,30 @@ Cross-reference investigating.md cont.379: dense 15-tap grid sweep over the pill
 produces zero navigations while pointer events verifiably reach clickable entities —
 the leaf is real, confined to gesture completion/navigation, prime suspect the
 gesture coroutine family (cont.290-296). Discriminating experiment designed.
+
+## cont.336 — census units disposition: NoSuchField dismissed as faithful; ClassCast deferred with exact need
+
+Two mined census units resolved:
+
+(1) NoSuchFieldException ×16 — DISMISSED as faithful behavior. Throw sites
+(k9throw1): kotlinx.serialization's constructSerializerForGivenTypeArgs
+probing `.Companion` on ThundermailRoute$SignInWithThundermail and sibling
+route classes. These routes are kotlin objects — object classes have no
+Companion field unless one is declared, so the reflective probe throws and
+the library falls back exactly as on real Android. The runtime's
+getDeclaredField correctly consults the dex field table (field_index_of
+covers statics) before throwing. The StackTraceElement.getClassName census
+hotness is therefore inherent exception-cost fidelity, not a runtime bug —
+kotlinx.serialization really does probe-reflect this way in a hot path,
+and real JVMs pay the same cost (minus our interpreter overhead).
+Verdict: no fix; the census anomaly is explained.
+
+(2) ClassCastException check-cast Socket→SSLSocket in
+DefaultTrustedSocketFactory.<clinit> — DEFERRED with exact need, not a
+dismissal: zero NoClassDefFoundError/ExceptionInInitializerError in the
+same boot means either the clinit catches the cast failure internally or
+the class is never re-used in the boot-input workload. Discriminating
+requires either dex disassembly of the clinit (is there a try/catch around
+the cast?) or exercising actual mail sync (needs account credentials —
+human-deferred). Not in the input path; recorded for the networking
+correctness queue.
