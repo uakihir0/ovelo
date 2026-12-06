@@ -13144,6 +13144,41 @@ STATUS ROLLUP (gates 6/6 green at a808d739, dexrt 298/298, framework
 selection pipeline fires fully ✔ but position/word resolution inputs
 degenerate (this entry) — the selection leaf is now isolated to the
 layout-capture/position input stage, machinery downstream exonerated.
+## cont.463 — getOffsetForPosition returns ZERO for every call in the selection path; caret-path contradiction banked
+
+Probe k9sel5 (wiped): MTRACERET on both getOffsetForPosition overloads
+during the full selhandle script. Decisive facts:
+- EVERY call returns I32(0) — including the focus-tap resolutions
+  (x=149/133 packed — correct coordinate arithmetic reaching the
+  proxy/multi-paragraph layers) and the hold-path call (line 76-79).
+- The coordinate subtraction chain is consistent and correct-looking:
+  tap logical x181 → proxy x149 (−32) → multi x133 (−16); hold logical
+  x100 → proxy x68 → multi x52. Inputs are right; outputs are all zero.
+- CONTRADICTION BANKED: caret placement observably works for taps
+  (cont.456 mid-text insertion at offset 1 for x60; end-placement for
+  x99/x135) — so either (a) the caret path resolves offsets through a
+  DIFFERENT method/overload not hit by these traces (the trailing args
+  differ: focus-tap calls carry `i1`, the hold-path call carries
+  `i0 i0` — possibly distinct overloads or boolean flags selecting
+  different code paths), or (b) caret placement is also degraded and
+  the insertion observations have an alternative explanation. The
+  cont.456 evidence strongly favors (a): insertion at offset exactly 1
+  cannot come from a zero-returning resolution.
+
+COORDINATE SYSTEM RESOLVED (banked analysis): logical→capture is an
+OFFSET mapping, not a scale — x_capture = x_logical + 56, y_capture =
+y_logical + 70 (the logical layout renders at 1:1 scale centered in the
+window). The text genuinely starts at logical x48 — the cont.455 "32px
+discrepancy" was a mis-analysis; there is no scale confusion. Future
+probe taps: text spans logical x48-104 for 6 chars (~9.4px/char logical).
+
+NEXT PROBE PRECISE: trace the ACTUAL caret-resolution call during a
+plain mid-text tap — wider filter "getOffsetForPosition,MultiParagraph"
+with MTRACERET — and compare which overload/args the working caret path
+uses vs the zero-returning selection-path calls (i1 vs i0 trailing
+args). If the caret path uses a different overload, the leaf is inside
+the i0-overload's implementation (likely the reverse/direction-aware
+lookup variant) — a narrow dex-fidelity or host-primitive bug.
 
 
 cont.333 — AccountManager in-memory store + interaction sweep saturation
