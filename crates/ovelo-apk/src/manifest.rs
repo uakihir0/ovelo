@@ -815,8 +815,14 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                         .or_else(|| el.android("resource"))
                         .cloned();
                     if let Some(value) = value {
+                        // Service-scoped entries key on the qualified
+                        // service name exactly like activities — CameraX
+                        // discovers its camera2 config provider through
+                        // the MetadataHolderService meta-data.
                         let owner = if component_is_activity {
                             cur_activity_for_filter.clone().unwrap_or_default()
+                        } else if component_is_service {
+                            cur_service_for_filter.clone().unwrap_or_default()
                         } else {
                             String::new()
                         };

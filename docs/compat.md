@@ -10811,3 +10811,57 @@ RESUME CONDITIONS: the focus-tap hit-verified stepping unit (designed cont.235)
 must land first — deterministic focus acquisition — then this edit-ops probe
 runs unchanged. The snapfast write-path fix is unaffected: typing-verify passes
 repeatedly with it default-on.
+
+## BinaryEye / CameraX leaf — camera2 factory discovery is androidx-service-loader territory
+
+Deep-probe interaction crash: `CameraX is not configured properly... did
+not include a default implementation such as camera-camera2`. CameraX
+discovers its camera factory through the CameraXConfig provider chain —
+the camera-camera2 artifact's default config — reached via service-loader
+or manifest meta-data machinery. Even with discovery fixed, actual preview
+is meaningless on desktop (no camera hardware); the valuable fix scope is
+graceful degradation so scan-history/generation features stay usable.
+Boot itself is clean; the crash is confined to camera activation.
+Context.getDeviceId (API 34 multi-device) filled alongside — answers
+DEVICE_ID_DEFAULT 0.
+
+Also census-clean this round (boot+deep): owncloud (large sync app),
+libretrack, fossify filemanager/phone/messages/contacts,
+privacyfriendlymemory. Boot-only clean: binaryeye.
+
+## cont.298 — backspace/edit-ops census unit: DELIVERY confirmed into compose, deletion never happens; funnel is the focus-chain key input, NOT commitText (failing-first harness landed)
+
+Unit: type `test@example.com` then 5x KEYCODE_DEL (tools/k9-backspace-script.txt);
+visible text must shrink. Failing-first harness tools/backspace-verify.sh —
+bright columns must land in [20,105] (full text scores 114). Verified FAIL:
+114 columns identical to full text — zero deletion despite delivery
+(/tmp/k9bs-vis.png, /tmp/k9bs-vis.log).
+
+Evidence chain this unit:
+1. All 5 DEL key pairs dispatch (`[keydbg] script a0/a1 code67`, 42 script
+   lines = 16 chars x2 + 5 del x2) and reach AndroidComposeView.dispatchKeyEvent
+   — 3 dispatch lines after each DEL down-event, same as char keys. Delivery
+   into compose is NOT the leaf.
+2. The host input-connection channel is ABSENT for compose: `input conn h0`
+   on every key — onCreateInputConnection returns null, so commitText never
+   fires through the host path (zero `[keydbg] input commitText` lines ever).
+   The readback instrumentation in typing-verify.sh is collateral-dead: its
+   conn!=0 guard never passes — typing-verify's `keys` count is broken 0\n0
+   cosmetic-harness bug; the visual detector is the only live gate.
+3. mtrace sanity-verified working (126 hits for dispatchKeyEvent filter):
+   the key funnel in the CURRENT build is AndroidComposeView.dispatchKeyEvent
+   -> FocusOwnerImpl.dispatchKeyEvent -> focus chain — NOT commitText, which
+   produces ZERO mtrace hits during typing despite firing per-keystroke in
+   the cont.271-281 era. The input path changed under parallel-session work;
+   chars now land through compose's key-input focus chain directly.
+4. Refinement of the leaf: DEL-specific processing inside the focus-chain key
+   input — char keys produce text through the same chain, so keyCode/unicode
+   reads and chain delivery work; the break is DEL-branch-specific (delete
+   edit op generation/application, or branch dispatch — cf. the packed-switch
+   wrong-case family of cont.275-279).
+## 2026-06 secuso census batch (#617 merged)
+
+- **#617**: service-scoped manifest `<meta-data>` chain — parser collects service-owned entries, `getServiceInfo` mints component-aware ServiceInfo with the meta bundle attached, `ServiceInfo.metaData` field resolves. Plus `Context.getDeviceId` and upstream compile fixes (measdbg `E`, dropped `#[test]` — second time upstream dropped it).
+- binaryeye CameraX: meta-data infra verified correct at parser level (`owner=androidx.camera.core.impl.MetadataHolderService` key/value extract correctly), but `getServiceInfo` is **never invoked** during discovery (svcdbg instrumentation, callcount=0) — the break is upstream in CameraX's initialization path, before the PackageManager query. Next leaf: trace why discovery never reaches the PM call (exception during ComponentName/PM construction silently swallowed, or alternate discovery path).
+- org.secuso.privacyfriendlysudoku / activitytracker: `stub=0 crash=0`; boot output stops after "dexes verified" but is NOT stalled — sudoku's GeneratorService pre-generates puzzles across sizes×difficulties on first boot (observed `Generated: Default_6x6, Easy/Moderate` progressing). Same first-boot-compute pattern as pfweather's city inserts. Long probes needed before concluding stall.
+- fossify phone/messages/contacts + privacyfriendlymemory: deep probes all `stub=0 crash=0`.
