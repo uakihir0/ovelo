@@ -282,7 +282,7 @@ const P_LAYOUT_DONE: u32 = u32::MAX - 5026;
 /// `layout()` ownership stays in P_LAYOUT_DONE, while View.post only
 /// needs to know that some layout pass has completed.
 pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
-const P_MEAS_W: u32 = 0xFFFD_FFE5;
+pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;

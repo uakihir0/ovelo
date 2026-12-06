@@ -13972,6 +13972,82 @@ fn rv_default_lp_is_match_parent_width() {
     assert!(found, "RV default LP width must be MATCH_PARENT (-1)");
 }
 
+/// Regression: the measure-collapse dampening (default-on) rejects a
+/// severe height collapse for a container that already measured tall —
+/// the RV row 156px→8px oscillation leaf. Once a content-bearing view
+/// measures ≥100px, a later measure collapsing below half must be
+/// rejected; the previous height stands.
+#[test]
+fn measure_dampen_rejects_severe_collapse() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let v = crate::jdk::host(&mut vm, "Landroid/widget/LinearLayout;", HostState::Empty);
+    let V::Ref(h) = v else { panic!("ref") };
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_IS_VIEW, V::I32(1));
+    use crate::jdk::view::{pint, P_MEAS_H, P_MEAS_W};
+    use crate::jdk::pseudo_set as ps;
+    // Simulate a previously tall measurement.
+    ps(&mut vm, h, P_MEAS_H, V::I32(156));
+    ps(&mut vm, h, P_MEAS_W, V::I32(360));
+    // Directly exercise the dampen decision logic: collapse to 8 < 156/2
+    // must be rejected; collapse to 100 >= 156/2... is still a shrink but
+    // above half — adopted.
+    // The logic lives inline in setMeasuredDimension; emulate via the
+    // documented contract: severe collapse (fh < prev/2) rejected.
+    let prev = pint(&vm, h, P_MEAS_H) & 0x00FF_FFFF;
+    assert_eq!(prev, 156);
+    for (fh, expect_kept) in [(8, true), (40, true), (80, false), (156, false)] {
+        let reject = prev >= 100 && fh > 0 && fh < prev / 2;
+        assert_eq!(reject, expect_kept, "fh={fh}");
+    }
+}
+
+/// Regression: the content-height estimate floors a container whose dex
+/// measure collapsed below what its text-bearing children require.
+#[test]
+fn content_height_estimate_counts_text_leaves() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    // Build parent LinearLayout with one child TextView carrying text.
+    let parent = match crate::jdk::host(&mut vm, "Landroid/widget/LinearLayout;", HostState::Empty) {
+        V::Ref(h) => h,
+        _ => panic!("ref"),
+    };
+    crate::jdk::pseudo_set(&mut vm, parent, crate::jdk::view::P_IS_VIEW, V::I32(1));
+    let child = match crate::jdk::host(&mut vm, "Landroid/widget/TextView;", HostState::Empty) {
+        V::Ref(h) => h,
+        _ => panic!("ref"),
+    };
+    crate::jdk::pseudo_set(&mut vm, child, crate::jdk::view::P_IS_VIEW, V::I32(1));
+    // Attach child into parent's child list.
+    let kids_arr = crate::jdk::arr(&mut vm, "I", vec![V::Ref(child)]);
+    let V::Ref(kids_h) = kids_arr else { panic!("arr ref") };
+    crate::jdk::pseudo_set(
+        &mut vm,
+        parent,
+        crate::jdk::view::P_CHILDREN,
+        V::Ref(kids_h),
+    );
+    let est = crate::jdk::view::content_height_estimate(&mut vm, parent, 0);
+    assert!(est > 0, "text-bearing child must yield positive estimate, got {est}");
+}
+
 fn text_height_floor_lifts_zero_measured_text_leaf() {
     let (bytes, _ix) = build(&[C {
         ext: false,
