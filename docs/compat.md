@@ -11333,3 +11333,28 @@ docs/captures/voicerecorder-boot.png. Empty-content state is correct
 (no recordings). Grade 🟡+ (real UI, interaction untested). Fossify
 family coverage now 4 working boots (math canonical, notes input-gated,
 calendar 🟡+ with the right-shift anomaly, voice recorder 🟡+).
+
+## cont.317 — MILESTONE: full data-plane validation + pause/resume lifecycle primitive; persistence analysis CORRECTED
+
+New input-script primitives: `pause` fires the onPause/onStop lifecycle
+chain on the current activity through run_activity_cbs (the same dispatch
+as boot), `resume` re-fires onStart/onResume — closing the noted gap that
+save-on-pause app behavior was untriggerable in ovelo.
+
+End-to-end proof (fossify Notes): type "pause save probe" → `pause` →
+notes.db row becomes `1|General note|pause save probe|0||-1|` — the
+sqlite write lands. Kill, relaunch without input: the editor renders
+"pause save probe" (docs/captures/notes-persisted-relaunch.png). Every
+data-plane layer verified working: text insertion → watcher → room write
+→ host sqlite file → fresh-boot read → render.
+
+CORRECTION to cont.314-315: the persistence failure was NEVER a broken
+save execution — fossify Notes saves ON PAUSE, not incrementally, and
+ovelo simply had no way to fire the pause lifecycle. The coroutine-
+starvation attribution is RETRACTED for notes persistence; room/sqlite
+writes are healthy. (The kotlinx starvation leaf in tasks.org/keepassdx
+remains a separate parallel-owned thread — unaffected.)
+
+Canonical-sweep correction: the notes pin is data-dependent (a saved
+note changes the boot render) — the sweep now resets notes.db before the
+capture so the pinned md5 is the deterministic empty-note state.
