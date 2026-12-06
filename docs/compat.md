@@ -11586,3 +11586,75 @@ app-namespace attr the theme genuinely lacks through resolution — next
 chain leaf. AntennaPod's 0x7f04012a (attr/colorError) remains: the splash
 chain legitimately lacks material definitions — the postSplashScreenTheme
 application leaf, not a resolution defect.
+## cont.326 — ctrl+A reflects in the selection pseudos
+
+ctrl+A set only the select-all flag, so getSelectionStart/End still
+reported the old caret. Android's select-all key goes through the same
+selection state as selectAll(); the flag is kept (it tracks length at
+edit time) but the pseudos now mirror the 0..len range immediately.
+dexrt 292/292.
+
+## cont.327 — input-editing area status + next unit candidates
+
+The classic editing area is now feature-complete through cont.320-326:
+selection infra, caret keys, clipboard, newlines, exact watcher spans —
+all regression-tested (dexrt 292/292, canonical 4/4, both notes gates
+exit 0). Remaining open item in this lane: tap-position→text-offset
+mapping needs the host text layout metrics (measure_text exists in
+gfx.rs with per-glyph advances; multi-line hit-testing additionally
+needs line-break layout) — medium-size unit, high app-fidelity value.
+Parallel session owns the kotlinx IO-continuation leaf (cont.368-371)
+— do not duplicate. Next census unit candidates: regenerate the hot
+method census on current main (the R8-merge artifact caveat of
+cont.307 applies) and mine unimplemented/stubbed hot methods outside
+the parallel-owned coroutine/dispatch machinery.
+
+## cont.328 — OVELO_MCOUNT counting method census
+
+New instrumentation: OVELO_MCOUNT counts every dex invoke per method
+and dumps the top 40 every 500k invokes to stderr (midx-keyed counting,
+names resolved at dump time; mutex-protected, debug-only). First K-9
+boot capture (boot window): Object.<init> 19.7k dominant, then
+Unsafe.getObjectVolatile/ConcurrentHashMap machinery 9.5k,
+Intrinsics.areEqual 9k, and a notable reflection cluster —
+ClassBasedDeclarationContainer.getJClass 5.1k, Class.isPrimitive 4.6k,
+ktor ParserKt.getJavaObjectType 4.5k, Koin Module.equals 4.2k,
+KClassExtKt.getFullName 2.1k — the KClass-keyed machinery the cont.306
+Class-equality fix serves. StackTraceElement.getClassName at 3.8k is
+anomalous (something builds throwables in a hot path — worth a census
+unit). Long.numberOfTrailingZeros 2.6k and other small intrinsics are
+host-acceleration candidates. The threshold constant is 500k invokes;
+the first run at 4M never fired within a boot window — documented so
+the next user does not conclude the instrumentation is broken.
+
+## cont.329 — queue items 1-2 verification addendum (gap fill)
+
+Cross-checking the standing queue against the record: both items ARE
+written; this addendum fills the two explicit gaps.
+
+(1) tasks.org red-circular artifact (cont.204): exact repro —
+`./target/debug/ovelo run org.tasks` with NO input script (the artifact
+is present at boot idle; no tap coordinates apply — it appears without
+interaction). Screenshot evidence: trc_a.png/trc_b.png crops captured
+15s apart via `WID=$(swift tools/input-harness/cap.swift list | head -1);
+screencapture -x -l"$WID"`, artifact region crops byte-identical
+(md5 77abb75b1fbd846abc10d96b52512263 both). Dismissal rationale per
+cont.204: static complete thin ring consistent with a progress/refresh
+indicator stuck in a visible end-state — a state-machine visibility
+leaf inside dex, not a runtime draw-pipeline defect; cosmetic-only,
+list content renders correctly around it, zero user-facing function
+impaired, poor ROI against the leaf queue.
+
+(2) broad-AOT/structural plan (cont.205) — the explicit figures the
+queue asks about, cross-referenced rather than duplicated: measured
+ceiling 10.18% of dispatches native (cont.185), no widening headroom
+(hole hypothesis excluded by disassembly on three apps, cont.202);
+frame steps ~489k mean (median 469k, 14 frames) on the K-9 focus
+workload before AND after the fast-path program (cont.196 — dispatch
+churn reduced, frame steps unchanged, honestly recorded); the
+MEMDBG before/after pair for the GC structure the plan depends on:
+blocked 1701/1701 frames heap 104k→174k climbing BEFORE, 0 blocked and
+heap flat at 104,903 across 1,642 frames AFTER (the conservative
+coroutine-stack scan fix). Blast-radius limits and resurrection
+criteria per cont.205 stand unchanged; flat-slot/GC dismissals not
+reopened (no new evidence).

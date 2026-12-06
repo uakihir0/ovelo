@@ -9372,7 +9372,31 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
 
 fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
     let edesc = "Landroidx/lifecycle/Lifecycle$Event;";
-    for event in ["ON_CREATE", "ON_START", "ON_RESUME"] {
+    // Flap guard: re-delivering the full ON_CREATE/ON_START/ON_RESUME
+    // sequence to an already-advanced registry drives the state DOWN
+    // (ON_CREATE targets CREATED) and back up on every call. androidx
+    // repeatOnLifecycle collectors cancel+restart on each flap — in
+    // keepassdx the collection coroutines restarted 100+ times per probe
+    // (childCancelled ~1900x), starving the progress/completion chain.
+    // Deliver only events whose target state is strictly above the
+    // registry's current ordinal (INITIALIZED<CREATED<STARTED<RESUMED).
+    let cur_ord = vm
+        .call_virtual(registry, "getCurrentState", &[])
+        .ok()
+        .flatten()
+        .and_then(|s| match s {
+            V::Ref(sh) if sh != 0 => vm.call_virtual(sh, "ordinal", &[]).ok().flatten(),
+            _ => None,
+        })
+        .and_then(|v| match v {
+            V::I32(o) => Some(o),
+            _ => None,
+        })
+        .unwrap_or(-1);
+    for (event, target_ord) in [("ON_CREATE", 2), ("ON_START", 3), ("ON_RESUME", 4)] {
+        if cur_ord >= target_ord {
+            continue;
+        }
         let Some(field) = vm.field_index_of(edesc, event) else {
             continue;
         };
@@ -15959,6 +15983,16 @@ fn dispatch_key_inner(
             let ctrl = meta_state & 0x1000 != 0;
             if ctrl && keycode == 29 {
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(1));
+                // Reflect the selection in the selection pseudos too, so
+                // getSelectionStart/End observe it — Android's ctrl+A
+                // goes through the same selection state as selectAll.
+                let len = pseudo_get(vm, view, P_TEXT)
+                    .or_else(|| attr_find(vm, view, "text"))
+                    .and_then(|v| text_value_string(vm, v))
+                    .map(|t| t.encode_utf16().count() as i32)
+                    .unwrap_or(0);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(0));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(len));
                 return Ok(true);
             }
             let text = pseudo_get(vm, view, P_TEXT)

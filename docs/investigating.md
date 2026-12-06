@@ -2211,3 +2211,34 @@ state transitions, which is a separate large feature.
 - kotlinx dispatch sites: jdk/mod.rs:853/862 (dispatch→enqueue_runnable main=true), :952/:971 (delayed), :3138 (Main dispatcher). The IO dispatcher dispatch must be near :3138 — audit what `on_main` value IO-attributed continuations get and trace one failing IO continuation end-to-end (dispatch→enqueue→drain→invoke) with a targeted handle filter.
 - repost-cap: extend to enqueue_runnable_delayed or revert — currently ineffective (0 engagements).
 - All other state through cont.370 in this file; memory entries synced.
+
+## cont.372 — Panel identity RESOLVED: it's the progress UI, not Toast/Snackbar
+
+- `DatabaseTaskNotificationService` line 162: `mProgressMessage = new ProgressMessage(R.string.database_opened, ...)` — the panel text is the INITIAL progress message. The visible panel is the progress-task UI (dialog fragment/updater) that never updates or dismisses because the progress-notification chain (service → ActionTaskListener → fragment dismiss) stalls.
+- kp288 METHDBG: full action cycle onStartRun→onActionRun→onFinishRun completes for the load action — actions DO run end-to-end. The kotlinx machinery (real dex HandlerContext + CoroutineScheduler) is largely functional; afterTask 1290x confirms mass task execution.
+- The earlier "onActionRun 1/12" is likely a downstream symptom: subsequent actions require row-tap interactions that fail for drawing/measure reasons, not coroutine failures.
+- Shim-preemption hypothesis examined and weakened: `universal` shims fire only after dex resolution fails, so dex-implemented CombinedContext.get etc. run correctly. `executeAction`/`withContext` did NOT appear in METHDBG — needs verification whether the tracer misses static suspend invokes or the path differs.
+- Next leaf: progress-task registration/update chain — registerProgressTask binding, notifyProgressMessage firing, ActionTaskListener delivery, fragment dismiss. Probe with METHDBG=notifyProgressMessage,dismiss,onPostExecute,registerProgressTask,hideProgress,updateProgress.
+
+## cont.373 — LIFECYCLE FLAPPING: the unified churn leaf found and fixed
+
+Evidence chain (kp290/kp291):
+- `invokeSuspend` 4200x with `DatabaseActivity$onCreate$1$1` alone at 115x — repeatOnLifecycle-style collectors restarting constantly
+- `childCancelled` 1898x — mass cancellation churn
+- `onActionStarted` 12x vs `onActionFinished` 2x — actions start but few complete
+- `onChanged` 0x but `emit` 1635x — observation is StateFlow-based; collection loops run but never settle
+- Mechanism: `send_lifecycle_events` re-delivered ON_CREATE/ON_START/ON_RESUME on every invocation. ON_CREATE targets CREATED — re-sent to a RESUMED registry it moves state DOWN, then ON_START/ON_RESUME move it back up: one full flap per call. Each flap cancels every repeatOnLifecycle collector (childCancelled) and restarts it (invokeSuspend). The perpetual cancel/restart storm starves legitimate completions and destabilizes the whole coroutine landscape.
+- Fix merged: state-aware delivery — read getCurrentState().ordinal() first; deliver only events whose target state (CREATED=2/STARTED=3/RESUMED=4) is strictly above current. Lifecycle.State ordinals: DESTROYED=0 INITIALIZED=1 CREATED=2 STARTED=3 RESUMED=4.
+- kp292 validating: expect invokeSuspend/childCancelled counts to collapse, onActionFinished to rise, possibly rows/progress to settle.
+- Also established: full action cycle completes for load (onStartRun→onActionRun→onFinishRun); service binding/start chain works; METHDBG's blind spot hypothesis void (invoke_inner hooks all invokes) — executeAction never appears in trace yet its effects fire, likely because suspend-function continuations invoke under different resolution; treat as tracer artifact, not evidence.
+
+## cont.374 — Lifecycle fix validated: coroutine landscape stabilized
+
+kp292 metrics vs pre-fix: invokeSuspend 4200→238, childCancelled 1898→4, onChanged 0→37 (LiveData observation chain revived). onActionStarted 12x / onActionFinished still 2x. Visual unchanged: "Database opened" panel persists, rows invisible — the completion/dismissal last-mile is a separate leaf. Evidence: docs/evidence/keepassdx-lifecycle-fix-kp292.png.
+
+## cont.375 — Nested vault stall isolated: genuine decrypt-path bug, not KDF cost
+
+- pykeepass opens BOTH vaults in 0.2s each (flat7: 1 group/3 entries; nested1: Root>Sub nested, 1 entry) — KDF is weak/fast, so the multi-minute stall in ovelo is not computational cost.
+- kp292 (flat7): 199 log lines follow "Start decrypting" — parse constructs the node tree (setLocationChanged methdbg), GroupActivity appears. kp293 (nested1): exactly 1 line after decrypt start, nothing ever again — decrypt produces no output and no error.
+- Since decryption is structurally independent of group nesting, candidates: (a) the decrypt/parse continuation chain loses a wakeup mid-stream for this particular byte layout (both are tiny — different padding/chunking), (b) inner-stream cipher divergence, (c) gzip decompression path of the content stream. Next: probe nested1 with crypto-path methdbg filter (Cipher/argon/ChaCha/inflate/GZIP) to find the last live call.
+- Also this window: lifecycle flap fix validated (cont.374). Dialog dismiss chain: stopDialog never runs because the ProgressTaskViewModel completion state never reaches the activity observer — DatabaseActivity observes and calls stopDialog → dismissAllowingStateLoss (0 hits). The service-side onActionFinished DOES fire 2x, so the break is between DatabaseViewModel emission and activity collection OR the actions that should hide the dialog aren't among the 2 that finish.
