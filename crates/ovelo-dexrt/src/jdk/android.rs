@@ -17037,7 +17037,14 @@ fn looper_call(vm: &mut Vm, name: &str, _args: &[V]) -> Rt<Option<Option<V>>> {
         "myLooper" => {
             // A background thread has no looper unless it prepared one —
             // Looper.myLooper()==getMainLooper() must be false on workers.
-            if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+            let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
+            if crate::dbg_flag("OVELO_DDISDBG") {
+                eprintln!(
+                    "[ddis] myLooper cur={} main_h={} on_main={}",
+                    vm.cur_thread, vm.main_thread_h, on_main as i32
+                );
+            }
+            if !on_main {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(Some(main_looper(vm)))
