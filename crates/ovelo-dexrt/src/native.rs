@@ -547,9 +547,18 @@ pub(crate) fn with_guest_tls_at<R>(site: &'static str, f: impl FnOnce() -> R) ->
         return f();
     }
     unsafe {
+        if crate::dbg_flag("OVELO_TLSSTEP") {
+            eprintln!("[tlsstep] {site} pre-tcb");
+        }
         let tcb = guest_tcb();
+        if crate::dbg_flag("OVELO_TLSSTEP") {
+            eprintln!("[tlsstep] {site} post-tcb {:#x}", tcb as usize);
+        }
         let mut old: usize;
         core::arch::asm!("mrs {}, tpidr_el0", out(reg) old);
+        if crate::dbg_flag("OVELO_TLSSTEP") {
+            eprintln!("[tlsstep] {site} post-mrs old={old:#x}");
+        }
         TLS_TRACE[0].store(tls_site_id(site), std::sync::atomic::Ordering::Relaxed);
         TLS_TRACE[1].store(mach_thread_id(), std::sync::atomic::Ordering::Relaxed);
         TLS_TRACE[2].store(old as u64, std::sync::atomic::Ordering::Relaxed);
