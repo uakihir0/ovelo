@@ -11255,3 +11255,18 @@ its typing evidence remains unproven-in-current-build for the compose
 path). Breadth install note: fossify apks pull from GitHub releases
 (`https://github.com/FossifyOrg/<App>/releases/latest` asset
 `*-foss-release.apk`).
+
+## cont.312 — breadth: fossify Calendar boots to a real month view
+
+org.fossify.calendar v25 (1.12.2 foss-release) installed clean and boots
+with zero exceptions to a REAL month grid: December with correct
+day-of-week alignment (Sun 29 / Mon 30 / Tue 1 …), search bar, navigation
+chevron, FAB — docs/captures/calendar-boot.png. One anomaly: the content
+region is shifted right with a grey band along the right edge, the month
+grid extending past the viewport — a horizontal measure/width leaf in the
+same family as the parallel-owned measure-churn frontier; documented, not
+chased. Grade 🟡+ (renders real complex UI, layout offset, untested
+interaction). The fossify family breadth coverage now: math (canonical
+byte-exact), notes (input gate 🟢), calendar (🟡+), keyboard, messages —
+the family shares simplemobiletools scaffolding so each working app
+raises confidence in the shared androidx/appcompat paths.
