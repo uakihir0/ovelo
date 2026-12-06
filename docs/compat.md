@@ -12850,3 +12850,17 @@ double-counted padding: 32 = exactly 2x16dp is the prime suspect.
 Commands: probe `OVELO_INPUT_SCRIPT=/tmp/k9caret3.txt OVELO_KEYDBG=1
 OVELO_MTRACE="getOffsetForPosition,MultiParagraph;.getHorizontalPosition"
 OVELO_MTRACEA=1` — log /tmp/k9pos.log (wiped on restart; rerun).
+
+cont.325 — binaryeye CameraX: service IS declared, meta-data content unclear
+
+Direct binary-xml scan of the installed APK manifest: the camera2
+MetadataHolderService IS present (UTF-16 string pool) but the
+CameraXConfig meta-data name string does not appear — either the merged
+manifest genuinely omits it (then real devices resolve the default
+through a different channel — service-loader or default-provider
+mechanism inside camera-camera2) or the lookup chain drops it. The
+getServiceInfo call returns non-null and mint_info now attaches the
+bundle; remaining suspects narrowed to (a) service-scoped meta-data
+entries not parsed for this service (parse scope condition
+`cur_provider.is_none()` interplay with service context), or (b) the
+value being a resource reference the bundle encoding mishandles.
