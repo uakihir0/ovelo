@@ -2434,26 +2434,34 @@ fn call_native_offloadable(
     if crate::dbg_flag("OVELO_NCALL") {
         eprintln!("[ncall] offload {addr:#x} spawned");
     }
-    loop {
-        if shared[2].load(std::sync::atomic::Ordering::Acquire) != 0 {
-            break;
-        }
-        if crate::dbg_flag("OVELO_NCALL") {
-            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if n % 200 == 0 {
-                eprintln!("[ncall] offload {addr:#x} wait-cycle {n}");
+    // The wait must release every VM lock level this thread holds: the
+    // suspended invoke frames keep their guards alive on the coroutine
+    // stack, so the recursive mutex never becomes unowned while we
+    // wait — any JNI env callback from the native (argon2 performs
+    // them even in init paths) would deadlock against us. This is the
+    // same release/re-acquire machinery `call_native` relies on.
+    without_vm_lock(|| {
+        loop {
+            if shared[2].load(std::sync::atomic::Ordering::Acquire) != 0 {
+                break;
+            }
+            if crate::dbg_flag("OVELO_NCALL") {
+                static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n % 200 == 0 {
+                    eprintln!("[ncall] offload {addr:#x} wait-cycle {n}");
+                }
+            }
+            if !crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms() as u64 + 2) {
+                // Lost the yielder mid-wait (should not happen) — fall
+                // back to a spin so the dex frame still completes.
+                while shared[2].load(std::sync::atomic::Ordering::Acquire) == 0 {
+                    std::thread::yield_now();
+                }
+                break;
             }
         }
-        if !crate::jdk::suspend_worker_until(vm, crate::jdk::now_ms() as u64 + 2) {
-            // Lost the yielder mid-wait (should not happen) — fall back
-            // to a spin so the dex frame still completes correctly.
-            while shared[2].load(std::sync::atomic::Ordering::Acquire) == 0 {
-                std::thread::yield_now();
-            }
-            break;
-        }
-    }
+    });
     (
         shared[0].load(std::sync::atomic::Ordering::Relaxed),
         shared[1].load(std::sync::atomic::Ordering::Relaxed),
