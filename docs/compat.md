@@ -11538,3 +11538,15 @@ clipboard round-trips through the existing ClipData infrastructure, so
 app-level ClipboardManager readers see shortcut-copied text and vice
 versa. Regression test pseudo_edit_clipboard_shortcuts_copy_cut_paste.
 dexrt 291/291.
+
+## cont.325 — newline insertion in multi-line fields
+
+Typing a line break was impossible: the pseudo-edit rejected all control
+chars and KEYCODE_ENTER carries no unicode. Now enter synthesizes a
+newline in multi-line fields and a typed \n unicode inserts as well.
+Multi-line detection: TYPE_TEXT_FLAG_MULTI_LINE (0x20000) when inputType
+is present, multi-line-capable when absent (plain EditText default);
+single-line inputTypes keep enter for editor actions. Visual proof on
+fossify Notes: "line1"+enter+"line2" renders as two lines
+(docs/captures/notes-newline-cont325.png). Regression test
+pseudo_edit_enter_inserts_newline_when_multiline. dexrt 292/292.
