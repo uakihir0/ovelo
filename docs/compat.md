@@ -11311,3 +11311,16 @@ noting). The db file mtime does update on relaunch, proving sqlite
 writes in general reach the host filesystem; only the content write is
 missing. Open lead, boundary: downstream-of-watcher is coroutine
 territory (parallel-owned).
+
+## cont.315 — input pipeline extended validation: unicode clean, debounce theory eliminated
+
+Unicode probe: typed "héllo wörld ünïcode" — renders perfectly with all
+diacritics correct (docs/captures/notes-unicode.png). The multi-byte
+input path (script encoding → key events → insertion → shaping) is clean
+end-to-end.
+
+Persistence follow-up (cont.314): typed then sampled notes.db twice
+in-run at +29s and +49s after typing — content column still empty in
+both. The debounce theory is eliminated: the save execution is genuinely
+broken downstream of the healthy watcher callbacks (room/coroutine
+territory, parallel boundary as recorded).
