@@ -3384,3 +3384,15 @@ still not rendered/hittable (the rendering leaf), progress dialog remnant
 covering, or clickview target mismatch. (b) unlock-screen constraintlayout
 measure churn — real and open, dominant CPU. (c) TIL/collapse leaf.
 (d) backlog per kicker.
+
+## cont.412 — visual state after the parse/epilogue fixes (kp364 screenshot)
+
+docs/evidence/keepassdx-postunlock-ui-kp364.png (t=88s of a full successful
+unlock+parse+GroupActivity run): the window still shows the UNLOCK screen —
+pale green, almost entirely collapsed, only the green Unlock button renders.
+GroupActivity content is NOT visually present even though the activity
+lifecycle runs. Confirms both open leaves in one image: (a) unlock-screen
+measure collapse (only the button survives), (b) GroupActivity rows/panels
+never drawn — the rendering leaf is now THE user-facing blocker for the
+row-tap -> EntryActivity chain. Capture method: plain macOS `screencapture
+-x` while the probe window is up — no special tooling needed.
