@@ -2250,3 +2250,25 @@ kp294 (clean probe): "Database opened" panel persists, rows invisible. Lifecycle
 ## cont.377 — Action funnel decisive: 12 started, 1 body runs, 2 finish
 
 kp295 funnel: onActionStarted 12x / onStartRun 1x / onActionRun 1x / onFinishRun 1x / onActionFinished 2x. 11 of 12 service actions never execute their bodies. `DatabaseTaskNotificationService$onStartCommand$2.invokeSuspend` NEVER appears in invokeSuspend traces — the mainScope.launch coroutine body does not run for service-launched actions, while activity-scope collectors DO run (their invokeSuspend counts are high). No exceptions anywhere — silent dispatch loss, not crashes. Caveat: onActionStarted count is inflated by checkAction re-notifications (it re-fires per state check while mActionRunning>0), so the true distinct-action count is smaller; row taps may also fail upstream (drawing leaf) so several entry actions possibly never even launch. The interaction chain compounding means the DRAWING leaf (rows invisible + panel covering them) is the true bottleneck for downstream validation — prioritizing it.
+||||||| 48482d39
+
+||||||| parent of a393a8f7 (docs: hit-test leaf redirected — kindSet aggregation refuted (cont.331/373))
+
+## cont.373 — hit-test leaf REDIRECTED: kindSet aggregation refuted as the mechanism (k9nd1)
+
+Decisive nodedump comparison across navigation (K-9, script taps at 10/13/16/19s,
+7 dumps across the run): pointer-input modifier nodes (SuspendingPointerInputModifierNodeImpl,
+ks=17) are present in EVERY dump including the post-navigation ones, and the head-of-chain
+aggregateChildKindSet carries bit16 (pointer-input kind) in every chain that contains one —
+pre-nav AND post-nav alike (head ag values 31 = 0b11111 etc., verified bit arithmetic).
+The cont.256 structuralUpdate/kindSet-propagation theory is therefore REFUTED: the entity
+tree the nodedump walks is structurally correct for hit-testing at all times. Remaining
+suspects, in order: (a) hit-dispatch traverses a different root/tree than the rendered one —
+the object-identity-mismatch pattern already proven twice in the typing write-path saga
+(internal copies diverging across navigation); (b) withinLayerBounds geometry — entities
+never positioned in the hit path, though near-origin clicks hitting nothing argues against
+simple coordinate displacement and placement obviously runs (rendering is correct);
+(c) isAttached/placed-state gates inside the hit-test entity scan failing post-nav.
+Next experiment: identity-pin the root object — log the AndroidComposeView.root object id
+at nodedump time AND inside the hit-test dispatch entry, comparing across navigation.
+
