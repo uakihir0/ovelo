@@ -11434,6 +11434,22 @@ capture. Re-verified: canonical exact. Lesson recorded in the harness
 itself: any interaction gate that runs before the sweep invalidates
 state-dependent pins unless the sweep resets ALL of it.
 
+cont.308 — host method registration index (performance)
+
+`Vm::register_host` re-scanned every method id of every dex for every
+host-method registration: hundreds of registrations x hundreds of
+thousands of method ids with a string decode each. On OsmAnd (5 dexes)
+this dominated the boot profile entirely (`register_host` ~100% of
+samples) and the boot never reached the activity within 25 s. Defined
+methods always appear in the method-ids table (dex format requirement),
+so indexing method ids once by class descriptor covers both the
+referenced-method scan and the defined-method scan. The index builds
+lazily on first registration and is invalidated when a dex is added.
+After: OsmAnd progresses past dex setup and into guest execution inside
+the same window; `register_host` no longer appears in the profile.
+Remaining OsmAnd cost is allocation churn in dex parsing/method
+resolution — a separate leaf. Flashlight/notes still boot to completion
+well inside 10 s.
 ## cont.320 — selection-aware pseudo editing + host-EditText write fix
 
 The pseudo-edit path appended typed text at end-of-text unconditionally
@@ -11474,3 +11490,14 @@ open follow-up. (b) one instrumented run during development showed
 text oscillation (truncation/re-write patterns) that did not reproduce
 in the clean re-run — no setSelection calls occur in this app at all;
 recorded as a single-run anomaly per the unreliable-single-run rule.
+
+## cont.321 — caret movement keys in the pseudo-edit path
+
+DPAD_LEFT/RIGHT move the caret one char, MOVE_HOME/END jump to the text
+bounds (Android moves within the visual line; without line layout the
+bounds are the honest approximation), and a non-collapsed selection
+collapses to its near edge on the first move — matching Android. The
+keys were previously swallowed whole. Regression test
+pseudo_edit_caret_keys_move_the_selection covers movement, edge
+clamping, range collapse, and insertion landing at the moved caret
+(type at home → text prepends). dexrt 288/288.
