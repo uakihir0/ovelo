@@ -283,7 +283,7 @@ const P_LAYOUT_DONE: u32 = u32::MAX - 5026;
 /// needs to know that some layout pass has completed.
 pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 const P_MEAS_W: u32 = 0xFFFD_FFE5;
-const P_MEAS_H: u32 = 0xFFFD_FFE4;
+pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
 const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
@@ -1208,7 +1208,7 @@ fn spec_size(v: Option<V>) -> i32 {
 }
 
 /// Read a pseudo int field (0 when unset).
-fn pint(vm: &Vm, h: u32, key: u32) -> i32 {
+pub(crate) fn pint(vm: &Vm, h: u32, key: u32) -> i32 {
     match pseudo_get(vm, h, key) {
         Some(V::I32(n)) => n,
         _ => 0,
@@ -6814,6 +6814,15 @@ pub(crate) fn call(
                     );
                 }
                 text_input_measure_fixup(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
+                // AOSP contract: a text-bearing leaf never measures zero
+                // height — even an empty EditText reserves one line of
+                // font metrics (TextInputEditText evidence: dex measure
+                // stored height 0 and collapsed the whole TIL chain to
+                // 33-51px, hiding the password field). Floor the height
+                // at one line when the dex result came back zero.
+                if std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
+                    text_height_floor(vm, this);
+                }
             } else if !cache_hit && !memo_hit && !measuring {
                 // Framework skeleton container — no dex onMeasure
                 // exists, so measure the children generically or they
@@ -10809,6 +10818,30 @@ fn direct_edit_child(vm: &Vm, h: u32) -> Option<u32> {
 fn is_text_input_layout(vm: &Vm, h: u32) -> bool {
     let desc = class_of(vm, V::Ref(h));
     desc.contains("TextInputLayout") && direct_edit_child(vm, h).is_some()
+}
+
+/// AOSP contract: a text-bearing leaf never measures zero height — even
+/// an empty EditText reserves one line of font metrics. Dex-measured
+/// TextView subclasses can store a zero height when their layout text is
+/// empty (TextInputEditText evidence: height 0 collapsed the whole TIL
+/// chain and hid the password field). Floor at one line.
+pub(crate) fn text_height_floor(vm: &mut Vm, this: u32) {
+    let desc = class_of(vm, V::Ref(this));
+    if !(desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView")) {
+        return;
+    }
+    if !children(vm, this).is_empty() {
+        return;
+    }
+    if pint(vm, this, P_MEAS_H) & 0x00FF_FFFF != 0 {
+        return;
+    }
+    let ts = view_text_size(vm, this);
+    let floor = (ts * 1.3).ceil().max(1.0) as i32;
+    pseudo_set(vm, this, P_MEAS_H, V::I32(floor));
+    if crate::dbg_flag("OVELO_MEASDBG") {
+        eprintln!("[measdbg] text-height-floor h{this} {ts} -> {floor}");
+    }
 }
 
 /// Material's TextInputLayout measurement depends on a large amount of
