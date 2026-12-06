@@ -2198,3 +2198,16 @@ state transitions, which is a separate large feature.
 - kp286 (repost cap default 400): visual unchanged — "Database opened" Snackbar still covers the row area, onActionRun 0x (previously 1/12, within variance). TextInputLayout log noise reduced but the Snackbar still never dismisses.
 - Conclusion: the main-queue flood is real but NOT the root cause of coroutine continuation starvation. The continuations (DispatchedContinuation instances) must be failing to resume for a deeper reason — candidates: (a) resumeWith fires but the continuation's state machine hits a stubbed/unsupported API and never completes, (b) the completion path that would dismiss the Snackbar (SnackbarManager callback) is itself a stub, (c) the delay-based dismissal uses coroutine_sleepers that never get promoted.
 - Next probe should use OVELO_DRAINDBG=1 + count actual TextInputLayout reposts vs continuation executions to verify the cap engages, then trace the snackbar dismiss path specifically: SnackbarManager/Handler postDelayed with 2750ms duration — check whether delayed_runnables promotion reaches it.
+
+## cont.370 — Flood hypothesis DEAD: main queue is idle at steady state
+
+- kp287 DRAINDBG: `pass#900 q=0 fcb=0 sleepers=2 minwake=43873 mindelayed=-1` — the main queue is EMPTY, zero frame callbacks, only 2 long-sleep coroutines (app-lock timeouts counting down normally). Nothing is starving anything. The TextInputLayout repost storm (1877 log lines) happens during layout churn but is NOT what blocks continuations.
+- repost-cap drops = 0 — cap never engaged even at 400, meaning TextInputLayout$3 reposts go through a path OTHER than enqueue_runnable (likely enqueue_runnable_delayed via postDelayed, or distinct instances). Cap is ineffective as implemented — either extend to delayed path or revert.
+- Massive simplification of the kotlinx leaf: coroutines DO work in general — unlock/decrypt/parse/GroupActivity-load all complete, requiring many successful resumptions. The failure is narrow: specific continuations never resume. Prime suspects now: (a) Dispatchers.IO worker-attributed continuations specifically (main-attributed ones work — that's how UI updates happen), (b) the DispatchedContinuation resume path losing the task when the worker thread's park/retire logic misclassifies it.
+- Next: trace ONE failing continuation end-to-end — pick the snackbar dismiss or a single onActionRun — with targeted logging of dispatch→enqueue→drain→invoke for IO-attributed tasks specifically.
+
+## cont.371 — Next-window starting points (context banked)
+
+- kotlinx dispatch sites: jdk/mod.rs:853/862 (dispatch→enqueue_runnable main=true), :952/:971 (delayed), :3138 (Main dispatcher). The IO dispatcher dispatch must be near :3138 — audit what `on_main` value IO-attributed continuations get and trace one failing IO continuation end-to-end (dispatch→enqueue→drain→invoke) with a targeted handle filter.
+- repost-cap: extend to enqueue_runnable_delayed or revert — currently ineffective (0 engagements).
+- All other state through cont.370 in this file; memory entries synced.

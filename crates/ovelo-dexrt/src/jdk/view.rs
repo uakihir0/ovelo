@@ -15997,6 +15997,18 @@ fn dispatch_key_inner(
                 }
                 text.chars().count()
             };
+            let multiline = match attr_positive_int(vm, view, "inputType") {
+                Some(ty) => ty & 0x20000 != 0,
+                None => true,
+            };
+            // Enter inserts a line break in multi-line fields when no
+            // editor action consumes it — the key itself carries no
+            // unicode, so synthesize it here.
+            let unicode = if keycode == 66 && unicode == 0 && multiline {
+                10
+            } else {
+                unicode
+            };
             let mut lo = u16_to_char(ss.min(se));
             let mut hi = u16_to_char(ss.max(se));
             let utf16_of = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as i32).sum::<i32>();
@@ -16083,7 +16095,11 @@ fn dispatch_key_inner(
                     let final_len = chars.len() - (hi - lo) + ins.len();
                     let capped = attr_positive_int(vm, view, "maxLength")
                         .is_some_and(|max| final_len as i32 > max);
-                    if !ch.is_control() && !capped {
+                    // Newlines are text in multi-line fields: the
+                    // is_control blanket reject otherwise makes it
+                    // impossible to enter a line break at all.
+                    let allowed = !ch.is_control() || (ch == '\n' && multiline);
+                    if allowed && !capped {
                         notif_start = lo;
                         notif_removed = hi - lo;
                         notif_added = ins.len();

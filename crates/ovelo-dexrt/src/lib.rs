@@ -12802,6 +12802,51 @@ mod tests {
         assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 2);
     }
 
+    // Enter inserts a newline in multi-line fields (cont.325): a
+    // missing inputType means multi-line-capable, matching a plain
+    // EditText; the TYPE_TEXT_FLAG_MULTI_LINE bit opts in explicitly.
+    #[test]
+    fn pseudo_edit_enter_inserts_newline_when_multiline() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+        let text_of = |vm: &mut Vm| {
+            let out = vw::call(vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap();
+            let Some(Some(V::Ref(h))) = out else { panic!() };
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(s),
+                    ..
+                }) => s.clone(),
+                other => panic!("editable must be a StrBuf host, got {other:?}"),
+            }
+        };
+        for ch in "ab".chars() {
+            vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+        }
+        vm.dispatch_key(0, 66, 0, false, 0).unwrap();
+        for ch in "c".chars() {
+            vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+        }
+        assert_eq!(text_of(&mut vm), "ab\nc", "enter must insert a newline");
+
+        // A typed newline unicode also inserts in multi-line fields.
+        vm.dispatch_key(0, 29, 10, false, 0).unwrap();
+        assert_eq!(text_of(&mut vm), "ab\nc\n");
+    }
+
     // Clipboard editing shortcuts (cont.324): ctrl+C copies the
     // selection, ctrl+X cuts it, ctrl+V pastes at the caret over the
     // selection. Copy with a collapsed caret is a no-op.
