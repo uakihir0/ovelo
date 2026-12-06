@@ -11776,3 +11776,10 @@ and awaitPointerEvent fire in per-tap clusters INCLUDING post-navigation level-2
 taps — the cont.256 "entities never receive events" assumption is dead. Hit-test,
 selection, and delivery all work; the leaf is gesture completion (Release events)
 or navigation delivery. No code change; discriminating experiment designed.
+
+## cont.335 — level-2 leaf: coordinates excluded; leaf confirmed real in gesture completion
+
+Cross-reference investigating.md cont.379: dense 15-tap grid sweep over the pill
+produces zero navigations while pointer events verifiably reach clickable entities —
+the leaf is real, confined to gesture completion/navigation, prime suspect the
+gesture coroutine family (cont.290-296). Discriminating experiment designed.

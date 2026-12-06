@@ -2339,3 +2339,23 @@ works, so the machinery is fundamentally sound — discriminating experiment: tr
 PointerEventType of delivered events per tap (Press vs Release presence post-nav) and
 the clickable's click-invocation site. If Release never arrives post-nav, the failure
 is in the input-script UP generation or the motion-event action mapping for later taps.
+
+## cont.379 — level-2 leaf: coordinates excluded by dense grid sweep; leaf is real (k9-after-grid)
+
+Coordinate calibration ruled out as the level-2 failure mechanism: after successful
+level-1 navigation, a 15-tap dense grid (x ∈ {140,178,220} × y ∈ {180,200,220,240,260})
+covering the "Add an email account" pill under any plausible logical→capture transform
+(pill capture bounds x138-330/y286-326 → logical x105-251/y~195-231 at the measured
+1.311 horizontal and ~1.106 vertical content scales, center ~(178,213)) produced ZERO
+navigations. Combined with cont.378 (pointer events DO reach AbstractClickableNode
+entities in per-tap clusters post-nav) the leaf is confirmed real and confined to
+gesture completion or downstream: press arrives, but the click never fires or the
+navigation never happens. Prime suspect, unifying with the typing write-path saga:
+the clickable's gesture coroutine receives Press but its awaitRelease continuation
+never completes the gesture — the same coroutine-resumption family proven in
+cont.290-296 (which was bypassed for typing by snapfast host acceleration but cannot
+be bypassed for gestures). Alternative: Release/UP events never generated or delivered
+post-nav. Discriminating experiment: trace PointerEventType of delivered events —
+if Release arrives at the entity, the coroutine is the leaf; if not, the UP event path.
+Note tapview is classic-view-only (compose text invisible to view_center_by_text) —
+it silently no-ops on K-9 and cannot be used for coordinate-independent compose taps.
