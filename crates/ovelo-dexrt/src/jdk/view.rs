@@ -369,6 +369,9 @@ pub const P_BGRES: u32 = 0xFFFD_FFE0;
 /// Live object passed to `setBackground` — gradient/color drawables
 /// contribute their current color to the host-rendered background.
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
+/// Fixed geometry for window-like overlays (toasts) — re-applied
+/// per sweep because the hosting parent re-lays the attached root out.
+pub const P_PINNED_FRAME: u32 = u32::MAX - 915;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -388,6 +391,11 @@ const P_KE_UNICODE: u32 = u32::MAX - 66;
 const P_KE_REPEAT: u32 = u32::MAX - 67;
 const P_KE_META: u32 = u32::MAX - 5050;
 const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
+/// Text selection (utf16 offsets) for editable views — android keeps
+/// these in the text Layout; here they are host pseudo-state so the
+/// pseudo-edit path and the get/setSelection bridges agree (cont.320).
+const P_EDIT_SEL_START: u32 = u32::MAX - 616;
+const P_EDIT_SEL_END: u32 = u32::MAX - 617;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
 const P_FOCUSABLE: u32 = u32::MAX - 5048;
@@ -3684,6 +3692,38 @@ pub(crate) fn call(
             }
             _ => None,
         },
+        "getSelectionStart" | "getSelectionEnd" if is_edit_text(vm, this) => {
+            let key = if name == "getSelectionStart" {
+                P_EDIT_SEL_START
+            } else {
+                P_EDIT_SEL_END
+            };
+            let len = pseudo_get(vm, this, P_TEXT)
+                .or_else(|| attr_find(vm, this, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .map(|t| t.encode_utf16().count() as i32)
+                .unwrap_or(0);
+            // Android default: selection tracks the end of the text.
+            Some(Some(match pseudo_get(vm, this, key) {
+                Some(v) => V::I32(i32v(v).clamp(0, len)),
+                None => V::I32(len),
+            }))
+        }
+        "setSelection" if is_edit_text(vm, this) => {
+            let len = pseudo_get(vm, this, P_TEXT)
+                .or_else(|| attr_find(vm, this, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .map(|t| t.encode_utf16().count() as i32)
+                .unwrap_or(0);
+            let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
+            let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] setSelection h{this} {start}/{end} len={len}");
+            }
+            pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(start));
+            pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(end));
+            Some(None)
+        }
         "setSelection"
             if class.contains("AdapterView")
                 || class.contains("Spinner")
@@ -15911,78 +15951,175 @@ fn dispatch_key_inner(
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(1));
                 return Ok(true);
             }
-            let mut text = pseudo_get(vm, view, P_TEXT)
+            let text = pseudo_get(vm, view, P_TEXT)
                 .or_else(|| attr_find(vm, view, "text"))
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             let mut changed = false;
             let select_all = pseudo_get(vm, view, P_EDIT_SELECT_ALL).map(i32v) == Some(1);
+            // Selection-aware editing (cont.320): Android inserts at the
+            // cursor and deletes the selection or the char before it.
+            // Selection is tracked in utf16 offsets (P_EDIT_SEL_*),
+            // defaulting to end-of-text like a fresh Android EditText.
+            let mut chars: Vec<char> = text.chars().collect();
+            let utf16_len = text.encode_utf16().count() as i32;
+            let sel_u16 = |key: u32| {
+                pseudo_get(vm, view, key)
+                    .map(i32v)
+                    .unwrap_or(utf16_len)
+                    .clamp(0, utf16_len)
+            };
+            let (mut ss, mut se) = (sel_u16(P_EDIT_SEL_START), sel_u16(P_EDIT_SEL_END));
+            if select_all {
+                ss = 0;
+                se = utf16_len;
+            }
+            let u16_to_char = |target: i32| -> usize {
+                let mut acc = 0i32;
+                for (i, c) in text.chars().enumerate() {
+                    if acc >= target {
+                        return i;
+                    }
+                    acc += c.len_utf16() as i32;
+                    if acc > target {
+                        return i + 1;
+                    }
+                }
+                text.chars().count()
+            };
+            let mut lo = u16_to_char(ss.min(se));
+            let mut hi = u16_to_char(ss.max(se));
+            let utf16_of = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as i32).sum::<i32>();
+            let start_u16 = utf16_of(&chars[..lo]);
+            let removed_u16 = utf16_of(&chars[lo..hi]);
+            let mut added_u16 = 0;
+            let mut cursor_char = lo;
             if keycode == 67 {
                 if ctrl {
-                    let before = text.chars().count();
-                    if select_all {
-                        text.clear();
+                    let before = chars.len();
+                    if hi > lo {
+                        chars.drain(lo..hi);
                     } else {
-                        while text.chars().last().is_some_and(char::is_whitespace) {
-                            text.pop();
-                        }
                         let word_char = |c: char| {
                             c.is_alphanumeric() || unicode_normalization::char::is_combining_mark(c)
                         };
-                        if text.chars().last().is_some_and(word_char) {
-                            while text.chars().last().is_some_and(word_char) {
-                                text.pop();
+                        while lo > 0 && chars[lo - 1].is_whitespace() {
+                            chars.remove(lo - 1);
+                            lo -= 1;
+                        }
+                        if lo > 0 && word_char(chars[lo - 1]) {
+                            while lo > 0 && word_char(chars[lo - 1]) {
+                                chars.remove(lo - 1);
+                                lo -= 1;
                             }
-                        } else {
-                            text.pop();
+                        } else if lo > 0 {
+                            chars.remove(lo - 1);
+                            lo -= 1;
                         }
                     }
-                    changed = text.chars().count() != before;
-                } else if select_all {
-                    changed = !text.is_empty();
-                    text.clear();
-                } else {
-                    changed = text.pop().is_some();
+                    hi = lo;
+                    cursor_char = lo;
+                    changed = chars.len() != before;
+                } else if hi > lo {
+                    chars.drain(lo..hi);
+                    hi = lo;
+                    cursor_char = lo;
+                    changed = true;
+                } else if lo > 0 {
+                    chars.remove(lo - 1);
+                    lo -= 1;
+                    hi = lo;
+                    cursor_char = lo;
+                    changed = true;
                 }
                 pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
             } else if unicode != 0 && !ctrl {
                 if let Some(ch) = char::from_u32(unicode as u32) {
                     if select_all {
-                        text.clear();
                         pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
                     }
+                    let caps = attr_positive_int(vm, view, "inputType")
+                        .is_some_and(|ty| ty & 0x1000 != 0);
+                    let ins: Vec<char> = if caps {
+                        ch.to_uppercase().collect()
+                    } else {
+                        vec![ch]
+                    };
+                    let final_len = chars.len() - (hi - lo) + ins.len();
                     let capped = attr_positive_int(vm, view, "maxLength")
-                        .is_some_and(|max| text.chars().count() as i32 >= max);
+                        .is_some_and(|max| final_len as i32 > max);
                     if !ch.is_control() && !capped {
-                        let caps = attr_positive_int(vm, view, "inputType")
-                            .is_some_and(|ty| ty & 0x1000 != 0);
-                        text.extend(if caps {
-                            ch.to_uppercase().collect::<Vec<_>>()
-                        } else {
-                            vec![ch]
-                        });
+                        added_u16 = utf16_of(&ins);
+                        chars.splice(lo..hi, ins.iter().copied());
+                        cursor_char = lo + ins.len();
                         changed = true;
                     }
                 }
             } else if unicode != 0 && ctrl {
                 // Ctrl-modified printable keys are shortcuts, not text input.
                 return Ok(true);
+            } else if matches!(keycode, 21 | 22 | 122 | 123) {
+                // Caret movement (cont.321): KEYCODE_DPAD_LEFT/RIGHT move
+                // one char, MOVE_HOME/MOVE_END jump to the text bounds
+                // (Android moves within the visual line; the pseudo-edit
+                // has no line layout, so the text bounds are the closest
+                // honest approximation). A non-collapsed selection
+                // collapses to its near edge instead of moving.
+                let len_chars = chars.len();
+                let u16_pos = |ci: usize, cs: &[char]| {
+                    cs[..ci].iter().map(|c| c.len_utf16() as i32).sum::<i32>()
+                };
+                let collapsed = hi == lo;
+                let pos = match keycode {
+                    21 => {
+                        if collapsed {
+                            lo.saturating_sub(1)
+                        } else {
+                            lo
+                        }
+                    }
+                    22 => {
+                        if collapsed {
+                            (lo + 1).min(len_chars)
+                        } else {
+                            hi
+                        }
+                    }
+                    122 => 0,
+                    _ => len_chars,
+                };
+                let u16p = u16_pos(pos, &chars);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(u16p));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(u16p));
+                pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
+                return Ok(true);
+            }
+            let text: String = chars.iter().collect();
+            if changed {
+                // The caret collapses to the insertion/deletion point.
+                let cursor_u16 = utf16_of(&chars[..cursor_char]);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(cursor_u16));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(cursor_u16));
             }
             if changed {
+                if crate::dbg_flag("OVELO_KEYDBG") {
+                    let ss = vm
+                        .call_virtual_sig(view, "getSelectionStart", &[], &[])
+                        .ok()
+                        .flatten()
+                        .map(i32v);
+                    let se = vm
+                        .call_virtual_sig(view, "getSelectionEnd", &[], &[])
+                        .ok()
+                        .flatten()
+                        .map(i32v);
+                    eprintln!("[keydbg] edit h{view} sel={ss:?}/{se:?} len={}", text.chars().count());
+                }
                 let old_text = pseudo_get(vm, view, P_TEXT)
                     .or_else(|| attr_find(vm, view, "text"))
                     .and_then(|v| text_value_string(vm, v))
                     .unwrap_or_default();
-                let old_len = old_text.encode_utf16().count() as i32;
-                let new_len = text.encode_utf16().count() as i32;
-                let (start, removed, added) = if select_all {
-                    (0, old_len, new_len)
-                } else if keycode == 67 {
-                    let removed = (old_len - new_len).max(0);
-                    (new_len, removed, 0)
-                } else {
-                    (old_len.min(new_len), 0, (new_len - old_len).max(0))
-                };
+                let (start, removed, added) = (start_u16, removed_u16, added_u16);
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
                 notify_before_text_watchers(vm, view, old_v, start, removed, added);
@@ -16006,6 +16143,20 @@ fn dispatch_key_inner(
                         &["Ljava/lang/CharSequence;"],
                         &[new_v],
                     );
+                }
+                // A plain host-materialized EditText has neither a
+                // registered host setText nor a dex virtual — both routes
+                // above are no-ops and the edit would vanish (caught by
+                // pseudo_edit_honors_selection_for_insert_and_delete).
+                // The pseudo-edit is the source of truth for this edit,
+                // so write it directly when the round trip did not land.
+                let landed = pseudo_get(vm, view, P_TEXT)
+                    .and_then(|v| text_value_string(vm, v))
+                    .unwrap_or_default()
+                    == text;
+                if !landed {
+                    pseudo_set(vm, view, P_TEXT, new_v);
+                    mark_layout_requested(vm, view);
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
                 if crate::dbg_flag("OVELO_KEYDBG") {
@@ -19564,6 +19715,17 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     vm.toast_overlays.push((root, deadline));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
+    // Pin the geometry: the toast is attached into the activity tree only
+    // for hit-testing, but the parent's dex measure/layout treats it as a
+    // normal child and inflates it to content size (the 248x364 balloon
+    // covering KeepassDX's entry list). AOSP toasts are separate windows
+    // — re-apply this frame every sweep so the pass cannot corrupt it.
+    // 16 bits per edge (window coordinates stay well under 32k).
+    let packed = (((x - pl) as i64 & 0xFFFF) << 48)
+        | (((y - pt) as i64 & 0xFFFF) << 32)
+        | (((x - pl + width) as i64 & 0xFFFF) << 16)
+        | ((y - pt + height) as i64 & 0xFFFF);
+    pseudo_set(vm, root, P_PINNED_FRAME, V::I64(packed));
     mark_layout_requested(vm, root);
 }
 

@@ -831,6 +831,12 @@ pub struct Vm {
     pub(crate) executor_active: HashMap<u32, u32>,
     /// runnable handle -> owning single-thread executor.
     pub(crate) runnable_executor: HashMap<u32, u32>,
+    /// Per-handle enqueue count for the self-repost cap: a Runnable
+    /// object reposting itself thousands of times (TextInputLayout$3 in
+    /// KeepassDX — 2886 executions in one probe) floods the main queue
+    /// and starves coroutine continuations. Gated by OVELO_REPOST_CAP
+    /// (default 400); continuations are distinct objects and unaffected.
+    pub(crate) runnable_posts: HashMap<u32, u32>,
     /// Single-thread executor handle → its long-lived worker Thread.
     pub(crate) executor_thread: HashMap<u32, u32>,
     /// Views whose attach state changed while guest composition/layout
@@ -1636,6 +1642,7 @@ impl Vm {
             executor_queues: HashMap::new(),
             executor_active: HashMap::new(),
             runnable_executor: HashMap::new(),
+            runnable_posts: HashMap::new(),
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
@@ -3525,6 +3532,23 @@ impl Vm {
         // makes idle kotlinx workers repark continuously and hides
         // whether LockSupport.unpark reached its target.
         self.wake_retired();
+        let cap: u32 = std::env::var("OVELO_REPOST_CAP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(400);
+        if cap > 0 {
+            let n = {
+                let e = self.runnable_posts.entry(r).or_insert(0);
+                *e += 1;
+                *e
+            };
+            if n > cap {
+                if crate::dbg_flag("OVELO_DRAINDBG") {
+                    eprintln!("[drain] repost-cap drop h{} n={} {}", r, n, self.dbg_class_of(r));
+                }
+                return;
+            }
+        }
         self.pending_runnables.push_back((r, on_main));
     }
 
@@ -5196,6 +5220,19 @@ impl Vm {
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {
+            // Re-pin window-like overlays (toasts): the hosting parent's
+            // dex layout rewrites their frame every pass.
+            if let Some(V::I64(packed)) = jdk::pseudo_get(self, r, jdk::view::P_PINNED_FRAME) {
+                let l = ((packed >> 48) & 0xFFFF) as i32;
+                let t = ((packed >> 32) & 0xFFFF) as i32;
+                let rr = ((packed >> 16) & 0xFFFF) as i32;
+                let b = (packed & 0xFFFF) as i32;
+                let cur = self.dex_view_frame(r);
+                if cur != Some((l, t, rr, b)) {
+                    jdk::view::frame_set(self, r, l, t, rr, b);
+                    changed = true;
+                }
+            }
             if jdk::view::ensure_subtree_frames(self, r) {
                 changed = true;
             }
@@ -12667,7 +12704,195 @@ mod tests {
         assert!(r5.is_ok(), "LD.asSubclass(LD) must succeed");
     }
 
-    // Regression test for the render-delay fix (#485): when the popup
+        // Failing-first regression for selection-aware pseudo editing
+    // (cont.320): Android inserts typed text at the cursor, replaces a
+    // non-collapsed selection, and backspace deletes the selection or
+    // the char before the cursor. Pre-fix the pseudo-edit path appended
+    // at end-of-text unconditionally — proven visually on fossify Notes
+    // where a mid-text tap followed by typing produced "helloworldXY"
+    // instead of inserting at the tap position.
+    #[test]
+    fn pseudo_edit_honors_selection_for_insert_and_delete() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+
+        fn type_str(vm: &mut Vm, s: &str) {
+            for ch in s.chars() {
+                vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+            }
+        }
+        fn text_of(vm: &mut Vm, view: u32) -> String {
+            let out = vw::call(vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap();
+            let Some(Some(V::Ref(h))) = out else {
+                panic!("getText must return the editable object, got {out:?}")
+            };
+            match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(s),
+                    ..
+                }) => s.clone(),
+                other => panic!("editable must be a StrBuf host, got {other:?}"),
+            }
+        }
+        fn sel(vm: &mut Vm, view: u32, name: &str) -> i32 {
+            match vw::call(vm, "Landroid/widget/EditText;", name, "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap()
+            {
+                Some(Some(V::I32(v))) => v,
+                other => panic!("{name} must return an int, got {other:?}"),
+            }
+        }
+        fn set_sel(vm: &mut Vm, view: u32, args: &[V]) {
+            let mut a = vec![V::Ref(view)];
+            a.extend_from_slice(args);
+            vw::call(vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+                .map_err(|_| ())
+                .unwrap();
+        }
+
+        // Default insertion appends at end; the caret tracks the end.
+        type_str(&mut vm, "abc");
+        assert_eq!(text_of(&mut vm, view), "abc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 3);
+        assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 3);
+
+        // Collapse the cursor at offset 1 and insert — the char must
+        // land mid-text, and the caret moves past the insertion.
+        set_sel(&mut vm, view, &[V::I32(1)]);
+        type_str(&mut vm, "X");
+        assert_eq!(text_of(&mut vm, view), "aXbc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 2);
+
+        // Backspace with a collapsed caret deletes the char before it.
+        vm.dispatch_key(0, 67, 0, false, 0).unwrap();
+        assert_eq!(text_of(&mut vm, view), "abc");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 1);
+
+        // A range selection is replaced by the next typed char.
+        set_sel(&mut vm, view, &[V::I32(1), V::I32(3)]);
+        type_str(&mut vm, "Y");
+        assert_eq!(text_of(&mut vm, view), "aY");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 2);
+
+        // Backspace over a range selection deletes the range, not just
+        // one char.
+        set_sel(&mut vm, view, &[V::I32(0), V::I32(2)]);
+        vm.dispatch_key(0, 67, 0, false, 0).unwrap();
+        assert_eq!(text_of(&mut vm, view), "");
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 0);
+
+        // Out-of-range setSelection arguments clamp to the text bounds.
+        type_str(&mut vm, "ab");
+        set_sel(&mut vm, view, &[V::I32(-5), V::I32(99)]);
+        assert_eq!(sel(&mut vm, view, "getSelectionStart"), 0);
+        assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 2);
+    }
+
+    // Caret movement keys (cont.321): DPAD_LEFT/RIGHT move one char,
+    // MOVE_HOME/MOVE_END jump to the text bounds, and a non-collapsed
+    // selection collapses to its near edge instead of moving.
+    #[test]
+    fn pseudo_edit_caret_keys_move_the_selection() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+
+        fn type_str(vm: &mut Vm, s: &str) {
+            for ch in s.chars() {
+                vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+            }
+        }
+        fn sel(vm: &mut Vm, view: u32) -> (i32, i32) {
+            let mut g = |name: &str| match vw::call(vm, "Landroid/widget/EditText;", name, "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap()
+            {
+                Some(Some(V::I32(v))) => v,
+                other => panic!("{name} must return an int, got {other:?}"),
+            };
+            (g("getSelectionStart"), g("getSelectionEnd"))
+        }
+        fn key(vm: &mut Vm, keycode: i32) {
+            vm.dispatch_key(0, keycode, 0, false, 0).unwrap();
+        }
+
+        type_str(&mut vm, "abc");
+        assert_eq!(sel(&mut vm, view), (3, 3));
+
+        // Left moves one char; right at the boundary stays put.
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (2, 2));
+        key(&mut vm, 21);
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (0, 0));
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (0, 0), "left at offset 0 stays");
+        key(&mut vm, 22);
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
+        // Home/end jump to the text bounds.
+        key(&mut vm, 123);
+        assert_eq!(sel(&mut vm, view), (3, 3));
+        key(&mut vm, 122);
+        assert_eq!(sel(&mut vm, view), (0, 0));
+
+        // A range collapses to its near edge instead of moving.
+        let mut a = vec![V::Ref(view)];
+        a.extend_from_slice(&[V::I32(1), V::I32(3)]);
+        vw::call(&mut vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+            .map_err(|_| ())
+            .unwrap();
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (1, 1), "left collapses to the range start");
+        let mut a = vec![V::Ref(view)];
+        a.extend_from_slice(&[V::I32(1), V::I32(3)]);
+        vw::call(&mut vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+            .map_err(|_| ())
+            .unwrap();
+        key(&mut vm, 22);
+        assert_eq!(sel(&mut vm, view), (3, 3), "right collapses to the range end");
+
+        // Insertion after movement lands at the caret.
+        key(&mut vm, 122);
+        type_str(&mut vm, "Z");
+        let out = vw::call(&mut vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        let Some(Some(V::Ref(h))) = out else { panic!() };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(s),
+                ..
+            }) => assert_eq!(s, "Zabc"),
+            other => panic!("editable must be a StrBuf host, got {other:?}"),
+        }
+    }
+
+// Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently
     // assigned frames never reached the screen for seconds (cont.273).

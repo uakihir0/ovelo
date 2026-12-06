@@ -11450,3 +11450,54 @@ the same window; `register_host` no longer appears in the profile.
 Remaining OsmAnd cost is allocation churn in dex parsing/method
 resolution — a separate leaf. Flashlight/notes still boot to completion
 well inside 10 s.
+## cont.320 — selection-aware pseudo editing + host-EditText write fix
+
+The pseudo-edit path appended typed text at end-of-text unconditionally
+and never tracked a cursor. Probe evidence: type "helloworld", tap
+mid-text, type "XY" → "helloworldXY" (end-append) instead of mid-text
+insertion. Root cause chain: getSelectionStart/getSelectionEnd were not
+implemented for the host TextView family at all (the fossify Notes
+editor, a dex MyEditText subclassing framework widgets, resolves them
+to nothing), and the edit path had no selection concept.
+
+Two fixes landed together:
+
+1. Selection infrastructure: P_EDIT_SEL_START/END pseudos (utf16
+   offsets, default end-of-text like a fresh Android EditText),
+   get/setSelection host bridges with Android clamping semantics, and
+   the pseudo-edit path rewritten to insert at the caret, replace a
+   non-collapsed selection, and backspace over the selection or the
+   char before the caret (ctrl+del word-wise before the caret). The
+   caret collapses to the edit point after every mutation. Watcher
+   notifications now report precise utf16 start/removed/added instead
+   of the end-append approximation.
+
+2. A second genuine bug the failing-first unit test exposed: a plain
+   host-materialized EditText has neither a registered host setText nor
+   a dex virtual, so BOTH write routes were no-ops and edits vanished
+   entirely (insert logged but text never accumulated). The pseudo-edit
+   now writes P_TEXT directly when the round trip did not land.
+
+Regression test pseudo_edit_honors_selection_for_insert_and_delete
+covers caret insertion, collapsed-caret backspace, range replacement,
+range deletion and clamping. dexrt 287/287, clippy clean.
+
+Caveats / follow-ups: (a) tap-to-position is still unimplemented —
+taps do not move the caret, so mid-text insertion only happens when
+the app itself sets a selection; mapping a tap position to a text
+offset needs the layout metrics the host renderer owns, recorded as
+open follow-up. (b) one instrumented run during development showed
+text oscillation (truncation/re-write patterns) that did not reproduce
+in the clean re-run — no setSelection calls occur in this app at all;
+recorded as a single-run anomaly per the unreliable-single-run rule.
+
+## cont.321 — caret movement keys in the pseudo-edit path
+
+DPAD_LEFT/RIGHT move the caret one char, MOVE_HOME/END jump to the text
+bounds (Android moves within the visual line; without line layout the
+bounds are the honest approximation), and a non-collapsed selection
+collapses to its near edge on the first move — matching Android. The
+keys were previously swallowed whole. Regression test
+pseudo_edit_caret_keys_move_the_selection covers movement, edge
+clamping, range collapse, and insertion landing at the moved caret
+(type at home → text prepends). dexrt 288/288.
