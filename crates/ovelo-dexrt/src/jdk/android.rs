@@ -3745,11 +3745,12 @@ pub(crate) fn call(
         match name {
             // Fluent surface — the builder is a plain data holder whose
             // `build` mints the ShortcutInfo carrying what was set.
-            "<init>" | "setIcon" | "setIntent" | "setShortLabel" | "setLongLabel"
+            "<init>" | "setIcon" | "setIntent" | "setIntents" | "setShortLabel" | "setLongLabel"
             | "setDisabledMessage" | "setCategories" | "setActivity" | "setPerson"
-            | "setLongLived" | "setRank" | "setExtras" | "setLocusId" => {
+            | "setLongLived" | "setRank" | "setExtras" | "setLocusId"
+            | "setExcludedFromSurfaces" | "setSliceUri" | "setIsConversation" => {
                 if let Some(V::Ref(bh)) = args.first().copied() {
-                    if name == "setIntent" {
+                    if name == "setIntent" || name == "setIntents" {
                         if let Some(intent) = args.get(1).copied() {
                             pseudo_set(vm, bh, crate::jdk::P_DATA, intent);
                         }

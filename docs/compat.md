@@ -12949,3 +12949,9 @@ Anki's boot reached only six stub lines; two were real gaps.
 mints (same arm as createDisplay/WindowContext) and
 `PackageManager$ResolveInfoFlags.of/getValue` is now a plain slot-backed
 value carrier. Anki now boots with zero stubs, zero crashes.
+
+cont.328 — ShortcutInfo$Builder fluent completion
+
+Wikipedia's boot hit setIntents/setExcludedFromSurfaces stubs; both join
+the fluent builder arm (setIntents carries the intent array into P_DATA
+like setIntent). Wikipedia boot is now ShortcutInfo-stub-free.
