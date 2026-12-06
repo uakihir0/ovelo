@@ -11324,3 +11324,12 @@ in-run at +29s and +49s after typing — content column still empty in
 both. The debounce theory is eliminated: the save execution is genuinely
 broken downstream of the healthy watcher callbacks (room/coroutine
 territory, parallel boundary as recorded).
+
+## cont.316 — breadth: fossify Voice Recorder boots clean
+
+org.fossify.voicerecorder v22 (1.7.5 foss-release): zero exceptions,
+renders search bar + Recorder/Player/Recycle bin tab strip with icons —
+docs/captures/voicerecorder-boot.png. Empty-content state is correct
+(no recordings). Grade 🟡+ (real UI, interaction untested). Fossify
+family coverage now 4 working boots (math canonical, notes input-gated,
+calendar 🟡+ with the right-shift anomaly, voice recorder 🟡+).
