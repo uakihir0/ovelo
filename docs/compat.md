@@ -12335,4 +12335,81 @@ remains an open dexrt correctness leaf, now sharply isolated with a
 handle-level reproduction. It likely affects other capture-driven
 machinery (selection handles, drag selection); the discriminator designed
 in cont.359 is the next probe for it.
+## cont.361 — canonical sweep 4/4 byte-exact with the delete fix; regression-gate gap recorded
+
+tools/canonical-sweep.sh after the cont.360 fix: all four pins byte-exact
+(K-9 52573374…, sudoku 3e5505db…, math 0dcd8635…, notes bdb64ae4…) — the
+delete-routing change disturbs nothing in the boot/render canon. dexrt
+296/296 + notes-typing-verify exit 0 also green post-fix.
+
+Recorded gap: there is no permanent regression gate for the compose
+delete fix yet. typing-verify.sh covers typing only; a del gate needs a
+detector distinguishing `abc`/`abcd`/empty robustly — the cheap durable
+design is md5-pinning a verified post-delete capture the way canonical
+sweep pins boots, but capture timing must first be made deterministic
+(waitidle-settled fixed-point capture). Until then the fix is guarded
+only by the manual capture evidence at docs/captures/k9-del-fixed.png.
+Next units, in order: (a) del-verify gate via md5 pin, (b) the cont.359
+discriminator for the dex-side captured-value staleness leaf — the real
+correctness fix, which likely also repairs selection handles/drag, (c)
+backspace-verify.sh in tools/ already exists for classic — extend to
+compose once (a) lands.
+## cont.363 — key-input construction trace + the field-write invisibility wall; next instrumentation unit defined
+
+MTRACE TextFieldKeyInput over the abcd+del run: the node constructor fires
+only 5 times total (all screens' compositions). Args: positions 2-3 are
+constant long-lived objects (h72620/h72703 — state/manager), position 4
+varies per construction (h72524/h78215/h71043/h60133) — but NONE matches
+either the typed write-chain values (h79996..h79910) or the delete's alien
+old-value h65209. Two readings: (a) the constructions all predate typing
+(screen compositions), meaning post-typing refresh would have to happen
+through modifier-node UPDATE rather than reconstruction — and compose
+modifier updates are plain dex FIELD WRITES, invisible to method tracing;
+(b) constructor args are not the value at all. Either way the capture
+refresh mechanism is invisible to the current instrumentation — this is
+the wall that blocks the cont.359 discriminator.
+
+NEXT UNIT (defined): field-access tracing in dexrt — an OVELO_FTRACE=<
+substring> hook printing iput/iget on instance fields of interest (object
+handle + field name + value handle), which makes modifier-node refresh
+directly observable: trace the value field of the TextFieldKeyInput object
+(identity known from construction traces) across the typing sequence. If
+the field never updates post-typing while recomposition runs, capture-
+staleness is mechanically confirmed and the leaf reduces to WHY the
+update doesn't run (observation starvation in the modifier-update scope).
+If it does update, the leaf is inside the node's read of it — smaller
+still. Implement failing-first with a synthetic dex object in dexrt tests.
+## cont.364 — MECHANICAL CONFIRMATION: the key-input node's value field is never updated after construction
+
+OVELO_TRACE_FIELD=value over the abcd+del run (84574 ftrace lines): the
+only iputs to `TextFieldKeyInput.value` in the entire run are the four
+constructor-time writes (objects h72893/h83819 ← h72529 initial empty,
+h78077 ← h78186, h63389 ← h63591 — all pre-typing values). ZERO post-init
+writes — during four keystrokes that provably recompose the field
+(render updates correctly), the key-input modifier node never receives
+the fresh TextFieldValue. Capture-staleness is no longer a theory: the
+modifier-update write path simply never executes in this runtime.
+
+Crucially this also implies the text render does NOT depend on the
+composition re-executing the modifier chain — the render pipeline reads
+state through a deferred path (layout/draw-phase or the recomposition
+pump), while composition-phase captures like the key-input node are only
+refreshed when the modifier block re-executes. Why it never re-executes
+is the remaining leaf, with two candidates now sharply separated: (a)
+the restart scope for CoreTextField never re-runs the modifier
+construction (observation starvation in the composition scope — the
+cont.343 mechanism in dex), or (b) the chain re-runs but the modifier
+element equality comparison in dex falsely reports unchanged, so the
+apply phase skips the node update. Discriminator: trace iput on the
+modifier ELEMENT's value field — elements reconstruct per recomposition
+in case (b) but not in case (a). Also note the delete's alien old-value
+h65209 does not match ANY construction-time value handle either —
+consistent with the node value being the initial empty object whose
+state the delete arithmetic then round-trips.
+
+The input-connection routing fix (cont.360) remains correct regardless —
+it is the faithful IME path. This leaf now explains why compose hard-key
+editing could never have worked through the dex key-input chain, and very
+likely why selection handles/caret positioning misbehave in compose
+fields (same capture machinery).
 
