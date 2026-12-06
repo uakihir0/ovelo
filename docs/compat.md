@@ -12870,3 +12870,15 @@ update → visible caret rendering (cont.454) → mid-text insertion at tap
 position (this entry). The capture-dependent caret path is operational
 end-to-end under the cont.452 thread-id fix.
 
+cont.325 — binaryeye CameraX: service IS declared, meta-data content unclear
+Direct binary-xml scan of the installed APK manifest: the camera2
+MetadataHolderService IS present (UTF-16 string pool) but the
+CameraXConfig meta-data name string does not appear — either the merged
+manifest genuinely omits it (then real devices resolve the default
+through a different channel — service-loader or default-provider
+mechanism inside camera-camera2) or the lookup chain drops it. The
+getServiceInfo call returns non-null and mint_info now attaches the
+bundle; remaining suspects narrowed to (a) service-scoped meta-data
+entries not parsed for this service (parse scope condition
+`cur_provider.is_none()` interplay with service context), or (b) the
+value being a resource reference the bundle encoding mishandles.
