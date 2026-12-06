@@ -2301,3 +2301,22 @@ at nodedump time AND inside the hit-test dispatch entry, comparing across naviga
   materializes as a popup root (popup_view_roots census in a probe build);
   (c) FRAMEDBG capture of the composite order — confirm rows paint UNDER the
   panel or are skipped entirely.
+||||||| c4b305e1
+||||||| parent of 868c1ada (docs: hit-test leaf narrowed to selection/dispatch internals (cont.333/377))
+
+## cont.377 — hit-test leaf redirected AGAIN: withinLayerBounds passes 96% post-nav (k9wlb1)
+
+MTRACERET probe on withinLayerBounds across the nav sequence: 403 evaluations,
+386 true — and the post-navigation third of the log shows 129/135 true, statistically
+identical to pre-nav. Combined with cont.373 (entities exist, bitmasks correct post-nav)
+the hit-test leaf narrows decisively: the geometry is fine, the entities are fine, the
+machinery runs — the break is inside the hit-test's entity SELECTION/dispatch internals:
+either (a) the HitTestResult distance/layer comparison discards valid hits (the
+sort/dedup math — long-packed distance encoding is bit manipulation heavy, a prime
+dex-fidelity suspect), (b) the hit entity's pointer-input dispatch never invokes the
+handler (onPointerEvent not reached even though the hit succeeded — the "no job launch"
+evidence of cont.256 is consistent with EITHER no-hit OR hit-but-dispatch-broken), or
+(c) the tree the hit-test walks is a stale copy (identity mismatch — untested).
+Next experiment: MTRACERET on the hit-test result insertion/sorting methods
+(HitTestResult, hitInMinimumTouchTarget, distanceToMinimumSquareWithin) plus
+PointerInputModifierNode.onPointerEvent entry — discriminates (a) vs (b) directly.
