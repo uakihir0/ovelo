@@ -3993,6 +3993,10 @@ impl Vm {
         roots.extend(self.vto_predraw.keys().copied());
         roots.extend(self.vto_predraw.values().flatten().copied());
         roots.extend(self.class_mirrors.values().copied());
+        // Framework singletons (KeyStore, etc.) are runtime-lifetime —
+        // an unrooted AndroidKeyStore would lose every generated key at
+        // the first sweep after the guest drops its reference.
+        roots.extend(self.fw_singletons.values().copied());
         roots.push(self.jni_pending_exc);
         // Runtime-held singletons and registries — Application, thread
         // and looper objects, the current activity, view/db/prefs

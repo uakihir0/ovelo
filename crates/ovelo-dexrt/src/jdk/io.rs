@@ -8873,8 +8873,16 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
             };
             use std::io::Read;
             let mut bytes = vec![0u8; 32];
-            if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-                let _ = f.read_exact(&mut bytes);
+            // A short read must never yield a predictable (zero-padded)
+            // key — key generation fails rather than encrypting weakly.
+            let filled = std::fs::File::open("/dev/urandom")
+                .and_then(|mut f| f.read_exact(&mut bytes))
+                .is_ok();
+            if !filled {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/GeneralSecurityException;",
+                    "secure random source unavailable",
+                ));
             }
             let key = host(
                 vm,
@@ -9269,7 +9277,9 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // object that fails at doFinal rather than at getInstance, so
             // callers probing algorithm availability still construct.
             let parts: Vec<&str> = upper.split('/').collect();
-            let algorithm = parts.first().copied().unwrap_or("AES").to_string();
+            // The full transformation is kept in `algorithm` so doFinal can
+            // pick the mode — a bare "AES" reads as the CBC fallback.
+            let algorithm = if parts.len() > 1 { upper.clone() } else { parts.first().copied().unwrap_or("AES").to_string() };
             let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
             {
                 let hv = host(
@@ -9333,8 +9343,16 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 };
                 use std::io::Read;
                 let mut rnd = vec![0u8; if cbc { 16 } else { 12 }];
-                if let Ok(mut fp) = std::fs::File::open("/dev/urandom") {
-                    let _ = fp.read_exact(&mut rnd);
+                // Same rule as key generation — never encrypt under a
+                // predictable zero IV when the random source fails.
+                if std::fs::File::open("/dev/urandom")
+                    .and_then(|mut fp| fp.read_exact(&mut rnd))
+                    .is_err()
+                {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/GeneralSecurityException;",
+                        "secure random source unavailable",
+                    ));
                 }
                 rnd
             } else {
@@ -9449,26 +9467,21 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // AES-GCM (Tink keysets, EncryptedSharedPreferences):
                 // JCA appends the 16-byte tag to the ciphertext, which is
                 // exactly what the aes-gcm crate produces/consumes.
-                if algo.starts_with("AES") && !mode_cbc {
+                if algo.starts_with("AES") && algo.contains("GCM") && !mode_cbc {
                     use aes_gcm::aead::{Aead, KeyInit};
-                    use aes_gcm::{Aes256Gcm, Nonce};
-                    let keylen = match key.len() {
-                        16 => 16,
-                        24 => 24,
-                        _ => 32,
-                    };
-                    let mut kb = vec![0u8; keylen];
-                    for (i, b) in key.iter().take(keylen).enumerate() {
-                        kb[i] = *b;
-                    }
+                    use aes_gcm::{Aes128Gcm, Aes256Gcm, Nonce};
                     let mut iv12 = iv.clone();
                     while iv12.len() < 12 {
                         iv12.push(0);
                     }
-                    let out = if key.is_empty() {
+                    // Key length selects the AES variant — a 16-byte key
+                    // passed to Aes256Gcm::new_from_slice fails and must
+                    // never fall back to a zero key.
+                    let out = if key.len() != 16 && key.len() != 24 && key.len() != 32 {
+                        Vec::new()
+                    } else if key.is_empty() {
                         Vec::new()
                     } else {
-                        let cipher = Aes256Gcm::new_from_slice(&kb).unwrap_or_else(|_| Aes256Gcm::new(&[0u8; 32].into()));
                         let nonce = Nonce::from_slice(&iv12[..12]);
                         let aad = match args.first() {
                             Some(V::Ref(h)) => pseudo_get(vm, *h, P_CIPHER_AAD)
@@ -9480,13 +9493,45 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             msg: &data,
                             aad: &aad,
                         };
-                        let r = if encrypt {
-                            cipher.encrypt(nonce, payload)
-                        } else {
-                            cipher.decrypt(nonce, payload)
+                        let r = match key.len() {
+                            16 => Aes128Gcm::new_from_slice(&key).ok().and_then(|c| {
+                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                            }),
+                            32 => Aes256Gcm::new_from_slice(&key).ok().and_then(|c| {
+                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                            }),
+                            // aes-gcm exposes no AES-192 alias; better to
+                            // fail the operation than encrypt under the
+                            // wrong variant.
+                            _ => None,
                         };
-                        r.unwrap_or_default()
+                        match r {
+                            Some(ct) => ct,
+                            // Authentication failure must surface as an
+                            // exception (JCA: AEADBadTagException) — an
+                            // empty plaintext is indistinguishable from a
+                            // corrupt keyset otherwise.
+                            None if !encrypt && !data.is_empty() => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/AEADBadTagException;",
+                                    "tag mismatch",
+                                ));
+                            }
+                            None => Vec::new(),
+                        }
                     };
+                    // JCA requires re-init per operation; dropping the IV
+                    // after an encrypt means a missing init generates a
+                    // fresh random nonce instead of silently reusing one.
+                    if encrypt {
+                        if let Some(Obj::Host {
+                            state: HostState::Cipher { iv: civ, .. },
+                            ..
+                        }) = vm.heap.get_mut(*h)
+                        {
+                            civ.clear();
+                        }
+                    }
                     // doFinal(input, inputOffset, inputLen, output, outputOffset):
                     // Conscrypt-style callers (Tink's wire assembly) stream the
                     // ciphertext straight into the caller's array — the result
