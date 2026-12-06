@@ -3353,3 +3353,20 @@ churn, the "nested group" correlation, the flat7 non-determinism — all
 downstream or independent. The constraintlayout measure churn leaf
 (unlock screen) remains REAL and open — it just wasn't what killed the
 parse.
+
+## cont.410 — epilogue leaf CONFIRMED in dex IO dispatch: HOSTIO makes onActionFinished fire
+
+kp362 (nested1, OVELO_HOSTIO=1, after the Stack.push fix): onActionFinished
+fires 2x — versus ZERO in every non-HOSTIO probe ever. The parse was
+already completing (cont.409) but the epilogue continuation — the parent
+of the nested withContext(Dispatchers.IO) — never resumed: the leaf is in
+the dex CoroutineScheduler's dispatch/resumption path for IO blocks, not
+in the parse, not in job-context composition (cont.372 fix was necessary
+but insufficient), and NOT a host-void-return mismatch (resultvoid probe
+kp361 clean — zero hits on the vault path).
+
+HOSTIO routes dispatch/dispatchYield on any dex kotlinx dispatcher
+(except Main/HandlerContext) through the host runnable queue instead of
+the dex CoroutineScheduler — semantically a thread-pool implementation
+detail, so graduating it to default is sound: the dex scheduler's
+lock-free machinery is not load-bearing for correctness in user code.
