@@ -13441,6 +13441,13 @@ fn context_call(
                     }
                 }
                 Some(Some(cx))
+            } else if name == "createDisplayContext" || name == "createWindowContext" {
+                let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+                if let V::Ref(ch) = cx {
+                    let base = args.first().copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, ch, view::P_CONTEXT, base);
+                }
+                Some(Some(cx))
             } else if name == "createPackageContext" {
                 let pkg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let known = vm.guest_package.as_deref() == Some(pkg.as_str())
