@@ -3180,3 +3180,24 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
 - Almost-inverse loop: `while(true){ if(i6<0){swap/negate...}; u.addShiftedByBitsSafe(v, degV, i6); degU=u.degreeFrom(i5); if(degU==0) return ...; b.addShiftedByBitsSafe(...)}` — termination requires the top bits of u to cancel each round via XOR-shifted subtraction; infinite iff the shifted XOR arithmetic or degree scan diverges. Key unchecked ops: `addShiftedByBitsSafe` (index math `(i+63)>>>6`, shift-by-64 edge cases in `shiftUp` when i4==0 → `64-0` shift distance — dex shl-long masks 0x3f so `x<<(64&63)=x<<0` — JAVA SEMANTICS MATCH since Java long shifts also mask 64→0 — BUT BC relies on `j2 >>> (64-i4)` producing ZERO when i4==0: `64-0=64`, `>>>64` masks to `>>>0` = j2 itself NOT zero!! — WAIT: in real Java `(long)x >>> 64` masks to `>>> 0` = x — hmm — same in ovelo — so no divergence there — both mask. UNLESS dex `ushr-long` semantics differ from java — dex spec says shift distance masked 0x3f — same. no leaf there.)
 - BigInteger host impl delegates to num_bigint — verified sound design.
 - NEXT concrete step: extract sect163-style small repro — write dex-level test driving LongArray.modInverse on small inputs in ovelo's test harness, compare intermediate degree sequence vs a reference (python) implementation — the FIRST diverging operation is the bug.
+
+## cont.403 — AOT EXONERATED + slow-vs-infinite must be re-tested
+
+- kp333 OVELO_NO_AOT=1: IDENTICAL spin — same LongArray methods at 79.6M+
+  steps. AOT miscompilation ruled out; the interpreter itself executes this
+  loop either wrongly or just catastrophically slowly.
+- REOPENED QUESTION — infinite vs merely astronomically slow: validation
+  (`satisfiesOrder` scalar-mult) + WNAF precompute on a binary curve in
+  affine coordinates involves per-bit inversions — instruction count can
+  legitimately reach hundreds of millions in a dex interpreter. 145M steps
+  in kp332 does NOT prove non-convergence. Distinguish: instrument
+  `degreeFrom` returns (degree must strictly decrease across inversion
+  rounds if correct) OR run a 10-minute probe and see whether the EC region
+  is ever exited (look for post-curve methods like cipher init).
+- EITHER WAY the compat fix is the same: keepassdx doesn't need EC math for
+  KDBX — find what triggers the named-curve construction (X962NamedCurves$8
+  via ECNamedCurveTable.getByName — a BY-NAME lookup) and sever it.
+  Candidates: BC provider self-registration side effects, KeyStore/cert
+  path, or keepassdx explicit BC usage — probe with EXDBG covering the
+  caller chain (unfiltered trigger invisible in kp331 because the BC-only
+  filter drops non-BC frames).
