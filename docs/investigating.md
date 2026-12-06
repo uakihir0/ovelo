@@ -3639,3 +3639,25 @@ window; better probe: VIEWDBG + grep 'addView' lines mentioning the
 panel container handles to walk full ancestry. ALSO: mActionRunning is
 never visibly incremented in jadx service code — the stopped-emission
 mystery suggests dex/jadx blindness; treat empirical probes as truth.
+
+## cont.425 — RESUME POINT 8: collectors fire, death localized INSIDE emit between getProgressTaskViewModel and show()
+
+kp374 (EXDBG=DatabaseActivity$onCreate): ALL collectors alive —
+emit(ActionState) 12x, emit(ProgressTaskState) 7x, emit(ContextualDatabase)
+5x. Yet kp372 proves ProgressTaskViewModel.show NEVER enters while
+getProgressTaskViewModel fires 2x. The emit body is a when-cascade; the
+Started branch is `progressTaskViewModel.show(actionState.getProgressMessage())`.
+DEATH WINDOW: inside emit, after getProgressTaskViewModel() returns,
+before/during show() invocation — candidates: actionState.getProgressMessage()
+accessor failing, Show construction, or setValue machinery — with the
+error SWALLOWED by coroutine machinery (no resultvoid hits — verified
+kp372/373/374 all clean). Because emit is suspend and dies mid-body,
+the collector probably stops processing after the first death — yet 12
+entries happen (restarts? multiple pre-death emissions for states whose
+branches don't hit the death point — e.g. Finished branch has no show
+call!). NOTE: emit(ActionState) fired 12x — death only occurs on
+Started/Updated branches (show path); Finished branches complete fine.
+NEXT PROBE (decisive): OVELO_THROWDBG=1 + EXDBG=emit — catch the exact
+swallowed exception with class+message; or EXDBG=getProgressMessage.
+THE FIX depends on what the exception is. This is currently THE leaf
+blocking panel dismiss + possibly row visibility.
