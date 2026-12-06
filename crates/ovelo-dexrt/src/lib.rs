@@ -383,6 +383,8 @@ impl BySigCache {
     }
 }
 
+type HostMethodIndex = HashMap<String, Vec<(usize, u32)>>;
+
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
 pub struct Vm {
@@ -735,9 +737,7 @@ pub struct Vm {
     /// registration (hundreds of registrations x hundreds of thousands of
     /// methods with a string decode each — the dominant boot cost on large
     /// apps). Built lazily once; invalidated when a dex is added.
-    host_method_index: std::cell::RefCell<
-        Option<HashMap<String, Vec<(usize, u32)>>>,
-    >,
+    host_method_index: std::cell::RefCell<Option<HostMethodIndex>>,
     /// `(class GIdx, method name, arg slots)` → method GIdx — host→guest
     /// `call_virtual` (measure/layout/onViewAdded per node per pass)
     /// re-walked the superclass chain per call.
@@ -2417,7 +2417,7 @@ impl Vm {
                 // dex format requires class-data methods to reference one), so
                 // indexing method ids once covers both the referenced-method
                 // scan and the defined-method scan this replaces.
-                let mut index: HashMap<String, Vec<(usize, u32)>> = HashMap::new();
+                let mut index: HostMethodIndex = HashMap::new();
                 for (di, d) in self.dexes.iter().enumerate() {
                     for midx in 0..d.method_ids_len() as u32 {
                         let Ok(mid) = d.method(midx) else { continue };
