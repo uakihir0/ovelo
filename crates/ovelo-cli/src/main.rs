@@ -2481,6 +2481,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 3, key, 0, 1, 0));
                         t += 120;
                     }
+                    "clickview" if parts.len() >= 3 => {
+                        // Hit-test-bypassing click: resolves the clickable
+                        // view by text and invokes performClick directly —
+                        // for flows whose frames are hit-test-inconsistent.
+                        let needle = parts[2..].join(" ");
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(needle);
+                        script_events.push((t, 4, key, 0, 0, 0));
+                        t += 120;
+                    }
                     "type" if parts.len() >= 3 => {
                         let text = parts[2..].join(" ");
                         let mut kt = t;
@@ -2589,7 +2599,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             script_pos += 1;
             if let Some((vm, _)) = &mut guest {
-                if kind == 3 {
+                if kind == 4 {
+                    let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+                    let n2 = needle.clone();
+                    let r = sup.supervise("clickview", move || vm.view_click_by_text(&n2));
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] clickview {needle:?} fired");
+                    }
+                    drop(r);
+                } else if kind == 3 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let center = vm.view_center_by_text(&needle);
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {

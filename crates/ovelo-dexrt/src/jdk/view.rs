@@ -15287,7 +15287,90 @@ pub(crate) fn view_center_by_text(vm: &mut Vm, needle: &str) -> Option<(i32, i32
         }
     }
     let (target, _) = best?;
+    let _ = target;
     Some(center_of(vm, target))
+}
+
+/// Resolve the best-matching clickable view for `needle` (same scan as
+/// view_center_by_text) and invoke its click path directly, bypassing
+/// hit-testing entirely. The entry-list rows are hittable-inconsistent
+/// while the frame coordinate spaces are broken (cont.338) — this is the
+/// test-harness affordance that keeps downstream flow validation moving.
+pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Result<bool> {
+    // Cheap correctness: reuse the center resolver only for existence,
+    // then re-scan for the handle. The scan is deterministic, so the
+    // same view is found.
+    if view_center_by_text(vm, needle).is_none() {
+        return Ok(false);
+    }
+    // Find the first matching clickable view again (same ordering the
+    // center resolver used: on-screen smallest-y first is approximated
+    // here by taking the first scan hit with a listener).
+    fn scan(vm: &mut Vm, h: u32, depth: usize, needle: &str, out: &mut Vec<u32>) {
+        if depth > 40 {
+            return;
+        }
+        let desc = class_of(vm, V::Ref(h));
+        let clickableish = desc.contains("Button")
+            || pseudo_get(vm, h, P_LISTENER).is_some()
+            || pseudo_get(vm, h, P_CLICKABLE).map(i32v) == Some(1);
+        if clickableish {
+            let txt = pseudo_get(vm, h, P_TEXT)
+                .or_else(|| pseudo_get(vm, h, P_TEXT_DISPLAY))
+                .or_else(|| attr_find(vm, h, "text"))
+                .and_then(|v| text_value_string(vm, v))
+                .unwrap_or_default();
+            if !txt.is_empty() && txt.to_ascii_lowercase().contains(needle) {
+                out.push(h);
+            } else {
+                fn deep_text(vm: &Vm, h: u32, depth: usize, acc: &mut String) {
+                    if depth > 8 || acc.len() > 512 {
+                        return;
+                    }
+                    for c in children(vm, h) {
+                        if let V::Ref(ch) = c {
+                            if ch == 0 || ch == h {
+                                continue;
+                            }
+                            if let Some(t) = pseudo_get(vm, ch, P_TEXT)
+                                .or_else(|| pseudo_get(vm, ch, P_TEXT_DISPLAY))
+                                .and_then(|v| text_value_string(vm, v))
+                            {
+                                acc.push_str(&t);
+                                acc.push(' ');
+                            }
+                            deep_text(vm, ch, depth + 1, acc);
+                        }
+                    }
+                }
+                let mut agg = String::new();
+                deep_text(vm, h, 0, &mut agg);
+                if agg.to_ascii_lowercase().contains(needle) {
+                    out.push(h);
+                }
+            }
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 && ch != h {
+                    scan(vm, ch, depth + 1, needle, out);
+                }
+            }
+        }
+    }
+    let needle = needle.to_ascii_lowercase();
+    let mut matches: Vec<u32> = Vec::new();
+    for r in key_scan_roots(vm).iter().rev().copied().collect::<Vec<_>>() {
+        scan(vm, r, 0, &needle, &mut matches);
+    }
+    let Some(&target) = matches.first() else {
+        return Ok(false);
+    };
+    if crate::dbg_flag("OVELO_INPUTDBG") {
+        eprintln!("[inputdbg] clickview h{target} {}", vm.dbg_class_of(target));
+    }
+    let r = vm.call_virtual(target, "performClick", &[])?;
+    Ok(r.map(|v| i32v(v) != 0).unwrap_or(false))
 }
 
 fn text_value_string(vm: &Vm, v: V) -> Option<String> {

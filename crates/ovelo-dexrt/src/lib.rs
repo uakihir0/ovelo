@@ -3022,6 +3022,12 @@ impl Vm {
         jdk::view::view_center_by_text(self, needle)
     }
 
+    /// Invoke the click path of the best-matching clickable view for
+    /// `needle` directly, bypassing hit-testing (cont.338 harness).
+    pub fn view_click_by_text(&mut self, needle: &str) -> Result<bool> {
+        jdk::view::view_click_by_text(self, needle)
+    }
+
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
     /// container, returning its handle and resulting scroll offsets.
     pub fn dispatch_scroll(
