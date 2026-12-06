@@ -1346,6 +1346,27 @@ fn drain_pending_activity(
             .copied()
             .or(manifest.theme)
             .unwrap_or(0);
+        // API 31+ platform splashscreen behavior: the system applies the
+        // theme's postSplashScreenTheme once the splash ends. Nothing in
+        // the guest or the runtime performs that application, so without
+        // this the activity runs permanently under the splash theme —
+        // whose chain lacks material attrs like colorError, leaking raw
+        // attr ids into ResourcesCompat downstream.
+        if let Some(res) = vm.apk_res.as_ref() {
+            if let Some(attr) = res.attr_id_named("postSplashScreenTheme") {
+                if let Some(ev) = res.style_item(vm.theme_id, attr) {
+                    if ev.data_type == 0x01 && ev.data != 0 {
+                        if std::env::var_os("OVELO_THEMEDBG").is_some() {
+                            eprintln!("[themedbg] postSplashScreenTheme {:#x} -> {:#x}", vm.theme_id, ev.data);
+                        }
+                        vm.theme_id = ev.data;
+                    }
+                }
+            }
+        }
+        if std::env::var_os("OVELO_THEMEDBG").is_some() {
+            eprintln!("[themedbg] {qualified} -> theme {:#x} (explicit={:?} app={:?})", vm.theme_id, manifest.activity_themes.get(&qualified), manifest.theme);
+        }
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));

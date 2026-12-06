@@ -11065,3 +11065,23 @@ were purely geometric].
 
 Harness flake note: overlapping harness runs kill each other via pkill —
 only one instrumented run at a time (M3 voided by window-not-found).
+
+## cont.306 — antennapod splash theme root cause CONFIRMED: postSplashScreenTheme never applied
+
+The theme mystery is solved: `Theme.AntennaPod.Splash` IS the application
+theme (MainActivity has no explicit theme, falls back to app theme
+0x7f1402ff). This is the androidx splashscreen pattern — on API 31+ the
+SYSTEM reads the splash theme's `postSplashScreenTheme` attr and applies it
+to the activity once the splash ends. Ovelo has no such mechanism and
+`setTheme` is never called, so MainActivity runs permanently under the
+splash theme whose chain lacks material attrs (colorError etc.).
+
+Fix attempted in main.rs: at activity-launch theme resolution, walk the
+chain for `postSplashScreenTheme` and apply it. IMPLEMENTED BUT NOT YET
+FIRING — the attr exists in the arsc (verified by string scan) yet
+`attr_id_named`/`style_item` misses it. Next leaf: why the lookup misses —
+candidates: attr defined in a non-default config entry, the item key in the
+splash theme uses a different id than attr_id_named resolves (framework vs
+androidx namespace), or style_item's entry matching on complex entries.
+Verify with arscq-style inspection of the splash theme's 9 items and their
+item keys vs the resolved attr id.
