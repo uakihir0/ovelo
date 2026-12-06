@@ -2981,6 +2981,9 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let prev = map_put(vm, h, args[1], args[2]);
             Some(Some(prev.unwrap_or(V::Ref(0))))
         }
+        "newKeySet" => {
+            Some(Some(host(vm, "Ljava/util/Set;", HostState::List(Vec::new()))))
+        }
         "keySet" | "entrySet" | "values" => {
             // Guest Map subclasses (nanojson `JsonObject extends
             // HashMap`) keep pairs in a lazily-minted backing — guest
