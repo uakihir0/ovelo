@@ -2421,3 +2421,23 @@ The remaining unverified segment is setValue→StateFlow delivery to
 collecting coroutines post-lifecycle-fix (onChanged restored 37x suggests
 delivery works — watch kp298/kp299 METHDBG for
 stopDialog/dismissAllowingStateLoss now).
+||||||| parent of 3ed1923e (cli: tapgap primitive + gap/miss experiments — trigger is first successful gesture (cont.381))
+
+## cont.381 — miss-then-hit + gap experiments: trigger is the first SUCCESSFUL gesture; timing not the leaf (k9-after-miss/k9-after-gap)
+
+Two discriminating experiments: (1) a preceding MISS (tap at empty (30,600)) does NOT
+kill anything — the following Get-started tap still navigates. The death trigger is
+therefore the first successful gesture (or the navigation it causes), not tap count or
+time in the input pipeline. (2) tapgap 300/450ms on the pill post-nav (new tapgap script
+primitive, explicit down→up gap) still does NOT navigate — the down/up-collapse timing
+theory is refuted at least to 450ms (the dispatch-loop race documented in the hold
+primitive comment is not the mechanism). The leaf is confirmed as: first successful
+clickable gesture/navigation breaks subsequent gesture completion, with events still
+reaching clickable entities (cont.378) and handler coroutines alive. Prime remaining
+suspects: (a) the clickable's gesture state machine stuck — press received, release
+processed, but the click invocation/debouncing broken in dex (the gesture logic runs
+on snapshot state reads — the snapfast host acceleration only covers getValue/setValue
+for STATE objects; gesture bookkeeping in compose uses snapshot-mutating collections
+or the same coroutine resumption path that trapped typing writes), (b) PointerInputReset
+mis-firing on nodes that stay attached. Next probe: MTRACERET on the clickable's
+click-invocation site + PressInteraction emission (press/release bookkeeping).

@@ -2509,6 +2509,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 0, x, y, 0, 0));
                         script_events.push((t + 90, 0, x, y, 1, 0));
                     }
+                    "tapgap" if parts.len() >= 5 => {
+                        // Tap with an explicit down→up gap in ms: the
+                        // default 90ms pair can collapse into one dispatch
+                        // cycle when the frame loop is busy (post-nav
+                        // recomposition churn), killing the gesture —
+                        // tapgap discriminates timing leaves from real ones.
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        let gap: u128 = parts[4].parse().unwrap_or(90);
+                        script_events.push((t, 0, x, y, 0, 0));
+                        script_events.push((t + gap, 0, x, y, 1, 0));
+                        t += gap.saturating_sub(90);
+                    }
                     "hold" if parts.len() >= 4 => {
                         let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
                         script_events.push((t, 0, x, y, 0, 0));
