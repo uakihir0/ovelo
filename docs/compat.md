@@ -11184,3 +11184,31 @@ the binary — real boot paths unaffected. Also closed as non-reproducing:
 the overlapping-uuid corruption theory (memory note) — current logs show
 only well-formed UUIDs and zero overlap patterns; likely a coincidental
 hex-chunk repetition misread at the time.
+
+## cont.311 — MILESTONE: end-to-end text input visually proven for the first time (classic views)
+
+fossify Notes (org.fossify.notes v13, freshly installed breadth app) boots
+DIRECTLY into a classic-views note editor — the only zero-navigation text
+field in the inventory, bypassing the K-9 hit-test navigation leaf
+entirely. Results (docs/captures/notes-hello-world.png,
+docs/captures/notes-backspace.png):
+
+1. tap (180,300) focuses the field, `type hello world` renders "hello
+   world" in the editor — the FIRST end-to-end visual proof of text input
+   in ovelo: tap focus → key dispatch → insertion → re-render all work.
+2. 5× keycode-67 DEL removes "world" leaving "hello" — editing keys work
+   end-to-end in classic views through the pseudo-edit path with NO input
+   connection. CORRECTION to the cont.301 framing: the missing-input-
+   connection gap is COMPOSE-SPECIFIC — classic EditText editing is not
+   blocked on it.
+
+New permanent regression gate tools/notes-typing-verify.sh: types into
+the field and discriminates typed-vs-placeholder content by the
+placeholder tail region (capture x165-195 y150-170 dark px: placeholder
+59, typed 0 — clean separation, threshold 8). Validated live: PASS exit 0.
+This is the project's first deterministic end-to-end INPUT regression
+gate (the K-9 harness remains blocked at the level-2 hit-test leaf and
+its typing evidence remains unproven-in-current-build for the compose
+path). Breadth install note: fossify apks pull from GitHub releases
+(`https://github.com/FossifyOrg/<App>/releases/latest` asset
+`*-foss-release.apk`).
