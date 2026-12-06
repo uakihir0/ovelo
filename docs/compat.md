@@ -11787,3 +11787,9 @@ overflowed i32 when layout produced extreme rect coordinates (broken
 layout metrics are a separate leaf — the item frames render as a vertical
 strip). Host rendering must never panic regardless of input coordinates:
 translation arithmetic across canvas.rs is now saturating.
+## cont.335 — level-2 leaf: coordinates excluded; leaf confirmed real in gesture completion
+
+Cross-reference investigating.md cont.379: dense 15-tap grid sweep over the pill
+produces zero navigations while pointer events verifiably reach clickable entities —
+the leaf is real, confined to gesture completion/navigation, prime suspect the
+gesture coroutine family (cont.290-296). Discriminating experiment designed.
