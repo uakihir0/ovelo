@@ -13144,6 +13144,41 @@ STATUS ROLLUP (gates 6/6 green at a808d739, dexrt 298/298, framework
 selection pipeline fires fully ✔ but position/word resolution inputs
 degenerate (this entry) — the selection leaf is now isolated to the
 layout-capture/position input stage, machinery downstream exonerated.
+## cont.463 — getOffsetForPosition returns ZERO for every call in the selection path; caret-path contradiction banked
+
+Probe k9sel5 (wiped): MTRACERET on both getOffsetForPosition overloads
+during the full selhandle script. Decisive facts:
+- EVERY call returns I32(0) — including the focus-tap resolutions
+  (x=149/133 packed — correct coordinate arithmetic reaching the
+  proxy/multi-paragraph layers) and the hold-path call (line 76-79).
+- The coordinate subtraction chain is consistent and correct-looking:
+  tap logical x181 → proxy x149 (−32) → multi x133 (−16); hold logical
+  x100 → proxy x68 → multi x52. Inputs are right; outputs are all zero.
+- CONTRADICTION BANKED: caret placement observably works for taps
+  (cont.456 mid-text insertion at offset 1 for x60; end-placement for
+  x99/x135) — so either (a) the caret path resolves offsets through a
+  DIFFERENT method/overload not hit by these traces (the trailing args
+  differ: focus-tap calls carry `i1`, the hold-path call carries
+  `i0 i0` — possibly distinct overloads or boolean flags selecting
+  different code paths), or (b) caret placement is also degraded and
+  the insertion observations have an alternative explanation. The
+  cont.456 evidence strongly favors (a): insertion at offset exactly 1
+  cannot come from a zero-returning resolution.
+
+COORDINATE SYSTEM RESOLVED (banked analysis): logical→capture is an
+OFFSET mapping, not a scale — x_capture = x_logical + 56, y_capture =
+y_logical + 70 (the logical layout renders at 1:1 scale centered in the
+window). The text genuinely starts at logical x48 — the cont.455 "32px
+discrepancy" was a mis-analysis; there is no scale confusion. Future
+probe taps: text spans logical x48-104 for 6 chars (~9.4px/char logical).
+
+NEXT PROBE PRECISE: trace the ACTUAL caret-resolution call during a
+plain mid-text tap — wider filter "getOffsetForPosition,MultiParagraph"
+with MTRACERET — and compare which overload/args the working caret path
+uses vs the zero-returning selection-path calls (i1 vs i0 trailing
+args). If the caret path uses a different overload, the leaf is inside
+the i0-overload's implementation (likely the reverse/direction-aware
+lookup variant) — a narrow dex-fidelity or host-primitive bug.
 
 
 cont.333 — AccountManager in-memory store + interaction sweep saturation
@@ -13156,6 +13191,156 @@ Interaction-tap sweep across 8 heavy apps (anki/tasks/wikipedia/2048/
 aegis/fdroid/antennapod/fossify-filemanager): zero stubs, zero crashes
 — the boot+interaction surface is saturating; remaining known gaps are
 structural (FlutterJNI, camera hardware, JNA) or the deep resolver leaf.
+## cont.464 — selection leaf root-scoped: layoutResult setter NEVER fires post-initial; caret path uses fresh layout
+
+Probes k9sel5-8 (logs wiped; scripts in cont.461/457). Chain of decisive
+facts:
+1. Caret-path offset resolution WORKS: the mid-text tap (x60) resolves
+   through the SAME getOffsetForPosition methods returning I32(1) —
+   correct (k9sel6 lines 76-79). Early zero-returns were correct
+   resolutions on the empty pre-typing field, not a bug.
+2. Selection-path resolution queries the STARTUP-ERA EMPTY layout: the
+   hold path's MultiParagraph receiver h79174 is the same object as the
+   pre-typing focus-tap resolution target — while the post-typing caret
+   path uses fresh object h73228. The selection machinery holds a stale
+   layout reference (k9sel5 lines 76-79 vs 18-25).
+3. `LegacyTextFieldState;.setLayoutResult` NEVER fires — zero hits
+   across an entire run including startup composition and all per-key
+   recompositions (k9sel7). Initial assignment must bypass the setter
+   (constructor field write) and no recomposition ever updates it
+   through the setter path.
+4. OVELO_TRACE_FIELD emits offset-level `[ftrace]` records without
+   field names — not directly usable for this correlation; needs an
+   offset-to-field map or named-field output (tooling gap noted).
+
+LEAF STATEMENT: in real compose the CoreTextField composition assigns
+`state.layoutResult = layoutResult` on every recomposition, and the
+selection manager reads the current value lazily — so long-press
+resolution always sees live text geometry. In ovelo the assignment
+never happens (or happens on a state object generation the selection
+manager does not read), so all position resolution in the selection
+path degenerates to offset 0. This is the last capture-staleness-family
+leaf in the text-input stack and it is now root-scoped to a single
+missing/never-firing state write.
+
+NEXT STEPS PRECISE: (1) read the merged dex for how layoutResult is
+declared — plain field vs state-delegated property — and how
+CoreTextField assigns it (the assignment site in the composition lambda
+should be a visible iput or setValue); (2) if the write fires in the
+dex but lands on a different object generation, this is exactly the
+cont.356 mechanism — the fix belongs in the shared capture-propagation
+root, not the selection path; (3) if the write never fires because the
+composition lambda reading getHasFocus short-circuits, trace why the
+assignment basic-block is not reached. Either way the fix is one
+targeted write-propagation repair, after which long-press selection
+should work end-to-end — verification script already exists
+(/tmp/k9selhandle.txt pattern, selection range readout + visual).
+
+SESSION STATE: gates 6/6 green at a808d739..e057af3c (canonical-sweep,
+typing, del, backspace, notes-typing, notes-persist), dexrt 298/298,
+framework 26/26. No code changes needed for probes since — all green
+stands. Remaining work queue: this leaf fix + regression guard,
+then the census-new-axis unit (interactive workloads) per cont.451.
+## cont.465 — CORRECTION: layoutResult DOES propagate (4 fresh generations observed) — selection leaf is not state staleness
+
+Decisive probe k9selB2 (MTRACERET=getLayoutResult — note: ret lines
+print `Class;;.method` with a doubled semicolon, so class-qualified
+MTRACERET filters never match — use the bare method substring; same trap
+family as the MTRACE filter lesson, now documented):
+getLayoutResult returns evolve through the run —
+I32(0) (initial null) → h79381 (x16) → h84934 (x72, the typing era) →
+h72960 (x10) → h68749 (x37). The state write propagation WORKS — fresh
+TextLayoutResult objects reach LegacyTextFieldState on every
+recomposition. The cont.464 staleness theory for the selection leaf is
+WRONG as stated — and `setLayoutResult` does not exist in the dex at all
+(property is delegate-based `textLayoutResult$delegate`; R8 inlined the
+setter — a probe-filtering lesson: verify method existence in the dex
+before interpreting zero-hits as evidence).
+
+REMAINING CANDIDATES for the zero-resolution in the selection path
+(hold queries correct coords x52 but gets offset 0):
+(a) FLAG SEMANTICS: the caret path calls carry trailing `i1` args while
+    the selection/hold path carries `i0 i0` — if that boolean selects
+    the resolution direction/bounding-box mode, the i0 path may hit a
+    dex-fidelity bug in the reverse lookup branch (the forward branch,
+    used by the caret, provably works — I32(1) for the x60 tap).
+(b) SHARED-MUTATION: within-run the same MultiParagraph object serves
+    both pre-typing and post-typing queries (sel5: h79174 for both) —
+    layout objects may be stable wrappers whose internal data updates;
+    if the internal update path is broken the resolution reads empty
+    geometry even though the wrapper is current. Consistent with all
+    evidence including correct rendering (drawing reads layout data
+    directly, resolution reads derived structures).
+
+NEXT PROBE PRECISE: MTRACEA+MTRACERET on the MultiParagraph-internal
+offset resolution helpers (getLineForVerticalPosition, the
+paragraph-impl getOffsetForPosition) during a hold — if the inner
+lookup receives correct y/x but the line index or glyph run is empty,
+the leaf is (b) internal layout data; if the inner computation returns
+correct intermediate values but the outer composes zero, the leaf is in
+the flag-handling branch (a). Filter strings exist in the dex —
+verified getWordBoundary/getLineStart/getLineEnd all present.
+## cont.466 — resolution never descends: MultiParagraph returns 0 without delegating — paragraph list empty in queried object
+
+Probe k9selC (878 lines, wiped) with inner-resolution tracing:
+- Forward lookups (caret rendering) are CORRECT and populated:
+  getHorizontalPosition for offset 6 returns F32(52.8) — matching 6
+  chars of layout geometry; getLineForOffset returns line 0 correctly
+  for single-line text. The rendering-time layout internals are sound.
+- BUT across the entire run only 3 MultiParagraph.getOffsetForPosition
+  entries exist (early focus taps + the hold at line 688) and NONE of
+  the inner delegation methods — getLineForVerticalPosition,
+  ParagraphImpl/Paragraph.getOffsetForPosition — EVER fire. In compose
+  the multi-paragraph resolution always descends into the paragraph for
+  the vertical position; it can only return without descending when its
+  paragraph-info list is empty (or the vertical-position scan finds no
+  line and clamps — which still fires line lookups).
+- The queried multi object at the hold (h69918) is a DIFFERENT object
+  from the rendering layout chain (h69677/h69823/h69849-era) — so the
+  selection path resolves against a multi that is not the one rendering
+  the text. Combined with the empty-descent behavior: the resolution
+  target has no paragraph data — either a stale empty-generation object
+  captured upstream (the TextLayoutResultProxy h84609-era differed from
+  the caret path's proxies too) or a wrongly-shared pristine instance.
+
+NEXT PROBE PRECISE (final discriminator): trace the paragraph-count/
+intrinsics read inside MultiParagraph.getOffsetForPosition — filter
+"getParagraphCount,paragraphInfoList,MultiParagraph;.getLineCount" with
+MTRACERET — during a hold. If count is 0, capture WHICH object the
+caret path uses vs the selection path (both fire getOffsetForPosition —
+correlate receiver handles in one run) — if the receivers differ, the
+leaf is upstream object-capture in the TextFieldSelectionManager/
+pointer-input path after all (not the state — cont.465 proved the state
+propagates; the capture is of the RESOLVED layout object reference
+inside some composition lambda). If receivers are the same object,
+the paragraph data itself never populates in any multi — contradicting
+correct caret resolution — so receivers differing is the expected
+outcome; that outcome localizes the fix to the lambda capture chain.
+
+METHODOLOGY RULES BANKED: (1) MTRACERET filters must use the bare method
+substring — ret lines print `Class;;.method` with doubled semicolon;
+(2) verify method-name existence in the dex binary before interpreting
+zero MTRACE hits as evidence — R8 inlines trivial delegation accessors;
+(3) logical→capture coordinates are pure offsets (+56x/+70y), no scale.
+## cont.467 — line 890 data point + next-window state
+
+Probe k9selD (975 lines, wiped): the hold's MultiParagraph.
+getOffsetForPosition entry (line 890) again shows NO inner delegation —
+while android/text/Layout.getLineCount returns I32(1) in the rendering
+path (the underlying layout HAS line data). The resolution target's
+empty-descent behavior is confirmed consistent across probes. The
+discriminator from cont.466 stands unexecuted in part: getParagraphCount
+does not exist as a dex string (inlined) — the receiver-handle
+correlation in one run is the viable path: trace
+"MultiParagraph;.getOffsetForPosition" with MTRACEA during BOTH a plain
+mid-text tap (working path — use the k9caret4 script then a hold) and
+compare receiver handles; if they differ, the leaf is the capture of
+the resolved layout reference in the selection/pointer-input lambda
+chain (state propagation already exonerated per cont.465).
+
+All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
+framework 26/26.
+
 
 cont.334 — Drawable.onStateChange host impl; interface-inherited-resolution leaf
 
