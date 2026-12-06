@@ -6893,8 +6893,14 @@ pub(crate) fn call(
                 let (w, h) = (vint(args.get(1)), vint(args.get(2)));
                 eprintln!("[measdbg] setMeasured h{this} {w:#x}x{h:#x}");
             }
-            pseudo_set(vm, this, P_MEAS_W, V::I32(vint(args.get(1)) & 0x00FF_FFFF));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(vint(args.get(2)) & 0x00FF_FFFF));
+            // AOSP resolveSize never yields negatives, but emulated
+            // arithmetic (LinearLayoutManager reading not-yet-final
+            // dimensions) can produce them — masking a negative into 24
+            // bits inflates it to a 16Mpx monster that poisons every
+            // descendant spec (0x3fffff33 RV height evidence). Clamp at
+            // the store or the garbage never washes out.
+            pseudo_set(vm, this, P_MEAS_W, V::I32(vint(args.get(1)).max(0) & 0x00FF_FFFF));
+            pseudo_set(vm, this, P_MEAS_H, V::I32(vint(args.get(2)).max(0) & 0x00FF_FFFF));
             Some(None)
         }
         "layout" => {
