@@ -12120,5 +12120,22 @@ full-span deletion, (b) the edit-construction itself mis-executes in dex
 (e.g. the delete-range computation) and writes empty. next: MTRACEA on
 the TextFieldValue getValue/setValue inside the key-input frame to see
 what selection the chain observes.
+## cont.352 — counting experiment falsifies per-char deletion theories: stale-read family confirmed
+
+Script /tmp/k9del8.txt typed `abcdefgh` (8 chars) then ONE `key del`;
+capture docs/captures/k9-del8-count.png shows the field rendering `a` —
+a single char. No per-char deletion miscount explains this: down+up
+double-processing yields `abcdef` (6), correct single-delete yields
+`abcdefg` (7), delete-everything yields empty. `a` is exactly what the
+field showed after the FIRST typed char — i.e. the recomposition
+triggered by the delete renders a STALE snapshot generation, not any
+deletion result at all. Combined with cont.350 (`abcd` → empty), the
+post-delete render is inconsistent with the logical text state in both
+directions — strong evidence the leaf is the dex snapshot READ/generation
+machinery (the cont.349 hypothesis), surfacing through the key-input
+chain's recomposition rather than through the deletion arithmetic itself.
+The dex-side write of the delete may even be correct; what is broken is
+what recomposition observes afterwards. next: MTRACERET on the compose
+state read in the post-delete frame vs the generation of the last write.
 
 >>>>>>> origin/main
