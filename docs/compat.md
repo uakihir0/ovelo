@@ -11006,7 +11006,6 @@ conflated misaimed taps with hit-test nondeterminism. The level-2+ hit-test
 entity leaf (investigating.md cont.256-257) remains the real blocker past
 the first transition.
 
-<<<<<<< HEAD
 ## antennapod bottom-nav attr/colorError leak (investigated, partial fix)
 
 `E/BottomNavigation Resources$NotFoundException: resource id 0x7f04012a in
@@ -11037,7 +11036,7 @@ case additionally needs correct per-activity theme timing. Next leaf: trace
 when the main activity theme becomes active vs when bottom-nav inflation runs
 — possibly theme context must be captured per-inflation rather than read as a
 mutable global.
-=======
+
 ## cont.305 — level-2 hit-test leaf CONFIRMED with correct coordinates: tap on-target does not advance
 
 Attribution upgrade: the lavender "Add an email account" pill band (capture
@@ -11066,4 +11065,3 @@ were purely geometric].
 
 Harness flake note: overlapping harness runs kill each other via pkill —
 only one instrumented run at a time (M3 voided by window-not-found).
->>>>>>> origin/main
