@@ -13573,3 +13573,15 @@ live and only visuals are missing → rendering leaf. If the field
 becomes "abcdefX" (append), selection state never commits → state
 leaf. Check via capture at /tmp/k9-selbehav.png after ~150s.
 
+
+cont.335 — AssetFileDescriptor shadowing regression caught + getStartOffset
+
+The #655 batch added a small AssetFileDescriptor arm early in the
+dispatch chain — unknowingly shadowing the mature shared
+Parcel/AssetFileDescriptor arm (createInputStream with real bytes,
+getFileDescriptor, open) further down. fossify filemanager regressed
+to 6 stubs in the post-merge catalog sweep. The duplicate arm is gone;
+getStartOffset joined the shared arm. Both filemanager and 2048 boot
+zero-stub again. Lesson recorded: the else-if dispatch chain makes
+every new arm a potential shadow — grep for existing class arms before
+adding one.
