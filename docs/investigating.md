@@ -2631,3 +2631,26 @@ count Recomposer.runRecomposeAndApplyChanges (or the recomposition pump) across 
 two navigations — if recompositions fire for nav#1 but never for nav#2, the leaf is
 invalidation propagation/draining; if they fire but nothing changes, the leaf is
 inside composition content (the destination composable itself).
+
+## cont.387 — recomposition RUNS post-nav but yields stale content: leaf is state-collection visibility (k9rec1)
+
+performRecompose keeps firing after every tap including post-pill navigations
+(3-7 per inter-tap segment through the end of the run) — invalidation propagation
+and the recomposition pump are alive. Yet the screen never changes. The leaf is
+therefore what the recomposed composition READS: the NavHost derives its content
+from the navigation backstack state — in navigation-compose 2.8 the visible-entries
+are a StateFlow collected into snapshot state via collectAsState, whose collection
+runs in a composition-scoped coroutine. The prime suspect unifying every leaf this
+investigation has touched: the collecting coroutine (or the snapshot write it makes)
+never propagates post-nav#1 — either the LaunchedEffect collection scope dies in the
+first navigation's disposal and its restart never dispatches (the coroutine
+resumption family), or the snapshot write visibility bug the typing saga pinned
+(dex record-chain resolution losing writes — snapfast only covers direct state
+getValue/setValue, not StateFlow collection) applies to the flow-to-state transfer.
+Consistent with every observation: first navigation works (collector alive, initial
+composition reads correct state), all later ones stale. NOTE performRecompose firing
+proves the pump runs — it does not prove the NavHost's state read returns the new
+value. Next probe: read-side value tracing on the visible-entries state — MTRACERET
+on the NavHost's currentBackStackEntry/visibleEntries reads across a pill navigation,
+comparing the returned entry identity before/after (stale h32162-vs-new h59344 style
+handles are already known from cont.385's backstack trace).
