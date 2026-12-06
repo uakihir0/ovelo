@@ -12004,3 +12004,19 @@ VALUE: this flow is now a reproducible end-to-end gate for the IO leaf — when 
 worker-dispatch machinery is fixed, the lookup should terminate in a visible outcome
 (error or manual-config offer for example.com) within the real timeout budget.
 Script and captures preserved at /tmp/k9next2.log + docs/captures/k9-config-lookup.png.
+
+## cont.347 — MILESTONE: interactive gameplay verified end-to-end in OpenSudoku
+
+The first complete interactive game session on ovelo (docs/captures/sudoku-gameplay.png):
+menu tap "Continue Game" (logical (177,374)) opens the saved Puzzle #90 — board, timer,
+mistakes counter all live; tapping a board cell (90,70) visibly selects it (cyan focus
+border); tapping the numpad enters the digit into the selected cell — the capture shows
+the entered 2 in row1/col2, **the mistakes counter incrementing 2 → 3** (the digit is
+wrong for that cell — game-logic validation correct), row/column/digit highlight painting
+across the board, and the timer advancing 00:43 → 00:45 across taps (real-time
+recomposition ticks). Script `/tmp/sud4.txt` (`12000 tap 177 374 / 3000 tap 90 70 /
+1500 tap 127 482`), capture at 42s. This exercises navigation, classic+compose mixed
+input, custom-view board rendering, game-state validation, and continuous recomposition
+in one flow — the broadest interactivity evidence in the project to date. Note the entry
+digit was 2 not the intended 5 because the numpad row estimate was off by one row —
+input coordinates are precise, the script author was not (y542 is row2, y482 is row1).
