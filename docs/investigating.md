@@ -3435,3 +3435,19 @@ documents stale-dialog cross-activity issues in the same flat registry).
 Key lines: activity_content() at jdk/view.rs:671 (fallback to owner 0!);
 retire_activity lib.rs:5407 removes finished-activity roots; content
 inserted per-owner at view.rs:16867.
+
+## cont.415 — mirror re-targets correctly; leaf is downstream in draw/materialize content
+
+kp365 (OVELO_VIEWDBG): after GroupActivity starts the materialize root
+SWITCHES h1698 (unlock) -> h21684 and the walk reaches GroupActivity's
+real tree (DrawerLayout, NavigationDatabaseView, NavigationMenuView) —
+the activity switch + content lookup + materialize walk all WORK. The
+mirror re-materializes root h21684 25 times (gen never stable — churn).
+Yet kp364 shows nothing drawn. Therefore the leaf is inside
+materialize_dex's per-node conversion or the framework draw of the
+materialized tree — NOT the re-target. NEXT: OVELO_PIXDBG probe —
+root.rs PIXDBG prints nonwhite/rejects/ok/BLEND_COLORS per posted frame;
+check whether the materialized tree produces any non-white pixels and
+whether CLIP_REJECT dominates. Also worth checking: getChildAt on
+DrawerLayout children returning plain Ljava/lang/Object; handles
+(materialize may skip unrecognized classes silently).
