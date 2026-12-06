@@ -11820,6 +11820,7 @@ requires either dex disassembly of the clinit (is there a try/catch around
 the cast?) or exercising actual mail sync (needs account credentials —
 human-deferred). Not in the input path; recorded for the networking
 correctness queue.
+<<<<<<< HEAD
 
 cont.311 — createDisplayContext/createWindowContext context materialization
 
@@ -11846,3 +11847,16 @@ dispatch. Next probe: trace methodref resolution for
 `Landroid/content/Context;.createDisplayContext` in osmand's dex
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
+||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
+=======
+
+## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
+
+Cross-reference investigating.md cont.384: the complete input chain — hit-test,
+gesture coroutines, click, navigate() — verifiably works post-navigation. The
+"hit-test entity leaf" framing is permanently dead; the failure is navigation
+destination materialization or tap targeting, not input. This rewrites the typing
+verification problem: the email field may simply never appear because the sign-in
+destination never composes — or because taps land on the wrong element. The
+typing-verify harness stays blocked on that downstream leaf, not on input.
+>>>>>>> a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))

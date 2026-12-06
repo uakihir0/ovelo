@@ -2521,3 +2521,30 @@ the failure could be entirely post-click (navigate() silently no-oping, the cont
 channel leaf pattern). Next probe: MTRACE NavController.navigate + the clickable's
 onClick lambda invocation — if navigate fires post-pill-tap, the entire input side
 is exonerated and the leaf is navigation-internal.
+
+## cont.384 — INPUT EXONERATED END-TO-END: navigate() fires per pill tap; leaf is destination-materialization or targeting (k9nav11/k9nav12/k9throw2)
+
+The decisive correlation: with NavControllerImpl.navigate traced against touch events,
+EVERY pill tap (a1 up at 178,213) is followed within lines by the same navigate pair
+the working level-1 tap produces — while the control run (single level-1 tap, then
+idle) shows ZERO further navigates, proving the post-tap navigates are tap-caused,
+not spontaneous. The redundant second level-1 tap (coords now over empty level-2 area)
+produces NO navigate — consistent. THE ENTIRE INPUT CHAIN WORKS POST-NAV: hit-test,
+entity dispatch, gesture coroutine launch, press/release processing, click invocation,
+and navigate() itself. The hit-test entity leaf that anchored months of investigation
+is dead — there is no input failure at all. The remaining leaf is one of:
+(a) navigation DESTINATION never materializes — navigate() fires but the sign-in
+destination's composition/render silently produces nothing visible (no correlated
+exception storm: throwdbg shows only the usual disposal noise — no
+NoDefinitionFoundException this run, JobCancellationException ×3 at most), or
+(b) the taps hit the WRONG clickable — some element whose navigation targets the
+current or a failing destination (coordinate vertical calibration was never
+empirically established — the level-1 y480 success does not constrain level-2 y
+because the content scale/offset is uncertain). Discriminating experiment: capture
+the navigate route argument — navigate's string/route arg needs handle-content
+tracing beyond MTRACEA's handle ids; alternative cheaper discriminator: tap a
+known-distinct target ("Sign in with Thundermail" — visually separated at capture
+y~400) and check whether the navigate pattern/destination differs, plus horizontal
+extent calibration of the level-1 button (its hit bounds are knowable from
+single-tap hit/miss runs). NOTE for harness design: every future input investigation
+must start from the null hypothesis that input works — the failure is downstream.
