@@ -7789,7 +7789,30 @@ impl Vm {
                 }
             }
         }
-        self.invoke_inner(midx, args, kind, false)
+        let out = self.invoke_inner(midx, args, kind, false);
+        // OVELO_MTRACERET=<comma-substrings>: post-invocation result trace —
+        // the read-side visibility probe: what a state read actually returns.
+        if let Some(f) = crate::dbg_value("OVELO_MTRACERET") {
+            if let Ok(ms) = self.method_sig(midx) {
+                let td = format!("{};.{}", ms.0, ms.1);
+                if f.split(',').any(|p| !p.is_empty() && td.contains(p)) {
+                    let rs = match &out {
+                        Ok(Some(V::Ref(h))) if *h != 0 => {
+                            if let Some(Obj::Str(sv)) = self.heap.get(*h) {
+                                format!("STR=\"{sv}\"")
+                            } else {
+                                format!("h{h}")
+                            }
+                        }
+                        Ok(Some(v)) => format!("{v:?}"),
+                        Ok(None) => "void/null".to_string(),
+                        Err(_) => "ERR".to_string(),
+                    };
+                    eprintln!("[mtraceret] {td} -> {rs}");
+                }
+            }
+        }
+        out
     }
 
     /// Re-enter the dex implementation beneath a host fast path when
