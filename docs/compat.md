@@ -10483,3 +10483,37 @@ with the cont.256-264 dispatcher/looper structural deviations. NEXT: determine
 which snapshot object/generation the recomposing read resolves — inspect
 Snapshot.kt thread-local (`ThreadSnapshot`) usage in K-9 dex and ovelo's
 thread-local/coroutine-resume thread fidelity.
+
+## pfweather — pre-packaged db investigation CLOSED as non-bug: probe-patience methodology lesson
+
+org.secuso.privacyfriendlyweather reported an "invalid schema: CITIES" validation
+crash in early deep probes. Full investigation chain and resolution:
+
+1. The copied db file was always exactly 36864 bytes (9×4096 pages) vs the 9.4MB
+   asset — initially read as copy truncation. In fact 36864 is the schema-only
+   database Room's `createAllTables` DDL produces; the file was never a copy at
+   any point because **pfweather does not use `createFromAsset`** — the string
+   is absent from classes2's pool entirely. Its `AppDatabase$1.onCreate` counts
+   CITIES and conditionally runs `fillCityDatabase` (if-nez gate on the count),
+   which INSERTs ~209k cities row-by-row read from the `res/MN.txt` raw resource
+   (8.5MB) — the `assets/databases/PF_WEATHER_DB.db` asset is legacy baggage.
+2. `fillCityDatabase` DOES run correctly: EXDBG traced thousands of
+   `City.<init>` constructions per boot. The reason every probe observed
+   `City count: 0` is that the 209k-row interpreted insert loop takes minutes
+   inside a single transaction, and every probe killed the process mid-fill —
+   the transaction rolled back, leaving the schema-only db.
+3. Left to run, the fill COMPLETES: `City count: 209579` logged, external
+   sqlite query agrees, second boot is fully clean (no validation crash, no
+   stubs, window opens). The "invalid schema" crash of the original report was
+   an artifact of interrupted-probe residue: a db file existing with DDL schema
+   but version/user state inconsistent from a killed mid-transaction run.
+
+METHODOLOGY LESSON (systemic): probes that kill the guest mid-transaction
+create misleading half-initialized persistent state, and first-boot heavy
+initialization (bulk inserts, migrations) needs minute-scale patience before
+concluding a compat defect. When a db/ledger file exists with schema but zero
+rows, suspect interrupted initialization before suspecting copy/write bugs.
+
+REMAINING real issue: interpreter insert throughput — 209k DAO inserts take
+minutes where native does it in seconds. First-boot experience for such apps
+is effectively frozen. Not a correctness bug; noted as a performance leaf.
