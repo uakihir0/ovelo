@@ -12882,3 +12882,15 @@ bundle; remaining suspects narrowed to (a) service-scoped meta-data
 entries not parsed for this service (parse scope condition
 `cur_provider.is_none()` interplay with service context), or (b) the
 value being a resource reference the bundle encoding mishandles.
+
+cont.326 — post-fixes full census: 42/44 boot crash-free
+
+Full-catalog verification after the setTheme/metaData fix series:
+me.zhanghai.android.files now boots clean (crash=0, resume=2, window
+opens). Only two crashers remain, both structural: binaryeye (CameraX
+config genuinely absent from merged manifest — real devices likely
+catch what ovelo propagates as uncaught host throwable; the exception-
+fidelity question is the live hypothesis) and translator (JNA native
+interop — out of scope without native execution). secuso sudoku's
+resume=0 is correct behavior: first-boot puzzle-database generation
+runs real guest work (32 difficulty combos observed in logs).
