@@ -13189,7 +13189,7 @@ mod tests {
             ];
             let cases_start = insns.len();
             for n in 0..32u16 {
-                insns.push(0x0013 | 0); // placeholder fixed below
+                insns.push(0x0013); // placeholder fixed below
                 insns.push(n * 10);
                 insns.push(0x010f); // return v1
                 // const/16 v1,N is 0x13 NNAA form: op 0x13 with vA in high byte
