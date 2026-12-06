@@ -10941,3 +10941,52 @@ leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.
 
 - **44-app boot census CLOSED**: every lines=3 signature explained — heavy first-init (K-9 onResume within ~2min, notes ~15-25s warm-vs-cold, Material Files ~30s), first-boot compute (sudoku puzzle generation, activitytracker init), picker-block (tinymusicplayer — fixed in #618). No unexplained boot stalls remain. GC-thrash hypothesis tested dead (OVELO_NOGC identical), method_sig resolution already cached.
 - **Material Files JNI chain**: libhiddenapi.so loads, `FindClass dalvik/system/VMRuntime` now resolves (Ldalvik/ whitelisted — exemptions are meaningless in ovelo but the class must resolve); chain then dies at unimplemented env fn — JNI `Call*Method` family is entirely unimplemented, only metadata resolution (FindClass/GetMethodID/GetFieldID) exists. COSMETIC for Material Files — boot completes to window-open despite JNI_OnLoad -1 (app treats hiddenapi as optional, as designed). JNI method-invocation bridging is an architectural leaf, not a defect affecting this app.
+## cont.301 — input-connection architectural gap identified: compose uses PlatformTextInputSession, not view-level onCreateInputConnection
+
+Why `input conn h0` for every key: K-9 bundles the MODERN compose input
+architecture (`Landroidx/compose/ui/platform/AndroidPlatformTextInputSession;`,
+`InputMethodSession` — present in classes.dex). In this architecture the input
+connection is not produced by a bare `onCreateInputConnection` call on the
+view — it is established through the InputMethodManager-driven session
+handshake (startInput), which ovelo never performs because there is no IME
+service. The host's per-key connection resolution therefore always yields null
+and falls through to tree dispatch. Consequences:
+- Char keys still land because compose's key-input focus chain consumes
+  KeyEvents directly (the focus-chain funnel documented in cont.298).
+- DEL/editing keys have no working path: the focus chain does not convert
+  them to edit ops in the current build, and the input-connection channel
+  (deleteSurroundingText / sendKeyEvent) is architecturally absent.
+Fix direction: either drive the compose platform text input session
+establishment the way InputMethodManager.startInput would (heavyweight —
+session handshake machinery), or synthesize connection-level delivery by
+locating the session's input connection object inside the compose dex state
+once the session exists. Failing-first gate: tools/backspace-verify.sh.
+This gap is INDEPENDENT of the hit-test entity leaf — it persists even after
+navigation is fixed.
+
+## cont.302 — guards green post-consolidation
+
+dexrt 283/283 (parallel sessions extended past 281), framework 26/26,
+canonical sweep 3/3 byte-exact (K-9 52573374, sudoku 3e5505db, fossify.math
+0dcd8635). Harness verification infrastructure this arc: typing-detect v2
+(false-positive-free), typing-verify keystroke counting fix + screen
+attribution (exit 2 = navigation-stuck with screen identification,
+exit 1 = field-empty), backspace-verify rightmost-x deletion metric.
+
+## cont.303 — bytecode-level elimination: NodeChain.structuralUpdate has no switch opcodes; lottery validation blocked by level-1 race
+
+Static analysis of K-9 classes.dex (custom dex parser, method-level
+disassembly): `NodeChain.structuralUpdate` (code_off 0x34cb5c, 970 code
+units, 37 registers, 25 branches) contains ZERO packed/sparse switch
+opcodes — control flow is if/goto chains. The packed-switch wrong-case
+family (cont.275-279) is eliminated as a suspect for the hit-test entity
+leaf. `syncCoordinators` likewise switch-free. The entity-propagation
+defect, whatever it is, lives in straight-line/branchy dex execution or
+the data flow (bitmask arithmetic, chain linking), not switch dispatch.
+
+Lottery validation of end-to-end typing (typing-verify.sh with honest
+detector v2): 4/4 runs stuck at the get-started splash with calibrated
+dead-center triple-taps — the level-1 hit-registration race dominates at
+current machine load. The harness correctly attributes each failure
+(exit 2, getstarted-splash). No typing evidence either way — the question
+remains open pending navigation reliability.
