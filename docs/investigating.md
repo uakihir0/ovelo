@@ -2052,3 +2052,11 @@ state transitions, which is a separate large feature.
   space/dimension reads — the same circular-measure-ordering corruption,
   now pinned to the spec-composition inputs rather than the rows'
   intrinsic measurement.
+
+## cont.350 — LP fix partial: width specs sane, height feedback circular (kp262)
+- RV default LP now MATCH_PARENT width (regression test merged): row width
+  specs improved to EXACTLY/360 — but rows STILL collapse 156 -> 8. Height
+  specs show the circular feedback: once a row measures 48, the layout pass
+  re-measures it at EXACTLY/48 and the collapse self-cements. The initial
+  degenerate measurement still originates upstream (remaining-space
+  arithmetic reading garbage during the RV layout pass).
