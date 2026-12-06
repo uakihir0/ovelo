@@ -2868,3 +2868,34 @@ traces to one root: kotlinx coroutine dispatched-continuation resumption in ovel
 This is the highest-leverage fix in the project: the dexrt unit should reproduce a
 dispatched coroutine that fails to resume after the dispatcher/looper cycle that
 navigation-sized invalidations produce, failing-first.
+
+## cont.392 — nested-vault stall CLEANLY REPRODUCIBLE + isolated to content-decrypt stage
+
+- REPRODUCTION (deterministic, input-independent): (1) inject nested1 into
+  the app file history —
+  `sqlite3 .../databases/com.kunzisoft.keepass.database "insert into
+  file_database_history (database_uri, database_alias, keyfile_uri,
+  hardware_key, read_only, user_verification, updated) values
+  ('content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F<pickhash>-nested1.kdbx','nested1.kdbx',null,null,0,0,9999999999);"`
+  (high `updated` sorts it first; physical copy in
+  shared-storage/emulated/0/.ovelo-picked/); (2) script `60000 clickview
+  nested1` + password flow (kp319script.txt pattern). IMPORTANT: use
+  clickview not tapview — tapview travels the broken gesture path; the
+  tapview-based failures in kp316-318 were input confounds, not vault
+  behavior.
+- kp319 result: MainCredentialActivity starts, password accepted,
+  "Stop retrieving database key... 1982 ms" (KDF COMPLETES), "Start
+  decrypting database content..." — then NOTHING. GroupActivity never
+  starts. flat7 control completes past this point on the same binary. The
+  stall is cleanly isolated to the CONTENT-DECRYPT stage: cipher init,
+  HMAC-keyed block-chunk stream reading (KDBX4), inner ChaCha20 cipher,
+  gzip inflate, or XML parse of nested groups — in that order of
+  likelihood. An infinite chunk-read loop (HMAC block stream termination
+  mis-evaluated in ovelo stream emulation) is the prime suspect; a
+  coroutine-stall is less likely here because the key-retrieval stage —
+  itself async — completed and logged.
+- Next: METHDBG or targeted logging on the chunk-stream read path
+  (CipherInputStream/HmacBlockStream equivalents in the keepass dex:
+  com.kunzisoft.keepass.database.file.input.*) — trace read() return
+  values; a repeated same-length non-EOF read pattern confirms the loop.
+  The leaf is now reproducible on demand in ~90 seconds of probe time.
