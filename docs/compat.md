@@ -13340,6 +13340,41 @@ chain (state propagation already exonerated per cont.465).
 
 All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
 framework 26/26.
+## cont.468 — probe-obstruction note: post-typing tap resolutions are timing-flaky under narrow filters
+
+Three combo-script probes (k9combo2/3/4 — nav + type abcdef + tap x70 +
+hold x70, 70-150s runtimes) consistently show ONLY the startup-era
+empty-field resolutions; the post-typing tap and hold produce NO
+getOffsetForPosition entries at all, and in two runs the log ends
+immediately after the last typing key — the post-typing input events
+either process too late for the probe window or the narrow-filtered
+resolution path differs after focus is established. NOT app-behavior
+evidence: sel6 (same tap geometry, 800ms gaps, XY-typing after)
+produced correct post-typing resolutions (I32(1)). The flakiness is an
+instrumentation/timing artifact of the churn-saturated interpreter.
+
+WORKAROUND FOR NEXT WINDOW: instead of correlating handles in one run,
+use the behavioral discriminator — long-press then type: if the
+selection were correctly non-empty, typing would REPLACE the selection;
+observed behavior (append at caret) already tells the selection is
+empty/degenerate. The remaining unknown is only WHY resolution targets
+an empty-layout object. A cheaper decisive probe: OVELO_TRACE_FIELD or
+iput-watch on the MultiParagraph paragraphInfoList field of the object
+the selection path queries — needs the field-name resolution tooling
+gap from cont.464 closed first (ftrace prints offsets, not names).
+ALTERNATIVE cheap path: read the merged dex bytecode of
+TextFieldSelectionManager's long-press/update-selection chain to see
+WHICH object reference it resolves through — static analysis, no probe
+timing dependency. classes.dex is at ~/.ovelo/store/apks/f2b7f383…
+(extracted copy /tmp/k9x is wiped on restart — re-extract with
+`cd /tmp && mkdir k9x && cd k9x && unzip -o <apk> classes*.dex`).
+
+STATUS UNCHANGED: gates 6/6 green (a808d739 era, no code changes since),
+dexrt 298/298, framework 26/26. Kicker items state: (1) composition
+root fix landed cont.452 + validated; (2) caret ✔ hard-key ✔ selection
+pipeline fires but resolution-target leaf isolated to object-capture —
+static dex analysis is the next step; (3) no new runtime bug exposed —
+nothing failing-first to test yet; (4) census axis mined out cont.451.
 
 
 cont.334 — Drawable.onStateChange host impl; interface-inherited-resolution leaf
@@ -13354,6 +13389,162 @@ stub site walks host+dex supers, yet the interface-keyed host arm still
 did not catch it — the chain walk or the jdk::call probe for guest
 interface owners needs one more instrumentation round (the repro is
 timing-sensitive: the badge view inflation is not deterministic).
+## cont.469 — static dex analysis corrects the investigation: selection path is architecturally correct; probe-filter artifacts catalogued
+
+ANDROGUARD static disassembly of TextFieldSelectionManager (dex
+re-extracted to /tmp/k9x — wipe-prone; androguard now pip-installed on
+this machine):
+- access$updateSelection reads `state.getLayoutResult()` LAZILY at
+  event time — the correct compose pattern. The manager does NOT cache
+  the layout. The proxy is a stable forwarding wrapper by design (its
+  `value` field updates per measure pass), so proxy-object identity
+  comparisons across generations are meaningless — the cont.466
+  "different object" evidence is partly dissolved.
+- The resolution inputs are verified correct: hold at logical x100 →
+  proxy x68 → multi text-local x52 y20 — geometrically correct for the
+  logical text span x48-104 (~9.4px/char). Inputs right, output zero.
+- FILTER ARTIFACT CORRECTION: the cont.466 "no descent into paragraph
+  internals" was partly a wrong-class filter — the impl class is
+  `AndroidParagraph` (exists in dex, 4 refs), not ParagraphImpl. Whether
+  the descent happens is UNRESOLVED — selE probe with the correct filter
+  hit the cont.468 post-typing timing obstruction again (zero resolution
+  events captured in-window; heavy paint churn dominates).
+
+WHERE THE LEAF NOW STANDS: getOffsetForPosition on the multi receives
+correct coordinates and returns 0. Within the multi/paragraph internals,
+either (a) the vertical-position scan or line lookup miscomputes inside
+the merged-R8 AndroidParagraph — a dex-fidelity bug in a specific
+method, findable by reading its bytecode (androguard now available —
+disassemble AndroidParagraph.getOffsetForPosition and
+getLineForVerticalPosition directly, NO probe needed), or (b) the
+paragraph's line/glyph data structures are empty in the object the
+selection path reaches — requiring the runtime correlation that probe
+timing keeps obstructing. STATIC-FIRST next step: read the two methods'
+bytecode and compare against upstream compose source semantics —
+looking for branching on data that our host text-layout primitives
+(android/text/Layout host impl!) may not populate. NOTE the layout is
+HOST-implemented (android/text/Layout is ovelo host code) — the
+dex-side paragraph queries it through getLineForOffset etc, which the
+selC probe showed returning correct values in the FORWARD direction —
+so check whether the host Layout implements the methods the REVERSE
+resolution needs (getLineForVertical, getLineLeft/Right, primary
+horizontal scans) faithfully. This is now the prime suspect class:
+host-layout reverse-lookup fidelity, not dex capture.
+
+All committed through 9bb22235; gates 6/6 green; dexrt 298/298;
+framework 26/26.
+## cont.470 — resolution path fully decoded statically; zero-return impossible with correct inputs — failure must be upstream branching
+
+ANDROGUARD disassembly of MultiParagraph.getOffsetForPosition-k-4lQ0M
+(the merged-R8 version in K-9's classes.dex):
+1. findParagraphByY(paragraphInfoList, y) → ArrayList.get — requires
+   the paragraphInfoList non-empty AND y mapping into a paragraph.
+2. ParagraphInfo endIndex−startIndex==0 → skipped if empty.
+3. y adjusted by paragraphInfo.top; layout(TextLayout).layout(android
+   Layout).getLineForVertical(y−topPadding) — HOST call.
+4. if-lt line, lineCount — bounds check.
+5. x composed with horizontal padding → layout.getOffsetForHorizontal
+   (line, x) — HOST call — then + paragraph startIndex.
+
+HOST implementation of getOffsetForHorizontal (jdk/text.rs:877):
+`base + round(x / (size*0.55))` — for x≈52, size≈14-16 the result is
+~6-7, NEVER zero. Even crude-width models cannot produce zero from
+x=52. Combined with the verified-correct inputs (cont.469), the
+zero-return is mathematically impossible inside steps 5+ — the failure
+must be in steps 1-4: either (a) findParagraphByY selects a wrong/
+empty paragraph (paragraphInfoList degenerate or stale in the object
+the selection path resolves through), (b) the endIndex−startIndex==0
+skip fires (empty paragraph), or (c) getLineForVertical/bounds check
+diverts. NOTE the y-inputs: hold y-local was 20 — line height 38-48 —
+line 0 correct — so (c) is unlikely unless topPadding/lineCount host
+values are wrong. PRIME SUSPECT narrows to (a)/(b): the paragraph info
+in the layout object the selection path reaches — back to object
+generation, but now precisely: the proxy's `value` field update is the
+unverified link. TextLayoutResultProxy is a stable forwarding wrapper;
+if `proxy.value` never updates post-initial-measure, the selection
+path reads the initial empty-text layout forever while the caret path
+— hmm — must then read the layout through a DIFFERENT channel (direct
+capture in the pointer modifier, bypassing the proxy) — consistent
+with all behavioral evidence.
+
+NEXT STEPS PRECISE (static-first, probes flaky post-typing):
+(1) disassemble TextLayoutResultProxy — find where `value` is assigned
+    (measure/layout pass) and whether anything conditions it;
+(2) disassemble the caret tap chain (tapPressTextFieldModifier /
+    TextFieldPressGestureFilter) to see WHICH object it reads — if it
+    bypasses the proxy, the bifurcation is confirmed and the fix is the
+    proxy-value update propagation;
+(3) only then probe: watch the proxy value field write per
+    recomposition (needs the ftrace field-name tooling gap closed or
+    targeted MTRACE on the proxy's value-write method once its name is
+    known from step 1).
+
+Everything committed through e0741b00; gates 6/6 green; dexrt 298/298;
+framework 26/26. androguard is now installed on this machine (pip3) —
+static analysis unblocked for all future leaves.
+## cont.471 — proxy internals decoded: write-once value + boolean-gated transform skip; staleness theory dead, host-primitive args are the leaf
+
+Static disassembly finals (androguard, both dexes):
+1. TextLayoutResultProxy.value is written EXACTLY ONCE in both dexes —
+   in <init> (1 write vs 29 reads). The proxy is write-once: fresh
+   proxy instances per layout generation, and state propagation of
+   those generations is verified working (cont.465 — 4 generations).
+   THE STALENESS THEORY IS DEAD as far as the state/proxy chain goes —
+   the selection path reads fresh layout data through the correct
+   lazy pattern.
+2. Proxy.getOffsetForPosition-3MmeM6k(JZ)I branching: `if-eqz bool`
+   skips BOTH coercedInVisibleBoundsOfInputText and
+   translateDecorationToInnerCoordinates (jump +6 code units = exactly
+   both invokes). The caret path passes i1 (transforms run); the
+   selection/hold path passes i0 — transforms SKIPPED. Same bytecode is
+   correct on Android, so the selection path must supply already-inner
+   coordinates — consistent with the measured correct inputs at the
+   multi (x52/y20). Inputs correct, state correct, bytecode faithful.
+3. THE LEAF IS NOW PINNED to the host primitives inside the multi
+   resolution: android/text/Layout.getLineForVertical and
+   getOffsetForHorizontal (jdk/text.rs:860-882). The host formula
+   `base + round(x/(size*0.55))` can only return 0 for x=52 if the
+   x actually delivered is ~0/negative (padding arithmetic in the
+   caller) or `size` is wildly wrong. NOTE the merged caller computes
+   the x as `getHorizontalPadding(line)*(-1.0) + length-as-float` —
+   suspicious arithmetic possibly R8-shuffled but faithful.
+
+NEXT PROBE PRECISE (final, decisive): MTRACEA+MTRACERET on
+`getLineForVertical,getOffsetForHorizontal` with the k9selhandle
+script — capture exact (line, x) args and return values during the
+hold. If x arrives ≈0/misscaled → the padding arithmetic upstream is
+the bug surface (read TextLayout.getHorizontalPadding host impl).
+If x correct ~52 but returns 0 → the host formula/`size` is wrong —
+check what `size` is for the compose layout (paint text size in px vs
+sp confusion — prime suspect: size in wrong units making x/size≈0).
+Either outcome is a small targeted host fix in jdk/text.rs, after
+which long-press selection should resolve — verify behaviorally
+(long-press then type replaces selection) + capture.
+## cont.472 — probe-obstruction is now systematic; final probe design requires long windows
+
+k9selF (60s, getLineForVertical/getOffsetForHorizontal tracing): zero
+hits, log total 68 lines — the run barely reached typing before kill.
+The post-typing obstruction (cont.468) is systematic at 55-90s windows:
+the interpreter's per-key recomposition churn delays input processing
+well past probe windows when MTRACE filtering is active. NEXT-WINDOW
+REQUIREMENT: run the cont.471 final probe with a 180s+ window and
+capture-hold verification — or better, first fix the performance leaf
+(per-key full recomposition churn is orders of magnitude slower than
+it should be even for an interpreter — the churn itself is a perf bug
+worth a census: each keystroke triggers full CoreTextField
+recomposition + relayout + paint of the entire screen, visible in the
+selE log as endless paint-LG529CI loops). THE PAINT CHURN IS A LEAD:
+paint should only fire on actual frame invalidation, not continuously
+— the selE log shows the same paint sequence repeating back-to-back
+hundreds of times with no input events in between. If the render loop
+repaints unconditionally, it starves input processing — a host-side
+frame-scheduling bug, possibly the same root as the input-event
+starvation pattern seen across all post-nav probes. Investigating the
+paint loop's driver (who invalidates vs who repaints unconditionally)
+may be higher-value than the selection leaf itself — it would explain
+AND fix the probe obstruction, the scrambled-edit races, and general
+interactivity simultaneously.
+
 
 cont.335 — AssetFileDescriptor shadowing regression caught + getStartOffset
 
