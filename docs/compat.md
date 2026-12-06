@@ -11278,8 +11278,12 @@ Next leaf: trace invoke-virtual resolution for the exact call —
 `MainActivity.onCreate` offset 0006, method idx 5542 — through the dex
 hierarchy into the framework boundary.
 
-Also documented separately: boot nondeterminism — antennapod (and wikipedia)
-sometimes stall at "dexes verified" with the main thread parked idle in the
-winit event loop, no dex frames active. The event loop iterates at 60Hz
-(WaitUntil) so the closure runs but boot doesn't progress. Flaky across
-identical runs — a host-side bootstrapping race, independent defect.
+Also documented separately: boot-speed nondeterminism — antennapod (and
+wikipedia) sometimes appear stalled at "dexes verified" for 5-10s before
+progressing. ROOT CAUSE IDENTIFIED: not a host defect — orphaned ovelo
+processes from prior probe kills accumulate and starve the CPU; after
+`pkill -x ovelo` the same binary boots 40 lines in 10s consistently. Probe
+hygiene lesson: always `pkill -x ovelo` before measurement probes, and treat
+apparent boot stalls as load artifacts until verified on a quiet system.
+The 2-thread no-worker sample observation was consistent with an
+already-exited worker in a slow-but-complete boot, not a spawn failure.
