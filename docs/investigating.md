@@ -3749,3 +3749,19 @@ launches a lifecycleScope coroutine observing GroupViewModel nodes.
 Rows bound in kp365 era (10px collapsed) — so binding is possible; the
 current zero is either non-deterministic or a regression. kp382 RUNNING
 (EXDBG=NodesAdapter): does onBindViewHolder / adapter activity fire?
+## cont.431 — fragment scan evidence: GroupFragment never enters the manager store
+
+kp386/kp387 FRAGDBG with full scan dump: across entire probes the ONLY
+fragment in any manager list is ProgressTaskDialogFragment (state=7,
+view_ok=false — the view-repair path fired for it). GroupFragment never
+appears in the store at all, and kp384 EXDBG showed zero GroupFragment
+method entries (constructor included) despite parse completing and zero
+exceptions in onCreate. EXDBG itself proven reliable (Toolbar control:
+808 entries, subclass names correct). Conclusion: GroupActivity.onCreate
+either never reaches the `new GroupFragment()` line or the transaction
+commits into a different manager instance. kp388 RUNNING
+(EXDBG=GroupActivity): which lifecycle methods fire, does onCreate
+complete? ALSO: disk filled to 100% mid-session (probe logs) — cleanup
+recovered 620Mi; note for probes: delete old kp logs regularly.
+View-repair path (state>=1 + unattached mView) committed — correct
+regardless of the GroupFragment question.
