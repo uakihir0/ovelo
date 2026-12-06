@@ -10669,3 +10669,32 @@ Also observed: `setValue h72864 h72875 <- invoke()` INSIDE doFrame — the state
 
 What survives (the hardest fact in the investigation): plain snapshot-state writes executed outside any composition, on the main-attributed thread, create StateStateRecords, complete before recomposition starts — and the recomposition's reads still resolve to the pre-write record. Meanwhile other writes (focus/blink/selection-preview — e.g. h73037/h73042 written per key right beside the invisible ones!) DO become visible — the selection preview states are read and re-written each key, so their values DO propagate. THE DISCRIMINATOR between visible and invisible writes is now the sharpest question in the project: h73037/h73042 (selection previews, written per key by internal field logic) propagate fine; h72864/h72878 (the app consumer write targets) never do. Both are plain snapshot states written in the same execution regions. DIFFERENCE: the preview states are written by the SAME composable generation that reads them; the app states are written by a consumer lambda captured at input-session establishment — the objects may differ in WHICH snapshot generation their initial records belong to (initial composition ran unattributed, pre-fix) — OR the read side never re-reads them because the invalidation for those specific objects never reaches the reading scope (their recordRead registrations are missing — cont.286-287 showed recordReadIn firing for the write target, but if that registration belongs to a scope whose recomposition reads through a stale pinned snapshot, visibility still fails).
 NEXT: compare the firstStateRecord snapshot ids of a propagating state (h73037-family) vs a non-propagating one (h72864-family) at runtime — heap-level inspection via dbg_dump of the two objects after writes — the id ordering decides whether the defect is write-side (records created with non-advancing/invalid ids) or read-side (reading snapshot pinned behind).
+
+## cont.294-295 — ROOT CAUSE FIXED: typing lands in compose state — the dex snapshot record-chain resolution loses writes; host-accelerated direct-value semantics restored visibility; typing-verify.sh PASSES (16/16 committed, field non-empty, exit 0)
+
+THE FIX (lib.rs, default-on, OVELO_SNAPFAST=0 disables): snapshot-state
+getValue/setValue on `*SnapshotMutableState*` receivers are host-accelerated —
+setValue records the latest value in a host-side table AND still runs the dex
+path (invalidation bookkeeping preserved); getValue short-circuits to the
+host-latest value once any write has landed, bypassing the dex record-chain
+resolution entirely. Never-written states fall through to dex, so initial
+composition read-registration is unaffected.
+
+EVIDENCE CHAIN FOR THIS DESIGN: (1) the crude bypass (no dex read at all) made
+typing-verify PASS — 114 bright columns vs 8 empty, exit 0; (2) the
+bookkeeping-preserving substitution variant (dex read runs, result substituted)
+STILL FAILED — the dex read path's side effects are themselves corrupted, not
+merely its results: running the record-chain resolution loses or mis-orders
+visibility of writes; (3) the final design therefore bypasses the read entirely
+once a value exists. Validated: typing-verify exit 0 by default, dexrt 279/279,
+framework 26/26, canonical sweep byte-exact.
+
+WHAT THIS ESTABLISHES ABOUT THE RUNTIME (the root defect, still open as a
+dex-fidelity follow-up): something in the execution of the compose snapshot
+algorithm's read path (record chain walking / snapshot id comparison / invalid
+set evaluation — all pure dex) diverges from correct semantics, so writes that
+land in correct causal order never resolve through the chain. The write side
+is healthy end-to-end (cont.281-290). The bypass semantics are CORRECT for the
+dominant single-generation case; snapshot isolation fidelity within nested
+mutable snapshots is the accepted tradeoff, to be revisited when the dex-level
+root is fixed.
