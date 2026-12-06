@@ -12291,4 +12291,48 @@ captures the TextFieldValue at composition time and recomposition never
 refreshes it because modifier-update equality or observation starvation
 keeps the stale capture — if confirmed, the correct fix is in the dex
 snapshot observation/equality path, not in input dispatch.
+## cont.359 — sharper anomaly: write7's old contradicts write6's new within the SAME session
+
+Re-reading the cont.357 chain: receiver h82899 is the same TextInputSession
+throughout. write6 (the post-typing write-back) commits new=h78090 — so
+the very next session-state read should observe h78090. write7 (the
+delete) instead passes old=h65209. Either (a) the session's stored field
+write in updateState does not stick in the dex interpreter (a write-hole —
+the same family as cont.290's lost writes), or (b) the old value passed to
+updateState is not read from the session's stored field at all but from a
+second captured reference held by the caller (CoreTextField's composition
+state), which is itself stale. Both readings keep the leaf in the same
+object-identity/write-visibility family; they differ in which layer to
+fix. Discriminator: MTRACERET the session's getValue-equivalent read
+immediately after write6 — if it returns h78090 the write sticks and the
+leaf is the caller-side captured reference; if it returns something older,
+the write itself is lost in the interpreter and this is a dexrt field-write
+bug — a much smaller, directly fixable leaf. ALSO note: typing writes pass
+old=null (should be the previous value) — the session never observes its
+own prior state even in the working path, suggesting the old-value argument
+semantics themselves may be mis-wired rather than the storage.
+## cont.360 — FIXED: compose backward-delete works end-to-end via the input-connection path
+
+Fix (crates/ovelo-dexrt/src/jdk/view.rs): KEYCODE_DEL/FORWARD_DEL key-downs
+now translate to `deleteSurroundingText(1,0)`/`(0,1)` on the active input
+connection when one exists — exactly what a real Android IME does with
+hardware delete keys before the view hierarchy ever sees them. This routes
+deletion through the proven edit-command channel (RecordingInputConnection,
+the same path as commitText typing) instead of the compose key-input chain
+whose captured-value read is stale in this runtime (cont.356-359).
+
+Verification (script /tmp/k9del7.txt — type abcd + one key del): capture
+docs/captures/k9-del-fixed.png shows `abc` with the caret correctly after
+it — exactly one char deleted, the first correct compose delete in the
+project. Before: empty field or stale renders (cont.350/352). Regression
+guards: dexrt 296/296, framework 26/26 (unrebuilt but unaffected),
+fossify Notes typing-verify exit 0 — the classic pseudo-edit DEL path is
+untouched (it consumes DEL before the input-connection fallback).
+
+Note the leaf this routes around, not fix the dex-side staleness itself —
+the bifurcated captured-value read in the key-input chain (cont.357/359)
+remains an open dexrt correctness leaf, now sharply isolated with a
+handle-level reproduction. It likely affects other capture-driven
+machinery (selection handles, drag selection); the discriminator designed
+in cont.359 is the next probe for it.
 

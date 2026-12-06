@@ -16436,6 +16436,27 @@ fn dispatch_key_inner(
         // its InputConnection, not as a direct View key insertion. ASCII
         // host keys become commitText; editing/navigation keys stay
         // KeyEvents so Compose's key-input node can consume them.
+        // KEYCODE_DEL/FORWARD_DEL translate to deleteSurroundingText on
+        // the active input connection — exactly what a real Android IME
+        // does with hardware delete keys before the view ever sees them
+        // (the key event only reaches the view hierarchy when no IME
+        // consumes it). This routes deletion through the same proven
+        // edit-command channel as commitText instead of the compose
+        // key-input chain, whose captured-value read is stale in this
+        // runtime (cont.356-359). Only on key-down; key-up of the same
+        // key then falls through harmlessly to the tree dispatch.
+        if action == 0 && unicode == 0 && matches!(keycode, 67 | 112) {
+            let (before, after) = if keycode == 67 { (1, 0) } else { (0, 1) };
+            if call_input(
+                vm,
+                ime_view,
+                "deleteSurroundingText",
+                &["I", "I"],
+                &[V::I32(before), V::I32(after)],
+            )? {
+                return Ok(true);
+            }
+        }
         if action == 0 && unicode != 0 {
             if let Some(ch) = char::from_u32(unicode as u32) {
                 if !ch.is_control() {
