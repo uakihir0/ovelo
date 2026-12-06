@@ -3492,3 +3492,21 @@ node geometry is set — dex frames may never be copied so everything
 draws at 0x0 or offscreen, (c) text/bitmap content transfer. The
 52%-memo / RV composite / capture-empty evidence from cont.38x-39x
 likely all lives inside this conversion.
+
+## cont.418 — MILESTONE: GroupActivity visually renders (kp368 screenshot)
+
+docs/evidence/keepassdx-groupactivity-rendering-kp368.png (t=97s):
+GroupActivity IS on screen — toolbar title "Passwords (V2 - KDBX4.0)",
+Lock menu item, "Database opened" panel text, list region below. The
+unlock-to-group transition renders. Materialize frames verified correct
+at build time in the final run era (cont.417 correction: 1510 Some vs
+199 None frames, zero zero-size — the earlier all-None reading was an
+early-era artifact). REMAINING VISUAL LEAFS in priority order:
+(a) orange floods most of the window — a background element (toolbar or
+root bg) expands way beyond its correct bounds — measure/clip leaf;
+(b) rows still not visible in the list region — content smaller/lighter
+than the flood or zero-height still in the mirror draw; (c) "Database
+opened" panel never dismisses even with HOSTIO — the dismiss chain
+completes dex-side but the visual panel persists — snackbar vs dialog
+still TBD. NOTE for future probes: screenshot at t~95s+, the transition
+completes LATE (orange frames only appear in the final displays).
