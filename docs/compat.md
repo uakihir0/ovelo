@@ -11101,3 +11101,18 @@ idle machine reproduced the pinned md5 byte-exactly (525733.../525733...).
 Rule: canonical-sweep results are only meaningful on an otherwise-idle
 machine; a mismatch under concurrent build/test load is not evidence of a
 rendering regression.
+
+### cont.306 payoff measurement — negative result for the Koin-cache theory
+
+After-census (same window, binary with the fix): areEqual 8031 (was 8144),
+Module.equals 4199 (unchanged), ClassReference.hashCode 2642 (unchanged),
+getFullName 2102 (unchanged). The Koin-cluster counts are structurally
+determined by the startup scan (fixed definition count), so the boot cost
+is inherent Koin behavior, not cache fracture — the mixed-form pair does
+not measurably occur in the K-9 boot path. The cont.306 fix stands as a
+semantics-correctness fix (Java class-object singleton + hash contract)
+with its regression test; the Koin-startup optimization theory is RETRACTED
+as a payoff direction. Remaining unexplained census anomaly for the next
+unit: `Landroidx/camera/view/PreviewView$1;.current()V` x1531 in a mail
+client's boot+nav window — either misattributed method resolution or a
+genuinely wrong hot path.
