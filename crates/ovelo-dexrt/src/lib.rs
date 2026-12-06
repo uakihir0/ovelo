@@ -12547,6 +12547,78 @@ mod tests {
         assert_eq!(hm, hs, "cross-form class objects must hash consistently");
     }
 
+    // Census-unit regression (cont.309): System.arraycopy is not a blind
+    // memcpy — primitive component types must be identical and reference
+    // arrays throw ArrayStoreException on the first non-assignable
+    // element (already-copied prefix stays). The blind copy let type
+    // confusion through silently.
+    #[test]
+    fn arraycopy_enforces_component_type_semantics() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LE;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // reference-array element mismatch must throw
+        let e = vm.alloc_instance_raw("LE;").unwrap();
+        let src = vm.alloc_array("Ljava/lang/Object;", vec![V::Ref(e)]);
+        let dst = vm.alloc_array("LD;", vec![V::Ref(0)]);
+        let r = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[src, V::I32(0), dst, V::I32(0), V::I32(1)],
+        );
+        assert!(r.is_err(), "copying an unrelated class into LD[] must throw ArrayStoreException");
+        // assignable elements copy fine
+        let good = vm.alloc_instance_raw("LD;").unwrap();
+        let src2 = vm.alloc_array("Ljava/lang/Object;", vec![V::Ref(good)]);
+        let dst2 = vm.alloc_array("LD;", vec![V::Ref(0)]);
+        let r2 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[src2, V::I32(0), dst2, V::I32(0), V::I32(1)],
+        );
+        assert!(r2.is_ok(), "assignable copy must succeed");
+        // primitive type mismatch must throw even with equal lengths
+        let ints = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let longs = vm.alloc_array("J", vec![V::I64(0), V::I64(0)]);
+        let r3 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[ints, V::I32(0), longs, V::I32(0), V::I32(2)],
+        );
+        assert!(r3.is_err(), "int[] into long[] must throw ArrayStoreException");
+        // same-type primitive copies still work
+        let a = vm.alloc_array("I", vec![V::I32(7), V::I32(8)]);
+        let b = vm.alloc_array("I", vec![V::I32(0), V::I32(0)]);
+        let r4 = jdk::lang::system_call(
+            &mut vm,
+            "arraycopy",
+            "",
+            &[a, V::I32(0), b, V::I32(0), V::I32(2)],
+        );
+        assert!(r4.is_ok(), "same-type primitive copy must succeed");
+    }
+
     // Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently

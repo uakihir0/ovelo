@@ -11148,3 +11148,22 @@ state, no regression from the class-equality/hash changes. tasks.org
 shows the blank white window — unchanged, consistent with the documented
 boot-stall leaf (SeekableTransitionState waitForComposition park,
 deferred). Canonical sweep remains 3/3 byte-exact.
+
+## cont.309 — census unit: System.arraycopy component-type semantics enforced (dexrt 284→285)
+
+arraycopy was a blind memcpy: primitive component-type mismatches
+(int[] into long[]) copied raw bits across types, and reference arrays
+never threw ArrayStoreException for non-assignable elements — silent
+type confusion (same family as the aput-object fix). Fixed with Java
+semantics: primitive component types must be identical (throw before any
+copying); mixed primitive/reference arrays throw immediately; reference
+arrays check element-wise with partial completion (already-copied prefix
+stays), reusing aput's conservative precise-class resolution. Regression
+test arraycopy_enforces_component_type_semantics covers the ASE cases
+and both happy paths. Note: the strict negative control (test-fails-
+without-fix) is not runnable because the test needs system_call's new
+pub(crate) visibility; the old path contained zero type checks so the
+failure is certain by inspection. Also note System.arraycopy overlap
+handling was already correct (staging buffer) — the overlapping-uuid
+corruption theory (memory line 336) is NOT explainable by arraycopy;
+if real it lives in dex-side kotlin stdlib execution.
