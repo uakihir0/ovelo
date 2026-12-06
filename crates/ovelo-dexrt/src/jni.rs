@@ -2405,6 +2405,8 @@ fn call_native_offloadable(
         if crate::dbg_flag("OVELO_NCALL") {
             eprintln!("[ncall] offload {addr:#x} thread-entry");
         }
+        #[cfg(target_os = "macos")]
+        crate::native::ensure_sigaltstack();
         let mut out = [0u64; 2];
         crate::native::with_guest_tls_at("jni_offload", || unsafe {
             if crate::dbg_flag("OVELO_NCALL") {

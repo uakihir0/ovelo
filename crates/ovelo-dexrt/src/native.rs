@@ -616,6 +616,38 @@ pub(crate) fn with_guest_tls_at<R>(site: &'static str, f: impl FnOnce() -> R) ->
     }
 }
 
+/// Install this thread's alternate signal stack if it lacks one —
+/// BSD signal delivery pushes a frame on the faulting thread's SP;
+/// with a corrupt SP and no alternate stack the kernel declares the
+/// exception unrecoverable and SIGKILLs the task. Every thread that
+/// runs guest machine code (guest pthreads, JNI offload threads)
+/// needs its own.
+#[cfg(target_os = "macos")]
+pub(crate) fn ensure_sigaltstack() {
+    unsafe {
+        let mut old = SigStack {
+            ss_sp: std::ptr::null_mut(),
+            ss_size: 0,
+            ss_flags: 0,
+        };
+        sigaltstack(std::ptr::null(), &mut old);
+        if old.ss_sp.is_null() {
+            let stk = mmap(std::ptr::null_mut(), 128 * 1024, 3, 0x1002, -1, 0);
+            if stk as isize != -1 {
+                let ss = SigStack {
+                    ss_sp: stk,
+                    ss_size: 128 * 1024,
+                    ss_flags: 0,
+                };
+                sigaltstack(&ss, std::ptr::null_mut());
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn ensure_sigaltstack() {}
+
 /// Guest `pthread_create`: the Bionic signature matches libsystem's, but
 /// the start routine must run under a guest TCB — Darwin never sets
 /// TPIDR_EL0 on the new thread, so the `.so`'s first

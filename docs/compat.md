@@ -13839,3 +13839,74 @@ getStartOffset joined the shared arm. Both filemanager and 2048 boot
 zero-stub again. Lesson recorded: the else-if dispatch chain makes
 every new arm a potential shadow — grep for existing class arms before
 adding one.
+## cont.475 — word-boundary fix insufficient alone: selection state commit is capture-starved; leaf converges on composition capture staleness
+
+Behavioral verification of the cont.474 fix (selbehav3, full script,
+capture verified visually — docs/captures/k9-sel-afterwordfix.png):
+field still shows "abcdefX" — X appended, no replacement. The word
+BreakIterator fix is correct and stays (real fidelity bug, dexrt 299),
+but selection replacement still fails. Analysis: typing X enters
+through commitText; replacing a selection requires the edit path to
+read the CURRENT selection state. The edit path reads state captured
+at composition time — even when the dex selection state updates
+correctly (resolution correct per cont.473, word boundaries correct
+per cont.474), the captured snapshot the input-connection logic
+closes over is stale — the SAME composition capture-staleness family
+proven for hard-key paths (cont.356-364). The selection leaf is now
+fully reduced to the composition-starvation root: until per-key/state
+writes re-execute composition so closures re-capture fresh state, all
+capture-dependent interactive editing beyond the append-only fast path
+stays broken. This is the single highest-value remaining runtime leaf
+(kicker item 2) — hard-key editing works only because DPAD/delete
+paths were rerouted through IME-faithful host conversions (cont.360);
+selection has no such legitimate bypass since Android genuinely
+implements it in-app. Positive side-observation from the capture: the
+caret renders correctly at end-of-text now.
+## cont.476 — composition-starvation root: precise experiment design for the next segment
+
+Current state of the root leaf (kicker item 2). Facts:
+- cont.452: Thread.getId constant-1 fix validated CoreTextField
+  re-entering composition 19x post-keydown — recomposition DOES run.
+- cont.356-359: object-handle-level proof that some paths read fresh
+  values (write6 read the correct chain object) while the key-input
+  chain read a stale captured object — snapshot reads CAN see fresh
+  writes in some paths but not others.
+- cont.475: selection replacement fails the same way — state updates
+  (resolution correct) but the edit path acts on stale captures.
+THE REFINED QUESTION: when composition re-executes, why do the
+re-executed closures still capture/read stale objects. Candidates:
+  (a) equality-based skip: recomposition runs but skips the node
+      because the modifier element compare reports equal — the
+      recomposition is a no-op for exactly the nodes that capture
+      state. TEST: instrument the equality path — in a typing
+      scenario, count TextFieldKeyInput element equals() calls and
+      their results (MTRACERET on equals or the compare in the
+      composition loop). If recomposition re-executes the node
+      content lambda unconditionally, the reads inside would be fresh
+      — so either the node is skipped (equality) or the reads are
+      stale (snapshot visibility).
+  (b) snapshot visibility: the write commits to a snapshot generation
+      the composition's read snapshot doesn't advance to — reads pin
+      to an older generation. TEST: instrument snapshot generation
+      numbers at write time (commitText) vs read time (the editing
+      lambda's selection read) — MTRACEA tracing the generation
+      counter if accessible, or object handles as a proxy (fresh
+      value objects are new handles — a read returning an old handle
+      means the read itself resolved stale).
+  (c) the closures capturing state are created ONCE and never
+      re-created because their owning composition scope never
+      invalidates — even though sibling scopes recompose. The
+      re-entry count (19x) may be the OUTER scope while the capture
+      sites live in an inner scope keyed on never-changing inputs.
+      TEST: instrument the creation count of the input-connection
+      edit lambda objects — if constant 1 across typing, the owning
+      scope never re-executes; correlate which scope that is and what
+      state it should observe.
+RECOMMENDED ORDER: (c) first — cheapest and most discriminating:
+MTRACE constructor counts of the editing lambda/connection objects
+during typing; if creation count is constant while CoreTextField
+re-enters 19x, the leaf is scope-keying not visibility — then trace
+WHY that inner scope doesn't invalidate (which state read should have
+subscribed it). This is a measurement-only first step; do not write a
+fix before the discrimination completes.
+

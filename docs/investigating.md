@@ -3992,6 +3992,7 @@ The obfuscated Tink flow in `Lfm.e()Lnq3;` (classes.dex):
 cont.469 — pthread interposition reviewed (native.rs sh_pthread_create/tramp): design is thread-agnostic — the tramp installs its own guest TCB + sigaltstack, should work regardless of parent thread. So the stall is either (a) inside the shim itself — the Box::from_raw handoff is fine, but the spawned parent thread calling pthread_create from libsystem — WAIT — the parent thread was spawned by std::thread::spawn — it IS a real pthread — pthread_create should work — hmm; (b) argon2's pthread JOIN or the synchronization primitives (condvars/barriers) — the workers never even START per the missing prints, so the create itself never happens or never returns — the KDF entry may stall BEFORE pthread_create: argon2's threaded fill first allocates/blots memory segments — huge allocations (the vault's memory-hardness parameter — often 64-256MiB) through the guest malloc zone — CHECK whether guest malloc is thread-safe/offload-thread-safe — the zone machinery may assume interpreter-thread allocation or the zone lock may be held by the suspended interpreter invoke chain — THAT is the strongest remaining suspect: guest malloc/free inside the .so resolve to the ovelo zone allocator, whose lock/state may be held or aliased while the interpreter concurrently allocates. NEXT: find the zone allocator lock model (grep malloc zone in native.rs) — if it's a plain mutex, a deadlock is impossible, but if allocation routes back into VM-owned state (it does — the zone is VM memory), concurrent access from the offload thread + interpreter is a real data race even when no deadlock — this may be a fundamental constraint requiring either a lock around guest memory or accepting the race. Document before next probe.
 
 cont.470 — window closing. malloc zones are native macOS zones (thread-safe) — malloc theory weak. NEXT WINDOW concrete steps: (1) test whether the offload stall reproduces with a NON-crypto JNI call — probe any app with a trivial native lib or add a micro-test harness: if even trivial natives stall on the offload thread, the leaf is in the trampoline/spawn mechanics not argon2 — decisive cheap discriminator; (2) if crypto-specific, inspect libargon2's entry behavior — it may read pthread_getspecific/JNI env attachments expecting the calling thread to be JNI-attached; (3) consider the dedicated pre-warmed JNI worker thread design (single thread, TCB installed once, jobs fed via channel — avoids repeated spawn+TLS setup and lets us mimic interpreter-thread setup exactly); (4) the sigaltstack gap: offload threads lack one — a guest segv there SIGKILLs the whole task silently — install sigaltstack in the offload closure mirroring the tramp.
+<<<<<<< HEAD
 
 ## cont.447 (this session): chompass Tink clinit — protobuf schema-factory registry miss
 Post-crypto-chain state: master-key selftest passes end-to-end; the block is now
@@ -4010,3 +4011,24 @@ gap would empty the registry; if constructed statically, a clinit failure in one
 factory class (silent swallow) would do the same; (3) verify whether protobuf-lite
 expects schema generation via methodhandle-free GeneratedMessageLite machinery
 that ovelo's invoke machinery partially implements.
+||||||| 403c1cf9
+=======
+
+cont.471 — ensure_sigaltstack factored out of the pthread tramp into native.rs (module level — first insert accidentally nested inside tramp) and called at the top of the JNI offload closure. Builds clean. UNTESTED against the stall — the offload-stall probe with sigaltstack is the FIRST next-window probe (OVELO_JNI_OFFLOAD=1 OVELO_NCALL=1 OVELO_TLSSTEP=1, 150s). If the stall persists, implement the trivial-native discriminator test (cont.470 step 1). Tests not re-run since this change — run cargo test -p ovelo-dexrt --lib.
+
+cont.472 — MAJOR REFRAME (kp448): the stalling offload is NOT the crypto KDF — it fires at STARTUP immediately after libargon2 JNI_OnLoad — the very first JNI call into libargon2 (addr off ~0x80c8 vs onload 0x6db0). So the crypto-specific theories (pthreads, memory-hardness) are likely ALL wrong — the leaf is generic: the FIRST offloaded native call never returns, whatever it does. Since even this early argon2 init call may use pthreads/atomics, the discriminator remains needed but the prime suspect shifts to MECHANICS of the offload itself: what is different in the guest CPU context? THE KEY INSIGHT CANDIDATE: the inline trampoline runs with the interpreter's register/stack state — critically, guest code may rely on x18/platform register or the shadow stack or — MOST LIKELY — the guest code reads its stack guard cookie from TCB[5]/TLS slot 0x28 — the offload thread's guest TCB is fresh — fine — hmm — OR the .so's relocations assume a valid pthread structure — bionic .so code calls pthread_getspecific or errno via TLS — the fresh TCB is zero-filled except cookies — hmm — zeroed TLS for a bionic .so might actually be FINE. NEXT WINDOW — do the trivial-native discriminator FIRST (write a tiny .so with a spin function + a trivial return-42 function, call both via a test harness — if return-42 completes on the offload thread, mechanics are fine and the leaf is argon2-specific thread behavior; if even return-42 stalls, the trampoline/JIT entry is broken off-interpreter — decisive either way). All work pushed; tests 299/299 green; sigaltstack ruled out as the cause.
+>>>>>>> origin/main
+
+## cont.448 (this session): F-Droid workdb is ZERO BYTES — WorkManager never persists
+Fresh evidence on the worker-chain gap: androidx.work.workdb exists but is 0
+bytes (created Dec 5 21:44, never written since) while fdroid_db in the same
+store directory persists fine (6.8MB, written during today's run). SQLite write
+paths work for one Room database but not the other. Either (a) WorkManager's
+schema creation/open throws a dex exception after the host creates the empty
+file, or (b) the update scheduling chain never runs in current sessions because
+the startup composition stalls upstream. Since fdroid_db seeding succeeded
+earlier (268 AppMetadata rows), schema creation per se works — discriminating
+probe: stderr-log every sqlite exec failure with the SQL text, then run F-Droid
+and look for workdb DDL errors. JNI-offload merged from main (sigaltstack fix,
+cont.472) does not change the feed-empty outcome by itself; feed leaf is still
+composition starvation per cont.475/476.
