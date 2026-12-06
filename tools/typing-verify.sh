@@ -19,8 +19,9 @@ WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
 if [ -z "$WID" ]; then echo "FAIL: no ovelo window found"; pkill -f "ovelo run" 2>/dev/null || true; exit 2; fi
 screencapture -x -l"$WID" "$OUT"
 pkill -f "ovelo run" 2>/dev/null || true
-keys=$(grep -c "readback" "$LOG" 2>/dev/null || echo 0)
-echo "keystroke readbacks: $keys/16"
+keys=$(grep -c "keydbg] input" "$LOG" 2>/dev/null || true)
+keys=$(echo "$keys" | head -1)
+echo "keystroke input events: $keys/16"
 if [ "$keys" -lt 10 ]; then echo "FAIL: keys not dispatched (harness issue)"; exit 2; fi
 if python3 tools/typing-detect.py "$OUT"; then
   echo "PASS: typed text visible in field"
