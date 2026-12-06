@@ -3174,3 +3174,9 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   registration of asymmetric algorithms validating test keys or the
   SecureRandom/cert path) and whether a correct host implementation of the
   triggering service avoids the curve construction entirely.
+
+## cont.402 — inversion loop structure (jadx LongArray.modInverse L607)
+
+- Almost-inverse loop: `while(true){ if(i6<0){swap/negate...}; u.addShiftedByBitsSafe(v, degV, i6); degU=u.degreeFrom(i5); if(degU==0) return ...; b.addShiftedByBitsSafe(...)}` — termination requires the top bits of u to cancel each round via XOR-shifted subtraction; infinite iff the shifted XOR arithmetic or degree scan diverges. Key unchecked ops: `addShiftedByBitsSafe` (index math `(i+63)>>>6`, shift-by-64 edge cases in `shiftUp` when i4==0 → `64-0` shift distance — dex shl-long masks 0x3f so `x<<(64&63)=x<<0` — JAVA SEMANTICS MATCH since Java long shifts also mask 64→0 — BUT BC relies on `j2 >>> (64-i4)` producing ZERO when i4==0: `64-0=64`, `>>>64` masks to `>>>0` = j2 itself NOT zero!! — WAIT: in real Java `(long)x >>> 64` masks to `>>> 0` = x — hmm — same in ovelo — so no divergence there — both mask. UNLESS dex `ushr-long` semantics differ from java — dex spec says shift distance masked 0x3f — same. no leaf there.)
+- BigInteger host impl delegates to num_bigint — verified sound design.
+- NEXT concrete step: extract sect163-style small repro — write dex-level test driving LongArray.modInverse on small inputs in ovelo's test harness, compare intermediate degree sequence vs a reference (python) implementation — the FIRST diverging operation is the bug.
