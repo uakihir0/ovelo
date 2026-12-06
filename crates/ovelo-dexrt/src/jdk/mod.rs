@@ -360,6 +360,10 @@ pub(crate) const P_APP_LABEL_RES: u64 = 0xFFFD_FE30;
 pub(crate) const P_APP_LABEL_TEXT: u64 = 0xFFFD_FE31;
 pub(crate) const P_PKG_FIRST_INSTALL_MS: u64 = 0xFFFD_FE32;
 pub(crate) const P_PKG_LAST_UPDATE_MS: u64 = 0xFFFD_FE33;
+/// Lazy distinct thread id (java semantics: unique positive id per
+/// Thread object). Main is 1; others allocate incrementally from
+/// `vm.next_tid`.
+pub(crate) const P_THREAD_TID: u64 = 0xFFFD_FE34;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -636,6 +640,30 @@ pub(crate) fn fw_singleton(vm: &mut Vm, desc: &str) -> V {
 
 pub(crate) fn host(vm: &mut Vm, desc: &str, state: HostState) -> V {
     V::Ref(vm.alloc_host(desc, state))
+}
+
+/// Distinct per-object thread ids. Compose's snapshot thread-local
+/// machinery keys per-thread slots by `Thread.currentThread().getId()`
+/// (through `currentThreadId()`); the constant-1 id collapsed every
+/// logical thread into one slot, so snapshot read-observer registrations
+/// were clobbered whenever logical threads interleaved — a candidate
+/// root of the compose composition starvation (compat.md cont.452).
+pub(crate) fn thread_tid(vm: &mut Vm, obj: u32) -> i64 {
+    if obj == 0 {
+        return 0;
+    }
+    if let Some(V::I64(t)) = pseudo_get(vm, obj, P_THREAD_TID) {
+        return t;
+    }
+    let t = if obj == vm.main_thread_h {
+        1
+    } else {
+        let t = vm.next_tid;
+        vm.next_tid += 1;
+        t
+    };
+    pseudo_set(vm, obj, P_THREAD_TID, V::I64(t));
+    t
 }
 
 /// The one main-thread object — androidx checks

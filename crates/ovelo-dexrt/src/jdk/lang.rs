@@ -4271,7 +4271,13 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(r))
         }
-        "getId" => Some(Some(V::I64(1))),
+        "getId" => {
+            let h = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            Some(Some(V::I64(thread_tid(vm, h))))
+        }
         "getName" => {
             let n = s(
                 vm,
