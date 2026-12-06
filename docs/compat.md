@@ -12037,4 +12037,25 @@ events taking a select-all/clear path in the compose key-input chain),
 renders blank, (c) key events delivered with wrong action/meta bits.
 Recorded as an open input-correctness leaf; next experiment is
 MTRACEA/KEYDBG attribution on the compose KeyEvent dispatch path.
+## cont.349 — KEYCODE_DEL wipes the field: decisive reproduction and read-staleness hypothesis
+
+Sharpened the cont.348 leaf with a minimal repro (script /tmp/k9del6.txt,
+capture docs/captures/k9-del-wipes-field.png): type `abcd` + ONE `key del`
+→ the compose email field renders EMPTY (expected `abc`). OVELO_KEYDBG=1
+confirms key dispatch (49 keydbg lines incl. the del down/up pair).
+Deletion is not partial or mistimed — a single hard-key DEL erases
+everything.
+
+Mechanism hypothesis: compose hard-key deletion is a read-modify-write —
+the dex reads the current TextFieldValue, computes text-minus-one-char,
+writes back. Typing (IME commitText) appends through the input-connection
+edit path and works (cont.343 verified), but the delete path's READ of the
+current value plausibly returns the initial empty value — the same dex
+snapshot read-staleness family that motivated snapfast — so the write-back
+commits empty. This makes the leaf the first concrete reproduction of a
+dex-side snapshot READ defect that survives post-inversion: composition
+reads work (text renders), but the key-input chain's state read does not.
+Next experiment: MTRACERET on the TextFieldValue state read inside the
+KeyInputModifier chain vs the composition read — compare the object
+identity/value each observes for the same tap-typed text.
 
