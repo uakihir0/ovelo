@@ -3781,3 +3781,17 @@ toolbar is MainCredentialActivity's OWN post-unlock UI, not
 GroupActivity — all prior 'row render' analysis post-kp365 was measuring
 the wrong activity. kp390 RUNNING (EXDBG=onDatabaseRetrieved): does the
 viewmodel chain fire?
+## cont.433 — navigation chain alive deep into the collector; leaf is inside the OpenGroup emit body
+
+kp390 EXDBG=onDatabaseRetrieved: FIRES in MainCredentialActivity AND
+MainCredentialViewModel — chain reaches the viewmodel. kp391
+EXDBG=MainCredentialActivity$onCreate: the lifecycleScope collector
+machinery WORKS — onCreate$5 create/invoke fire, inner collector emit
+lambdas fire ($1$1$1 x8, $1$2$1 x4, $1$3$1$1 x2). jadx: the
+databaseFileEvent collector is AnonymousClass2 ($1$2$1); on OpenGroup it
+calls clearCredentialsViews(true,true) then
+GroupActivity.Companion.launch(activity, database, lambda) → lambda does
+startActivity. Since ACTDBG shows no post-parse startActivity, death is
+inside the emit body: candidates clearCredentialsViews / Companion.launch
+/ the lambda invoke. kp392 RUNNING (EXDBG=GroupActivity$Companion):
+does launch enter?
