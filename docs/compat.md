@@ -13066,3 +13066,12 @@ a Dialog-scoped getOnBackInvokedDispatcher in dialog_call (an earlier
 placement in graphics_call never fired — receiver-class dispatch only
 reaches the graphics table for graphics families). libretrack's 26
 stubs are FlutterJNI natives — structural, needs the Flutter engine.
+
+cont.332 — CertificateFactory X.509 surface
+
+applicationsinfo inspects signing certificates through
+CertificateFactory.getInstance/generateCertificate (46 stubs per boot).
+The factory now mints X509Certificate host objects carrying the real
+DER payload lifted from the host ByteArrayInputStream's bytes — the
+existing cert_call surface (getEncoded, principals, serials) reads it.
+applicationsinfo boots zero-stub.
