@@ -10986,3 +10986,18 @@ dead-center triple-taps — the level-1 hit-registration race dominates at
 current machine load. The harness correctly attributes each failure
 (exit 2, getstarted-splash). No typing evidence either way — the question
 remains open pending navigation reliability.
+
+## cont.304 — level-1 hit calibration: the working tap band is y~480, not y448 — coordinate transform error quantified
+
+Empirical y-scan (single taps at 12s, screen attribution per capture):
+y400 -> stuck on splash, y440 -> stuck on splash, y480 -> ADVANCED to
+Add Account (/tmp/ytap480.png). The capture-to-logical vertical transform
+used in cont.299-300 underestimates y by ~7% (nonuniform scaling artifact —
+the title-bar-inclusive capture does not scale uniformly). Corrected
+calibration: get-started button center ~(173,480); derived positions scaled
+by the same factor: add-email-account ~(156,256), field focus ~(133,354).
+tools/k9-typing-script.txt updated. Level-1 is therefore a COORDINATE
+problem (now fixed), not necessarily a race — earlier "race" observations
+conflated misaimed taps with hit-test nondeterminism. The level-2+ hit-test
+entity leaf (investigating.md cont.256-257) remains the real blocker past
+the first transition.
