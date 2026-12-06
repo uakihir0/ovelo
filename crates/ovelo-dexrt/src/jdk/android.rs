@@ -19085,6 +19085,11 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
     pseudo_set(vm, h, P_DATA, data);
     pseudo_set(vm, h, P_META, src);
     pseudo_set(vm, h, P_FLAGS, libs);
+    // ApplicationInfo.metaData — application-scoped manifest <meta-data>
+    // keys on the empty owner; CameraX-style library config discovery
+    // reads it off the app info object.
+    let bundle = meta_bundle(vm, "");
+    pseudo_set(vm, h, P_METABUNDLE, bundle);
     let app_class = if vm.guest_package.as_deref() == Some(pkg) {
         vm.guest_app_class.clone()
     } else {

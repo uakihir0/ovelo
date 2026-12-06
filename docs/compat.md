@@ -12781,10 +12781,23 @@ Capture-dependent path verification (kicker item 2), three layers:
     back to end by the value-sync logic. MTRACERET probe on
     getOffsetForPosition return values running (k9sel3) — decisive for
     (a) vs (b/c).
+
+cont.324 — ApplicationInfo.metaData now populated; CameraX needs more
+
+app_info_for_package never attached P_METABUNDLE (the read side expects
+it since the metaData ifield mapping) — application-level manifest
+meta-data was invisible to guests. Now attaches meta_bundle("") like
+the component paths. Regression-clean, 298 tests pass. binaryeye's
+CameraX leaf persists: "No default CameraXConfig.Provider in meta-data"
+— CameraX reads the camera2 MetadataHolderService's service-scoped
+meta-data via getServiceInfo (fixed in #640), so the remaining gap is
+upstream: either the merged library manifest entries are absent from
+the parsed manifest (service declarations from AAR library manifests
+do get merged into the APK manifest at build time — verify the camera2
+MetadataHolderService is actually in binaryeye's parsed services) or
+the meta-data owner key format mismatches the lookup key.
 ## cont.454 — caret leaf resolved down to the coordinate-scale fidelity leaf (cont.340); caret RENDERS now
-
 Decisive measurements closing the caret investigation for this round:
-
 (1) MTRACERET on getOffsetForPosition (k9sel3): the tap at logical x135
     returns **I32(10)** — past the 6-char text end — so the selection
     clamps to end and XY appends. Initially read as broken layout
@@ -12810,18 +12823,15 @@ Decisive measurements closing the caret investigation for this round:
     handed to MultiParagraph.getOffsetForPosition (MTRACEA args) vs the
     logical tap x and the layout width — the disagreement point is the
     fix site.
-
 Caret-positioning is therefore NOT a composition-capture leaf anymore —
 cont.452 unblocked everything upstream; what remains is input/layout
 coordinate fidelity, a much smaller surface.
 ## cont.455 — coordinate-scale leaf measured: hit-position arithmetic pinned at each pipeline stage
-
 MTRACEA probe (k9pos) on the re-aimed mid-text tap (logical x99, script
 k9caret3): packed Offset args decode the coordinate transformation at
 each stage —
 - TextLayoutResultProxy.getOffsetForPosition receives x=67.0 y=40.0
 - MultiParagraph.getOffsetForPosition receives x=51.0 y=20.0
-
 Reference geometry (capture/logical scale 1.31): the 6-char text spans
 capture x105-165 = logical x80-126 (~7.6px/char logical). The correct
 text-local x for the tap is 99-80 = 19 → caret offset ~2. The hit-test
@@ -12831,7 +12841,6 @@ discrepancy (suspiciously exactly 2x the standard 16dp field padding —
 possible double-subtraction of padding, or scroll/offset misapplication
 in the proxy chain). The two subtraction steps are visible: 99→67 (32px)
 before the proxy, 67→51 (16px) inside it.
-
 NEXT UNIT precisely scoped: read the actual layout coordinates of the
 field's text layout (probe LayoutCoordinates/windowToLocal or the
 text-layout-position in the composition) and compare against the
@@ -12841,4 +12850,3 @@ double-counted padding: 32 = exactly 2x16dp is the prime suspect.
 Commands: probe `OVELO_INPUT_SCRIPT=/tmp/k9caret3.txt OVELO_KEYDBG=1
 OVELO_MTRACE="getOffsetForPosition,MultiParagraph;.getHorizontalPosition"
 OVELO_MTRACEA=1` — log /tmp/k9pos.log (wiped on restart; rerun).
-
