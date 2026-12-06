@@ -2402,8 +2402,14 @@ fn call_native_offloadable(
     ]);
     let sh = shared.clone();
     std::thread::spawn(move || {
+        if crate::dbg_flag("OVELO_NCALL") {
+            eprintln!("[ncall] offload {addr:#x} thread-entry");
+        }
         let mut out = [0u64; 2];
         crate::native::with_guest_tls_at("jni_offload", || unsafe {
+            if crate::dbg_flag("OVELO_NCALL") {
+                eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+            }
             ovelo_jni_call(
                 addr,
                 ia.as_ptr(),
@@ -2412,6 +2418,9 @@ fn call_native_offloadable(
                 sa.as_ptr(),
                 sa.len() as u64,
             );
+            if crate::dbg_flag("OVELO_NCALL") {
+                eprintln!("[ncall] offload {addr:#x} post-call");
+            }
         });
         sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
         sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
