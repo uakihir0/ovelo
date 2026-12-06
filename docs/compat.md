@@ -12940,6 +12940,50 @@ captured state, the leaf is the cont.356-family capture staleness in the
 hard-key path specifically. Either way the fix is in the focus/modifier
 node lifecycle, not the key delivery. Script and probe command are in
 cont.457. All gates green at push f35f9ff7.
+## cont.459 — DPAD leaf narrowed to processing-node silence; focus machinery proven healthy
+
+Two instrumented probes (k9hk3: MTRACE TextFieldKeyInput;/FocusOwnerImpl
+dispatch; k9hk4: MTRACE FocusTargetNode;/TextFieldKeyInput.process +
+MTRACERET dispatchKeyEvent — logs wiped, rerun per cont.457 to reproduce):
+
+FACTS ESTABLISHED:
+- Focus system fully operational: the email field's FocusTargetNode
+  h76937 completes the entire focus lifecycle — requestFocus-3ESFkO8 →
+  fetchFocusProperties → assignFocus → performRequestFocus →
+  dispatchFocusCallbacks (k9hk4 lines 75-90). Focus is real, not zombie.
+- FocusOwnerImpl.dispatchKeyEvent-YhN2O0w enters for every DPAD down/up
+  (k9hk3 lines 89-107) — the focus owner receives the keys.
+- Key propagation fires through a chain of FIVE KeyInputModifierNodes in
+  correct order (pre outer→inner, post inner→outer, none consumed —
+  k9hk2 lines 101-121) — propagation machinery works end-to-end.
+- TextFieldKeyInput (the foundation processing node) NEVER has any
+  non-constructor method entry in any probe — zero process/onKeyEvent
+  entries keyed to its own class across all DPAD events, while its
+  constructor fires 7 times (per-key recomposition re-entry working,
+  post-cont.452).
+- Recomposition now re-enters per key event (node inits at k9hk3 lines
+  83/108/131/142 bracket the key phases) — the cont.452 thread-id fix
+  measurably holds in the hard-key path too.
+
+INTERPRETATION: either (a) TextFieldKeyInput.onKeyEvent IS among the
+five firing nodes but the dex method implementation is attributed to a
+superclass/interface descriptor in the merged-R8 dex (the class bears
+no own-method entries because its methods are inherited — the trace
+shows the defining class, not the receiver class), and the processing
+runs but computes no-op selection writes from stale captured state — or
+(b) the event propagation completes without reaching the processing
+logic because the chain nodes are detached-generation zombies whose
+capture of LegacyTextFieldState is stale, so their edits write into
+detached state objects. Both hypotheses reduce to the SAME test: trace
+what the innermost chain node (h76770-era) actually does — specifically
+whether LegacyTextFieldState/selection-state writes fire during DPAD.
+
+NEXT PROBE (exact): OVELO_MTRACE="LegacyTextFieldState;,TextFieldKeyInput"
+with the k9hardkey script — if LegacyTextFieldState methods fire during
+DPAD, hypothesis (a)+stale-capture: compare the state object handles
+against the live composition generation (the cont.356 handle-matching
+method). If nothing fires, the processing node never engages — trace the
+innermost node's class identity via OVELO_EXDBG on the dispatch window.
 
 
 cont.327 — anki boot stubs zero: createConfigurationContext + ResolveInfoFlags
