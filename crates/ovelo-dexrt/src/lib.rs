@@ -13801,6 +13801,7 @@ fn text_height_floor_lifts_zero_measured_text_leaf() {
     assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 48);
 }
 
+#[test]
 fn measure_memo_invalidated_by_layout_request() {
     let (bytes, _ix) = build(&[C {
         ext: false,

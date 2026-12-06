@@ -12197,6 +12197,9 @@ fn context_call(
             let p = vm.guest_package.clone().unwrap_or_else(|| "app".into());
             Some(Some(jstr(vm, &p)))
         }
+        // API 34 multi-device contexts: the runtime presents exactly one
+        // device — DEVICE_ID_DEFAULT is 0.
+        "getDeviceId" => Some(Some(V::I32(0))),
         "getPackageManager" => Some(Some(host(
             vm,
             "Landroid/content/pm/PackageManager;",
@@ -14889,11 +14892,31 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 "Landroid/content/pm/ActivityInfo;",
                 HostState::Empty,
             ))),
-            "getServiceInfo" => Some(Some(host(
-                vm,
-                "Landroid/content/pm/ServiceInfo;",
-                HostState::Empty,
-            ))),
+            "getServiceInfo" => {
+                // Component-aware: CameraX reads the camera2 config
+                // provider class from the MetadataHolderService meta-data
+                // bundle — a bare object has no metaData and discovery
+                // dies with "not configured properly".
+                let h = match host(vm, "Landroid/content/pm/ServiceInfo;", HostState::Empty) {
+                    V::Ref(h) => h,
+                    _ => unreachable!(),
+                };
+                let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+                let pkg_v = jstr(vm, &pkg);
+                pseudo_set(vm, h, P_COMPONENT, pkg_v);
+                let dotted = component_class_key(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .map(|d| {
+                        d.trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".")
+                    })
+                    .unwrap_or_default();
+                let name_v = jstr(vm, &dotted);
+                pseudo_set(vm, h, P_DATA, name_v);
+                let bundle = meta_bundle(vm, &dotted);
+                pseudo_set(vm, h, P_METABUNDLE, bundle);
+                Some(Some(V::Ref(h)))
+            }
             "getReceiverInfo" => Some(Some(host(
                 vm,
                 "Landroid/content/pm/ActivityInfo;",

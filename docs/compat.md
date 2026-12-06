@@ -10811,3 +10811,20 @@ RESUME CONDITIONS: the focus-tap hit-verified stepping unit (designed cont.235)
 must land first — deterministic focus acquisition — then this edit-ops probe
 runs unchanged. The snapfast write-path fix is unaffected: typing-verify passes
 repeatedly with it default-on.
+
+## BinaryEye / CameraX leaf — camera2 factory discovery is androidx-service-loader territory
+
+Deep-probe interaction crash: `CameraX is not configured properly... did
+not include a default implementation such as camera-camera2`. CameraX
+discovers its camera factory through the CameraXConfig provider chain —
+the camera-camera2 artifact's default config — reached via service-loader
+or manifest meta-data machinery. Even with discovery fixed, actual preview
+is meaningless on desktop (no camera hardware); the valuable fix scope is
+graceful degradation so scan-history/generation features stay usable.
+Boot itself is clean; the crash is confined to camera activation.
+Context.getDeviceId (API 34 multi-device) filled alongside — answers
+DEVICE_ID_DEFAULT 0.
+
+Also census-clean this round (boot+deep): owncloud (large sync app),
+libretrack, fossify filemanager/phone/messages/contacts,
+privacyfriendlymemory. Boot-only clean: binaryeye.
