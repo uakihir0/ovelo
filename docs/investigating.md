@@ -1989,3 +1989,15 @@ state transitions, which is a separate large feature.
   computes zero content height for bound rows. Suspect the dex-side text
   measurement integration inside TextView.onMeasure (Layout metrics seen by
   dex code), not the layout container arithmetic.
+
+## cont.345 — dex-setText fall-through falsified too (kp257)
+- OVELO_SETTEXT_DEX=1 experiment: rows STILL collapse 156 -> 8px. The
+  dex-side mText population hypothesis is dead — even with real dex fields
+  the re-measure computes zero content. Remaining suspects for the
+  re-measure collapse: (a) the measured-height reads inside the RV layout
+  pass use stale/masked pseudo bits (0x3fffff33-style garbage heights seen
+  on the RV itself — the mask arithmetic), (b) the recycling rebind resets
+  row state and the re-measure happens mid-rebind with empty content,
+  (c) StaticLayout builder emulation does not propagate text/width into
+  P_DATA so dex getLineCount/desired-height math degenerates.
+- EntryActivity reproduction stays deterministic throughout (kp253/255/257).
