@@ -1977,3 +1977,15 @@ state transitions, which is a separate large feature.
   the invalidation cascade does not reach memo-cached zero measurements.
 - Rows measured correct 156px exactly once then collapse to 8px permanently;
   the stable state is the collapsed one.
+
+## cont.344 — memo falsified as the row-collapse leaf (kp256 control)
+- OVELO_NO_MEAS_MEMO=1 control probe: rows STILL collapse 156px -> 8px in the
+  same once-correct-then-collapsed pattern. Memo cementing is INNOCENT — the
+  re-measure genuinely computes 8px from content it sees as height-zero.
+- Refined leaf: the first (correct, 156px) measure is the host fallback leaf
+  measure (which reserves proper line heights); once the dex LinearLayout.
+  onMeasure path takes over, content measures zero and rows collapse to
+  padding-only 8px. measure-err count is zero — the dex measure COMPLETES but
+  computes zero content height for bound rows. Suspect the dex-side text
+  measurement integration inside TextView.onMeasure (Layout metrics seen by
+  dex code), not the layout container arithmetic.
