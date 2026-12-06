@@ -1486,6 +1486,9 @@ impl Vm {
     /// `attachInfo`; dex overrides can validate authority metadata the
     /// runtime does not yet model, while the behavioral requirement
     /// here is that `getContext()` answers the application.
+    pub fn app_handle(&self) -> u32 {
+        self.app_h
+    }
     pub fn set_provider_context(&mut self, provider: u32, context: V) {
         jdk::pseudo_set(self, provider, jdk::view::P_CONTEXT, context);
     }
@@ -7363,7 +7366,8 @@ impl Vm {
             // exact-class arm above never fires — match every kotlinx
             // dispatcher dispatch and steer by the receiver's class.
             (c, "dispatch" | "dispatchYield")
-                if c.starts_with("Lkotlinx/coroutines/")
+                if std::env::var_os("OVELO_HOSTIO").is_some()
+                    && c.starts_with("Lkotlinx/coroutines/")
                     && !c.contains("MainCoroutine")
                     && matches!(args.first(), Some(V::Ref(h)) if *h != 0
                         && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
@@ -7382,7 +7386,8 @@ impl Vm {
                 Ok(None)
             }
             ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
-            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield") =>
+            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some() =>
             {
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
@@ -8560,6 +8565,7 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
+<<<<<<< HEAD
                 // Main-dispatcher inline resumption experiment: kotlinx's
                 // immediate-dispatch semantics resume collector continuations
                 // INSIDE the producing call when already on the main thread —
@@ -8599,6 +8605,11 @@ impl Vm {
                     }
                 }
                 {
+||||||| 38d5cd35
+                {
+=======
+                if std::env::var_os("OVELO_HOSTIO").is_some() {
+>>>>>>> dceb3da4dc62f5f5821f6199e0451ed8ba5afd1f
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
                             && ms.0.starts_with("Lkotlinx/coroutines/")
