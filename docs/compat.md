@@ -11820,3 +11820,29 @@ requires either dex disassembly of the clinit (is there a try/catch around
 the cast?) or exercising actual mail sync (needs account credentials —
 human-deferred). Not in the input path; recorded for the networking
 correctness queue.
+
+cont.311 — createDisplayContext/createWindowContext context materialization
+
+The Context create* catch-all returned null (`V::Ref(0)`) for both
+`createDisplayContext` and `createWindowContext`. Real Android returns a
+live derived context; osmand's `AndroidUtils.createDisplayContext` chains
+`context.createDisplayContext(display).createWindowContext(TYPE_APPLICATION_OVERLAY, null)`
+and the null intermediate crashes the desugar shim with a null-receiver
+NPE inside `OsmandApplication.onCreate`. Both methods now return a
+`ContextWrapper` host pseudo wrapping the receiver (same pattern as
+`createAttributionContext`) — correct semantics regardless of the caller.
+
+IMPORTANT unresolved leaf — the fix does NOT fire for osmand:
+instrumentation proved the invoke of `createDisplayContext` never reaches
+`jdk::call` at all (JDKCALL probe count zero), yet control flow continues
+past the call with a null result. Since the unresolved-method fallback
+(lib.rs ~8851) routes through jdk::call, resolution must be landing in
+dex-land: either a desugar-generated shim body executes and itself
+returns null, or another resolution path intercepts framework methods on
+guest receiver hierarchies before the host fallback. This is the same
+systemic leaf family as the setTheme resolution defect (cont.307) —
+framework-method resolution on guest hierarchies never reaching host
+dispatch. Next probe: trace methodref resolution for
+`Landroid/content/Context;.createDisplayContext` in osmand's dex
+(check whether a dex shim def exists for it in classes*.dex vs a pure
+methodref), and instrument the invoke-virtual resolution walk result.
