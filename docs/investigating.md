@@ -3765,3 +3765,19 @@ complete? ALSO: disk filled to 100% mid-session (probe logs) — cleanup
 recovered 620Mi; note for probes: delete old kp logs regularly.
 View-repair path (state>=1 + unattached mView) committed — correct
 regardless of the GroupFragment question.
+## cont.432 — the rows leaf REDEFINED: GroupActivity never launches at all
+
+kp386 activity lines: only FileDatabaseSelectActivity then
+MainCredentialActivity start — GroupActivity NEVER STARTS. kp389 ACTDBG:
+exactly ONE startActivity fire in the whole probe (the startup
+transition to MainCredential). After parse completes, no startActivity
+toward GroupActivity ever fires — the navigation chain dies upstream of
+the launch, in the emission/observer chain (service → activity
+onDatabaseActionFinished → MainCredentialViewModel.onDatabaseRetrieved →
+coroutine → observer). REVISION of earlier analysis: the kp365-era
+'Root' rows prove the transition DID work in some runs — timing
+non-determinism or regression. The visual 'Passwords (V2 - KDBX4.0)'
+toolbar is MainCredentialActivity's OWN post-unlock UI, not
+GroupActivity — all prior 'row render' analysis post-kp365 was measuring
+the wrong activity. kp390 RUNNING (EXDBG=onDatabaseRetrieved): does the
+viewmodel chain fire?
