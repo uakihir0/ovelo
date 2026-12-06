@@ -10669,3 +10669,24 @@ Also observed: `setValue h72864 h72875 <- invoke()` INSIDE doFrame — the state
 
 What survives (the hardest fact in the investigation): plain snapshot-state writes executed outside any composition, on the main-attributed thread, create StateStateRecords, complete before recomposition starts — and the recomposition's reads still resolve to the pre-write record. Meanwhile other writes (focus/blink/selection-preview — e.g. h73037/h73042 written per key right beside the invisible ones!) DO become visible — the selection preview states are read and re-written each key, so their values DO propagate. THE DISCRIMINATOR between visible and invisible writes is now the sharpest question in the project: h73037/h73042 (selection previews, written per key by internal field logic) propagate fine; h72864/h72878 (the app consumer write targets) never do. Both are plain snapshot states written in the same execution regions. DIFFERENCE: the preview states are written by the SAME composable generation that reads them; the app states are written by a consumer lambda captured at input-session establishment — the objects may differ in WHICH snapshot generation their initial records belong to (initial composition ran unattributed, pre-fix) — OR the read side never re-reads them because the invalidation for those specific objects never reaches the reading scope (their recordRead registrations are missing — cont.286-287 showed recordReadIn firing for the write target, but if that registration belongs to a scope whose recomposition reads through a stale pinned snapshot, visibility still fails).
 NEXT: compare the firstStateRecord snapshot ids of a propagating state (h73037-family) vs a non-propagating one (h72864-family) at runtime — heap-level inspection via dbg_dump of the two objects after writes — the id ordering decides whether the defect is write-side (records created with non-advancing/invalid ids) or read-side (reading snapshot pinned behind).
+
+### phyphox CRITICAL REFRAME — the NPE means the ExperimentShortInfo OBJECT is null, not its title
+
+`iget` throws NullPointerException only when the RECEIVER is null — a null
+field value reads back as null without throwing. Therefore
+`iget ExperimentShortInfo.title` NPE in `ExperimentItemAdapter.addExperiment`
+means `addExperiment(null)` was called: the entire title-extraction pipeline
+investigated above (parser correctness, depth values, getName forms) is
+exonerated, consistent with all runtime evidence showing correct parsing.
+The null object must enter the category/adapter chain itself. Prime suspects,
+in order: (a) the categories list or per-category experiment list contains
+null holes — a collection backing-store/element-identity VM issue (same
+family as the pseudo-slot collisions, e.g. Vector elementAt on a host-backed
+collection returning null for indexes that were never written or written to
+a different backing); (b) `loadExperimentShortInfo`'s static return value is
+dropped/replaced — return-value identity across the dex boundary; (c) the
+concurrent loader race — but ovelo dex threads' memory model needs checking
+first. NEXT: instrument the adapter/category addExperiment entry to log
+receiver nullness and the caller chain; disassemble
+ExperimentsInCategory.addExperiment to see whether it iterates a collection
+(which points to (a)) or passes the parameter straight through.
