@@ -2015,3 +2015,17 @@ state transitions, which is a separate large feature.
 - Rows still collapse 156 -> 8. Three falsifications complete: memo,
   dex-setText, negative-clamp. The leaf is the circular measure ordering
   itself — child measured dims read before they are final.
+
+## cont.347 — COLLAPSE tracer pinpoints the writes (kp260)
+- Row-content ConstraintLayouts collapse 156 -> 48 via completed dex
+  setMeasuredDimension writes — the dex measure COMPLETES but computes 48
+  for content that correctly measured 156 in an earlier pass. Also caught:
+  MaterialToolbar 141 -> 64, ViewStubCompat/Guideline 640 -> 0.
+- This is measure-time content dependence: the same row measures tall when
+  bound and short when empty/mid-rebind. In AOSP layout only follows the
+  final post-bind measure; the emulation lets the collapsed intermediate
+  measurement reach frames. Fix direction: re-measure+re-layout must be
+  driven after onBindViewHolder completes — the invalidation fires but the
+  layout pass does not re-run for the rebound row (timing in the
+  cooperative VM), OR the row measure must not be adopted while the bind
+  is in flight.
