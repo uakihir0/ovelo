@@ -383,6 +383,8 @@ impl BySigCache {
     }
 }
 
+type HostMethodIndex = HashMap<String, Vec<(usize, u32)>>;
+
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
 pub struct Vm {
@@ -730,6 +732,12 @@ pub struct Vm {
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
+    /// `class_desc` → `(dex index, method id index)` for every method id —
+    /// `register_host` re-scanned every method id of every dex per host
+    /// registration (hundreds of registrations x hundreds of thousands of
+    /// methods with a string decode each — the dominant boot cost on large
+    /// apps). Built lazily once; invalidated when a dex is added.
+    host_method_index: std::cell::RefCell<Option<HostMethodIndex>>,
     /// `(class GIdx, method name, arg slots)` → method GIdx — host→guest
     /// `call_virtual` (measure/layout/onViewAdded per node per pass)
     /// re-walked the superclass chain per call.
@@ -1718,6 +1726,7 @@ impl Vm {
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
             host_named_cache: std::cell::RefCell::new(HashMap::new()),
+            host_method_index: std::cell::RefCell::new(None),
             named_chain_cache: std::cell::RefCell::new(HashMap::new()),
             assignable_cache: std::cell::RefCell::new(HashMap::new()),
             type_desc_cache: std::cell::RefCell::new(HashMap::new()),
@@ -1829,6 +1838,7 @@ impl Vm {
                     .or_insert(gx(di, fidx));
             }
         }
+        self.host_method_index.borrow_mut().take();
         self.dexes.push(dex);
         jdk::http::install(self);
         jdk::io::install(self);
@@ -2407,47 +2417,37 @@ impl Vm {
         f: HostCall,
     ) -> Result<bool> {
         let mut found = false;
-        for (di, d) in self.dexes.iter().enumerate() {
-            for midx in 0..d.method_ids_len() as u32 {
-                let mid = d.method(midx)?;
-                let class = d.type_descriptor(mid.class_idx as u32)?;
-                if class != class_desc {
-                    continue;
+        {
+            let mut index_ref = self.host_method_index.borrow_mut();
+            if index_ref.is_none() {
+                // Defined methods always appear in the method-ids table (the
+                // dex format requires class-data methods to reference one), so
+                // indexing method ids once covers both the referenced-method
+                // scan and the defined-method scan this replaces.
+                let mut index: HostMethodIndex = HashMap::new();
+                for (di, d) in self.dexes.iter().enumerate() {
+                    for midx in 0..d.method_ids_len() as u32 {
+                        let Ok(mid) = d.method(midx) else { continue };
+                        let Ok(class) = d.type_descriptor(mid.class_idx as u32) else {
+                            continue;
+                        };
+                        index.entry(class.to_string()).or_default().push((di, midx));
+                    }
                 }
-                if &*d.string_rc(mid.name_idx)? != name {
-                    continue;
-                }
-                if proto_sig(d, mid.proto_idx as u32)? == proto_desc {
-                    self.hosts.insert(gx(di, midx), f.clone());
-                    found = true;
-                }
+                *index_ref = Some(index);
             }
-            // Defined methods too: a call may reference only the base
-            // class's descriptor (`MenuInflater.inflate`) while virtual
-            // resolution lands on the dex-defined override
-            // (`SupportMenuInflater.inflate`) that nothing references.
-            // Best-effort: one unparseable class must not abort the scan.
-            for def in d.class_defs() {
-                let Ok(desc) = d.type_descriptor(def.class_idx) else {
-                    continue;
-                };
-                if desc != class_desc {
-                    continue;
-                }
-                let Ok(cd) = d.class_data_rc(def) else {
-                    continue;
-                };
-                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-                    let Ok(mid) = d.method(m.method_idx) else {
-                        continue;
-                    };
-                    if d.string_rc(mid.name_idx).map(|n| &*n == name).unwrap_or(false)
-                        && proto_sig(d, mid.proto_idx as u32)
-                            .map(|s| s == proto_desc)
-                            .unwrap_or(false)
-                    {
-                        self.hosts.insert(gx(di, m.method_idx), f.clone());
-                        found = true;
+            if let Some(index) = index_ref.as_ref() {
+                if let Some(locations) = index.get(class_desc) {
+                    for &(di, midx) in locations {
+                        let d = &self.dexes[di];
+                        let Ok(mid) = d.method(midx) else { continue };
+                        if &*d.string_rc(mid.name_idx)? != name {
+                            continue;
+                        }
+                        if proto_sig(d, mid.proto_idx as u32)? == proto_desc {
+                            self.hosts.insert(gx(di, midx), f.clone());
+                            found = true;
+                        }
                     }
                 }
             }

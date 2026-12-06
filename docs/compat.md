@@ -11434,6 +11434,22 @@ capture. Re-verified: canonical exact. Lesson recorded in the harness
 itself: any interaction gate that runs before the sweep invalidates
 state-dependent pins unless the sweep resets ALL of it.
 
+cont.308 — host method registration index (performance)
+
+`Vm::register_host` re-scanned every method id of every dex for every
+host-method registration: hundreds of registrations x hundreds of
+thousands of method ids with a string decode each. On OsmAnd (5 dexes)
+this dominated the boot profile entirely (`register_host` ~100% of
+samples) and the boot never reached the activity within 25 s. Defined
+methods always appear in the method-ids table (dex format requirement),
+so indexing method ids once by class descriptor covers both the
+referenced-method scan and the defined-method scan. The index builds
+lazily on first registration and is invalidated when a dex is added.
+After: OsmAnd progresses past dex setup and into guest execution inside
+the same window; `register_host` no longer appears in the profile.
+Remaining OsmAnd cost is allocation churn in dex parsing/method
+resolution — a separate leaf. Flashlight/notes still boot to completion
+well inside 10 s.
 ## cont.320 — selection-aware pseudo editing + host-EditText write fix
 
 The pseudo-edit path appended typed text at end-of-text unconditionally
