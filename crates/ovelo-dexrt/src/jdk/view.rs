@@ -6946,7 +6946,7 @@ pub(crate) fn call(
             // noise. Hold the larger height when the shrink is severe and the
             // width spec is full-width (the constraint did not actually
             // tighten) so the frame never sees the collapsed intermediate.
-            if std::env::var_os("OVELO_MEAS_DAMPEN").is_some() {
+            if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 if prev >= 100 && fh > 0 && fh < prev / 2 {
                     // keep prev — collapse rejected
