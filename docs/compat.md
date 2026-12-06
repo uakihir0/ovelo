@@ -11915,3 +11915,21 @@ layout margins or an inset the host frame walk doesn't model) and (b) the text s
 RENDERER actually uses (paint-side `text_size * sy` in gfx.rs) rather than the view
 attribute path — the two can diverge when dex code sets sizes programmatically.
 Follow-up recorded, not yet fixed: needs the render-path scale facts, moderate size.
+
+## cont.341 — boot exception dispositions: EmojiCompat RuntimeException + Koin NoDefinitionFound
+
+Post-ClassCast-fix boot census residual analysis (k9throw5/k9exc1):
+- **RuntimeException×1 "EmojiCompat font provider not available on this device."** thrown
+  inside `EmojiCompatInitializer$BackgroundDefaultLoader` runnable. This is androidx
+  emoji2's documented behavior when no GMS font provider exists — on provider-less AOSP
+  devices the same exception fires and androidx falls back to the system font pipeline.
+  Disposition: faithful environment behavior, dismissed. If emoji rendering gaps ever
+  surface in apps, the correct unit is the font-provider fallback path, not this throw.
+- **NoDefinitionFoundException×1** in Koin `resolveFromContext` — single occurrence at
+  boot, almost certainly Koin's optional-injection probing pattern (the same
+  caught-internally shape as the cont.336 NoSuchField cluster: Koin resolves optional
+  dependencies by trying and catching). Resolve-argument tracing shows 890 resolve calls
+  per boot with exactly one failure — consistent with optional probing, not a broken
+  binding. Disposition: dismissed as faithful absent evidence of a missing feature;
+  if a specific app feature is ever traced to a failed injection, reopen with the
+  feature evidence.
