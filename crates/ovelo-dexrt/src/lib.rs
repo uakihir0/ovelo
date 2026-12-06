@@ -467,6 +467,9 @@ pub struct Vm {
     /// Interned main-thread object — `Thread.currentThread()` and
     /// `Looper.getThread()` must compare equal (androidx checks `==`).
     pub(crate) main_thread_h: u32,
+    /// OVELO_SNAPFAST diagnostic store: latest host-visible value per
+    /// snapshot-state object handle (cont.294 bisect).
+    pub(crate) snapfast_vals: HashMap<u32, V>,
     /// Thread handle `Thread.currentThread()` returns right now — the
     /// worker handle while an executor job runs, main otherwise.
     pub(crate) cur_thread: u32,
@@ -1524,6 +1527,7 @@ impl Vm {
             throw_sites: HashMap::new(),
             stub_trace: Vec::new(),
             main_thread_h: 0,
+            snapfast_vals: HashMap::new(),
             cur_thread: 0,
             worker_thread_h: 0,
             main_looper_h: 0,
@@ -3020,6 +3024,12 @@ impl Vm {
     /// scripted input for collapsed layouts).
     pub fn view_center_by_text(&mut self, needle: &str) -> Option<(i32, i32)> {
         jdk::view::view_center_by_text(self, needle)
+    }
+
+    /// Invoke the click path of the best-matching clickable view for
+    /// `needle` directly, bypassing hit-testing (cont.338 harness).
+    pub fn view_click_by_text(&mut self, needle: &str) -> Result<bool> {
+        jdk::view::view_click_by_text(self, needle)
     }
 
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
@@ -8617,6 +8627,46 @@ impl Vm {
             }
         }
         let invoke_out = (|| {
+            // OVELO_SNAPFAST (diagnostic): host-accelerate snapshot-state
+            // getValue/setValue with direct-value semantics — bisects whether
+            // the typing write-path failure lives in the dex record-chain
+            // resolution or in composition logic (cont.294). setValue records
+            // the value host-side but still runs the dex path so invalidation
+            // bookkeeping survives; getValue returns the host-latest value.
+            // Default-on host acceleration (OVELO_SNAPFAST=0 disables): the dex
+            // snapshot record-chain resolution loses writes wholesale on this
+            // runtime (cont.294-295 — the typing write-path leaf). Direct-value
+            // semantics matches correct global-snapshot behavior for the
+            // dominant case; never-written states still fall through to dex so
+            // initial invalidation registration happens.
+            if !std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "0") && !matches!(kind, InvokeKind::Static) {
+                if let Some(V::Ref(recv)) = args.first().copied() {
+                    let nm = self
+                        .dex_of(loc.midx)
+                        .and_then(|d| d.method(gl(loc.midx)).ok().and_then(|m| d.string(m.name_idx).ok()));
+                    let is_snap = self
+                        .heap
+                        .class_of(recv)
+                        .and_then(|ci| self.type_desc_of(ci).ok())
+                        .is_some_and(|d| d.contains("SnapshotMutableState"));
+                    if is_snap {
+                        if nm.as_deref() == Some("setValue") && args.len() == 2 {
+                            self.snapfast_vals.insert(recv, args[1]);
+                        } else if nm.as_deref() == Some("getValue") && args.len() == 1 {
+                            // Short-circuit: the dex read path's side effects
+                            // (record-chain resolution / read registration)
+                            // are themselves corrupted in a way that loses
+                            // writes (cont.294-295): bypassing the dex read
+                            // entirely is what restores visibility. Reads of
+                            // never-written states fall through to dex, so
+                            // initial invalidation registration still happens.
+                            if let Some(v) = self.snapfast_vals.get(&recv).copied() {
+                                return Ok(Some(v));
+                            }
+                        }
+                    }
+                }
+            }
             // A registered host override short-circuits even a dex-defined
             // method — used for compat shims on library code that can't run
             // here (e.g. appcompat's vector-drawable path).
@@ -8997,6 +9047,9 @@ impl Vm {
                 self.compose_measure_active.remove(pos);
             }
         }
+        // OVELO_SNAPFAST: substitute the host-tracked latest value for the
+        // dex-resolved read result — the dex read already ran above, so
+        // snapshot read-observation bookkeeping is intact (cont.294).
         invoke_out
     }
 

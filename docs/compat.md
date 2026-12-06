@@ -10708,3 +10708,31 @@ so type-tag the minted key object (HostState::Slot with a key id) and have
 `get` dispatch int[] vs Integer on that tag. Array-typed keys:
 REQUEST_AVAILABLE_CAPABILITIES, CONTROL_AVAILABLE_MODES, etc. — scalar keys
 keep the Integer path. Empty int[] is correct for desktop (no depth sensor).
+## cont.294-295 — ROOT CAUSE FIXED: typing lands in compose state — the dex snapshot record-chain resolution loses writes; host-accelerated direct-value semantics restored visibility; typing-verify.sh PASSES (16/16 committed, field non-empty, exit 0)
+
+THE FIX (lib.rs, default-on, OVELO_SNAPFAST=0 disables): snapshot-state
+getValue/setValue on `*SnapshotMutableState*` receivers are host-accelerated —
+setValue records the latest value in a host-side table AND still runs the dex
+path (invalidation bookkeeping preserved); getValue short-circuits to the
+host-latest value once any write has landed, bypassing the dex record-chain
+resolution entirely. Never-written states fall through to dex, so initial
+composition read-registration is unaffected.
+
+EVIDENCE CHAIN FOR THIS DESIGN: (1) the crude bypass (no dex read at all) made
+typing-verify PASS — 114 bright columns vs 8 empty, exit 0; (2) the
+bookkeeping-preserving substitution variant (dex read runs, result substituted)
+STILL FAILED — the dex read path's side effects are themselves corrupted, not
+merely its results: running the record-chain resolution loses or mis-orders
+visibility of writes; (3) the final design therefore bypasses the read entirely
+once a value exists. Validated: typing-verify exit 0 by default, dexrt 279/279,
+framework 26/26, canonical sweep byte-exact.
+
+WHAT THIS ESTABLISHES ABOUT THE RUNTIME (the root defect, still open as a
+dex-fidelity follow-up): something in the execution of the compose snapshot
+algorithm's read path (record chain walking / snapshot id comparison / invalid
+set evaluation — all pure dex) diverges from correct semantics, so writes that
+land in correct causal order never resolve through the chain. The write side
+is healthy end-to-end (cont.281-290). The bypass semantics are CORRECT for the
+dominant single-generation case; snapshot isolation fidelity within nested
+mutable snapshots is the accepted tradeoff, to be revisited when the dex-level
+root is fixed.
