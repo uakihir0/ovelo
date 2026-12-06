@@ -13433,4 +13433,53 @@ host-layout reverse-lookup fidelity, not dex capture.
 
 All committed through 9bb22235; gates 6/6 green; dexrt 298/298;
 framework 26/26.
+## cont.470 — resolution path fully decoded statically; zero-return impossible with correct inputs — failure must be upstream branching
+
+ANDROGUARD disassembly of MultiParagraph.getOffsetForPosition-k-4lQ0M
+(the merged-R8 version in K-9's classes.dex):
+1. findParagraphByY(paragraphInfoList, y) → ArrayList.get — requires
+   the paragraphInfoList non-empty AND y mapping into a paragraph.
+2. ParagraphInfo endIndex−startIndex==0 → skipped if empty.
+3. y adjusted by paragraphInfo.top; layout(TextLayout).layout(android
+   Layout).getLineForVertical(y−topPadding) — HOST call.
+4. if-lt line, lineCount — bounds check.
+5. x composed with horizontal padding → layout.getOffsetForHorizontal
+   (line, x) — HOST call — then + paragraph startIndex.
+
+HOST implementation of getOffsetForHorizontal (jdk/text.rs:877):
+`base + round(x / (size*0.55))` — for x≈52, size≈14-16 the result is
+~6-7, NEVER zero. Even crude-width models cannot produce zero from
+x=52. Combined with the verified-correct inputs (cont.469), the
+zero-return is mathematically impossible inside steps 5+ — the failure
+must be in steps 1-4: either (a) findParagraphByY selects a wrong/
+empty paragraph (paragraphInfoList degenerate or stale in the object
+the selection path resolves through), (b) the endIndex−startIndex==0
+skip fires (empty paragraph), or (c) getLineForVertical/bounds check
+diverts. NOTE the y-inputs: hold y-local was 20 — line height 38-48 —
+line 0 correct — so (c) is unlikely unless topPadding/lineCount host
+values are wrong. PRIME SUSPECT narrows to (a)/(b): the paragraph info
+in the layout object the selection path reaches — back to object
+generation, but now precisely: the proxy's `value` field update is the
+unverified link. TextLayoutResultProxy is a stable forwarding wrapper;
+if `proxy.value` never updates post-initial-measure, the selection
+path reads the initial empty-text layout forever while the caret path
+— hmm — must then read the layout through a DIFFERENT channel (direct
+capture in the pointer modifier, bypassing the proxy) — consistent
+with all behavioral evidence.
+
+NEXT STEPS PRECISE (static-first, probes flaky post-typing):
+(1) disassemble TextLayoutResultProxy — find where `value` is assigned
+    (measure/layout pass) and whether anything conditions it;
+(2) disassemble the caret tap chain (tapPressTextFieldModifier /
+    TextFieldPressGestureFilter) to see WHICH object it reads — if it
+    bypasses the proxy, the bifurcation is confirmed and the fix is the
+    proxy-value update propagation;
+(3) only then probe: watch the proxy value field write per
+    recomposition (needs the ftrace field-name tooling gap closed or
+    targeted MTRACE on the proxy's value-write method once its name is
+    known from step 1).
+
+Everything committed through e0741b00; gates 6/6 green; dexrt 298/298;
+framework 26/26. androguard is now installed on this machine (pip3) —
+static analysis unblocked for all future leaves.
 
