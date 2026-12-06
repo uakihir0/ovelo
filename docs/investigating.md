@@ -3091,3 +3091,40 @@ the deepest leaf, now with a complete causal story and a bisected trigger.
   generation blocking/looping, or the AES cipher init itself. Also possible:
   javax crypto Cipher.getInstance host path missing BC provider so BC's own
   fallback spins. Check ovelo's host ThreadLocal + SecureRandom impls.
+
+## cont.399 — ROOT CAUSE REGION FOUND: infinite spin in BouncyCastle F2m EC arithmetic starves the whole cooperative VM
+
+- kp331 EXDBG=ouncycastle: 1.4M+ method entries; the tail is a tight
+  infinite loop of `org/bouncycastle/math/ec/LongArray.addBoth/shiftUp/
+  addShiftedUp/flipVector/flipWord/addShiftedDown/interleave2_32to64`
+  interleaved with `Longs.numberOfLeadingZeros/bitLength` and
+  `ECPoint.isInfinity` — binary-field (F2m) elliptic-curve arithmetic
+  that never terminates.
+- Trigger chain: `BouncyCastleProvider` construction → asymmetric
+  algorithm registration → `ECNamedCurveTable.getParameterSpec` →
+  `CustomNamedCurves/X962NamedCurves` lazy holder $8 (an F2m curve) →
+  `ECPoint.normalize()` → the inversion/reduction loop never finishes.
+  This is BC provider init — vault-independent — explaining why BOTH
+  flat7 and nested1 stall non-deterministically: if the decrypt coroutine
+  completes before the BC init spins, the vault opens; otherwise the spin
+  starves the cooperative green-thread VM (no preemption inside a dex
+  activation) and EVERYTHING dex freezes — matching the total-silence
+  signature (cont.396) and the pseudo-random successes.
+- The EC math runs fine on Android, so some dex arithmetic/logic op in the
+  F2m inversion loop misexecutes in ovelo. Verified NOT obviously wrong:
+  binop shl/shr/ushr int+long masks (0x90-0xa5 correct), 2addr mapping
+  (0xb0-0xcf → base-0x20 correct). UNVERIFIED: cmpl/cmpg-long semantics,
+  /lit8/lit16 forms, int-to-long conversions, AOT codegen for these ops,
+  long-array load/store pair semantics under green-thread yield.
+- ALSO unexplained: which exact loop in LongArray inversion spins — prime
+  suspect is the extended-Euclid/almost-inverse loop in LongArray.modInvert
+  or the reduce() in ECCurve$F2m construction, where bitLength of a
+  corrupted intermediate never decreases.
+- NEXT WINDOW: (1) write a minimal dex-level repro driving
+  LongArray/ECPoint$F2m normalize (or extract the exact BC jar classes
+  into a unit dex test); (2) add an interpreter loop-detector tracer
+  (same method+pc repeating N times) printing the exact dex method+pc —
+  this pinpoints the exact instruction misbehaving; (3) audit cmpl/cmpg-long
+  and long array ops against the dex spec; (4) consider a step-limit yield
+  in exec_frame_loop so a spinning activation can't starve the whole VM
+  (correctness-neutral robustness win regardless).
