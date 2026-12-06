@@ -2775,6 +2775,35 @@ fn compose_redrive_enabled() -> bool {
 
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
+    // Rate-limit measure passes: the RV/NestedScrollView measure feedback
+    // loop never reaches a fixpoint on some content, and every pass
+    // re-invalidates the chain — flooding the main queue so coroutine
+    // continuations starve (kotlinx onActionRun 1/12 leaf) and burning a
+    // core. AOSP vsync caps passes at the display rate; 30/s keeps
+    // interactive layouts responsive while leaving most of each second
+    // for queued continuation work. OVELO_MEAS_RATE overrides.
+    {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static WINDOW_START: AtomicU64 = AtomicU64::new(0);
+        static PASS_COUNT: AtomicU64 = AtomicU64::new(0);
+        let rate: u64 = std::env::var("OVELO_MEAS_RATE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let ws = WINDOW_START.load(Ordering::Relaxed);
+        if now.saturating_sub(ws) >= 1000 {
+            WINDOW_START.store(now, Ordering::Relaxed);
+            PASS_COUNT.store(0, Ordering::Relaxed);
+        }
+        let n = PASS_COUNT.fetch_add(1, Ordering::Relaxed);
+        if n >= rate && std::env::var_os("OVELO_MEAS_UNLIMITED").is_none() {
+            return;
+        }
+    }
     if dbg_flag("OVELO_MEASDBG") { eprintln!("[measdbg] layout-pass frame{frame}"); }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
