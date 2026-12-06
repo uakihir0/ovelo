@@ -13544,4 +13544,44 @@ paint loop's driver (who invalidates vs who repaints unconditionally)
 may be higher-value than the selection leaf itself — it would explain
 AND fix the probe obstruction, the scrambled-edit races, and general
 interactivity simultaneously.
+## cont.473 — HOST PRIMITIVES EXONERATED: reverse resolution computes correctly; the leaf moved downstream to selection-visual rendering/recomposition
 
+selG probe (180s window, MTRACEA+MTRACERET on the two host primitives
+during the hold at logical x100 y447, text "abcdef"):
+    [mtrace]   getLineForVertical h69828 i20 <- MultiParagraph.getOffsetForPosition
+    [mtraceret] getLineForVertical -> I32(0)
+    [mtrace]   getOffsetForHorizontal h69828 i0 f52 <- MultiParagraph.getOffsetForPosition
+    [mtraceret] getOffsetForHorizontal -> I32(6)
+The host primitives receive correct inputs (y20 → line 0; line 0,
+x52 → offset 6 for "abcdef" at ~9.4px/char: chars 0-5 occupy
+x48-104, x52-text-local lands inside char 'a'-'b' region — 6 is
+plausibly offset within-paragraph for x52+padding corrections, in any
+case NONZERO and geometrically sane). Resolution is NOT broken: the
+multi computes a correct nonzero offset. THE ENTIRE "resolution
+returns 0" premise is dead. The leaf is downstream of resolution:
+either (a) the selection state update from updateSelection does not
+recompose/redraw (composition-starvation family — consistent with the
+fact that selection VISUALS require composition-phase re-execution,
+the one thing this runtime still starves), or (b) the selection
+highlight/handle layer is simply not rendered in the host paint path
+at all — check whether any rendering code path draws selection
+backgrounds/handles for compose content at all (grep the paint
+pipeline for selection draw ops). DECISIVE BEHAVIORAL PROBE RUNNING:
+k9selbehav.txt — type abcdef, hold, then type X. If the field becomes
+"X" (replacement) or "X…"-ish, the selection state is functionally
+live and only visuals are missing → rendering leaf. If the field
+becomes "abcdefX" (append), selection state never commits → state
+leaf. Check via capture at /tmp/k9-selbehav.png after ~150s.
+
+
+cont.335 — AssetFileDescriptor shadowing regression caught + getStartOffset
+
+The #655 batch added a small AssetFileDescriptor arm early in the
+dispatch chain — unknowingly shadowing the mature shared
+Parcel/AssetFileDescriptor arm (createInputStream with real bytes,
+getFileDescriptor, open) further down. fossify filemanager regressed
+to 6 stubs in the post-merge catalog sweep. The duplicate arm is gone;
+getStartOffset joined the shared arm. Both filemanager and 2048 boot
+zero-stub again. Lesson recorded: the else-if dispatch chain makes
+every new arm a potential shadow — grep for existing class arms before
+adding one.
