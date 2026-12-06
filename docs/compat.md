@@ -12185,4 +12185,18 @@ itself returns garbage, the leaf is the state-read of the input-session
 transformed value (the input session applies edits to a TRANSFORMED
 buffer in the new input system — a wrong transformed-buffer read would
 exactly produce delete-computes-on-empty/garbage).
+## cont.355 — throwdbg negative evidence: the delete corruption is silent dex misexecution
+
+THROWDBG=1 run over the del script (/tmp/k9delB.log, 136 throws): zero
+IndexOutOfBounds/StringIndexOutOfBounds anywhere, zero throws from any
+foundation/text/input or editing-chain class. The only non-cancellation
+throws are the known-benign census entries (kotlinx.serialization
+Companion probes per nav route, appcompat makeOptionalFitsSystemWindows /
+getLocalSavedStateRegistryOwner reflection probes — all optional-path
+probing). The delete corruption therefore is NOT a mid-chain crash or
+partial write: the edit computation completes without exceptions and
+commits a wrong value — consistent with wrong operand values (selection
+offsets / transformed-buffer content) rather than control-flow failure.
+This raises the priority of the cont.354 trace: read what the chain
+actually observes for the current value at delete time.
 
