@@ -13588,6 +13588,64 @@ mod tests {
 // layout-requested, or content mutations would keep answering stale
 // sizes; entries belonging to other views must survive.
 #[test]
+fn tapview_center_accumulates_ancestor_offsets() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    use crate::jdk::view as vw;
+    fn mk(vm: &mut Vm) -> u32 {
+        let v = crate::jdk::host(vm, "Landroid/view/View;", HostState::Empty);
+        let V::Ref(h) = v else { panic!("view must be a ref") };
+        crate::jdk::pseudo_set(vm, h, vw::P_IS_VIEW, V::I32(1));
+        h
+    }
+    // root(0,0,360,640) > mid(10,20,350,600) > button(100,50,200,100)
+    let root = mk(&mut vm);
+    let mid = mk(&mut vm);
+    let btn = mk(&mut vm);
+    crate::jdk::pseudo_set(&mut vm, root, vw::P_LEFT, V::I32(0));
+    crate::jdk::pseudo_set(&mut vm, root, vw::P_TOP, V::I32(0));
+    crate::jdk::pseudo_set(&mut vm, root, vw::P_RIGHT, V::I32(360));
+    crate::jdk::pseudo_set(&mut vm, root, vw::P_BOTTOM, V::I32(640));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_LEFT, V::I32(10));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_TOP, V::I32(20));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_RIGHT, V::I32(350));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_BOTTOM, V::I32(600));
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_LEFT, V::I32(100));
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_TOP, V::I32(50));
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_RIGHT, V::I32(200));
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_BOTTOM, V::I32(100));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_PARENT, V::Ref(root));
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_PARENT, V::Ref(mid));
+    // tree linkage: children() reads Array objects from P_CHILDREN
+    let arr_root = vm.heap.alloc(crate::Obj::Array {
+        elem: "Landroid/view/View;".to_string(),
+        data: vec![V::Ref(mid)],
+    });
+    let arr_mid = vm.heap.alloc(crate::Obj::Array {
+        elem: "Landroid/view/View;".to_string(),
+        data: vec![V::Ref(btn)],
+    });
+    crate::jdk::pseudo_set(&mut vm, root, vw::P_CHILDREN, V::Ref(arr_root));
+    crate::jdk::pseudo_set(&mut vm, mid, vw::P_CHILDREN, V::Ref(arr_mid));
+    // clickable button labelled Unlock
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_CLICKABLE, V::I32(1));
+    let label = crate::jdk::jstr(&mut vm, "Unlock");
+    crate::jdk::pseudo_set(&mut vm, btn, vw::P_TEXT, label);
+    vm.view_roots.push(root);
+    let center = vm.view_center_by_text("unlock");
+    // button center in own frame (150,75) + mid(10,20) + root(0,0)
+    assert_eq!(center, Some((160, 95)), "center must accumulate ancestor offsets");
+    assert_eq!(vm.view_center_by_text("nonexistent"), None);
+}
+
 fn measure_memo_invalidated_by_layout_request() {
     let (bytes, _ix) = build(&[C {
         ext: false,

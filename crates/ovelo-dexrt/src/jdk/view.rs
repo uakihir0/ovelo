@@ -24,7 +24,7 @@ const P_MENU_INFLATER: u32 = u32::MAX - 504;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
 pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
-const P_CHILDREN: u32 = u32::MAX - 8;
+pub(crate) const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
 /// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
@@ -271,10 +271,10 @@ const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
 /// drive; real content arriving later re-triggers through dex-side
 /// `requestLayout` dirtying as usual.
 const P_ZERO_REDRIVES: u32 = 0xFFFD_FFC1;
-const P_LEFT: u32 = 0xFFFD_FFE9;
-const P_TOP: u32 = 0xFFFD_FFE8;
-const P_RIGHT: u32 = 0xFFFD_FFE7;
-const P_BOTTOM: u32 = 0xFFFD_FFE6;
+pub(crate) const P_LEFT: u32 = 0xFFFD_FFE9;
+pub(crate) const P_TOP: u32 = 0xFFFD_FFE8;
+pub(crate) const P_RIGHT: u32 = 0xFFFD_FFE7;
+pub(crate) const P_BOTTOM: u32 = 0xFFFD_FFE6;
 /// Set by the real `layout()` builtin — host size pushes must not
 /// overwrite frames the dex layout pass computed.
 const P_LAYOUT_DONE: u32 = u32::MAX - 52;
