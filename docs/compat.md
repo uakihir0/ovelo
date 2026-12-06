@@ -10522,3 +10522,39 @@ recomposition invalidation, then fix the dispatcher. The measurement flags
 already exist (MTRACE/MTRACERET); the decisive experiment is ordering of
 `MutableSnapshot.apply` relative to the edit write within the SAME continuation
 chain rather than delayed by several keys (cont.288 evidence: applies lag keys).
+
+## cont.291 — thread-attribution fix landed (architecturally required), visibility leaf survives: thread-local keying already normalizes, so the trap is NOT thread-local keying
+
+Work this round:
+1. OVELO_MTRACET thread attribution tracing: correct consumer writes ran 83×
+   unattributed (t0) vs 3× main (t9623) before the fix; CoreTextField composition
+   writes ran mostly on t9623 (main). Initial composition ALSO ran unattributed.
+2. FIX LANDED: `dispatch_key`/`dispatch_touch` now pin `cur_thread` to
+   `main_thread_h` for the whole input delivery chain (input is main-thread work
+   in Android). Post-fix distribution: correct writes 70× main / 16× t0 (the
+   remaining t0 are startup/initial-composition writes, still unattributed).
+3. typing-verify STILL FAILS (16/16 committed, field empty) — thread attribution
+   of the input path is necessary but NOT sufficient.
+4. THEORY CORRECTION: ovelo's `tls_thread` (lang.rs) already normalizes
+   `cur_thread == 0` to `main_thread_h` for ThreadLocal keying — so thread-local
+   key mismatch is NOT the trap mechanism (except possibly a startup window
+   before main_thread_h exists). The visibility failure must be inside the
+   snapshot algorithm's dex execution itself: which snapshot the write resolves
+   as current (thread-local but coroutine-interleaving-sensitive) and whether
+   the write records' snapshot ids ever become valid in the reading generation.
+
+REFINED MECHANISM CANDIDATE (matches all evidence): recomposition enters its
+mutable composition snapshot on the main thread-local stack; if ovelo's coroutine
+interleaving resumes the input session ON THE SAME THREAD while that snapshot is
+still entered (no proper suspension boundaries — the cont.256-264 structural
+deviation), the session's writes nest inside the composition snapshot instead of
+going to the global snapshot; they then fail to become visible either because
+the composition snapshot's apply discards nested foreign records or because the
+session snapshot never applies in the right order. Evidence FOR: writes create
+StateStateRecords yet reads stay blind; applies lag keys by hundreds of
+instructions (cont.288); focus/blink writes (inside composition-controlled
+contexts) ARE visible.
+NEXT: trace the exact current-snapshot at the session write — instrument
+`SnapshotKt` current-snapshot resolution (`currentSnapshot`/`getCurrentSnapshot`
+callers) correlated with the write, or host-accelerate the state machinery as a
+controlled experiment to bisect dex-execution vs algorithmic semantics.

@@ -14088,6 +14088,20 @@ pub(crate) fn dispatch_touch(
     y: i32,
     action: i32,
 ) -> ovelo_error::Result<bool> {
+    // Touch delivery is main-thread work (see dispatch_key).
+    let prev_thread = vm.cur_thread;
+    vm.cur_thread = vm.main_thread_h;
+    let out = dispatch_touch_inner(vm, x, y, action);
+    vm.cur_thread = prev_thread;
+    out
+}
+
+fn dispatch_touch_inner(
+    vm: &mut Vm,
+    x: i32,
+    y: i32,
+    action: i32,
+) -> ovelo_error::Result<bool> {
     // Ok(true) when the dex tree claimed the point — the caller then
     // skips its own (host-widget) dispatch for the gesture so a view
     // mirrored in both trees never fires its listener twice.
@@ -15279,6 +15293,28 @@ fn first_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
 /// overrides `dispatchKeyEvent` and performs focus/key-input traversal
 /// internally; classic views can override the same method.
 pub(crate) fn dispatch_key(
+    vm: &mut Vm,
+    action: i32,
+    keycode: i32,
+    unicode: i32,
+    repeat: bool,
+    meta_state: i32,
+) -> ovelo_error::Result<bool> {
+    // Key delivery is main-thread work in Android — the entire input
+    // pipeline (KeyEvent dispatch, IME commitText, the compose input
+    // session's edit application) must resolve ThreadLocal against the
+    // main thread. Compose's snapshot state is thread-local; without
+    // pinning, writes from the input path land in the unattributed
+    // (thread-0) table and recomposition on the main thread never sees
+    // them (cont.290-291).
+    let prev_thread = vm.cur_thread;
+    vm.cur_thread = vm.main_thread_h;
+    let out = dispatch_key_inner(vm, action, keycode, unicode, repeat, meta_state);
+    vm.cur_thread = prev_thread;
+    out
+}
+
+fn dispatch_key_inner(
     vm: &mut Vm,
     action: i32,
     keycode: i32,

@@ -8030,7 +8030,7 @@ impl Vm {
                                         "?".to_string()
                                     }
                                 });
-                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}");
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}{tstr}", tstr = if crate::dbg_flag("OVELO_MTRACET") { format!(" t{}", self.cur_thread) } else { String::new() });
                                 // OVELO_MTRACEDUMP: dump the receiver's
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.
