@@ -10716,7 +10716,7 @@ impl Vm {
                         V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
                         _ => None,
                     }).collect::<Vec<_>>().join(",");
-                    eprintln!("[exec] enter {eff} arg={argdesc}");
+                    eprintln!("[exec] enter {eff} arg={argdesc} cur={} mh={}", self.cur_thread, self.main_thread_h);
                     Some(eff)
                 } else {
                     None

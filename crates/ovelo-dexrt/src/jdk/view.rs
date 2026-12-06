@@ -9411,6 +9411,9 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
             _ => None,
         })
         .unwrap_or(-1);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] send_lifecycle_events registry h{registry} cur_ord={cur_ord}");
+    }
     for (event, target_ord) in [("ON_CREATE", 2), ("ON_START", 3), ("ON_RESUME", 4)] {
         if cur_ord >= target_ord {
             continue;
