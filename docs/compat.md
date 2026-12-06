@@ -12941,3 +12941,11 @@ hard-key path specifically. Either way the fix is in the focus/modifier
 node lifecycle, not the key delivery. Script and probe command are in
 cont.457. All gates green at push f35f9ff7.
 
+
+cont.327 — anki boot stubs zero: createConfigurationContext + ResolveInfoFlags
+
+Anki's boot reached only six stub lines; two were real gaps.
+`Context.createConfigurationContext` joins the ContextWrapper-family
+mints (same arm as createDisplay/WindowContext) and
+`PackageManager$ResolveInfoFlags.of/getValue` is now a plain slot-backed
+value carrier. Anki now boots with zero stubs, zero crashes.
