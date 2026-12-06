@@ -6737,8 +6737,15 @@ pub(crate) fn call(
             // starves every other coroutine. AOSP measure is not reentrant
             // either — the nested pass answers from the spec cache.
             let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            // Only genuine dex-measured results may enter the memo:
+            // fallback/reentrant-skip values adopt the offered spec
+            // wholesale (AT_MOST 640 -> height 640 for a toolbar whose
+            // real content is 64 — cont.336), and memoizing them cements
+            // the ballooned measurement for every later pass.
+            let mut dex_ran = false;
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
+                dex_ran = true;
                 let r = vm.call_virtual_rt(
                     this,
                     "onMeasure",
@@ -6831,7 +6838,7 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
-            if !measuring && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
+            if !measuring && dex_ran && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 vm.measure_memo
