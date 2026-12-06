@@ -6763,13 +6763,11 @@ pub(crate) fn call(
                 if r.is_err() && std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
                     text_height_floor(vm, this);
                 }
-                if let Err(e) = &r {
-                    if crate::dbg_flag("OVELO_MEASDBG") {
-                        static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-                        let n = MER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if n.is_multiple_of(20) {
-                            eprintln!("[measdbg] measure-err h{this} {} {e:?}", crate::jdk::class_of(vm, V::Ref(this)));
-                        }
+                if r.is_err() && crate::dbg_flag("OVELO_MEASDBG") {
+                    static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = MER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n.is_multiple_of(20) {
+                        eprintln!("[measdbg] measure-err h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
                     }
                 }
                 let r = r?;
