@@ -2219,3 +2219,15 @@ state transitions, which is a separate large feature.
 - The earlier "onActionRun 1/12" is likely a downstream symptom: subsequent actions require row-tap interactions that fail for drawing/measure reasons, not coroutine failures.
 - Shim-preemption hypothesis examined and weakened: `universal` shims fire only after dex resolution fails, so dex-implemented CombinedContext.get etc. run correctly. `executeAction`/`withContext` did NOT appear in METHDBG — needs verification whether the tracer misses static suspend invokes or the path differs.
 - Next leaf: progress-task registration/update chain — registerProgressTask binding, notifyProgressMessage firing, ActionTaskListener delivery, fragment dismiss. Probe with METHDBG=notifyProgressMessage,dismiss,onPostExecute,registerProgressTask,hideProgress,updateProgress.
+
+## cont.373 — LIFECYCLE FLAPPING: the unified churn leaf found and fixed
+
+Evidence chain (kp290/kp291):
+- `invokeSuspend` 4200x with `DatabaseActivity$onCreate$1$1` alone at 115x — repeatOnLifecycle-style collectors restarting constantly
+- `childCancelled` 1898x — mass cancellation churn
+- `onActionStarted` 12x vs `onActionFinished` 2x — actions start but few complete
+- `onChanged` 0x but `emit` 1635x — observation is StateFlow-based; collection loops run but never settle
+- Mechanism: `send_lifecycle_events` re-delivered ON_CREATE/ON_START/ON_RESUME on every invocation. ON_CREATE targets CREATED — re-sent to a RESUMED registry it moves state DOWN, then ON_START/ON_RESUME move it back up: one full flap per call. Each flap cancels every repeatOnLifecycle collector (childCancelled) and restarts it (invokeSuspend). The perpetual cancel/restart storm starves legitimate completions and destabilizes the whole coroutine landscape.
+- Fix merged: state-aware delivery — read getCurrentState().ordinal() first; deliver only events whose target state (CREATED=2/STARTED=3/RESUMED=4) is strictly above current. Lifecycle.State ordinals: DESTROYED=0 INITIALIZED=1 CREATED=2 STARTED=3 RESUMED=4.
+- kp292 validating: expect invokeSuspend/childCancelled counts to collapse, onActionFinished to rise, possibly rows/progress to settle.
+- Also established: full action cycle completes for load (onStartRun→onActionRun→onFinishRun); service binding/start chain works; METHDBG's blind spot hypothesis void (invoke_inner hooks all invokes) — executeAction never appears in trace yet its effects fire, likely because suspend-function continuations invoke under different resolution; treat as tracer artifact, not evidence.
