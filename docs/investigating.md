@@ -2899,3 +2899,28 @@ navigation-sized invalidations produce, failing-first.
   com.kunzisoft.keepass.database.file.input.*) — trace read() return
   values; a repeated same-length non-EOF read pattern confirms the loop.
   The leaf is now reproducible on demand in ~90 seconds of probe time.
+
+## cont.393 — nested stall pinned: dex group-processing never calls parser.next() after first Start(Group)
+
+- kp320 (RAFDBG): decryption COMPLETES — the eager host parser materializes
+  all XML events at setInput (read_reader_text terminates fine), and parsing
+  progresses through KeePassFile/Meta (Generator=KeePassXC, DatabaseName,
+  all Meta fields) to next#64 pos=154 `Start(Group)` — then NO further
+  next() calls ever happen. Since events are pre-materialized in an array
+  and text_advance is pure array indexing, the host parser CANNOT loop —
+  the stall is in the DEX-side readDocumentStreamed group-processing logic,
+  which never invokes next() again after the first Group start token.
+- Both vaults have a first (Root) group, yet flat7 completes — the
+  difference must be in what group-start processing computes (attributes,
+  UUID/base64 decode, Times parsing, custom data) OR the processing enters
+  a suspend/dispatch that never resumes (cf. the kotlinx leaf — the parse
+  runs inside the same action coroutine! if group processing suspends —
+  e.g. on a flow/channel or dispatcher hop — the resumption dies exactly
+  like the epilogue). THIS MERGES THE TWO LEAVES: the nested stall may be
+  the same withContext/coroutine-resumption failure, triggered because
+  nested group processing suspends where flat does not.
+- Next: (a) read DatabaseInputKDBX.readDocumentStreamed group handling in
+  jadx for suspend points / dispatcher hops in group parsing; (b) METHDBG
+  probe on readDocumentStreamed,readGroup,GroupDatabaseInput methods to see
+  exactly which method entry never returns; (c) check cpu% of the stalled
+  process — 100% = busy loop in dex logic, ~0% = suspended-never-resumed.
