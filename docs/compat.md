@@ -12354,4 +12354,29 @@ discriminator for the dex-side captured-value staleness leaf — the real
 correctness fix, which likely also repairs selection handles/drag, (c)
 backspace-verify.sh in tools/ already exists for classic — extend to
 compose once (a) lands.
+## cont.363 — key-input construction trace + the field-write invisibility wall; next instrumentation unit defined
+
+MTRACE TextFieldKeyInput over the abcd+del run: the node constructor fires
+only 5 times total (all screens' compositions). Args: positions 2-3 are
+constant long-lived objects (h72620/h72703 — state/manager), position 4
+varies per construction (h72524/h78215/h71043/h60133) — but NONE matches
+either the typed write-chain values (h79996..h79910) or the delete's alien
+old-value h65209. Two readings: (a) the constructions all predate typing
+(screen compositions), meaning post-typing refresh would have to happen
+through modifier-node UPDATE rather than reconstruction — and compose
+modifier updates are plain dex FIELD WRITES, invisible to method tracing;
+(b) constructor args are not the value at all. Either way the capture
+refresh mechanism is invisible to the current instrumentation — this is
+the wall that blocks the cont.359 discriminator.
+
+NEXT UNIT (defined): field-access tracing in dexrt — an OVELO_FTRACE=<
+substring> hook printing iput/iget on instance fields of interest (object
+handle + field name + value handle), which makes modifier-node refresh
+directly observable: trace the value field of the TextFieldKeyInput object
+(identity known from construction traces) across the typing sequence. If
+the field never updates post-typing while recomposition runs, capture-
+staleness is mechanically confirmed and the leaf reduces to WHY the
+update doesn't run (observation starvation in the modifier-update scope).
+If it does update, the leaf is inside the node's read of it — smaller
+still. Implement failing-first with a synthetic dex object in dexrt tests.
 
