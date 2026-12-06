@@ -11968,3 +11968,12 @@ coroutine machinery the parallel sessions fixed. The harness's detector v2 and t
 y480/pill (178,236)/field (181,447) calibrations are all in tools/k9-typing-script.txt.
 dexrt 296/296 with the regression guard re-pinned to explicit opt-in. Canonical sweep
 verification follows this entry.
+
+## cont.344 — canonical sweep 4/4 byte-exact with snapfast inverted
+
+Post-inversion verification: `bash tools/canonical-sweep.sh` — all four pins byte-exact
+(K-9 525733745ceb0fee9fc31a9949153b94, sudoku 3e5505db02f6d0aa9e3719244031b39e,
+math 0dcd863582459fe8135cb34a9169532d, notes bdb64ae4c04f76b98bf4ce0ea74f3508) —
+boot states are unaffected by the snapfast inversion, as expected: snapfast only ever
+mattered for post-write reads, and canonical pins capture boot frames. Full guard
+matrix green: typing-verify exit 0, notes-typing exit 0, dexrt 296/296, framework 26/26.
