@@ -10809,6 +10809,18 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     if !is_text_input_layout(vm, this) {
         return;
     }
+    if crate::dbg_flag("OVELO_MEASDBG") {
+        let cur = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+        let wspec = pint(vm, this, P_MEAS_WSPEC);
+        static TILW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = TILW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 {
+            eprintln!(
+                "[measdbg] tilw-check h{this} cur={cur} wspec={wspec:#x} lp={:?}",
+                pseudo_get(vm, this, P_LP).map(|v| matches!(v, V::Ref(_)))
+            );
+        }
+    }
     let lp_obj = match pseudo_get(vm, this, P_LP) {
         Some(V::Ref(l)) => l,
         _ => 0,
