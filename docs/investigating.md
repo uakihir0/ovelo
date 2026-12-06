@@ -2931,3 +2931,27 @@ navigation-sized invalidations produce, failing-first.
 - kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
 - Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
 - Also unexplained: events array is built eagerly, so total size is known — if pos never advances, END_DOCUMENT never arrives and the loop can't break. Verify by checking what next() returns at pos=154 in a unit repro: feed nested1 XML plaintext into the host parser directly in a dexrt test.
+||||||| parent of 81461930 (docs: collector resumption refuted — setValue fires post-nav, leaf is scope/identity (cont.389))
+
+## cont.389 — collector-resumption theory REFUTED: produceState setValue fires post-pill-nav from FlowCollector.emit; leaf is scope/identity downstream (k9coll1)
+
+The simple collector-death theory dies: ProduceStateScopeImpl.setValue fires 6×
+AFTER the first pill tap — in pairs immediately following each pill navigation
+(lines 172/173, 201/202, 230/231 vs taps at 165/194/223) — and the caller chain
+is FlowCollector.emit: the collection coroutines DO resume post-navigation and
+DO write their snapshot states. Combined with the surviving facts — backstack
+grows correctly (cont.385), recomposition pump fires post-nav (cont.387), yet the
+destination composables never run (cont.388) — the leaf is confined to one of:
+(i) the writes are real but do not invalidate the NavHost's recompose scope
+(scope-identity or invalidation-propagation bookkeeping inside the dex snapshot
+machinery — the record-chain family), or (ii) the NavHost reads its visible
+entries through a DIFFERENT object/scope than the writes land in (the
+duplicate-identity pattern the typing write-path saga proved twice), or
+(iii) the NavHost uses collectAsStateWithLifecycle (8 inits traced) whose
+repeatOnLifecycle restart semantics depend on lifecycle-state correctness —
+if the host-reported lifecycle never re-delivers STARTED after the first
+composition settle, collection restarts never happen for recomposed scopes.
+NOTE the setValue writes seen may belong to any of the app's flows — attribution
+to the visible-entries flow specifically is NOT yet proven; the decisive probe
+would key on the flow identity. This leaf borders the parallel-owned kotlinx
+machinery — recorded here as the current best evidence package.
