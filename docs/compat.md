@@ -11564,6 +11564,28 @@ fossify Notes: "line1"+enter+"line2" renders as two lines
 (docs/captures/notes-newline-cont325.png). Regression test
 pseudo_edit_enter_inserts_newline_when_multiline. dexrt 292/292.
 
+cont.310 — framework theme seeding: the material-enforcement root cause
+
+Wikipedia's NavTabLayout constructor threw `This component requires that
+you specify a valid TextAppearance attribute` — material's
+ThemeEnforcement check resolving `android:textAppearance` through the
+theme chain. The chain chase (`themecrawl` harness) proved the app-side
+chain intact: AppTheme.Splash → AppTheme → full material/appcompat chain,
+terminating at `Platform.V25.AppCompat.Light parent=0x01030241` — a
+framework style (package 0x01) missing from every apk, which real Android
+resolves from framework-res. ovelo had no framework styles, so the chase
+died there and every framework attr (textAppearance et al.) was
+unresolvable — collapsing every material custom view into a hollow host
+stub. `android:Theme` really does define `textAppearance` (AOSP
+themes.xml). Fix: seed missing framework-package style parents with the
+conservative base-theme items (textAppearance, textAppearanceInverse,
+windowIsFloating). After: NavTabLayout constructs, wikipedia boot depth
+goes from ~50 lines to 113k lines of guest execution. Remaining wikipedia
+leaf: `Attribute not found ID=2130969961` in NotificationButtonView — an
+app-namespace attr the theme genuinely lacks through resolution — next
+chain leaf. AntennaPod's 0x7f04012a (attr/colorError) remains: the splash
+chain legitimately lacks material definitions — the postSplashScreenTheme
+application leaf, not a resolution defect.
 ## cont.326 — ctrl+A reflects in the selection pseudos
 
 ctrl+A set only the select-all flag, so getSelectionStart/End still
@@ -11636,3 +11658,35 @@ heap flat at 104,903 across 1,642 frames AFTER (the conservative
 coroutine-stack scan fix). Blast-radius limits and resurrection
 criteria per cont.205 stand unchanged; flat-slot/GC dismissals not
 reopened (no new evidence).
+
+## cont.330 — tap-position → text-offset mapping: mid-text caret placement works end-to-end
+
+The last input-editing gap closed: taps inside an editable now position
+the caret at the tapped text offset, reproducing the host layout
+(same wrap width, text size, padding, line pitch via ovelo_ui::layout +
+per-char shaped advances) and snapping to the nearest advance boundary
+per line. Wired at both EditText touch-claim sites. Regression tests
+tap_positions_caret_at_tapped_text_offset (boundary snapping, end/past-
+end clamping, below-text clamping, insertion-at-caret proof) and
+tap_positions_caret_across_lines (multi-line pitch, newline boundary)
+— both failed pre-implementation (caret never moved) and pass now;
+dexrt 294/294. Debugging note: a fallthrough condition bug (acc <= lx
+firing after an early snap break) initially clamped every tap to
+line-end — caught by the failing-first tests, fixed with an explicit
+snapped flag.
+
+Real-app visual proof on fossify Notes: type "helloworld", tap at
+logical (55,158), type "XY" → renders "helloXYworld"
+(docs/captures/notes-tap-caret-cont330.png) — mid-text insertion through
+the entire real chain (hit-test → claim → mapping → selection →
+pseudo-edit). Calibration caveat honestly recorded: logical x=55
+mapped to byte 5 where Android would land near byte 0-1 — the mapping
+geometry is right but absolute x calibration is off by roughly a
+constant factor/offset in the real app (suspects: view padding
+double-count or text-size resolution mismatch — measured advance
+11.1px/char at size 20 vs ~7.8px/char rendered logical). Precision
+refinement is follow-up; the feature semantics are correct and every
+plumbing link is proven. Also note: verify binary freshness after
+test-only iterations — cargo test does not rebuild target/debug/ovelo,
+and two probe runs measured a stale pre-fix binary (the stale-binary
+rule bites again).

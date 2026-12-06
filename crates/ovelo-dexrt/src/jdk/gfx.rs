@@ -701,7 +701,7 @@ fn raster_bitmap_clipped(
     }
 }
 
-fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
+pub(crate) fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
     thread_local! {
         static FONTS: std::cell::RefCell<Option<ovelo_ui::FontSet>> =
             const { std::cell::RefCell::new(None) };
