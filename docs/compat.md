@@ -12661,3 +12661,18 @@ in the obtainStyledAttributes(AttributeSet,…) path — why the array
 carries no theme when the activity context has one. Downstream
 consumeRestoredStateForKey crashes are cascade of the onCreate failure
 (lifecycle never reaches CREATED).
+
+cont.318 — files leaf root-caused: setTheme(0) overwrite
+
+THEMEDBG on files shows `[themedbg] setTheme-host cx=<activity> val=0x0`
+early in boot — the guest invokes setTheme(0) (AppCompatDelegate theme-
+attr resolution yielding 0 or an explicit reset) and the host arm at
+android.rs:12472 blindly writes it into P_THEME_ID, destroying the
+manifest/activity theme established at launch. Every downstream
+obtainStyledAttributes then resolves against theme 0 → all attrs miss
+(theme=0x0 in the miss log) → ColorStateList null → the onCreate NPE
+chain. Fix direction: ignore setTheme(0) in the host arm (0 is never a
+legitimate theme resource id — package id 0x00 does not exist), possibly
+also chasing why the guest computed 0 (its own attr resolution failing
+upstream). Verify against the antennapod splash flow (cont.312) which
+depends on legitimate setTheme propagation.
