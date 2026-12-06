@@ -6847,6 +6847,20 @@ pub(crate) fn call(
                 // at one line when the dex result came back zero.
                 if std::env::var_os("OVELO_NO_MEAS_FIXUP").is_none() {
                     text_height_floor(vm, this);
+                    // Container floor: a dex measure collapsing far below the
+                    // content estimate is bind-timing noise (rows oscillate
+                    // 8/56/156/204) — adopt the estimate instead so the
+                    // collapsed intermediate never reaches layout.
+                    if !children(vm, this).is_empty() {
+                        let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                        let est = content_height_estimate(vm, this, 0);
+                        if est >= 100 && cur < est / 2 {
+                            pseudo_set(vm, this, P_MEAS_H, V::I32(cur.max(est)));
+                            if crate::dbg_flag("OVELO_MEASDBG") {
+                                eprintln!("[measdbg] content-floor h{this} {cur} -> {est}");
+                            }
+                        }
+                    }
                 }
             } else if !cache_hit && !memo_hit && !measuring {
                 // Framework skeleton container — no dex onMeasure
@@ -10892,6 +10906,42 @@ fn direct_edit_child(vm: &Vm, h: u32) -> Option<u32> {
 fn is_text_input_layout(vm: &Vm, h: u32) -> bool {
     let desc = class_of(vm, V::Ref(h));
     desc.contains("TextInputLayout") && direct_edit_child(vm, h).is_some()
+}
+
+/// Host-side content height estimate for a view subtree: the sum of
+/// text-leaf line heights (one per leaf, matching the fallback measure
+/// heuristic) plus the deepest padding chain. Used as a floor for
+/// dex-measured containers whose bind-state-dependent measurement
+/// collapses below what the content physically requires — the RV
+/// thin-row leaf: rows measuring 8px with fully bound text content.
+pub(crate) fn content_height_estimate(vm: &mut Vm, h: u32, depth: usize) -> i32 {
+    if depth > 8 {
+        return 0;
+    }
+    let kids = children(vm, h);
+    let (_, pad_t, _, pad_b) = view_padding(vm, h);
+    if kids.is_empty() {
+        let desc = class_of(vm, V::Ref(h));
+        if desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView") {
+            let ts = view_text_size(vm, h);
+            return (ts * 1.3).ceil().max(1.0) as i32 + pad_t + pad_b;
+        }
+        return pad_t + pad_b;
+    }
+    // Vertical-stack approximation: sum child estimates (the dominant
+    // container shape for list rows).
+    let mut total = pad_t + pad_b;
+    let mut any = false;
+    for c in kids {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 { continue }
+        let est = content_height_estimate(vm, ch, depth + 1);
+        if est > 0 {
+            any = true;
+            total += est;
+        }
+    }
+    if any { total } else { 0 }
 }
 
 /// AOSP contract: a text-bearing leaf never measures zero height — even
