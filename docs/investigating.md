@@ -2272,3 +2272,32 @@ simple coordinate displacement and placement obviously runs (rendering is correc
 Next experiment: identity-pin the root object — log the AndroidComposeView.root object id
 at nodedump time AND inside the hit-test dispatch entry, comparing across navigation.
 
+
+## cont.378 — multi-activity compositing hypothesis DEAD; rows DO materialize (kp296)
+
+- **Window switching works**: CLI main.rs:1404 `*this = h2` correctly rebinds to
+  GroupActivity on startActivity; the kp296 visual toolbar ("Passwords (V2 -
+  KDBX4.0)" + Lock menu) IS GroupActivity's own chrome — the orange field is
+  GroupActivity's theme background, NOT the unlock screen leaking. The
+  multi-activity compositing leaf is closed as dead.
+- **Rows materialize with real content** (kp296 mtrldbg): AppCompatTextView
+  nodes carrying entry data — "user1"×8, "user2"×8, "user3"×4, "Root"×5,
+  "Modified"×13 — materialize repeatedly with vis=1 and plausible frames
+  (e.g. 50x20 for a small label, second column at y-offset 16). Row content is
+  NOT missing; the leaf is purely in final composite ordering/coverage.
+- **Zero mtrldbg lines reference the progress panel** ("database"/"progress"
+  case-insensitive = 0 hits) even though the "Database opened" panel visibly
+  renders — meaning the panel reaches the screen through a path that does NOT
+  materialize its text via the standard walk (popup/overlay compositing or a
+  DialogFragment window whose decor bypasses the activity walk). The overlay
+  popup-skip hardening (guest walk) does not cover it.
+- **stopDialog/dismiss remain 0 hits in kp296** even post-lifecycle-fix —
+  the completion-notification chain (service → listener → fragment observer
+  → stopDialog) still never fires; the lifecycle-flap fix restored LiveData
+  onChanged (37x) but the final dismiss segment needs its own trace.
+- Next concrete steps: (a) METHDBG trace ProgressTaskDialogFragment dismiss /
+  DialogFragment.dismissAllowingStateLoss / FragmentManager transaction
+  removal to find where the chain breaks; (b) verify whether the panel
+  materializes as a popup root (popup_view_roots census in a probe build);
+  (c) FRAMEDBG capture of the composite order — confirm rows paint UNDER the
+  panel or are skipped entirely.
