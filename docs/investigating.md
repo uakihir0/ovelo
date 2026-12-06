@@ -1814,3 +1814,25 @@ measure chain; check whether the weighted-layout second pass fires.
   probes (kp219 post-parse evidence, entry-list screenshot milestone) — the input
   timing in kp224script may be mistuned post-perf-fix; treat visual collapse as a
   rendering bug tracked separately from downstream-flow validation.
+
+## cont.334 — unlock input chain re-lit: typing WORKS, focus fallback works (kp235)
+- KEYDBG decisive: `scan` finds focused_edit=Some(h) via the first_edit_text
+  fallback; `insert` lines show progressive text "t"→"te"→…→"test1234" routed=true.
+  The earlier "type lands nowhere" theory was WRONG — key injection reaches the
+  password field even under the collapsed layout.
+- CASDBG (kp234): the AtomicIntegerFieldUpdater machinery is HEALTHY —
+  resolved=true across JobSupport/DispatchedContinuation/LockFreeTaskQueueCore
+  updaters, CAS+get churning normally. ZERO inFlightTasks lines in the pre-parse
+  phase (expected — actions not launched yet). Slot-mismatch hypothesis NOT
+  supported so far; coroutine machinery itself operates.
+- Remaining unlock leaf: whether the unlock BUTTON TAP at fixed script coords
+  (304,600) still hits the button in the collapsed layout — the layout collapse
+  moves/reshapes targets, so input-script coordinate drift is the prime suspect
+  for parse not starting. Also: kp224script's early taps (45s/70s) were written
+  for the native-picker flow; with OVELO_PICKER_FILE the picker never opens and
+  those taps may mis-navigate (kp235 shows FileDatabaseSelectActivity lingering,
+  "No default database to prepare").
+- Next: (a) rewrite the probe script for the pickerless flow with waitidle
+  markers instead of fixed timings; (b) INPUTDBG the unlock tap target
+  resolution; (c) if the tap hits but parse still doesn't start, trace the
+  unlock button's click listener dispatch.
