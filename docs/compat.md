@@ -10426,3 +10426,40 @@ NEXT: (a) trace Snapshot.apply/advanceGlobalSnapshot ordering around one key to
 determine whether the session snapshot ever applies; (b) if apply fires, the leaf
 is inside the record-versioning read path — then instrument getValue result
 capture to see exactly what the read at the recomposition point returns.
+
+## cont.288 — the visibility mechanism: writes live in mutable snapshots whose apply lands AFTER the recomposition read; intervening backflow writes then win the record chain
+
+Probe: `OVELO_MTRACE="MutableSnapshot;.apply,Snapshot;.apply,advanceGlobalSnapshot,withMutableSnapshot,notifyGlobalSnapshotObservers"` (/tmp/k9apply2.log, 16/16 readbacks). Facts:
+
+1. 71 MutableSnapshot applies, ALL of them AFTER the first key (zero before).
+   They arrive in pairs (`apply <- applyAndCheck`) a few hundred instructions
+   AFTER each pair of keys — e.g. keys at lines 606/614/624, first apply at 628.
+2. `withMutableSnapshot` NEVER fires (0 hits) — the mutable snapshots being
+   applied are not the ordinary recomposition/edit wrappers; they come from
+   nested-snapshot machinery inside the input/edit pipeline.
+3. ANOMALY — input connection churn: readback connection handles rotate every
+   2-3 keys (h71914 → h62656 → h61652 → h60452 → h59454 …): the input connection
+   is being recreated constantly during a single focused typing session.
+4. Combined with the cont.287 ordering (correct write → observed read → empty
+   backflow), the mechanism is now precise: the correct write is recorded inside
+   an unapplied mutable snapshot; recomposition runs BEFORE that snapshot
+   applies and reads the pre-write (empty) global value; the composition then
+   backflows empty writes; when the edit snapshot finally applies, the correct
+   value either lands but is subsequently overwritten by the backflow empty
+   write's own later snapshot generation, or loses the write-write conflict in
+   applyAndCheck. Either way the visible end state is empty — last-writer ordering
+   in the snapshot record chain decides, and the backflow always writes later.
+ROOT QUESTION, final form: why does the edit pipeline's mutable snapshot apply
+lag behind the recomposition it triggers — in correct compose the write is
+visible to the very next read in program order. This is a dex-execution ORDERING
+problem in the coroutine/dispatcher/snapshot interplay: either (a) the apply is
+correctly placed in the edit cycle but the continuation that performs it is
+dispatched late (dispatcher ordering fidelity), or (b) the snapshot is nested
+one level too deep (the edit writes into a child snapshot of the input-session
+snapshot, so it must apply twice before becoming globally visible, and the
+intermediate recomposition reads the un-merged state).
+NEXT: disassemble the edit-chain snapshot usage in K-9's dex — find who calls
+takeNestedMutableSnapshot/takeSnapshot around the EditProcessor apply path and
+where apply is invoked relative to the state write — then compare against AOSP
+expected ordering, and instrument continuation dispatch ordering in ovelo's
+coroutine machinery.
