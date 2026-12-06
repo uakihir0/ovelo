@@ -3845,3 +3845,21 @@ callback fire post-parse? NOTE R8-inlining caveat discovered: trivial
 getters (getLoaded/getFileUri) can be inlined at call sites — their
 zero-entries evidence is meaningless; only non-trivial method entries
 are reliable negative evidence.
+## cont.437 — emission chain verified working end-to-end into the StateFlow; leaf is the collector body
+
+kp404: addServiceListeners/addActionTaskListener fire — registration
+works; DatabaseViewModel$4 (the anonymous ActionTaskListener inside
+DatabaseViewModel) receives onActionStarted 6x pre-parse AND
+onActionFinished 2x POST-parse. kp405: post-parse
+ActionState$OnDatabaseActionFinished.<init> fires 2x — the listener body
+executes and constructs the event; .equals fires 2x — StateFlow
+setValue comparison runs. jadx: the listener does
+mActionState.setValue(OnDatabaseActionFinished(...)); the activity
+collector (DatabaseActivity$onCreate$1) branches on it: FIRST
+showActionErrorIfNeeded(errorCoordinatorView or activity, result) —
+view machinery — THEN DatabaseActivity.this.onDatabaseActionFinished(...)
+which never fires (kp403 zero anywhere). Prime suspect:
+showActionErrorIfNeeded stalls/dies inside the collector body —
+consistent with the whole snackbar/coordinator view-machinery family.
+kp406 RUNNING (EXDBG=DatabaseActivity$onCreate,showActionErrorIfNeeded):
+does the collector emit fire post-parse, does the error-view call enter?
