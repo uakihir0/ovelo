@@ -13389,3 +13389,48 @@ stub site walks host+dex supers, yet the interface-keyed host arm still
 did not catch it — the chain walk or the jdk::call probe for guest
 interface owners needs one more instrumentation round (the repro is
 timing-sensitive: the badge view inflation is not deterministic).
+## cont.469 — static dex analysis corrects the investigation: selection path is architecturally correct; probe-filter artifacts catalogued
+
+ANDROGUARD static disassembly of TextFieldSelectionManager (dex
+re-extracted to /tmp/k9x — wipe-prone; androguard now pip-installed on
+this machine):
+- access$updateSelection reads `state.getLayoutResult()` LAZILY at
+  event time — the correct compose pattern. The manager does NOT cache
+  the layout. The proxy is a stable forwarding wrapper by design (its
+  `value` field updates per measure pass), so proxy-object identity
+  comparisons across generations are meaningless — the cont.466
+  "different object" evidence is partly dissolved.
+- The resolution inputs are verified correct: hold at logical x100 →
+  proxy x68 → multi text-local x52 y20 — geometrically correct for the
+  logical text span x48-104 (~9.4px/char). Inputs right, output zero.
+- FILTER ARTIFACT CORRECTION: the cont.466 "no descent into paragraph
+  internals" was partly a wrong-class filter — the impl class is
+  `AndroidParagraph` (exists in dex, 4 refs), not ParagraphImpl. Whether
+  the descent happens is UNRESOLVED — selE probe with the correct filter
+  hit the cont.468 post-typing timing obstruction again (zero resolution
+  events captured in-window; heavy paint churn dominates).
+
+WHERE THE LEAF NOW STANDS: getOffsetForPosition on the multi receives
+correct coordinates and returns 0. Within the multi/paragraph internals,
+either (a) the vertical-position scan or line lookup miscomputes inside
+the merged-R8 AndroidParagraph — a dex-fidelity bug in a specific
+method, findable by reading its bytecode (androguard now available —
+disassemble AndroidParagraph.getOffsetForPosition and
+getLineForVerticalPosition directly, NO probe needed), or (b) the
+paragraph's line/glyph data structures are empty in the object the
+selection path reaches — requiring the runtime correlation that probe
+timing keeps obstructing. STATIC-FIRST next step: read the two methods'
+bytecode and compare against upstream compose source semantics —
+looking for branching on data that our host text-layout primitives
+(android/text/Layout host impl!) may not populate. NOTE the layout is
+HOST-implemented (android/text/Layout is ovelo host code) — the
+dex-side paragraph queries it through getLineForOffset etc, which the
+selC probe showed returning correct values in the FORWARD direction —
+so check whether the host Layout implements the methods the REVERSE
+resolution needs (getLineForVertical, getLineLeft/Right, primary
+horizontal scans) faithfully. This is now the prime suspect class:
+host-layout reverse-lookup fidelity, not dex capture.
+
+All committed through 9bb22235; gates 6/6 green; dexrt 298/298;
+framework 26/26.
+
