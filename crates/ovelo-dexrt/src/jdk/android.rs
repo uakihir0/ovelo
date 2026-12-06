@@ -16537,13 +16537,27 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     // final value came from (AOSP getResourceValue).
                     let mut res_id = 0;
                     for _ in 0..8 {
-                        if !resolve_refs || ev.data_type != 0x01 {
+                        if !resolve_refs {
                             break;
                         }
-                        res_id = ev.data;
-                        match vm.apk_res.as_ref().and_then(|r| r.entry_value(ev.data)) {
-                            Some(next) => ev = next.clone(),
-                            None => break,
+                        if ev.data_type == 0x01 {
+                            res_id = ev.data;
+                            match vm.apk_res.as_ref().and_then(|r| r.entry_value(ev.data)) {
+                                Some(next) => ev = next.clone(),
+                                None => break,
+                            }
+                        } else if ev.data_type == 0x02 {
+                            // TYPE_ATTRIBUTE: `?attr/foo` values re-resolve in
+                            // the same theme when resolveRefs is set — AOSP
+                            // resolveAttributeReference recurses on these.
+                            match view::theme_attr_entry(vm, ev.data) {
+                                Some(next) => {
+                                    ev = next.clone();
+                                }
+                                None => break,
+                            }
+                        } else {
+                            break;
                         }
                     }
                     if let Some(tv) = args.get(2).copied() {

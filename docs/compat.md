@@ -11659,6 +11659,23 @@ coroutine-stack scan fix). Blast-radius limits and resurrection
 criteria per cont.205 stand unchanged; flat-slot/GC dismissals not
 reopened (no new evidence).
 
+cont.311 — resolveAttribute TYPE_ATTRIBUTE chase + framework seed extension
+
+After the framework seeding, wikipedia's remaining crash was
+`Attribute not found ID=0x7f040569` in NotificationButtonView — material's
+resolveOrThrow chain. The attr resolves in the theme to a TYPE_ATTRIBUTE
+value (dt=0x2) pointing at the framework attr
+`selectableItemBackgroundBorderless` (appcompat's compat→framework bridge),
+but `Resources$Theme.resolveAttribute` only chased TYPE_REFERENCE (0x01)
+values when resolveRefs was set, returning the raw attribute reference
+instead of the final value. AOSP resolveAttributeReference recurses on
+TYPE_ATTRIBUTE values in the same theme — implemented. The framework attr
+itself resolves through the seeded framework theme items, extended with
+selectableItemBackground(-Borderless) touch-feedback drawable references.
+After: wikipedia boots with zero crashes. (Probe note: cold-boot 3-line
+readings on multi-dex apps are cranelift AOT compile cost after a rebuild
+invalidates the cache — verify with a warm second boot before treating as
+a regression.)
 ## cont.330 — tap-position → text-offset mapping: mid-text caret placement works end-to-end
 
 The last input-editing gap closed: taps inside an editable now position
