@@ -3618,3 +3618,24 @@ of h60468/h63099/h71106 in a VIEWDBG probe (parents!). If they're not
 the progress dialog, the dismiss chain is irrelevant to the cover and
 the real question is what those panels are (possibly the database-open
 confirmation dialog or a fragment).
+
+## cont.424 — RESUME POINT 7: action states construct + flow machinery processes them
+
+kp373 (EXDBG=OnDatabaseAction): OnDatabaseActionFinished.<init> 2x,
+equals() calls on all states — setValue + StateFlow pipeline run.
+INCONCLUSIVE whether the activity collector emits (filter couldn't see
+emit()). NEXT PROBE (decisive, run first): EXDBG=DatabaseActivity$onCreate
+— catches every collector emit in the activity; count emit(ActionState)
+vs emit(ProgressTaskState) invocations and whether the Finished branch
+runs. If the collector never fires despite states being set: the leaf is
+in the repeatOnLifecycle/flow-collection activation for GroupActivity
+(the lifecycle-state gating — remember the flapping fix cont.38x: check
+registry state actually reaches RESUMED for the new activity AND the
+collector restart logic). If it fires and branches run: the leaf is in
+the dialog view removal itself. IN PARALLEL the big open question from
+cont.423: what ARE the three 'Database opened' panels — parent chain
+stalls at LinearLayout h60466 with no further attach lines in the log
+window; better probe: VIEWDBG + grep 'addView' lines mentioning the
+panel container handles to walk full ancestry. ALSO: mActionRunning is
+never visibly incremented in jadx service code — the stopped-emission
+mystery suggests dex/jadx blindness; treat empirical probes as truth.
