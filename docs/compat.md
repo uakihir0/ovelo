@@ -10899,3 +10899,34 @@ inside AndroidComposeView. Whether taps reach the correct composable with
 correct coordinates inside the dex tree is unverified — compose-internal
 pointer input processing is the next investigation leaf, and it blocks all
 end-to-end typing re-validation.
+
+## cont.300 — navigation coordinate model validated + typing-verify re-validated as honest FAIL; consolidated state of the interactive-compose investigation
+
+Empirical validation this unit (all captures visually verified):
+- Level-1 navigation (Get-started splash) DOES advance in the current build —
+  non-deterministically. y-scan probe (/tmp/k9scan.png) and a stock-script run
+  (/tmp/tv-v2-1.png) both reached the Add Account screen. dead-center single
+  taps often fail; the advance is the documented race, not a hard wall.
+- Level-2+ (Add an email account -> account-setup form) is the parallel-session
+  leaf (investigating.md cont.256-257): post-navigation hit-test traversal runs
+  fully but surfaces zero pointer-input entities; nodes exist/attach/insert yet
+  the entity search never finds them. Suspect: aggregateChildKindSet propagation
+  in NodeChain.structuralUpdate or coordinator-chain reuse mismatch. The
+  coroutine-resumption theory was RETRACTED (resumption healthy, 313/run) —
+  do not reopen it.
+- typing-verify.sh with detector v2 now fails honestly: tv-v2-1 run — 16/16
+  keystroke input events fired, capture stuck on Add Account, exit 2 with the
+  new screen attribution ("navigation stuck on welcome-or-addaccount"). The
+  harness distinguishes navigation-stuck (exit 2) from field-empty (exit 1).
+- tools/k9-typing-script.txt rewritten with calibrated coordinates:
+  get-started (173,448), add-email-account (156,239), field focus (133,331),
+  each triple-tapped in time-layered order — wrong-screen taps land on empty
+  areas by construction.
+- Monitor-noop race theory examined and DROPPED: dex execution is
+  green-threaded on a single host thread (worker_thread is a logical handle,
+  no OS-thread fanout for dex), so interleaving inside non-suspending
+  synchronized critical sections cannot occur; monitors-as-noops are sound.
+
+The interactive-compose end-to-end validation (typed text visibly rendered in
+the field) remains UNPROVEN in the current build pending the hit-test entity
+leaf. Ground truth that it once worked: docs/captures/k9-typed-text.png.
