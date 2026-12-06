@@ -1793,3 +1793,24 @@ specs in the measurement chain (kp216 evidence: width spec cycling E300→E61→
 pass never arrives or arrives with the memo serving the zero result).
 Next: FRAMEDBG probe mapping the unlock-screen TextInputEditText/TextInputLayout
 measure chain; check whether the weighted-layout second pass fires.
+
+## cont.333 — unlock collapse: layout-stage clipping, not measure (kp232/kp233)
+- tilw-check fixup IS reached (fires 40x) but width floor can't help: the TIL is
+  offered AT_MOST/0 — the offer itself is the collapse artifact, propagated DOWN
+  from ancestors. Zero-width offers are partly NORMAL (LinearLayout weight first
+  pass, ActionMenuView overflow) but here hit leaf content views too.
+- OVELO_UNDEAD_SPEC experiment (rewrite AT_MOST/0 → UNSPEC at measure entry,
+  merged env-gated): leaf content then measures nonzero (cur 89-100) yet final
+  TIL frame stays 12x33 — the clip happens at LAYOUT time in the parent, not at
+  measure. The circular chain: ancestor wrap measured narrow (padding-only 12px)
+  before children could measure intrinsic — chicken-and-egg downward.
+- Next hypothesis: fix must propagate intrinsic minimum UPWARD — wrap_content
+  containers in the broken chain measured padding-only because at THEIR measure
+  time the zero-offer hadn't been rewritten. Root cause still open: where the
+  first zero/nonzero oscillation enters the chain (measure pass ordering).
+- EditText sizes mixed: 264x96 healthy, 264x8/0x29/36x47 squished — same systemic
+  circular wrap/match feedback documented in cont.332.
+- Pivoted validation strategy: unlock+parse end-to-end already proven in earlier
+  probes (kp219 post-parse evidence, entry-list screenshot milestone) — the input
+  timing in kp224script may be mistuned post-perf-fix; treat visual collapse as a
+  rendering bug tracked separately from downstream-flow validation.
