@@ -4032,3 +4032,27 @@ probe: stderr-log every sqlite exec failure with the SQL text, then run F-Droid
 and look for workdb DDL errors. JNI-offload merged from main (sigaltstack fix,
 cont.472) does not change the feed-empty outcome by itself; feed leaf is still
 composition starvation per cont.475/476.
+
+## cont.449 (this session): emoji JSON parse failure is STREAMING-path, not string-path
+Live probe of the F-Droid worker chain (post UTF-16 length/charAt/substring fixes,
+all verified present in lang.rs) shows the snake repro STILL fails end-to-end:
+`JsonDecodingException: Expected comma after the key-value pair at path: $['en-US']`
+for input {"en-US":"Worm 🐍"} — at UTF-16 offset 17 (the closing quote), i.e. the
+lexer position after consuming the string value is off by exactly one surrogate
+unit — the SAME signature the string-path length fix eliminated for string input.
+Key discriminating evidence: OVELO_DUMP_READER captures NOTHING — StringReader is
+never constructed for this content, so the parse does not go through a materialized
+string reader. Remaining candidates: (a) kotlinx stream lexer over InputStreamReader
+(Chars payload path in io.rs — read(char[],off,len) verified correct for UTF-16
+units but check skip/mark/reset interplay: lexer may use mark/reset around string
+consumption and Chars mark is a single slot), (b) the UTF-8 decode of the byte
+stream itself corrupting/splitting the snake's 4-byte sequence
+(from_utf8_lossy inserts U+FFFD at split boundaries — position shift would then
+depend on chunking), (c) okio Buffer/charset decode path bypassing
+InputStreamReader entirely. Discriminating probe: dump the InputStreamReader Chars
+payload (add OVELO_DUMP_READER coverage to the InputStreamReader branch) and diff
+the bytes around the snake against the genuine index bytes. Also in the same log:
+`WM-WrkDbPathHelper: Renaming /data/local/ovelo/databases/androidx.work.workdb to
+/data/local/ovelo/no_backup failed` — workdb migration target unimplemented;
+workdb staying 0 bytes may be fallout (WorkManager falls back on real Android, but
+verify ovelo's rename failure doesn't abort the migration open path).
