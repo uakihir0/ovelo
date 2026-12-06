@@ -13354,3 +13354,15 @@ stub site walks host+dex supers, yet the interface-keyed host arm still
 did not catch it — the chain walk or the jdk::call probe for guest
 interface owners needs one more instrumentation round (the repro is
 timing-sensitive: the badge view inflation is not deterministic).
+
+cont.335 — AssetFileDescriptor shadowing regression caught + getStartOffset
+
+The #655 batch added a small AssetFileDescriptor arm early in the
+dispatch chain — unknowingly shadowing the mature shared
+Parcel/AssetFileDescriptor arm (createInputStream with real bytes,
+getFileDescriptor, open) further down. fossify filemanager regressed
+to 6 stubs in the post-merge catalog sweep. The duplicate arm is gone;
+getStartOffset joined the shared arm. Both filemanager and 2048 boot
+zero-stub again. Lesson recorded: the else-if dispatch chain makes
+every new arm a potential shadow — grep for existing class arms before
+adding one.
