@@ -4023,6 +4023,7 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/ApplicationInfo;", "metaData")
+        | ("Landroid/content/pm/ServiceInfo;", "metaData")
         | ("Landroid/content/pm/ActivityInfo;", "metaData") => Some(
             pseudo_get(vm, h, crate::jdk::android::P_METABUNDLE).unwrap_or(V::Ref(0)),
         ),
