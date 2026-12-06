@@ -3592,3 +3592,29 @@ NEXT: probe EXDBG=OnDatabaseActionFinished or hideProgress / dismiss /
 ProgressTaskDialogFragment to see how far the chain gets. kp371.ppm
 conversion script (pure-python png) lives in shell history — reuse:
 P6 header, convert rows to png, read.
+
+## cont.423 — RESUME POINT 6: progress-state collector emits 2x but Show NEVER constructed
+
+kp372 (EXDBG=ProgressTask): DatabaseActivity$onCreate$1$1$3$1.emit fires
+2x (progress-state collector alive — initial Hide replay) but
+**ProgressTaskState$Show.<init> NEVER appears** — show() never runs even
+though onActionStarted fires 12x service-side. So either (a) the
+ACTION-state observer (mActionState, a different collector) never fires
+in GroupActivity so show()/hide() are never invoked — meaning the
+visible 'Database opened' panels come from a DIFFERENT path than
+ProgressTaskViewModel (perhaps unlock-era remnants or a dialog fragment
+shown directly), or (b) Show construction happens through a path EXDBG
+misses. KEY JADX FACTS: hide() is ONLY triggered by the
+OnDatabaseActionStopped branch; onDatabaseActionFinished is an empty
+hook in DatabaseActivity (subclass-overridden); the service NEVER emits
+onActionStopped in normal flow per jadx — yet real keepassdx dismisses,
+so emission must exist in a form jadx hides (synthetic accessors,
+binder inner class — mActionRunning is never even incremented in
+visible service code!). NEXT PROBES in order: (1) EXDBG=OnDatabaseAction
+to see if the action-state observer/collector fires in GroupActivity;
+(2) identify what actually inflates the 'Database opened' panels —
+they might not be progress-task UI at all: grep the view tree ancestry
+of h60468/h63099/h71106 in a VIEWDBG probe (parents!). If they're not
+the progress dialog, the dismiss chain is irrelevant to the cover and
+the real question is what those panels are (possibly the database-open
+confirmation dialog or a fragment).
