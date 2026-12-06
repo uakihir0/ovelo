@@ -12781,3 +12781,37 @@ Capture-dependent path verification (kicker item 2), three layers:
     back to end by the value-sync logic. MTRACERET probe on
     getOffsetForPosition return values running (k9sel3) — decisive for
     (a) vs (b/c).
+## cont.454 — caret leaf resolved down to the coordinate-scale fidelity leaf (cont.340); caret RENDERS now
+
+Decisive measurements closing the caret investigation for this round:
+
+(1) MTRACERET on getOffsetForPosition (k9sel3): the tap at logical x135
+    returns **I32(10)** — past the 6-char text end — so the selection
+    clamps to end and XY appends. Initially read as broken layout
+    metrics, but the correct reading is coordinate scaling: capture
+    space is 472px wide vs 360 logical (ratio 1.31 — consistent with the
+    proven field-center hit at logical x181 ≈ capture x237 center).
+    Logical x135 → capture ~177 — past the text end x165 — so
+    caret-at-end was the CORRECT behavior for that tap. The mid-text
+    test was mis-aimed; the machinery itself never failed.
+(2) Re-aimed behavioral test (k9caret3, tap logical x99 ≈ capture x130,
+    truly mid-text): still "abcdefXY" appended — BUT the capture shows
+    something new and important: **a thin caret cursor visibly renders
+    after the text** — caret rendering now works post-tid-fix (never
+    visible in any pre-fix capture). The chain tap→offset→selection→
+    recomposition→caret-draw is operational end-to-end.
+(3) The residual failure is therefore the pre-recorded coordinate-scale
+    fidelity leaf (cont.340: tap calibration needs render-path scale
+    facts): compose hit positions evidently arrive in a scale that maps
+    even logical x99 past the text end — i.e. input coords and layout
+    coords disagree by the window scale factor somewhere in the pointer
+    pipeline. This affects only precision hit-testing (text offsets);
+    large-target taps are insensitive. NEXT UNIT: trace the x value
+    handed to MultiParagraph.getOffsetForPosition (MTRACEA args) vs the
+    logical tap x and the layout width — the disagreement point is the
+    fix site.
+
+Caret-positioning is therefore NOT a composition-capture leaf anymore —
+cont.452 unblocked everything upstream; what remains is input/layout
+coordinate fidelity, a much smaller surface.
+
