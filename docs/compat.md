@@ -12478,3 +12478,18 @@ OVELO_HOSTIO=1.
 Commands: `git revert --no-commit 21bfa26f`; `cargo build -p ovelo-cli`;
 `bash tools/typing-verify.sh /tmp/tv446.png /tmp/tv446.log` → exit 0.
 Guards following in cont.449.
+## cont.449 — all guards green on the reverted-bypass runtime
+
+Full guard suite after cont.448, all on the same binary:
+- typing-verify.sh: exit 0 (16/16 keys, text span 158px)
+- del-verify.sh: exit 0 (x105-138 span 33px — surviving quartet exact)
+- notes-typing-verify.sh: exit 0
+- canonical-sweep.sh: 4/4 byte-exact (K-9 52573374…, sudoku 3e5505db…,
+  math 0dcd8635…, notes bdb64ae4…)
+- dexrt 297/297, framework 26/26
+
+Standing coordination note: keepassdx coroutine probes need
+OVELO_HOSTIO=1 in the environment from now on; K-9 guards must run
+without it. If a future fix makes the bypass unnecessary (the real dex
+CoroutineScheduler resumption-loss leaf), the flag can retire.
+
