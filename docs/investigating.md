@@ -3975,3 +3975,15 @@ cont.466 — NOTLS test inconclusive (process dies at 47 lines even before any J
 cont.467 — kp446 inconclusive (probe simply too slow to reach crypto in 70s — normal startup progression, no crash — earlier "process died" reads were partly timeout artifacts). kp447 launched with 150s budget, TLSSTEP bisect active — next window: read which tlsstep line is last before the stall/crash. REMINDER: offload is opt-in (OVELO_JNI_OFFLOAD=1) on main — safe. Tests unverified since the offload commit — run cargo test -p ovelo-dexrt --lib FIRST.
 
 cont.468 — kp447 DECISIVE bisect: TLS setup COMPLETES on the offload thread — "tls-ok pre-call" prints — so with_guest_tls_at is innocent. The stall is INSIDE the native call itself: argon2 never reaches its internal pthread-spawn phase (0 'guest pthread start'). NOTE: host TPIDR pre-swap on the spawned thread reads 0x1 (clobbered garbage — vs 0x0 on interpreter threads — both are invalid pthread pointers, but the >= 0x1000 guard means neither gets saved as host TPIDR — probably fine). PRIME SUSPECT for next window: how does the runtime interpose/handle pthread_create from guest .so code — the argon2 parallel KDF spawns workers via pthread_create — if that path resolves into the RUNTIME's interposition (the '[tls] guest pthread start' print comes from somewhere — find it — probably a JIT thunk or a patched import), the interposition may depend on interpreter-thread state or may itself call into machinery that deadlocks when the originating thread is a bare spawned thread. Read the pthread_create interposition in native.rs FIRST next window. Tests green 298/298. Offload is opt-in safe on main. kp447 full log retained in /tmp.
+
+## cont.446 — chompass keyset write path fully decoded (disassembly of Lfm.e)
+
+The obfuscated Tink flow in `Lfm.e()Lnq3;` (classes.dex):
+1. `v5` = Llr3 keyset protobuf object; `keyset.e()` (Lv1;->e()[B, protobuf-lite generated serialize) produces cleartext bytes
+2. `ma.a(bytes, empty_aad)` encrypts with master key → ciphertext v7
+3. `ma.b(v7, empty_aad)` decrypts back → v8 (self-test round trip)
+4. `Llr3.E(v8, n12)` re-PARSES decrypted bytes as protobuf — verification decode
+5. `parsed.equals(original)` — the master-key self-test comparison
+6. only then: wrap ciphertext in EncryptedKeyset (Lsw1) protobuf via Lfb0.m byte-string copy, serialize, hex-encode with Ltc1.U, putString+commit to SharedPreferences
+
+"cannot encrypt keyset" throws when any of steps 1-5 throws or the equals fails. Since the cipher round trip itself is verified working (5-arg doFinal streams correctly), the remaining suspects are the protobuf-lite encode/decode machinery of generated message classes (Llr3/Lir3/Lkr3/Lsw1, runtime base Lxm2/Lkm2, byte-string Lfb0/Lcb0): field write/read, varint, tag packing, or the generated equals. NOTE cont.445's wire-assembly mystery is SOLVED (5-arg doFinal). Next probe: trace the serialized byte length/content of step 1 vs the parse position where the invalid-tag read happens (throw inside Llr3.E or its nested readers).
