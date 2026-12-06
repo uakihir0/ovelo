@@ -13280,4 +13280,46 @@ the leaf is (b) internal layout data; if the inner computation returns
 correct intermediate values but the outer composes zero, the leaf is in
 the flag-handling branch (a). Filter strings exist in the dex —
 verified getWordBoundary/getLineStart/getLineEnd all present.
+## cont.466 — resolution never descends: MultiParagraph returns 0 without delegating — paragraph list empty in queried object
+
+Probe k9selC (878 lines, wiped) with inner-resolution tracing:
+- Forward lookups (caret rendering) are CORRECT and populated:
+  getHorizontalPosition for offset 6 returns F32(52.8) — matching 6
+  chars of layout geometry; getLineForOffset returns line 0 correctly
+  for single-line text. The rendering-time layout internals are sound.
+- BUT across the entire run only 3 MultiParagraph.getOffsetForPosition
+  entries exist (early focus taps + the hold at line 688) and NONE of
+  the inner delegation methods — getLineForVerticalPosition,
+  ParagraphImpl/Paragraph.getOffsetForPosition — EVER fire. In compose
+  the multi-paragraph resolution always descends into the paragraph for
+  the vertical position; it can only return without descending when its
+  paragraph-info list is empty (or the vertical-position scan finds no
+  line and clamps — which still fires line lookups).
+- The queried multi object at the hold (h69918) is a DIFFERENT object
+  from the rendering layout chain (h69677/h69823/h69849-era) — so the
+  selection path resolves against a multi that is not the one rendering
+  the text. Combined with the empty-descent behavior: the resolution
+  target has no paragraph data — either a stale empty-generation object
+  captured upstream (the TextLayoutResultProxy h84609-era differed from
+  the caret path's proxies too) or a wrongly-shared pristine instance.
+
+NEXT PROBE PRECISE (final discriminator): trace the paragraph-count/
+intrinsics read inside MultiParagraph.getOffsetForPosition — filter
+"getParagraphCount,paragraphInfoList,MultiParagraph;.getLineCount" with
+MTRACERET — during a hold. If count is 0, capture WHICH object the
+caret path uses vs the selection path (both fire getOffsetForPosition —
+correlate receiver handles in one run) — if the receivers differ, the
+leaf is upstream object-capture in the TextFieldSelectionManager/
+pointer-input path after all (not the state — cont.465 proved the state
+propagates; the capture is of the RESOLVED layout object reference
+inside some composition lambda). If receivers are the same object,
+the paragraph data itself never populates in any multi — contradicting
+correct caret resolution — so receivers differing is the expected
+outcome; that outcome localizes the fix to the lambda capture chain.
+
+METHODOLOGY RULES BANKED: (1) MTRACERET filters must use the bare method
+substring — ret lines print `Class;;.method` with doubled semicolon;
+(2) verify method-name existence in the dex binary before interpreting
+zero MTRACE hits as evidence — R8 inlines trivial delegation accessors;
+(3) logical→capture coordinates are pure offsets (+56x/+70y), no scale.
 
