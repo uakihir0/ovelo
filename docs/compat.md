@@ -13341,3 +13341,16 @@ chain (state propagation already exonerated per cont.465).
 All work committed through f233ba8f; gates 6/6 green; dexrt 298/298;
 framework 26/26.
 
+
+cont.334 — Drawable.onStateChange host impl; interface-inherited-resolution leaf
+
+antennapod's BadgeDrawable exercises two distinct resolution paths:
+super.onStateChange resolves cleanly to the framework declaration (now
+implemented — returns false per AOSP) while TextDrawableHelper's
+invoke-interface of getState lands on the abstract interface methodref
+because the implementation is inherited from framework Drawable rather
+than declared in guest dex. The receiver-class retry fallback at the
+stub site walks host+dex supers, yet the interface-keyed host arm still
+did not catch it — the chain walk or the jdk::call probe for guest
+interface owners needs one more instrumentation round (the repro is
+timing-sensitive: the badge view inflation is not deterministic).
