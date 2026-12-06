@@ -1962,3 +1962,18 @@ state transitions, which is a separate large feature.
   leaves, regression test text_height_floor_lifts_zero_measured_text_leaf,
   282/282). kp252 probe validates whether rows now hold their height and
   the TIL chain heals.
+
+## cont.343 — measure systemic evidence (kp253-255)
+- text_height_floor confirmed active (25 fires in kp253) — dex measures do NOT
+  error (measure-err count zero in kp255), yet rows/edit views never log
+  setMeasuredDimension — meaning their measure results come from fallback or
+  memo paths, not completed dex passes.
+- RV (h2657) measured height oscillates wildly: 0x3fffff33 (garbage negative
+  masked into 24 bits — LinearLayoutManager arithmetic overflow), 0x240 (576,
+  correct), 0x1b3 (435). The garbage pass poisons child measurement.
+- memo-hit serves 360x0 for the root CoordinatorLayout — a dex-measured zero
+  from an early pass (before async content) legitimately enters the memo and
+  invalidation does not re-fire when content arrives: THE systemic leaf —
+  the invalidation cascade does not reach memo-cached zero measurements.
+- Rows measured correct 156px exactly once then collapse to 8px permanently;
+  the stable state is the collapsed one.
