@@ -8910,12 +8910,98 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
 }
 
 /// Insert or replace a key entry in the shared AndroidKeyStore singleton.
+/// Keystore entries persist next to the shared_prefs so master keys
+/// survive restarts — EncryptedSharedPreferences keysets are ciphertext
+/// at rest in the prefs xml and unopenable otherwise. Format: u32 count,
+/// then per entry len-prefixed alias/algorithm/key bytes.
+fn keystore_path(vm: &mut Vm) -> std::path::PathBuf {
+    fspath(vm, "/data/local/ovelo/keystore.bin")
+}
+
+fn keystore_persist(vm: &mut Vm, h: u32) {
+    let entries = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries
+            .iter()
+            .filter_map(|(k, v)| {
+                let alias = sv(vm, *k)?;
+                if let V::Ref(kh) = v {
+                    if let Some(Obj::Host {
+                        state: HostState::Key { algorithm, bytes },
+                        ..
+                    }) = vm.heap.get(*kh)
+                    {
+                        return Some((alias, algorithm.clone(), bytes.clone()));
+                    }
+                }
+                None
+            })
+            .collect::<Vec<_>>(),
+        _ => return,
+    };
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    for (alias, alg, bytes) in &entries {
+        for part in [alias.as_bytes(), alg.as_bytes(), bytes.as_slice()] {
+            buf.extend_from_slice(&(part.len() as u32).to_le_bytes());
+            buf.extend_from_slice(part);
+        }
+    }
+    let path = keystore_path(vm);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, buf);
+}
+
+/// Hydrate the keystore map from disk on first use in a process.
+fn keystore_load(vm: &mut Vm, h: u32) {
+    let path = keystore_path(vm);
+    let Ok(buf) = std::fs::read(&path) else { return };
+    let mut pos = 0usize;
+    let take = |buf: &[u8], pos: &mut usize| -> Option<Vec<u8>> {
+        let len = u32::from_le_bytes(buf.get(*pos..*pos + 4)?.try_into().ok()?) as usize;
+        *pos += 4;
+        let out = buf.get(*pos..*pos + len)?.to_vec();
+        *pos += len;
+        Some(out)
+    };
+    let Some(count) = take(&buf, &mut pos).map(|c| u32::from_le_bytes(c.try_into().unwrap_or_default())) else {
+        return;
+    };
+    for _ in 0..count {
+        let (Some(alias), Some(alg), Some(bytes)) = (take(&buf, &mut pos), take(&buf, &mut pos), take(&buf, &mut pos)) else {
+            break;
+        };
+        let Ok(alias) = String::from_utf8(alias) else { continue };
+        let key = host(
+            vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: String::from_utf8(alg).unwrap_or_else(|_| "AES".into()),
+                bytes,
+            },
+        );
+        let av = jstr(vm, &alias);
+        if let Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            entries.push((av, key));
+        }
+    }
+}
+
 pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
     let ks = fw_singleton(vm, "Ljava/security/KeyStore;");
     let av = jstr(vm, alias);
     if let V::Ref(h) = ks {
         // Entries live in the store's HostState::Map — upgrade the state
-        // on first use (singleton is allocated Empty).
+        // on first use (singleton is allocated Empty), hydrating any
+        // persisted entries first.
         let needs_init = matches!(
             vm.heap.get(h),
             Some(Obj::Host {
@@ -8925,6 +9011,7 @@ pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
         );
         if needs_init {
             replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
+            keystore_load(vm, h);
         }
         let aliased: Vec<bool> = match vm.heap.get(h) {
             Some(Obj::Host {
@@ -8950,10 +9037,25 @@ pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
             keep.push((av, key));
             *entries = keep;
         }
+        keystore_persist(vm, h);
     }
 }
 
 fn keystore_lookup(vm: &mut Vm, h: u32, alias: &str) -> Option<V> {
+    // First lookup in a process hydrates persisted entries — an app that
+    // reads its master key before ever generating one in this session
+    // must still find it.
+    let uninit = matches!(
+        vm.heap.get(h),
+        Some(Obj::Host {
+            state: HostState::Empty,
+            ..
+        })
+    );
+    if uninit {
+        replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
+        keystore_load(vm, h);
+    }
     if let Some(Obj::Host {
         state: HostState::Map(entries),
         ..
