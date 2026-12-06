@@ -2029,3 +2029,15 @@ state transitions, which is a separate large feature.
   layout pass does not re-run for the rebound row (timing in the
   cooperative VM), OR the row measure must not be adopted while the bind
   is in flight.
+
+## cont.348 — second-pass falsified too (kp261); leaf is dex-vs-fallback divergence
+- OVELO_MEAS_SECOND_PASS=1: rows still collapse 156 -> 8 permanently.
+  Re-measuring with final child dims does NOT heal — therefore the correct
+  156 measurement almost certainly comes from the HOST FALLBACK leaf
+  measure (which reserves proper line heights), while the dex
+  ConstraintLayout/LinearLayout measure consistently computes the
+  collapsed value for the same bound content. The leaf is inside the dex
+  measure computation itself — what it reads (child measured dims, text
+  metrics, or constraint solver inputs) differs from what the fallback
+  assumes. Next instrumentation: per-row comparison log of measured
+  heights as produced by fallback vs dex paths for the same handle.
