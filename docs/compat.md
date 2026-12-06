@@ -12596,3 +12596,23 @@ coroutine-resumption root the parallel session is actively working
 windows, cancellation-churn investigation); do not duplicate — re-probe
 composition re-entry counts when their cancellation/resumption fix
 lands. My lane's input/editing surface is complete and fully gated.
+
+cont.317 — color selector XML resolution + files leaf partial analysis
+
+`resolve_color_id` now handles res/color/*.xml selector resources: when
+an arsc string value is a file path rather than a color literal, the
+binary XML is parsed (via the existing document() cache) and the
+resting-state item — first `state_*`-free `<item>` in document order,
+falling back to the first item — supplies the color, with references
+chased through the existing resolution loop. Complements the drawable
+selector path (vector::render_selector) on the color side; regression-
+clean, 297 tests pass.
+
+files app follow-up: the onCreate ColorStateList NPE is NOT the
+selector-XML gap — THEMEDBG shows the TypedArray resolves against
+`theme=0x0` (no theme context) so even defined attrs miss
+(125 miss lines/probe). Next leaf: provenance of theme-less TypedArrays
+in the obtainStyledAttributes(AttributeSet,…) path — why the array
+carries no theme when the activity context has one. Downstream
+consumeRestoredStateForKey crashes are cascade of the onCreate failure
+(lifecycle never reaches CREATED).
