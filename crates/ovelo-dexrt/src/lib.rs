@@ -13652,6 +13652,7 @@ fn tapview_center_accumulates_ancestor_offsets() {
     assert_eq!(vm.view_center_by_text("nonexistent"), None);
 }
 
+#[test]
 fn measure_memo_invalidated_by_layout_request() {
     let (bytes, _ix) = build(&[C {
         ext: false,
