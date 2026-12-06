@@ -2060,3 +2060,13 @@ state transitions, which is a separate large feature.
   re-measures it at EXACTLY/48 and the collapse self-cements. The initial
   degenerate measurement still originates upstream (remaining-space
   arithmetic reading garbage during the RV layout pass).
+
+## cont.351 — rowsmall tracer zero: collapse is not a dex-measure product (kp263)
+- Zero rowsmall hits: the collapsed row heights are NOT produced by completed
+  dex LinearLayout measures. Combined with COLLAPSE evidence (dex writes
+  156 -> 48 on ConstraintLayouts DO occur) the row LinearLayout 8px frames
+  must come from the LAYOUT pass reading degraded measured-height state
+  (memo/stale/zero reads), not from fresh measurement. Next instrumentation:
+  log getMeasuredHeight reads of row handles during layout passes — the
+  corruption is in the read path or in what state persists, not in measure
+  arithmetic.
