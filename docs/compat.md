@@ -12139,3 +12139,18 @@ what recomposition observes afterwards. next: MTRACERET on the compose
 state read in the post-delete frame vs the generation of the last write.
 
 >>>>>>> origin/main
+## cont.353 — SNAPFAST=1 control: navigation stalls at Add Account (visual re-proof of the inversion)
+
+Ran the del script under OVELO_SNAPFAST=1 as a control experiment for the
+stale-read hypothesis; captures docs/captures/k9-snapfast-navstall.png
+(pre and post identical) show the run stalled on the level-2 Add Account
+screen — the pill tap never navigated to the email field. The DEL leaf
+could not be probed under snapfast at all, which is itself direct visual
+reconfirmation of the cont.343 inversion mechanism: with read-observation
+starved, the pill's navigation write never invalidates the nav host, so
+post-nav destinations never compose. The snapfast control for the delete
+leaf is therefore inconclusive by construction — the dex read machinery
+must be traced in the default (non-accelerated) configuration, e.g. by
+composing a state-read generation probe inside dexrt rather than by
+toggling the bypass.
+
