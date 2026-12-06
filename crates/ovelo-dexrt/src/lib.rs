@@ -16,7 +16,7 @@ mod res_attrs;
 mod value;
 
 pub use aot::Aot;
-pub use jdk::android::flush_fragment_lifecycle;
+pub use jdk::android::{flush_fragment_lifecycle, meta_bundle, P_METABUNDLE};
 pub use jdk::view::{
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, fire_global_layout, fire_pre_draw, is_popup_root,
     mark_content_frame_layout_done, mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,

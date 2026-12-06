@@ -19099,7 +19099,7 @@ fn app_info(vm: &mut Vm) -> V {
 
 /// Pseudo key for the manifest `<meta-data>` Bundle attached to
 /// ApplicationInfo/ActivityInfo host objects.
-pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
+pub const P_METABUNDLE: u32 = u32::MAX - 1020;
 pub(crate) const P_APP_UID: u32 = u32::MAX - 1175;
 pub(crate) const P_APP_COMPONENT_FACTORY: u32 = u32::MAX - 1176;
 pub(crate) const P_STATS_CODE_SIZE: u32 = u32::MAX - 1177;
@@ -19113,7 +19113,7 @@ pub(crate) const P_STATS_EXTERNAL_OBB_SIZE: u32 = u32::MAX - 1184;
 
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).
-pub(crate) fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
+pub fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
     let entries = vm.manifest_meta_data.clone();
     meta_bundle_entries(vm, owner, &entries)
 }
