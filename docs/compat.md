@@ -10968,3 +10968,21 @@ canonical sweep 3/3 byte-exact (K-9 52573374, sudoku 3e5505db, fossify.math
 (false-positive-free), typing-verify keystroke counting fix + screen
 attribution (exit 2 = navigation-stuck with screen identification,
 exit 1 = field-empty), backspace-verify rightmost-x deletion metric.
+
+## cont.303 — bytecode-level elimination: NodeChain.structuralUpdate has no switch opcodes; lottery validation blocked by level-1 race
+
+Static analysis of K-9 classes.dex (custom dex parser, method-level
+disassembly): `NodeChain.structuralUpdate` (code_off 0x34cb5c, 970 code
+units, 37 registers, 25 branches) contains ZERO packed/sparse switch
+opcodes — control flow is if/goto chains. The packed-switch wrong-case
+family (cont.275-279) is eliminated as a suspect for the hit-test entity
+leaf. `syncCoordinators` likewise switch-free. The entity-propagation
+defect, whatever it is, lives in straight-line/branchy dex execution or
+the data flow (bitmask arithmetic, chain linking), not switch dispatch.
+
+Lottery validation of end-to-end typing (typing-verify.sh with honest
+detector v2): 4/4 runs stuck at the get-started splash with calibrated
+dead-center triple-taps — the level-1 hit-registration race dominates at
+current machine load. The harness correctly attributes each failure
+(exit 2, getstarted-splash). No typing evidence either way — the question
+remains open pending navigation reliability.
