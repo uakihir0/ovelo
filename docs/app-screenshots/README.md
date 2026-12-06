@@ -1,0 +1,38 @@
+# App screenshot regression record
+
+Per request: every meaningful render state gets a screenshot here together
+with the git hash it was captured at, so regressions can be spotted and
+bisected instead of rediscovered.
+
+## Format
+
+- File name: `<package>-<yyyy-mm-dd>-<short-state>.png`
+- The index below records: package, capture date, **git hash the runtime
+  was built from**, and the observed state.
+- When an app regresses, add the new capture with `-regressed` in the
+  name and keep the older working capture — the pair plus the hash range
+  is the bisect input.
+- Captures are cropped to the app window; full-desktop noise is trimmed.
+
+## Index
+
+| Package | Date | Git hash | State |
+|---------|------|----------|-------|
+| sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
+| `org.fdroid.fdroid` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — scaffold only (title bar + bottom nav); feed content empty. Historical: full Discover feed with rows + Coil icons + working search verified around 2026-12-03/04 era (see commit range `31d62a3a`..`4037ca02` and compat.md). Root cause under active investigation: repoCountDownLatch never counts down — RepoManager init coroutine stalls inside Room blocking-DAO runBlocking path |
+| `org.schabi.newpipe` | 2026-12-06 | `dc8b2efe` | **REGRESSED** — chrome + tab icons render, feed area empty red. Historical: Live tab listed real Innertube videos with thumbnails (compat.md) |
+| `org.wikipedia` | 2026-12-06 | `dc8b2efe` | partial — Community/For you tabs + descriptive text render; feed cards empty |
+| `org.tasks` | 2026-12-06 | `dc8b2efe` | onboarding renders fully (logo, Add account, Continue without sync, Import backup) |
+| `org.fossify.calendar` | 2026-12-06 | `dc8b2efe` | month view renders fully — day grid, weekday headers, week numbers, navigation |
+| `org.fdroid.fdroid` | 2026-12-06 | `f883ac7e` | **FEED WITH REAL ICONS** — carousels render with Coil-loaded network icons end-to-end (icons need LocalizedFile rows; host-imported). Non-BMP localized text still crashes the parse (isolated, root cause open) — real-update chain blocked on it |
+ **FEED RENDERS** — Discover carousels (New apps / Recently updated / Most downloaded) compose with real app names end-to-end (molecule→collectAsState chain works after the GC frame-rooting fix); app icons not yet drawn (Coil image loading outstanding). Data via host-side import of the fully-downloaded 76MB index — see investigating.md cont.344 |
+| `org.fdroid.fdroid` | 2026-12-06 | `1fb62bf2` | **progress** — "Fetching app repositories…" state reached after the consumeKeyString lexer infinite-loop fix (was: blank feed area); index sync itself blocked on WorkManager dispatch — see investigating.md cont.342+ |
+| `org.wikipedia` | 2026-12-06 | `8fc50113` | Community/For you tabs + EN selector + community description card render (advanced vs `dc8b2efe`); feed cards still empty — network/coroutine layer |
+| `org.schabi.newpipe` | 2026-12-06 | `8fc50113` | toolbar + tab icons render; content area solid brand-red, no feed — no network attempted |
+
+## Historical anchors (no captures survive — /tmp wiped)
+
+- 2026-12-03/04 era (`31d62a3a`, `4037ca02` and neighbors): F-Droid full
+  Discover feed with real repo metadata + network-loaded icons; NewPipe
+  Live tab with real thumbnails. Both regressed since — bisect range is
+  roughly `4037ca02..dc8b2efe`.

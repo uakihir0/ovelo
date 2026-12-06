@@ -3976,10 +3976,118 @@ cont.467 — kp446 inconclusive (probe simply too slow to reach crypto in 70s �
 
 cont.468 — kp447 DECISIVE bisect: TLS setup COMPLETES on the offload thread — "tls-ok pre-call" prints — so with_guest_tls_at is innocent. The stall is INSIDE the native call itself: argon2 never reaches its internal pthread-spawn phase (0 'guest pthread start'). NOTE: host TPIDR pre-swap on the spawned thread reads 0x1 (clobbered garbage — vs 0x0 on interpreter threads — both are invalid pthread pointers, but the >= 0x1000 guard means neither gets saved as host TPIDR — probably fine). PRIME SUSPECT for next window: how does the runtime interpose/handle pthread_create from guest .so code — the argon2 parallel KDF spawns workers via pthread_create — if that path resolves into the RUNTIME's interposition (the '[tls] guest pthread start' print comes from somewhere — find it — probably a JIT thunk or a patched import), the interposition may depend on interpreter-thread state or may itself call into machinery that deadlocks when the originating thread is a bare spawned thread. Read the pthread_create interposition in native.rs FIRST next window. Tests green 298/298. Offload is opt-in safe on main. kp447 full log retained in /tmp.
 
+## cont.446 — chompass keyset write path fully decoded (disassembly of Lfm.e)
+
+The obfuscated Tink flow in `Lfm.e()Lnq3;` (classes.dex):
+1. `v5` = Llr3 keyset protobuf object; `keyset.e()` (Lv1;->e()[B, protobuf-lite generated serialize) produces cleartext bytes
+2. `ma.a(bytes, empty_aad)` encrypts with master key → ciphertext v7
+3. `ma.b(v7, empty_aad)` decrypts back → v8 (self-test round trip)
+4. `Llr3.E(v8, n12)` re-PARSES decrypted bytes as protobuf — verification decode
+5. `parsed.equals(original)` — the master-key self-test comparison
+6. only then: wrap ciphertext in EncryptedKeyset (Lsw1) protobuf via Lfb0.m byte-string copy, serialize, hex-encode with Ltc1.U, putString+commit to SharedPreferences
+
+"cannot encrypt keyset" throws when any of steps 1-5 throws or the equals fails. Since the cipher round trip itself is verified working (5-arg doFinal streams correctly), the remaining suspects are the protobuf-lite encode/decode machinery of generated message classes (Llr3/Lir3/Lkr3/Lsw1, runtime base Lxm2/Lkm2, byte-string Lfb0/Lcb0): field write/read, varint, tag packing, or the generated equals. NOTE cont.445's wire-assembly mystery is SOLVED (5-arg doFinal). Next probe: trace the serialized byte length/content of step 1 vs the parse position where the invalid-tag read happens (throw inside Llr3.E or its nested readers).
+||||||| 6beeb3ff
+
 cont.469 — pthread interposition reviewed (native.rs sh_pthread_create/tramp): design is thread-agnostic — the tramp installs its own guest TCB + sigaltstack, should work regardless of parent thread. So the stall is either (a) inside the shim itself — the Box::from_raw handoff is fine, but the spawned parent thread calling pthread_create from libsystem — WAIT — the parent thread was spawned by std::thread::spawn — it IS a real pthread — pthread_create should work — hmm; (b) argon2's pthread JOIN or the synchronization primitives (condvars/barriers) — the workers never even START per the missing prints, so the create itself never happens or never returns — the KDF entry may stall BEFORE pthread_create: argon2's threaded fill first allocates/blots memory segments — huge allocations (the vault's memory-hardness parameter — often 64-256MiB) through the guest malloc zone — CHECK whether guest malloc is thread-safe/offload-thread-safe — the zone machinery may assume interpreter-thread allocation or the zone lock may be held by the suspended interpreter invoke chain — THAT is the strongest remaining suspect: guest malloc/free inside the .so resolve to the ovelo zone allocator, whose lock/state may be held or aliased while the interpreter concurrently allocates. NEXT: find the zone allocator lock model (grep malloc zone in native.rs) — if it's a plain mutex, a deadlock is impossible, but if allocation routes back into VM-owned state (it does — the zone is VM memory), concurrent access from the offload thread + interpreter is a real data race even when no deadlock — this may be a fundamental constraint requiring either a lock around guest memory or accepting the race. Document before next probe.
 
 cont.470 — window closing. malloc zones are native macOS zones (thread-safe) — malloc theory weak. NEXT WINDOW concrete steps: (1) test whether the offload stall reproduces with a NON-crypto JNI call — probe any app with a trivial native lib or add a micro-test harness: if even trivial natives stall on the offload thread, the leaf is in the trampoline/spawn mechanics not argon2 — decisive cheap discriminator; (2) if crypto-specific, inspect libargon2's entry behavior — it may read pthread_getspecific/JNI env attachments expecting the calling thread to be JNI-attached; (3) consider the dedicated pre-warmed JNI worker thread design (single thread, TCB installed once, jobs fed via channel — avoids repeated spawn+TLS setup and lets us mimic interpreter-thread setup exactly); (4) the sigaltstack gap: offload threads lack one — a guest segv there SIGKILLs the whole task silently — install sigaltstack in the offload closure mirroring the tramp.
+<<<<<<< HEAD
+
+## cont.447 (this session): chompass Tink clinit — protobuf schema-factory registry miss
+Post-crypto-chain state: master-key selftest passes end-to-end; the block is now
+inside Tink's own class initialization. Chain: ChompassApp.onCreate → Luq3.<init>
+→ Lx8.<clinit> → Lx74.<clinit> → Luw1(Context) → Lkm2.b/c → Lve4.p(int) →
+Lpu5.a(Class) → Lx94.a(Class) → Lre4.r(String) → UnsupportedOperationException.
+Lre4.r is protobuf-lite's INTENTIONAL dead-end stub ("No factory is available for
+message type: " + class.getName()) — not a missing host primitive. Lx94.a scans
+its `a [Lje4;` factory array; none of the registered factories claims the Tink
+proto class, so the composite factory falls through to the stub. Investigation
+directions: (1) log the exact class name in the message (which proto type has no
+factory — Tink's own Keyset or a protobuf-internal type); (2) check how x94's
+factory array is populated in clinit — if factories are discovered reflectively
+(Class.forName of generated ProtoApi/MessageFactory classes) an ovelo reflection
+gap would empty the registry; if constructed statically, a clinit failure in one
+factory class (silent swallow) would do the same; (3) verify whether protobuf-lite
+expects schema generation via methodhandle-free GeneratedMessageLite machinery
+that ovelo's invoke machinery partially implements.
+||||||| 403c1cf9
+=======
 
 cont.471 — ensure_sigaltstack factored out of the pthread tramp into native.rs (module level — first insert accidentally nested inside tramp) and called at the top of the JNI offload closure. Builds clean. UNTESTED against the stall — the offload-stall probe with sigaltstack is the FIRST next-window probe (OVELO_JNI_OFFLOAD=1 OVELO_NCALL=1 OVELO_TLSSTEP=1, 150s). If the stall persists, implement the trivial-native discriminator test (cont.470 step 1). Tests not re-run since this change — run cargo test -p ovelo-dexrt --lib.
 
 cont.472 — MAJOR REFRAME (kp448): the stalling offload is NOT the crypto KDF — it fires at STARTUP immediately after libargon2 JNI_OnLoad — the very first JNI call into libargon2 (addr off ~0x80c8 vs onload 0x6db0). So the crypto-specific theories (pthreads, memory-hardness) are likely ALL wrong — the leaf is generic: the FIRST offloaded native call never returns, whatever it does. Since even this early argon2 init call may use pthreads/atomics, the discriminator remains needed but the prime suspect shifts to MECHANICS of the offload itself: what is different in the guest CPU context? THE KEY INSIGHT CANDIDATE: the inline trampoline runs with the interpreter's register/stack state — critically, guest code may rely on x18/platform register or the shadow stack or — MOST LIKELY — the guest code reads its stack guard cookie from TCB[5]/TLS slot 0x28 — the offload thread's guest TCB is fresh — fine — hmm — OR the .so's relocations assume a valid pthread structure — bionic .so code calls pthread_getspecific or errno via TLS — the fresh TCB is zero-filled except cookies — hmm — zeroed TLS for a bionic .so might actually be FINE. NEXT WINDOW — do the trivial-native discriminator FIRST (write a tiny .so with a spin function + a trivial return-42 function, call both via a test harness — if return-42 completes on the offload thread, mechanics are fine and the leaf is argon2-specific thread behavior; if even return-42 stalls, the trampoline/JIT entry is broken off-interpreter — decisive either way). All work pushed; tests 299/299 green; sigaltstack ruled out as the cause.
+>>>>>>> origin/main
+
+## cont.448 (this session): F-Droid workdb is ZERO BYTES — WorkManager never persists
+Fresh evidence on the worker-chain gap: androidx.work.workdb exists but is 0
+bytes (created Dec 5 21:44, never written since) while fdroid_db in the same
+store directory persists fine (6.8MB, written during today's run). SQLite write
+paths work for one Room database but not the other. Either (a) WorkManager's
+schema creation/open throws a dex exception after the host creates the empty
+file, or (b) the update scheduling chain never runs in current sessions because
+the startup composition stalls upstream. Since fdroid_db seeding succeeded
+earlier (268 AppMetadata rows), schema creation per se works — discriminating
+probe: stderr-log every sqlite exec failure with the SQL text, then run F-Droid
+and look for workdb DDL errors. JNI-offload merged from main (sigaltstack fix,
+cont.472) does not change the feed-empty outcome by itself; feed leaf is still
+composition starvation per cont.475/476.
+
+## cont.449 (this session): emoji JSON parse failure is STREAMING-path, not string-path
+Live probe of the F-Droid worker chain (post UTF-16 length/charAt/substring fixes,
+all verified present in lang.rs) shows the snake repro STILL fails end-to-end:
+`JsonDecodingException: Expected comma after the key-value pair at path: $['en-US']`
+for input {"en-US":"Worm 🐍"} — at UTF-16 offset 17 (the closing quote), i.e. the
+lexer position after consuming the string value is off by exactly one surrogate
+unit — the SAME signature the string-path length fix eliminated for string input.
+Key discriminating evidence: OVELO_DUMP_READER captures NOTHING — StringReader is
+never constructed for this content, so the parse does not go through a materialized
+string reader. Remaining candidates: (a) kotlinx stream lexer over InputStreamReader
+(Chars payload path in io.rs — read(char[],off,len) verified correct for UTF-16
+units but check skip/mark/reset interplay: lexer may use mark/reset around string
+consumption and Chars mark is a single slot), (b) the UTF-8 decode of the byte
+stream itself corrupting/splitting the snake's 4-byte sequence
+(from_utf8_lossy inserts U+FFFD at split boundaries — position shift would then
+depend on chunking), (c) okio Buffer/charset decode path bypassing
+InputStreamReader entirely. Discriminating probe: dump the InputStreamReader Chars
+payload (add OVELO_DUMP_READER coverage to the InputStreamReader branch) and diff
+the bytes around the snake against the genuine index bytes. Also in the same log:
+`WM-WrkDbPathHelper: Renaming /data/local/ovelo/databases/androidx.work.workdb to
+/data/local/ovelo/no_backup failed` — workdb migration target unimplemented;
+workdb staying 0 bytes may be fallout (WorkManager falls back on real Android, but
+verify ovelo's rename failure doesn't abort the migration open path).
+
+## cont.450 (this session): non-BMP JSON parse chain CLOSED — three UTF-16 fixes, feed renders
+Root causes (commit ae3d1f6c, verified zero JsonDecodingExceptions on the real
+index, F-Droid feed fully renders — variance 3864 full-feed signature):
+(1) lib.rs String.length host fast path counted Unicode SCALARS — duplicate of
+the lang.rs implementation fixed earlier; the lexer believed input ended one
+unit early per non-BMP char ("Expected end of object '}', EOF instead").
+(2) kser.rs StringJsonLexer fast paths (scan_json_string/byte_for_java) counted
+positions in scalars — half-migrated (escape accounting already len_utf16).
+(3) StringBuilder.append(char) silently DROPPED surrogate halves
+(char::from_u32 → None → unwrap_or_default); high halves are now parked in a
+pseudo-field and combined when the low half arrives.
+Also resolved this session: the workdb zero-byte lead was a red herring — the
+real WorkManager DB lives in no_backup/androidx.work.workdb (98KB, 3 WorkSpecs
+ENQUEUED, migration succeeds; the "rename failed" log is benign noise from a
+vestigial 0-byte file in databases/). OPEN: fresh-sync end-to-end verification
+(worker trigger timing — periodic jobs wait for intervals; the startup fetch
+path is the one to watch); two remaining chars().count() scalar sites at
+gfx.rs:2308 and io.rs:1778 unaudited (may be UTF-16-domain bugs of the same
+class); chompass protobuf schema-factory miss (cont.447) untouched.
+
+## cont.451 (this session): fresh-sync soak in progress + review round closed
+Review round 3 findings all fixed in 1a2a0f9a (dump floor_char_boundary,
+setLength clears parked surrogate, breakText never splits pairs). Fresh-sync
+verification: with fdroid_db + index cache removed, the first-run chain reaches
+"Fetching app repositories…", FDroidDatabase initial setup completes, and
+onStartJob FIRES for the RepoUpdateWorker workspec — worker execution is no
+longer the blocker; what remains open is the 76MB download + full parse + DB
+insert completing end-to-end (soak running in /tmp/fdfresh.log as of commit
+time; check for cache file regrowth and AppMetadata row count).
+
+## cont.452b: JNI offload does NOT close the worker-start gap (negative result)
+Fresh-sync probe with OVELO_JNI_OFFLOAD=1: onStartJob fires but no download
+activity follows, DB static — same signature as without offload. The worker
+construction/coroutine-start leaf is independent of the JNI-freeze starvation.

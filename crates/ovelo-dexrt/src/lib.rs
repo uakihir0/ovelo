@@ -3993,6 +3993,10 @@ impl Vm {
         roots.extend(self.vto_predraw.keys().copied());
         roots.extend(self.vto_predraw.values().flatten().copied());
         roots.extend(self.class_mirrors.values().copied());
+        // Framework singletons (KeyStore, etc.) are runtime-lifetime —
+        // an unrooted AndroidKeyStore would lose every generated key at
+        // the first sweep after the guest drops its reference.
+        roots.extend(self.fw_singletons.values().copied());
         roots.push(self.jni_pending_exc);
         // Runtime-held singletons and registries — Application, thread
         // and looper objects, the current activity, view/db/prefs
@@ -7431,7 +7435,14 @@ impl Vm {
                     if let Some(s) = self.heap.str_val(h).map(|x| x.to_string()).or_else(|| {
                         jdk::pseudo_get(self, h, jdk::P_DATA).and_then(|v| jdk::sv(self, v))
                     }) {
-                        return Ok(Some(V::I32(s.chars().count() as i32)));
+                        // UTF-16 code units per the Java contract — scalar
+                        // counting made the kotlinx lexer believe input ended
+                        // one unit early per non-BMP char (EOF instead of `}`).
+                        return Ok(Some(V::I32(if s.is_ascii() {
+                            s.len() as i32
+                        } else {
+                            s.encode_utf16().count() as i32
+                        })));
                     }
                 }
                 Err(self.throw_builtin("Ljava/lang/NullPointerException;", "String.length"))

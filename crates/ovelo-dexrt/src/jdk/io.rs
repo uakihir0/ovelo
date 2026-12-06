@@ -94,6 +94,14 @@ pub(crate) fn call(
         cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/KeyGenerator;" {
+        keygenerator_call(vm, name, args)?
+    } else if class == "Landroid/security/keystore/KeyGenParameterSpec;"
+        || class == "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+    {
+        keyspec_call(vm, class, name, args)?
+    } else if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
+        gcmspec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/IvParameterSpec;" {
         iv_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
@@ -585,6 +593,22 @@ pub(crate) fn call(
                             ..
                         }) => {
                             let s = String::from_utf8_lossy(&b[*p..]).into_owned();
+                            if let Some(dp) = std::env::var_os("OVELO_DUMP_READER") {
+                                use std::io::Write as _;
+                                let _ = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(&dp)
+                                    .map(|mut f| {
+                                        let _ = write!(
+                                            f,
+                                            "=== InputStreamReader srclen={} len={}\n{}\n",
+                                            b.len() - *p,
+                                            s.chars().count(),
+                                            &s[..s.floor_char_boundary(s.len().min(200000))]
+                                        );
+                                    });
+                            }
                             Some(s.encode_utf16().collect())
                         }
                         _ => None,
@@ -1751,7 +1775,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if let Ok(Some(midx)) =
                         vm.find_method_on_chain_sig(ci, "write", &["Ljava/lang/String;", "I", "I"])
                     {
-                        let len = text.chars().count() as i32;
+                        // write(String, off, len) indexes UTF-16 units —
+                        // scalar counting truncated non-BMP text.
+                        let len = text.encode_utf16().count() as i32;
                         vm.invoke_no_host(
                             midx,
                             vec![V::Ref(this), V::Ref(text_h), V::I32(0), V::I32(len)],
@@ -3607,7 +3633,21 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .collect();
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
-                    let joined = parts.join("/");
+                    // java.io.File semantics: an absolute child discards
+                    // the parent entirely (Unix: child starts with '/') —
+                    // plain joining produced double-slash chimera paths
+                    // (cache//data/local/ovelo/... in fdroid's workdb lock).
+                    let mut joined = String::new();
+                    for p in &parts {
+                        if p.starts_with('/') && !joined.is_empty() {
+                            joined = p.clone();
+                        } else if joined.is_empty() {
+                            joined = p.clone();
+                        } else {
+                            joined.push('/');
+                            joined.push_str(p);
+                        }
+                    }
                     if std::env::var("OVELO_FILEDBG").is_ok() {
                         eprintln!("[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}");
                     }
@@ -8759,6 +8799,401 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     }))
 }
 
+pub(crate) const P_CIPHER_AAD: u64 = 0xFFFD_FF30;
+pub(crate) const P_KS_MODES: u64 = 0xFFFD_FF21;
+pub(crate) const P_KS_PADS: u64 = 0xFFFD_FF22;
+pub(crate) const P_KS_KEYSIZE: u64 = 0xFFFD_FF23;
+
+/// `GCMParameterSpec(tLen, iv[, offset, len])` — the iv bytes live in the
+/// P_DATA3 pseudo slot because cipher init already probes that slot first.
+pub(crate) fn gcmspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let (Some(V::Ref(h)), Some(ivv)) = (args.first().copied(), args.get(2).copied()) {
+                let off = args.get(3).map(|v| i32v(*v) as usize).unwrap_or(0);
+                let len = args.get(4).map(|v| i32v(*v) as usize);
+                let bytes = array_bytes(vm, ivv, off, len);
+                let arr = byte_arr(vm, &bytes);
+                pseudo_set(vm, h, P_DATA3, arr);
+                if let Some(tl) = args.get(1).copied() {
+                    pseudo_set(vm, h, P_DATA, tl);
+                }
+            }
+            None
+        }
+        "getIV" => {
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA3)
+                    .map(|v| array_bytes(vm, v, 0, None))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            Some(byte_arr(vm, &bytes))
+        }
+        "getTLen" => {
+            let t = args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(128);
+            Some(V::I32(t))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// AndroidKeyStore key generation: `KeyGenerator` carries its algorithm
+/// and the init spec in pseudo fields; generateKey mints real random key
+/// bytes (software-backed — Android documents keys may be), registers them
+/// in the shared AndroidKeyStore under the spec alias and answers the key.
+pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let alg = args
+                .first()
+                .and_then(|v| sv(vm, *v))
+                .unwrap_or_else(|| "AES".into());
+            let kg = host(vm, "Ljavax/crypto/KeyGenerator;", HostState::Empty);
+            if let V::Ref(h) = kg {
+                let av = jstr(vm, &alg);
+                pseudo_set(vm, h, P_DATA, av);
+            }
+            Some(kg)
+        }
+        "init" => {
+            // init(KeyGenParameterSpec): remember the spec — generateKey
+            // reads the alias and parameters out of it. Other init forms
+            // (int, SecureRandom, AlgorithmParameterSpec) are accepted and
+            // influence nothing: the key bytes are random regardless.
+            if let (Some(V::Ref(h)), Some(spec)) = (args.first().copied(), args.get(1).copied()) {
+                pseudo_set(vm, h, P_META, spec);
+            }
+            None
+        }
+        "generateKey" => {
+            let (alg, alias) = match args.first() {
+                Some(V::Ref(h)) => {
+                    let alg = pseudo_get(vm, *h, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| "AES".into());
+                    let alias = pseudo_get(vm, *h, P_META)
+                        .and_then(|v| match v {
+                            V::Ref(sh) if sh != 0 => pseudo_get(vm, sh, P_DATA).and_then(|x| sv(vm, x)),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    (alg, alias)
+                }
+                _ => ("AES".into(), String::new()),
+            };
+            use std::io::Read;
+            let mut bytes = vec![0u8; 32];
+            // A short read must never yield a predictable (zero-padded)
+            // key — key generation fails rather than encrypting weakly.
+            let filled = std::fs::File::open("/dev/urandom")
+                .and_then(|mut f| f.read_exact(&mut bytes))
+                .is_ok();
+            if !filled {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/GeneralSecurityException;",
+                    "secure random source unavailable",
+                ));
+            }
+            let key = host(
+                vm,
+                "Ljavax/crypto/spec/SecretKeySpec;",
+                HostState::Key {
+                    algorithm: alg,
+                    bytes,
+                },
+            );
+            // Register in the shared AndroidKeyStore so later
+            // getKey(alias)/containsAlias(alias) find it — the master-key
+            // flow (EncryptedSharedPreferences) depends on round-tripping.
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] generateKey alias={alias:?}");
+            }
+            if !alias.is_empty() {
+                if let V::Ref(kh) = key {
+                    keystore_put(vm, &alias, V::Ref(kh));
+                }
+            }
+            Some(key)
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// Insert or replace a key entry in the shared AndroidKeyStore singleton.
+/// Keystore entries persist next to the shared_prefs so master keys
+/// survive restarts — EncryptedSharedPreferences keysets are ciphertext
+/// at rest in the prefs xml and unopenable otherwise. Format: u32 count,
+/// then per entry len-prefixed alias/algorithm/key bytes.
+fn keystore_path(vm: &mut Vm) -> std::path::PathBuf {
+    fspath(vm, "/data/local/ovelo/keystore.bin")
+}
+
+fn keystore_persist(vm: &mut Vm, h: u32) {
+    let entries = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries
+            .iter()
+            .filter_map(|(k, v)| {
+                let alias = sv(vm, *k)?;
+                if let V::Ref(kh) = v {
+                    if let Some(Obj::Host {
+                        state: HostState::Key { algorithm, bytes },
+                        ..
+                    }) = vm.heap.get(*kh)
+                    {
+                        return Some((alias, algorithm.clone(), bytes.clone()));
+                    }
+                }
+                None
+            })
+            .collect::<Vec<_>>(),
+        _ => return,
+    };
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    for (alias, alg, bytes) in &entries {
+        for part in [alias.as_bytes(), alg.as_bytes(), bytes.as_slice()] {
+            buf.extend_from_slice(&(part.len() as u32).to_le_bytes());
+            buf.extend_from_slice(part);
+        }
+    }
+    let path = keystore_path(vm);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, buf);
+}
+
+/// Hydrate the keystore map from disk on first use in a process.
+fn keystore_load(vm: &mut Vm, h: u32) {
+    let path = keystore_path(vm);
+    let Ok(buf) = std::fs::read(&path) else { return };
+    let mut pos = 0usize;
+    let take = |buf: &[u8], pos: &mut usize| -> Option<Vec<u8>> {
+        let len = u32::from_le_bytes(buf.get(*pos..*pos + 4)?.try_into().ok()?) as usize;
+        *pos += 4;
+        let out = buf.get(*pos..*pos + len)?.to_vec();
+        *pos += len;
+        Some(out)
+    };
+    // The count header is a bare u32 (no length prefix) — reading it
+    // through `take` would misalign every entry after it.
+    let Some(count) = buf
+        .get(pos..pos + 4)
+        .and_then(|c| c.try_into().ok().map(u32::from_le_bytes))
+    else {
+        return;
+    };
+    pos += 4;
+    for _ in 0..count {
+        let (Some(alias), Some(alg), Some(bytes)) = (take(&buf, &mut pos), take(&buf, &mut pos), take(&buf, &mut pos)) else {
+            break;
+        };
+        let Ok(alias) = String::from_utf8(alias) else { continue };
+        let key = host(
+            vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: String::from_utf8(alg).unwrap_or_else(|_| "AES".into()),
+                bytes,
+            },
+        );
+        let av = jstr(vm, &alias);
+        if let Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            entries.push((av, key));
+        }
+    }
+}
+
+pub(crate) fn keystore_put(vm: &mut Vm, alias: &str, key: V) {
+    let ks = fw_singleton(vm, "Ljava/security/KeyStore;");
+    let av = jstr(vm, alias);
+    if let V::Ref(h) = ks {
+        // Entries live in the store's HostState::Map — upgrade the state
+        // on first use (singleton is allocated Empty), hydrating any
+        // persisted entries first.
+        let needs_init = matches!(
+            vm.heap.get(h),
+            Some(Obj::Host {
+                state: HostState::Empty,
+                ..
+            })
+        );
+        if needs_init {
+            replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
+            keystore_load(vm, h);
+        }
+        let aliased: Vec<bool> = match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Map(entries),
+                ..
+            }) => entries
+                .iter()
+                .map(|(k, _)| sv(vm, *k).as_deref() == Some(alias))
+                .collect(),
+            _ => vec![],
+        };
+        if let Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            let mut keep = vec![];
+            for (i, e) in std::mem::take(entries).into_iter().enumerate() {
+                if !aliased.get(i).copied().unwrap_or(false) {
+                    keep.push(e);
+                }
+            }
+            keep.push((av, key));
+            *entries = keep;
+        }
+        keystore_persist(vm, h);
+    }
+}
+
+fn keystore_lookup(vm: &mut Vm, h: u32, alias: &str) -> Option<V> {
+    // First lookup in a process hydrates persisted entries — an app that
+    // reads its master key before ever generating one in this session
+    // must still find it.
+    let uninit = matches!(
+        vm.heap.get(h),
+        Some(Obj::Host {
+            state: HostState::Empty,
+            ..
+        })
+    );
+    if uninit {
+        replace_host_state(vm, V::Ref(h), "Ljava/security/KeyStore;", HostState::Map(vec![]));
+        keystore_load(vm, h);
+    }
+    if let Some(Obj::Host {
+        state: HostState::Map(entries),
+        ..
+    }) = vm.heap.get(h)
+    {
+        for (k, v) in entries.iter() {
+            if sv(vm, *k).as_deref() == Some(alias) {
+                return Some(*v);
+            }
+        }
+    }
+    None
+}
+
+/// `android.security.keystore.KeyGenParameterSpec` and its Builder: every
+/// setter returns the builder for chaining; the alias (constructor arg 1)
+/// is the one parameter everything downstream actually reads.
+pub(crate) fn keyspec_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    let builder = class.ends_with("$Builder;");
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        eprintln!("[cryptodbg] keyspec {class} {name}");
+    }
+    Ok(Some(match name {
+        "<init>" => {
+            if builder {
+                if let (Some(V::Ref(h)), Some(alias)) = (args.first().copied(), args.get(1).copied()) {
+                    let av = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let _ = alias;
+                    pseudo_set(vm, h, P_DATA, av);
+                }
+            } else if let (Some(V::Ref(h)), Some(av)) = (args.first().copied(), args.get(1).copied()) {
+                pseudo_set(vm, h, P_DATA, av);
+            }
+            None
+        }
+        "build" => {
+            let spec = host(vm, "Landroid/security/keystore/KeyGenParameterSpec;", HostState::Empty);
+            if let (Some(V::Ref(bh)), V::Ref(sh)) = (args.first().copied(), spec) {
+                if sh != 0 {
+                    for key in [P_DATA as u64, P_KS_MODES, P_KS_PADS, P_KS_KEYSIZE] {
+                        if let Some(av) = pseudo_get(vm, bh, key) {
+                            pseudo_set(vm, sh, key, av);
+                        }
+                    }
+                }
+            }
+            Some(spec)
+        }
+        // androidx security-crypto prefers the API-30 getKeystoreAlias
+        // over getAlias — same value here.
+        "getAlias" | "getKeystoreAlias" => {
+            let a = args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                })
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            Some(jstr(vm, &a))
+        }
+        // Builder setters chain — and the ones androidx security-crypto
+        // validates (block modes GCM, paddings NONE, key size 256) are
+        // stored so build() carries them onto the spec.
+        "setBlockModes" | "setEncryptionPaddings" | "setDigests" | "setKeySize" => {
+            if let (Some(V::Ref(h)), Some(val)) = (args.first().copied(), args.get(1).copied()) {
+                let key = match name {
+                    "setBlockModes" => P_KS_MODES,
+                    "setEncryptionPaddings" => P_KS_PADS,
+                    "setKeySize" => P_KS_KEYSIZE,
+                    _ => P_KS_MODES,
+                };
+                pseudo_set(vm, h, key, val);
+            }
+            Some(args.first().copied().unwrap_or(V::Ref(0)))
+        }
+        _ if builder && name.starts_with("set") => Some(args.first().copied().unwrap_or(V::Ref(0))),
+        "getBlockModes" | "getEncryptionPaddings" | "getDigests" => {
+            let key = match name {
+                "getBlockModes" => P_KS_MODES,
+                "getEncryptionPaddings" => P_KS_PADS,
+                _ => P_KS_MODES,
+            };
+            let v = args
+                .first()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, *h, key),
+                    _ => None,
+                })
+                .unwrap_or(V::Ref(0));
+            Some(v)
+        }
+        "getKeySize" => {
+            let v = args
+                .first()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, *h, P_KS_KEYSIZE),
+                    _ => None,
+                })
+                .unwrap_or(V::I32(256));
+            Some(v)
+        }
+        "isUserAuthenticationRequired" | "isUserConfirmationRequired" => Some(V::I32(0)),
+        "isRandomizedEncryptionRequired" => Some(V::I32(1)),
+        "getPurposes" => Some(V::I32(3)),
+        _ => return Ok(None),
+    }))
+}
+
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if crate::dbg_flag("OVELO_CRYPTODBG") {
         println!("[cryptodbg] key_spec_call {} nargs={}", name, args.len());
@@ -8968,7 +9403,9 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // object that fails at doFinal rather than at getInstance, so
             // callers probing algorithm availability still construct.
             let parts: Vec<&str> = upper.split('/').collect();
-            let algorithm = parts.first().copied().unwrap_or("AES").to_string();
+            // The full transformation is kept in `algorithm` so doFinal can
+            // pick the mode — a bare "AES" reads as the CBC fallback.
+            let algorithm = if parts.len() > 1 { upper.clone() } else { parts.first().copied().unwrap_or("AES").to_string() };
             let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
             {
                 let hv = host(
@@ -9014,6 +9451,39 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 _ => Vec::new(),
             };
+            // JCA generates a random IV on encrypt-init when the caller
+            // supplies none — Tink reads it back through getIV() and an
+            // empty one corrupts its nonce arraycopy.
+            let iv = if iv.is_empty() && encrypt {
+                // IV length is mode-specific: GCM nonces are 12 bytes
+                // (Tink's wire format assumes it), CBC blocks are 16.
+                let cbc = match args.first() {
+                    Some(V::Ref(h)) => matches!(
+                        vm.heap.get(*h),
+                        Some(Obj::Host {
+                            state: HostState::Cipher { mode_cbc: true, .. },
+                            ..
+                        })
+                    ),
+                    _ => true,
+                };
+                use std::io::Read;
+                let mut rnd = vec![0u8; if cbc { 16 } else { 12 }];
+                // Same rule as key generation — never encrypt under a
+                // predictable zero IV when the random source fails.
+                if std::fs::File::open("/dev/urandom")
+                    .and_then(|mut fp| fp.read_exact(&mut rnd))
+                    .is_err()
+                {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/GeneralSecurityException;",
+                        "secure random source unavailable",
+                    ));
+                }
+                rnd
+            } else {
+                iv
+            };
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
@@ -9043,28 +9513,157 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(byte_arr(vm, &[]))
         }
-        "doFinal" => {
+                "getIV" => {
+            let iv = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { iv, .. },
+                        ..
+                    }) => iv.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            Some(byte_arr(vm, &iv))
+        }
+        "updateAAD" => {
+            // GCM additional authenticated data — tag verification fails
+            // without it, so it must feed into doFinal's Payload.
+            if let (Some(V::Ref(h)), Some(input)) = (args.first().copied(), args.get(1).copied()) {
+                let bytes = array_bytes(vm, input, 0, None);
+                let arr = byte_arr(vm, &bytes);
+                pseudo_set(vm, h, P_CIPHER_AAD, arr);
+            }
+            None
+        }
+        "update" => {
+            // Buffered streaming: append input into the cipher buffer and
+            // answer an empty array (output arrives at doFinal).
+            if let (Some(V::Ref(h)), Some(input)) = (args.first().copied(), args.get(1).copied()) {
+                let bytes = array_bytes(vm, input, 0, None);
+                if let Some(Obj::Host {
+                    state: HostState::Cipher { buffer, .. },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    buffer.extend_from_slice(&bytes);
+                }
+            }
+            Some(byte_arr(vm, &[]))
+        }
+"doFinal" => {
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(input) = args.get(1) {
-                    let bytes = array_bytes(vm, *input, 0, None);
-                    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
-                        vm.heap.get_mut(*h)
+                    // doFinal(input, inputOffset, inputLen) — Tink passes the
+                    // wire format whole with offset past the iv prefix.
+                    let off = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(0);
+                    let len = args.get(3).map(|v| i32v(*v) as usize);
+                    let bytes = array_bytes(vm, *input, off, len);
+                    if let Some(Obj::Host {
+                        state: HostState::Cipher { buffer, .. },
+                        ..
+                    }) = vm.heap.get_mut(*h)
                     {
                         buffer.extend_from_slice(&bytes);
                     }
                 }
-                let (key, iv, encrypt, data, algo) = match vm.heap.get_mut(*h) {
+                let (key, iv, encrypt, data, algo, mode_cbc) = match vm.heap.get_mut(*h) {
                     Some(Obj::Host {
-                        state: HostState::Cipher { key, iv, encrypt, buffer, algorithm, .. }, ..
+                        state:
+                            HostState::Cipher {
+                                key,
+                                iv,
+                                encrypt,
+                                buffer,
+                                algorithm,
+                                mode_cbc,
+                                ..
+                            },
+                        ..
                     }) => (
                         key.clone(),
                         iv.clone(),
                         *encrypt,
                         std::mem::take(buffer),
                         algorithm.clone(),
+                        *mode_cbc,
                     ),
-                    _ => (Vec::new(), Vec::new(), true, Vec::new(), String::new()),
+                    _ => (Vec::new(), Vec::new(), true, Vec::new(), String::new(), true),
                 };
+                // AES-GCM (Tink keysets, EncryptedSharedPreferences):
+                // JCA appends the 16-byte tag to the ciphertext, which is
+                // exactly what the aes-gcm crate produces/consumes.
+                if algo.starts_with("AES") && algo.contains("GCM") && !mode_cbc {
+                    use aes_gcm::aead::{Aead, KeyInit};
+                    use aes_gcm::{Aes128Gcm, Aes256Gcm, Nonce};
+                    let mut iv12 = iv.clone();
+                    while iv12.len() < 12 {
+                        iv12.push(0);
+                    }
+                    // Key length selects the AES variant — a 16-byte key
+                    // passed to Aes256Gcm::new_from_slice fails and must
+                    // never fall back to a zero key.
+                    let out = if key.len() != 16 && key.len() != 24 && key.len() != 32 {
+                        Vec::new()
+                    } else if key.is_empty() {
+                        Vec::new()
+                    } else {
+                        let nonce = Nonce::from_slice(&iv12[..12]);
+                        let aad = match args.first() {
+                            Some(V::Ref(h)) => pseudo_get(vm, *h, P_CIPHER_AAD)
+                                .map(|v| array_bytes(vm, v, 0, None))
+                                .unwrap_or_default(),
+                            _ => Vec::new(),
+                        };
+                        let payload = aes_gcm::aead::Payload {
+                            msg: &data,
+                            aad: &aad,
+                        };
+                        let r = match key.len() {
+                            16 => Aes128Gcm::new_from_slice(&key).ok().and_then(|c| {
+                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                            }),
+                            32 => Aes256Gcm::new_from_slice(&key).ok().and_then(|c| {
+                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                            }),
+                            // aes-gcm exposes no AES-192 alias; better to
+                            // fail the operation than encrypt under the
+                            // wrong variant.
+                            _ => None,
+                        };
+                        match r {
+                            Some(ct) => ct,
+                            // Authentication failure must surface as an
+                            // exception (JCA: AEADBadTagException) — an
+                            // empty plaintext is indistinguishable from a
+                            // corrupt keyset otherwise.
+                            None if !encrypt && !data.is_empty() => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/AEADBadTagException;",
+                                    "tag mismatch",
+                                ));
+                            }
+                            None => Vec::new(),
+                        }
+                    };
+                    // doFinal(input, inputOffset, inputLen, output, outputOffset):
+                    // Conscrypt-style callers (Tink's wire assembly) stream the
+                    // ciphertext straight into the caller's array — the result
+                    // array form leaves their output buffer zeroed.
+                    if let (Some(V::Ref(outarr)), Some(outoff)) = (args.get(4).copied(), args.get(5).copied()) {
+                        let off = i32v(outoff).max(0) as usize;
+                        if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                            for (i, b) in out.iter().enumerate() {
+                                if let Some(slot) = dst.get_mut(off + i) {
+                                    *slot = V::I32(*b as i8 as i32);
+                                }
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(out.len() as i32))));
+                    }
+                    let rv = byte_arr(vm, &out);
+                    return Ok(Some(Some(rv)));
+                }
                 let mut iv12 = iv.clone();
                 while iv12.len() < 12 {
                     iv12.insert(0, 0);
@@ -13716,6 +14315,43 @@ mod sdf_tests {
     // never ran — bulk reads yielded zero-filled destination arrays
     // (keepassdx hashed eight zero bytes instead of the password).
     #[test]
+    #[test]
+    fn bytebuffer_tink_wire_assembly_roundtrip() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // allocate(38), put(12 iv bytes), put(26 ct bytes), array() — Tink wire.
+        let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "allocate", &[V::Ref(0), V::I32(38)]) {
+            Some(Some(v)) => v,
+            _ => panic!("allocate unresolved"),
+        };
+        let iv: Vec<V> = (0u8..12).map(|b| V::I32(b as i8 as i32)).collect();
+        let iva = vm.heap.alloc(Obj::Array { elem: "B".into(), data: iv });
+        let ct: Vec<V> = (100u8..126).map(|b| V::I32(b as i8 as i32)).collect();
+        let cta = vm.heap.alloc(Obj::Array { elem: "B".into(), data: ct });
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "put", &[buf, V::Ref(iva)]);
+        let _ = nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "put", &[buf, V::Ref(cta)]);
+        let wire = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "array", &[buf]) {
+            Some(Some(v)) => v,
+            _ => panic!("array unresolved"),
+        };
+        let got = array_bytes(&vm, wire, 0, None);
+        eprintln!("wire={:?}", got);
+        assert_eq!(got.len(), 38);
+        assert_eq!(got[0], 0u8);
+        assert_eq!(got[11], 11u8);
+        assert_eq!(got[12], 100u8, "ct must land after iv");
+        assert_eq!(got[37], 125u8);
+    }
+
     fn bytebuffer_bulk_get_copies_into_the_destination() {
         let c = ovelo_dex::testdex::C {
             ext: false,
@@ -14335,7 +14971,7 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
                     &format!("{ty} KeyStore not available"),
                 ));
             }
-            let ks = host(vm, "Ljava/security/KeyStore;", HostState::Empty);
+            let ks = fw_singleton(vm, "Ljava/security/KeyStore;");
             if let V::Ref(h) = ks {
                 let tv = jdynstr(vm, &ty);
                 pseudo_set(vm, h, P_DATA, tv);
@@ -14358,15 +14994,107 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
                 }
             }
         }
-        "size" => Some(V::I32(0)),
-        "aliases" => Some(host(
-            vm,
-            "Ljava/util/Iterator;",
-            HostState::Iter(std::rc::Rc::new(vec![]), 0),
-        )),
-        "containsAlias" | "isKeyEntry" | "isCertificateEntry" => Some(V::I32(0)),
-        "getKey" | "getCertificate" | "getEntry" | "getCertificateAlias"
-        | "getCreationDate" | "getCertificateChain" => Some(V::Ref(0)),
+        "size" => {
+            let n = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) => entries.len() as i32,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Some(V::I32(n))
+        }
+        "aliases" => {
+            let keys: Vec<V> = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) => entries.iter().map(|(k, _)| *k).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            Some(host(
+                vm,
+                "Ljava/util/Iterator;",
+                HostState::Iter(std::rc::Rc::new(keys), 0),
+            ))
+        }
+        "containsAlias" | "isKeyEntry" => {
+            let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => keystore_lookup(vm, h, &alias).is_some(),
+                _ => false,
+            };
+            Some(V::I32(hit as i32))
+        }
+        "isCertificateEntry" => Some(V::I32(0)),
+        "getKey" => {
+            let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
+                (Some(V::Ref(h)), Some(alias)) => {
+                    let r = keystore_lookup(vm, h, &alias);
+                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        eprintln!("[cryptodbg] keystore.getKey alias={alias:?} hit={}", r.is_some());
+                    }
+                    r
+                }
+                _ => None,
+            };
+            Some(hit.unwrap_or(V::Ref(0)))
+        }
+        "setKeyEntry" | "setEntry" => {
+            if let (Some(V::Ref(h)), Some(alias), Some(entry)) = (
+                args.first().copied(),
+                args.get(1).copied().and_then(|v| sv(vm, v)),
+                args.get(2).copied(),
+            ) {
+                let _ = h;
+                keystore_put(vm, &alias, entry);
+            }
+            None
+        }
+        "deleteEntry" => {
+            if let (Some(V::Ref(h)), Some(alias)) = (
+                args.first().copied(),
+                args.get(1).copied().and_then(|v| sv(vm, v)),
+            ) {
+                let dropidx: Vec<usize> = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) => entries
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (k, _))| sv(vm, *k).as_deref() == Some(alias.as_str()))
+                        .map(|(i, _)| i)
+                        .collect(),
+                    _ => vec![],
+                };
+                if let Some(Obj::Host {
+                    state: HostState::Map(entries),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    let mut keep = vec![];
+                    for (i, e) in std::mem::take(entries).into_iter().enumerate() {
+                        if !dropidx.contains(&i) {
+                            keep.push(e);
+                        }
+                    }
+                    *entries = keep;
+                }
+            }
+            None
+        }
+        "getKey"
+        | "getCertificate"
+        | "getEntry"
+        | "getCertificateAlias"
+        | "getCreationDate"
+        | "getCertificateChain" => Some(V::Ref(0)),
         "store" | "setKeyEntry" | "setCertificateEntry" | "deleteEntry" => None,
         _ => return Ok(None),
     }))

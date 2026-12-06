@@ -2305,7 +2305,8 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            let mut len = text.chars().count() as i32;
+            // Paint.breakText counts UTF-16 units like every text API.
+            let mut len = text.encode_utf16().count() as i32;
             // char[] overload: explicit count at args[3].
             if len == 0 {
                 if let Some(V::I32(c)) = args.get(3) {
@@ -2322,11 +2323,39 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 })
                 .unwrap_or(f32::MAX);
             let per = size * 0.55;
-            let count = if per > 0.0 {
+            let mut count = if per > 0.0 {
                 ((maxw / per).floor() as i32).clamp(0, len)
             } else {
                 len
             };
+            // Never return a break inside a surrogate pair — the guest
+            // slices at the returned index and a split yields malformed
+            // text. Units are UTF-16; a low surrogate at the boundary
+            // means the pair started one unit earlier.
+            let total_units = text.encode_utf16().count();
+            if count > 0 && (count as usize) < total_units {
+                // measureForwards=false measures from the end: the span
+                // boundary sits at len-count, not count.
+                // The String overload passes measureForwards as the
+                // boolean at args[2] followed by the float maxWidth; the
+                // char[] overloads have no direction flag (always forward).
+                let forwards = match (args.get(2), args.get(3)) {
+                    (Some(&V::I32(b)), Some(V::F32(_))) => b != 0,
+                    _ => true,
+                };
+                if forwards {
+                    let at_boundary = text.encode_utf16().nth(count as usize).unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_boundary) {
+                        count -= 1;
+                    }
+                } else {
+                    let start = total_units - count as usize;
+                    let at_start = text.encode_utf16().nth(start).unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_start) {
+                        count -= 1;
+                    }
+                }
+            }
             // Optional trailing float[] receives the measured width.
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
