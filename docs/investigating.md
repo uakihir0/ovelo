@@ -2690,3 +2690,23 @@ value. Next probe: read-side value tracing on the visible-entries state — MTRA
 on the NavHost's currentBackStackEntry/visibleEntries reads across a pill navigation,
 comparing the returned entry identity before/after (stale h32162-vs-new h59344 style
 handles are already known from cont.385's backstack trace).
+
+## cont.385 — DECISIVE: IO dispatch bypass works, epilogue still dies — break is in job completion machinery
+
+- kp308 (HOSTIO=1, HandlerContext excluded): hostio dispatch fires 23x, ZERO
+  HandlerContext misattribution, GroupActivity reached — the IO bypass is
+  verified working end-to-end. Funnel unchanged: onActionFinished 2x,
+  onActionStopped 0x, stopDialog 0x, executeAction 0x.
+- CONCLUSION: the withContext completion never even ATTEMPTS to dispatch the
+  parent resumption. The break is inside kotlinx job-completion machinery
+  (before any dispatch decision): candidates are atomicfu/VarHandle CAS
+  emulation on job state fields, invokeOnCompletion handler registration, or
+  the DispatchedCoroutine state machine completing without invoking the
+  registered child-completion handler. onActionFinished firing proves the
+  inner Main-block body completes; what never happens is the completion
+  PROPAGATING to the parent continuation.
+- Next probe kp309: METHDBG=afterCompletion,makeCompleting,notifyCancelling,
+  invokeOnCompletion,completeState,tryResume,resumeWith,childCancelled —
+  catch which stage of the completion chain runs for the inner withContext
+  and where it stops. Compare counts against a control token that provably
+  runs (onActionFinished) to normalize tracer visibility.
