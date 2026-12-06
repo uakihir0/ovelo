@@ -10698,3 +10698,11 @@ is healthy end-to-end (cont.281-290). The bypass semantics are CORRECT for the
 dominant single-generation case; snapshot isolation fidelity within nested
 mutable snapshots is the accepted tradeoff, to be revisited when the dex-level
 root is fixed.
+
+## cont.296 — dexrt extended to 281: snapfast_state_write_read_roundtrip regression guard
+
+`tests::snapfast_state_write_read_roundtrip` — synthetic dex class named after
+the compose snapshot state with deliberately no-op bodies: without the
+acceleration getValue returns null (fails under OVELO_SNAPFAST=0 — negative
+control verified); with the default-on acceleration the written value round-trips.
+Guards the cont.294-295 fix against regression. dexrt 281/281, framework 26/26.
