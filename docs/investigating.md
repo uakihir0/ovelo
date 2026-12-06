@@ -2955,3 +2955,26 @@ NOTE the setValue writes seen may belong to any of the app's flows — attributi
 to the visible-entries flow specifically is NOT yet proven; the decisive probe
 would key on the flow identity. This leaf borders the parallel-owned kotlinx
 machinery — recorded here as the current best evidence package.
+
+## cont.390 — BREAKTHROUGH: SNAPFAST IS THE NAVIGATION-STALENESS BUG — SNAPFAST=0 composes AccountSetup with the email field (k9-nosnap)
+
+The decisive control experiment: with OVELO_SNAPFAST=0 the identical input script
+produces the AccountSetup destination — "Sign in with Thundermail" / "Scan QR code"
+/ **"Email address" text field** / Back / Next (docs/captures/k9-accountsetup-nosnapfast.png).
+Navigation, state propagation and recomposition all work end-to-end when the dex
+snapshot machinery runs unaccelerated. The mechanism is now obvious in hindsight:
+compose snapshot read-OBSERVATION is how recompose scopes subscribe to the states
+they read — the subscription is a side effect of the dex read path. Snapfast's
+read bypass returns host-latest values but skips the dex read entirely, so no
+subscription is ever registered: initial composition reads correct values (which
+is why nav#1 and every first frame render fine) but writes can never invalidate
+the reading scopes — every subsequent state change is invisible. Typing appeared
+fixed because the write path itself forces recomposition through other channels
+and snapfast reads then hand out the fresh value. THE FIX DIRECTION: hybrid
+reads — execute the dex read path for its observer-registration side effect but
+return the host-latest value, UNLESS the dex read's record-chain resolution is
+itself the corrupting side effect the typing saga documented (cont.290-296:
+dex reads destroy write visibility). If corruption is confined to the records
+(which the host value bypasses anyway) the hybrid is correct; if the corruption
+poisons future writes, the record-chain execution must be fixed at dex level —
+the deepest leaf, now with a complete causal story and a bisected trigger.
