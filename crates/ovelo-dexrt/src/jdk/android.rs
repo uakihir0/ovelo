@@ -6043,6 +6043,10 @@ pub(crate) fn call(
                         _ => None,
                     })
                     .and_then(|kh| match vm.heap.get(kh) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => Some(s.clone()),
                         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                             let keys = vm.field_keys_named("mName", "Ljava/lang/String;");
                             keys.iter()
@@ -6052,7 +6056,9 @@ pub(crate) fn call(
                         _ => None,
                     })
                     .unwrap_or_default();
-                if keyname.contains("availableCapabilities") || keyname.contains("capabilities") {
+                // Framework static names are SNAKE_UPPER — match case-insensitively.
+                let kn = keyname.to_ascii_lowercase();
+                if kn.contains("capabilities") || kn.contains("available_") && kn.ends_with("s") {
                     // Empty capability set: no depth output, no raw — the
                     // virtual torch exposes flash only.
                     Some(Some(arr(vm, "[I", vec![])))
