@@ -12469,7 +12469,13 @@ fn context_call(
                 if std::env::var("OVELO_THEMEDBG").is_ok() {
                     eprintln!("[themedbg] setTheme cx=h{cx} val={:#x}", i32v(v));
                 }
-                pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
+                // setTheme(0) carries no theme — package id 0x00 does not
+                // exist — and overwriting the launch theme with it blanks
+                // every downstream attr resolution (files-app leaf,
+                // cont.318). Ignore it; nonzero values propagate as before.
+                if i32v(v) != 0 {
+                    pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
+                }
                 // Apps with no manifest theme (orgzly — runtime theme
                 // switching) call setTheme on the activity before
                 // super.onCreate; resolution reads the global theme_id,
@@ -12477,7 +12483,9 @@ fn context_call(
                 // ContextThemeWrapper receivers keep their override
                 // object-local as before.
                 let desc = class_of(vm, V::Ref(cx));
-                if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
+                if i32v(v) != 0
+                    && (vm.extends_named(&desc, "Activity") || desc.contains("Activity"))
+                {
                     vm.theme_id = i32v(v) as u32;
                 }
             }

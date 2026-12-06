@@ -12676,3 +12676,15 @@ legitimate theme resource id — package id 0x00 does not exist), possibly
 also chasing why the guest computed 0 (its own attr resolution failing
 upstream). Verify against the antennapod splash flow (cont.312) which
 depends on legitimate setTheme propagation.
+
+cont.319 — setTheme(0) now ignored (necessary but not sufficient for files)
+
+The host setTheme arm no longer writes zero into P_THEME_ID/vm.theme_id
+(0 is never a valid theme resource id). files still crashes identically —
+so its theme was never nonzero in the first place: the true leaf is
+upstream, in the manifest-theme resolution at launch (main.rs:1349 —
+activity_themes/manifest.theme both resolving to 0 for files, or the
+postSplashScreenTheme chase dead-ending). Next probe: THEMEDBG
+attr_id_named/chase lines were absent in the files boot — verify whether
+the postSplash block runs at all and what activity_themes contains for
+the launcher activity's qualified name.
