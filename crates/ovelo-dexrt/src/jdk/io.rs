@@ -8968,9 +8968,15 @@ fn keystore_load(vm: &mut Vm, h: u32) {
         *pos += len;
         Some(out)
     };
-    let Some(count) = take(&buf, &mut pos).map(|c| u32::from_le_bytes(c.try_into().unwrap_or_default())) else {
+    // The count header is a bare u32 (no length prefix) — reading it
+    // through `take` would misalign every entry after it.
+    let Some(count) = buf
+        .get(pos..pos + 4)
+        .and_then(|c| c.try_into().ok().map(u32::from_le_bytes))
+    else {
         return;
     };
+    pos += 4;
     for _ in 0..count {
         let (Some(alias), Some(alg), Some(bytes)) = (take(&buf, &mut pos), take(&buf, &mut pos), take(&buf, &mut pos)) else {
             break;
@@ -9622,18 +9628,6 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             None => Vec::new(),
                         }
                     };
-                    // JCA requires re-init per operation; dropping the IV
-                    // after an encrypt means a missing init generates a
-                    // fresh random nonce instead of silently reusing one.
-                    if encrypt {
-                        if let Some(Obj::Host {
-                            state: HostState::Cipher { iv: civ, .. },
-                            ..
-                        }) = vm.heap.get_mut(*h)
-                        {
-                            civ.clear();
-                        }
-                    }
                     // doFinal(input, inputOffset, inputLen, output, outputOffset):
                     // Conscrypt-style callers (Tink's wire assembly) stream the
                     // ciphertext straight into the caller's array — the result

@@ -5922,6 +5922,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/DigestException;" | "Ljava/security/NoSuchAlgorithmException;" => {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
+        // JCA: AEADBadTagException extends BadPaddingException extends
+        // GeneralSecurityException — Tink catches the crypto failure at
+        // either level, so the chain must be visible to catch matching.
+        "Ljavax/crypto/AEADBadTagException;" => &["Ljavax/crypto/BadPaddingException;", "Ljava/security/GeneralSecurityException;", "Ljava/lang/Exception;", OBJ],
+        "Ljavax/crypto/BadPaddingException;" | "Ljavax/crypto/IllegalBlockSizeException;" | "Ljavax/crypto/NoSuchPaddingException;" => {
+            &["Ljava/security/GeneralSecurityException;", OBJ]
+        }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
         "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
         // JCA: Provider extends Properties — dex provider subclasses
