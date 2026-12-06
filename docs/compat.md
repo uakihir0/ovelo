@@ -11741,3 +11741,10 @@ probing is the likely source. Both findings are recorded as census-driven
 leaf candidates; neither is in the input path. Next unit step: capture
 the NoSuchFieldException throw sites (throwdbg prints the chain — the
 boot log /tmp/k9throw1.log holds them) and classify probe-vs-bug.
+
+## cont.333 — hit-test leaf: geometry refuted too; selection/dispatch internals remain
+
+Cross-reference investigating.md cont.377: withinLayerBounds passes 96%
+including post-nav — combined with the cont.331 bitmask refutation the leaf
+is now confined to hit-selection/dispatch internals (HitTestResult distance
+math, handler dispatch, or tree identity). Experiments designed; no code change.
