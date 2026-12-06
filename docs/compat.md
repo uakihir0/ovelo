@@ -13615,3 +13615,27 @@ getStartOffset joined the shared arm. Both filemanager and 2048 boot
 zero-stub again. Lesson recorded: the else-if dispatch chain makes
 every new arm a potential shadow — grep for existing class arms before
 adding one.
+## cont.475 — word-boundary fix insufficient alone: selection state commit is capture-starved; leaf converges on composition capture staleness
+
+Behavioral verification of the cont.474 fix (selbehav3, full script,
+capture verified visually — docs/captures/k9-sel-afterwordfix.png):
+field still shows "abcdefX" — X appended, no replacement. The word
+BreakIterator fix is correct and stays (real fidelity bug, dexrt 299),
+but selection replacement still fails. Analysis: typing X enters
+through commitText; replacing a selection requires the edit path to
+read the CURRENT selection state. The edit path reads state captured
+at composition time — even when the dex selection state updates
+correctly (resolution correct per cont.473, word boundaries correct
+per cont.474), the captured snapshot the input-connection logic
+closes over is stale — the SAME composition capture-staleness family
+proven for hard-key paths (cont.356-364). The selection leaf is now
+fully reduced to the composition-starvation root: until per-key/state
+writes re-execute composition so closures re-capture fresh state, all
+capture-dependent interactive editing beyond the append-only fast path
+stays broken. This is the single highest-value remaining runtime leaf
+(kicker item 2) — hard-key editing works only because DPAD/delete
+paths were rerouted through IME-faithful host conversions (cont.360);
+selection has no such legitimate bypass since Android genuinely
+implements it in-app. Positive side-observation from the capture: the
+caret renders correctly at end-of-text now.
+
