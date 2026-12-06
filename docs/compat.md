@@ -12424,3 +12424,34 @@ Next probe: compare invalidation behavior between the working nav-state
 writes and the broken field-value writes — the difference is the fix.
 The input-connection routing (cont.360) remains the correct IME-faithful
 behavior regardless; this leaf still blocks selection/caret correctness.
+## cont.448 — host-IO dispatcher bypass regresses K-9 navigation; reverted to opt-in
+
+Regression bisect after the restart: typing-verify.sh failed 3x
+consecutively at exit 2 (stuck on the add-account screen — the pill tap
+at (178,236) never navigates; welcome taps at (173,480) still work).
+Log evidence (/tmp/tv444.log): every keystroke dispatches with
+`focused_edit=None` / `input conn h0` because the email-entry screen is
+never reached.
+
+Candidate range was 37462001..HEAD (13 commits — parallel-session work).
+Prime suspect 21bfa26f "graduate kotlinx dispatcher host bypass to
+default" (routing all kotlinx dispatch/dispatchYield through the host
+runnable queue unconditionally). Experiment: `git revert --no-commit
+21bfa26f` (restores the OVELO_HOSTIO flag gates), rebuild,
+typing-verify.sh → **exit 0, PASS, 16/16 keys, text span 158px** —
+single-variable bisect confirms the bypass-as-default is the regression.
+
+Mechanistic reading: the bypass was verified only against the keepassdx
+vault-open path (onActionFinished 2x vs 0x) but never against the K-9
+compose guards. Routing IO dispatch through the host queue alters
+resumption ordering/timing globally; compose navigation state updates
+evidently depend on the dex scheduler's ordering. The dex
+CoroutineScheduler losing resumptions (the leaf the bypass papers over)
+is real but keepassdx-specific evidence so far — the bypass is NOT sound
+as a default. Restored as opt-in: keepassdx probes should run with
+OVELO_HOSTIO=1.
+
+Commands: `git revert --no-commit 21bfa26f`; `cargo build -p ovelo-cli`;
+`bash tools/typing-verify.sh /tmp/tv446.png /tmp/tv446.log` → exit 0.
+Guards following in cont.449.
+

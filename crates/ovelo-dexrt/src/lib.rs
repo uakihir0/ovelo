@@ -7363,7 +7363,8 @@ impl Vm {
             // exact-class arm above never fires — match every kotlinx
             // dispatcher dispatch and steer by the receiver's class.
             (c, "dispatch" | "dispatchYield")
-                if c.starts_with("Lkotlinx/coroutines/")
+                if std::env::var_os("OVELO_HOSTIO").is_some()
+                    && c.starts_with("Lkotlinx/coroutines/")
                     && !c.contains("MainCoroutine")
                     && matches!(args.first(), Some(V::Ref(h)) if *h != 0
                         && matches!(self.heap.get(*h), Some(Obj::Instance { .. }))) =>
@@ -7382,7 +7383,8 @@ impl Vm {
                 Ok(None)
             }
             ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatch")
-            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield") =>
+            | ("Lkotlinx/coroutines/scheduling/DefaultIoScheduler;", "dispatchYield")
+                if std::env::var_os("OVELO_HOSTIO").is_some() =>
             {
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
@@ -8560,7 +8562,7 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
-                {
+                if std::env::var_os("OVELO_HOSTIO").is_some() {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
                             && ms.0.starts_with("Lkotlinx/coroutines/")
