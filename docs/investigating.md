@@ -2140,3 +2140,12 @@ state transitions, which is a separate large feature.
   churn (fill-loop non-termination) recreates them endlessly. Painting
   never stabilizes because materialize samples transient recreation states.
   Root fix target: the rebind feedback loop itself.
+
+## cont.359 — dampen-default kp271: layout visibly shifted, churn persists
+- MEAS_DAMPEN default-on: window now shows a large orange vertical strip
+  (left edge) + small white element — previously-unseen content painting —
+  evidence that stabilized measurements change what reaches the frame.
+  Rows still not visible; measure churn still ~966 dispatches per 2000
+  lines. The strip is likely a legitimately-sized view (FAB/row element)
+  now holding its measure but mis-positioned — layout positioning of
+  stabilized views is the next audit target.
