@@ -11474,3 +11474,14 @@ open follow-up. (b) one instrumented run during development showed
 text oscillation (truncation/re-write patterns) that did not reproduce
 in the clean re-run — no setSelection calls occur in this app at all;
 recorded as a single-run anomaly per the unreliable-single-run rule.
+
+## cont.321 — caret movement keys in the pseudo-edit path
+
+DPAD_LEFT/RIGHT move the caret one char, MOVE_HOME/END jump to the text
+bounds (Android moves within the visual line; without line layout the
+bounds are the honest approximation), and a non-collapsed selection
+collapses to its near edge on the first move — matching Android. The
+keys were previously swallowed whole. Regression test
+pseudo_edit_caret_keys_move_the_selection covers movement, edge
+clamping, range collapse, and insertion landing at the moved caret
+(type at home → text prepends). dexrt 288/288.

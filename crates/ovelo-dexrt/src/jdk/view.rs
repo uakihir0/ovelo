@@ -16058,6 +16058,41 @@ fn dispatch_key_inner(
             } else if unicode != 0 && ctrl {
                 // Ctrl-modified printable keys are shortcuts, not text input.
                 return Ok(true);
+            } else if matches!(keycode, 21 | 22 | 122 | 123) {
+                // Caret movement (cont.321): KEYCODE_DPAD_LEFT/RIGHT move
+                // one char, MOVE_HOME/MOVE_END jump to the text bounds
+                // (Android moves within the visual line; the pseudo-edit
+                // has no line layout, so the text bounds are the closest
+                // honest approximation). A non-collapsed selection
+                // collapses to its near edge instead of moving.
+                let len_chars = chars.len();
+                let u16_pos = |ci: usize, cs: &[char]| {
+                    cs[..ci].iter().map(|c| c.len_utf16() as i32).sum::<i32>()
+                };
+                let collapsed = hi == lo;
+                let pos = match keycode {
+                    21 => {
+                        if collapsed {
+                            lo.saturating_sub(1)
+                        } else {
+                            lo
+                        }
+                    }
+                    22 => {
+                        if collapsed {
+                            (lo + 1).min(len_chars)
+                        } else {
+                            hi
+                        }
+                    }
+                    122 => 0,
+                    _ => len_chars,
+                };
+                let u16p = u16_pos(pos, &chars);
+                pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(u16p));
+                pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(u16p));
+                pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
+                return Ok(true);
             }
             let text: String = chars.iter().collect();
             if changed {

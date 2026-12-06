@@ -12802,6 +12802,96 @@ mod tests {
         assert_eq!(sel(&mut vm, view, "getSelectionEnd"), 2);
     }
 
+    // Caret movement keys (cont.321): DPAD_LEFT/RIGHT move one char,
+    // MOVE_HOME/MOVE_END jump to the text bounds, and a non-collapsed
+    // selection collapses to its near edge instead of moving.
+    #[test]
+    fn pseudo_edit_caret_keys_move_the_selection() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+
+        fn type_str(vm: &mut Vm, s: &str) {
+            for ch in s.chars() {
+                vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+            }
+        }
+        fn sel(vm: &mut Vm, view: u32) -> (i32, i32) {
+            let mut g = |name: &str| match vw::call(vm, "Landroid/widget/EditText;", name, "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap()
+            {
+                Some(Some(V::I32(v))) => v,
+                other => panic!("{name} must return an int, got {other:?}"),
+            };
+            (g("getSelectionStart"), g("getSelectionEnd"))
+        }
+        fn key(vm: &mut Vm, keycode: i32) {
+            vm.dispatch_key(0, keycode, 0, false, 0).unwrap();
+        }
+
+        type_str(&mut vm, "abc");
+        assert_eq!(sel(&mut vm, view), (3, 3));
+
+        // Left moves one char; right at the boundary stays put.
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (2, 2));
+        key(&mut vm, 21);
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (0, 0));
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (0, 0), "left at offset 0 stays");
+        key(&mut vm, 22);
+        assert_eq!(sel(&mut vm, view), (1, 1));
+
+        // Home/end jump to the text bounds.
+        key(&mut vm, 123);
+        assert_eq!(sel(&mut vm, view), (3, 3));
+        key(&mut vm, 122);
+        assert_eq!(sel(&mut vm, view), (0, 0));
+
+        // A range collapses to its near edge instead of moving.
+        let mut a = vec![V::Ref(view)];
+        a.extend_from_slice(&[V::I32(1), V::I32(3)]);
+        vw::call(&mut vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+            .map_err(|_| ())
+            .unwrap();
+        key(&mut vm, 21);
+        assert_eq!(sel(&mut vm, view), (1, 1), "left collapses to the range start");
+        let mut a = vec![V::Ref(view)];
+        a.extend_from_slice(&[V::I32(1), V::I32(3)]);
+        vw::call(&mut vm, "Landroid/widget/EditText;", "setSelection", "", &a)
+            .map_err(|_| ())
+            .unwrap();
+        key(&mut vm, 22);
+        assert_eq!(sel(&mut vm, view), (3, 3), "right collapses to the range end");
+
+        // Insertion after movement lands at the caret.
+        key(&mut vm, 122);
+        type_str(&mut vm, "Z");
+        let out = vw::call(&mut vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        let Some(Some(V::Ref(h))) = out else { panic!() };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(s),
+                ..
+            }) => assert_eq!(s, "Zabc"),
+            other => panic!("editable must be a StrBuf host, got {other:?}"),
+        }
+    }
+
 // Regression test for the render-delay fix (#485): when the popup
     // frame sweep assigns frames it must bump draw_gen so the
     // materializer's short-circuit re-scans on the next tick — silently
