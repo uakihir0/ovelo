@@ -2488,3 +2488,21 @@ enqueue/dispatch). THE FIX direction is the coroutine dispatcher/resumption mach
 the deepest leaf in the project, shared with the typing write-path's root cause
 (which snapfast bypassed rather than fixed — the dex-level record-chain item in
 cont.296's follow-ups).
+
+## cont.383 — dead-scope theory REFUTED: gesture coroutines launch AND process events post-nav (k9cor2)
+
+Timeline-correlated probe (MTRACE PointerEventHandlerCoroutine + TOUCHDBG) kills the
+cont.382 theory: PointerEventHandlerCoroutine.<init> FIRES POST-NAV on the first pill
+tap (a0 at 178,213 → init + awaits immediately after), exactly as on the first pre-nav
+tap. Moreover awaitPointerEvent fires after every tap event INCLUDING a1 (up) — down
+AND up events are processed by live handler coroutines post-navigation. The gesture
+input pipeline is intact end-to-end: hit-test, entity dispatch, coroutine launch,
+press processing, release processing. The leaf is now confined to the gesture logic
+INTERIOR or downstream: (a) release processed but the within-bounds/up-validation
+fails, (b) click invokes but navigation broken (not input at all!), or (c) the
+gesture state machine never advances because its snapshot state reads misbehave.
+CRITICAL NEW POSSIBILITY: the click may fire and navigation may even be attempted —
+the failure could be entirely post-click (navigate() silently no-oping, the cont.68
+channel leaf pattern). Next probe: MTRACE NavController.navigate + the clickable's
+onClick lambda invocation — if navigate fires post-pill-tap, the entire input side
+is exonerated and the leaf is navigation-internal.
