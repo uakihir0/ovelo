@@ -2488,3 +2488,17 @@ enqueue/dispatch). THE FIX direction is the coroutine dispatcher/resumption mach
 the deepest leaf in the project, shared with the typing write-path's root cause
 (which snapfast bypassed rather than fixed — the dex-level record-chain item in
 cont.296's follow-ups).
+
+## cont.382b — tapview resolves but gesture completion broken; clickview workaround probe
+
+- kp301 INPUTDBG: `tapview flat7` RESOLVES correctly (row ConstraintLayout
+  0,0,360,48, center (190,399)) and the touch dispatches — yet the unlock
+  screen never appears (`tapview unlock -> None`). So the vault-open failure
+  is NOT view lookup or coordinates — it is gesture completion post-dispatch,
+  matching the concurrent session's "post-first-gesture" leaf (their
+  cont.380-382). Input pipeline end-to-end probes are blocked on their fix.
+- Workaround probe kp302: use `clickview` (direct click-path invocation,
+  bypasses hit-testing entirely — main.rs view_click_by_text) for the file
+  entry, unlock button and rows. If kp302 reaches GroupActivity, the
+  dismiss-chain METHDBG trace (onActionFinished/onActionStopped/stopDialog/
+  dismissAllowingStateLoss) can finally be collected end-to-end.
