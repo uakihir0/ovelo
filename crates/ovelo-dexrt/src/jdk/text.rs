@@ -9,6 +9,8 @@ use crate::value::{HostState, V};
 
 /// Cursor position on a `BreakIterator` — the text itself is `P_DATA`.
 pub(crate) const P_BIPOS: u64 = 0xFFFD_FEF4;
+/// Instance flavor — 1 for word iterators, 0 otherwise.
+const P_BIKIND: u64 = 0xFFFD_FEF5;
 /// `android.text.Layout`: outer width, paint text size, maxLines and
 /// the `TextPaint` the Builder saw (getPaint returns it).
 const P_LWIDTH: u64 = 0xFFFD_FEF5;
@@ -1075,17 +1077,52 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 // ---------------------------------------------------------------------
 
+
+/// ICU-style word boundaries: the start and end of the text plus every
+/// transition between word characters (alphanumeric) and non-word
+/// characters. Compose's long-press word selection reads exactly these
+/// boundaries; a per-character fallback collapses the selection into a
+/// caret, which made long-press selection a no-op.
+fn bi_word_boundaries(vm: &Vm, this: u32) -> Vec<i64> {
+    let text = pseudo_get(vm, this, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = vec![0i64];
+    for i in 1..chars.len() {
+        if chars[i].is_alphanumeric() != chars[i - 1].is_alphanumeric() {
+            out.push(i as i64);
+        }
+    }
+    let end = chars.len() as i64;
+    if end > 0 && !out.contains(&end) {
+        out.push(end);
+    }
+    out
+}
+
+fn bi_is_word(vm: &Vm, this: u32) -> bool {
+    pseudo_get(vm, this, P_BIKIND).map(i64v).unwrap_or(0) == 1
+}
+
 fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getCharacterInstance"
         | "getLineInstance"
-        | "getWordInstance"
         | "getSentenceInstance"
         | "getTitleInstance" => Some(Some(host(
             vm,
             "Ljava/text/BreakIterator;",
             HostState::Empty,
         ))),
+        "getWordInstance" => {
+            let h = match host(vm, "Ljava/text/BreakIterator;", HostState::Empty) {
+                V::Ref(h) => h,
+                other => return Some(Some(other)),
+            };
+            pseudo_set(vm, h, P_BIKIND, V::I32(1));
+            Some(Some(V::Ref(h)))
+        }
         "setText" => {
             if let Some(&V::Ref(this)) = args.first() {
                 pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -1107,6 +1144,80 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 return Some(None);
             };
             let (pos, len) = (bi_pos(vm, this), bi_len(vm, this));
+            let word = bi_is_word(vm, this);
+            if word {
+                let bounds = bi_word_boundaries(vm, this);
+                let next_after = |i: i64| bounds.iter().copied().find(|&b| b > i).unwrap_or(-1);
+                let prev_before = |i: i64| {
+                    bounds.iter().copied().rev().find(|&b| b < i).unwrap_or(-1)
+                };
+                return match name {
+                    "first" => {
+                        pseudo_set(vm, this, P_BIPOS, V::I64(0));
+                        Some(Some(V::I32(0)))
+                    }
+                    "last" => {
+                        let l = bounds.last().copied().unwrap_or(0);
+                        pseudo_set(vm, this, P_BIPOS, V::I64(l));
+                        Some(Some(V::I32(l as i32)))
+                    }
+                    "next" => {
+                        let n = args.get(1).map(|v| i64v(*v)).unwrap_or(1);
+                        let mut p = pos;
+                        let mut out = -1i64;
+                        for _ in 0..n.max(1) {
+                            let nx = next_after(p);
+                            if nx < 0 {
+                                out = -1;
+                                p = len + 1;
+                                break;
+                            }
+                            p = nx;
+                            out = p;
+                        }
+                        pseudo_set(vm, this, P_BIPOS, V::I64(p));
+                        Some(Some(V::I32(out as i32)))
+                    }
+                    "previous" => {
+                        let p = prev_before(pos);
+                        if p >= 0 {
+                            pseudo_set(vm, this, P_BIPOS, V::I64(p));
+                        }
+                        Some(Some(V::I32(p as i32)))
+                    }
+                    "current" => Some(Some(V::I32(pos as i32))),
+                    "following" => {
+                        let i = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+                        let nx = next_after(if i >= 0 { i } else { 0 }.saturating_sub(1));
+                        // ICU following(offset): first boundary strictly after offset,
+                        // treating the offset itself as inclusive when it is a boundary.
+                        let at = bounds.iter().copied().find(|&b| b > i).unwrap_or(-1);
+                        let _ = nx;
+                        if at >= 0 {
+                            pseudo_set(vm, this, P_BIPOS, V::I64(at));
+                        }
+                        Some(Some(V::I32(at as i32)))
+                    }
+                    "preceding" => {
+                        let i = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+                        // ICU preceding(offset): last boundary at or before offset.
+                        let at = if bounds.contains(&i) {
+                            i
+                        } else {
+                            prev_before(i)
+                        };
+                        if at >= 0 {
+                            pseudo_set(vm, this, P_BIPOS, V::I64(at));
+                        }
+                        Some(Some(V::I32(at as i32)))
+                    }
+                    "isBoundary" => {
+                        let i = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+                        Some(Some(V::I32(bounds.contains(&i) as i32)))
+                    }
+                    _ => None,
+                };
+            }
             match name {
                 "first" => {
                     pseudo_set(vm, this, P_BIPOS, V::I64(0));
@@ -1295,6 +1406,53 @@ mod tests {
             Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "NORMAL(0) < CENTER(2), got {x}"),
             _ => panic!("compareTo unresolved"),
         }
+    }
+
+    #[test]
+    fn word_break_iterator_iterates_word_runs_not_chars() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/BreakIterator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match call(&mut vm, "Ljava/text/BreakIterator;", "getWordInstance", "()Ljava/text/BreakIterator;", &[]) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            other => panic!("getWordInstance must yield a ref"),
+        };
+        let text = jstr(&mut vm, "foo bar");
+        call(&mut vm, "Ljava/text/BreakIterator;", "setText", "(Ljava/lang/String;)V", &[V::Ref(h), text]).ok();
+
+        // Boundaries of "foo bar": 0, 3 (end of foo), 4 (start of bar), 7 (end).
+        let first = call(&mut vm, "Ljava/text/BreakIterator;", "first", "()I", &[V::Ref(h)]);
+        assert!(matches!(first, Ok(Some(Some(V::I32(0))))), "first -> 0");
+        let n1 = call(&mut vm, "Ljava/text/BreakIterator;", "next", "()I", &[V::Ref(h)]);
+        assert!(matches!(n1, Ok(Some(Some(V::I32(3))))), "next after 0 -> 3");
+        let n2 = call(&mut vm, "Ljava/text/BreakIterator;", "next", "()I", &[V::Ref(h)]);
+        assert!(matches!(n2, Ok(Some(Some(V::I32(4))))), "next after 3 -> 4");
+        let n3 = call(&mut vm, "Ljava/text/BreakIterator;", "next", "()I", &[V::Ref(h)]);
+        assert!(matches!(n3, Ok(Some(Some(V::I32(7))))), "next after 4 -> 7");
+
+        // isBoundary: 3 and 4 are boundaries, 1/2/5/6 are not.
+        for (off, expect) in [(0, 1), (1, 0), (3, 1), (4, 1), (5, 0), (7, 1)] {
+            let r = call(&mut vm, "Ljava/text/BreakIterator;", "isBoundary", "(I)Z", &[V::Ref(h), V::I32(off)]);
+            assert!(
+                matches!(r, Ok(Some(Some(V::I32(v)))) if v == expect),
+                "isBoundary mismatch"
+            );
+        }
+
+        // preceding(5) inside "bar" -> 4 (word start); following(1) inside
+        // "foo" -> 3 (word end). These are exactly the reads compose's
+        // long-press word selection makes.
+        let p = call(&mut vm, "Ljava/text/BreakIterator;", "preceding", "(I)I", &[V::Ref(h), V::I32(5)]);
+        assert!(matches!(p, Ok(Some(Some(V::I32(4))))), "preceding(5) -> 4");
+        let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(1)]);
+        assert!(matches!(f, Ok(Some(Some(V::I32(3))))), "following(1) -> 3");
     }
 
 }
