@@ -11991,3 +11991,16 @@ lookup outcome for example.com is network-dependent (autodiscover/DNS will not f
 real mail configuration) — the fidelity-relevant fact is that the flow runs, not where
 it terminates. This is the first multi-screen interactive flow exercised in any compose
 app on ovelo.
+
+## cont.346 — configuration lookup spinner persists: consistent with the parallel-owned IO-coroutine leaf
+
+Extended observation (`/tmp/k9next2.txt` flow, capture at 110s — ~70s after the Next
+tap): the "Looking up configuration…" screen persists unchanged. Real autodiscovery
+can legitimately take tens of seconds (serial DNS MX/SRV + autodiscover HTTP probes
+with timeouts), but this duration plus zero visible error outcome is consistent with
+the parallel-session-owned kotlinx IO-dispatcher resumption leaf (cont.383 evidence
+series in investigating.md — the HOSTIO experiment targets exactly this). HANDOFF
+VALUE: this flow is now a reproducible end-to-end gate for the IO leaf — when the
+worker-dispatch machinery is fixed, the lookup should terminate in a visible outcome
+(error or manual-config offer for example.com) within the real timeout budget.
+Script and captures preserved at /tmp/k9next2.log + docs/captures/k9-config-lookup.png.
