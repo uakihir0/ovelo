@@ -2567,6 +2567,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     "key" if parts.len() >= 3 => {
                         let code = match parts[2].to_ascii_lowercase().as_str() {
                             "back" => 4,
+                            // KEYCODE_DEL (67) — backward delete. Distinct
+                            // from KEYCODE_BACK (4, navigation): soft IMEs
+                            // delete via deleteSurroundingText, but hardware
+                            // key events are the legitimate test path for
+                            // compose text fields' key-input handling.
+                            "del" => 67,
                             "enter" => 66,
                             "tab" => 61,
                             "space" => 62,
