@@ -12412,4 +12412,36 @@ it is the faithful IME path. This leaf now explains why compose hard-key
 editing could never have worked through the dex key-input chain, and very
 likely why selection handles/caret positioning misbehave in compose
 fields (same capture machinery).
+## cont.365 — composition does not re-run per keystroke: the starvation mechanism confirmed end-to-end
+
+MTRACE BasicTextKt;.CoreText over the abcd+del run: CoreTextField is
+entered only 10 times in the ENTIRE run (boot + 2 navigations + 4
+keystrokes + delete). Under healthy compose semantics every keystroke
+that changes the field value re-enters CoreTextField — the count should
+be dominated by typing. It is not: composition essentially does not
+re-fire per keystroke, while the render provably updates per keystroke.
+The full mechanism chain is now closed:
+
+1. commitText writes correct fresh values (proven cont.290-296/357)
+2. the writes invalidate whatever drives repaint/layout — text renders
+   correctly without composition re-execution (deferred-phase reads)
+3. but composition scopes do not re-run per keystroke — so every
+   composition-phase capture (TextFieldKeyInput.value cont.364, the
+   selection machinery's transformed text cont.356) freezes at its
+   initial object
+4. any composition-driven editing path (hard keys, selection ops) then
+   computes over frozen state — the cont.350/352 corruption
+
+This unifies the entire input saga: typing looked fixed post-inversion
+because the IME edit path + deferred rendering don't need composition
+refresh; every capture-dependent path is still broken underneath. The
+leaf is now precisely scoped: state writes from the input path do not
+invalidate the composition scope that captured the state — either the
+write lands in a snapshot generation the scope's invalidation path does
+not observe, or the scope's read was never recorded for THIS state
+object (partial starvation — nav state invalidation works, cont.343+).
+Next probe: compare invalidation behavior between the working nav-state
+writes and the broken field-value writes — the difference is the fix.
+The input-connection routing (cont.360) remains the correct IME-faithful
+behavior regardless; this leaf still blocks selection/caret correctness.
 
