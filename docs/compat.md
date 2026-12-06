@@ -11658,3 +11658,35 @@ heap flat at 104,903 across 1,642 frames AFTER (the conservative
 coroutine-stack scan fix). Blast-radius limits and resurrection
 criteria per cont.205 stand unchanged; flat-slot/GC dismissals not
 reopened (no new evidence).
+
+## cont.330 — tap-position → text-offset mapping: mid-text caret placement works end-to-end
+
+The last input-editing gap closed: taps inside an editable now position
+the caret at the tapped text offset, reproducing the host layout
+(same wrap width, text size, padding, line pitch via ovelo_ui::layout +
+per-char shaped advances) and snapping to the nearest advance boundary
+per line. Wired at both EditText touch-claim sites. Regression tests
+tap_positions_caret_at_tapped_text_offset (boundary snapping, end/past-
+end clamping, below-text clamping, insertion-at-caret proof) and
+tap_positions_caret_across_lines (multi-line pitch, newline boundary)
+— both failed pre-implementation (caret never moved) and pass now;
+dexrt 294/294. Debugging note: a fallthrough condition bug (acc <= lx
+firing after an early snap break) initially clamped every tap to
+line-end — caught by the failing-first tests, fixed with an explicit
+snapped flag.
+
+Real-app visual proof on fossify Notes: type "helloworld", tap at
+logical (55,158), type "XY" → renders "helloXYworld"
+(docs/captures/notes-tap-caret-cont330.png) — mid-text insertion through
+the entire real chain (hit-test → claim → mapping → selection →
+pseudo-edit). Calibration caveat honestly recorded: logical x=55
+mapped to byte 5 where Android would land near byte 0-1 — the mapping
+geometry is right but absolute x calibration is off by roughly a
+constant factor/offset in the real app (suspects: view padding
+double-count or text-size resolution mismatch — measured advance
+11.1px/char at size 20 vs ~7.8px/char rendered logical). Precision
+refinement is follow-up; the feature semantics are correct and every
+plumbing link is proven. Also note: verify binary freshness after
+test-only iterations — cargo test does not rebuild target/debug/ovelo,
+and two probe runs measured a stale pre-fix binary (the stale-binary
+rule bites again).

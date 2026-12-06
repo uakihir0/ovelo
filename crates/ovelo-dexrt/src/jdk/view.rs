@@ -14364,6 +14364,109 @@ pub(crate) fn dispatch_touch(
     out
 }
 
+/// Tap-position → text-offset mapping (cont.330): reproduce the host
+/// text layout for the editable view — same wrap width, size, padding
+/// and line pitch the painter uses — and walk the line's char advances
+/// to the tapped x. Returns a utf16 caret offset clamped to the text.
+/// Left-top text origin assumed (the dominant EditText geometry);
+/// gravity-centering and scroll offsets are follow-up fidelity.
+fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
+    let text = pseudo_get(vm, view, P_TEXT)
+        .or_else(|| attr_find(vm, view, "text"))
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    // Absolute frame of the view in window space.
+    let mut fx = pint(vm, view, P_LEFT);
+    let mut fy = pint(vm, view, P_TOP);
+    let mut cur = view;
+    for _ in 0..40 {
+        let parent = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 && p != cur => p,
+            _ => break,
+        };
+        if pseudo_get(vm, parent, P_LEFT).is_none() {
+            break;
+        }
+        fx += pint(vm, parent, P_LEFT);
+        fy += pint(vm, parent, P_TOP);
+        cur = parent;
+    }
+    let (pl, pt, pr, _pb) = view_padding(vm, view);
+    let w = (pint(vm, view, P_RIGHT) - pint(vm, view, P_LEFT)).max(0);
+    let local_x = x - fx - pl;
+    let local_y = y - fy - pt;
+    if text.is_empty() {
+        return Some(0);
+    }
+    let size = view_text_size(vm, view);
+    let single_line = attr_single_line(vm, view);
+    let wrap_w = if single_line {
+        None
+    } else {
+        Some((w - pl - pr).max(1))
+    };
+    let (lay, advances) = crate::jdk::gfx::bitmap_fonts(|fonts| {
+        (
+            ovelo_ui::layout(
+                &text,
+                ovelo_ui::TextStyle { size_px: size },
+                fonts,
+                wrap_w,
+                false,
+            ),
+            fonts.char_advances(&text, size),
+        )
+    });
+    if lay.lines.is_empty() {
+        return Some(0);
+    }
+    let line_h = (lay.ascent + lay.descent).max(1);
+    let line_idx = (local_y / line_h).clamp(0, lay.lines.len() as i32 - 1) as usize;
+    let line = &lay.lines[line_idx];
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] tapoff x{local_x} y{local_y} lines={} line_h={line_h} li={line_idx} lr={:?}", lay.lines.len(), line.range);
+    }
+    let (bs, be) = line.range;
+    if bs >= be {
+        // Empty line (e.g. a trailing newline) — caret goes to its byte
+        // position.
+        return Some(text[..bs.min(text.len())].encode_utf16().count() as i32);
+    }
+    // Walk the line's chars, snapping to the nearest advance boundary.
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut acc = 0.0f32;
+    let mut byte_pos = be;
+    let mut snapped = false;
+    for (ci, (byte, ch)) in chars.iter().enumerate() {
+        if *byte < bs {
+            continue;
+        }
+        if *byte >= be {
+            break;
+        }
+        if *ch == '\n' {
+            break;
+        }
+        let adv = advances.get(ci).copied().unwrap_or(0.0);
+        if (local_x as f32) < acc + adv / 2.0 {
+            byte_pos = *byte;
+            snapped = true;
+            break;
+        }
+        acc += adv;
+    }
+    if !snapped {
+        // No boundary crossed — past the line end (or a zero-width
+        // line): the caret lands at the line's end byte.
+        byte_pos = be;
+    }
+    let out = text[..byte_pos.min(text.len())].encode_utf16().count() as i32;
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] tapoff result byte={byte_pos} utf16={out}");
+    }
+    Some(out)
+}
+
 fn dispatch_touch_inner(
     vm: &mut Vm,
     x: i32,
@@ -14791,6 +14894,12 @@ fn dispatch_touch_inner(
         clear_window_focus(vm);
         pseudo_set(vm, target, P_FOCUSED, V::I32(1));
         pseudo_set(vm, target, P_EDIT_SELECT_ALL, V::I32(0));
+        // Position the caret at the tapped text offset — Android's
+        // Editor does this from the Layout in onTouchEvent.
+        if let Some(off) = tap_text_offset(vm, target, x, y) {
+            pseudo_set(vm, target, P_EDIT_SEL_START, V::I32(off));
+            pseudo_set(vm, target, P_EDIT_SEL_END, V::I32(off));
+        }
     }
     // Modal popup semantics: ACTION_DOWN outside an open popup dismisses
     // it and is consumed instead of activating the background control.
@@ -14988,6 +15097,10 @@ fn dispatch_touch_inner(
             if action == 0 {
                 clear_window_focus(vm);
                 pseudo_set(vm, v, P_FOCUSED, V::I32(1));
+                if let Some(off) = tap_text_offset(vm, v, x, y) {
+                    pseudo_set(vm, v, P_EDIT_SEL_START, V::I32(off));
+                    pseudo_set(vm, v, P_EDIT_SEL_END, V::I32(off));
+                }
                 if dbg {
                     eprintln!("[touchdbg] h{v} edittext focus+claim");
                 }

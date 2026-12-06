@@ -12878,6 +12878,158 @@ mod tests {
         assert_eq!(text_of(&mut vm), "ab\nc\n");
     }
 
+    // Tap-position → text-offset mapping (cont.330): a tap inside an
+    // editable positions the caret at the tapped char — failing-first
+    // against the pre-implementation behavior where taps never moved
+    // the caret at all.
+    #[test]
+    fn tap_positions_caret_at_tapped_text_offset() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+        // Frame (100,100)-(400,300), no padding, 20px text.
+        for (key, val) in [
+            (vw::P_LEFT, 100),
+            (vw::P_TOP, 100),
+            (vw::P_RIGHT, 400),
+            (vw::P_BOTTOM, 300),
+        ] {
+            jdk::pseudo_set(&mut vm, view, key, V::I32(val));
+        }
+        jdk::pseudo_set(&mut vm, view, vw::P_TSIZE, V::F32(20.0));
+        jdk::pseudo_set(&mut vm, view, vw::P_IS_VIEW, V::I32(1));
+        // Put text in through the pseudo-edit path.
+        for ch in "abcd".chars() {
+            vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+        }
+        let sel = |vm: &mut Vm| {
+            let mut g = |name: &str| match vw::call(vm, "Landroid/widget/EditText;", name, "", &[V::Ref(view)])
+                .map_err(|_| ())
+                .unwrap()
+            {
+                Some(Some(V::I32(v))) => v,
+                other => panic!("{name} must return an int, got {other:?}"),
+            };
+            (g("getSelectionStart"), g("getSelectionEnd"))
+        };
+        assert_eq!(sel(&mut vm), (4, 4), "caret starts at end after typing");
+
+        // Measure the same advances the mapper uses to place taps at
+        // exact boundary positions.
+        let advances = crate::jdk::gfx::bitmap_fonts(|fonts| fonts.char_advances("abcd", 20.0));
+        let w = |n: usize| advances.iter().take(n).sum::<f32>() as i32;
+        let half = |n: usize| (advances.iter().take(n).sum::<f32>() + advances[n] / 2.0) as i32;
+
+        // Tap far left of the text → caret 0.
+        let _ = vw::dispatch_touch(&mut vm, 100, 110, 0).unwrap();
+        assert_eq!(sel(&mut vm).0, 0, "tap at text origin");
+        // Tap before the midpoint of char 1 ('b') → caret 1; after its
+        // midpoint → caret 2 (nearest-boundary snapping).
+        let _ = vw::dispatch_touch(&mut vm, 100 + half(1) - 1, 110, 0).unwrap();
+        assert_eq!(sel(&mut vm).0, 1, "before midpoint of b");
+        let _ = vw::dispatch_touch(&mut vm, 100 + half(1) + 2, 110, 0).unwrap();
+        assert_eq!(sel(&mut vm).0, 2, "after midpoint of b");
+        // Tap past the end of the text → caret clamps to end.
+        let _ = vw::dispatch_touch(&mut vm, 100 + w(4) + 80, 110, 0).unwrap();
+        assert_eq!(sel(&mut vm).0, 4, "past end clamps to text length");
+        // Tap far below the text (beyond the last line) clamps to the
+        // last line — still within the text, not an offset past len.
+        let _ = vw::dispatch_touch(&mut vm, 100 + w(2), 290, 0).unwrap();
+        assert!(sel(&mut vm).0 <= 4, "below-text tap clamps inside the text");
+        // Caret movement is selection-typed: typing after a mid-text tap
+        // inserts mid-text — the end-to-end point of the mapping.
+        let _ = vw::dispatch_touch(&mut vm, 100 + half(1) + 2, 110, 0).unwrap();
+        vm.dispatch_key(0, 29, 'X' as i32, false, 0).unwrap();
+        let out = vw::call(&mut vm, "Landroid/widget/EditText;", "getText", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap();
+        let Some(Some(V::Ref(h))) = out else { panic!() };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(s),
+                ..
+            }) => assert_eq!(s, "abXcd", "typing after a mid-text tap inserts at the caret"),
+            other => panic!("editable must be a StrBuf host, got {other:?}"),
+        }
+    }
+
+    // Multi-line hit mapping (cont.330): taps on later lines resolve to
+    // offsets past the newline; the line pitch comes from the font's
+    // ascent+descent.
+    #[test]
+    fn tap_positions_caret_across_lines() {
+        use crate::jdk::view as vw;
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/EditText;", crate::value::HostState::Empty);
+        vm.view_roots.push(view);
+        for (key, val) in [
+            (vw::P_LEFT, 100),
+            (vw::P_TOP, 100),
+            (vw::P_RIGHT, 400),
+            (vw::P_BOTTOM, 300),
+        ] {
+            jdk::pseudo_set(&mut vm, view, key, V::I32(val));
+        }
+        jdk::pseudo_set(&mut vm, view, vw::P_TSIZE, V::F32(20.0));
+        jdk::pseudo_set(&mut vm, view, vw::P_IS_VIEW, V::I32(1));
+        for ch in "ab\ncd".chars() {
+            vm.dispatch_key(0, 29, ch as i32, false, 0).unwrap();
+        }
+        // Measure the line pitch through the same layout the mapper uses.
+        let (line_h, adv_cd) = crate::jdk::gfx::bitmap_fonts(|fonts| {
+            let lay = ovelo_ui::layout(
+                "ab\ncd",
+                ovelo_ui::TextStyle { size_px: 20.0 },
+                fonts,
+                Some(300),
+                false,
+            );
+            (lay.ascent + lay.descent, fonts.char_advances("cd", 20.0))
+        });
+        assert!(line_h > 0);
+        // Tap on the second visual line at the very left → caret at the
+        // 'c' byte position = utf16 offset 3.
+        let _ = vw::dispatch_touch(&mut vm, 100, 100 + line_h + 2, 0).unwrap();
+        let start = match vw::call(&mut vm, "Landroid/widget/EditText;", "getSelectionStart", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap()
+        {
+            Some(Some(V::I32(v))) => v,
+            other => panic!("int expected, got {other:?}"),
+        };
+        assert_eq!(start, 3, "second-line tap lands past the newline");
+        // Tap past the middle of 'd' on the second line → caret at end.
+        let x = 100 + (adv_cd[0] + adv_cd[1] / 2.0) as i32 + 2;
+        let _ = vw::dispatch_touch(&mut vm, x, 100 + line_h + 2, 0).unwrap();
+        let start = match vw::call(&mut vm, "Landroid/widget/EditText;", "getSelectionStart", "", &[V::Ref(view)])
+            .map_err(|_| ())
+            .unwrap()
+        {
+            Some(Some(V::I32(v))) => v,
+            other => panic!("int expected, got {other:?}"),
+        };
+        assert_eq!(start, 5, "mid-d tap lands at text end");
+    }
+
     // Clipboard editing shortcuts (cont.324): ctrl+C copies the
     // selection, ctrl+X cuts it, ctrl+V pastes at the caret over the
     // selection. Copy with a collapsed caret is a no-op.
