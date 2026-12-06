@@ -11270,3 +11270,19 @@ interaction). The fossify family breadth coverage now: math (canonical
 byte-exact), notes (input gate 🟢), calendar (🟡+), keyboard, messages —
 the family shares simplemobiletools scaffolding so each working app
 raises confidence in the shared androidx/appcompat paths.
+
+## cont.313 — keynav bypass probe: key delivery to AndroidComposeView confirmed, focus move is compose-internal
+
+Probe: after working level-1 taps, 3× keycode-61 TAB + 2× keycode-66 ENTER
+on the add-account screen — no advance. Instrumentation evidence:
+`[keydbg] dispatch h24175 Landroidx/compose/ui/platform/
+AndroidComposeView;` fires for every key — hardware key events DO reach
+the compose view's dispatch pipeline. The failure to move focus is
+therefore INSIDE compose's dex-side focus machinery (FocusOwner key
+input processing), not an ovelo delivery gap — same leaf family as the
+compose input-chain issues, not a separate one. Also confirms ovelo has
+no host-side TAB focus search (classic-view focusSearch infrastructure
+exists but no keycode-61 routing wires it) — irrelevant for compose since
+compose handles keyboard focus dex-side. The keyboard-navigation bypass
+around the hit-test leaf is not viable cheaply; validation of compose
+input stays blocked on the parallel-owned hit-test entity leaf.
