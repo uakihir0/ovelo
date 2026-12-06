@@ -2041,3 +2041,14 @@ state transitions, which is a separate large feature.
   metrics, or constraint solver inputs) differs from what the fallback
   assumes. Next instrumentation: per-row comparison log of measured
   heights as produced by fallback vs dex paths for the same handle.
+
+## cont.349 — rows measure with DEGENERATE SPECS (kp261 decisive)
+- Row measure specs alternate width EXACTLY/0 | EXACTLY/10 and height
+  AT_MOST/3 — the rows never receive a sane constraint at all. AT_MOST/3
+  height directly explains the collapse: content clamps to 3px + padding.
+  Corrected earlier mis-inference: rows DO measure through the dex dispatch
+  (handles differ per probe). The leaf is upstream: the LinearLayoutManager
+  child-spec arithmetic computes degenerate specs from garbage remaining-
+  space/dimension reads — the same circular-measure-ordering corruption,
+  now pinned to the spec-composition inputs rather than the rows'
+  intrinsic measurement.
