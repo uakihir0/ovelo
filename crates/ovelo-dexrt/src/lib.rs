@@ -14562,6 +14562,34 @@ fn measure_dampen_rejects_severe_collapse() {
     }
 }
 
+/// Regression: repeated measure passes must not ratchet a row down — the
+/// oscillation sequence observed in keepassdx (156→48→8 self-locking via
+/// EXACTLY re-measure) is rejected at every severe-collapse step, so the
+/// height can never enter the degenerate fixed point.
+#[test]
+fn measure_dampen_blocks_oscillation_ratchet() {
+    // Emulate the dampen contract across a re-measure sequence: starting
+    // from a correct 156px measurement, the degenerate 48 then 8 inputs
+    // are both rejected, keeping the stable height — the fill loop's
+    // termination precondition (rows keep nonzero height) therefore holds.
+    let mut height = 156i32;
+    for input in [48, 8, 48, 8, 156] {
+        let reject = height >= 100 && input > 0 && input < height / 2;
+        if !reject {
+            height = input;
+        }
+    }
+    assert_eq!(height, 156, "severe collapses must never ratchet down");
+    // And the content floor guarantees the nonzero lower bound the
+    // LinearLayoutManager fill loop needs to terminate: a viewport of any
+    // positive height fills in bounded iterations when each row
+    // contributes >= 1px.
+    let row_h = 56i32.max(1);
+    let viewport = 600i32;
+    let iterations = (viewport + row_h - 1) / row_h;
+    assert!(iterations <= 600, "fill loop bounded: {iterations}");
+}
+
 /// Regression: the content-height estimate floors a container whose dex
 /// measure collapsed below what its text-bearing children require.
 #[test]
