@@ -8565,35 +8565,45 @@ impl Vm {
                 // worker wakeup loses resumptions (cont.383: nested
                 // withContext completion never resumes the parent, so the
                 // action epilogue — onActionStopped, dialog dismiss — dies).
-                if std::env::var_os("OVELO_HOSTIO").is_some() {
+                // Main-dispatcher inline resumption experiment: kotlinx's
+                // immediate-dispatch semantics resume collector continuations
+                // INSIDE the producing call when already on the main thread —
+                // that is the only ordering in which a transient StateFlow
+                // value (keepassdx OnDatabaseActionFinished, overwritten by
+                // OnDatabaseActionStopped a few frames later) can reach the
+                // collector before conflation eats it. The dex HandlerContext
+                // otherwise posts through the host Handler, which queues, and
+                // the collector always wakes to the final value. When the
+                // dispatch originates on the main thread, run the block
+                // inline; off-main keeps the queued main-queue path.
+                if std::env::var_os("OVELO_MAININLINE").is_some() {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
-                            && ms.0.starts_with("Lkotlinx/coroutines/")
-                            && !ms.0.contains("MainCoroutine")
-                            // HandlerContext is the MAIN dispatcher
-                            // implementation — routing its blocks to the
-                            // worker queue would break main-thread
-                            // attribution for the whole UI.
-                            && ms.0 != "Lkotlinx/coroutines/android/HandlerContext;"
+                            && ms.0 == "Lkotlinx/coroutines/android/HandlerContext;"
                             && matches!(self.heap.get(recv), Some(Obj::Instance { .. }))
                         {
                             if let Some(&V::Ref(r)) = args.get(2) {
                                 if r != 0 {
+                                    let on_main = self.cur_thread == 0
+                                        || self.cur_thread == self.main_thread_h;
                                     if crate::dbg_flag("OVELO_DDISDBG") {
                                         eprintln!(
-                                            "[ddis] hostio dispatch h{r} recv={} resolved={}",
-                                            jdk::class_of(self, args[0]),
-                                            ms.0
+                                            "[ddis] handlerctx dispatch h{r} on_main={} cur={} main_h={}",
+                                            on_main as i32, self.cur_thread, self.main_thread_h
                                         );
                                     }
-                                    self.enqueue_runnable(r, false);
+                                    if on_main {
+                                        let _ = self.call_virtual(r, "run", &[]);
+                                    } else {
+                                        self.enqueue_runnable(r, true);
+                                    }
+                                    return Ok(None);
                                 }
                             }
-                            return Ok(None);
                         }
                     }
                 }
-                // Host-materialized dialogs: the androidx AlertDialog dex
+// Host-materialized dialogs: the androidx AlertDialog dex
                 // override of getButton reads AlertController fields that
                 // never exist on host-allocated dialogs (the dex ctor never
                 // runs), answering null and killing validation rewiring

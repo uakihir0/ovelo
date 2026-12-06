@@ -2,10 +2,11 @@
 # Deterministic K-9 backspace verification (failing-first regression harness).
 # Types test@example.com then sends 5x KEYCODE_DEL; the visible text must
 # shrink to test@exampl. Detector: bright columns in the field — full text
-# scores 114, deleted text must score in [20, 105]. Currently FAILS: the
-# DEL key events reach the view-tree root but no deletion happens
-# (compat.md cont.298) — soft-input DEL must route through the input
-# connection as deleteSurroundingText, matching the commitText model.
+# ends at x247, five deletions move the end to ~x201. PASSES since
+# cont.360 (DEL routes through the input connection as
+# deleteSurroundingText) + cont.450 (script recalibrated to the y480/x178
+# coordinates of cont.311 — the script's stale pre-calibration taps were
+# the only remaining failure source).
 set -e
 cd "$(dirname "$0")/.."
 cargo build -q -p ovelo-cli 2>/dev/null
