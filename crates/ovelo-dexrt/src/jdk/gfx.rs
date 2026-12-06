@@ -2305,7 +2305,8 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            let mut len = text.chars().count() as i32;
+            // Paint.breakText counts UTF-16 units like every text API.
+            let mut len = text.encode_utf16().count() as i32;
             // char[] overload: explicit count at args[3].
             if len == 0 {
                 if let Some(V::I32(c)) = args.get(3) {

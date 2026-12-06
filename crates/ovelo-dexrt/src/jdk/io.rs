@@ -1775,7 +1775,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if let Ok(Some(midx)) =
                         vm.find_method_on_chain_sig(ci, "write", &["Ljava/lang/String;", "I", "I"])
                     {
-                        let len = text.chars().count() as i32;
+                        // write(String, off, len) indexes UTF-16 units —
+                        // scalar counting truncated non-BMP text.
+                        let len = text.encode_utf16().count() as i32;
                         vm.invoke_no_host(
                             midx,
                             vec![V::Ref(this), V::Ref(text_h), V::I32(0), V::I32(len)],
