@@ -2959,6 +2959,21 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     eprintln!("[viewdbg] measure {} err {e}", info.desc);
                 }
             }
+            // Circular-measure-ordering convergence pass: dex layout math
+            // (LinearLayoutManager et al) reads child dimensions mid-pass
+            // before they are final, collapsing rows 156 -> 48/8px; the
+            // collapsed intermediate then sticks because rebind completion
+            // never re-drives a clean pass. A second measure reads the
+            // now-final child dims from pass one. Env-gated: the pass cost
+            // roughly doubles measure work, so validate before defaulting.
+            if std::env::var_os("OVELO_MEAS_SECOND_PASS").is_some() {
+                ovelo_dexrt::mark_layout_requested(vm, h);
+                let _ = vm.call_virtual(
+                    h,
+                    "measure",
+                    &[V::I32(MS_EXACTLY | w), V::I32(MS_EXACTLY | hgt)],
+                );
+            }
             // `info.frame` is the visual frame (layout position plus
             // translation). Feeding it back as the layout position while
             // the translation is still active would accumulate the offset
