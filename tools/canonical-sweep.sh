@@ -49,12 +49,18 @@ check() {
     sleep 2
 }
 
-apps="${@:-k9 sudoku calc}"
+apps="${@:-k9 sudoku calc notes}"
 for a in $apps; do
     case "$a" in
         k9)      check com.fsck.k9 525733745ceb0fee9fc31a9949153b94 62 ;;
         sudoku)  check org.moire.opensudoku 3e5505db02f6d0aa9e3719244031b39e 60 ;;
         calc)    check org.fossify.math 0dcd863582459fe8135cb34a9169532d 55 ;;
+        notes)
+            # The boot render depends on db content (a saved note shows
+            # its text) — reset the database so the pinned capture is
+            # the deterministic empty-note editor (cont.317).
+            rm -f ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases/notes.db* 2>/dev/null
+            check org.fossify.notes bdb64ae4c04f76b98bf4ce0ea74f3508 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done

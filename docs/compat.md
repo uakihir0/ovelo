@@ -11287,3 +11287,106 @@ hygiene lesson: always `pkill -x ovelo` before measurement probes, and treat
 apparent boot stalls as load artifacts until verified on a quiet system.
 The 2-thread no-worker sample observation was consistent with an
 already-exited worker in a slow-but-complete boot, not a spawn failure.
+
+## cont.312 — breadth: fossify Calendar boots to a real month view
+
+org.fossify.calendar v25 (1.12.2 foss-release) installed clean and boots
+with zero exceptions to a REAL month grid: December with correct
+day-of-week alignment (Sun 29 / Mon 30 / Tue 1 …), search bar, navigation
+chevron, FAB — docs/captures/calendar-boot.png. One anomaly: the content
+region is shifted right with a grey band along the right edge, the month
+grid extending past the viewport — a horizontal measure/width leaf in the
+same family as the parallel-owned measure-churn frontier; documented, not
+chased. Grade 🟡+ (renders real complex UI, layout offset, untested
+interaction). The fossify family breadth coverage now: math (canonical
+byte-exact), notes (input gate 🟢), calendar (🟡+), keyboard, messages —
+the family shares simplemobiletools scaffolding so each working app
+raises confidence in the shared androidx/appcompat paths.
+
+## cont.313 — keynav bypass probe: key delivery to AndroidComposeView confirmed, focus move is compose-internal
+
+Probe: after working level-1 taps, 3× keycode-61 TAB + 2× keycode-66 ENTER
+on the add-account screen — no advance. Instrumentation evidence:
+`[keydbg] dispatch h24175 Landroidx/compose/ui/platform/
+AndroidComposeView;` fires for every key — hardware key events DO reach
+the compose view's dispatch pipeline. The failure to move focus is
+therefore INSIDE compose's dex-side focus machinery (FocusOwner key
+input processing), not an ovelo delivery gap — same leaf family as the
+compose input-chain issues, not a separate one. Also confirms ovelo has
+no host-side TAB focus search (classic-view focusSearch infrastructure
+exists but no keycode-61 routing wires it) — irrelevant for compose since
+compose handles keyboard focus dex-side. The keyboard-navigation bypass
+around the hit-test leaf is not viable cheaply; validation of compose
+input stays blocked on the parallel-owned hit-test entity leaf.
+
+## cont.314 — notes persistence investigation: watcher notification chain proven HEALTHY, leaf is downstream
+
+End-to-end data-plane probe: typed "persist test 123" into fossify Notes,
+killed, relaunched — the field shows the placeholder again. Host evidence:
+notes.db exists with row `1|General note||0||-1|` — the note row exists
+but its content column is EMPTY; the typed text never reached sqlite.
+Since fossify Notes uses an incremental TextWatcher-driven save, the
+suspects were (a) watcher notification never fires in the pseudo-edit
+insertion path, (b) the save execution downstream.
+
+New keydbg-gated instrumentation in the watcher notification path (which
+previously swallowed call_virtual errors with `let _ =`) — permanent
+debug improvement: before/on/afterTextChanged now report per-watcher
+ok/ERR. Typed run evidence: 2 watchers registered on the editor, every
+callback fires "ok" for every keystroke — the notification chain is
+PROVEN HEALTHY. Suspect (a) eliminated. The leaf is downstream in the
+save execution: either the db write coroutine starves (same kotlinx
+starvation family as the parallel-owned leaf — notes save is
+room/coroutine-based) or fossify saves on pause (untriggerable in ovelo
+since there is no background/pause input path — itself a gap worth
+noting). The db file mtime does update on relaunch, proving sqlite
+writes in general reach the host filesystem; only the content write is
+missing. Open lead, boundary: downstream-of-watcher is coroutine
+territory (parallel-owned).
+
+## cont.315 — input pipeline extended validation: unicode clean, debounce theory eliminated
+
+Unicode probe: typed "héllo wörld ünïcode" — renders perfectly with all
+diacritics correct (docs/captures/notes-unicode.png). The multi-byte
+input path (script encoding → key events → insertion → shaping) is clean
+end-to-end.
+
+Persistence follow-up (cont.314): typed then sampled notes.db twice
+in-run at +29s and +49s after typing — content column still empty in
+both. The debounce theory is eliminated: the save execution is genuinely
+broken downstream of the healthy watcher callbacks (room/coroutine
+territory, parallel boundary as recorded).
+
+## cont.316 — breadth: fossify Voice Recorder boots clean
+
+org.fossify.voicerecorder v22 (1.7.5 foss-release): zero exceptions,
+renders search bar + Recorder/Player/Recycle bin tab strip with icons —
+docs/captures/voicerecorder-boot.png. Empty-content state is correct
+(no recordings). Grade 🟡+ (real UI, interaction untested). Fossify
+family coverage now 4 working boots (math canonical, notes input-gated,
+calendar 🟡+ with the right-shift anomaly, voice recorder 🟡+).
+
+## cont.317 — MILESTONE: full data-plane validation + pause/resume lifecycle primitive; persistence analysis CORRECTED
+
+New input-script primitives: `pause` fires the onPause/onStop lifecycle
+chain on the current activity through run_activity_cbs (the same dispatch
+as boot), `resume` re-fires onStart/onResume — closing the noted gap that
+save-on-pause app behavior was untriggerable in ovelo.
+
+End-to-end proof (fossify Notes): type "pause save probe" → `pause` →
+notes.db row becomes `1|General note|pause save probe|0||-1|` — the
+sqlite write lands. Kill, relaunch without input: the editor renders
+"pause save probe" (docs/captures/notes-persisted-relaunch.png). Every
+data-plane layer verified working: text insertion → watcher → room write
+→ host sqlite file → fresh-boot read → render.
+
+CORRECTION to cont.314-315: the persistence failure was NEVER a broken
+save execution — fossify Notes saves ON PAUSE, not incrementally, and
+ovelo simply had no way to fire the pause lifecycle. The coroutine-
+starvation attribution is RETRACTED for notes persistence; room/sqlite
+writes are healthy. (The kotlinx starvation leaf in tasks.org/keepassdx
+remains a separate parallel-owned thread — unaffected.)
+
+Canonical-sweep correction: the notes pin is data-dependent (a saved
+note changes the boot render) — the sweep now resets notes.db before the
+capture so the pinned md5 is the deterministic empty-note state.

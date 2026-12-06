@@ -355,7 +355,18 @@ impl Drawable for ViewGroup {
             if ch.visibility() != 0 {
                 continue;
             }
-            if self.clip_children && std::env::var_os("OVELO_NO_CLIP").is_none() {
+            // Dex-positioned children (RV rows, adapter content) carry
+            // precise guest-laid-out frames; the host `measured` size of
+            // an intermediate group can collapse below the dex layout
+            // (NestedScrollView content measures with UNSPEC height, so
+            // the host pass never sees the real extent), and clipping
+            // those children to the collapsed parent rect culls visible
+            // content wholesale — the KeepassDX row-invisibility leaf.
+            // AOSP clips in the parent's own coordinate space after a
+            // correct measure pass; our composite must defer to the dex
+            // frames instead.
+            let skip_clip = ch.dex_frame().is_some();
+            if self.clip_children && !skip_clip && std::env::var_os("OVELO_NO_CLIP").is_none() {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
                         "[clipdbg] parent clip {},{} {s:?}",

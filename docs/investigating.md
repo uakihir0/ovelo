@@ -2149,3 +2149,20 @@ state transitions, which is a separate large feature.
   lines. The strip is likely a legitimately-sized view (FAB/row element)
   now holding its measure but mis-positioned — layout positioning of
   stabilized views is the next audit target.
+
+## cont.360 — rows PAINT with no-clip+dampen (kp275)
+- Cross-probe (kp274) proved entry-title handles materialize WITH text —
+  materialization is not the leaf. With OVELO_NO_CLIP=1 + dampen-default,
+  a segmented orange/white vertical strip paints along the window's left
+  edge — row content reaching the frame for the first time, but squeezed
+  to ~30px wide at x≈0 instead of 360px rows. Two leafs remain:
+  (1) ancestor clip chain culls correctly-positioned rows (clip rects
+  accumulate per ancestor; collapsed ancestors cut descendants);
+  (2) row composite width/position wrong in host layout — width collapse
+  in the host pass despite correct dex frames.
+
+## cont.362 — mis-sized panel covers rows; kotlinx dismiss is the correct fix
+- posdbg kp277: rows layout at correct positions; the "Database opened"
+  panel is inline dex-positioned content measuring 248x364 — a mis-sized
+  snackbar covering the row area. Correct fix is the auto-dismiss async
+  path (kotlinx leaf); size collapse is secondary.

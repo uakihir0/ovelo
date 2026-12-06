@@ -2555,6 +2555,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 1, code, 0, 1, 0));
                         t += 120;
                     }
+                    "pause" => {
+                        // Lifecycle probe primitive (cont.317): fire the
+                        // onPause/onStop sequence on the current activity —
+                        // exercises save-on-pause app behavior, which the
+                        // runtime otherwise never triggers (there is no
+                        // background path). kind=5 marker.
+                        script_events.push((t, 5, 0, 0, 0, 0));
+                        t += 150;
+                    }
+                    "resume" => {
+                        // Counterpart to pause: re-fire the resume chain.
+                        script_events.push((t, 6, 0, 0, 0, 0));
+                        t += 150;
+                    }
                     "waitidle" if parts.len() >= 3 => {
                         // Pause the script until the frame generation has
                         // been stable for the given quiet milliseconds —
@@ -2640,7 +2654,22 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             script_pos += 1;
             if let Some((vm, _)) = &mut guest {
-                if kind == 4 {
+                if kind == 5 || kind == 6 {
+                    let act = vm.current_activity();
+                    if act != 0 {
+                        let cbs: Vec<String> = if kind == 5 {
+                            vec!["onPause".to_string(), "onStop".to_string()]
+                        } else {
+                            vec!["onStart".to_string(), "onResume".to_string()]
+                        };
+                        let _ = sup.supervise("lifecycle", move || {
+                            run_activity_cbs(vm, act, &cbs);
+                        });
+                        if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                            eprintln!("[inputdbg] lifecycle {} fired on h{act}", if kind == 5 { "pause" } else { "resume" });
+                        }
+                    }
+                } else if kind == 4 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let n2 = needle.clone();
                     let r = sup.supervise("clickview", move || vm.view_click_by_text(&n2));
