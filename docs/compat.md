@@ -11690,3 +11690,37 @@ plumbing link is proven. Also note: verify binary freshness after
 test-only iterations — cargo test does not rebuild target/debug/ovelo,
 and two probe runs measured a stale pre-fix binary (the stale-binary
 rule bites again).
+
+## cont.331 — hit-test leaf redirected: kindSet aggregation refuted by direct evidence
+
+Cross-referenced in investigating.md cont.373: nodedump bitmask comparison
+across K-9 navigation shows pointer-input entities present and correctly
+aggregated (head bit16 set) in all 7 dumps pre- and post-navigation —
+the cont.256 structuralUpdate theory is dead. The leaf redirects to
+object-identity mismatch (the twice-proven navigation-copy pattern) or
+hit-path geometry/placement gates; next experiment designed (root object
+identity pinning at dump vs dispatch). No code change this entry.
+
+## cont.332 — census unit: boot exception census mined, three concrete findings
+
+Following the cont.328 census anomaly (StackTraceElement.getClassName hot
+at 3.8k in a boot window — something builds throwables in a hot path),
+OVELO_THROWDBG boot census (45s K-9 run) counted: NoSuchFieldException
+×16, kotlinx AbortFlowException ×14 (faithful flow-abort control flow —
+real JVMs stack-trace these too), ClassNotFoundException ×11 (normal
+optional-class probing: BouncyCastle, ReflectionFactoryImpl — Android
+does this too), NoSuchMethodException ×3 (appcompat probing, normal),
+and one standout: ClassCastException check-cast Socket→SSLSocket inside
+DefaultTrustedSocketFactory.<clinit>. The SSLSocket host implementation
+exists (io.rs registers both Socket and SSLSocket with correct class
+typing), so the cast failure is either (a) a probing cast the app catches
+internally — possible, unverified — or (b) a genuine upstream type
+violation: something creating plain Sockets where TLS sockets are
+expected, which would break K-9 mail sync (not boot input). The ×16
+NoSuchFieldException cluster is the primary suspect for the
+StackTraceElement hotness — each throw builds a full stack trace whose
+frames are lazily resolved through getClassName; kotlin-reflection field
+probing is the likely source. Both findings are recorded as census-driven
+leaf candidates; neither is in the input path. Next unit step: capture
+the NoSuchFieldException throw sites (throwdbg prints the chain — the
+boot log /tmp/k9throw1.log holds them) and classify probe-vs-bug.
