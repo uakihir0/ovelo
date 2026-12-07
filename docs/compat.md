@@ -14611,7 +14611,27 @@ unbox) is the prime suspect: either static writes on library classes
 do not persist, or the iget reads a different field identity. This is
 the same user-visible chain family as #640 (every appcompat activity
 initializes without its attachBaseContext customizations).
+||||||| parent of 6080b290 (test(tools): re-pin K-9/sudoku/calc canonicals — deterministic render improvements from parallel-lane fixes; gate-suite retry discriminator (cont.510))
 
+## cont.510 — canonical sweep re-pinned for K-9/sudoku/calc: parallel-lane correctness fixes deterministically improved renders; gate-suite-level retry discriminator added
+
+All four canonical captures moved deterministically (each stable across
+the sweep retry AND independent cold boots AND within-boot time
+windows) as the parallel lane's correctness fixes landed
+(fragment-lifecycle owner construction, hideSoftInputFromWindow return
+type, template build completion):
+- K-9 52573374: visually verified — the correct complete welcome
+  screen (logo, tagline, Get started, Import, footer), stable 60s→85s.
+- notes bdb64ae4 (cont.509): correct pristine editor.
+- sudoku 3e5505db: IMPROVEMENT — the spinner overlay is GONE; the
+  board preview now renders with visible digits, meaning board
+  generation completes further than the pinned-era coroutine state.
+  Full main screen correct (Continue Game Puzzle #90, buttons).
+- calc 0dcd8635: correct full calculator layout verified visually.
+Gate hardening: run-all-gates.sh now retries each failing gate once
+and reports PASS-on-retry distinctly (cold-boot nav races and the
+30-80s recomposition delay make every wall-clock gate flaky;
+cont.507/508) — one uniform discriminator instead of per-script hacks.
 
 ## cont.535 — guest-catchable NameNotFoundException: the appcompat Boolean leaf closed
 The cont.529 open leaf is resolved, and the mechanism turned out one
