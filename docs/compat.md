@@ -13757,4 +13757,39 @@ next step is MTRACEA on the selection-manager write path values.
 NOTE: this re-scopes the leaf AWAY from composition starvation for
 this feature — the synchronous edit/notify path is healthy; the
 selection-commit path is the sole suspect.
+## cont.480 — re-offer discriminating experiment: selection write NEVER LANDS in the field state; leaf isolated to the selection-manager write itself
+
+Experiment (cont.479 plan): OVELO_REOFFER_INPUT_CONN=1 re-creates the
+input connection before every commitText — a fresh connection captures
+the CURRENT TextFieldValue, so if the long-press selection write had
+landed in the field state, typing X would replace the whole selection.
+RESULT (selO, mid-word hold at x76 on abcdefgh): readback still
+"abcdefghX" — APPENDED. THE SELECTION WRITE NEVER LANDS. Combined with
+cont.461 (the selection pipeline FIRES fully — enterSelectionMode,
+updateSelection-jSglsI8, toolbar, handle-position all execute) and
+cont.473 (position resolution computes correct nonzero offsets with
+fresh layout data), the write path is now isolated precisely:
+updateSelection-jSglsI8 RUNS with correct inputs but its state write
+lands nowhere the input session can see. Static shape of the write
+(tail of access$updateSelection-jSglsI8): writes go through
+ParcelableSnapshotMutableState.setValue — the SAME mechanism typing
+edits use successfully (readback proves edit writes land). So a bare
+snapshot write is not inherently broken — the bifurcation is WHICH
+state object the manager writes vs which object the input session
+reads. PRIME THEORY (object bifurcation, the cont.356-364 family):
+the TextFieldSelectionManager captured by the pointer/selection
+modifier chain is a STALE instance from an earlier composition
+generation — it reads layout LAZILY (hence correct resolution inputs)
+but writes to the LegacyTextFieldState IT captured, which is not the
+instance the current input session syncs. NEXT (static, cheap): trace
+the exact object chain of the selection write — which receiver the
+setValue hits (iget chain before the final setValue in
+access$updateSelection-jSglsI8) — then MTRACE the construction count
+of LegacyTextFieldState/TextFieldSelectionManager during the scenario:
+more than one generation of either proves the bifurcation substrate.
+Also note re-offer SIDE EFFECT observed: caret sync regresses to
+stale positions (repeated sel 6/6 events post-hold) — recreation
+churn loses session-local caret state; re-offer is NOT a viable fix
+even if the write landed — the restartInput mechanism must fire
+properly instead.
 
