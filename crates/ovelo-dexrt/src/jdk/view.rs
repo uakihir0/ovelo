@@ -6733,9 +6733,21 @@ pub(crate) fn call(
             } else {
                 args
             };
-            pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
-            pseudo_set(vm, this, P_MEAS_REAL, V::I32(0));
+            // Reentrant measures must not disturb the in-progress pass:
+            // preseeding the raw spec here IS the raw-spec adoption leaf —
+            // the reentrant skip runs neither dex nor fallback measure, so
+            // the preseeded AT_MOST offer survives as the view's measured
+            // size (kp488: TabLayout 628px / FAB 624px / empty TextView
+            // 640px balloons covering the EntryActivity form). When the
+            // outer measure already owns this view, leave its state (and
+            // the P_MEAS_REAL evidence) untouched — the outer pass will
+            // write the genuine values when it completes.
+            let reentrant = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            if !reentrant {
+                pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+                pseudo_set(vm, this, P_MEAS_REAL, V::I32(0));
+            }
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
