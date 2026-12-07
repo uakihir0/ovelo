@@ -2637,3 +2637,55 @@ pub(crate) fn dispatch_native(
         _ => V::Ref(x0 as u32),
     }))
 }
+
+/// Regression for the kp476/477 mutex starvation: with the interpreter
+/// re-acquiring the VM mutex in a tight loop (the dex invoke stream
+/// pattern), a second thread that queues for the same mutex MUST
+/// acquire it promptly. FIRSTFIT barging made this test hang forever;
+/// the FAIRSHARE policy guarantees the handoff. Runs the race for a
+/// bounded wall-clock budget and asserts the waiter wins at least once
+/// among many hold/release cycles.
+#[test]
+fn vm_mutex_starvation_regression() {
+    use std::sync::atomic::Ordering::Relaxed;
+    static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static WON: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    STOP.store(false, Relaxed);
+    WON.store(0, Relaxed);
+    // Hold-and-release churn mimicking the interpreter.
+    let churn = std::thread::spawn(|| {
+        while !STOP.load(Relaxed) {
+            unsafe {
+                pthread_mutex_lock(vm_mtx());
+                pthread_mutex_unlock(vm_mtx());
+            }
+        }
+    });
+    // The waiter: same pattern — under FIRSTFIT it could starve
+    // indefinitely; the test fails if it cannot complete even a handful
+    // of acquire/release cycles in time.
+    let waiter = std::thread::spawn(|| {
+        for _ in 0..64 {
+            unsafe {
+                if pthread_mutex_lock(vm_mtx()) != 0 {
+                    break;
+                }
+                pthread_mutex_unlock(vm_mtx());
+            }
+            WON.fetch_add(1, Relaxed);
+        }
+    });
+    let t0 = std::time::Instant::now();
+    while WON.load(Relaxed) < 64 && t0.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    STOP.store(true, Relaxed);
+    let _ = churn.join();
+    let _ = waiter.join();
+    assert!(
+        WON.load(Relaxed) >= 64,
+        "waiter starved: only {} of 64 acquisitions completed in 10s",
+        WON.load(Relaxed)
+    );
+}
+
