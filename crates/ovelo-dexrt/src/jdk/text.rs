@@ -504,17 +504,17 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(None)
         }
         "length" => Some(Some(
-            V::I32(cs_text(vm, this).encode_utf16().count() as i32),
+            V::I32(ovelo_dex::read::utf16_units(&cs_text(vm, this)).len() as i32),
         )),
         "charAt" => {
             let t = cs_text(vm, this);
             let ix = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize;
             Some(Some(V::I32(
-                t.encode_utf16().nth(ix).map(|u| u as i32).unwrap_or(0),
+                ovelo_dex::read::utf16_units(&t).get(ix).map(|u| *u as i32).unwrap_or(0),
             )))
         }
         "subSequence" => {
-            let t: Vec<u16> = cs_text(vm, this).encode_utf16().collect();
+            let t: Vec<u16> = ovelo_dex::read::utf16_units(&cs_text(vm, this));
             let (a, b) = (
                 args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize,
                 args.get(2)
@@ -561,7 +561,7 @@ fn getchars_call(vm: &mut Vm, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
-    let units: Vec<u16> = cs_text(vm, this).encode_utf16().collect();
+    let units: Vec<u16> = ovelo_dex::read::utf16_units(&cs_text(vm, this));
     let start = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
     let end = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
     let dst_start = args.get(4).map(|v| i32v(*v)).unwrap_or(0);

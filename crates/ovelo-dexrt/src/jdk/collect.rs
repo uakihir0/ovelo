@@ -4857,8 +4857,9 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 if let Some(hit) = memo.lock().unwrap().get(&h) {
                     return V::I32(*hit);
                 }
-                let hv = t.encode_utf16()
-                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32));
+                let hv = ovelo_dex::read::utf16_units(&t)
+                    .iter()
+                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(*c as i32));
                 let mut guard = memo.lock().unwrap();
                 if guard.len() > 65536 {
                     guard.clear();
