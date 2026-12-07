@@ -5588,3 +5588,14 @@ if AppMetadata populates, GC is guilty of freeing live objects mid-parse
 (the type-confusion mechanism) and the fix is a GC correctness fix (roots or
 marking). If the check-cast error appears even under NOGC, it is a genuine
 entrySet/iterator implementation bug — iterate the localized-map path.
+
+## cont.579 — AOT eliminated; corruption is GC or suspend/resume state
+
+NO_AOT full probe: MissingFieldException STILL occurs — AOT innocent.
+GCFREED shows huge collections mid-parse (207k objects, 16k SimpleEntry).
+Corruption objects vary per run (FileV2, Mirror-lambda, MeasuredPolygon ->
+Map/Map$Entry) — nondeterministic type confusion. KEY STRUCTURAL FACT:
+dex Frame.regs is a Vec<V> — heap-backed, NOT on the coroutine stack —
+the conservative Boehm scan can never see register contents. Suspended
+coroutines' register-only references are invisible to GC. RUNNING:
+NOGC+NO_AOT long probe — if parse+write completes clean, GC confirmed.

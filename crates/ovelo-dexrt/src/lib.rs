@@ -4145,7 +4145,9 @@ impl Vm {
             // it resumes. Parked coroutines — the overwhelming majority
             // in idle workloads — cost nothing after their first scan.
             let gen = self.worker_resume_gen.get(&r).copied().unwrap_or(0);
-            if let Some((cached_gen, cached)) = self.worker_scan_cache.get(&r) {
+            if crate::dbg_flag("OVELO_GC_NOSCANCACHE") {
+                // bisect: treat the cache as always-stale
+            } else if let Some((cached_gen, cached)) = self.worker_scan_cache.get(&r) {
                 if *cached_gen == gen {
                     scan_roots.extend(cached.iter().copied());
                     continue;
