@@ -18262,7 +18262,7 @@ fn graphics_call(
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"
             | "centerY" | "exactCenterX" | "exactCenterY" | "equals" | "setEmpty" | "<init>"
-            | "intersect" | "intersects" | "inset" | "union",
+            | "intersect" | "intersects" | "inset" | "union" | "toString" | "toShortString",
         ) => {
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -18270,6 +18270,9 @@ fn graphics_call(
             };
             let (l, t, r, b) = rect_edges(vm, h);
             Some(match name {
+                "toString" | "toShortString" => {
+                    Some(jstr(vm, &format!("Rect({l}, {t} - {r}, {b})")))
+                }
                 "set" | "<init>" => {
                     // set(l,t,r,b) / set(Rect) or <init>(l,t,r,b) /
                     // <init>() / <init>(Rect).
