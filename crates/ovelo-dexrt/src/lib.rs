@@ -5327,6 +5327,24 @@ impl Vm {
             .collect()
     }
 
+    /// Popup roots eligible to composite above `activity`'s content: a
+    /// root tagged with a different owning activity belongs to a
+    /// backgrounded activity's window and must not draw (kp578: menu
+    /// popups accumulated across activity switches and composited as
+    /// permanent overlays). Untagged/owner-0 roots predate the tagging
+    /// and keep the legacy always-composite behavior.
+    pub fn popup_view_roots_for(&self, activity: u32) -> Vec<u32> {
+        self.popup_view_roots()
+            .into_iter()
+            .filter(|h| {
+                match jdk::pseudo_get(self, *h, jdk::view::P_WIN_OWNER) {
+                    Some(V::Ref(o)) => o == 0 || o == activity,
+                    _ => true,
+                }
+            })
+            .collect()
+    }
+
     /// Run the view's guest `onDraw(Canvas)` over a recording canvas
     /// sized `(w, h)` and return the ops for host replay. Empty when
     /// no class in the chain overrides `onDraw` or the call fails.

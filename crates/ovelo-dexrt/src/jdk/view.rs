@@ -88,7 +88,7 @@ const P_CLIP_CHILDREN: u32 = u32::MAX - 29;
 const P_IND_DRAW: u32 = u32::MAX - 22;
 const P_PROG_DRAW: u32 = u32::MAX - 23;
 /// The window target (activity/dialog handle) owning a decor root.
-const P_WIN_OWNER: u32 = u32::MAX - 24;
+pub(crate) const P_WIN_OWNER: u32 = u32::MAX - 24;
 /// View -> its lazily minted ViewTreeObserver object.
 const P_VTO: u32 = u32::MAX - 25;
 /// `ImageView`'s current image: a `Bitmap` handle, a `Drawable`
@@ -18256,6 +18256,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     let width = 180;
     let row_h = 42;
     for (pos, ih) in items.iter().copied().enumerate() {
@@ -19778,6 +19779,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(popup));
+    pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
         pseudo_set(vm, root, P_CONTEXT, V::Ref(ctx));
     }

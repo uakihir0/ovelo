@@ -2010,7 +2010,7 @@ impl GuestUi {
         // their independent roots as overlay layers above the
         // materialized content, positioned absolutely.
         let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-        let proots = vm.popup_view_roots();
+        let proots = vm.popup_view_roots_for(activity);
         if viewdbg() {
             eprintln!("[viewdbg] overlay pass roots={proots:?}");
         }
