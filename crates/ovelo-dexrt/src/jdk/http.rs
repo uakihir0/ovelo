@@ -634,13 +634,21 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
                 }
             }
             if wrote {
+                // The real constructor is (MediaType, long, BufferedSource)
+                // and the fields are $contentType/$contentLength/
+                // $this_asResponseBody — the previous two-arg instantiate
+                // plus guessed h/i field writes never populated the source
+                // delegate, so source() returned null and closeQuietly's
+                // intrinsic null check NPE'd inside every ktor/okhttp
+                // response close (F-Droid's repo-update coroutine leaf).
                 if let Ok(body) = vm.instantiate_with(
                     "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
-                    &[V::I64(len as i64), V::Ref(buf)],
+                    &[mt, V::I64(len as i64), V::Ref(buf)],
                 ) {
                     let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
-                    field_set(vm, body, body_desc, "h", V::I64(len as i64));
-                    field_set(vm, body, body_desc, "i", V::Ref(buf));
+                    field_set(vm, body, body_desc, "$contentType", mt);
+                    field_set(vm, body, body_desc, "$contentLength", V::I64(len as i64));
+                    field_set(vm, body, body_desc, "$this_asResponseBody", V::Ref(buf));
                     if httpdbg() {
                         eprintln!("[http] stream_body direct len={len}");
                     }
