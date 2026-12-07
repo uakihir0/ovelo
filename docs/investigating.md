@@ -5693,3 +5693,24 @@ that are neither on the coroutine stack nor in any register backing). NEXT:
 REG_RANGES mechanism), (b) audit host method internals for V-holding Rust
 containers alive across suspension points — the lexer/kser fastpath state
 machine is a prime suspect since the corruption strikes mid-parse.
+
+## cont.587 — args scan also insufficient; major reconsideration needed
+
+args-backing scan added (invoke_inner RAII guard) — MissingField STILL occurs
+('url'). ALL memory-scan approaches now eliminated: register backings scanned,
+args backings scanned, FULL coroutine stacks scanned (no SP narrowing), scan
+cache exonerated, Dom traced. Yet corruption persists in normal mode while
+NOREUSE (no slot reuse) runs clean to completion. INTERPRETATION OPTIONS:
+(1) refs live in host-internal Rust-heap containers that neither scan sees —
+prime suspect: the kser/lexer fastpath machinery and reader state held across
+suspensions in Rust structs (HostState internals, JsonReaderState, okio
+buffers — audit what holds V or u32 handles in Rust-native heap structures
+outside the traced variants); (2) the scan granularity misses V payloads due
+to enum niche packing (u32 handle might share a word half with discriminant
+bits — verify actual layout with a test that scans a known ref); (3) NOREUSE
+success was partly coincidental timing. NEXT STEPS: (a) write a unit test
+placing a V::Ref in args/regs and verifying the scan finds it — validates
+granularity; (b) audit okio/reader buffer state — the parse reads through
+host-backed buffers whose segments may hold handles or be corrupted; (c)
+consider that the corrupted objects are the STRINGS themselves (key/value
+strings freed mid-parse) — test by rooting all strings (broad but decisive).
