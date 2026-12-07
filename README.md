@@ -30,31 +30,35 @@ otherwise falls back to the v1/JAR signing chain. v3/v3.1 blocks are detected
 for reporting but are not independently verified yet. Installed packages live
 under `~/.ovelo/store/`. `run` merges the package's `classes*.dex` files into
 one VM, runs startup initializers and `Application.onCreate`, then drives the
-launcher Activity lifecycle on a supervised worker; guest failures are recorded
-under the app data/diagnostics area instead of taking down the host process.
+launcher Activity lifecycle on a supervised worker. Rust panics in that worker
+are contained and recorded under the app data/diagnostics area, but this is not
+strong process isolation: native guest libraries run in-process, and fatal
+native calls such as `exit` or `abort` can still terminate the host.
 
 ## Current scope
 
 This is a compatibility layer, not an emulator and not a certified Android
 environment. In the current tree:
 
-- Real APKs install and launch; guest dex code executes through an interpreter,
-  with selected native/JNI libraries also loading and running.
+- Real APKs install and launch; guest dex code executes through an interpreter
+  plus Cranelift AOT for eligible integer-typed methods, with selected
+  native/JNI libraries also loading and running.
 - Guest Activities, Views, menus, dialogs, text input, SQLite/Room,
   `SharedPreferences`, intents, resources, themes, and layout inflation are
   modeled deeply enough for a growing set of real apps.
 - Some Compose apps render and accept input, but composition timing,
   coroutine-driven state progression, and measure/render fidelity remain active
   work.
-- GLES is a compatibility shim that can render selected libGDX/KorGE-style
-  workloads through the CPU/2D pipeline. It is not a full EGL/GLES/Vulkan GPU
-  stack.
+- GL support is partial and split by path: dex-side GLES compatibility is
+  interpreted/flattened through the CPU/2D pipeline, while selected native
+  renderers can forward GL calls to macOS OpenGL through a CGL/FBO bridge.
+  Neither path is a complete EGL/GLES/Vulkan implementation.
 - WebView is partial: simple content and host-backed overlays exist, but there
   is no general Chromium-compatible WebView.
 - Camera, microphone, sensors, Bluetooth/NFC, telephony, DRM, Play Integrity,
-  and most hardware-backed media paths are unavailable or deliberately silent
-  in the current development environment. The dev VM used for the current
-  probes has no audio hardware.
+  and most hardware-backed media paths are unavailable, partial, or modeled as
+  absent. In particular, `AudioRecord` currently returns valid silent input
+  rather than capturing the host microphone.
 - GMS-dependent apps, Flutter/Dart UI, heavy native engines, DRM/streaming,
   banking, and AAA games are out of scope for the current runtime.
 
@@ -68,11 +72,11 @@ orientation document and `docs/archive/` as historical evidence only.
 | `ovelo-error` | Shared error taxonomy (`PKG_SIGNATURE`, `DEX_UNSUPPORTED`, `ABI_SYMBOL`, `GPU_FEATURE`, `SERVICE_MISSING`, `POLICY_DENIED`, `HOST_CRASH`) |
 | `ovelo-apk` | APK/ZIP inspection, binary manifest/resources, signature verification, install records |
 | `ovelo-dex` | DEX format parsing, structural verification, and disassembly helpers |
-| `ovelo-dexrt` | DEX runtime/interpreter, object heap, exceptions, monitors, JNI bridge, Android/JDK compatibility surface |
-| `ovelo-elf` | ARM64 ELF loading, relocations, and Bionic-compatible shims |
-| `ovelo-jni` | JNI support types used by the runtime/native boundary |
-| `ovelo-ui` | Text layout, CPU raster surface, GLES/EGL/Vulkan object-model shims |
-| `ovelo-framework` | Host-modeled Android framework objects and services |
+| `ovelo-dexrt` | DEX runtime/interpreter plus Cranelift AOT, object heap, exceptions, monitors, active ELF loader/JNI bridge, Android/JDK compatibility surface |
+| `ovelo-elf` | ARM64 ELF loader prototype present in the workspace; the active runtime loader currently lives in `ovelo-dexrt` |
+| `ovelo-jni` | JNI support prototype present in the workspace; the active JNI bridge currently lives in `ovelo-dexrt` |
+| `ovelo-ui` | Text layout, CPU raster surface, BufferQueue/window primitives; some EGL/Vulkan objects are prototype shims while active dex GL handling lives in `ovelo-dexrt` |
+| `ovelo-framework` | Host-modeled Android framework objects, guest UI integration, and services used by the CLI/runtime |
 | `ovelo-host` | macOS windowing, presentation, input/IME translation, `.app` launchers |
 | `ovelo-cli` | `inspect` / `install` / `run` / `diagnose` / `gate` / `disas` CLI |
 
@@ -87,5 +91,7 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-Requires a stable Rust toolchain on macOS. `ovelo-host` builds only on macOS
-(`aarch64-apple-darwin`); most other crates are platform-independent.
+Requires a stable Rust toolchain. The supported host integration and app-run
+path target macOS on Apple Silicon. Some crates have non-macOS compile
+fallbacks, but windowing/presentation and guest native-code execution are not
+supported cross-platform runtime targets.

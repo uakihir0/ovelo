@@ -103,13 +103,14 @@ for kill-heavy probes or allow clean shutdown.
 ## Deterministic input scripts
 
 `OVELO_INPUT_SCRIPT=<file>` injects deterministic guest input. The first column
-is a delay in milliseconds **relative to the previous command**, not absolute
-script time. More precisely, most commands expand into timed primitive events
-and then advance the script clock by their own duration/padding (for example
-`type` takes about 160ms per character, `swipe` 300ms, `key`/`tapview` 120ms,
-`hold` 1460ms). The next line's delay therefore counts from the end of the
-previous command's expansion, not merely from when that command started.
-Coordinates are logical surface pixels in the 360x640 content area. Commands
+is a delay in milliseconds added to the running script clock, not absolute
+script time. Commands then advance that clock by command-specific padding: for
+example `type` takes about 160ms per character, `swipe` 300ms,
+`key`/`tapview` 120ms, and `hold` 1460ms. Ordinary `tap` is an important
+exception: its up event is scheduled 90ms later but it does not advance the
+script clock, so the next delay is effectively measured from tap down. Other
+commands can also overlap their own padding; check the parser when exact timing
+matters. Coordinates are logical surface pixels in the 360x640 content area. Commands
 include:
 
 ```

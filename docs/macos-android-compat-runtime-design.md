@@ -18,8 +18,9 @@ Ovelo is a compatibility layer rather than an emulator:
    resources, dex inventory, splits, and signatures. Installation commits APK
    bytes and metadata into a content-addressed store under `~/.ovelo/store/`.
 2. **Dex execution** merges `classes*.dex` into one runtime. The dex VM
-   interprets bytecode, manages objects/statics/exceptions/monitors, and models
-   enough JDK/Android framework behavior for real apps.
+   interprets bytecode, uses Cranelift AOT for eligible integer-typed methods,
+   manages objects/statics/exceptions/monitors, and models enough JDK/Android
+   framework behavior for real apps.
 3. **Host framework model** implements Android framework objects in Rust rather
    than running AOSP framework dex. Activities, Views, resources, fragments,
    menus, dialogs, SQLite/Room support, content resolution, preferences, and
@@ -31,13 +32,16 @@ Ovelo is a compatibility layer rather than an emulator:
    through a real JNI bridge. This is sufficient for some workloads (for example
    box2d physics in the libGDX pinball app) but is not arbitrary JNA/uniffi
    interop.
-6. **Graphics compatibility** combines the host 2D/text raster path with GLES
-   object-model shims. Supported GLES workloads are interpreted/flattened
-   through the CPU pipeline; there is no complete hardware EGL/GLES/Vulkan
+6. **Graphics compatibility** is split by path. Dex-side GLES compatibility
+   is interpreted/flattened through the CPU/2D pipeline; selected native
+   renderers can instead forward GL calls to macOS OpenGL through a CGL/FBO
+   bridge with readback on swap. Neither path is a complete EGL/GLES/Vulkan
    implementation.
 7. **Diagnostics** record install/run outcomes, guest crashes, unsupported
    surfaces, and gate evidence. `ovelo diagnose` writes ledger entries under the
-   store; regression scripts live under `tools/`.
+   store; regression scripts live under `tools/`. The supervised worker contains
+   Rust panics, but native guest code runs in-process and fatal native calls can
+   still terminate the host process.
 
 ## Important design constraints
 
@@ -72,11 +76,11 @@ verification must not activate a partial install.
 | --- | --- |
 | APK/resources | `ovelo-apk`: ZIP, AXML, ARSC, signatures, install store |
 | Dex parser/tools | `ovelo-dex`: parser/verifier plus disassembly examples; CLI `ovelo disas` |
-| VM/framework surface | `ovelo-dexrt`: interpreter, heap, JNI, JDK/Android compatibility arms |
-| Host framework objects | `ovelo-framework`: View/Activity/resources/storage/service models |
-| UI/raster/GL object model | `ovelo-ui`: text, raster, EGL/GLES/Vulkan shim objects |
+| VM/framework surface | `ovelo-dexrt`: interpreter plus Cranelift AOT, heap, active ELF loading, JNI, resources, JDK/Android compatibility arms |
+| Host framework objects | `ovelo-framework`: View/Activity/storage/service models and guest UI integration used by the CLI |
+| UI/raster/window primitives | `ovelo-ui`: text, raster, BufferQueue/window primitives; some EGL/Vulkan exports remain prototype shims |
 | macOS host | `ovelo-host`: windows, presentation, input/IME, app bundles |
-| Native libraries | `ovelo-elf` + JNI bridge in `ovelo-dexrt` for selected ARM64 `.so` code |
+| Native libraries | active loader and JNI bridge in `ovelo-dexrt`; `ovelo-elf`/`ovelo-jni` are unwired workspace prototypes |
 | CLI/orchestration | `ovelo-cli`: inspect/install/run/diagnose/gate/disas and probe scripting |
 
 ## Verification model
@@ -99,8 +103,9 @@ gates once they are stable. Until then, compatibility rows must distinguish
 - No GMS/Play Integrity/DRM substitute.
 - No general Chromium-compatible WebView.
 - No full GPU GLES/Vulkan implementation.
-- No camera/microphone hardware in the current development VM; most hardware
-  services are absent or intentionally modeled as unavailable.
+- No dependable camera/microphone/sensor hardware integration; most hardware
+  services are absent or intentionally modeled as unavailable. `AudioRecord`
+  currently returns silence rather than captured microphone input.
 - No Flutter/Dart UI execution in the dex runtime.
 - No arbitrary JNA/uniffi native interop despite partial real JNI support.
 

@@ -21,7 +21,7 @@
 (exception origins), `OVELO_TRACE_FIELD`, `OVELO_THEMEDBG`,
 `OVELO_PSEUDODBG`, `OVELO_MTRACE`, `OVELO_MANIFESTDBG`,
 `OVELO_INPUT_SCRIPT` (deterministic input injection; leading ms is
-relative to the previous command's expanded end — see
+relative to the running script clock, with command-specific padding — see
 `tools/input-harness/README.md` for exact syntax).
 
 ## Runtime structure gotchas
