@@ -16266,3 +16266,31 @@ state write executes `Snapshot.notifyWrite`/the write observer at all
 — needs an eprintln-based flag (stdout buffering makes METHDBG useless
 under pkill) on the snapshot write path, then check thread attribution
 of the write (cur_thread must be main for thread-local correctness).
+
+### cont.570 — recomposition chain evidence: writes observed, recompose NEVER executes
+AEQDBG typing probe (/tmp/k9write.log, covers boot + typing window):
+- `setValue` 183 hits — state writes execute (ParcelableSnapshotMutableState.setValue)
+- `notifyWrite` 37, `recordWrite` 23 — the snapshot write-notification path EXECUTES
+- `observeReads` 165, `changed` 429 — read observation + change detection alive
+- **`performRecompose` 0, `recompose` 0, `dispatchRecomposes` 0, `recordComposerInvalidation` 0, `onValueChangedForScope` 0 — the entire recomposition-execution half of the chain NEVER RUNS, not even once, while writes and write-notifications do**
+
+The break is precisely between snapshot write-notification and the
+recomposer's invalidation-recording/scheduling. Hypotheses in order:
+(a) the recomposer never registered its write observer with the global
+snapshot (registration ran before/without the states, or the
+registration path itself is broken — check `onValueChangedForScope`=0:
+the scope-level invalidation callback never fires); (b) the observer
+fires on the wrong thread — snapshot state is thread-local and the
+write-notification must land in the same thread's table as the
+recomposer's registration (thread attribution of the write path: check
+cur_thread pinning for input-commit writes); (c) the recomposer's
+ scheduling coroutine is dead so even a correct registration can't
+schedule (but then `recordComposerInvalidation` would still be nonzero
+— it is zero, so the break is UPSTREAM of it). Caveat: `composeInitial`
+also reads 0 — either initial composition ran under a different method
+name in this compose version, or the initial composition never executes
+through that path at all (host-driven first materialize covers it);
+verify matcher names against the dex before trusting negative evidence
+on individual names. Next experiment: positive identification of which
+observer registrations exist — trace the Snapshot observer-registration
+methods themselves (registerWriteObserver/apply observers) during boot.
