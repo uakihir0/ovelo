@@ -4635,3 +4635,21 @@ register mapping inside could still misalign — TEST: instrument frame
 entry for xm2.equals printing the raw register values.
 NOTE: eq16 probe — getClass kr3 print never fired even once — either
 the print's class_of format differs or getClass truly never runs.
+
+cont.501: BREAKTHROUGH — EXDBG proves ve4.i (schema equality) DOES
+execute — 9 entries, exactly matching xm2.equals entries. The whole
+equality chain runs: keyset equals -> schema equality -> field
+compares. The failure is INSIDE ve4.i execution semantics. The nested
+keyData equals still never fires, so within ve4.i either: (a) the
+field iteration misreads the schema int array (ve4.a) — loop bound or
+per-field metadata wrong, so object fields never get compared as
+objects; (b) unsafe INT reads (ln7.g) return mismatched values —
+ftrace only verified getObject reads, NOT getInt; (c) ie6.x byte-wise
+comparison of the serialized-form or ByteString content fails. NEXT
+DECISIVE PROBE (no more dispatch analysis needed): instrument
+exec_frame_inner for ve4.i frames — OR simpler — extend ftrace to
+also log getInt reads (currently getObject only), rerun, and compare
+read values against the eqdbg-dumped stored values field by field.
+The int fields keyId 0x4b0f/status 0x4b10/outputPrefix 0x4b11 stored
+values are known from eq4: compare what ln7.g actually returns during
+the equality run.
