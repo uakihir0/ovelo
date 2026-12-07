@@ -6,7 +6,7 @@
 //! interpreter (`ovelo-dexrt`) executes anything.
 
 mod insn;
-mod read;
+pub mod read;
 #[cfg(feature = "testkit")]
 pub mod testdex;
 

@@ -151,5 +151,54 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
             return Err(err("dex.mutf8.invalid"));
         }
     }
-    Ok(String::from_utf16_lossy(&units))
+    // Unit-preserving decode: valid surrogate pairs combine into their
+    // scalar; ISOLATED surrogates — legal in dex strings, used by
+    // protobuf-lite info strings as 0xD800 continuation markers — map to
+    // the private-use area 0xE000..=0xE7FF so the unit survives the
+    // UTF-8 round trip. `from_utf16_lossy` would smash them all to
+    // U+FFFD, silently corrupting the schema decode arithmetic.
+    let mut out = String::with_capacity(units.len());
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i];
+        if (0xD800..0xDC00).contains(&u) {
+            if let Some(&lo) = units.get(i + 1) {
+                if (0xDC00..0xE000).contains(&lo) {
+                    let c = 0x10000 + (((u as u32 - 0xD800) << 10) | (lo as u32 - 0xDC00));
+                    if let Some(ch) = char::from_u32(c) {
+                        out.push(ch);
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+            // isolated high surrogate
+            out.push(char::from_u32(0xE000 + (u as u32 - 0xD800)).unwrap());
+        } else if (0xDC00..0xE000).contains(&u) {
+            // isolated low surrogate
+            out.push(char::from_u32(0xE000 + (u as u32 - 0xD800)).unwrap());
+        } else if let Some(ch) = char::from_u32(u as u32) {
+            out.push(ch);
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// Inverse of the mutf8 private-use mapping: iterate a stored string as
+/// UTF-16 units, restoring isolated surrogate values from the PUA range.
+/// Shared with the runtime so charAt/toCharArray arithmetic sees the
+/// original dex units.
+pub fn utf16_units(s: &str) -> Vec<u16> {
+    let mut out = Vec::new();
+    for ch in s.chars() {
+        let c = ch as u32;
+        if (0xE000..=0xE7FF).contains(&c) {
+            out.push((c - 0xE000 + 0xD800) as u16);
+        } else {
+            let mut buf = [0u16; 2];
+            out.extend_from_slice(ch.encode_utf16(&mut buf));
+        }
+    }
+    out
 }

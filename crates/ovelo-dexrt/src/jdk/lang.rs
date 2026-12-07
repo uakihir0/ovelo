@@ -725,7 +725,8 @@ fn v_hash(v: V) -> V {
 fn java_str_hash(t: &str) -> i32 {
     // Java hashes UTF-16 code units — must match the memoized
     // collections-side hash or non-BMP keys fracture lookups.
-    t.encode_utf16()
+    ovelo_dex::read::utf16_units(t)
+        .into_iter()
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
@@ -735,7 +736,7 @@ fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) -> Rt<()> {
         i32v(args.get(2).copied().unwrap_or(V::I32(0))),
         i32v(args.get(4).copied().unwrap_or(V::I32(0))),
     );
-    let units: Vec<u16> = t.encode_utf16().collect();
+    let units: Vec<u16> = ovelo_dex::read::utf16_units(t);
     let ulen = units.len();
     let arr_len = match args.get(3).copied() {
         Some(V::Ref(ah)) => match vm.heap.get(ah) {
@@ -893,7 +894,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 ));
             }
             let ci = cii as usize;
-            let r = t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0);
+            // PUA-mapped isolated surrogates (protobuf info strings)
+            // must yield their original dex units, not the PUA scalar.
+            let r = ovelo_dex::read::utf16_units(&t).get(ci).map(|u| *u as i32).unwrap_or(0);
             if crate::dbg_flag("OVELO_STRDBG") && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
@@ -916,7 +919,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[idx as usize] as i32))));
             }
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::read::utf16_units(&t);
             if idx < 0 || idx as usize >= units.len() {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
@@ -945,7 +948,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[i as usize - 1] as i32))));
             }
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::read::utf16_units(&t);
             if i <= 0 || i as usize > units.len() {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
@@ -1074,7 +1077,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(V::I32(hit as i32))
         }
         "codePointCount" => {
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::read::utf16_units(&t);
             let (a, b) = (i32v(args[1]), i32v(args[2]));
             if a < 0 || b < a || b as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -1099,7 +1102,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(V::I32(count))
         }
         "offsetByCodePoints" => {
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::read::utf16_units(&t);
             let (idx, cnt) = (i32v(args[1]), i32v(args[2]));
             if idx < 0 || idx as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -1229,8 +1232,8 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // Offsets and len are UTF-16 code units — compare on the
             // encoded units (BMP case folding per unit, like Java's
             // char-level comparison).
-            let au: Vec<u16> = t.encode_utf16().collect();
-            let bu: Vec<u16> = n.encode_utf16().collect();
+            let au: Vec<u16> = ovelo_dex::read::utf16_units(&t);
+            let bu: Vec<u16> = ovelo_dex::read::utf16_units(&n);
             let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
                 && oo.checked_add(len).is_some_and(|e| e <= bu.len());
             let eq = in_range && {
@@ -1386,7 +1389,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(arr(vm, "B", bs))
         }
         "toCharArray" => {
-            let cs: Vec<V> = t.encode_utf16().map(|c| V::I32(c as i32)).collect();
+            // PUA-mapped isolated surrogates must surface as their
+            // original dex units — protobuf info-string arithmetic
+            // depends on the exact values.
+            let cs: Vec<V> = ovelo_dex::read::utf16_units(&t).into_iter().map(|c| V::I32(c as i32)).collect();
             Some(arr(vm, "C", cs))
         }
         "getChars" => {
@@ -1878,7 +1884,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     &format!("charAt index {ci}, length {ulen}"),
                 ));
             }
-            let c = t.encode_utf16().nth(ci as usize).map(|u| u as i32).unwrap_or(0);
+            let c = ovelo_dex::read::utf16_units(&t).get(ci as usize).map(|u| *u as i32).unwrap_or(0);
             Some(Some(V::I32(c)))
         }
         "substring" | "subSequence" => {
@@ -1911,7 +1917,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             // Same UTF-16 unit semantics as the String surface — the
             // buffer content decides, surrogate pairs combine.
             let b = s(vm, h).unwrap_or_default();
-            let units: Vec<u16> = b.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::read::utf16_units(&b);
             let n = units.len();
             let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             match name {

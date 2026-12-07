@@ -6844,11 +6844,12 @@ impl Vm {
                     if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
-                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch"
-                        {
-                            let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
-                            let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
-                            eprintln!("[rslvhit] dispatch resolved: start={start_desc} hit={hit_desc} code_off={:#x}", m.code_off);
+                        if let Some(want) = crate::dbg_value("OVELO_RSLVHIT") {
+                            if name.as_str() == want.as_ref() {
+                                let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                                let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
+                                eprintln!("[rslvhit] {want} resolved: start={start_desc} hit={hit_desc} code_off={:#x} flags={:#x}", m.code_off, m.access_flags);
+                            }
                         }
                         return Ok(Loc {
                             class_idx: cg,
@@ -12538,6 +12539,20 @@ impl Vm {
             }
         }
         if crate::dbg_flag("OVELO_PROTODBG") {
+            let len6 = matches!(self.heap.get(h), Some(Obj::Array { data, .. }) if data.len() == 6);
+            if len6 {
+                let vd = match v {
+                    V::Ref(vh) if vh != 0 => match self.heap.get(vh) {
+                        Some(Obj::Class { type_idx }) => format!("class:{}", self.type_desc_of(*type_idx).unwrap_or_default()),
+                        Some(Obj::Str(_)) => format!("str:{}", crate::jdk::sv(self, v).unwrap_or_default().chars().take(24).collect::<String>()),
+                        Some(_) => self.heap.class_of(vh).and_then(|ci| self.type_desc_of(ci).ok()).unwrap_or_else(|| "host?".into()),
+                        None => "dead".into(),
+                    },
+                    V::Ref(_) => "null".into(),
+                    other => format!("{:?}", other),
+                };
+                eprintln!("[proto] aput6 h{h} idx{i} <- {vd}");
+            }
             if let V::Ref(vh) = v {
                 if vh != 0 && matches!(self.heap.get(vh), Some(Obj::Class { .. })) {
                     let cd = match self.heap.get(vh) {

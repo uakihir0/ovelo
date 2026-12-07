@@ -4270,3 +4270,75 @@ cont.487 — FORWARD STATE (compactness banking). DONE THIS WINDOW: Finished-dro
 
 cont.488 — OFFLOAD DEFAULT-ON VALIDATED (kp481): no OVELO_JNI_OFFLOAD env — KDF completed via offload (native-complete fired, 112 pthread-create), GroupActivity started. EVIDENCE: docs/evidence/keepassdx-groupactivity-launched-kp481.png — screencapture -x -l<winid> -o (window id via python Quartz CGWindowListCopyWindowInfo, owner ovelo-mine). Visual: GroupActivity toolbar "Passwords (V2 - KDBX4.0)" + Lock menu render on orange bg; ROWS STILL NOT DRAWN (known composite leaf); lock icon centered. NestedEntry clickview never matched (0 in log) — rows absent from clickable tree OR not rendered. onActionRun count 0 / onActionFinished+Stopped 0 — dismiss chain still dead despite responsive VM; the epilogue check-cast death (cont.376+) is the remaining leaf for item 2.
 >>>>>>> origin/main
+
+
+### cont.488 — chompass protobuf: schema construction runs but nested-message info never builds (Dec 7)
+
+Evidence chain completed this window:
+1. `OVELO_TRACE_FIELD=1` on app.chompass: `objectFieldOffset` resolves real
+   offsets for `Lwq3;` fields (typeUrl_, value_, outputPrefixType_) — i.e.
+   protobuf's reflective Unsafe probes succeed, `newSchema` (ve4.C) RUNS, and
+   the Unsafe field-offset machinery works end-to-end. Zero NoSuchMethod.
+2. But offsets resolve ONLY for `Lwq3` (a message with NO message-typed
+   fields). No offsets ever resolve for the keyset message classes — schema
+   construction for them never reaches field resolution.
+3. `aput6` probe: len-6 arrays are (a) int field-info tables written with
+   protobuf-encoded ints (field entries with the 0xFFFFF offset mask — the
+   int decode itself looks correct!) and (b) ONE objects array receiving
+   exactly ONE write ever: `class:Ljava/lang/Object;` at idx1. No real proto
+   message classes are EVER written into ANY array in the entire run (neither
+   aput-object nor filled-new-array), and no Keyset generated-info methods
+   appear in traces.
+4. ve4.C has no const-class and no arraycopy — objects-array contents are
+   copied element-wise from the SOURCE objects array passed into the schema
+   constructor. The source array is therefore already corrupt/empty at birth.
+5. `const-class Ljava/lang/Object;` sites: jn7/kn7/ln7 `q()/r()` are
+   protobuf's Unsafe capability probes (objectFieldOffset/arrayBaseOffset/
+   arrayIndexScale via reflection) — these succeed in ovelo, so protobuf
+   selects the unsafe schema path.
+
+The remaining mystery: protobuf-generated `buildMessageInfo` for Tink classes
+appears to never execute (no class literals for proto types ever materialize),
+yet the schema constructor runs far enough to allocate the pair-cache array
+and store Object.class into it. Hypotheses, in order of likelihood:
+  a. The generated info IS invoked but its class-literal loads resolve to
+     Object.class — i.e. `const-class Llr3;` yields the Object mirror.
+     TEST: log const-class opcode resolution results for proto descriptors.
+  b. Method.invoke reflection on host-emulated methods silently no-ops,
+     so the generated dynamicMethod dispatch never reaches the info builder.
+     TEST: OVELO_REFDBG + trace Method.invoke on Llr3.
+  c. The info-string decode terminates early (string primitive edge case),
+     so the object-array copy loop runs with wrong indices. The int field
+     table decode LOOKS correct though (0xFFFFF masks present).
+
+Instrumentation note: caller capture inside `aput` needs frame access —
+thread locals do not work since the Vm runs frames across threads; the right
+hook is at the aput-object opcode handler where `fr` is live.
+
+
+### cont.489 — chompass protobuf ROOT CAUSE FOUND: isolated-surrogate destruction in mutf8 (Dec 7)
+
+chompass's dex string pool contains 238 isolated-surrogate units (0xD800-0xDFFF
+encoded as 3-byte MUTF-8 sequences) — protobuf-lite/java info strings use the
+0xD800 continuation-marker encoding for field metadata. The mutf8 decoder built
+correct u16 units and then destroyed them all with `String::from_utf16_lossy`
+(every isolated surrogate → U+FFFD), corrupting every schema decode.
+
+Fix (committed): unit-preserving decode — valid surrogate pairs combine into
+their scalar; isolated surrogates map to PUA 0xE000-0xE7FF (1:1 positional,
+so length/index arithmetic stays aligned). `utf16_units()` inverse in
+ovelo-dex restores original units at value boundaries; applied to charAt
+(both impls), toCharArray, getChars/copy_get_chars, regionMatches/startsWith
+unit vectors, and java_str_hash. Verified: wire-type errors in chompass
+dropped to ZERO. 301/301 tests pass.
+
+Residual (next leaf): one `No factory for java.lang.Object` remains at Tink
+clinit — the len-6 pair-cache array still receives exactly one write
+(Object.class at idx1) and no real proto class literals ever materialize in
+ANY array. Generated info-builder methods (Llr3.i) never execute because the
+crash happens earlier, on a different message. Next experiment: capture the
+calling method of that single aput-object write — needs frame-aware logging
+at the aput-object opcode handler (thread-locals don't work; the handler has
+`fr`). Then check whether the write originates in ve4.C's decode loop reading
+a wrong objects-array slot vs the generated array genuinely containing
+Object.class.
