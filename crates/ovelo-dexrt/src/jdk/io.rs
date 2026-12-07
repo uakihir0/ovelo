@@ -12405,12 +12405,26 @@ mod stream_forward_tests {
             "()V",
             &[V::Ref(df)],
         );
+        // The real guest path passes BigDecimal objects, not primitives —
+        // a regression here read the Ref as 0.0 and corrupted every digit
+        // of the fossify Calculator formula to "0".
+        let bd7 = host(&mut vm, "Ljava/math/BigDecimal;", HostState::Slot(V::F64(7.0)));
+        let bd1234 = host(
+            &mut vm,
+            "Ljava/math/BigDecimal;",
+            HostState::Slot(V::F64(1234.5)),
+        );
         for class in [
             "Ljava/text/Format;",
             "Ljava/text/NumberFormat;",
             "Ljava/text/DecimalFormat;",
         ] {
-            for (val, want) in [(V::F64(7.0), "7"), (V::F64(1234.5), "1,234.5")] {
+            for (val, want) in [
+                (V::F64(7.0), "7"),
+                (V::F64(1234.5), "1,234.5"),
+                (bd7, "7"),
+                (bd1234, "1,234.5"),
+            ] {
                 let r = crate::jdk::call(
                     &mut vm,
                     class,

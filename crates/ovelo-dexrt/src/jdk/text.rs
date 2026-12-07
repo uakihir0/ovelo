@@ -156,10 +156,17 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             Some(Some(fmt))
         }
         "format" => {
+            // The argument is usually a java.lang.Number object — most
+            // importantly a host-backed BigDecimal (fossify Calculator
+            // formats every digit through bigDecimalToString). Reading it
+            // as zero corrupts the formula to "0" per digit; extract the
+            // numeric payload from primitives and host slots alike.
             let val = match args.get(1).copied() {
                 Some(V::F64(d)) => d,
+                Some(V::F32(x)) => x as f64,
                 Some(V::I64(l)) => l as f64,
                 Some(V::I32(i)) => i as f64,
+                Some(V::Ref(h)) if h != 0 => slot_of(vm, h).map(f64v).unwrap_or(0.0),
                 _ => 0.0,
             };
             let s = df_format(vm, this, val);
