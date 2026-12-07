@@ -5311,3 +5311,42 @@ NEXT high-value: audit why loadIsSealed NPEs repeat — on Android these
 reflective lookups return null/absent cleanly; the repeating memoized
 rethrow pattern suggests a cached failure poisoning kotlin-reflect's type
 resolution — which kotlinx-serialization depends on for the index parse.
+
+## cont.567 — 2026-12-07 F-Droid chain UNBLOCKED end-to-end; kser fastpath isolated as parse-corruption culprit
+
+BREAKTHROUGH CHAIN this window:
+1. Reproducible reset protocol: sqlite3 UPDATE RepositoryPreferences SET
+   errorCount=0,lastError=NULL,lastUpdated=NULL → update re-attempts within 45s.
+2. ROOT CAUSE of the original completion-handler failure: okhttp streaming
+   body synthesis used wrong constructor args + nonexistent h/i field names —
+   real: asResponseBody$1(MediaType, long, BufferedSource) with fields
+   $contentType/$contentLength/$this_asResponseBody — source() returned null,
+   closeQuietly's intrinsic null check NPE'd every ktor/okhttp response close,
+   kotlinx correctly rethrew as CompletionHandlerException. FIXED (2dce23e).
+3. getSuppressed bad_this fixed: call_virtual now falls back to host surface
+   for host-backed receivers (before that, logback reflective probes died).
+4. With the okhttp fix + HOSTIO, the chain advanced: HEAD+GET entry.jar
+   (2595 bytes, correct), entry.json parsed, mirror fallback logic ran.
+   WITHOUT HOSTIO the chain stalls after entry.jar download — the
+   withContext-completion leaf (cont.383) is REAL and separate; HOSTIO is
+   currently required for progress.
+5. Next failure: kotlinx parse of entry.json lost the sha256 field of diffs
+   entry #5 (of 10) deterministically — "Field 'sha256' is required ... at
+   path: $.diffs['1795199469786']". Real entry.json is pure ASCII, 1933
+   bytes, every diff HAS sha256 — positional corruption mid-document.
+6. CONTROL EXPERIMENT decisive: OVELO_NO_KSER=1 (new env switch disabling
+   the kser lexer/serializer fastpaths, kser.rs register()) — entry.json
+   parses CORRECTLY (proven by the chain advancing) and the FULL 76MB
+   index-v2.json downloaded byte-exact (cache file c5e66a7c...76751253
+   bytes == sha256-name + size in entry.json). THE KSER FASTPATH IS THE
+   ENTRY-PARSE CORRUPTION SOURCE. Prime suspect: chunk-refill boundary in
+   the Rust lexer scanning loop — but note 1933 bytes < typical chunk
+   sizes, so the boundary may be intra-logic rather than byte-1024.
+7. REMAINING: pure-dex parse of the 76MB index is impractically slow —
+   the fastpath must be FIXED not disabled. Also the gzip HEAD-response
+   decompression error (empty body gunzip should yield empty) — cosmetic,
+   fallback covers it. Also verify whether HOSTIO can become default.
+NEXT: diff the kser fastpath string/key consumption against the dex lexer
+state machine for a small reproducible input — entry.json is publicly
+available and tiny; a unit test feeding it through both paths would pin
+the divergence exactly.

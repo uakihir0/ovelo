@@ -906,6 +906,13 @@ fn register_ranges(vm: &mut Vm) {
 }
 
 pub(crate) fn register(vm: &mut Vm) {
+    // OVELO_NO_KSER disables the lexer/serializer fast paths — the
+    // chunk-refill boundary handling is suspect in the F-Droid entry.json
+    // parse failure (diff-entry field loss mid-document), and the pure
+    // dex implementation is the control group.
+    if std::env::var_os("OVELO_NO_KSER").is_some() {
+        return;
+    }
     register_kotlin_random(vm);
     register_ranges(vm);
     register_seq(vm);
