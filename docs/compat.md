@@ -15361,3 +15361,28 @@ selection; owncloud chained twelve per boot. All three apps now report
 zero crashes and zero stubs. Census instrumentation note: the mid-run
 binary swap makes per-app numbers non-comparable within a single census;
 treat crashes=0 as stable but re-verify stub deltas per-app.
+
+### Executor pool-policy absorbs (cont.538)
+
+ThreadPoolExecutor configuration surface — setRejectedExecutionHandler,
+setThreadFactory, pool sizing — absorbed: the host executor is unbounded,
+so rejection policy is unobservable. binaryeye/files/fossbrowser all
+measure zero crashes zero stubs after the AnimatorSet.Builder cascade.
+
+**New defect class observed (cont.539)**: files aborted with Abort
+trap: 6 (host panic, not a guest crash) mid-boot — after reporting
+clean. Reproduce with repeat boots of me.zhanghai.android.files and
+capture the panic message; the probe log had no rust backtrace. Possibly
+the same family as the process-death lane — check whether upstream's
+leak fix changed abort behavior.
+
+### Dex string-cache reentrancy panic eliminated (cont.539 closed)
+
+The files abort traced to a RefCell borrow panic at ovelo-dex
+string_rc: re-entrant string resolution (nested decode paths and
+parallel guest threads resolving through the same DexFile) hit borrow()
+while another decode held the mutable cache borrow — and a panic in the
+dex layer escalated to a process abort when a second thread panicked
+concurrently. Both the cache-hit probe and the cache-fill store now use
+try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
+optimization, never semantics. files verified clean across repeat boots.

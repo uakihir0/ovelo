@@ -24665,4 +24665,57 @@ mod alarm_manager_tests {
         });
         assert!(has_interval, "repeating alarm must carry its interval for re-arming");
     }
+    #[test]
+    fn mp4_duration_parses_afconvert_layout() {
+        // Mirrors the afconvert m4af output layout observed in real
+        // recordings (cont.527): ftyp box then moov>mvhd v0 carrying
+        // timescale 48000 and a big-endian duration. The parser must
+        // recurse through moov and convert to milliseconds.
+        let mut data = Vec::new();
+        // ftyp: len+tag(8) + brand("M4A ") + 20 filler bytes = len 32
+        data.extend_from_slice(&32u32.to_be_bytes());
+        data.extend_from_slice(b"ftypM4A ");
+        data.extend_from_slice(&[0u8; 20]);
+        // moov containing a single mvhd v0: timescale 48000, duration
+        // 1441792 -> 1441792*1000/48000 = 30037 ms (truncated).
+        let mut mvhd = Vec::new();
+        mvhd.extend_from_slice(&[0u8; 4]); // version+flags
+        mvhd.extend_from_slice(&[0u8; 8]); // creation+modification
+        mvhd.extend_from_slice(&48000u32.to_be_bytes());
+        mvhd.extend_from_slice(&1441792u32.to_be_bytes());
+        mvhd.extend_from_slice(&[0u8; 80]); // rest of mvhd body
+        let mut moov_body = Vec::new();
+        moov_body.extend_from_slice(&((8 + mvhd.len()) as u32).to_be_bytes());
+        moov_body.extend_from_slice(b"mvhd");
+        moov_body.extend_from_slice(&mvhd);
+        data.extend_from_slice(&((8 + moov_body.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"moov");
+        data.extend_from_slice(&moov_body);
+        assert_eq!(mp4_duration_ms(&data), Some(30037));
+        // Garbage and empty inputs must not parse — zero-byte legacy
+        // recordings hit this path (cont.525-527).
+        assert_eq!(mp4_duration_ms(&[]), None);
+        assert_eq!(mp4_duration_ms(&[0u8; 32]), None);
+    }
+
+    #[test]
+    fn wav_duration_reads_fmt_and_data_chunks() {
+        // 8kHz mono 16-bit WAV with 16000 bytes of PCM = 8000 samples = 1s.
+        let data_len = 16000u32;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes()); // byte rate
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.extend_from_slice(&vec![0u8; data_len as usize]);
+        assert_eq!(wav_duration_ms(&wav), Some(1000));
+    }
 }
