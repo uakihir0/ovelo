@@ -8933,6 +8933,9 @@ fn inflate_static_fragment(
         if pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
+        // The view lifecycle owner must exist before onViewCreated: collectors
+        // launched inside it bind to getViewLifecycleOwner() immediately.
+        ensure_fragment_view_owner(vm, frag);
         let ovc = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
         if ovc.is_ok() {
             pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
@@ -9303,6 +9306,57 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     }
 }
 
+// Construct the FragmentViewLifecycleOwner host-side when the fragment has
+// a view but no owner — see the call sites for why dex performCreateView
+// leaves it missing. Returns the owner handle or 0.
+fn ensure_fragment_view_owner(vm: &mut Vm, frag: u32) -> u32 {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    if let Some(V::Ref(o)) = vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") {
+        if o != 0 {
+            return o;
+        }
+    }
+    let has_view = matches!(
+        vm.get_object_field(frag, fdesc, "mView"),
+        Some(V::Ref(v)) if v != 0
+    );
+    if !has_view {
+        return 0;
+    }
+    let store = vm
+        .instantiate_with("Landroidx/lifecycle/ViewModelStore;", &[])
+        .unwrap_or(0);
+    if store == 0 {
+        return 0;
+    }
+    let Ok(o) = vm.instantiate_with(
+        "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
+        &[V::Ref(frag), V::Ref(store), V::Ref(0)],
+    ) else {
+        return 0;
+    };
+    if let Ok(reg) = vm.instantiate_with("Landroidx/lifecycle/LifecycleRegistry;", &[V::Ref(o)]) {
+        set_named_field_all(
+            vm,
+            o,
+            "mLifecycleRegistry",
+            "Landroidx/lifecycle/LifecycleRegistry;",
+            V::Ref(reg),
+        );
+    }
+    set_named_field_all(
+        vm,
+        frag,
+        "mViewLifecycleOwner",
+        "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
+        V::Ref(o),
+    );
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] h{frag} host-built view lifecycle owner h{o}");
+    }
+    o
+}
+
 fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let odesc = "Landroidx/fragment/app/FragmentViewLifecycleOwner;";
@@ -9312,64 +9366,12 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
             send_lifecycle_events(vm, fragment_registry, frag);
         }
     }
-    // performCreateView creates the FragmentViewLifecycleOwner in healthy
-    // androidx, but the dex performCreateView often dies in the broken
-    // child-FragmentManager machinery before reaching that line — then
-    // Fragment.getViewLifecycleOwner() throws IllegalStateException and any
-    // collector launched on it (KeePassDX EntryFragment entry-info collect,
-    // kp512) dies instantly. Construct the owner host-side when missing:
-    // pre-seeding its mLifecycleRegistry makes initialize() a no-op so the
-    // null restore-runnable never runs.
-    let mut owner = match vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") {
-        Some(V::Ref(o)) if o != 0 => o,
-        _ => 0,
-    };
+    let owner = ensure_fragment_view_owner(vm, frag);
     if owner == 0 {
-        let has_view = matches!(
-            vm.get_object_field(frag, fdesc, "mView"),
-            Some(V::Ref(v)) if v != 0
-        );
-        if !has_view {
-            if crate::dbg_flag("OVELO_FRAGDBG") {
-                eprintln!("[fragdbg] h{frag} no view lifecycle owner");
-            }
-            return;
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] h{frag} no view lifecycle owner");
         }
-        let store = vm
-            .instantiate_with("Landroidx/lifecycle/ViewModelStore;", &[])
-            .unwrap_or(0);
-        if store != 0 {
-            if let Ok(o) = vm.instantiate_with(
-                "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
-                &[V::Ref(frag), V::Ref(store), V::Ref(0)],
-            ) {
-                if let Ok(reg) =
-                    vm.instantiate_with("Landroidx/lifecycle/LifecycleRegistry;", &[V::Ref(o)])
-                {
-                    set_named_field_all(
-                        vm,
-                        o,
-                        "mLifecycleRegistry",
-                        "Landroidx/lifecycle/LifecycleRegistry;",
-                        V::Ref(reg),
-                    );
-                }
-                set_named_field_all(
-                    vm,
-                    frag,
-                    "mViewLifecycleOwner",
-                    "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
-                    V::Ref(o),
-                );
-                owner = o;
-                if crate::dbg_flag("OVELO_FRAGDBG") {
-                    eprintln!("[fragdbg] h{frag} host-built view lifecycle owner h{owner}");
-                }
-            }
-        }
-        if owner == 0 {
-            return;
-        }
+        return;
     }
     let _ = vm.call_virtual(owner, "initialize", &[]);
     let Some(V::Ref(registry)) = vm.get_object_field(owner, odesc, "mLifecycleRegistry") else {
