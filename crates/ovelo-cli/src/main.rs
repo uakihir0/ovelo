@@ -2638,6 +2638,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 1, code, 0, 1, 0));
                         t += 120;
                     }
+                    "skey" if parts.len() >= 3 => {
+                        // Shift-modified key (META_SHIFT_ON=1 on both the
+                        // down and up events) — hardware shift+DPAD text
+                        // selection, which exercises the selection write
+                        // path with no long-press gesture coroutine
+                        // involved (cont.491 discriminator).
+                        let code: i32 = parts[2].parse().unwrap_or(0);
+                        script_events.push((t, 1, code, 0, 0, 1));
+                        script_events.push((t + 90, 1, code, 0, 1, 1));
+                        t += 120;
+                    }
                     "pause" => {
                         // Lifecycle probe primitive (cont.317): fire the
                         // onPause/onStop sequence on the current activity —
@@ -2693,7 +2704,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         while script_pos < script_events.len()
             && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
-            let (_, kind, a1, a2, act, _) = script_events[script_pos];
+            let (_, kind, a1, a2, act, meta) = script_events[script_pos];
             if kind == 2 {
                 // waitidle marker: hold the script here until the frame
                 // generation is unchanged for `a1` quiet milliseconds,
@@ -2785,7 +2796,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         eprintln!("[keydbg] script a{act} code{a1} u{a2}");
                     }
                     ovelo_dexrt::native_key_push(act, a1, 0, 0);
-                    let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, 0));
+                    let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, meta));
                 }
             }
         }
