@@ -5280,3 +5280,34 @@ never parsed into db because the update chain dies at the coroutine leaf.
 cont.561 — THE COMPLETE MECHANISM FOUND (THE leaf): framework guest.rs:1447 registers a HOST OVERRIDE `Self::on(ui, vm, cls, "setVisibility", "(I)V")` that sets P_VIS AND syncs framework widget visibility + invalidates. The view.rs:6429 builtin arm sets P_VIS but does NOT sync the framework. Registered overrides dispatch through `self.hosts.get(&loc.midx)` — keyed on the RESOLVED method index — but for skeleton View methods resolution always MISSES (no loc!), so the override NEVER fires through that path; the call falls to call_builtin → view.rs arm → P_VIS set in dexrt but FRAMEWORK WIDGET visibility never updates → render keeps drawing the overlay!!! FRAMEWORK DRAW VERIFIED CORRECT (widget.rs skips children visibility!=0 — mechanism fine — it just never learns the truth). THE FIX OPTIONS: (a) in invoke_inner miss path, look up hosts by DECLARED midx (the bytecode operand midx) before falling to builtin — overrides keyed on registration midx would then fire — need to check what register_host keys on (probably a synthesized midx for class+name+sig); (b) simpler robust: in the view.rs setVisibility arm, after pseudo_set, ALSO emit the framework sync — layering problem (dexrt can't see framework) — BUT the framework polls/re-syncs somehow? — check how other view properties (frames, backgrounds) propagate — frames sync through layout passes that read pseudo — CHECK whether framework re-reads P_VIS during any regular pass — if not, add it: the framework's view-sync/invalidate walk could re-read P_VIS for all tracked views each frame — simplest robust fix independent of dispatch paths!!; (c) make resolution-miss fallthrough prefer registered overrides keyed differently. RECOMMENDED: (b)-variant — in the framework per-frame sync (wherever frames/visibility-adjacent state is pulled), also pull P_VIS — one small patch in ovelo-framework, decoupled from all the dispatch complexity. THEN VERIFY: full-chain probe — overlay should vanish, entry form visible!! Also the XML initial visibility (gone in layout XML) — verify inflation applies it to P_VIS — if inflation uses a different path, gone-by-default views may also misrender — check xml.rs inflation visibility handling. All merged 303/303.
 
 cont.562 — VISIBILITY VALUE EVIDENCE (kp543): 6 arm hits ALL CheckedTextView→0 (VISIBLE) — no GONE/8 sets visible in chain. 230 entries cluster: h22835×22, h19591×7, h19585×7, h59962×6 — and NONE of those receivers produce arm hits — dispatch dies between ENTER and arm for the high-frequency receivers (OR nv type mismatch blocks the print but not pseudo_set — still ambiguous). dex_view_info visible computation VERIFIED CORRECT end-to-end (line 2016: reads P_VIS, 4/8 → invisible; materialize skips invisible; framework draw skips visibility!=0) — the render machinery is innocent. OPEN QUESTION narrowed to exactly one: do the wild calls carry value 8 that never lands, or does the app never send 8 (hide logic dead upstream)? PATCHED NEXT PROBE: entry print must include class+value — then one probe decides definitively. If values are 8 and arm unreached → dispatch leaf inside call_builtin intermediate returns (the receiver-chain walk at 7620+ or the ancestor walk returning early Some-stub for skeleton classes!! — the ancestor walk `jdk::call(self,&desc,...)` per superclass — if any skeleton superclass arm matches broadly and returns a default stub for setVisibility — e.g. a generic Object/framework stub — the exact-owner retry at 7593 is NEVER REACHED because wait — no — exact-owner at 7593 runs BEFORE the ancestor walk at 7609 — hmm — so exact-owner fires first — UNLESS exact-owner jdk::call itself returns Some-stub before reaching view::call — inside jdk::call the module order: jul/universal/math/lang/util/text/collect/io/time THEN android — if any earlier module answers (class=View,name=setVisibility) — universal handles only object methods — lang/util — hmm — check whether `util` or `lang` has a catch-all that stubs unknown methods on any class!!! — grep for unguarded `_ =>` returns in lang.rs/util.rs that match any class!). All merged 303/303.
+
+## cont.566 — 2026-12-07 coroutine leaf DECOMPOSED — reproducible, root causes visible
+
+REPRODUCIBLE PROTOCOL banked: sqlite3 UPDATE RepositoryPreferences SET
+errorCount=0, lastError=NULL, lastUpdated=NULL on fdroid_db, then launch —
+the repo update re-attempts deterministically and fails within ~45s, writing
+the error back to the DB. THROWDBG capture of the full failure chain:
+1. kotlinx completion-handler machinery is a VICTIM not the culprit —
+   CompletionHandlerException is kotlinx CORRECTLY rethrowing what it
+   received. The causal exceptions upstream:
+2. NPE (null receiver Object.getClass) inside okhttp3 _UtilCommonKt.closeQuietly
+   — arg=Ref(0) — some closeable/socket field null that never is on Android.
+3. REPEATED NPEs in kotlin-reflect Java16SealedRecordLoader.loadIsSealed —
+   arg=I32(0) (note: I32(0) not Ref(0) — possible null-representation type
+   confusion worth auditing; dex null should uniformly be Ref(0)).
+   kotlin-reflect is kotlinx-serialization's schema lookup path — these
+   NPEs repeat through LockBasedStorageManager memoized invokes (29x
+   rethrown via ExceptionUtilsKt.rethrow).
+4. 11x ktor ClosedByteChannelException — the download partially runs
+   through ktor then channels close prematurely.
+5. getSuppressed DEX_UNSUPPORTED dexrt.bad_this in logback ThrowableProxy
+   init — the lang.rs getSuppressed arm exists but the call arrives via a
+   path where the receiver isn't recognized (dex-defined exception subclass
+   resolution or reflective invocation) — resolution-layer gap, not a
+   missing implementation.
+6. Reflective-probe noise (normal): NoSuchMethodException makeOptionalFitsSystemWindows,
+   NoSuchFieldException companionOrNull, getLocalSavedStateRegistryOwner.
+NEXT high-value: audit why loadIsSealed NPEs repeat — on Android these
+reflective lookups return null/absent cleanly; the repeating memoized
+rethrow pattern suggests a cached failure poisoning kotlin-reflect's type
+resolution — which kotlinx-serialization depends on for the index parse.
