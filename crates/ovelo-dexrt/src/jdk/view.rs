@@ -423,6 +423,10 @@ const P_ME_RAWX: u32 = u32::MAX - 62;
 const P_ME_RAWY: u32 = u32::MAX - 63;
 const P_ME_SOURCE: u32 = u32::MAX - 927;
 const P_AUTOFILL_ID: u32 = u32::MAX - 928;
+const P_FOREGROUND_DRAWABLE: u32 = u32::MAX - 929;
+const P_ROOT_INSETS: u32 = u32::MAX - 963;
+const P_INPUT_TYPE: u32 = u32::MAX - 964;
+const P_SYSUI_VIS: u32 = u32::MAX - 965;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -6572,6 +6576,86 @@ pub(crate) fn call(
         "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
             Some(Some(V::Ref(this)))
         }
+        // Notes typing-interaction census (cont.559) — high-frequency
+        // faithful defaults, several attr-backed:
+        "getLayoutDirection" => Some(Some(V::I32(0))), // LTR
+        "getOverScrollMode" => Some(Some(V::I32(0))),  // OVER_SCROLL_ALWAYS
+        "getMeasuredState" => Some(Some(V::I32(0))),
+        "getImportantForAccessibility" => Some(Some(V::I32(0))), // AUTO
+        "getAccessibilityDelegate" => Some(Some(V::Ref(0))),
+        "getElevation" => Some(Some(V::F32(
+            match attr_find(vm, this, "elevation") {
+                Some(V::F32(f)) => f,
+                Some(V::I32(n)) => n as f32,
+                _ => 0.0,
+            },
+        ))),
+        "getFitsSystemWindows" => Some(Some(V::I32(
+            match attr_find(vm, this, "fitsSystemWindows") {
+                Some(V::I32(n)) if n != 0 => 1,
+                _ => 0,
+            },
+        ))),
+        "getForeground" => Some(Some(
+            pseudo_get(vm, this, P_FOREGROUND_DRAWABLE)
+                .unwrap_or(V::Ref(0)),
+        )),
+        "getFilters" => Some(Some(vm.alloc_array("Landroid/text/InputFilter;", vec![]))),
+        // Insets type masks — AOSP constants; systemOverlays is
+        // status|nav bars (Type.systemBars()).
+        "systemOverlays" if class.contains("WindowInsets") => Some(Some(V::I32(0x7))),
+        "getRootWindowInsets" => {
+            let wi = match pseudo_get(vm, this, P_ROOT_INSETS) {
+                Some(v) => v,
+                None => {
+                    let w = host(vm, "Landroid/view/WindowInsets;", HostState::Empty);
+                    pseudo_set(vm, this, P_ROOT_INSETS, w);
+                    w
+                }
+            };
+            Some(Some(wi))
+        }
+        // voicerecorder interaction census (cont.559) — recording-start
+        // surface, dominated by progressbar/animation state queries:
+        "hasTransientState" => Some(Some(V::I32(0))),
+        "isIndeterminate" if class.contains("ProgressBar") || desc_is_a(class, "Landroid/widget/ProgressBar;") => {
+            Some(Some(V::I32(match attr_find(vm, this, "indeterminate") {
+                Some(V::I32(n)) if n != 0 => 1,
+                _ => 0,
+            })))
+        }
+        "getMaxLines" => {
+            let n = pseudo_get(vm, this, P_MAX_LINES)
+                .map(i32v)
+                .filter(|n| *n > 0)
+                .or_else(|| attr_positive_int(vm, this, "maxLines"))
+                .unwrap_or(i32::MAX);
+            Some(Some(V::I32(n)))
+        }
+        "getLineCount" => {
+            // Layout-pass dependent; a single line is the faithful
+            // answer for unmeasured text.
+            Some(Some(V::I32(1)))
+        }
+        "getOnBackInvokedDispatcher" | "getWindowInsetsController" => {
+            // Non-null controller shells keep guest null-checks green;
+            // both are no-op surfaces until their methods are modeled.
+            Some(Some(host(vm, "Landroid/view/WindowInsetsController;", HostState::Empty)))
+        }
+        // Residual notes surface (cont.559 tail) — text-input state
+        // queries, attr/pseudo-backed:
+        "getInputType" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_INPUT_TYPE)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "inputType").map(i32v))
+                .unwrap_or(0),
+        ))),
+        "getSystemUiVisibility" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
+        ))),
+        // Null keylistener on non-editable text is correct AOSP; editable
+        // fields carry a host listener only once input is modeled there.
+        "getKeyListener" => Some(Some(V::Ref(0))),
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
@@ -23718,6 +23802,60 @@ mod tests {
         let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
         let r = call(&mut vm, "Landroid/view/ViewGroup;", "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z", &[V::Ref(grp), V::Ref(0), V::Ref(child), V::I64(0)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(_))))), "drawChild answers a bool");
+    }
+
+    #[test]
+    fn notes_interaction_census_surface() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        for (n, want) in [
+            ("getLayoutDirection", 0i32),
+            ("getOverScrollMode", 0),
+            ("getMeasuredState", 0),
+            ("getImportantForAccessibility", 0),
+        ] {
+            let r = call(&mut vm, "Landroid/view/View;", n, "()I", &[V::Ref(view)]);
+            assert!(matches!(r, Ok(Some(Some(V::I32(v)))) if v == want), "{n}");
+        }
+        // no delegate and no foreground by default — real nulls, not shells
+        for (n, sig) in [
+            ("getAccessibilityDelegate", "()Landroid/view/View$AccessibilityDelegate;"),
+            ("getForeground", "()Landroid/graphics/drawable/Drawable;"),
+        ] {
+            let r = call(&mut vm, "Landroid/view/View;", n, sig, &[V::Ref(view)]);
+            assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "{n} null");
+        }
+        // empty filters array is a real array, not a shell
+        let r = call(&mut vm, "Landroid/widget/TextView;", "getFilters", "()[Landroid/text/InputFilter;", &[V::Ref(view)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                assert!(matches!(vm.heap.get(h), Some(Obj::Array { data, .. }) if data.is_empty()));
+            }
+            _ => panic!("filters must be a real empty array"),
+        }
+        // root insets memoized non-null
+        let r1 = call(&mut vm, "Landroid/view/View;", "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[V::Ref(view)]);
+        let r2 = call(&mut vm, "Landroid/view/View;", "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[V::Ref(view)]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                assert!(a != 0);
+                assert_eq!(a, b);
+            }
+            _ => panic!("root insets must be a memoized ref"),
+        }
+        // systemOverlays type mask constant
+        let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/WindowInsets$Type;", "systemOverlays", "()I", &[V::Ref(wi)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(7))))), "overlay mask");
     }
 
     #[test]

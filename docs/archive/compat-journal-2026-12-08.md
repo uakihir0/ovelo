@@ -16042,3 +16042,39 @@ pseudo-slot uniqueness green (P_AUTOFILL_ID at MAX-928; free holes now
 929, 963-967). Residual surface: `WindowInsets$Type.systemOverlays`,
 `getRootWindowInsets`, `getImportantForAccessibility` — 1 hit each,
 marginal.
+
+### cont.559 — interaction census units 3+4: notes typing + voicerecorder recording surfaces
+
+Two more apps, two more distinct interaction surfaces — the census
+technique keeps finding disjoint stub populations per app/flow:
+
+**notes typing interaction** (before → after verification, same probe):
+- `getLayoutDirection` 70 → 0 (LTR)
+- `TextView.getFilters` 61 → 0 (real empty array — a shell object would
+  fail guest array iteration)
+- `getOverScrollMode` 36 → 0, `getMeasuredState` 20 → 0,
+  `getFitsSystemWindows` 12 → 0 (attr-backed), `getElevation` 12 → 0
+  (attr-backed), `getForeground` 7 → 0 (null default)
+- residual tail implemented in the same unit: `getInputType`/
+  `getSystemUiVisibility` (pseudo/attr-backed), `getKeyListener` (null)
+
+**voicerecorder recording-start surface**:
+- `hasTransientState` 282 hits → false default
+- `ProgressBar.isIndeterminate` 234 hits → attr-backed
+- `TextView.getMaxLines`/`getLineCount` 12+12 → maxLines-aware/1
+- `getOnBackInvokedDispatcher`/`getWindowInsetsController` → non-null
+  controller shells (no-op until modeled)
+
+Regression coverage: `notes_interaction_census_surface` — real empty
+filters array (not a shell), memoized root insets identity,
+systemOverlays type mask constant, null delegate/foreground defaults.
+dexrt 327/327, pseudo-slot uniqueness green (P_INPUT_TYPE MAX-964,
+P_SYSUI_VIS MAX-965 — remaining free holes 966-967).
+
+The interaction-census campaign so far: 4 apps probed, every one
+surfaced a disjoint high-frequency stub population (K-9 cont.557,
+sudoku cont.558, notes+voicerecorder cont.559). Technique: drive a
+verified interaction flow with OVELO_INPUT_SCRIPT under OVELO_STUBDBG,
+diff the stub population against the boot census, implement the
+faithful-default batch, verify hit counts drop to zero with the same
+probe.
