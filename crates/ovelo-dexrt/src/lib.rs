@@ -2776,6 +2776,14 @@ impl Vm {
     /// `(method ref, param type descriptors)` — the inflater scores them
     /// to pick the best-fit view constructor.
     pub(crate) fn ctor_list(&self, class_desc: &str) -> Vec<(GIdx, Vec<String>)> {
+        self.ctor_list_flags(class_desc)
+            .into_iter()
+            .map(|(g, p, _)| (g, p))
+            .collect()
+    }
+    /// Constructor list with access flags — `getConstructors` must filter
+    /// to public-only while `getDeclaredConstructors` returns all.
+    pub(crate) fn ctor_list_flags(&self, class_desc: &str) -> Vec<(GIdx, Vec<String>, u32)> {
         let mut out = Vec::new();
         for (di, d) in self.dexes.iter().enumerate() {
             for def in d.class_defs() {
@@ -2801,7 +2809,7 @@ impl Vm {
                                 .collect()
                         })
                         .unwrap_or_default();
-                    out.push((gx(di, m.method_idx), params));
+                    out.push((gx(di, m.method_idx), params, m.access_flags));
                 }
                 return out;
             }

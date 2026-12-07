@@ -3764,6 +3764,10 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             Some(Some(enum_values(vm, &d)))
         }
         "getConstructors" | "getDeclaredConstructors" => {
+            // Spec split: getConstructors returns PUBLIC constructors only;
+            // the declared variant returns all. Non-public candidates in the
+            // public list make androidx's signature matcher select ctors that
+            // newInstance then cannot legally invoke.
             // androidx SavedStateViewModelFactory matches ViewModel
             // constructors by parameter types over this array — a stubbed
             // empty array makes every SavedStateHandle-injected view model
@@ -3777,7 +3781,13 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
-            let ctors = vm.ctor_list(&owner);
+            let public_only = name == "getConstructors";
+            let ctors: Vec<_> = vm
+                .ctor_list_flags(&owner)
+                .into_iter()
+                .filter(|(_, _, flags)| !public_only || flags & 0x1 != 0)
+                .map(|(g, p, _)| (g, p))
+                .collect();
             if crate::dbg_flag("OVELO_REFDBG") {
                 eprintln!(
                     "[refdbg] getConstructors {owner} -> {} ctors",
