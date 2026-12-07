@@ -8,7 +8,7 @@
 set -e
 cd "$(dirname "$0")/.."
 SECS="${1:-75}"
-for app in org.tasks me.zhanghai.android.files org.moire.opensudoku org.fossify.calendar org.fossify.voicerecorder; do
+for app in org.tasks me.zhanghai.android.files org.moire.opensudoku org.fossify.calendar org.fossify.voicerecorder com.fsck.k9 org.fossify.notes org.fossify.math; do
   # skip apps not installed
   if ! ls ~/.ovelo/store/apps/${app}@* >/dev/null 2>&1; then continue; fi
   log="/tmp/census-${app}.log"
