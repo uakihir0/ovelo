@@ -932,9 +932,18 @@ impl Heap {
                 return encode_handle(slot, &self.gens);
             }
         }
+        let newslot = self.objs.len();
         self.objs.push(Some(o));
-        self.gens.push(0);
-        encode_handle(self.objs.len() - 1, &self.gens)
+        if gmodern() && self.gens.len() > newslot {
+            // Slot position previously used and tail-truncated by the
+            // sweep: the generation history survives in gens — continue it
+            // so a stale handle from the truncated object's life still
+            // mismatches instead of aliasing this fresh object.
+            self.gens[newslot] = self.gens[newslot].wrapping_add(1);
+        } else {
+            self.gens.push(0);
+        }
+        encode_handle(newslot, &self.gens)
     }
 
     /// Number of slots ever allocated (live + free).
@@ -1022,8 +1031,13 @@ impl Heap {
                         // layers vanish after a GC.
                         HostState::CanvasOps(ops) => {
                             wl.extend(ops.iter().filter_map(|op| match op {
+                                // Generational handles carry high bits —
+                                // a raw `<= len` range check rejects every
+                                // recycled-slot node as "out of range" and
+                                // the child layer is swept while still
+                                // displayed. Decode validates generation.
                                 CanvasOp::Nested { node }
-                                    if *node != 0 && (*node as usize) <= self.objs.len() =>
+                                    if decode_slot(*node, &self.gens).is_some() =>
                                 {
                                     Some(*node)
                                 }
