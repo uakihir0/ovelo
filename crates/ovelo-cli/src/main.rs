@@ -1292,15 +1292,31 @@ fn register_compat_shims(
             meth,
             ret_desc,
             Rc::new(RefCell::new(move |vm: &mut ovelo_dexrt::Vm, a: &[V]| {
+                // ComponentName stores its pieces in pseudo slots
+                // (P_DATA = class, P_COMPONENT = package) — a field read
+                // finds nothing because host-minted objects have no dex
+                // fields. Read the pseudo first, then the field as a
+                // fallback for dex-defined subclasses.
                 let want = match a.get(1).copied() {
-                    Some(V::Ref(ch)) => vm
-                        .get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
-                        .and_then(|v| match v {
-                            V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
-                            _ => None,
-                        }),
+                    Some(V::Ref(ch)) => {
+                        let pseudo = ovelo_dexrt::pseudo_get(vm, ch, ovelo_dexrt::P_DATA)
+                            .and_then(|v| match v {
+                                V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
+                                _ => None,
+                            });
+                        pseudo.or_else(|| {
+                            vm.get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
+                                .and_then(|v| match v {
+                                    V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
+                                    _ => None,
+                                })
+                        })
+                    }
                     _ => None,
                 };
+                if std::env::var_os("PMDEBUG").is_some() {
+                    eprintln!("[pmdbg] {meth} want={want:?} names={}", names.len());
+                }
                 let hit = names
                     .iter()
                     .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c))
@@ -2965,6 +2981,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // application unless a started/foreground service is
                     // keeping the process alive (music players rely on
                     // exactly that notification-only lifetime).
+                    eprintln!("[exitdbg] root activity finishing with no services — requesting exit");
                     w.request_exit();
                 }
             }
@@ -2994,12 +3011,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
                 if cli_dbg_flag("OVELO_MEMDBG") {
-                    eprintln!(
-                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
-                        vm.heap.len(),
-                        vm.heap.occupied(),
-                        vm.gc_mark
-                    );
+                    if dex_frame % 60 == 0 {
+                        let c = vm.memdbg_counts();
+                        eprintln!(
+                            "[mem] frame={dex_frame} heap={} occupied={} mark={} delayed={} sleepers={} ready={} pending={} framecb={} unparkd={}",
+                            vm.heap.len(),
+                            vm.heap.occupied(),
+                            vm.gc_mark,
+                            c.0, c.1, c.2, c.3, c.4, c.5,
+                        );
+                    }
                 }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();

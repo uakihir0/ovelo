@@ -14030,6 +14030,45 @@ Consequences:
 
 Probe artifacts: /tmp/shsel1.log, /tmp/shsel1.png. Binary: skey
 primitive added to ovelo-cli main.rs (both events carry meta=1).
+## cont.492 — PROCESS DEATH LEAF DISCOVERED: spontaneous silent death at 2-5min in EVERY K-9 run; host-side memory leak at ~100MB/min; all VM tables exonerated
+
+Motivated by sel-verify gate flaking ("no ovelo window found"): the
+gate is sound — the ovelo process DIES silently mid-run.
+
+Evidence chain (all no-input or input-script runs alike):
+- Death reproduced 4/4 runs, timing 127-285s, no script needed (idle
+  K-9 dies the same) — process vanishes with NO exit path evidence:
+  not the activity-finish request_exit path (instrumented, never
+  fires), no macOS crash report, no supervisor crash report, loginwindow
+  logs it as a clean applicationQuit.
+- Memory: RSS jumps to ~800MB within 20s (startup), stable ~920MB to
+  ~80s, then explosive continuous growth ~100MB/min (t+140s 1.27GB,
+  climbing) until death. sudoku shows the same growth pattern but
+  slower — still alive past 10min at 1.3GB — so death timing is
+  growth-rate-dependent; the leak is runtime-wide, not K-9-specific.
+- vmmap: growth is MALLOC_SMALL (460MB across 203 regions) +
+  MALLOC_LARGE — NOT GPU/IOSurface (few hundred KB), not stack.
+- leaks/heap on live sudoku: 1.8M live malloc nodes, dominated by
+  1.1M x 16-byte + 283K x 32-byte + 265K x 256-byte allocations.
+- OVELO_MEMDBG instrumentation added (memdbg_counts accessor on Vm,
+  per-60-frame table census): ALL VM-internal tables FLAT across
+  7260 frames — heap occupied 46283 constant, delayed_runnables 0,
+  coroutine_sleepers 5 constant, coroutine_ready 0, pending 0,
+  frame_callbacks 0, unparkable_delayed 0. The guest heap and every
+  coroutine/runnable/choreographer table are exonerated.
+- pseudo fields live inside heap objects (die with them) — exonerated.
+- capture cache (captured_raw) is a per-pass local — exonerated.
+
+Conclusion: the leak is HOST-SIDE allocations whose retention scales
+with interpreter activity — millions of small (16-32 byte) allocations
+that never get freed, accumulating even in an idle app. malloc_history
+attribution is defeated by the recursive interpreter (every allocation
+path is distinct, aggregation fragments); the leaf needs either
+targeted allocation-site instrumentation or bisect of candidate
+host-side retention structures. This death explains longstanding
+probe-window limits (probes "ending" at 3-5 minutes) and the sel-verify
+gate flake; every long-running probe result in the project should be
+re-read with death-window timing in mind.
 
 
 cont.336 — binaryeye CameraX: initialization-never-ran evidence
@@ -14091,3 +14130,20 @@ New leaf surfaced underneath: j$ DateTimeFormatter fails to parse even
 plain ISO dates ('2026-05-11' at index 0, in wikipedia's announcement
 coroutine). Not locale-obvious; needs a focused repro. This is the
 next systemic java.time item.
+
+
+## Cont.326 — binaryeye closure: ComponentName pseudo read (49th PR)
+
+The final non-structural crasher. `getServiceInfo` in the CLI minted
+bare ServiceInfo objects because the component-name extraction read
+`ComponentName.mClass` as a dex field — but host-minted ComponentNames
+store their pieces in pseudo slots (P_DATA = class), so `want` was
+always `None` and the lookup fell through to `is_none_or` matching the
+FIRST manifest entry (wrong component, no meta-data). Reading the
+pseudo first fixes the whole chain: extraction now yields
+`androidx.camera.core.impl.MetadataHolderService`, mint_info attaches
+the meta-data bundle, and CameraX proceeds into real camera
+enumeration (the remaining `Set.iterator()` NPE is camera2 hardware
+emulation depth — CameraX's own retry loop handles it, no crash).
+**binaryeye crashes 5→0; the entire 47-app catalog is now crash-free
+at boot except translator (JNA native, structural).**
