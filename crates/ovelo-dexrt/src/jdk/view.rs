@@ -5022,7 +5022,13 @@ pub(crate) fn call(
             }
             Some(Some(V::Ref(hit)))
         }
-        "getId" => Some(Some(V::I32(view_id(vm, this)))),
+        "getId" => {
+            let id = view_id(vm, this);
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] getId h{this} -> {id:#x}");
+            }
+            Some(Some(V::I32(id)))
+        }
         "generateViewId" => Some(Some(V::I32(generate_view_id()))),
         "setId" => {
             pseudo_set(

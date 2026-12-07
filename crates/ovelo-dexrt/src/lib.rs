@@ -14779,6 +14779,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn sparse_switch_large_resource_id_keys() {
+        // fossify Calculator fidelity probe: `when(view.id)` over R.id
+        // constants compiles to a sparse-switch with LARGE positive keys
+        // (0x7f090088..0x7f090091 for btn_0..btn_9). Verify a key in that
+        // range dispatches to its own case body, not the fall-through.
+        let key: i32 = 0x7f09008f;
+        let first: i32 = 0x7f090088;
+        let ncases = 10i32;
+        let mut insns: Vec<u16> = vec![
+            0x0014, // const v0,#+ (patched in units 1-2)
+            (key as u32 & 0xffff) as u16,
+            ((key as u32) >> 16) as u16,
+            0x002c, 0x0000, 0x0000, // sparse-switch v0,+X (patched)
+        ];
+        let switch_pos = 3u16;
+        let cases_start = insns.len();
+        for n in 0..ncases {
+            insns.push(0x0113); // const/16 v1,lit
+            insns.push((n as u16) + 1); // case n returns n+1
+            insns.push(0x010f); // return v1
+        }
+        let payload_pos = insns.len() as u16;
+        let delta = payload_pos - switch_pos;
+        insns[4] = delta;
+        insns[5] = 0;
+        insns.push(0x0200); // sparse-switch-payload ident
+        insns.push(ncases as u16); // size
+        for n in 0..ncases {
+            let k = (first + n) as u32;
+            insns.push((k & 0xffff) as u16);
+            insns.push((k >> 16) as u16);
+        }
+        for n in 0..ncases {
+            let case_unit = cases_start as i32 + (n * 3) - switch_pos as i32;
+            insns.push((case_unit as u32 & 0xffff) as u16);
+            insns.push(((case_unit as u32) >> 16) as u16);
+        }
+        let c = cls("LT;", vec![dir("f", 0, insns)]);
+        let (b, _ix) = build(&[c]);
+        let mut v = vm(b);
+        // key 0x7f09008f is first+7 → case index 7 → returns 8
+        assert_eq!(v.run("LT;", "f", &[]).unwrap(), Some(V::I32(8)));
+    }
+
     // AOT: values and exception behavior must match the interpreter
     // (design: run Android ref → interpreter → AOT, results identical).
 

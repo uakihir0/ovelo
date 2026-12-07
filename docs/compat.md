@@ -15747,3 +15747,41 @@ requested PCM encoding, silent-fill fallback when no device exists — the
 current zero-fill path already provides the correct fallback behavior).
 The same environmental fact retroactively validates the deliberate-silence
 playback design: no output device exists here either.
+
+### cont.549 — fossify Calculator input root cause FIXED: Format base-class dispatch + trailing-zero suppression
+
+The total input invariance bisected in cont.536/538 was **not** coroutine
+related (cont.536's attribution is hereby corrected — sudoku input working
+was the counter-evidence all along). ftrace evidence showed digit writes
+were always correct (`iput ... .e <- "7"` in addDigit); the corruption
+happened in `addThousandsDelimiter` because `DecimalFormat.format` is
+invoked in guest bytecode through the **declared receiver type**
+`Ljava/text/Format;` — and no dispatch module covered that base class for
+number-family receivers. The call fell through every module unhandled.
+
+Consolidation fix (the shadowing structure was the real trap):
+- `jdk/text.rs` is the canonical number-format implementation (pseudo-slot
+  patterns, DecimalFormatSymbols, min/max digit setters); `jdk/io.rs` had
+  a shadowed duplicate that only ever fired for `Format`-class invocations
+  and could never see the pseudo-slot pattern (hence the earlier probes'
+  `pat=None`). `text.rs` now answers `Ljava/text/Format;` invocations for
+  number-family receivers (date family still falls through to io.rs).
+- `df_format` now suppresses insignificant trailing zeros for `#` fraction
+  digits (Java semantics) — regression test caught `7.000` before the fix.
+- This also explains why the io.rs `<init>` instrumentation never fired:
+  constructors were always routed to text.rs.
+
+Regression coverage: `number_format_dispatches_through_format_base_class`
+— failing-first evidence: before the fix, class=`Ljava/text/Format;`
+was unhandled and `NumberFormat`/`DecimalFormat` invocations produced
+`"7.000"`; after the fix all three declaring classes produce `"7"` and
+`"1,234.5"` (grouping). dexrt 318/318 (includes the sparse-switch large
+resource-id key coverage from this segment), framework 26/26.
+
+End-to-end verification: `OVELO_INPUT_SCRIPT=/tmp/calcinA.txt ovelo run
+org.fossify.math` (tapview 7 → + → 8 → =) writes
+`11|7+8|15.000000000000002` to calculator.db — formula correct. Remaining
+cosmetic leaf: the `15.000000000000002` noise is in the *evaluation*
+chain (BigDecimal arithmetic), not formatting — round_scale_mode was
+excluded empirically (exact for 15.0 at scales 5/8/10/15 in a Rust
+reproduction). Deferred pending a sharper repro of the evaluation ops.
