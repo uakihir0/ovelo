@@ -4324,6 +4324,75 @@ extern "C" fn sh_log_assert(
 /// heap: host code keeps running and a real bug surfaces as a crash
 /// inside zone functions with `[so]` frames pointing at the culprit.
 #[cfg(target_os = "macos")]
+/// Port of the dedicated JNI-offload worker thread, stashed at worker
+/// startup so the watchdog can sample its pc mid-job.
+pub(crate) static OFFLOAD_WORKER_PORT: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Watchdog: while an offload job runs longer than 15s, sample the
+/// worker thread's pc every 2s and print it. `sample`/lldb are
+/// unreliable against this process, but in-process mach thread state
+/// reads need no entitlements — the pc tells us whether the worker is
+/// spinning inside the guest .so or blocked in a host shim.
+#[cfg(target_os = "macos")]
+pub(crate) fn arm_offload_watchdog(
+    addr: usize,
+    shared: std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !crate::dbg_flag("OVELO_NCALL") {
+        return;
+    }
+    std::thread::spawn(move || {
+        extern "C" {
+            fn thread_get_state(
+                target_act: u32,
+                flavor: i32,
+                old_state: *mut u32,
+                old_state_count: *mut u32,
+            ) -> i32;
+        }
+        // Wait 15s before the first sample — most calls are sub-second.
+        for _ in 0..150 {
+            if shared[2].load(Relaxed) != 0 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let port = OFFLOAD_WORKER_PORT.load(Relaxed) as u32;
+        if port == 0 {
+            return;
+        }
+        loop {
+            if shared[2].load(Relaxed) != 0 {
+                eprintln!("[ncall] watchdog {addr:#x} job complete, exiting");
+                return;
+            }
+            let mut buf = [0u32; 72];
+            let mut count: u32 = 68;
+            // ARM64_THREAD_STATE64 = 6
+            let kr = unsafe { thread_get_state(port, 6, buf.as_mut_ptr(), &mut count) };
+            if kr == 0 {
+                let pcs = unsafe { std::slice::from_raw_parts(&buf as *const u32 as *const u64, 34) };
+                // u64 view: x0..x28, fp(29), lr(30), sp(31), pc(32)
+                let lr = pcs[30];
+                let pc = pcs[32];
+                eprintln!("[ncall] watchdog {addr:#x} worker pc={pc:#x} lr={lr:#x} sp={:#x}", pcs[31]);
+            } else {
+                eprintln!("[ncall] watchdog {addr:#x} thread_get_state kr={kr}");
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn arm_offload_watchdog(
+    _addr: usize,
+    _shared: std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+) {
+}
+
 pub(crate) fn guest_zone() -> *mut c_void {
     static ZONE: OnceLock<usize> = OnceLock::new();
     *ZONE.get_or_init(|| unsafe { malloc_create_zone(0, 0) as usize }) as *mut c_void

@@ -2442,6 +2442,14 @@ fn call_native_offloadable(
             while let Ok((addr, ia, fa, sa, sh)) = rx.recv() {
                 if crate::dbg_flag("OVELO_NCALL") {
                     eprintln!("[ncall] offload {addr:#x} thread-entry");
+                    eprintln!(
+                        "[ncall] offload {addr:#x} args ia={:x?} sa_len={}",
+                        &ia[..],
+                        sa.len()
+                    );
+                    if !sa.is_empty() {
+                        eprintln!("[ncall] offload {addr:#x} sa={:x?}", &sa[..8.min(sa.len())]);
+                    }
                 }
                 // No host-side work may run inside the TLS window:
                 // with the guest TCB swapped in, pthread/TSD-dependent
@@ -2487,6 +2495,7 @@ fn call_native_offloadable(
     // wait — any JNI env callback from the native (argon2 performs
     // them even in init paths) would deadlock against us. This is the
     // same release/re-acquire machinery `call_native` relies on.
+    crate::native::arm_offload_watchdog(addr, std::sync::Arc::clone(&shared));
     without_vm_lock(|| {
         loop {
             if shared[2].load(std::sync::atomic::Ordering::Acquire) != 0 {
