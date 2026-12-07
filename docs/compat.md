@@ -14575,3 +14575,39 @@ first-boot render of fragment-based apps; notes is fragment-based.
 Re-pinned per the cont.498 protocol. Full suite with the re-pin and
 detector v4: typing/del/backspace/selection/notes-typing/notes-persist
 PASS, canonical re-verified below.
+
+
+## cont.529 — new-app onboarding round 2: redreader+connectbot clean; key-event super, ContentValues surface, wifi lock
+Catalog expansion with network-heavy apps (redreader, connectbot —
+both booted crash-free out of the box, evidence of runtime maturity)
+surfaced three systemic gaps, all fixed:
+1. **Activity.dispatchKeyEvent super implementation** — the outer key
+   pipeline walks the view tree then falls back to the activity's
+   dispatchKeyEvent virtual; apps overriding it and deferring to super
+   (the standard interception pattern) hit an unimplemented host method
+   and every unconsumed key died — redreader volume-key scrolling was
+   the visible casualty. The super implementation now performs the
+   KeyEvent.dispatch fallback: action-down/up route to the activity's
+   onKeyDown/onKeyUp dex virtuals when present.
+2. **ContentValues joined the string-keyed map surface** — the class
+   had NO host implementation at all (super chain Parcelable→Object);
+   every database-heavy app's CRUD helper stubbed. The Bundle map
+   surface is name-generic enough to cover it verbatim: put* prefix
+   (putNull included), get* prefix typed defaults (getAsInteger
+   contains "Int" etc.), containsKey/size/remove family. Added the
+   copy-constructor semantics to <init> for both classes while here —
+   ContentValues(cv)/Bundle(b) clone the source pairs.
+3. **WifiManager.createWifiLock** + WifiLock acquire/release/isHeld —
+   minted host objects; the router condition was also missing the
+   wifi classes entirely (network_call arms never fired).
+Verification: redreader stubs 11→0 crashes 0, connectbot stubs 3→0
+crashes 0, k9 regression clean, 302 tests pass.
+OPEN LEAF surfaced underneath (documented for the next round):
+appcompat's isAutoStorageOptedIn NPEs on `Boolean.booleanValue()` null
+receiver in EVERY appcompat app's attachBaseContext (redreader 2/2) —
+the static-field caching round-trip
+(sIsAutoStoreLocalesOptedIn = Boolean.valueOf(result) → sput → iget →
+unbox) is the prime suspect: either static writes on library classes
+do not persist, or the iget reads a different field identity. This is
+the same user-visible chain family as #640 (every appcompat activity
+initializes without its attachBaseContext customizations).
