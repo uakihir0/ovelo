@@ -2436,6 +2436,15 @@ fn call_native_offloadable(
             // Pre-warm: create this thread's guest TCB outside any job so
             // no first-call allocation happens inside a native window.
             crate::native::with_guest_tls_at("jni_offload_warm", || {});
+            #[cfg(target_os = "macos")]
+            {
+                extern "C" {
+                    fn mach_thread_self() -> u32;
+                }
+                let port = unsafe { mach_thread_self() };
+                crate::native::OFFLOAD_WORKER_PORT
+                    .store(port as u64, std::sync::atomic::Ordering::Relaxed);
+            }
             if crate::dbg_flag("OVELO_NCALL") {
                 eprintln!("[ncall] offload worker ready");
             }

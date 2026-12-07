@@ -4361,8 +4361,10 @@ pub(crate) fn arm_offload_watchdog(
         }
         let port = OFFLOAD_WORKER_PORT.load(Relaxed) as u32;
         if port == 0 {
+            eprintln!("[ncall] watchdog {addr:#x} no worker port, exiting");
             return;
         }
+        eprintln!("[ncall] watchdog {addr:#x} sampling port={port}");
         loop {
             if shared[2].load(Relaxed) != 0 {
                 eprintln!("[ncall] watchdog {addr:#x} job complete, exiting");
