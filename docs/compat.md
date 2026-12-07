@@ -13950,3 +13950,13 @@ is broken — potentially a narrow fix in the host InputMethodManager
 bridge rather than the composition core. This is now the most
 promising concrete leaf in the entire input investigation.
 
+## 2026-12-07 — GL/native concrete attempts re-verified (hash 482fcf46+)
+
+Fresh 30s probes of the five GL/native deferred apps at current head:
+
+- **io.anuke.mindustry** — window opens, GL surface active: garbled texture-batched text strip renders at the top edge, rest black. The GLES2 command backend executes partial draw batches (texture/vertex data visibly corrupted — consistent with the no-real-shader caveat, vertex attribute streams misinterpreted). Requirement unchanged: real GLES2 shader compile/link + correct vertex attribute semantics.
+- **com.shatteredpixel.shatteredpixeldungeon** — same signature as Mindustry (garbled top strip, black body). Same libGDX requirement.
+- **org.andstatus.game2048** — dark grey frame, no splash logo this probe (previously rendered). KorGE frame loop running but no draw output visible within 30s.
+- **com.emmanuelmess.tictactoe** — CRASH before window: null segv escaping to host (`[segv-null]`) during startup in the AndroidLauncher activity path — a VM robustness hole independent of the GL gap (guest null deref should throw NPE in-guest, not segv the host). Worth fixing as a robustness bug: the segv-in guard at sig90 with pc=0x0 means a guest jump-to-null — needs the null-check on invoke targets or the guard-page installation for guest call frames.
+- **org.videolan.vlc** — not re-probed this round (long startup); requirement unchanged (libvlcjni ARM64 ELF/JNI completion).
+
