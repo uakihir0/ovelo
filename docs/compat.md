@@ -13917,4 +13917,31 @@ alone moves the caret reliably now (tap-positioning was proven in
 cont.456); (b) if gesture timing is the leaf, it belongs to the
 coroutine-clock domain shared with the parallel session — document
 and coordinate rather than duplicating.
+## cont.485 — long-press leaf re-scoped to the coroutine/frame clock: delay-timeout machinery is the next investigation target
+
+Re-analysis of cont.484's flaky evidence: the selS "abcX" mid-insert
+needs NO long-press machinery — a 1400ms hold whose long-press timeout
+never fires resolves as a TAP on release, and tap caret positioning
+(cont.456, proven) explains the caret move. So: long-press recognition
+has NEVER been observed to fire in any run; what varies run-to-run is
+only whether the tap fallback positions the caret. THE LEAF: compose
+long-press detection is a coroutine timeout (withTimeout inside the
+pointer-input handler, ~400-500ms) racing the up event — if coroutine
+delays never fire (or fire only after the up), every hold degrades to
+a tap. Host machinery inventory: Handler.postDelayed exists and
+enqueues with wall-delay (view.rs:6504, enqueue_runnable_delayed) —
+but compose gesture timeouts do NOT use Handler; they suspend in the
+compose coroutine scheduler driven by the frame clock
+(AndroidUiDispatcher + MonotonicFrameClock/choreographer). NEXT
+INVESTIGATION (concrete): (1) how does the runtime pump coroutine
+delays — is there a time-aware drain (check the drain loop's handling
+of enqueue_runnable_delayed wake times and whether coroutine Delay
+implementations in dex land on it); (2) test dex-side withTimeout
+behavior in isolation if a minimal harness exists; (3) coordinate
+with the parallel session — coroutine resumption timing is their
+established domain (investigating.md cont.460-470) — this leaf likely
+SHARES the root with their StateFlow conflation timing. NOTE the
+frame-clock angle: compose timeouts often count FRAMEs not wall ms —
+the choreographer pump cadence in this runtime may dilate gesture
+time badly, which would exactly produce hold-length-dependent flakiness.
 
