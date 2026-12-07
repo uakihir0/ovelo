@@ -34,7 +34,8 @@ Do not treat the archive as current truth.
 Everything else in the table is the latest recorded manual milestone, not a
 continuously verified guarantee. The selection and Voice Recorder gates are
 additionally known to be timing/composition flaky in some boots even without
-a code regression.
+a product-code regression; the Voice Recorder failure mode was root-confirmed
+as pre-tap composition collapse in a 7/8-green gate run.
 
 ## Cross-cutting limits and active risks
 
@@ -54,10 +55,11 @@ a code regression.
 - **Coroutine/resumption defects remain a cross-app risk.** Tasks.org, K-9,
   and other Compose apps still have suspension/state-progression leaves even
   though several individual scheduler and dispatch root causes have been fixed.
-- **ConstraintLayout/TextInputLayout measurement is actively suspect.**
-  KeePassDX entry-form fields still collapse to narrow frames even though
-  measured widths are often healthy; current evidence points at solver output,
-  frame adoption, or cross-activity/popup compositing rather than measure floors.
+- **Entry-form geometry is fixed; rendering is the active leaf.**
+  KeePassDX entry fields now reach real widths after the child-measure-spec
+  exactness fix, and the popup/toolbar double-compositing artifact is fixed.
+  The remaining defect is render-level: TIL box/text pixels are still absent,
+  while the separate unlock-card subtree can still collapse narrowly.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
   corresponding product-code regression; treat single gate failures as signals
@@ -114,7 +116,7 @@ a code regression.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Current caveats: nested/complex vault operations can be slow or intermittent, entry-form fields collapse/mismeasure, stale popup/activity overlay artifacts persist, and the dex-side fastadapter null-item chain remains open. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry-field geometry and the dark-overlay double-draw are fixed; remaining caveats are absent TIL/text pixels, unlock-card collapse, deterministic white-bar artifacts, slow/intermittent nested-vault behavior, and the dex-side fastadapter null-item chain. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |
 | Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots cleanly after the savedstate lifecycle-ordering fix. |
