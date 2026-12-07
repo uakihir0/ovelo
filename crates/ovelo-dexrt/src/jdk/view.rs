@@ -1441,8 +1441,22 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
 /// Collapse-dampen decision: reject a severe shrink only when the prior
 /// value came from a genuine dex measurement (never the measure-entry
 /// raw-spec preseed — kp485/kp486 MaterialToolbar 640px balloon).
+fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+    let sp = pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v).unwrap_or(0);
+    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
+}
+
 pub(crate) fn collapse_reject(prev: i32, new: i32, prev_real: bool) -> bool {
     prev_real && prev >= 100 && new > 0 && new < prev / 2
+}
+
+/// Zero-collapse variant (kp491): a container that genuinely measured large
+/// and then "measures" exactly zero is almost always a collapsed-pass
+/// artifact (entry-form RecyclerViews 197→0 made every field vanish); a
+/// legitimate zero only arises under an EXACTLY-zero spec, which callers
+/// must check separately before applying this rejection.
+pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool {
+    prev_real && prev >= 100 && new == 0
 }
 
 /// Store a view frame; returns whether it changed (View.setFrame's
@@ -7045,7 +7059,10 @@ pub(crate) fn call(
             if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 let prev_real = pseudo_get(vm, this, P_MEAS_REAL).map(i32v) == Some(1);
-                if collapse_reject(prev, fh, prev_real) {
+                let hspec_exact_zero = hs_raw_spec_mode_exact_zero(vm, this);
+                if collapse_reject(prev, fh, prev_real)
+                    || (collapse_reject_zero(prev, fh, prev_real) && !hspec_exact_zero)
+                {
                     // keep prev — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
@@ -21733,6 +21750,10 @@ mod tests {
         assert!(!collapse_reject(64, 8, false));
         assert!(collapse_reject(156, 8, true));
         assert!(!collapse_reject(156, 0, true));
+        assert!(collapse_reject_zero(197, 0, true));
+        assert!(!collapse_reject_zero(197, 0, false));
+        assert!(!collapse_reject_zero(90, 0, true));
+        assert!(!collapse_reject_zero(197, 5, true));
     }
 
     use ovelo_dex::testdex::*;
