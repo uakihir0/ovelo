@@ -14147,3 +14147,37 @@ enumeration (the remaining `Set.iterator()` NPE is camera2 hardware
 emulation depth — CameraX's own retry loop handles it, no crash).
 **binaryeye crashes 5→0; the entire 47-app catalog is now crash-free
 at boot except translator (JNA native, structural).**
+
+## cont.493 — leak hunt: static elimination round + bisect plan
+Following cont.492's process-death discovery, a static-analysis pass
+eliminated these candidate retention structures:
+- dbg_flag env caches in framework root.rs/widget.rs — keyed by
+  &'static str, bounded by flag count.
+- egl.rs `calls: Vec<&'static str>` — static strings only, no heap
+  payload per entry; growth is Vec-capacity-only, far too small.
+- stub_trace — hard-bounded at 32 entries (remove(0) at capacity).
+- font glyph cache — keyed by unique glyph, saturates.
+- SEEN/INVK/GCMS fetch_add counters — all debug-gated eprintln only.
+Key quantitative constraint for the next round: ~100MB/min at 60fps
+is ~28KB RETAINED PER FRAME (~1700 x 16-byte allocs/frame) — the
+retention scales per-frame, not per-guest-action; an idle static
+screen still leaks, so the structure is fed by the frame loop itself,
+not by guest allocation behavior. Also note: the memdbg census counted
+TABLE LENGTHS — per-object internal growth (e.g. a HashMap or Vec
+INSIDE a constant number of heap objects) is invisible to it. Prime
+remaining suspects, in order:
+1. per-frame draw/capture pass structures in ovelo-ui canvas/surface
+   (the clip-depth tuple push at canvas.rs:77-83 — verify the vec is
+   drained per pass, not just per surface-drop)
+2. per-object field/pseudo maps accumulating entries with rotating
+   keys (object count constant, per-object size unbounded)
+3. Rc cycles in HostCall registrations minted per-frame/per-view
+Decisive next experiment: add a per-size-class counting global
+allocator (GlobalAlloc wrapper, atomic increment on alloc/decrement
+on dealloc, 16/32/64/128/256-byte bins, 60-frame census print next to
+memdbg) — this pins the exact bin growth rates in-process, then
+`malloc_history` on a handful of leaked addresses of the hottest bin,
+aggregating stacks by the first frame OUTSIDE the dexrt interpreter
+recursion (the fragmentation is an artifact of aggregating full
+stacks; the interesting frame is the host-system caller: frame loop,
+draw pass, input dispatch, or choreographer).
