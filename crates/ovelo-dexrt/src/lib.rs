@@ -4177,7 +4177,15 @@ impl Vm {
                 let w = unsafe { base.add(wi).read() };
                 for half in [w & 0xffff_ffff, w >> 32] {
                     // Handles are slot index + 1: valid range 1..=len.
-                    if half != 0 && half <= heap_len {
+                    // Generational handles carry the generation in the high
+                    // bits — bound-check the slot payload, pass the full
+                    // value, and let marking validate the generation.
+                    let slotpart = if crate::value::gmodern() {
+                        half & 0x00ff_ffff
+                    } else {
+                        half
+                    };
+                    if slotpart != 0 && slotpart <= heap_len {
                         mine.push(half as u32);
                     }
                 }
@@ -4200,7 +4208,12 @@ impl Vm {
                     #[allow(unsafe_code)]
                     let w = unsafe { base.add(wi).read() };
                     for half in [w & 0xffff_ffff, w >> 32] {
-                        if half != 0 && half <= heap_len {
+                        let slotpart = if crate::value::gmodern() {
+                            half & 0x00ff_ffff
+                        } else {
+                            half
+                        };
+                        if slotpart != 0 && slotpart <= heap_len {
                             scan_roots.push(half as u32);
                         }
                     }

@@ -5747,3 +5747,14 @@ This is THE correct fix for the entire bug class blocking kotlinx apps.
 INVASIVE: handle width vs slot count tradeoff — measure max slots first
 (alloccen exists). Alternative narrower fix: audit and root all handle-keyed
 caches — whack-a-mole, not recommended.
+
+## cont.590 — generational handles implemented; probe running
+
+Generational handles implemented behind OVELO_GCMODERN: high 8 bits generation
+(low 24 bits slot+1), recycle bumps generation, stale handles decode as dead
+in get/get_mut/marking. Scan sites mask slot payload for bounds, pass full
+value for generation validation. Tests 305/305 in BOTH modes. Probe running:
+fresh sync with OVELO_GCMODERN=1 — if the stale-numeric-handle theory is right,
+MissingField corruption vanishes and the sync completes in near-normal mode
+(slot reuse still active — memory bounded). This is the decisive experiment
+for the entire corruption arc.

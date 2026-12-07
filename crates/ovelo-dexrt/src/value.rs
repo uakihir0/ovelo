@@ -803,6 +803,48 @@ pub struct Heap {
     interned: HashMap<String, u32>,
     /// Sweep-freed slots (1-based handles) recycled by `alloc`.
     free: Vec<u32>,
+    /// Per-slot generation counters: recycled slots bump their generation
+    /// so stale handles (still held as raw integers in identity hashes and
+    /// handle-keyed caches) decode to the wrong generation and read as dead
+    /// instead of silently aliasing the recycled object. Handle layout when
+    /// OVELO_GCMODERN is set: high 8 bits generation, low 24 bits slot+1.
+    gens: Vec<u8>,
+}
+
+pub(crate) fn gmodern() -> bool {
+    static G: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *G.get_or_init(|| std::env::var_os("OVELO_GCMODERN").is_some())
+}
+
+/// Decode a handle into (slot_index, generation-valid) — without generations
+/// the slot is the handle minus one.
+pub(crate) fn decode_slot(h: u32, gens: &[u8]) -> Option<usize> {
+    if h == 0 {
+        return None;
+    }
+    if gmodern() {
+        let slot = (h & 0x00ff_ffff) as usize;
+        if slot == 0 || slot > gens.len() {
+            return None;
+        }
+        if gens[slot - 1] != (h >> 24) as u8 {
+            return None;
+        }
+        Some(slot - 1)
+    } else if (h as usize) <= gens.len() {
+        Some(h as usize - 1)
+    } else {
+        None
+    }
+}
+
+/// Encode a slot index as a handle.
+pub(crate) fn encode_handle(slot: usize, gens: &[u8]) -> u32 {
+    if gmodern() {
+        ((gens[slot] as u32) << 24) | (slot as u32 + 1)
+    } else {
+        slot as u32 + 1
+    }
 }
 
 impl Heap {
@@ -864,12 +906,32 @@ impl Heap {
                 self.free.pop()
             };
             if let Some(h) = h {
-                self.objs[h as usize - 1] = Some(o);
+                let slot = h as usize - 1;
+                if gmodern() {
+                    // Recycle: bump the generation so any stale handle still
+                    // holding the previous generation decodes as dead.
+                    self.gens[slot] = self.gens[slot].wrapping_add(1);
+                    self.objs[slot] = Some(o);
+                    return encode_handle(slot, &self.gens);
+                }
+                self.objs[slot] = Some(o);
                 return h;
             }
         }
+        // Fresh slots must stay within the 24-bit handle payload when
+        // generations are active — beyond that, fall back to no reuse so a
+        // slot overflow never corrupts the generation bits.
+        if gmodern() && self.objs.len() >= 0x00ff_ffff {
+            if let Some(h) = self.free.pop() {
+                let slot = h as usize - 1;
+                self.gens[slot] = self.gens[slot].wrapping_add(1);
+                self.objs[slot] = Some(o);
+                return encode_handle(slot, &self.gens);
+            }
+        }
         self.objs.push(Some(o));
-        self.objs.len() as u32
+        self.gens.push(0);
+        encode_handle(self.objs.len() - 1, &self.gens)
     }
 
     /// Number of slots ever allocated (live + free).
@@ -895,7 +957,7 @@ impl Heap {
         self.objs
             .iter()
             .enumerate()
-            .filter_map(|(i, o)| o.as_ref().map(|_| i as u32 + 1))
+            .filter_map(|(i, o)| o.as_ref().map(|_| encode_handle(i, &self.gens)))
             .collect()
     }
 
@@ -913,13 +975,18 @@ impl Heap {
             }
         }
         let mut marked = vec![false; self.objs.len()];
+        // Roots carry full handles — generational bits included. Decode and
+        // validate each: a stale handle (generation mismatch) is NOT a root
+        // for the recycled object, which is precisely the point.
         let mut wl: Vec<u32> = roots
             .into_iter()
             .chain(self.interned.values().copied())
-            .filter(|&h| h != 0 && (h as usize) <= self.objs.len())
+            .filter(|&h| decode_slot(h, &self.gens).is_some())
             .collect();
         while let Some(h) = wl.pop() {
-            let i = h as usize - 1;
+            let Some(i) = decode_slot(h, &self.gens) else {
+                continue;
+            };
             if marked[i] {
                 continue;
             }
@@ -1028,18 +1095,14 @@ impl Heap {
 
     /// Borrow an object by handle.
     pub fn get(&self, h: u32) -> Option<&Obj> {
-        if h == 0 {
-            return None; // null is not a heap slot
-        }
-        self.objs.get(h as usize - 1).and_then(|o| o.as_ref())
+        let i = decode_slot(h, &self.gens)?;
+        self.objs.get(i).and_then(|o| o.as_ref())
     }
 
     /// Borrow mutably.
     pub fn get_mut(&mut self, h: u32) -> Option<&mut Obj> {
-        if h == 0 {
-            return None;
-        }
-        self.objs.get_mut(h as usize - 1).and_then(|o| o.as_mut())
+        let i = decode_slot(h, &self.gens)?;
+        self.objs.get_mut(i).and_then(|o| o.as_mut())
     }
 
     /// Allocate a non-interned string value. Runtime-produced Java
