@@ -16371,3 +16371,33 @@ on, and compare against the cur_thread of keystroke-driven setValue
 writes (input pipeline attribution). The fix direction if mismatch is
 confirmed: pin the whole input-commit → state-write chain to the main
 thread end-to-end.
+
+### cont.575 — thread attribution EXONERATED; notification machinery all runs; leaf re-scoped to observer registration or snapshot isolation
+Thread-affinity experiment results (/tmp/k9thread.log, cimpl tracing now
+carries cur_thread):
+- doFrame callbacks execute attributed to t9613 — and doFrame is pinned
+  to main_thread_h in the drain loop, therefore **t9613 IS the main
+  thread**. recompositionRunner's 40/49 hits on t9613 are correctly
+  main-attributed; the t0 mass resolves to main via currentThread's
+  cur==0 fallback. Thread attribution is NOT the leaf.
+- `advanceGlobalSnapshot` EXECUTES 45 times — global snapshot advancing
+  works; `notifyWrite` executes 37 times (mostly main); setValue writes
+  land. EVERY piece of the notification machinery runs — yet
+  markRecomposePending/performRecompose never fire.
+Re-scoped hypotheses (in order):
+(a) **writes land in a mutable snapshot that is never applied** — if
+the input-commit write executes inside a child snapshot taken during a
+composition/measure pass and that snapshot is abandoned rather than
+applied, the write never reaches the global snapshot at all: the global
+advance is real but the write isn't in it. Check: does the write path
+execute inside an open mutable snapshot? Trace Snapshot.takeMutableSnapshot/
+openSnapshotCount around commitText.
+(b) the recomposer's write-observer registration never entered the
+global observer list — the registration itself may throw or resolve to
+a no-op in this runtime (check for exceptions in Recomposer init).
+Decisive experiment for (a): log the snapshot id/kind inside
+SnapshotKt.notifyWrite — if notified snapshots are non-global mutable
+ones that never apply, hypothesis confirmed. NOTE for matcher:
+`notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
+Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
+Snapshot argument identity can be diffed against the global snapshot.
