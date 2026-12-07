@@ -3081,9 +3081,20 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                             let same = match (ga, gb) {
                                 (V::Ref(x), V::Ref(y)) if x == y => true,
                                 (V::Ref(x), V::Ref(y)) if x != 0 && y != 0 => {
-                                    match vm.call_virtual_rt(x, "equals", &[V::Ref(y)]) {
-                                        Ok(Some(v)) => crate::jdk::i32v(v) != 0,
-                                        _ => false,
+                                    // Builtin strings have no dex `equals`
+                                    // override to dispatch to — compare
+                                    // contents directly, or lists holding
+                                    // equal strings never match.
+                                    if matches!(
+                                        (vm.heap.get(x), vm.heap.get(y)),
+                                        (Some(Obj::Str(_)), Some(Obj::Str(_)))
+                                    ) {
+                                        value_eq(vm, V::Ref(x), V::Ref(y))
+                                    } else {
+                                        match vm.call_virtual_rt(x, "equals", &[V::Ref(y)]) {
+                                            Ok(Some(v)) => crate::jdk::i32v(v) != 0,
+                                            _ => false,
+                                        }
                                     }
                                 }
                                 (a, b) => value_eq(vm, a, b),
