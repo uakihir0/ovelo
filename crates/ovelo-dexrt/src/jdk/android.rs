@@ -3313,6 +3313,10 @@ pub(crate) fn call(
             // distinguishes direct-boot from normal startup with this.
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
+            // Stable per-user serial — Android never recycles these
+            // within a boot, so a fixed nonzero value satisfies user-keyed
+            // caches (KISS app-list indexing).
+            "getSerialNumberForUser" => Some(Some(V::I64(10))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
             // Never null per the platform contract — launchers enumerate
             // profiles to build their app list (KISS crashed its onResume
@@ -3328,6 +3332,32 @@ pub(crate) fn call(
                     HostState::List(vec![me]),
                 )))
             }
+            _ => None,
+        }
+    } else if class == "Landroid/app/UiModeManager;" {
+        match name {
+            // Standard contrast — 0.0 is the platform default (1.0 is max).
+            "getContrast" => Some(Some(V::F32(0.0))),
+            "getNightMode" => Some(Some(V::I32(1))),
+            "getCurrentModeType" => Some(Some(V::I32(1))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/KeyguardManager;" {
+        match name {
+            // Unlocked interactive session — no keyguard is up.
+            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/LauncherUserInfo;" {
+        match name {
+            // Primary full user — the only profile this host exposes.
+            "getUserType" => Some(Some(host(
+                vm,
+                "Ljava/lang/String;",
+                HostState::StrBuf("android.os.usertype.full.SYSTEM".into()),
+            ))),
             _ => None,
         }
     } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/") {
@@ -3886,6 +3916,9 @@ pub(crate) fn call(
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
         match name {
+            // No other apps appear or disappear on a single-guest host —
+            // the callback simply never fires.
+            "registerCallback" | "unregisterCallback" => Some(None),
             // Never null per the platform contract. A single-guest runtime
             // has no other installed apps to enumerate, but launchers
             // iterate the result unconditionally (KISS onResume cascade).

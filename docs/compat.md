@@ -14684,3 +14684,20 @@ getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
 family. stubs 70→2 (OrientationEventListener sensor registration and
 KeyguardManager remain — narrow).
 Verification: kiss/opencamera/k9 crash-free, 302 tests pass.
+
+### Character.codePointCount static CharSequence overload + user/launcher/keyguard surface (cont.529)
+
+The static `Character.codePointCount(CharSequence, int, int)` utility —
+distinct from the String instance method that already existed — was
+unimplemented; KISS launcher's label processing stubbed through it 11
+times per boot. Implemented with surrogate-pair counting over the
+charsequence content. Same batch closed the residual surface the
+parseBundleExtra cascade exposed: `UserManager.getSerialNumberForUser`
+(stable nonzero serial for user-keyed caches), `LauncherApps.register/unregisterCallback`
+(no-op — nothing installs or removes on a single-guest host),
+`LauncherUserInfo.getUserType` (`android.os.usertype.full.SYSTEM`),
+`UiModeManager.getContrast/getNightMode/getCurrentModeType` (standard
+values), `KeyguardManager.inKeyguardRestrictedInputMode/isKeyguardLocked`
+(unlocked session). The ui-mode/keyguard arms had been drafted during the
+camera1 batch but never actually landed in the merged commit — redrafted
+here. KISS is fully clean: zero crashes, zero stubs.
