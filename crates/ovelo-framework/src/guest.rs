@@ -1442,6 +1442,11 @@ impl GuestUi {
                     _ => return Err(crate::err("guest.arg.type")),
                 };
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
+                let hit = ui.views.contains_key(&this);
+                if std::env::var_os("OVELO_VISDBG").is_some() {
+                    let cls = vm.dbg_class_of(this);
+                    eprintln!("[visdbg] fw-override h{this} {cls} vis={vis} uiviews_hit={hit}");
+                }
                 if let Some(rc) = ui.views.get(&this).cloned() {
                     let mut g = rc.borrow_mut();
                     g.view_mut().visibility = vis;

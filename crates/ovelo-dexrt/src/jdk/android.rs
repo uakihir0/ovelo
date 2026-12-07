@@ -5984,6 +5984,32 @@ pub(crate) fn call(
                     || tag.starts_with("en-PH");
                 Some(Some(V::I32((!twelve) as i32)))
             }
+            "format" => {
+                // format(CharSequence pattern, long/Date/Calendar) —
+                // pattern-format the instant in the host zone through the
+                // same engine SimpleDateFormat uses. Unimplemented, this
+                // fell to stub_ret, which fabricates a contentless
+                // CharSequence shell — user-visible as the identity leak
+                // "java/lang/CharSequence@hex" in fossify voicerecorder's
+                // recording rows (cont.520).
+                let nparams = params(sig).len();
+                let pad = args.len().saturating_sub(nparams);
+                let pat = args
+                    .get(pad)
+                    .and_then(|v| sv(vm, *v))
+                    .or_else(|| args.first().and_then(|v| sv(vm, *v)))
+                    .unwrap_or_default();
+                let ms = args
+                    .get(pad + 1)
+                    .map(|v| crate::jdk::time::millis_of(vm, *v))
+                    .unwrap_or(0);
+                if pat.is_empty() {
+                    return Ok(Some(Some(jdynstr(vm, ""))));
+                }
+                let off = crate::jdk::time::host_tz_offset_ms(ms);
+                let text = crate::jdk::view::clock_pattern_zoned(&pat, ms + off, off);
+                Some(Some(jdynstr(vm, &text)))
+            }
             _ => Some(Some(stub_ret(vm, sig))),
         }
     } else if class == "Landroid/text/format/Formatter;" {

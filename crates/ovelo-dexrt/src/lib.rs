@@ -6337,6 +6337,11 @@ impl Vm {
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
     pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+        if desc == "Ljava/lang/CharSequence;" && crate::dbg_flag("OVELO_CHARSEQDBG") {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).take(9).collect();
+            eprintln!("[charseq-alloc] state={:?} frames:{}", matches!(&state, HostState::Empty), frames.join(" | ").chars().take(600).collect::<String>());
+        }
         let class_idx = self.type_index_of(desc).unwrap_or(GX_NONE);
         self.heap.alloc(Obj::Host {
             class_idx,
@@ -7318,6 +7323,14 @@ impl Vm {
     }
 
     fn call_builtin(&mut self, midx: GIdx, args: &[V], has_receiver: bool) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
+            eprintln!(
+                "[visdbg] call_builtin ENTER {} recv={:?} val={:?}",
+                self.describe_method(midx),
+                args.first(),
+                args.get(1)
+            );
+        }
         if crate::dbg_flag("OVELO_VIEWDBG") && self.describe_method(midx).contains("setText") {
             eprintln!(
                 "[viewdbg] call_builtin {} args={args:?}",
@@ -7399,7 +7412,10 @@ impl Vm {
                             }
                         }
                     }
-                    return r;
+                    if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
+                            eprintln!("[visdbg] host-override RETURN midx-desc={} recv={:?}", self.describe_method(midx), args.first());
+                        }
+                        return r;
                 }
                 // Guest code re-entering the same registered callback
                 // (attach → onAttachedToWindow → setContent → addView)
@@ -7590,8 +7606,17 @@ impl Vm {
                         }
                     }
                 }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner try class={class}");
+                }
                 if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                        eprintln!("[visdbg] exact-owner HIT");
+                    }
                     return Ok(r);
+                }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner NONE");
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
@@ -12861,6 +12886,135 @@ mod tests {
     // autodiscovery stalled forever because SecureRandom.getInstance(String)
     // hit the stub fallback — the static now returns a working host
     // instance whose instance methods produce randomness.
+    // cont.551-556 decisive routing test: dex-originated setVisibility
+    // misses resolution (skeleton View has no defs) and falls to
+    // call_builtin -> jdk::call with the exact owner class. This is the
+    // exact chain the kp540 probe proved broken in the wild (zero host
+    // setVisibility calls though dex provably invokes it).
+    #[test]
+    fn view_setvisibility_routes_through_jdk_call() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = crate::jdk::host(&mut vm, "Landroid/widget/TextView;", crate::value::HostState::Empty);
+        let V::Ref(vh) = view else { panic!("view not ref") };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "setVisibility",
+            "(I)V",
+            &[V::Ref(vh), V::I32(8)],
+        );
+        assert!(
+            matches!(r, Ok(Some(_))),
+            "jdk::call must implement View.setVisibility"
+        );
+        let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
+        assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
+    #[test]
+    // Failing-first regression for cont.520: android.text.format.DateFormat
+    // .format must pattern-format the instant. Pre-fix it fell through to
+    // stub_ret, which fabricates a contentless host shell typed by the
+    // return type — user-visible as "java/lang/CharSequence@hex" identity
+    // text in fossify voicerecorder's recording rows.
+    #[test]
+    fn android_date_format_format_returns_patterned_text_not_shell() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pat = crate::jdk::jstr(&mut vm, "yyyy");
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/format/DateFormat;",
+            "format",
+            "(Ljava/lang/CharSequence;J)Ljava/lang/CharSequence;",
+            &[pat, V::I64(1_800_000_000_000)],
+        ) else {
+            panic!("format dispatch failed")
+        };
+        let Some(Some(V::Ref(h))) = r else {
+            panic!("format must return a non-null ref, got {r:?}")
+        };
+        let text = crate::jdk::sv(&vm, V::Ref(h))
+            .expect("format result must carry string content — a stub shell has none");
+        assert_eq!(text.len(), 4, "yyyy must render a 4-digit year, got {text:?}");
+        assert!(text.chars().all(|c| c.is_ascii_digit()), "yyyy must be digits, got {text:?}");
+    }
+
+    fn view_setvisibility_bisect_with_dex_instance_receiver() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LDexView;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let ih = vm.instantiate("LDexView;").expect("instance");
+        let args = [V::Ref(ih), V::I32(8)];
+        let cls = "Landroid/view/View;";
+        let nm = "setVisibility";
+        let sg = "(I)V";
+        let mut claimant = "none";
+        macro_rules! probe {
+            ($label:expr, $m:expr) => {
+                if claimant == "none" {
+                    if let Ok(Some(_)) = $m(&mut vm, cls, nm, sg, &args) {
+                        claimant = $label;
+                    }
+                }
+            };
+        }
+        probe!("universal", crate::jdk::universal);
+        probe!("math", crate::jdk::math::call);
+        probe!("lang", crate::jdk::lang::call);
+        probe!("util", crate::jdk::util::call);
+        probe!("text", crate::jdk::text::call);
+        probe!("collect", crate::jdk::collect::call);
+        probe!("io", crate::jdk::io::call);
+        probe!("time", crate::jdk::time::call);
+        probe!("android", crate::jdk::android::call);
+        eprintln!("[bisect] claimant={claimant}");
+        let r = crate::jdk::call(&mut vm, cls, nm, sg, &args);
+        assert!(matches!(r, Ok(Some(_))), "jdk::call must implement");
+        let vis = crate::jdk::pseudo_get(&vm, ih, crate::jdk::view::P_VIS);
+        assert_eq!(
+            vis,
+            Some(V::I32(8)),
+            "P_VIS must be 8 for instance receiver (claimant={claimant})"
+        );
+    }
+
     #[test]
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {

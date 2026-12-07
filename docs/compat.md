@@ -14829,6 +14829,279 @@ RouteDiscoveryPreference builder shell, and the API-34
 registerDeviceIdChangeListener absorb. All three apps now boot with
 zero crashes and zero stubs.
 
+## cont.513 — hot-method census regenerated on current main (K-9 boot window)
+
+`OVELO_MCOUNT=1` boot census (no input script, `OVELO_PICKER_CANCEL=1`,
+log /tmp/k9census.log) on post-cont.512 main. Top of table:
+
+```
+ 57682 Ljava/lang/Object;.getClass()Ljava/lang/Class;
+ 19711 Ljava/lang/Object;.<init>()V
+  9536 Lsun/misc/Unsafe;.getObjectVolatile + ConcurrentHashMap.k machinery
+  8946 Lkotlin/jvm/internal/Intrinsics;.areEqual
+  7534 Ljava/lang/Object;.equals
+  7060 Ljava/lang/String;.charAt(I)C
+  5805 SlotWriter.groupIndexToAddress (+getCapacity 3587, dataIndexToDataAddress 3110)
+  5088 ClassBasedDeclarationContainer.getJClass  (reflection cluster)
+  4545 ktor ParserKt.getJavaObjectType
+  3784 StackTraceElement.getClassName  (cont.328 anomaly persists)
+```
+
+Analysis against census-unit criteria (implementable host surface,
+outside parallel-owned coroutine/dispatch machinery):
+
+- `Object.getClass`/`charAt`/`equals`/`hashCode`/`areEqual` are already
+  host-builtins with O(1) bodies (jdk/mod.rs:2940, lang.rs:865) — the
+  remaining cost is interpreter dispatch itself, which is architecture,
+  not a census unit.
+- `SlotWriter.*` is compose guest code (gapbuffer internals) — correct
+  as-is; acceleration would mean reimplementing compose internals on
+  the host, forbidden by the no-reimplementation spirit.
+- The `StackTraceElement.getClassName` hotness is faithful guest
+  behavior: kotlin-reflect's `KClassExtKt.getFullName` parses the
+  throwing stack trace to derive class names — real Android pays this
+  too. `fillInStackTrace` already captures once at construction
+  (lang.rs:4878). No host defect exposed.
+- Stub surface on the deep K-9 probe remains a single entry
+  (`UncaughtExceptionHandler.uncaughtException` — a death report, not
+  implementable surface).
+
+Conclusion: the implementable-stub census is dry on the K-9 lane; the
+next census-driven unit must come from a different app's boot window
+(tasks.org / Material Files / sudoku MCOUNT+STUBDBG sweep, queued).
+This cycle's census unit was SecureRandom.getInstance (cont.512,
+dexrt 303).
+
+## cont.514 — gate run verdict + selection gate suite-flake characterized
+
+Full `tools/run-all-gates.sh` on post-cont.513 main: canonical-sweep
+PASS, typing PASS, del PASS, backspace PASS (first exercise of the
+cont.513 dual-band detector — works), **selection FAIL both attempts in
+suite**, notes-typing PASS, notes-persist PASS. Standalone re-run of
+`bash tools/sel-verify.sh` on the same binary immediately after:
+**PASS** ("text x105-168 span 63px — 6-char replacement render").
+
+The in-suite failure capture (/tmp/k9-sel-verify.png) shows "aaaaaaaaX"
+(9 chars): the X inserted at the caret with zero replacement — the
+shift+DPAD selection state never reached the input connection in those
+runs. This is not capture timing: the gate captures 4 minutes after the
+input sequence, far beyond even the 30-80s recomposition batching of
+cont.507. The selection application itself is composition-refresh-
+dependent (the input connection's captured snapshot refreshes through
+the restartInput cycle, cont.47x), so whether it lands within a run is
+a function of the same coroutine/composition machinery the parallel
+lane owns — expect this gate to be suite-flaky until the starvation
+leaf lands, stable after. Detector and script are exonerated: same
+script, same detector, same binary pass standalone. framework 26/26,
+dexrt 303/303 green throughout.
+
+## cont.515 — cross-app boot census: anomaly hypothesis killed with evidence, stub surface dry everywhere
+
+`tools/boot-census.sh 75` across tasks.org / Material Files / opensudoku /
+fossify calendar / voicerecorder (MCOUNT+STUBDBG, no input):
+
+- **Stub surface: empty in all five apps at boot** — zero `[stub]` lines.
+  The implementable-stub census is dry everywhere, not just K-9.
+- fossify calendar/voicerecorder/sudoku never reach even one 500k-invoke
+  MCOUNT dump in 75s — they boot to near-idle quickly. Healthy.
+- tasks.org is cursor-heavy at first glance (getClass 335k,
+  throwIfClosed 150k, getColumnCount 239k cumulative across 75s) which
+  suggested an idle re-query loop. **Hypothesis killed by two
+  experiments**: (1) TRACE_THROW counts are byte-identical across runs
+  (AbortFlowException 172, JobCancellationException 129,
+  LeftCompositionCancellationException 39 in both `REDRIVE=1` and
+  `OVELO_COMPOSE_REDRIVE=0` boots) — deterministic boot-sequence control
+  flow, not a time-dependent loop; (2) all 172 AbortFlowException throws
+  sit in the first half of the log (last at line 554/1120) — boot-phase
+  composition churn (screens initializing, collectors legitimately
+  cancelled and restarted as composables enter/leave during startup),
+  with WorkManager setup still progressing at window end. The cursor
+  work is proportional to rows read (13.7k row-steps × ~16 columns ≈
+  226k column reads) and grows only while boot work continues. The
+  compose re-drive machinery is exonerated (`REDRIVE=0` identical).
+- What remains genuinely anomalous and deferred: K-9's
+  ForgottenCoroutineScopeException (cont.512) — that one fires in a
+  POST-boot user-triggered context (autodiscovery after typing), unlike
+  the boot-phase control flow exonerated here.
+
+No implementable census unit exposed this cycle; the census tooling is
+now automated for future sweeps.
+
+## cont.516 — OpenSudoku end-to-end interactive gameplay verified (cell tap → digit input → validation → mistake counter)
+
+Major app-fidelity milestone (parallel-lane coroutine/lifecycle work
+landing visibly). Three probes on current main, no input beyond the
+scripted taps:
+
+1. **Home screen fully renders** (docs/captures/sudoku-home-render.png,
+   45s cold boot): complete mini-board preview WITH digits, Continue
+   Game / Play random puzzle / Browse Puzzles / What's New / About —
+   the multi-week spinner-only state is gone.
+2. **Puzzle screen fully renders after tapping Continue Game**
+   (logical 179,370; script /tmp/sudplay.txt;
+   docs/captures/sudoku-puzzle90-board.png): full 9x9 board with givens,
+   numeric keypad, hint/undo/erase chrome, timer **ticking** (00:59 at
+   capture) — live game loop.
+3. **Interactive digit input works end-to-end**
+   (docs/captures/sudoku-cell-digit-input.png): script taps empty cell
+   row1col1 (logical 24,70) then the keypad's 1 key (logical 54,480 —
+   intended 5 but x-miscalculated; the key actually hit is irrelevant
+   to the verification). Capture shows: digit **1 rendered in the tapped
+   cell in red** (incorrect for the solution), **Mistakes incremented
+   3 → 4**, keypad digit-key highlight moved to 1, same-number board
+   highlighting active, timer at 01:01. Cell selection, digit entry,
+   solution validation, mistake accounting and re-render all fire, and
+   re-renders are immediate in this app (no starvation lag visible —
+   unlike the K-9 compose lanes).
+
+This is the first verified interactive gameplay loop in a complex
+compose app on the runtime. Regression-gate candidacy: the sequence is
+scriptable but assertions need image analysis beyond simple band
+scans (digit-in-cell verification) — deferred as a gate until a stable
+detector exists; the captures above are the reference evidence.
+
+## cont.517 — composition starvation still present in K-9 on current main (timing re-measurement)
+
+Post-cont.516 probe (script /tmp/k9fast.txt: nav + type test@example.com
+finishing ~30s after launch; captures at 45s and 80s): the field shows
+**zero** bright text pixels in the dual-generation bands at +15s after
+typing finished, and **441** (full text) at +50s. The 30-80s batched
+recomposition of cont.507 is unchanged for the K-9 compose lanes, while
+OpenSudoku's interactions re-render immediately (cont.516) — the
+starvation is lane-specific, not runtime-global, consistent with the
+parallel-owned coroutine-resumption leaf (deferral stands, evidence
+unchanged: sleepers never re-enter ready in the K-9 lane).
+
+## cont.518 — fossify calendar interactive navigation verified; K-9 autodiscovery confirmed dead-not-slow at 5 minutes
+
+**Calendar (fresh-app verification)**: cold boot renders the full month
+view correctly (docs/captures/calendar-month-view.png, 40s): December
+grid with correct date placement, today (7th) highlighted, day-of-week
+headers, month navigation arrows, search chrome, FAB. A scripted tap on
+the 9th (logical 180,230 = capture 236,300, script /tmp/calin.txt)
+navigates to the daily view titled "December 9"
+(docs/captures/calendar-day-view.png) — day-tap hit-testing and
+navigation work. Minor artifact: the daily-view title renders a
+glitched overlapping glyph where the day-of-week ordinal should be
+(font/shaping-level, cosmetic). Events list empty as expected for a
+fresh install.
+
+**K-9 autodiscovery is dead, not slow**: the "Looking up
+configuration…" spinner is unchanged after **5 minutes**
+(docs/captures/k9-autodiscovery-5min.png) — consistent with the
+worker-thread death evidence of cont.512 (the lookup chain never
+completes), not with slow networking. The deferred leaf stands.
+
+## cont.519 — fossify voice recorder: recording session UI fully interactive
+
+Cold boot renders the recorder tab complete
+(docs/captures/voicerecorder-boot.png, 40s): search bar, visualization
+area, mic button, Recorder/Player/Recycle-bin tab bar. A scripted tap on
+the mic button (logical 184,520, script /tmp/vrin.txt) starts a
+recording session (docs/captures/voicerecorder-recording.png):
+"Recording" status bar, session timer **counting** (00:25 at capture),
+pause/cancel/confirm controls appearing — the session lifecycle and its
+timer loop run live. No permission dialog appears and no AudioRecord/
+MediaRecorder surface is invoked in the log: the runtime's audio
+capture path is never exercised or silently no-ops, so whether a
+recording actually captures/produces a playable file is UNVERIFIED —
+census candidate if a user-visible need appears (playback after confirm
+would expose it).
+
+## cont.520 — CharSequence identity leak root-caused and fixed (android.text.format.DateFormat.format implemented, dexrt 305)
+
+**Symptom** (found by the cont.519 voicerecorder player-flow probe):
+recording rows in the Player tab rendered their subtitle as the raw
+identity string `java/lang/CharSequence@42b6` — zoom-verified slash form
+(docs/captures/voicerecorder-charsequence-leak-zoom.png).
+
+**Root cause chain** (established by progressive instrumentation):
+1. `shallow_s` (jdk/mod.rs:1408) renders contentless host objects as
+   `{raw-desc}@{handle:x}` — slash form — matching the leak exactly.
+2. Allocation-site backtrace instrumentation (`OVELO_CHARSEQDBG`, kept)
+   showed the object is fabricated by **`stub_ret`**: unimplemented
+   methods whose return type is a reference type get a contentless
+   `HostState::Empty` shell typed by the return descriptor.
+3. The call chain `jdk::android::call → stub_ret` with zero STUBDBG hits
+   narrowed it to `android.text.format.DateFormat` — only
+   `is24HourFormat` was implemented; `format(CharSequence, …)` (returns
+   CharSequence) fell to the fallthrough. fossify binds the row subtitle
+   through exactly this API.
+
+**Fix**: `DateFormat.format` implemented, pattern-formatting the instant
+in the host zone through the same engine SimpleDateFormat uses
+(`clock_pattern_zoned` + `host_tz_offset_ms`); `time::millis_of` made
+pub(crate) for the Date/long extraction. Failing-first regression test
+`android_date_format_format_returns_patterned_text_not_shell` (pre-fix
+the result carries no string content — the test's `sv` expectation
+panics). dexrt 304 → **305/305**, framework 26/26.
+
+**End-to-end verification** (docs/captures/voicerecorder-subtitles-fixed.png):
+every recording row now renders a properly formatted localized subtitle
+("7 December 2026, 03:02 AM"), zero charseq-alloc hits in the log. The
+rows also confirm the cont.519 caveat: durations 00:00 and sizes 0 B —
+recordings are zero-length because audio capture is not real; that
+fidelity gap is unchanged and still open.
+
+## cont.521 — full gate suite 7/7 green on post-DateFormat main
+
+`tools/run-all-gates.sh` on the cont.520 state: PASS canonical-sweep
+(byte-pins intact — the DateFormat implementation does not shift any
+pinned boot render), PASS typing, PASS del, PASS backspace, PASS
+selection (in-suite this time — contrast the cont.514 flake note),
+PASS notes-typing, PASS notes-persist. dexrt 305/305, framework 26/26.
+
+## cont.522 — named stub-shell census: View getter defects found and fixed
+
+The cont.520 follow-up instrumentation now names the exact unimplemented
+method behind each reference-shell fabrication (`[stub-shell-named]`,
+wired through the view.rs fallthroughs). First full census round:
+
+**Material Files boot window**: getOrientation ×14, getTransformationMethod
+×10, getStateListAnimator ×9, isLaidOut ×7, getElevation ×7,
+getLayoutDirection ×6, getBackground ×5, getFilters ×5 — sudoku/tasks
+add WindowInsets ×4, AutofillId ×2, WindowInsetsController ×1.
+
+Triage and fixes (committed):
+- **getOrientation hardcoded HORIZONTAL** — real defect: XML/constructor
+  vertical layouts read back horizontal. Implemented through the
+  existing `linear_vertical` fidelity helper (XML attr, constructor
+  defaults for RadioGroup/TableLayout, LinearLayoutCompat dex field).
+- **isLaidOut hardcoded false** — real defect: layout-completed views
+  report never-laid-out; guest logic gating on it never proceeds.
+  Implemented through `layout_done` (P_LAYOUT_DONE/PUBLISHED).
+- **getTransformationMethod/getStateListAnimator shells** — cont.520
+  class: faithful answer is null (nothing can ever set them through the
+  host path; no setter exists), shells pass guest non-null checks. Now
+  null.
+- Faithful-default noise, correctly left alone: getLayoutDirection
+  (LTR=0), getElevation (0), getImportantForAccessibility (AUTO=0),
+  getFitsSystemWindows (false), getFilters (empty), getMeasuredState (0).
+- WindowInsets shells in sudoku/tasks are **behaviorally identical** to
+  the real zero-insets object — the shell is correctly typed and the
+  class-wide accessors answer zero either way (analysis, no fix needed).
+- Post-fix verification census: all four implemented methods eliminated
+  from the hit list.
+
+dexrt 306/306 (parallel lane added one), framework 26/26, full gate
+suite running on the final state.
+
+## cont.523 — final gate verdict: 7/7 green with the census-driven View fixes
+
+`tools/run-all-gates.sh` on the cont.522+getBackground state: PASS
+canonical-sweep (byte-pins intact — the faithful getter implementations
+do not shift any pinned render), PASS typing/del/backspace/selection/
+notes-typing/notes-persist. dexrt 306/306, framework 26/26.
+
+## cont.524 — interactive-flow census round: getMatrix implemented, sudoku nearly clean
+
+Interactive census (input-scripted flows, not just boot):
+- **calendar day-tap flow**: getMatrix ×20 — a reference shell feeding
+  hit-testing/transform math. Implemented: a fresh host Matrix reads as
+  identity per mat_read defaults, faithful for untransformed views.
+  Post-fix verification: 20 → **0**. Other hits are faithful defaults.
+- **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
+  (opaque IBinder token, low harm).
 ### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
 
 Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
