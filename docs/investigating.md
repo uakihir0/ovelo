@@ -4551,3 +4551,22 @@ garbage/default values compare unequal. FASTEST probe: eqdbg already
 dumps both operands — extend it to recurse one level into ref fields
 so the keyData comparison values become visible at the keyset equality
 moment.
+
+cont.497 (keyData equals never fires — narrow to two suspects): with the
+committed reflexivity-defer semantics, kr3 (Key) equals invokes fire 3x
+per run but the nested wq3 (KeyData) equals NEVER fires, even though the
+keyData refs are distinct non-null handles (h7218 vs h7065) — ie6.x
+should invoke Object.equals on them. Two remaining suspects:
+(a) kr3's xm2.equals short-circuits at the getClass identity check
+(dex ins 5-9) — if class_mirror interning fails and the two kr3 class
+objects are distinct handles, equals returns false before schema
+equality runs. TEST: invoke getClass twice on same-class instances in
+a unit probe and compare handles; check class_mirror interning.
+(b) schema equality (ve4.i) iterates fields reading via unsafe offsets
+and fails on an early scalar before reaching keyData — but all stored
+scalar values match, so this requires offset-key misreads. TEST:
+instrument ln7.i reads during ve4.i execution (field-trace), compare
+values read against the eqdbg-dumped stored values.
+Suspect (a) is cheaper and matches a pattern: class objects are
+compared with if-eq INSIDE dex, so pseudo-object identity matters —
+the same canonicalization requirement as the earlier Tink wrapper fix.
