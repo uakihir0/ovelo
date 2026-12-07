@@ -3032,8 +3032,20 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if r == 0.0 { r.copysign(x) } else { r }
             })
         }
-        "copySign" => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
-        "scalb" => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
+        // Both copySign and scalb carry float/double overloads; the
+        // argument's value kind already encodes which one the dex call
+        // resolved to, and the result must match — an F64 returned for
+        // the float overload poisons every downstream f32v read
+        // (androidx WorkSpec.calculateNextRunTime crashes exactly here,
+        // which silently killed the whole SystemJobScheduler chain).
+        "copySign" => match (args[0], args[1]) {
+            (V::F32(a), V::F32(b)) => V::F32(a.copysign(b)),
+            _ => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
+        },
+        "scalb" => match args[0] {
+            V::F32(f) => V::F32(f * 2f32.powi(i32v(args[1]))),
+            _ => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
+        },
         "ulp" => {
             // Distance to the next representable value — exponent of
             // the magnitude minus 52 (double) or 23 (float) bits.
