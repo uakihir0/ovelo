@@ -13066,6 +13066,64 @@ mod tests {
     }
 
     #[test]
+    fn measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec() {
+        // Regression for the TIL width-collapse chain: once a view
+        // genuinely measures wide, a later setMeasuredDimension(0)
+        // from a degenerate re-measure pass must not store — the
+        // EXACTLY/0 passes in the solver re-measure chain otherwise
+        // cement the collapse. An EXACTLY-zero width spec is the one
+        // legitimate path to width zero.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let hv = crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let h = match hv {
+            V::Ref(h) => h,
+            _ => panic!("host view must be a ref"),
+        };
+        let setm = |vm: &mut Vm, w: i32, ht: i32| {
+            let args = [V::Ref(h), V::I32(w), V::I32(ht)];
+            let r = crate::jdk::call(vm, "Landroid/view/View;", "setMeasuredDimension", "(II)V", &args);
+            assert!(matches!(r, Ok(Some(_))), "setMeasuredDimension dispatch");
+        };
+        let width = |vm: &Vm| {
+            crate::jdk::pseudo_get(vm, h, crate::jdk::view::P_MEAS_W)
+                .map(|v| match v {
+                    V::I32(i) => i & 0x00FF_FFFF,
+                    _ => -1,
+                })
+                .unwrap_or(-1)
+        };
+        // Genuine large measurement first.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32 | 360));
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_HSPEC, V::I32(0x4000_0000u32 as i32 | 100));
+        setm(&mut vm, 360, 100);
+        assert_eq!(width(&vm), 360, "initial wide measure stores");
+        // Degenerate zero-width write under a NON-exactly-zero spec:
+        // rejected — width stays 360.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x8000_0000u32 as i32 | 304));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 360, "zero collapse must be rejected");
+        // Severe nonzero shrink also rejected.
+        setm(&mut vm, 12, 100);
+        assert_eq!(width(&vm), 360, "severe shrink must be rejected");
+        // Moderate shrink within the damper tolerance stores.
+        setm(&mut vm, 200, 100);
+        assert_eq!(width(&vm), 200, "moderate shrink stores");
+        // EXACTLY-zero spec: legitimate zero stores.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 0, "EXACTLY/0 spec zero is legitimate");
+    }
+
+    #[test]
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -14830,6 +14888,114 @@ mod tests {
             Some(V::Ref(0)),
             "null must round-trip"
         );
+    }
+
+    #[test]
+    fn aot_long_shift_arithmetic_matches_interpreter() {
+        // Differential reproducer for the BouncyCastle F2m modMultiply
+        // spin family: shl/shr/ushr-long over edge-case inputs (negative
+        // shift counts, counts >= 64, high-bit-set values) must produce
+        // bit-identical results in the interpreter and the compiled
+        // tier. The F2m inversion loop's termination depends on exact
+        // shift/bit semantics of negative-degree intermediates.
+        macro_rules! shiftm {
+            ($name:literal, $op:expr) => {
+                M {
+                    name: $name,
+                    ret: "J",
+                    params: &["J", "I"],
+                    is_virtual: false,
+                    regs: 6,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![
+                        $op,    // op-long v0, v3, v5
+                        0x0503, // BB=3 CC=5
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                }
+            };
+        }
+        let addm = M {
+            name: "ladd",
+            ret: "J",
+            params: &["J", "J"],
+            is_virtual: false,
+            regs: 6,
+            ins: 4,
+            outs: 0,
+            insns: vec![
+                0x009b, // add-long v0, v2, v4
+                0x0402, // BB=2 CC=4
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls(
+            "LT;",
+            vec![
+                shiftm!("lshl", 0x00a3u16),
+                shiftm!("lshr", 0x00a4u16),
+                shiftm!("lushr", 0x00a5u16),
+                addm,
+            ],
+        )]);
+        let mut v = vm(b);
+        let vals: [i64; 5] = [
+            0x123456789abcdef0u64 as i64,
+            -1,
+            i64::MIN,
+            0x5555555555555555,
+            3,
+        ];
+        let shifts: [i32; 8] = [0, 1, 31, 63, 64, 65, -1, -64];
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let interp = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    assert!(
+                        matches!(interp, Some(V::I64(_))),
+                        "{m} interp failed for {a}/{s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                let r = v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap();
+                assert_eq!(r, Some(V::I64(a.wrapping_add(c))), "interp ladd");
+            }
+        }
+        assert!(v.enable_aot() >= 4, "all four methods must compile");
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let got = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    let want = match m {
+                        "lshl" => a.wrapping_shl((s as u32) & 63),
+                        "lshr" => a.wrapping_shr((s as u32) & 63),
+                        _ => ((a as u64).wrapping_shr((s as u32) & 63)) as i64,
+                    };
+                    assert_eq!(
+                        got,
+                        Some(V::I64(want)),
+                        "aot {m} diverges for a={a:#x} s={s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                assert_eq!(
+                    v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap(),
+                    Some(V::I64(a.wrapping_add(c))),
+                    "aot ladd diverges"
+                );
+            }
+        }
     }
 
     #[test]

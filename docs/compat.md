@@ -15632,6 +15632,21 @@ fastscroller thumb rendered oversized/mispositioned (fossify commons
 fastscroller thumb is a small accent rounded-rect at the list edge; here it
 covers the row's trailing duration text). Second row renders perfectly,
 confirming row-layout fidelity. Still cosmetic, still uninvestigated.
+
+## cont.535 — red-rectangle cosmetic narrowed: row-local trailing view, affects only the newest recording row
+
+TOUCHDBG evidence (tap directly on the artifact): the red region is inside
+the recording ROW's own hierarchy (row FrameLayout h16869 frame 0,64,360,126)
+— NOT a fastscroller (no fastscroller view exists in the hit chain). Two
+overlapping TextViews live in exactly that region: h4428 at 302,64,334,108
+(duration) and h16991 at 299,77,344,95 (size). Crucially the artifact only
+ever appears on the NEWEST recording row (045445 had it when it was newest;
+after 061924 was recorded it moved there and 045445 became clean) —
+consistent with fossify's new-recording highlight/marker rendering wrong
+(oversized or wrong-tint), not with list chrome. Row layout itself is
+faithful (second row pixel-perfect incl. "00:30"/"13.8 kB" trailing texts).
+Still cosmetic; the residue is a drawable-render fidelity question on the
+highlight indicator.
 ### keychain leaf — leading hypothesis: interface resolution silent-null (cont.547)
 
 Pure-reasoning synthesis of all eliminated paths: host List.get never
@@ -15667,3 +15682,68 @@ mismatch in resolution (bridge vs typed override) — timing-dependent
 task completion explains the crash intermittency. Next: read
 resolve_call_args matching logic for signature handling of covariant/
 erased overrides.
+## cont.536 — fossify math input-inertness: clicks dispatch correctly but app state never mutates; consistent with the parallel-owned coroutine-resumption leaf
+
+Interactive verification of org.fossify.math (boot render is pixel-complete:
+full pad grid + display). Probe chain and exact evidence:
+- tapview resolution is CORRECT: `[inputdbg] tapview "7" -> Some((45, 348))`
+  lands on the true centers (verified against rendered positions) and
+  TOUCHDBG shows hit+performClick firing on the right TextViews with the
+  right listener instances (`h2141 performClick listener=Some(2548)
+  class=Lu5/c;` — `u5.c` is the app's multi-purpose click listener).
+- Yet the calculator state NEVER changes: a digits-only probe (7, 8, = —
+  no operator pressed) still writes `0+0 | 0` to the Room history table
+  (exactly the boot-time default formula), i.e. the input the state machine
+  acts on is invariant to what is tapped.
+- No click-time exceptions (OVELO_TRACE_THROW shows only known boot-time
+  benign throws). Listener capture fields write correctly at construction
+  (per-instance `e` differs; `f` is a shared early object — plausibly the
+  activity binding, not a leak).
+- The listener bytecode path ends in coroutine-style machinery
+  (`Lz5/a;->a` resumption calls, `Lv4/c;->h` interface continuation) — the
+  state mutation happens inside coroutines that never resume, the SAME
+  signature as the documented parallel-owned coroutine-resumption leaf
+  (compose recomposition starvation, K-9 autodiscovery death). Recorded as
+  another symptom of that leaf with this exact evidence; re-probe recipe:
+  repeat the digits-only probe after the resumption fix lands — success =
+  history row `78 | 78` (or similar) instead of `0+0 | 0`.
+- Historical counter-evidence of capability: history rows from 2026-12-05
+  show correct calculations (`4+3|7`, `12+34|46`), so correct interaction
+  is possible when coroutines flow.
+- Minor unrelated fidelity note in passing: `7-6` historically evaluated to
+  `0.999999999999999` (BigDecimal division precision display artifact —
+  low priority, cosmetic).
+
+## cont.537 — idle CPU analysis: ~10-14% of one core at rest, no single dominant hotspot; structural fix deferred
+
+Idle-burn measurement (notes, settled 60s+): 13.7% of one core sustained;
+with `OVELO_NOPUMP=1` (draw pipeline skipped) still 10.2% — so the cost
+lives mostly in the surrounding frame loop, not capture/replay. Samples
+show no dominant leaf: cost spreads across hashbrown map ops,
+`drive_dex_layout_pass::walk`, `pseudo_get`, `subtree_has_zero_frame`,
+`dex_view` — plus objc runtime overhead — with most thread time in mach_msg
+waits. The layout pass itself is already well-gated (only 2 passes in a 10s
+idle window — the 600-frame catch-all). The structural fix would be
+damage-driven frame scheduling (the pump currently ticks continuously), but
+that risks every timing-sensitive probe and gate for a battery-only win —
+recorded as a deliberate deferral: revisit when the coroutine-resumption
+leaf lands (frame scheduling interacts with continuation draining).
+
+## cont.538 — host-microphone capture deferred: the dev environment has no audio hardware at all
+
+Feasibility probe for implementing real AudioRecord capture (cpal 0.18.2
+integration): a minimal cpal binary builds and finds a nominal default
+input device, but `default_input_config` fails with OSStatus 560947818
+(`!obj`). Root cause is environmental, not permission-related:
+`system_profiler SPAudioDataType` lists ZERO audio devices and
+`ioreg -c IOAudioDevice` finds none — this VM has no audio hardware (no
+input, no output; even `get volume settings` returns missing value). Real
+microphone capture therefore cannot be implemented or verified in this
+environment at all. Recorded as deferred with exact requirements: needs a
+host with actual audio hardware (any real Mac); the implementation plan
+itself is scoped and cheap (cpal input stream started in
+AudioRecord.startRecording, ring buffer drained by `read` with the
+requested PCM encoding, silent-fill fallback when no device exists — the
+current zero-fill path already provides the correct fallback behavior).
+The same environmental fact retroactively validates the deliberate-silence
+playback design: no output device exists here either.

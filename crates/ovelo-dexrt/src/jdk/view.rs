@@ -294,8 +294,8 @@ const P_MEASURING: u32 = 0xFFFD_FFB2;
 // AT_MOST-640 preseed blocked the correct 64px measure as a "collapse" and
 // the toolbar ballooned over the whole screen).
 const P_MEAS_REAL: u32 = 0xFFFD_FFAE;
-const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
-const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
+pub(crate) const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
+pub(crate) const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
@@ -1451,6 +1451,13 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
 /// raw-spec preseed — kp485/kp486 MaterialToolbar 640px balloon).
 fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
     let sp = pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v).unwrap_or(0);
+    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
+}
+
+/// Width-spec twin of `hs_raw_spec_mode_exact_zero` — a legitimate zero
+/// width only arises under an EXACTLY-zero width spec.
+fn ws_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+    let sp = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v).unwrap_or(0);
     sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
 }
 
@@ -7206,7 +7213,17 @@ pub(crate) fn call(
                 // narrow constraints — self-cementing. Apply the same
                 // severe-collapse rejection so width cannot ratchet down.
                 let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                if collapse_reject(prevw, fw, prev_real) {
+                let wspec_exact_zero = ws_raw_spec_mode_exact_zero(vm, this);
+                // Zero-width writes bypassed the damper entirely
+                // (collapse_reject requires new > 0): the EXACTLY/0
+                // re-measure passes in the TIL chain stored fw=0, and
+                // once width hit zero every later pass re-offered
+                // nothing — the collapse never washed out. Mirror the
+                // height zero-rejection, exempting genuine
+                // EXACTLY-zero-spec measures.
+                if collapse_reject(prevw, fw, prev_real)
+                    || (collapse_reject_zero(prevw, fw, prev_real) && !wspec_exact_zero)
+                {
                     // keep prev width — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
@@ -11586,7 +11603,16 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     // padding-only result (<=24px) under a wider AT_MOST offer is always
     // the circular-collapse artifact.
     let _ = lp_w;
-    if at_most && cur < offer && cur <= 24 {
+    // cur<=24 covers the padding-only collapse; the kp572 evidence
+    // (48/65/89px under a 304px offer — form fields invisible) sits
+    // above that but is still degenerate: a form input measuring under
+    // 100px AND under half the constraint offer is never the intended
+    // wrap result (the hint alone runs wider), it is the circular
+    // chain's intermediate. Floor those too; legitimately narrow wrap
+    // inputs in dialogs measure at hint width or more, which the
+    // offer-half test still respects when the dialog is narrow.
+    let degenerate = cur <= 24 || (cur < 100 && cur < offer / 2);
+    if at_most && cur < offer && degenerate {
         if crate::dbg_flag("OVELO_MEASDBG") {
             eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer} lp_w={lp_w}");
         }
