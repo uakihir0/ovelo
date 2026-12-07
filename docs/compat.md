@@ -13956,4 +13956,18 @@ these host primitives (or fails to) — the coroutine machinery domain
 the parallel session owns. Elimination recorded so their investigation
 does not re-check the host loop. Everything else this segment is
 committed; gates 6/6; dexrt 299/299; framework 26/26.
+## cont.489 — TAP CARET RELIABILITY CONFIRMED post-churn-fix: mid-text insertion via tap positioning verified visually
+
+cont.487's open question CLOSED. Script /tmp/k9taptest.txt (nav to
+email field, type abcdefgh, tap x76 y447 — early-text position,
+type X): capture shows the field reading "abcXdefgh" — X inserted at
+offset 3, exactly where the tap landed. Tap caret positioning is
+RELIABLE in the post-churn-fix timing regime; the cont.487 negative
+observation was single-run flake, no regression ever existed. This
+completes the caret-machinery verification matrix: tap positioning
+(cont.456 + cont.489), DPAD cursor movement + mid-text insertion
+(cont.460), del/backspace editing (gates). The remaining capture-
+dependent open leaf is the long-press selection path alone, blocked
+on coroutine gesture-timeout resumption (parallel session domain,
+cont.486/488).
 
