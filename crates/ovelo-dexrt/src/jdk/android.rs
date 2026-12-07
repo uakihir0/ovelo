@@ -8724,6 +8724,9 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .and_then(|uri| media_uri_path(vm, &uri))
             };
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] retriever.setDataSource nargs={} path={path:?}", args.len());
+            }
             if let Some(path) = path {
                 let pv = jstr(vm, &path);
                 pseudo_set(vm, this, P_DATA, pv);
@@ -8740,7 +8743,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let guest = pseudo_get(vm, this, P_DATA)
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
-            let Some(ms) = audio_file_duration_ms(vm, &guest) else {
+            let ms = audio_file_duration_ms(vm, &guest);
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] extractMetadata key={key} guest={guest:?} ms={ms:?}");
+            }
+            let Some(ms) = ms else {
                 return Ok(Some(Some(V::Ref(0))));
             };
             Some(Some(jstr(vm, &ms.to_string())))

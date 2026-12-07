@@ -15406,6 +15406,34 @@ concurrently. Both the cache-hit probe and the cache-fill store now use
 try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
 optimization, never semantics. files verified clean across repeat boots.
 
+## cont.529 — recording metadata chain verified end-to-end: correct duration extraction, player rows render formatted dates
+
+Post-cont.527/528 verification with `OVELO_MEDIADBG` (new permanent
+instrumentation on the retriever path). Exact evidence:
+
+```
+[mediadbg] retriever.setDataSource nargs=3 path=Some("/storage/emulated/0/Music/Recordings/20261207_045445.m4a")
+[mediadbg] extractMetadata key=9 guest="...20261207_045445.m4a" ms=Some(29952)
+```
+
+The full chain works: fossify's `setDataSource(Context, Uri)` resolves the
+file uri, the m4a parse reads the afconvert mvhd box, and 29952ms matches the
+30-second scripted session exactly. The persisting `Lnv0;.G` NPEs were all on
+LEGACY zero-byte files from the pre-fix era — null metadata on a corrupt file
+is the faithful answer; the files were test pollution and have been deleted
+(zero-byte files can no longer be produced now that finalize works).
+
+Player tab visual verification (capture
+docs/captures/voicerecorder-player-row-duration.png): the recording row shows
+the filename, **"7 December 2026, 04:55 AM"** correctly formatted through the
+DateFormat chain, the file size, and the bottom player control bar with
+seekbar and time labels — a working media-player UI end-to-end.
+
+Open cosmetic item: a solid accent-red rectangle overlaps the row's trailing
+duration/size text region (zoom inspection shows partially occluded text —
+likely a fastscroller thumb or state-drawable rendering fidelity issue).
+Mechanism unknown, not input-blocking; documented for the next cosmetic pass.
+
 ### keychain fastadapter leaf — evidence chain narrowed (cont.540)
 
 Intermittent (roughly 2-in-3 boots) NPE: null receiver calling
