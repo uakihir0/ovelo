@@ -3222,6 +3222,10 @@ impl Vm {
             .ok_or_else(|| E::Vm(errd("dexrt.bad_this", name.to_string())))?;
         let (midx, eff_args) = self.resolve_call_args(ci, name, args).map_err(E::Vm)?;
         let Some(midx) = midx else {
+            if crate::dbg_flag("OVELO_RESMISS") {
+                let d = self.type_desc_of(ci).unwrap_or_default();
+                eprintln!("[resmiss] {d}.{name} unresolved — silent-null");
+            }
             if crate::dbg_flag("OVELO_VIEWDBG") && matches!(name, "onMeasure" | "onLayout") {
                 let d = self.type_desc_of(ci).unwrap_or_default();
                 eprintln!("[viewdbg] onChain miss {name} ci_desc={d}");
