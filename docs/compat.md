@@ -15632,6 +15632,21 @@ fastscroller thumb rendered oversized/mispositioned (fossify commons
 fastscroller thumb is a small accent rounded-rect at the list edge; here it
 covers the row's trailing duration text). Second row renders perfectly,
 confirming row-layout fidelity. Still cosmetic, still uninvestigated.
+
+## cont.535 — red-rectangle cosmetic narrowed: row-local trailing view, affects only the newest recording row
+
+TOUCHDBG evidence (tap directly on the artifact): the red region is inside
+the recording ROW's own hierarchy (row FrameLayout h16869 frame 0,64,360,126)
+— NOT a fastscroller (no fastscroller view exists in the hit chain). Two
+overlapping TextViews live in exactly that region: h4428 at 302,64,334,108
+(duration) and h16991 at 299,77,344,95 (size). Crucially the artifact only
+ever appears on the NEWEST recording row (045445 had it when it was newest;
+after 061924 was recorded it moved there and 045445 became clean) —
+consistent with fossify's new-recording highlight/marker rendering wrong
+(oversized or wrong-tint), not with list chrome. Row layout itself is
+faithful (second row pixel-perfect incl. "00:30"/"13.8 kB" trailing texts).
+Still cosmetic; the residue is a drawable-render fidelity question on the
+highlight indicator.
 ### keychain leaf — leading hypothesis: interface resolution silent-null (cont.547)
 
 Pure-reasoning synthesis of all eliminated paths: host List.get never
