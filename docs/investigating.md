@@ -5652,3 +5652,12 @@ sync state persists elsewhere); proper reset = nuke app data dir. NEXT:
 (1) fresh-sync probe in normal mode, (2) if corruption persists, bisect
 remaining scan gaps (args arrays, coroutine stack scan coverage of the running
 coroutine, scan-cache staleness via OVELO_GC_NOSCANCACHE).
+
+## cont.584 — normal mode still corrupts; cache bisect next
+
+Fresh-sync probe in normal mode (reg scan + Dom tracing): MissingField 'size'
+at ~10min — scan fixes insufficient. Missing root still exists. Next decisive
+bisect running: OVELO_GC_NOSCANCACHE=1 — if corruption vanishes, the per-gen
+coroutine scan cache is stale (scan result cached at gen N misses refs that
+appear in the stack later in the same gen — e.g. the cache is computed BEFORE
+the coroutine first suspends, or the SP-narrowing cuts live frames).
