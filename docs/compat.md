@@ -15520,3 +15520,19 @@ copy. Next decisive probe: instrument host list insertion paths
 (add/addAll/set) to log when V::Ref(0) is stored into any list whose
 elements are fastadapter IItems — or simpler, log ALL null insertions
 during keychain boot and correlate with the crash.
+
+### keychain null chain — host layer fully exonerated (cont.546)
+
+Decisive probe (OVELO_NULLGET, kept in-tree as the next loop's tool):
+3-of-4 boots crashed with zero stored-null reads — no host `List.get`
+ever returns null, and ITERDBG already proved host iterators never
+yield null. **Every host-side collection read path is now ruled out.**
+The null is therefore minted dex-side: either (a) items live in a dex
+array or dex object fields and a write/read roundtrip loses them
+(field/array write-read consistency defect in the interpreter itself),
+or (b) the `item` variable in the dex lambda chain is never the adapter
+item at all — a kotlin generics/null-safety roundtrip (elvis, cast,
+type-erased interface boundary) producing null upstream. Next probe:
+bytecode-read FastAdapter.recursive/SelectExtension$5.apply to identify
+the exact variable source — the instrumentation question is now
+narrow enough for static analysis to replace probing.
