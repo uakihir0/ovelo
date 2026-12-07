@@ -4884,3 +4884,14 @@ cont.523 — buildTemplateAndPopulateInfo = buildTemplate()+populateViewsWithEnt
 cont.524 — buildTemplate internals (TemplateAbstractView.java:337): removeAllViews x4 containers → preProcessTemplate → new TemplateAttribute("Title",...) → titleContainerView.addView(buildViewForTemplateField(...)) → per-section: new SectionView(context,null,R.attr.cardViewStyle) → sectionView.addView(buildViewForTemplateField(...)). Host-error candidates in order of first contact: (a) removeAllViews on the container views — but these are host views, unlikely; (b) new TemplateAttribute(...) plain dex object fine; (c) new Field(...) fine; (d) buildViewForTemplateField — constructs the typed field view (TextFieldView etc) via `new XxxFieldView(context, attrs, defStyleAttr)` — custom view constructor chain — obtainStyledAttributes with custom attrs — THE prime suspect (host attrs/styleable resolution for app-defined R.styleable); (e) addView into SectionView containers. NEXT: probe with EXDBG='EntryFragment,Template,FieldView,SectionView,Intrinsics' OR read buildViewForTemplateField body (search 'private final.*buildViewForTemplateField' in TemplateAbstractView.java ~line 380-420). Since death produces NO athrow, suspect host-level ERR propagation inside obtainStyledAttributes/typed-array resolution rather than dex exception. All prior banked. Tests 302/302.
 
 cont.525 — buildViewForTemplateField (line 399): dispatches on `WhenMappings.$EnumSwitchMapping$0[templateAttribute.getType().ordinal()]` — synthetic enum-mapping static array — PRIME SUSPECT: if WhenMappings clinit never ran or enum ordinal machinery broken, the array load/index crashes with host-level error (matches no-athrow evidence). branches: buildLinearTextView/buildListItemsView/buildDataTimeView. kp519 probe running with FieldView/SectionView filter — check whether buildLinearTextView enters; if NOTHING enters after buildTemplate, the WhenMappings array is the death. All banked; tests 302/302.
+
+cont.512 (session continuity): background full-store sweep RUNNING —
+python3 /tmp/fullsweep.py writing incremental results to
+/Users/devin/sweep-results.txt (resumable: skips packages already
+listed). ~140 apps at ~23s each. ON COMPLETION: copy results +
+per-app /tmp/sw_*.png evidence into docs/app-screenshots/ sweep dir
+with the git hash, classify blank vs rendered by variance, record in
+docs/compat.md. Just pushed: utf16 unit-count unification (36 sites,
+encode_utf16().count() -> utf16_units().len()); 35 complex encode_utf16
+sites remain (collect/nth/map chains — output encoding paths, lower
+priority since escape chars never reach them in practice).
