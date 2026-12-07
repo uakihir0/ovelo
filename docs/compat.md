@@ -15376,6 +15376,25 @@ capture the panic message; the probe log had no rust backtrace. Possibly
 the same family as the process-death lane — check whether upstream's
 leak fix changed abort behavior.
 
+## cont.528 — census unit: android.text.format.DateFormat factory methods implemented (dexrt 312)
+
+The stale-but-valid census surface from the voicerecorder boot capture
+showed `(Landroid/content/Context;)Ljava/text/DateFormat;` hit ×8 — the
+`getTimeFormat`/`getDateFormat` family fabricating contentless shells;
+guests formatting through them render degenerate fallback text. Implemented
+all four factories (`getTimeFormat`, `getDateFormat`, `getLongDateFormat`,
+`getMediumDateFormat`) returning pattern-carrying SimpleDateFormat host
+objects. Patterns follow the host-locale conventions of the existing
+is24HourFormat logic: en-US gets 12-hour `h:mm a` and month-first dates,
+other locales `HH:mm` and day-first. Failing-first test
+`dateformat_factories_return_working_patterned_instances` — first version
+passed vacuously against shells (format() fallback text is non-empty), a
+discrimination lesson recorded: the strengthened assertion inspects the
+host state directly for a non-empty StrBuf pattern. Test FAILED pre-fix,
+passes post-fix. dexrt **312/312**, framework 26/26. Note the census logs
+in /tmp are pre-fix artifacts — getMatrix/getBackground hits in them are
+already fixed (cont.524/526); regenerating after gates.
+
 ### Dex string-cache reentrancy panic eliminated (cont.539 closed)
 
 The files abort traced to a RefCell borrow panic at ovelo-dex
@@ -15386,3 +15405,28 @@ dex layer escalated to a process abort when a second thread panicked
 concurrently. Both the cache-hit probe and the cache-fill store now use
 try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
 optimization, never semantics. files verified clean across repeat boots.
+
+### keychain fastadapter leaf — evidence chain narrowed (cont.540)
+
+Intermittent (roughly 2-in-3 boots) NPE: null receiver calling
+`IItem.withSetSelected` inside `SelectExtension.deselect(IItem, int,
+Iterator)`. Ruled out by OVELO_ITERDBG across repeat boots: host
+iterators NEVER yield null here (zero `yields null` events even in
+crash-adjacent runs with 60+ iterator operations). The null therefore
+enters as the explicit `item` argument — most plausible source:
+`FastAdapter.recursive` obtains it from `getAdapterItem(position)` on
+the dex-side item list. Next probe: instrument host `List.get` for the
+fastadapter item list — log when a get() returns Ref(0) for an index
+below size during recursive walks — or trace which positions recursive
+visits versus which the adapter populated. The intermittency suggests
+a population-ordering race: recursive walks a position range derived
+from one count while items land asynchronously.
+
+### Memory: leak re-measurement (cont.541)
+
+Post-CharSequence-fix footprint: org.tasks boots to ~650MB, climbs to
+~1.7GB within 30s of window-up, then plateaus (+9MB over the next 30s).
+The unbounded-growth pattern from the cont.492 lane appears broken;
+absolute footprint remains extreme. Confirm with a multi-minute run —
+if plateau holds, remaining work is footprint reduction (glyph caches,
+per-frame allocations retained in arenas), not leak-hunting.
