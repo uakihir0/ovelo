@@ -5728,3 +5728,22 @@ objects — and dead slots error differently. Resolve by reading what a dead-slo
 read returns, then design the decisive experiment: keep reuse but make reused
 slots IMPOSSIBLE to confuse — e.g. slot generation counters in handles.
 gen-counter design: handle = slot | gen<<20 or similar; sweep increments gen; stale handle mismatch = null read. sizing: slots reach millions — need wide counters — invasive. cheaper decisive alternative first: sweep-time validation — at sweep, for each object about to be freed, scan ALL roots again specifically for it (slow but diagnostic) — actually simpler: randomize free-list order so reuse is random — if corruption pattern changes, reuse confirmed
+
+## cont.589 — KEY REINTERPRETATION: reuse-order irrelevant; stale numeric handles
+
+OLDESTFIRST probe corrupts identically — reuse ORDER irrelevant. Combined with
+all scan eliminations, the leading theory shifts: the corruption may NOT be a
+scan failure at all, but STALE NUMERIC HANDLES — handle values (u32) cached as
+integers in places the scan correctly ignores BECAUSE THEY ARE INTEGERS:
+identityHashCode results stored in dex int fields, handle-keyed identity maps,
+obj_db/throw_sites registries, method/field resolution caches keyed by handle.
+When the slot is reused, the stale integer now resolves to a wrong-type object
+— corruption with NO scan failure possible. This explains why every scan fix
+fails and NOREUSE (handles never repeat) is clean. THE FIX: generational
+handles — handle = slot index + generation counter packed in u32 (e.g. 20 bits
+slot / 12 bits gen, or u64 handles). Sweep bumps the slot's generation; stale
+handles mismatch generation and read as null/dead instead of silently wrong.
+This is THE correct fix for the entire bug class blocking kotlinx apps.
+INVASIVE: handle width vs slot count tradeoff — measure max slots first
+(alloccen exists). Alternative narrower fix: audit and root all handle-keyed
+caches — whack-a-mole, not recommended.
