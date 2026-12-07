@@ -4904,3 +4904,10 @@ mean<30 BLACK-SURFACE (game/GL not drawing — distinct failure class
 from WHITE-BLANK compose-leaf). Ground truth: jotdown white-blank var=0
 interior; S.N.A.K.E uniform black (GL surface class). Finalizer at
 /Users/devin/sweep-finalize.py — run when sweep-results.txt completes.
+
+cont.514 (sweep early validation, 17 apps): classifier confirmed against
+ground truth — WHITE-BLANK class = chompass/felicity/jotdown/aegis/
+acrylic (compose+coroutine leaf family, consistent with cont.509-510);
+BLACK-SURFACE = S.N.A.K.E (GL game fail class). 10/17 RENDERED. The
+white-blank share (~30%) confirms the coroutine exception-delivery leaf
+as the single dominant blocker across the store.
