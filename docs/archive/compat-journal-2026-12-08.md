@@ -16450,3 +16450,32 @@ compose version the observer's write-notification delivery may flow
 through the snapshot writeObserver lambda directly. Matcher additions
 for the next probe: `notifyInvalidation`, `considerNotify` (interesting
 — present in dex), plus the ObservedTable* classes' methods.
+
+### cont.579 — BREAKTHROUGH: writes DO reach the composition; the break is inside recordWriteOf's observer walk
+Chain map from /tmp/k9write3.log (matcher now covers notifyInvalidation/
+considerNotify — zero/4-LiveData-only hits respectively):
+- This compose version uses **GapComposer**, not ComposerImpl — and
+  composition IS running: GapComposer.changed 429, .apply 162 hits.
+  doCompose/composeContent/composeInitial are absent because those are
+  the OLD composer's entry points — composition was never dead, only
+  mis-instrumented.
+- **`CompositionImpl.recordWriteOf` fires 23 times, 4 of them during
+  the typing window** — keystroke writes REACH the composition's
+  invalidation entry point. The chain is intact up to there.
+- Yet no `RecomposeScope*.invalidate` ever executes (invalidate hits
+  are all compose-ui VNode — unrelated), no `notifyInvalidation`, and
+  `markRecomposePending` stays zero.
+Precise break point: inside `CompositionImpl.recordWriteOf` — either
+(a) no recompose scope is registered as a reader of the written state
+(read-observation never fed scopes — the composition that ran at boot
+never recorded these states' reads into scopes), or (b) the scope-
+invalidation callback inside recordWriteOf resolves to a dead/no-op
+lambda in this runtime. NEXT EXPERIMENT: trace reads during
+composition — the matcher needs the GapComposer-era read-recording
+method names (extract from dex: strings containing 'recordRead',
+'ReadObserver', 'readObservation'); if composition-time reads never
+register the text field's state into any scope, hypothesis (a) is
+confirmed and the root is in the read side, not the write side.
+Also dead ends to not re-examine: thread attribution (exonerated,
+cont.575), snapfast bisect (null by construction, cont.577),
+GlobalSnapshot advance (runs fine).
