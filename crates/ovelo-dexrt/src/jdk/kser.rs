@@ -640,7 +640,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
         match ch {
             '"' => {
                 if escaped {
-                    units.extend(text[start_byte + segment_start..start_byte + off].encode_utf16());
+                    units.extend(ovelo_dex::read::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 }
                 return Some(ScannedString {
                     end_java: java + 1,
@@ -652,7 +652,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
             }
             '\\' => {
                 escaped = true;
-                units.extend(text[start_byte + segment_start..start_byte + off].encode_utf16());
+                units.extend(ovelo_dex::read::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 let (eoff, esc) = chars.next()?;
                 let mut used = 1 + esc.len_utf16() as i32;
                 let mut next_byte = start_byte + eoff + esc.len_utf8();

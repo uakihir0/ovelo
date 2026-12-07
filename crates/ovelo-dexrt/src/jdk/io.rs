@@ -1967,9 +1967,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if name == "writeUTF" {
         let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
         let mut body: Vec<u8> = Vec::with_capacity(text.len() + 2);
-        for ch in text.chars() {
-            let mut buf = [0u16; 2];
-            for u in ch.encode_utf16(&mut buf).iter() {
+    {
+        let units_v = ovelo_dex::read::utf16_units(&text);
+        for u in units_v.iter() {
                 let u = *u;
                 if u != 0 && u < 0x80 {
                     body.push(u as u8);
