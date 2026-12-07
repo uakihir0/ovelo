@@ -481,23 +481,31 @@ fn s_d(vm: &Vm, h: u32, depth: u8) -> Option<String> {
                     // becomes two U+FFFDs. Pair them; lone units (incl. the
                     // plane-15/16 escape scheme, which are valid scalars)
                     // pass through individually.
-                    let units: Vec<u32> = data
-                        .iter()
-                        .skip(base + pos)
-                        .take(lim.saturating_sub(pos))
-                        .map(|v| i32v(*v) as u32)
-                        .collect();
-                    let mut out = String::new();
+                    // Iterate the backing units in place — collecting an
+                    // intermediate Vec<u32> doubles the allocation churn on
+                    // the lexer hot path (every CharBuffer string read).
+                    let start = base + pos;
+                    // Bounded by the backing store exactly like the original
+                    // skip/take iterator was — a bogus limit must not read
+                    // past the data end.
+                    let count = lim.saturating_sub(pos).min(data.len().saturating_sub(start));
+                    let unit = |k: usize| -> u32 {
+                        data.get(start + k).map(|v| i32v(*v) as u32).unwrap_or(0)
+                    };
+                    // Cap the preallocation: limit/position pseudo values can
+                    // be garbage on half-initialized buffers, and a bogus
+                    // count must not capacity-overflow the String.
+                    let mut out = String::with_capacity(count.min(1 << 16));
                     let mut i = 0;
-                    while i < units.len() {
-                        let u = units[i];
+                    while i < count {
+                        let u = unit(i);
                         if (0xD800..0xDC00).contains(&u)
-                            && i + 1 < units.len()
-                            && (0xDC00..0xE000).contains(&units[i + 1])
+                            && i + 1 < count
+                            && (0xDC00..0xE000).contains(&unit(i + 1))
                         {
                             let combined = 0x10000
                                 + ((u - 0xD800) << 10)
-                                + (units[i + 1] - 0xDC00);
+                                + (unit(i + 1) - 0xDC00);
                             out.push(char::from_u32(combined).unwrap_or('\u{FFFD}'));
                             i += 2;
                         } else {
