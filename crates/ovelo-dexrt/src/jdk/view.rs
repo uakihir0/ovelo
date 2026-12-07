@@ -344,6 +344,7 @@ const P_ANIM_LISTENER: u32 = u32::MAX - 609;
 const P_ANIM_END_TASK: u32 = u32::MAX - 610;
 const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 const P_ANIM_OWNER: u32 = u32::MAX - 612;
+const P_ANIM_START_TIME: u32 = u32::MAX - 619;
 const P_ANIM_START_DELAY: u32 = u32::MAX - 613;
 const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 /// TextWatcher objects registered through `addTextChangedListener`.
@@ -2677,6 +2678,9 @@ pub(crate) fn animator_task_run(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if crate::dbg_flag("OVELO_ALPHADBG") {
+        eprintln!("[alphadbg-write] animator_task_run ENTER h{r} marker={:?}", pseudo_get(vm, r, P_ANIM_TASK_MARKER));
+    }
     let target = pseudo_get(vm, r, P_ANIM_TARGET).unwrap_or(V::Ref(0));
     if matches!(pseudo_get(vm, r, P_ANIM_TASK_MARKER), Some(V::I32(2))) {
         if let Some(V::Ref(owner)) = pseudo_get(vm, r, P_ANIM_OWNER) {
@@ -2735,6 +2739,22 @@ pub(crate) fn animator_task_run(
             pseudo_get(vm, r, key)
         }
     };
+    // AOSP starts property animations on the next frame after the fluent
+    // chain completes — the auto-start arm fires mid-chain (duration and
+    // listener not yet set), so a zero-delay first run must not complete
+    // the animation early. Until the live duration has elapsed since
+    // start, repost instead of applying the end state.
+    if matches!(pseudo_get(vm, r, P_ANIM_TASK_MARKER), Some(V::I32(1))) {
+        let duration = live(vm, P_ANIM_DURATION).map(i64v).unwrap_or(0);
+        let started = live(vm, P_ANIM_START_TIME).map(i64v).unwrap_or(0);
+        let now = crate::jdk::now_ms();
+        let elapsed = if started > 0 { now - started } else { i64::MAX };
+        if elapsed < duration {
+            let remaining = duration - elapsed;
+            vm.enqueue_runnable_delayed(r, true, remaining);
+            return Ok(None);
+        }
+    }
     if let (V::Ref(target), Some(V::F32(alpha))) = (target, live(vm, P_ANIM_ALPHA)) {
         if target != 0 {
             if crate::dbg_flag("OVELO_ALPHADBG") {
@@ -3596,6 +3616,7 @@ pub(crate) fn call(
                 let start_delay = pseudo_get(vm, this, P_ANIM_START_DELAY)
                     .map(i64v)
                     .unwrap_or(0);
+                pseudo_set(vm, this, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms()));
                 let mut end_task_h = 0;
                 let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                 if let V::Ref(task_h) = task {
@@ -3613,6 +3634,9 @@ pub(crate) fn call(
                         }
                     }
                     end_task_h = task_h;
+                }
+                if crate::dbg_flag("OVELO_ALPHADBG") {
+                    eprintln!("[alphadbg-write] start reaches branch end_task_h={end_task_h}");
                 }
                 let has_start_callback = matches!(pseudo_get(vm, this, P_ANIM_START), Some(V::Ref(r)) if r != 0)
                     || matches!(pseudo_get(vm, this, P_ANIM_LISTENER), Some(V::Ref(l)) if l != 0);
@@ -3639,13 +3663,23 @@ pub(crate) fn call(
                         vm.enqueue_runnable_delayed(start_h, true, start_delay);
                     }
                     if end_task_h != 0 {
+                        if crate::dbg_flag("OVELO_ALPHADBG") {
+                            eprintln!("[alphadbg-write] enqueue end h{end_task_h} dur={duration} delay={start_delay}");
+                        }
                         vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
+                    } else if crate::dbg_flag("OVELO_ALPHADBG") {
+                        eprintln!("[alphadbg-write] NO-END-TASK start dur={duration}");
                     }
                 } else {
                     // Register the end callback before running synchronous
                     // start callbacks, so cancel() inside one can remove it.
                     if end_task_h != 0 {
+                        if crate::dbg_flag("OVELO_ALPHADBG") {
+                            eprintln!("[alphadbg-write] enqueue end h{end_task_h} dur={duration} delay={start_delay}");
+                        }
                         vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
+                    } else if crate::dbg_flag("OVELO_ALPHADBG") {
+                        eprintln!("[alphadbg-write] NO-END-TASK(else) dur={duration}");
                     }
                     if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
                         if r != 0 {
