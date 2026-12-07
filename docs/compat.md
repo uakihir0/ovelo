@@ -15492,3 +15492,31 @@ Three-minute measurement on org.tasks: RSS 1587MB (t=60) → 1421MB
 growth from the cont.492 lane is gone (upstream's CharSequence identity
 fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
 but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
+
+### Residual seeds closed (cont.544) — catalog 51/55 clean
+
+ParsePosition/FieldPosition accessors (host arms reading the OBJ-layout
+fields — note: routing needed no central registration; every module
+call sees every invocation and self-selects by class), OrientationEvent
+Listener shell, ResourcesLoader/ResourcesProvider plumbing absorb,
+Thread$UncaughtExceptionHandler default-callback no-op. wikipedia,
+kiss, opencamera all zero-stub. **Key structural fact**: jdk::call
+fans out to every module unconditionally — absorbing a new class is
+always a local module change, never a routing-table change.
+
+### keychain null-item chain — final narrowing (cont.545)
+
+Host List.get verified correct: out-of-range throws IOOBE (never
+null), in-range returns the stored value. Therefore the null item
+passed into SelectExtension.deselect was genuinely STORED in the
+backing list — the defect is upstream at insertion time, not at read
+time. Candidate mechanisms, in plausibility order: (1) an
+Arrays$ArrayList or fixed-size host array backing with trailing null
+slots iterated as items (iterdbg showed Arrays$ArrayList instances in
+the keychain boot), (2) addAll from a collection whose snapshot/length
+mismatch pads nulls, (3) a dex-implemented iterator (invisible to
+ITERDBG, which only instruments HostState::Iter) yielding nulls into a
+copy. Next decisive probe: instrument host list insertion paths
+(add/addAll/set) to log when V::Ref(0) is stored into any list whose
+elements are fastadapter IItems — or simpler, log ALL null insertions
+during keychain boot and correlate with the crash.
