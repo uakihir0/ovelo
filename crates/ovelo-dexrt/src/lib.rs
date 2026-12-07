@@ -3133,6 +3133,27 @@ impl Vm {
                     })?;
                 return Ok(r.flatten());
             }
+            // Host-backed objects carry no class_idx either — a dex
+            // catch passing one of the runtime's own thrown exceptions
+            // into reflective chains (logback's getSuppressed probe)
+            // otherwise dies here with bad_this even though the host
+            // surface implements the method for the derived descriptor.
+            let desc = jdk::class_of(self, V::Ref(this));
+            if desc != "Ljava/lang/Object;" {
+                let mut a = Vec::with_capacity(args.len() + 1);
+                a.push(V::Ref(this));
+                a.extend_from_slice(args);
+                let r = jdk::call(self, &desc, name, "", &a).map_err(|e| match e {
+                    E::Vm(v) => v,
+                    E::Throw(t) => {
+                        let d = self.describe_throw(t);
+                        errd("dexrt.exception.uncaught", d)
+                    }
+                })?;
+                if r.is_some() {
+                    return Ok(r.flatten());
+                }
+            }
             return Err(errd("dexrt.bad_this", name.to_string()));
         };
         // Host-materialized dialogs: androidx AlertDialog carries a real
