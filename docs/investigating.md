@@ -4911,3 +4911,11 @@ acrylic (compose+coroutine leaf family, consistent with cont.509-510);
 BLACK-SURFACE = S.N.A.K.E (GL game fail class). 10/17 RENDERED. The
 white-blank share (~30%) confirms the coroutine exception-delivery leaf
 as the single dominant blocker across the store.
+
+cont.515 (sweep infra hardening): sweep died at 96/145 from disk-full —
+screencapture pngs are 2.5MB each (desktop backdrop). Now archived as
+cropped window-region jpgs in /Users/devin/sweep-evidence/ (persistent,
+~50KB each) and originals deleted inline. Sweep resumed; finalizer crop
+adjusted for the pre-cropped evidence. NOTE: var=0 exc=5940 on
+org.billthefarmer.buses — the exception-storm apps are the disk-fill
+risk (7.5MB logs each); consider capping probe stderr.
