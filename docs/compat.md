@@ -14342,3 +14342,42 @@ malloc_history is environment-broken (8min+ no output on a 500MB
 process — document and avoid); use the counting allocator + bisection
 instead. Census usage: OVELO_MEMDBG=1 run, read [memalloc] lines —
 live blocks per size bin every 60 frames.
+
+## cont.501 — leak content introspection: 32-byte blocks carry "Landroid/graphics/Canvas;" descriptors; guest heap exonerated by destructor-correct sweep; leak is host-side outside the heap
+
+New evidence from the sample-ring introspection (memsample dumps in
+the OVELO_MEMDBG census):
+- the leaking 32-byte blocks repeatedly contain exactly
+  `Landroid/graphics/Canvas;` — the Canvas class descriptor string,
+  freshly allocated per frame at multiple distinct addresses.
+- the 256-byte samples show pointer+smallint+zeros+pointer layouts
+  consistent with Rust structs holding two pointer/len pairs.
+- CAVEAT: the ring samples recent allocations, which mixes transients
+  with the leaked population — the Canvas-string correlation is strong
+  but not yet proof of the leaked population's identity.
+
+Structural elimination this round:
+- the GC sweep DOES run destructors (`*slot = None` in Heap::collect) —
+  host objects inside the guest heap free their Strings/Vecs correctly.
+- heap occupied is perfectly FLAT (15206 across 67560 frames in sudoku)
+  — heap objects are NOT leaking at all, therefore the leaked blocks
+  are retained in host-side structures entirely OUTSIDE the VM heap:
+  no Vm table covers them (the 104-field audit + 18-table census),
+  pointing at thread-local/interpreter-machinery or Rc-cycle retention
+  in the frame-loop/draw pipeline.
+- the exact 1:1 b32:b256 pairing across all apps suggests ONE struct
+  type of ~224-256 bytes holding one short string, allocated per frame
+  per text-bearing draw element, retained.
+- calc (static, many text buttons) leaks FASTEST (b32/b256 +29/frame),
+  notes (editor + caret) +47/frame, sudoku (graphic board) +5/frame —
+  the rate scales with per-frame TEXT-element draw work, not animation.
+- malloc_history confirmed environment-broken even for single-address
+  lookup (empty output) — attribution must come from the counting
+  allocator or static bisection, not Apple tooling.
+
+NEXT DECISIVE EXPERIMENTS (in order): (1) bisect the frame loop —
+gate the per-frame draw/capture pass with a debug flag and measure
+which bins go flat; (2) trace who retains per-frame strings: grep
+retention of class_of clones and CanvasOps vectors in pseudo/thread
+structures; (3) if needed, extend the counting allocator with a
+backtrace sample ring guarded against reentrancy.

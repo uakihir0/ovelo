@@ -253,9 +253,30 @@ mod rustzone {
         }
     }
 
-    fn count_alloc(size: usize) {
+    // Sample-pointer rings for content introspection of leaked blocks
+    // (cont.500 pair-hunt): every 997th allocation in the hot bins keeps
+    // its address in a fixed ring; the OVELO_MEMDBG census hex-dumps the
+    // first bytes of the most recent samples — leaked blocks persist, so
+    // their content (text, vtable-ish pointers, length prefixes) is the
+    // attribution evidence malloc_history cannot provide here.
+    pub static SAMPLE32: [std::sync::atomic::AtomicUsize; 8] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 8];
+    pub static SAMPLE256: [std::sync::atomic::AtomicUsize; 8] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 8];
+    static SAMPLE_TICK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    fn count_alloc_ptr(size: usize, p: *mut u8) {
         ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
+        let t = SAMPLE_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if t % 997 == 0 {
+            let ring = match size {
+                17..=32 => &SAMPLE32,
+                129..=256 if size > 128 => &SAMPLE256,
+                _ => return,
+            };
+            ring[(t / 997) % 8].store(p as usize, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     fn count_dealloc(size: usize) {
@@ -288,7 +309,7 @@ mod rustzone {
         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
             let p = self.alloc_inner(l);
             if !p.is_null() {
-                count_alloc(l.size());
+                count_alloc_ptr(l.size(), p);
             }
             p
         }
@@ -337,14 +358,14 @@ mod rustzone {
                 let np = realloc(p as *mut c_void, n) as *mut u8;
                 if !np.is_null() {
                     count_dealloc(l.size());
-                    count_alloc(n);
+                    count_alloc_ptr(n, np);
                 }
                 return np;
             }
             let np = malloc_zone_realloc(zone(), p as *mut c_void, n) as *mut u8;
             if !np.is_null() {
                 count_dealloc(l.size());
-                count_alloc(n);
+                count_alloc_ptr(n, np);
             }
             np
         }
@@ -3089,6 +3110,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                                 b[0].load(Relaxed), b[1].load(Relaxed), b[2].load(Relaxed),
                                 b[3].load(Relaxed), b[4].load(Relaxed), b[5].load(Relaxed), b[6].load(Relaxed),
                             );
+                            // Content introspection of the newest sample in
+                            // the leaking bins: the most recent ring entry is
+                            // seconds old at worst, so the block is almost
+                            // certainly still live (and if it is one of the
+                            // leaked majority it persists forever). Debug-only
+                            // path — never gate correctness on these bytes.
+                            for (ring, tag) in [(&rustzone::SAMPLE32, 32usize), (&rustzone::SAMPLE256, 256usize)] {
+                                for slot in ring.iter().rev().take(2) {
+                                    let p = slot.load(Relaxed);
+                                    if p == 0 { continue; }
+                                    let bytes = unsafe {
+                                        std::slice::from_raw_parts(p as *const u8, 24)
+                                    };
+                                    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                                    let ascii: String = bytes.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }).collect();
+                                    eprintln!("[memsample{tag}] @{p:x} {hex} |{ascii}|");
+                                }
+                            }
                         }
                     }
                 }
