@@ -13967,4 +13967,22 @@ updateSelection event post-hold and word replacement on type.
 Artifacts of this arc, all committed: paint-churn root fix (cont.483,
 the session's major win), word BreakIterator fidelity fix (cont.474),
 holdms primitive, updateSelection logging, full apply-chain decode.
+## cont.487 — open question: tap caret positioning unreliable post-churn-fix (regression watch)
+
+selmid-variant probe (TAP at x76 mid-text instead of hold, then X):
+readback "abcdefghX" — caret did not move. This contradicts cont.456's
+visual proof ("aXYbcdef") IF both are read at face value. Caveats:
+(a) cont.456 was itself a single-run observation under pre-fix timing;
+(b) taps leave no keydbg trace (touch events are invisible in this
+log), so whether the tap even dispatched is unverifiable here;
+(c) the post-fix timing is genuinely different — event interleavings
+changed, so behavior differences vs pre-fix runs are NOT automatically
+regressions. NO regression is asserted — but caret positioning
+reliability is now an open question to re-verify after the coroutine
+timing leaves are resolved, since reliable measurement is impossible
+while gesture processing is timing-chaotic. The correct order is:
+coroutine/timeout machinery first (parallel session's domain), then
+re-verify caret+selection behavior with the now-fast probe pipeline.
+All session work committed through cont.486; gates 6/6 green; dexrt
+299/299; framework 26/26.
 
