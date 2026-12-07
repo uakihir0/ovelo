@@ -4307,6 +4307,15 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(V::I64(thread_tid(vm, h))))
         }
+        "getThreadGroup" => {
+            // Every thread sits in the root group — the runtime has no
+            // subgroup machinery, and callers only enumerate/interrupt.
+            Some(Some(host(
+                vm,
+                "Ljava/lang/ThreadGroup;",
+                HostState::Empty,
+            )))
+        }
         "getName" => {
             let n = s(
                 vm,

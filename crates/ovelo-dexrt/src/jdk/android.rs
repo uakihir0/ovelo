@@ -2977,8 +2977,20 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
+        || class.starts_with("Landroid/media/MediaMetadata")
+        || class.starts_with("Landroid/media/MediaDescription")
+        || class.starts_with("Landroid/media/LoudnessCodecController")
     {
         audio_call(vm, class, name, args)?
+    } else if class == "Landroid/nfc/NfcAdapter;" {
+        match name {
+            // No NFC hardware — but hand out an adapter object so callers
+            // that null-check poorly still reach isEnabled() == false.
+            "getDefaultAdapter" => Some(Some(host(vm, class, HostState::Empty))),
+            "isEnabled" | "isNdefPushEnabled" | "isSecureNfcEnabled" => Some(Some(V::I32(0))),
+            "enable" | "disable" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class.starts_with("Landroid/media/MediaCodec")
         || class.starts_with("Landroid/media/MediaFormat")
     {
@@ -2991,6 +3003,7 @@ pub(crate) fn call(
             // Session wiring is host-rendered chrome; the configuration
             // surface absorbs so players keep their setup paths.
             "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" | "setActive"
+            | "setQueue" | "setQueueTitle" | "setExtras"
             | "setCallback" | "setFlags" | "setMediaButtonReceiver" | "setMetadata"
             | "setSessionActivity" | "setRatingType" | "release" => Some(None),
             "isActive" => Some(Some(V::I32(1))),
@@ -8185,6 +8198,127 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class.starts_with("Landroid/media/LoudnessCodecController") {
+        // API-35 loudness control — the host renders no audio, so the
+        // controller exists but never applies gain.
+        return Ok(match name {
+            "create" => Some(Some(host(vm, class, HostState::Empty))),
+            _ => Some(None),
+        });
+    }
+    // MediaMetadata / MediaDescription — plain key-value parcels. The
+    // builders accumulate entries on a host map and build() copies them
+    // onto the immutable product; getters read back by key. Media apps
+    // (fossify musicplayer) run their whole library indexing through
+    // this surface.
+    if class == "Landroid/media/MediaMetadata$Builder;" || class == "Landroid/media/MediaDescription$Builder;" {
+        fn bmap(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        return Ok(match name {
+            "<init>" => {
+                if let Some(o) = vm.heap.get_mut(this) {
+                    if let Obj::Host { state, .. } = o {
+                        *state = HostState::Map(Vec::new());
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                let product = if class.contains("MediaMetadata") {
+                    "Landroid/media/MediaMetadata;"
+                } else {
+                    "Landroid/media/MediaDescription;"
+                };
+                let h = host(vm, product, HostState::Map(bmap(vm, this)));
+                Some(Some(h))
+            }
+            _ => {
+                // Every set*/put* overload is (key, value) -> Builder.
+                if name.starts_with("put") || name.starts_with("set") {
+                    let mut m = bmap(vm, this);
+                    let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    m.retain(|(ek, _)| *ek != k);
+                    m.push((k, v));
+                    if let Some(o) = vm.heap.get_mut(this) {
+                        if let Obj::Host { state, .. } = o {
+                            *state = HostState::Map(m);
+                        }
+                    }
+                    Some(Some(V::Ref(this)))
+                } else {
+                    None
+                }
+            }
+        });
+    }
+    if class == "Landroid/media/MediaMetadata;" || class == "Landroid/media/MediaDescription;" {
+        fn mmap(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        fn key_match(vm: &Vm, m: &[(V, V)], want: V) -> Option<V> {
+            let ws = match want {
+                V::Ref(h) if h != 0 => crate::jdk::s(vm, h),
+                _ => None,
+            };
+            m.iter().find(|(k, _)| {
+                let ks = match k {
+                    V::Ref(h) if *h != 0 => crate::jdk::s(vm, *h),
+                    _ => None,
+                };
+                ks.is_some() && ks == ws
+            }).map(|(_, v)| *v)
+        }
+        return Ok(match name {
+            "getText" | "getString" | "getBitmap" | "getRating" | "getMediaId" | "getTitle"
+            | "getSubtitle" | "getDescription" | "getIconBitmap" | "getIconUri" | "getMediaUri" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                // No-arg getters read the canonical key for the field.
+                let lookup = if name.starts_with("get") && args.len() > 1 {
+                    key_match(vm, &mmap(vm, this), k)
+                } else {
+                    let wkey = match name {
+                        "getMediaId" => "android.media.metadata.MEDIA_ID",
+                        "getTitle" => "android.media.metadata.TITLE",
+                        "getSubtitle" => "android.media.metadata.DISPLAY_SUBTITLE",
+                        "getDescription" => "android.media.metadata.DISPLAY_DESCRIPTION",
+                        "getIconUri" | "getMediaUri" => "android.media.metadata.MEDIA_URI",
+                        _ => "",
+                    };
+                    let kh = host(vm, "Ljava/lang/String;", HostState::StrBuf(wkey.into()));
+                    key_match(vm, &mmap(vm, this), kh)
+                };
+                Some(Some(lookup.unwrap_or(V::Ref(0))))
+            }
+            "getLong" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                match key_match(vm, &mmap(vm, this), k) {
+                    Some(V::I64(l)) => Some(Some(V::I64(l))),
+                    Some(V::I32(i)) => Some(Some(V::I64(i as i64))),
+                    _ => Some(Some(V::I64(0))),
+                }
+            }
+            "containsKey" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                Some(Some(V::I32(key_match(vm, &mmap(vm, this), k).is_some() as i32)))
+            }
+            "size" => Some(Some(V::I32(mmap(vm, this).len() as i32))),
+            _ => None,
+        });
+    }
     if class == "Landroid/media/AudioAttributes$Builder;" {
         return Ok(match name {
             "setUsage" | "setContentType" | "setFlags" | "setLegacyStreamType"
@@ -18711,6 +18845,15 @@ fn graphics_call(
                     } else {
                         pointf_write(vm, this, 0.0, 0.0);
                     }
+                    Some(None)
+                }
+                "length" => {
+                    let (x, y) = pointf_xy(vm, this);
+                    Some(Some(V::F32((x * x + y * y).sqrt())))
+                }
+                "offset" => {
+                    let (x, y) = pointf_xy(vm, this);
+                    pointf_write(vm, this, x + flt32(args[1]), y + flt32(args[2]));
                     Some(None)
                 }
                 "set" => {

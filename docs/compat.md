@@ -11797,7 +11797,6 @@ dispatch. Next probe: trace methodref resolution for
 `Landroid/content/Context;.createDisplayContext` in osmand's dex
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
-||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
 ## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
 Cross-reference investigating.md cont.384: the complete input chain — hit-test,
 gesture coroutines, click, navigate() — verifiably works post-navigation. The
@@ -14557,7 +14556,6 @@ modern feature set (apps then exercise the stubbed WebSettings surface
 as no-ops) — rejected for now because it manufactures support claims
 the rendering surface cannot honor; revisit if a real WKWebView
 bridge ever lands.
-||||||| parent of e4b69eb6 (test(tools): re-pin notes canonical md5 — deterministic render change from fragment-lifecycle fixes (cont.509))
 
 ## cont.509 — notes canonical re-pinned: deterministic render change from the fragment-lifecycle correctness fixes, gates 6/7 + re-pin verified
 
@@ -14611,7 +14609,6 @@ unbox) is the prime suspect: either static writes on library classes
 do not persist, or the iget reads a different field identity. This is
 the same user-visible chain family as #640 (every appcompat activity
 initializes without its attachBaseContext customizations).
-||||||| parent of 6080b290 (test(tools): re-pin K-9/sudoku/calc canonicals — deterministic render improvements from parallel-lane fixes; gate-suite retry discriminator (cont.510))
 
 ## cont.510 — canonical sweep re-pinned for K-9/sudoku/calc: parallel-lane correctness fixes deterministically improved renders; gate-suite-level retry discriminator added
 
@@ -14684,7 +14681,6 @@ getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
 family. stubs 70→2 (OrientationEventListener sensor registration and
 KeyguardManager remain — narrow).
 Verification: kiss/opencamera/k9 crash-free, 302 tests pass.
-||||||| parent of 40c0c8a4 (docs(compat): cont.511 — full gate suite 7/7 green on re-pinned canonicals)
 
 ## cont.511 — full gate suite 7/7 green on re-pinned canonicals with detector v4: no retries needed
 
@@ -14713,3 +14709,91 @@ values), `KeyguardManager.inKeyguardRestrictedInputMode/isKeyguardLocked`
 (unlocked session). The ui-mode/keyguard arms had been drafted during the
 camera1 batch but never actually landed in the merged commit — redrafted
 here. KISS is fully clean: zero crashes, zero stubs.
+
+### Media metadata surface + serialization primitives + ContextThemeWrapper package fix (cont.530)
+
+Two new families onboarded — fossify musicplayer (media session) and
+OpenKeychain (crypto) — exposing three systemic gaps:
+
+1. **Wrong framework package**: the hierarchy tables catalogued
+   `ContextThemeWrapper` under `android.content` — the real package is
+   `android.view`. Method invocations typed at the real package missed
+   routing entirely (keychain's `getTheme` stubbed, cascading into the
+   onCreate NPE family). All internal references were table-only, so the
+   string was corrected outright.
+
+2. **Media metadata/description builders absent**: `MediaMetadata$Builder`
+   and `MediaDescription$Builder` — the entire library-indexing surface
+   of media apps — are now host-map-backed key-value parcels with
+   builder copy-on-build semantics and typed getters. Musicplayer stubs
+   296 → 4.
+
+3. **ObjectInputStream/ObjectOutputStream data primitives**: `readInt`/
+   `writeInt` and the byte/short/long/boolean family now move big-endian
+   bytes through the backing stream — keychain's keyring encoding path.
+   Keychain stubs 40 → 0.
+
+Plus the absorb layer: `MediaSession.setQueue/setQueueTitle/setExtras`,
+`PointF.length/offset`, `Thread.getThreadGroup`, `LoudnessCodecController`
+(API-35 shell), `NfcAdapter` (hardwareless but non-null adapter object).
+
+**Open leaf (cont.531)**: keychain still dies in onCreate with an NPE
+whose receiver chain is now stub-free — next probe: TRACE_THROW around
+the onCreate crash to find which null guest object dereferences. The
+`registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
+musicplayer are one-off niche APIs.
+
+## cont.512 — SecureRandom.getInstance census unit fixed (dexrt 303); K-9 autodiscovery's next leaf is compose coroutine abandonment
+
+**Census unit (fixed):** the cont.507-era probe showed K-9's
+"Looking up configuration…" autodiscovery spinner persisting ~135s with
+`STUBDBG` reporting 12 hits of the
+`Ljava/security/SecureRandom;.getInstance(Ljava/lang/String;)` stub.
+`jdk/collect.rs` now implements `getInstance`/`getInstanceStrong` as an
+os-entropy-mixed host object (the algorithm argument is a provider
+selection detail upstream; here every secure random is the same host
+entropy source). Regression test
+`secure_random_get_instance_returns_working_host_object` is failing-first
+valid: pre-fix the dispatch returned a null (`Some(None)`) which fails
+the test's `Some(Some(V::Ref(_)))` pattern. dexrt 302 → **303/303**.
+
+**Verification probe** (script /tmp/k9next.txt = nav + type test@example.com
++ Next tap; `OVELO_KEYDBG=1 OVELO_STUBDBG=1`, capture at +75s):
+
+- the SecureRandom stub hits are **gone** (12 → 0).
+- the spinner still persists; capture /tmp/k9sr.png shows
+  "Looking up configuration…" unchanged.
+- `STUBDBG` still shows one
+  `Thread$UncaughtExceptionHandler.uncaughtException` hit — a worker
+  thread dies.
+
+**The dying exception is now identified** (`OVELO_TRACE_THROW=1` probe,
+/tmp/k9tt.log, 46 recomposition-related throws):
+
+```
+[throw] Lkotlin/ResultKt;.throwOnFailure +0009 -> guest throwable
+  Landroidx/compose/runtime/ForgottenCoroutineScopeException;:
+  "The coroutine scope left the composition"
+[throw] Landroidx/compose/runtime/Recomposer$recompositionRunner$2$2;.invokeSuspend +0642
+[throw] Landroidx/compose/runtime/SnapshotStateKt__ProduceStateKt$produceState$1$1;.invokeSuspend +0069
+[throw] Lkotlinx/coroutines/flow/SafeFlow;.collect — the autodiscovery
+  flow collection dies inside produceState
+```
+
+`ForgottenCoroutineScopeException` is thrown by the recomposer into
+composition-owned coroutines when the composition scope is abandoned;
+on Android it is control flow absorbed by the coroutine machinery. Here
+it propagates through `BaseContinuationImpl.resumeWith` to uncaught,
+killing the worker and with it the entire autodiscovery chain — the
+same composition/coroutine-abandonment family as the cont.507
+composition-starvation leaf (sleepers never re-enter ready;
+recomposition batched 30-80s late). **Deferred to the parallel lane
+with exact evidence**: post-fix acceptance = the flow collection in
+`produceState` either completes (autodiscovery error screen for
+example.com within seconds) or is cancelled with an absorbed
+`CancellationException` — never uncaught. The K-9 probe script
+/tmp/k9next.txt + `OVELO_TRACE_THROW=1` reproduces in ~80s.
+
+**What is NOT the blocker any more**: SecureRandom (fixed above). TLS
+entropy, DNS, and socket paths have not been reached yet — the chain
+dies in coroutine machinery before any network I/O.
