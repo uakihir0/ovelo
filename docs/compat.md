@@ -14091,3 +14091,20 @@ New leaf surfaced underneath: j$ DateTimeFormatter fails to parse even
 plain ISO dates ('2026-05-11' at index 0, in wikipedia's announcement
 coroutine). Not locale-obvious; needs a focused repro. This is the
 next systemic java.time item.
+
+
+## Cont.326 — binaryeye closure: ComponentName pseudo read (49th PR)
+
+The final non-structural crasher. `getServiceInfo` in the CLI minted
+bare ServiceInfo objects because the component-name extraction read
+`ComponentName.mClass` as a dex field — but host-minted ComponentNames
+store their pieces in pseudo slots (P_DATA = class), so `want` was
+always `None` and the lookup fell through to `is_none_or` matching the
+FIRST manifest entry (wrong component, no meta-data). Reading the
+pseudo first fixes the whole chain: extraction now yields
+`androidx.camera.core.impl.MetadataHolderService`, mint_info attaches
+the meta-data bundle, and CameraX proceeds into real camera
+enumeration (the remaining `Set.iterator()` NPE is camera2 hardware
+emulation depth — CameraX's own retry loop handles it, no crash).
+**binaryeye crashes 5→0; the entire 47-app catalog is now crash-free
+at boot except translator (JNA native, structural).**
