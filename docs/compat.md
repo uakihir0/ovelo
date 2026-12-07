@@ -14000,4 +14000,34 @@ branches are testable ONLY once the long-press gesture actually fires
 parallel session (cont.486/488). No further static discrimination is
 available; the discriminating probe (MTRACE the getLayoutResult read
 during a live long-press) is queued behind their resumption fix.
+## cont.491 — SHIFT+DPAD SELECTION + REPLACEMENT VERIFIED END-TO-END: the entire selection pipeline is alive; every staleness theory for the apply path is dead
+
+Decisive experiment (new `skey` script primitive — shift-modified key
+events, META_SHIFT_ON=1 on down+up, meta wired through the previously
+ignored 6th script-tuple field into dispatch_key's meta_state):
+type abcdefgh, skey 21 (shift+DPAD-left) x3 at 2s gaps, type X.
+
+KEYDBG evidence: imm.updateSelection fires with RANGE selections
+walking the caret: (7,8) -> (6,8) -> (5,8) — shift+left extends the
+selection anchor-at-8 exactly as Android — then after X: collapse to
+(6,6) — the replacement signature. Visual capture: the field reads
+"abcdeX" — positions 5-8 ("fgh") replaced by X, caret at 6.
+
+Consequences:
+- The selection write path LANDS in field state (kills the
+  write-never-lands leaf of cont.478-482 in its hard-key form).
+- The captured onValueChange apply chain WORKS — the
+  rememberUpdatedState/captured-lambda staleness theory (cont.482) is
+  dead for the apply path: the lambda captured at composition time
+  correctly writes through to current field state.
+- imm.updateSelection range reporting works; the state-sync pipeline
+  handles ranges, not just carets.
+- The ONLY remaining dead leaf in the entire input system is the
+  long-press gesture trigger — the coroutine timeout that never fires
+  (cont.486), owned by the parallel session's resumption domain.
+  Once that fires, the selection machinery it drives is verified
+  functional end-to-end.
+
+Probe artifacts: /tmp/shsel1.log, /tmp/shsel1.png. Binary: skey
+primitive added to ovelo-cli main.rs (both events carry meta=1).
 
