@@ -2407,7 +2407,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 if units >= start {
                     span.push(ch);
                 }
-                units += ch.len_utf16();
+                units += ovelo_dex::read::char_unit_len(ch);
             }
             let w = measure_text(&span, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
@@ -2472,11 +2472,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                             let w = measure_text(&ch.to_string(), size);
                             let u = (units - lo) as i32;
                             let _ = vm.aput(*mh, u, V::F32(w));
-                            if ch.len_utf16() == 2 {
+                            if ovelo_dex::read::char_unit_len(ch) == 2 {
                                 let _ = vm.aput(*mh, u + 1, V::F32(0.0));
                             }
                         }
-                        units += ch.len_utf16();
+                        units += ovelo_dex::read::char_unit_len(ch);
                     }
                 }
             }

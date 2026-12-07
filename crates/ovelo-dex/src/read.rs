@@ -234,6 +234,19 @@ pub fn utf16_units(s: &str) -> Vec<u16> {
     out
 }
 
+/// UTF-16 unit count of one internal-representation char: escaped
+/// surrogates (plane-15 PUA) count as ONE unit — the original dex value —
+/// while genuine astral scalars count as two. Use this everywhere instead
+/// of `char::len_utf16`, which counts escapes as 2 and diverges.
+pub fn char_unit_len(c: char) -> usize {
+    let v = c as u32;
+    if (0xF0000..=0xF07FF).contains(&v) {
+        1
+    } else {
+        c.len_utf16()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

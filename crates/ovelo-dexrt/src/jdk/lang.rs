@@ -984,7 +984,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         byte = bi;
                         break;
                     }
-                    units += c.len_utf16();
+                    units += ovelo_dex::read::char_unit_len(c);
                 }
                 byte
             };
@@ -1032,7 +1032,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     if units >= uidx {
                         return bi;
                     }
-                    units += c.len_utf16();
+                    units += ovelo_dex::read::char_unit_len(c);
                 }
                 t.len()
             };
@@ -1284,7 +1284,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             if units >= uidx {
                                 return bi;
                             }
-                            units += c.len_utf16();
+                            units += ovelo_dex::read::char_unit_len(c);
                         }
                         t.len()
                     };
@@ -1578,7 +1578,7 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
 fn u16_lower(u: u16) -> u16 {
     char::from_u32(u as u32)
         .and_then(|c| c.to_lowercase().next())
-        .map(|c| if c.len_utf16() == 1 { c as u16 } else { u })
+        .map(|c| if ovelo_dex::read::char_unit_len(c) == 1 { c as u16 } else { u })
         .unwrap_or(u)
 }
 
@@ -1591,7 +1591,7 @@ fn utf16_byte(t: &str, uidx: usize) -> usize {
         if units >= uidx {
             return bi;
         }
-        units += c.len_utf16();
+        units += ovelo_dex::read::char_unit_len(c);
     }
     t.len()
 }

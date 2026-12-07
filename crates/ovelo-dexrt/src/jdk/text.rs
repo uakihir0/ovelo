@@ -1104,7 +1104,7 @@ fn bi_word_boundaries(vm: &Vm, this: u32) -> Vec<i64> {
     let mut first = true;
     for ch in text.chars() {
         let lead = units;
-        units += ch.len_utf16() as i64;
+        units += ovelo_dex::read::char_unit_len(ch) as i64;
         let alnum = ch.is_alphanumeric();
         if !first && alnum != prev_alnum {
             out.push(lead);
@@ -1253,8 +1253,8 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         // inside a surrogate pair.
                         let mut w = Vec::new();
                         for ch in text.chars() {
-                            w.push(ch.len_utf16() as i64);
-                            if ch.len_utf16() == 2 {
+                            w.push(ovelo_dex::read::char_unit_len(ch) as i64);
+                            if ovelo_dex::read::char_unit_len(ch) == 2 {
                                 w.push(0);
                             }
                         }
@@ -1286,8 +1286,8 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     {
                         let mut u = 0i64;
                         for ch in text.chars() {
-                            widths.insert(u, ch.len_utf16() as i64);
-                            u += ch.len_utf16() as i64;
+                            widths.insert(u, ovelo_dex::read::char_unit_len(ch) as i64);
+                            u += ovelo_dex::read::char_unit_len(ch) as i64;
                         }
                     }
                     // find the lead-unit position preceding pos

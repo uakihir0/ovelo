@@ -1422,7 +1422,7 @@ fn utf16_span(t: &str, lo: usize, hi: usize) -> String {
         if units >= lo {
             out.push(ch);
         }
-        units += ch.len_utf16();
+        units += ovelo_dex::read::char_unit_len(ch);
     }
     out
 }
@@ -4411,10 +4411,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     let mut units = 0usize;
                     let mut idx = 0usize;
                     for c in text.chars() {
-                        if units + c.len_utf16() > u {
+                        if units + ovelo_dex::read::char_unit_len(c) > u {
                             break;
                         }
-                        units += c.len_utf16();
+                        units += ovelo_dex::read::char_unit_len(c);
                         idx += 1;
                     }
                     idx
@@ -4500,7 +4500,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if text.is_ascii() {
                         scalar as i32
                     } else {
-                        text.chars().take(scalar).map(|c| c.len_utf16()).sum::<usize>() as i32
+                        text.chars().take(scalar).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
                     }
                 }
                 _ => -1,
@@ -4518,10 +4518,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let mut units = 0usize;
                 let mut idx = 0usize;
                 for c in text.chars() {
-                    if units + c.len_utf16() > u {
+                    if units + ovelo_dex::read::char_unit_len(c) > u {
                         break;
                     }
-                    units += c.len_utf16();
+                    units += ovelo_dex::read::char_unit_len(c);
                     idx += 1;
                 }
                 idx
@@ -4534,7 +4534,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 lo as i32
             } else {
-                text.chars().take(lo).map(|c| c.len_utf16()).sum::<usize>() as i32
+                text.chars().take(lo).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -4542,7 +4542,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 hi as i32
             } else {
-                text.chars().take(hi).map(|c| c.len_utf16()).sum::<usize>() as i32
+                text.chars().take(hi).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -6953,7 +6953,7 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
             let mut used_units = 0usize;
             let mut used_bytes = 0usize;
             for ch in text.chars() {
-                let char_units = ch.len_utf16();
+                let char_units = ovelo_dex::read::char_unit_len(ch);
                 if used_units + char_units > wrote {
                     break;
                 }

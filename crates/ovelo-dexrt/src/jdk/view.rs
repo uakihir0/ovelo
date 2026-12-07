@@ -16440,7 +16440,7 @@ fn dispatch_key_inner(
                     if acc >= target {
                         return i;
                     }
-                    acc += c.len_utf16() as i32;
+                    acc += ovelo_dex::read::char_unit_len(c) as i32;
                     if acc > target {
                         return i + 1;
                     }
@@ -16461,7 +16461,7 @@ fn dispatch_key_inner(
             };
             let mut lo = u16_to_char(ss.min(se));
             let mut hi = u16_to_char(ss.max(se));
-            let utf16_of = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as i32).sum::<i32>();
+            let utf16_of = |cs: &[char]| cs.iter().map(|c| ovelo_dex::read::char_unit_len(*c) as i32).sum::<i32>();
             // Notification positions are tracked in original-text char
             // units and converted to utf16 after the mutation — the
             // removed span differs per edit kind (selection range, the
@@ -16607,7 +16607,7 @@ fn dispatch_key_inner(
                 // collapses to its near edge instead of moving.
                 let len_chars = chars.len();
                 let u16_pos = |ci: usize, cs: &[char]| {
-                    cs[..ci].iter().map(|c| c.len_utf16() as i32).sum::<i32>()
+                    cs[..ci].iter().map(|c| ovelo_dex::read::char_unit_len(*c) as i32).sum::<i32>()
                 };
                 let collapsed = hi == lo;
                 let pos = match keycode {
