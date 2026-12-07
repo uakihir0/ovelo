@@ -709,7 +709,12 @@ extern "C" fn sh_pthread_create(
             let tcb = guest_tcb();
             let mut old: usize;
             core::arch::asm!("mrs {}, tpidr_el0", out(reg) old);
-            *tcb.add(SLOT_HOST_TPIDR) = old as u64;
+            // Same guard as with_guest_tls_at: a small value here is a
+            // clobbered TPIDR, never a real host pointer — saving it
+            // would make every later thunk swap reinstall the garbage.
+            if old >= 0x1000 {
+                *tcb.add(SLOT_HOST_TPIDR) = old as u64;
+            }
             core::arch::asm!("msr tpidr_el0, {t}", t = in(reg) tcb as usize);
             TLS_TRACE[10].store(tcb as usize as u64, std::sync::atomic::Ordering::Relaxed);
             let f: extern "C" fn(usize) -> usize = std::mem::transmute(entry);
@@ -1273,7 +1278,13 @@ unsafe fn heal_tls_fault(si: usize, insn: u32, mc: *mut u8) -> bool {
         // only this register leaves TPIDR smashed, so every later TLS
         // read faults again (thousands of signal round-trips) or reads
         // silently wrong data when the smashed value happens to map.
-        core::arch::asm!("msr tpidr_el0, {}", in(reg) restore);
+        // Never install a small value: real TPIDRs (host or guest TCB)
+        // are always large pointers — a small `restore` is itself the
+        // clobbered garbage propagating through the TCB slot, and
+        // writing it re-smashes the register the heal is meant to fix.
+        if restore >= 0x1000 {
+            core::arch::asm!("msr tpidr_el0, {}", in(reg) restore);
+        }
         if x18_heal {
             // x18 is the TLS carrier — always the real TCB, never the
             // scribble quarantine.
