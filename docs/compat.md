@@ -14612,6 +14612,7 @@ do not persist, or the iget reads a different field identity. This is
 the same user-visible chain family as #640 (every appcompat activity
 initializes without its attachBaseContext customizations).
 
+
 ## cont.535 — guest-catchable NameNotFoundException: the appcompat Boolean leaf closed
 The cont.529 open leaf is resolved, and the mechanism turned out one
 level deeper than the static-field hypothesis: appcompat's
