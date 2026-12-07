@@ -14438,3 +14438,14 @@ not acceleratable host surface), the known KClass reflection cluster
 correctness units exist on current main; remaining census opportunity
 is performance-only and items stay as previously classified. Recorded
 per cont.327 procedure without reopening dismissed items.
+
+## cont.505 — gates re-verified 7/7 green on newest main incl. parallel fragment-lifecycle commits
+
+Rebased onto github/main with the parallel session's fragment view
+lifecycle owner fixes (ce0eaf04, a9d25381) and re-ran the full gate
+suite: canonical-sweep 4/4 byte-identical, typing, del, backspace,
+selection, notes-typing, notes-persist — 7/7 PASS, exit 0. The
+fragment-lifecycle work causes no interaction regressions. Parallel
+lane still mid-debug on the coroutine collector resumption leaf
+(their cont.512-515) — composition starvation and long-press selection
+remain gated on that landing; re-probes are ready.
