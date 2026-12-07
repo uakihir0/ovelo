@@ -22009,6 +22009,48 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 mod tests {
     use super::*;
 
+    // Failing-first regression for the cont.522-524 census fixes:
+    // pre-fix each of these fell to the fallthrough — isLaidOut answered
+    // hardcoded false, getMatrix fabricated a contentless shell.
+    #[test]
+    fn census_view_getters_are_faithful_not_shells() {
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        // isLaidOut: false before layout, true once layout() owns the frame.
+        let Ok(r) = crate::jdk::call(&mut vm, "Landroid/view/View;", "isLaidOut", "()Z", &[V::Ref(v)])
+        else {
+            panic!("isLaidOut dispatch failed")
+        };
+        assert!(matches!(r, Some(Some(V::I32(0)))), "pre-layout view must not report laid out, got {r:?}");
+        pseudo_set(&mut vm, v, P_LAYOUT_DONE, V::I32(1));
+        let Ok(r) = crate::jdk::call(&mut vm, "Landroid/view/View;", "isLaidOut", "()Z", &[V::Ref(v)])
+        else {
+            panic!("isLaidOut dispatch failed")
+        };
+        assert!(matches!(r, Some(Some(V::I32(1)))), "laid-out view must report laid out, got {r:?}");
+        // getMatrix: a real host Matrix reading as identity.
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getMatrix",
+            "()Landroid/graphics/Matrix;",
+            &[V::Ref(v)],
+        ) else {
+            panic!("getMatrix dispatch failed")
+        };
+        let Some(Some(V::Ref(m))) = r else {
+            panic!("getMatrix must return a non-null matrix, got {r:?}")
+        };
+        let Ok(id) = crate::jdk::call(&mut vm, "Landroid/graphics/Matrix;", "isIdentity", "()Z", &[V::Ref(m)])
+        else {
+            panic!("isIdentity dispatch failed")
+        };
+        assert!(
+            matches!(id, Some(Some(V::I32(1)))),
+            "an untransformed view's matrix must read as identity, got {id:?}"
+        );
+    }
+
     #[test]
     fn collapse_dampener_ignores_preseed() {
         // kp485 regression: the AT_MOST-640 raw-spec preseed must not block
