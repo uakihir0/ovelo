@@ -4333,6 +4333,26 @@ impl Vm {
         )
     }
 
+    /// Second census batch (cont.492): the growth suspects the first
+    /// batch did not cover — executor/callback/coroutine-adjacent tables.
+    pub fn memdbg_counts2(&self) -> [(usize, &'static str); 12] {
+        let eq: usize = self.executor_queues.values().map(|q| q.len()).sum();
+        [
+            (eq, "executor_queued"),
+            (self.executor_active.len(), "executor_active"),
+            (self.runnable_posts.len(), "runnable_posts"),
+            (self.runnable_executor.len(), "runnable_executor"),
+            (self.fired_frame_cbs.len(), "fired_frame_cbs"),
+            (self.recent_frame_cbs.len(), "recent_frame_cbs"),
+            (self.sleep_until.len(), "sleep_until"),
+            (self.worker_coroutines.len(), "worker_coroutines"),
+            (self.snapfast_vals.len(), "snapfast_vals"),
+            (self.unsafe_offsets.len(), "unsafe_offsets"),
+            (self.pending_host_retry.len(), "pending_host_retry"),
+            (self.recreate_counts.len(), "recreate_counts"),
+        ]
+    }
+
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
