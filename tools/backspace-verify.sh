@@ -30,7 +30,14 @@ spec = importlib.util.spec_from_file_location('td','tools/typing-detect.py')
 td = importlib.util.module_from_spec(spec); spec.loader.exec_module(td)
 w,h,ch,rows = td.png_rows(sys.argv[1])
 best=0
-for y in range(406, min(418,h)):
+# dual-generation bands (cont.513): post-recomposition text row y390-423,
+# pre-recomposition row y494-530 — the layout exists in either state
+# depending on whether the delayed recomposition has landed at capture
+# time (cont.507). Scanning only the post-recomp rows misread pre-recomp
+# frames as harness failures.
+for y in [y for y in range(390, 423)] + [y for y in range(494, 530)]:
+    if y >= h:
+        continue
     for x in range(100, 420):
         o=x*ch
         if ch>=3 and rows[y][o]+rows[y][o+1]+rows[y][o+2]>420:
