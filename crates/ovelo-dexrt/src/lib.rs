@@ -7407,7 +7407,10 @@ impl Vm {
                             }
                         }
                     }
-                    return r;
+                    if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
+                            eprintln!("[visdbg] host-override RETURN midx-desc={} recv={:?}", self.describe_method(midx), args.first());
+                        }
+                        return r;
                 }
                 // Guest code re-entering the same registered callback
                 // (attach → onAttachedToWindow → setContent → addView)
@@ -12910,6 +12913,65 @@ mod tests {
         );
         let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
         assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
+    #[test]
+    fn view_setvisibility_bisect_with_dex_instance_receiver() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LDexView;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let ih = vm.instantiate("LDexView;").expect("instance");
+        let args = [V::Ref(ih), V::I32(8)];
+        let cls = "Landroid/view/View;";
+        let nm = "setVisibility";
+        let sg = "(I)V";
+        let mut claimant = "none";
+        macro_rules! probe {
+            ($label:expr, $m:expr) => {
+                if claimant == "none" {
+                    if let Ok(Some(_)) = $m(&mut vm, cls, nm, sg, &args) {
+                        claimant = $label;
+                    }
+                }
+            };
+        }
+        probe!("universal", crate::jdk::universal);
+        probe!("math", crate::jdk::math::call);
+        probe!("lang", crate::jdk::lang::call);
+        probe!("util", crate::jdk::util::call);
+        probe!("text", crate::jdk::text::call);
+        probe!("collect", crate::jdk::collect::call);
+        probe!("io", crate::jdk::io::call);
+        probe!("time", crate::jdk::time::call);
+        probe!("android", crate::jdk::android::call);
+        eprintln!("[bisect] claimant={claimant}");
+        let r = crate::jdk::call(&mut vm, cls, nm, sg, &args);
+        assert!(matches!(r, Ok(Some(_))), "jdk::call must implement");
+        let vis = crate::jdk::pseudo_get(&vm, ih, crate::jdk::view::P_VIS);
+        assert_eq!(
+            vis,
+            Some(V::I32(8)),
+            "P_VIS must be 8 for instance receiver (claimant={claimant})"
+        );
     }
 
     #[test]

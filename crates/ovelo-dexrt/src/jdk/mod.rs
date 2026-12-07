@@ -6,7 +6,7 @@
 //! `dexrt.invoke.unresolved`).
 
 pub(crate) mod android;
-mod collect;
+pub(crate) mod collect;
 pub(crate) mod db;
 pub(crate) mod gfx;
 pub(crate) mod gl;
@@ -14,11 +14,11 @@ pub(crate) mod http;
 pub(crate) mod io;
 pub(crate) mod kser;
 pub(crate) mod lang;
-mod math;
+pub(crate) mod math;
 mod rx;
-mod text;
+pub(crate) mod text;
 pub(crate) mod time;
-mod util;
+pub(crate) mod util;
 pub(crate) mod vector;
 pub(crate) mod view;
 pub(crate) mod xml;
@@ -2761,7 +2761,7 @@ pub(crate) fn call(
 }
 
 /// Methods that mean the same thing on every object.
-fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
         let v = match args.first() {
             Some(V::Ref(h)) => match vm.heap.get(*h) {
