@@ -14692,3 +14692,12 @@ Sudoku (the third census app): frame 7860→8220 every bin byte-identical
 120→7860 growth (+13..+301 across bins) is one-time warmup (glyph and
 layout caches) — no ongoing leak. All three representative apps now
 verified byte-flat post-fix.
+
+## 2026-12-07 verification batch (build 635790b9 + merges)
+
+- **krasilnikov.alexey.cryptopass** — PASS: password-generation form fully renders (Secret/Username/URL fields, length slider with value 25, "Secret is empty" state message), zero exceptions. Evidence: docs/app-screenshots/krasilnikov.alexey.cryptopass-2026-12-07-form.png
+- **io.github.ronynn.karui** — PARTIAL: "INITIALIZING RONYNN OS" boot screen renders on dark background, zero exceptions; boot does not complete within the 25s window.
+- **dev.scarf.gc** — PARTIAL: PIN entry screen renders ("Pin gc" field), zero exceptions.
+- **live.fourthepeople.keeply** — FAIL-open: beige blank, zero exceptions — compose/coroutine leaf family.
+- **im.vector.app (Element)** — blank; only exception is WebRTC EglUtils EGL-config (non-fatal log) — content blocked by the compose/coroutine leaf; EGL config emulation needed eventually for calls.
+- Variance-classified batch (25s probes): S.N.A.K.E, ac.stresa.uturn, anupam.acrylic, app.solyto, app.tally.expenses, app.varlorg.unote, codes.swee.diceapp, com.angrydoughnuts.android.alarmclock, com.ath0.rpn, com.beemdevelopment.aegis, com.biotstoiq.hayago, com.bobek.compass, com.bombfork.opensecretsanta, com.chessclock.android all render content (pixel variance 736-11898 in the window region).
