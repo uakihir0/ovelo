@@ -15877,3 +15877,24 @@ Post-cont.551 gate investigation with exact evidence:
 - Investigation artifact: two captures of the collapsed state are
   byte-similar (87538/85722B) — the collapsed composition is static,
   no further recomposition happens after the initial frame.
+
+### cont.553 — voicerecorder gate failure ROOT-CONFIRMED: pre-tap boot composition collapse (deferred to composition lane)
+
+Decisive before/after evidence: a boot with the mic tap delayed to 40s
+shows the collapsed layout (no mic FAB, tab bar pulled up, empty
+content) **already at 35s — before any tap** (/tmp/vr-pretap.png). The
+collapse is a boot-time composition failure of the recorder fragment,
+not input-dispatch, not the measure-exactness change (bisect-negative),
+not the format consolidation (post-fix persistence). The mic button
+never exists in collapsed boots, so no tap can start a session — the
+gate cannot pass until composition completes reliably. Same-boot
+variance confirmed: a no-input boot of the same binary composed the
+correct idle layout (mic FAB present) at 30s.
+
+Gate status with this evidence: **7/8 green** — canonical-sweep 4/4,
+typing, del, backspace, selection (retry discriminator working as
+designed: first-run timing flake FAIL, retry PASS), notes-typing,
+notes-persist. voicerecorder blocked on the composition-completion
+leaf, parallel-lane-owned (cont.589-597+ active measure/composition
+rewrite chain). dexrt 324/324 (df_format semantics coverage added),
+framework 26/26, workspace 460/460.
