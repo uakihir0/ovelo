@@ -4572,3 +4572,19 @@ STRIKING CORRELATION: tls_site_id values are jni_call=1, call_native=2 — and t
 - RESUME-PATH THEORY: first minor fault → segv-heal/skipcall patches mc and resumes → resume writes wrong small TPIDR either directly (1276 with bad restore) or via mc register context. The canary fault in argon2 would then be a SECOND-ORDER fault — the original sin happened earlier. Check: do earlier [segv-heal]/[segv-skipcall] lines appear before the fatal [segv] in probe logs? If yes, the heal input values are the crime scene.
 - tramp (713) saves host TPIDR to SLOT_HOST_TPIDR WITHOUT the <0x1000 guard that with_guest_tls_at (567) has — if a thread enters tramp with already-clobbered TPIDR, the garbage propagates into the slot and every later env-thunk swap reinstalls it. Cheap hardening regardless of root cause: apply the same >=0x1000 guard in tramp.
 NEXT CONCRETE STEPS: (1) probe capturing whether [segv-heal]/[segv-skipcall] precede the fatal fault; (2) audit thunk asm at 963 register setup; (3) add >=0x1000 guard in tramp (hardening, correct regardless); (4) consider logging TPIDR value at fill-segment-relevant checkpoints via OVELO_TLSSTEP.
+
+## cont.597 — S.N.A.K.E black-surface resolved: float-array bit reinterpretation (2026-12-08)
+
+S.N.A.K.E is a multi-touch drawing toy (La/c custom View, onDraw draws per-segment
+quadTo paths with fading alpha). The black screen was CORRECT initial behavior —
+trails only appear on touch. Investigation chain: input reached the dex onTouchEvent
+override (touchdbg), onDraw produced up to 81 recorded ops (drawdbg), replay ran
+(replaydbg) — but every paint argb was black-with-fading-alpha.
+
+Root cause: `Color.HSVToColor` read the hsv array with `f64v` — but dalvik registers
+are untyped 32-bit slots, so array elements stored via `const/high16` + `aput` arrive
+as raw float BITS in V::I32 (s=v=1065353200 = bits of 1.0f). The huge saturation/value
+collapsed the HSV math to black. Fix: `flt_bits` helper reinterprets I32 bits as f32
+(same pattern as gfx.rs:4432) in HSVToColor and the shared `float_array_values` reader.
+Affects every app passing const-built float arrays (colors, matrices, animators).
+Evidence: docs/app-screenshots/snake-working-*/ — green tapering trail along drag.

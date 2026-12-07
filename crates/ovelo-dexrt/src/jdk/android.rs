@@ -52,6 +52,21 @@ fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
 
+/// Logical-float read of a dex value: dalvik registers are untyped
+/// 32-bit slots, so a float stored through `const/high16` + `aput`
+/// arrives as raw bits in V::I32 rather than V::F32. Reinterpreting the
+/// bits is the correct dalvik semantics (gfx.rs uses the same pattern);
+/// genuine float-typed values pass through unchanged.
+pub(crate) fn flt_bits(v: V) -> f32 {
+    match v {
+        V::F32(f) => f,
+        V::I32(bits) => f32::from_bits(bits as u32),
+        V::I64(bits) => f64::from_bits(bits as u64) as f32,
+        V::F64(f) => f as f32,
+        _ => 0.0,
+    }
+}
+
 pub(crate) fn async_task_cancelled(vm: &Vm, this: u32) -> bool {
     pseudo_get(vm, this, P_TASK_CANCELLED)
         .map(i32v)
@@ -1278,7 +1293,7 @@ pub(crate) struct AnimState {
 fn float_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
     match vm.heap.get(h) {
         Some(Obj::Array { data, .. }) => {
-            let out: Vec<f32> = data.iter().map(|v| f64v(*v) as f32).collect();
+            let out: Vec<f32> = data.iter().map(|v| flt_bits(*v)).collect();
             Some(out)
         }
         _ => None,
@@ -18137,6 +18152,9 @@ fn graphics_call(
         ("Landroid/graphics/drawable/Drawable;", "isStateful") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
+            if crate::dbg_flag("OVELO_COLORDBG") && name == "argb" {
+                eprintln!("[colordbg] argb args={:?}", args);
+            }
             let (a, r, g, b) = if name == "argb" && args.len() >= 4 {
                 (i32v(args[0]), i32v(args[1]), i32v(args[2]), i32v(args[3]))
             } else {
@@ -18206,7 +18224,7 @@ fn graphics_call(
             let (h, s, v) = match args.get(arr_i) {
                 Some(V::Ref(ah)) => match vm.heap.get(*ah) {
                     Some(Obj::Array { data, .. }) => {
-                        let f = |i: usize| data.get(i).map(|x| f64v(*x) as f32).unwrap_or(0.0);
+                        let f = |i: usize| data.get(i).map(|x| flt_bits(*x)).unwrap_or(0.0);
                         (f(0), f(1), f(2))
                     }
                     _ => (0.0, 0.0, 0.0),
@@ -18227,6 +18245,9 @@ fn graphics_call(
             };
             let ch = |w: f32| ((w + m) * 255.0 + 0.5) as u32 & 0xff;
             let out = (alpha << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b);
+            if crate::dbg_flag("OVELO_COLORDBG") {
+                eprintln!("[colordbg] HSVToColor h={h} s={s} v={v} alpha={alpha} -> {out:#x}");
+            }
             Some(Some(V::I32(out as i32)))
         }
         ("Landroid/graphics/Color;", "colorToHSV") => {
