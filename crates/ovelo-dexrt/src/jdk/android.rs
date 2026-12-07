@@ -1900,6 +1900,10 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::Empty,
             ))),
+            // Registration is system-dialer plumbing the host does not
+            // have — absorbed so VoIP setup paths complete (linphone).
+            "registerPhoneAccount" | "unregisterPhoneAccount" => Some(None),
+            "isInCall" | "isInManagedCall" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/accounts/Account;" {
@@ -3087,6 +3091,19 @@ pub(crate) fn call(
         // Telecom registration parcels — account handles only feed the
         // system dialer on Android, so builders carry and products freeze.
         match name {
+            "builder" => Some(Some(host(
+                vm,
+                "Landroid/telecom/PhoneAccount$Builder;",
+                HostState::Empty,
+            ))),
+            "registerPhoneAccount" | "unregisterPhoneAccount" | "registerConnectionManager"
+            | "isInCall" | "isInManagedCall" => {
+                if name.starts_with("is") {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
             "build" | "create" => Some(Some(host(vm, class, HostState::Empty))),
             _ if name.starts_with("set") || name == "<init>" => {
                 if name == "<init>" {
@@ -3473,6 +3490,7 @@ pub(crate) fn call(
         match name {
             // Standard contrast — 0.0 is the platform default (1.0 is max).
             "getContrast" => Some(Some(V::F32(0.0))),
+            "setApplicationNightMode" | "setNightMode" | "setNightModeCustomType" => Some(None),
             "getNightMode" => Some(Some(V::I32(1))),
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,

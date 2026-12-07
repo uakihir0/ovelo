@@ -15175,3 +15175,14 @@ reach IntroActivity) — the application-rooted chain can never satisfy
 the FragmentActivity walk. Next probe: who mints application-rooted
 appcompat wrappers during startup (creation-site trace). The env-gated
 OVELO_BASEDBG trace flag ships in this commit for that.
+
+### TelecomManager registration absorb + UiModeManager night-mode (cont.534)
+
+linphone framework-tail closure: registerPhoneAccount/unregister absorb
+(no system dialer exists), isInCall family false, UiModeManager
+setApplicationNightMode absorb, PhoneAccount.builder static mints.
+linphone now reports zero framework stubs — the only residuals are the
+linphone-core native SDK methods, structural to every JNI-family app.
+Note the branch-ordering trap: an exact-class TelecomManager dispatch at
+the top of android.rs shadows any later prefix branch — new absorbs for
+an exactly-dispatched class belong in the exact branch.
