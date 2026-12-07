@@ -14075,3 +14075,19 @@ ClassCastException — surfaced now because the interface-resolution fix
 or not, check-cast validates the array type. Fixed to arr("I").
 phyphox boots clean; 47-app census otherwise shows only the known
 binaryeye/translator structural crashers.
+
+cont.339 — timezone database absence: fixed-offset host zone id
+
+Desugared java.time ships in apps without any tzdb (verified: wikipedia
+apk has zero tzdb entries anywhere), so ZoneId.systemDefault() died
+with "Unknown time-zone ID: Asia/Tokyo" and silently killed worker
+threads. The host-zone TimeZone object now carries a fixed-offset
+GMT±HH:MM id — j$ parses those without the database, and java.util
+stays DST-correct because host-zone offsets resolve live through libc
+independent of the label. wikipedia: zero timezone exceptions, zero
+crashes, 300 tests pass.
+
+New leaf surfaced underneath: j$ DateTimeFormatter fails to parse even
+plain ISO dates ('2026-05-11' at index 0, in wikipedia's announcement
+coroutine). Not locale-obvious; needs a focused repro. This is the
+next systemic java.time item.
