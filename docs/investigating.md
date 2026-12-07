@@ -4096,3 +4096,20 @@ construction/coroutine-start leaf is independent of the JNI-freeze starvation.
 
 cont.473 — VM-LOCK DEADLOCK ROOT CAUSE + FIX: reading jni.rs vm_lock/without_vm_lock confirmed the mechanism — the interpreter's recursive VM mutex levels are held by guards on the SUSPENDED coroutine stack, so during an offload wait the mutex never becomes unowned; any JNI env callback from the native (argon2 does them even in init) blocks forever acquiring vm_lock — the exact stall observed. FIX: wrap the offload wait loop in without_vm_lock (the same release/re-acquire machinery call_native uses) — releases all levels for the suspension window, re-acquires on completion. Built clean. kp449 post-restart probe inconclusive (startup scan phase burned 150s without reaching the first offload — /tmp was wiped by the restart, input script recreated, kp450 launched with 280s budget). Watch: if kp450 still stalls in the scan phase, the scan itself may be a NEW regression or just slow-start variance — compare against kp446 timings.
 >>>>>>> origin/main
+
+## cont.479 (this session): worker chain dies between WorkLauncher.startWork and Processor.startWork
+MTRACE probes on the fresh-sync path (method-entry tracer, no host WorkManager
+machinery — androidx.work is pure dex here): chain verified firing in order —
+updateNow → enqueue → Schedulers.schedule (5x) → executeOnTaskThread (4x) →
+WorkLauncher.startWork (2x) → **then nothing**: Processor.startWork never fires,
+WorkerWrapper never constructed, WorkerFactory never runs. The break sits exactly
+in the serial-task-executor drain or the StartWork runnable handoff: tasks are
+posted to the executor but the drain loop that would invoke Processor.startWork
+never executes. This matches the coroutine/executor starvation leaf the parallel
+sessions are working — the serializing executor chains runnables through
+re-entrant drain logic. Discriminating next probe: trace Runnable.run /
+SerialExecutor / the backing ThreadPoolExecutor execution to see whether posted
+tasks execute at all or the drain itself never resumes. NOTE: guest throwable
+constructor messages now populate the host detail slot (commit after cont.479) —
+uncaught-report stderr lines print real exception messages, which unblocks the
+chompass protobuf layer and general diagnosis.
