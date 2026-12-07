@@ -294,8 +294,8 @@ const P_MEASURING: u32 = 0xFFFD_FFB2;
 // AT_MOST-640 preseed blocked the correct 64px measure as a "collapse" and
 // the toolbar ballooned over the whole screen).
 const P_MEAS_REAL: u32 = 0xFFFD_FFAE;
-const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
-const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
+pub(crate) const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
+pub(crate) const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;

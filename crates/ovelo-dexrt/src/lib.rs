@@ -13062,6 +13062,64 @@ mod tests {
     }
 
     #[test]
+    fn measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec() {
+        // Regression for the TIL width-collapse chain: once a view
+        // genuinely measures wide, a later setMeasuredDimension(0)
+        // from a degenerate re-measure pass must not store — the
+        // EXACTLY/0 passes in the solver re-measure chain otherwise
+        // cement the collapse. An EXACTLY-zero width spec is the one
+        // legitimate path to width zero.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let hv = crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let h = match hv {
+            V::Ref(h) => h,
+            _ => panic!("host view must be a ref"),
+        };
+        let setm = |vm: &mut Vm, w: i32, ht: i32| {
+            let args = [V::Ref(h), V::I32(w), V::I32(ht)];
+            let r = crate::jdk::call(vm, "Landroid/view/View;", "setMeasuredDimension", "(II)V", &args);
+            assert!(matches!(r, Ok(Some(_))), "setMeasuredDimension dispatch");
+        };
+        let width = |vm: &Vm| {
+            crate::jdk::pseudo_get(vm, h, crate::jdk::view::P_MEAS_W)
+                .map(|v| match v {
+                    V::I32(i) => i & 0x00FF_FFFF,
+                    _ => -1,
+                })
+                .unwrap_or(-1)
+        };
+        // Genuine large measurement first.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32 | 360));
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_HSPEC, V::I32(0x4000_0000u32 as i32 | 100));
+        setm(&mut vm, 360, 100);
+        assert_eq!(width(&vm), 360, "initial wide measure stores");
+        // Degenerate zero-width write under a NON-exactly-zero spec:
+        // rejected — width stays 360.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x8000_0000u32 as i32 | 304));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 360, "zero collapse must be rejected");
+        // Severe nonzero shrink also rejected.
+        setm(&mut vm, 12, 100);
+        assert_eq!(width(&vm), 360, "severe shrink must be rejected");
+        // Moderate shrink within the damper tolerance stores.
+        setm(&mut vm, 200, 100);
+        assert_eq!(width(&vm), 200, "moderate shrink stores");
+        // EXACTLY-zero spec: legitimate zero stores.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 0, "EXACTLY/0 spec zero is legitimate");
+    }
+
+    #[test]
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
             ext: false,
