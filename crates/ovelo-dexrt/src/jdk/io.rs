@@ -9356,6 +9356,55 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// AES-CTR: keystream is the ECB encryption of a big-endian counter
+/// starting at the IV, XORed into the input — a stream mode, so any
+/// input length is valid and padding never applies. Encryption and
+/// decryption are the same operation.
+fn aes_ctr_crypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let mut counter = [0u8; 16];
+    for i in 0..16 {
+        counter[i] = if i < iv.len() { iv[i] } else { 0 };
+    }
+    let mut out = Vec::with_capacity(data.len());
+    macro_rules! run {
+        ($cipher:expr) => {{
+            for chunk in data.chunks(16) {
+                let mut ks: [u8; 16] = counter;
+                let mut b = ks.into();
+                $cipher.encrypt_block(&mut b);
+                ks = b.into();
+                for (i, &byte) in chunk.iter().enumerate() {
+                    out.push(byte ^ ks[i]);
+                }
+                // Big-endian increment of the full 128-bit counter.
+                for i in (0..16).rev() {
+                    counter[i] = counter[i].wrapping_add(1);
+                    if counter[i] != 0 {
+                        break;
+                    }
+                }
+            }
+        }};
+    }
+    match key.len() {
+        16 => {
+            let c = aes::Aes128::new(key.into());
+            run!(c);
+        }
+        24 => {
+            let c = aes::Aes192::new(key.into());
+            run!(c);
+        }
+        32 => {
+            let c = aes::Aes256::new(key.into());
+            run!(c);
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
 /// Block-accurate AES for ECB/CBC with NoPadding or PKCS7 semantics.
 /// Tink's CMAC subkey derivation encrypts a single zero block through
 /// AES/ECB/NoPadding and requires exactly one block back — routing that
@@ -9861,7 +9910,9 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     let mode = parts.get(1).copied().unwrap_or("CBC");
                     let padding = parts.get(2).copied().unwrap_or("PKCS5PADDING");
                     let no_padding = padding.starts_with("NOPADDING");
-                    if mode == "ECB" || no_padding {
+                    if mode == "CTR" {
+                        aes_ctr_crypt(&key, &iv, &data).unwrap_or_default()
+                    } else if mode == "ECB" || no_padding {
                         match aes_block_crypt(&key, &iv, &data, encrypt, mode == "ECB", no_padding) {
                             Some(o) => o,
                             None => {
