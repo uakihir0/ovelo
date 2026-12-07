@@ -7428,6 +7428,16 @@ impl Vm {
                     },
                     _ => GX_NONE,
                 };
+                if crate::dbg_flag("OVELO_GETCLASSDBG") {
+                    let rd = match this {
+                        V::Ref(h) if h != 0 => self.heap.class_of(h)
+                            .and_then(|c| self.type_desc_of(c).ok())
+                            .unwrap_or_else(|| format!("host:{}", jdk::class_of(self, V::Ref(h)))),
+                        _ => "scalar".to_string(),
+                    };
+                    let cd = self.type_desc_of(ci).unwrap_or_else(|_| "???".to_string());
+                    eprintln!("[getclass] recv={} -> ci={} {}", rd, ci, cd);
+                }
                 Ok(Some(V::Ref(self.class_mirror(ci))))
             }
             ("Ljava/lang/String;", "length") => {
