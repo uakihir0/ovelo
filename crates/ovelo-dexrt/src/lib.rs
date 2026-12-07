@@ -13016,7 +13016,6 @@ mod tests {
     }
 
     #[test]
-||||||| d6986d93
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
             ext: false,
