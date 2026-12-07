@@ -14529,3 +14529,34 @@ retry. The del/sel detectors already scan dual bands from x95;
 backspace-verify is single-generation (y406-418) — passes today but
 carries the same latent misread risk when a capture lands in the
 pre-recomposition layout.
+
+## cont.528 — nio Files.readAllBytes/size implemented; fossbrowser onboarding + webview feature-gate chain decoded
+New-app onboarding (de.baumann.browser v147, first WebView-family app
+in the catalog) immediately surfaced a systemic io gap: Files exposed
+newInputStream/copy/move/exists but not the static convenience reads.
+Browsers and editors slurp small config files wholesale through
+readAllBytes — fossbrowser's settings chain read a config file, got
+nothing, and died in JSONObject construction. Implemented readAllBytes
+(→[B direct host read, same backing as newInputStream) and size.
+fossbrowser stubs 2→0; the JSON crash is gone.
+Underneath sits the structural WebView leaf, fully decoded for future
+work: androidx.webkit gates every compat call behind
+ApiFeature.isSupportedByWebView() → LAZY_HOLDER.WEBVIEW_APK_FEATURES ←
+WebViewGlueCommunicator.getFactory().getWebViewFeatures(). The factory
+chain: WebView.getWebViewClassLoader() (P+) → Class.forName of the
+chromium glue fetcher INSIDE the webview classloader → reflection
+createWebViewProviderFactory → InvocationHandler →
+BoundaryInterfaceReflectionUtil proxies. ovelo has no WebViewFactory
+surface at all, so ClassNotFoundException yields
+IncompatibleApkWebViewProviderFactory → empty feature set → every
+WebSettingsCompat call throws UnsupportedOperationException by design
+(uncaught in NinjaWebView.initPreferences → onCreate death). Faithful
+emulation requires: android.webkit.WebViewFactory surface,
+webview-classloader-scoped org.chromium.support_lib_boundary classes,
+and java.lang.reflect.Proxy-grade invocation-handler support — a
+multi-session structural project, same family as the missing web
+engine itself. Interim option documented but not taken: host-report a
+modern feature set (apps then exercise the stubbed WebSettings surface
+as no-ops) — rejected for now because it manufactures support claims
+the rendering surface cannot honor; revisit if a real WKWebView
+bridge ever lands.
