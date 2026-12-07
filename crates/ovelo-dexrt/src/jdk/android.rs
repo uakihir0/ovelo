@@ -7240,6 +7240,11 @@ pub(crate) fn call(
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
+            // AnimatorSet.Builder chaining — play() hand back the set
+            // itself above, so the builder's combinators land on the same
+            // object; animations run to completion state regardless of
+            // ordering constraints here, making the chain absorbable.
+            "with" | "before" | "after" if class.contains("Animator") => Some(Some(args[0])),
             "clone" => Some(Some(args[0])),
             _ => None,
         }
@@ -18020,6 +18025,10 @@ fn graphics_call(
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }
+        // State-list entries only matter to the state-driven draw
+        // selection; recording is a handled no-op on the host (owncloud
+        // account-list icon setup chained twelve of these per boot).
+        ("Landroid/graphics/drawable/StateListDrawable;", "addState") => Some(None),
         ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
         // StateListDrawable/DrawableContainer drawables hand back their
         // current child; for host-minted drawables there is no child
