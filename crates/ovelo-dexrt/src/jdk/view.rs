@@ -105,6 +105,9 @@ const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
+/// Fragment whose onViewCreated completed cleanly at least once —
+/// until then the scan re-fires the view-half callbacks (kp502 ordering).
+const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 /// Synthetic dialog button state: target dialog, button which, and marker.
@@ -9082,7 +9085,8 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     vm.dbg_class_of(frag)
                 );
             }
-            if !needs_create && view_ok {
+            let view_ready = pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1);
+            if !needs_create && view_ok && view_ready {
                 // Healthy-looking fragments still need their view-lifecycle
                 // advancement re-attempted: the dex FragmentManager drives
                 // fragments to CREATED on its own (kp494 — EntryFragment's
@@ -9235,9 +9239,15 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
-    let performed = vm
-        .call_virtual(frag, "performCreateView", &create_args)
-        .is_ok();
+    // Skip re-inflation when the view already exists: the retry path
+    // re-enters this drive for not-yet-ready fragments and re-inflating
+    // would churn the whole subtree.
+    let have_view = matches!(vm.get_object_field(frag, fdesc, "mView"), Some(V::Ref(v)) if v != 0);
+    let performed = if have_view {
+        true
+    } else {
+        vm.call_virtual(frag, "performCreateView", &create_args).is_ok()
+    };
     let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
         Some(V::Ref(v)) if v != 0 => v,
         _ => 0,
@@ -9252,9 +9262,23 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         if container != 0 && pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
-        let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
-        let _ = vm.call_virtual(frag, "onStart", &[]);
-        let _ = vm.call_virtual(frag, "onResume", &[]);
+        // Retry-until-success (kp502): the first drive can run before the
+        // dex machinery finishes attaching the fragment, so onViewCreated
+        // errors with 'not attached to an activity' — and the collector
+        // launch inside it never happens, permanently blanking the
+        // fragment. Re-fire the view-half callbacks on every scan until
+        // onViewCreated completes cleanly; onStart/onResume only once it
+        // has. P_FRAG_VIEW_READY records the first clean completion.
+        if pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) != Some(1) {
+            let rv = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+            if rv.is_ok() {
+                pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
+                let _ = vm.call_virtual(frag, "onStart", &[]);
+                let _ = vm.call_virtual(frag, "onResume", &[]);
+            } else if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] frag h{frag} onViewCreated retry pending: {:?}", rv.is_err());
+            }
+        }
         advance_fragment_view_lifecycle(vm, frag);
     }
 }
