@@ -6743,6 +6743,15 @@ pub(crate) fn call(
             // the P_MEAS_REAL evidence) untouched — the outer pass will
             // write the genuine values when it completes.
             let reentrant = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            // Save the genuine prior measurement: the preseed below must
+            // never clobber it for a cache hit — otherwise every repeat
+            // measure at the same spec serves the raw AT_MOST offer instead
+            // of the measured result (kp489: FAB re-measured at the same
+            // spec read 624 instead of its real 56 and the next layout
+            // ballooned it over the screen).
+            let prior_mw = pseudo_get(vm, this, P_MEAS_W);
+            let prior_mh = pseudo_get(vm, this, P_MEAS_H);
+            let prior_real = pseudo_get(vm, this, P_MEAS_REAL);
             if !reentrant {
                 pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
                 pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
@@ -6771,6 +6780,17 @@ pub(crate) fn call(
             let cache_hit = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v) == Some(ws_raw)
                 && pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v) == Some(hs_raw)
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
+            if cache_hit && !reentrant {
+                if let Some(v) = prior_mw {
+                    pseudo_set(vm, this, P_MEAS_W, v);
+                }
+                if let Some(v) = prior_mh {
+                    pseudo_set(vm, this, P_MEAS_H, v);
+                }
+                if let Some(v) = prior_real {
+                    pseudo_set(vm, this, P_MEAS_REAL, v);
+                }
+            }
             pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
             pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
             // Spec-keyed memo: cyclic spec sequences (UNSPEC probing then
