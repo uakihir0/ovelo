@@ -59,9 +59,10 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **KeePassDX visual defects are now render/data-binding leaves, not overlay
   persistence or the old probe freeze.** Entry fields have real geometry, group
   rows are stable at 56px, popup/toolbar double-compositing is fixed, and the
-  kp201 TLS freeze is fixed. The top leaf is that populated vault values never
-  reach entry-field binding (`setText` receives empty strings); TIL box
-  outlines, white-bar artifacts, unlock-card collapse, and unresolved FAB
+  kp201 TLS freeze is fixed. The top leaf is dex-internal: correct vault values
+  reach `populateEntryFieldView` and the entry EditTexts are materialized, but
+  only empty-string setText fires — the value is lost inside dex population
+  logic. TIL box outlines, white bars, unlock-card collapse, and unresolved FAB
   activation remain.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
@@ -120,7 +121,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry geometry, 56px group rows, dark-overlay removal, and the long-probe TLS freeze fix are verified; remaining caveats are empty entry-field binding despite populated vault data, missing TIL box outlines, unlock-card collapse, white-bar artifacts, unresolved FAB activation, and incomplete edit/save/vault-confirmation coverage. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry geometry, 56px group rows, dark-overlay removal, and the long-probe TLS freeze fix are verified; the top leaf is dex-internal population logic dropping values before setText (rendering/materialization exonerated). Other caveats: missing TIL box outlines, unlock-card collapse, white-bar artifacts, unresolved FAB activation, and incomplete edit/save/vault-confirmation coverage. |
 | OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | The intermittent fastadapter startup crash is closed by correct SparseArray key ordering and bitwise-complement `indexOfKey` semantics (0/6 crashes in verification). No dependable key-management UI/data-flow milestone is recorded yet. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |

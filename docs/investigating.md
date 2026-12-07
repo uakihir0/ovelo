@@ -45,18 +45,18 @@ update it when a leaf closes.
 
 - **KeePassDX visual/probe chain**: vault creation/unlock/parse/navigation are
   verified, entry geometry is fixed, row height is stable at 56px in the kp596
-  evidence series, and the dark cross-activity overlay is fixed. The kp201
-  long-probe freeze is fixed end-to-end by the TLS-heal fallback, so long
-  probes are viable again. The top active leaf is upstream of rendering: the
-  vault really contains username `u` and password `p`, but entry-field views
-  receive empty `setText` values; bisect XML/model population versus
-  binding/observer delivery next. Other open leaves are unlock-card collapse,
+  evidence series, the dark cross-activity overlay is fixed, and the kp201
+  long-probe freeze is fixed by the TLS-heal fallback. The top active leaf is
+  now dex-internal: `populateEntryFieldView` verifiably receives the correct
+  values (username `u`) and the entry EditTexts ARE materialized host widgets,
+  yet only empty-string `setText` calls fire — the value is lost inside the
+  dex-side population logic between the method body and the child widget
+  setText. Next step: read KeePassDX's TemplateAbstractView source and trace
+  which internal step silently fails. Other open leaves: unlock-card collapse,
   missing TextInputLayout box-outline rendering, deterministic white-bar
   artifacts, and FAB activation failure with hit-test versus click dispatch
   still unresolved; edit/save remains unverified. The BC F2m spin item is
-  closed for the vault path (provider constructor bypass); do not re-work it
-  without coordinating on general arithmetic semantics. Detailed post-cleanup
-  notes are in
+  closed for the vault path. Detailed post-cleanup notes are in
   [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
 - **Compose/coroutine state progression**: several scheduler and dispatch root
   causes are fixed, but Tasks.org/K-9-style composition and navigation flows can
