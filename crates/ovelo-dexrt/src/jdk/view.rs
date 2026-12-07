@@ -10829,7 +10829,17 @@ fn child_measure_spec(spec: i32, padding: i32, child_dim: i32) -> i32 {
         m if m == AT_MOST => match child_dim {
             d if d > 0 => (EXACTLY, d),
             0 | -2 => (AT_MOST, size),
-            _ => (AT_MOST, size),
+            // MATCH_PARENT under AT_MOST: AOSP answers AT_MOST here and
+            // relies on the solver/second-pass re-measure to exact the
+            // child at the final width. ovelo's constraint solver does
+            // not reliably impose those exact widths (cont.594/596:
+            // exactness never enters the chain, so every wrap_content
+            // aggregate collapses to padding-only bottom-up — the
+            // measure-collapse family). Inject the exactness eagerly:
+            // a match_parent child fills the offer on the first pass,
+            // which matches what the AOSP second pass converges to in
+            // every exactly-anchored real-world chain.
+            _ => (EXACTLY, size),
         },
         // UNSPECIFIED: a fixed child dimension still measures EXACTLY
         // (AOSP); MATCH_PARENT/WRAP_CONTENT measure at UNSPECIFIED 0.
