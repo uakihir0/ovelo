@@ -9083,6 +9083,15 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 );
             }
             if !needs_create && view_ok {
+                // Healthy-looking fragments still need their view-lifecycle
+                // advancement re-attempted: the dex FragmentManager drives
+                // fragments to CREATED on its own (kp494 — EntryFragment's
+                // view-lifecycle registry sat at CREATED forever, so its
+                // repeatOnLifecycle(STARTED) collector never launched and
+                // assignEntryInfo never fired). advance is idempotent (the
+                // flap guard only delivers strictly-ascending events), so
+                // re-running it for settled fragments is cheap insurance.
+                advance_fragment_view_lifecycle(vm, frag);
                 continue;
             }
             pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
