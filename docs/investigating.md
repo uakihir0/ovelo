@@ -5578,3 +5578,13 @@ host implementation yields wrong objects, or (b) GC handle recycling type confus
 signature). entrySet minting verified correct by inspection (SimpleEntry wrapping
 (k,v)). DISCRIMINATING PROBE: NOGC full run — if the check-cast error vanishes,
 GC frees live objects / recycles handles mid-parse (the nondeterminism mechanism).
+
+## cont.578 — probe state for next window
+
+NOGC full-run probe IN PROGRESS (log /tmp/fdk_nogc_full.err, started ~22:50 JST):
+6+ minutes, cpu 99%, mem 43% (leak expected under NOGC), ZERO check-cast/parse
+errors so far, no completion yet. NEXT WINDOW: check whether it completes —
+if AppMetadata populates, GC is guilty of freeing live objects mid-parse
+(the type-confusion mechanism) and the fix is a GC correctness fix (roots or
+marking). If the check-cast error appears even under NOGC, it is a genuine
+entrySet/iterator implementation bug — iterate the localized-map path.
