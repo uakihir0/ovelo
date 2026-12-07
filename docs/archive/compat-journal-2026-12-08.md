@@ -16204,3 +16204,14 @@ saturated across every probed dimension: boot (8 apps), tap, type,
 swipe, fling, long-press — no further census units exist without
 genuinely new evidence (apps outside the canonical 8, multi-window,
 or deeper IME/composition flows owned by the parallel lane).
+
+### cont.567 — DPAD focus-navigation census: clean; interaction census fully closed
+DPAD probe in notes (tab focus, directional navigation, center press):
+zero new implementable hits — sole residual `onCreateInputConnection`
+(1 hit), which is composition-owned input machinery deferred to the
+parallel lane. Final census-campaign coverage matrix, all clean after
+cont.557-565: boot × 8 apps, tap, type, swipe, fling, long-press, DPAD
+focus navigation. The census-driven defect-mining methodology has no
+further surface to mine without genuinely new evidence dimensions
+(apps outside the canonical 8, multi-window flows, or composition/IME
+internals owned by the parallel lane).
