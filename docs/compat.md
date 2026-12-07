@@ -15154,6 +15154,43 @@ suspects are findViewById returning null for an inflated-but-unmapped id or a
 `getXxx()` stub returning null where the app expects non-null. Once fixed, the
 zero-byte recording question can be re-probed end-to-end (the finalize path is
 already implemented and ready).
+
+## cont.526 — RecorderFragment NPE root-caused and fixed: getBackground now materializes inflation-time background attrs (dexrt 308)
+
+The cont.525 null-receiver leaf fully resolved by dex disassembly
+(`cargo run -p ovelo-dex --example disasmq` — prebuilt example covers method
+filtering): `RecorderFragment.v()+002c` dereferences the result of
+`View.getBackground()` — `mutate()`/`setColorFilter` on the toggle button's
+inflated background. ovelo's inflater records `android:background` into the
+view's attr map for the paint pipeline but never materialized a drawable
+object, so getBackground answered null and the fragment setup crashed before
+wiring any recording logic. Both visible fragments plus MainActivity.onResume
+died to the same leaf, which is why recordings never reached MediaRecorder and
+every output file stayed zero bytes.
+
+Fix (view.rs getBackground arm): pseudo-backed value first (host setter path);
+otherwise lazily materialize the inflation attr — ColorDrawable with
+P_DRAW_COLOR when the attr resolves to a color, generic Drawable carrying
+P_BGRES when it is an unresolved resource reference — memoized into
+P_BACKGROUND_DRAWABLE so repeated calls are identity-stable. Null only when no
+background exists at all (faithful real-Android answer, verified in-test).
+
+Failing-first test `getbackground_materializes_inflation_background_attr`:
+pre-fix "inflated background must be non-null" FAIL → post-fix PASS;
+dexrt **308/308**, framework 26/26.
+
+Behavioral verification (`OVELO_TRACE_THROW=1` boot, exact evidence):
+- pre-fix: `RecorderFragment.v/s/onAttachedToWindow`, `PlayerFragment.A`,
+  `MainActivity.onResume` all NPE-crash, onResume reported "crashed".
+- post-fix: zero RecorderFragment/PlayerFragment/onResume throws; the
+  recording flow now STARTS — mic tap engages a live session with the timer
+  counting (capture: 00:45 mid-recording, cancel/pause/confirm buttons
+  rendered). Remaining boot throws are the app-tolerated set
+  (`Lnv0;.G` NPE ×4 — amplitude-visualizer family, under investigation),
+  plus the known thank-you/kotlin-reflect/EmojiCompat tolerance noises.
+- zero-byte finalize still open: confirm taps during the session did not
+  stop the recording in two probes — under investigation whether input
+  timing (interpreter-late session start) or a confirm-path defect.
 ### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
 
 Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
