@@ -148,7 +148,7 @@ pub(crate) fn pointf_xy(vm: &Vm, h: u32) -> (f32, f32) {
         {
             if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(h) {
                 if let Some(v) = fields.get(&f) {
-                    return f64v(*v) as f32;
+                    return flt_bits(*v);
                 }
             }
         }
@@ -186,7 +186,7 @@ pub(crate) fn rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
         {
             if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(h) {
                 if let Some(v) = fields.get(&f) {
-                    return f64v(*v) as f32;
+                    return flt_bits(*v);
                 }
             }
         }
@@ -423,6 +423,22 @@ pub(crate) fn f64v(v: V) -> f64 {
         V::I64(i) => i as f64,
         V::F32(f) => f as f64,
         V::F64(f) => f,
+        _ => 0.0,
+    }
+}
+
+/// Logical-float read of a dex value. Dalvik registers are untyped
+/// 32-bit slots: a float stored through `const/high16` + aput/fput
+/// arrives as raw bits in V::I32 rather than V::F32, and reading it as
+/// an integer yields huge values (1065353200 for 1.0f) that silently
+/// corrupt downstream math. Reinterpreting the bits is correct dalvik
+/// semantics; genuinely float-typed values pass through unchanged.
+pub(crate) fn flt_bits(v: V) -> f32 {
+    match v {
+        V::F32(f) => f,
+        V::I32(bits) => f32::from_bits(bits as u32),
+        V::I64(bits) => f64::from_bits(bits as u64) as f32,
+        V::F64(f) => f as f32,
         _ => 0.0,
     }
 }

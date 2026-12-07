@@ -4588,3 +4588,22 @@ collapsed the HSV math to black. Fix: `flt_bits` helper reinterprets I32 bits as
 (same pattern as gfx.rs:4432) in HSVToColor and the shared `float_array_values` reader.
 Affects every app passing const-built float arrays (colors, matrices, animators).
 Evidence: docs/app-screenshots/snake-working-*/ — green tapering trail along drag.
+
+## cont.598 — tictactoe null-segv characterized (2026-12-08)
+
+com.emmanuelmess.tictactoe is a libGDX game (libgdx.so + box2d + freetype arm64 native
+libs). Crash: pc=0x0 null function-pointer jump in the native bridge, ~seconds after
+launch, no guest-side diagnostics. This is the native-ABI gap family — overlaps the
+parallel session's TPIDR/native-threading arc (cont.634). Deferred to that arc rather
+than duplicating effort. Repro: `./target/release/ovelo run com.emmanuelmess.tictactoe`
+then watch stderr for `[segv-null]`.
+
+## cont.599 — float-bits reinterpretation broadened (2026-12-08)
+
+The cont.597 fix generalizes: every logical-float read of dex data faces the same
+untyped-register hazard. Shared `flt_bits` moved to jdk/mod.rs and applied at:
+mat_farr (canvas/matrix float[] args), canvas_mat_pop, getRotationMatrixFromVector
+(sensor quaternions), interpolator constructor args, PointF/RectF field reads.
+328 tests green. Matrix transforms built from const float arrays (the common case
+in XML-free drawing code) previously collapsed to garbage — expect broad rendering
+improvements in custom-drawn content.

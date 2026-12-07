@@ -52,20 +52,6 @@ fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
 
-/// Logical-float read of a dex value: dalvik registers are untyped
-/// 32-bit slots, so a float stored through `const/high16` + `aput`
-/// arrives as raw bits in V::I32 rather than V::F32. Reinterpreting the
-/// bits is the correct dalvik semantics (gfx.rs uses the same pattern);
-/// genuine float-typed values pass through unchanged.
-pub(crate) fn flt_bits(v: V) -> f32 {
-    match v {
-        V::F32(f) => f,
-        V::I32(bits) => f32::from_bits(bits as u32),
-        V::I64(bits) => f64::from_bits(bits as u64) as f32,
-        V::F64(f) => f as f32,
-        _ => 0.0,
-    }
-}
 
 pub(crate) fn async_task_cancelled(vm: &Vm, this: u32) -> bool {
     pseudo_get(vm, this, P_TASK_CANCELLED)
@@ -1547,7 +1533,7 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 _ => (0, 0),
             };
             let qv: Vec<f32> = match vm.heap.get(q) {
-                Some(Obj::Array { data, .. }) => data.iter().map(|v| f64v(*v) as f32).collect(),
+                Some(Obj::Array { data, .. }) => data.iter().map(|v| flt_bits(*v)).collect(),
                 _ => Vec::new(),
             };
             let (x, y, z) = (
@@ -4979,7 +4965,7 @@ pub(crate) fn call(
             | "Landroid/view/animation/PathInterpolator;"
     ) {
         fn fv(v: Option<&V>) -> f32 {
-            v.map(|v| f64v(*v) as f32).unwrap_or(0.0)
+            v.map(|v| flt_bits(*v)).unwrap_or(0.0)
         }
         if name == "<init>" {
             if let Some(&V::Ref(this)) = args.first() {

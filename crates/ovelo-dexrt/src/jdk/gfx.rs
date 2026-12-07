@@ -175,7 +175,7 @@ fn canvas_mat_pop(vm: &mut Vm, h: u32) {
         let tail = vals.split_off(vals.len() - 6);
         let mut m = [0.0; 6];
         for (k, v) in tail.iter().enumerate() {
-            m[k] = f64v(*v) as f32;
+            m[k] = super::flt_bits(*v);
         }
         mat_write(vm, h, m);
         let ah = vm.heap.alloc(Obj::Array {
@@ -3090,7 +3090,7 @@ fn mat_farr(vm: &Vm, v: &V, off: usize, n: usize) -> Vec<f32> {
     match v {
         V::Ref(h) => match vm.heap.get(*h) {
             Some(Obj::Array { data, .. }) => (0..n)
-                .map(|k| data.get(off + k).map(|v| f64v(*v) as f32).unwrap_or(0.0))
+                .map(|k| data.get(off + k).map(|v| super::flt_bits(*v)).unwrap_or(0.0))
                 .collect(),
             _ => vec![0.0; n],
         },
