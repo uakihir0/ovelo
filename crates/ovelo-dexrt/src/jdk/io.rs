@@ -577,13 +577,13 @@ pub(crate) fn call(
                 stream_arg_path(vm, arg).and_then(|p| {
                     std::fs::read(fspath(vm, &p))
                         .ok()
-                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                        .map(|b| ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class.ends_with("FileReader;") {
                 stream_arg_path(vm, arg).and_then(|p| {
                     std::fs::read(fspath(vm, &p))
                         .ok()
-                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                        .map(|b| ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
@@ -2908,7 +2908,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 if name == "toCharArray" {
                     // char[] is UTF-16 units, not scalar values.
-                    let cs: Vec<V> = t.encode_utf16().map(|u| V::I32(u as i32)).collect();
+                    let cs: Vec<V> = ovelo_dex::read::utf16_units(&t).into_iter().map(|u| V::I32(u as i32)).collect();
                     return Ok(Some(Some(arr(vm, "C", cs))));
                 }
                 return Ok(Some(Some(jstr(vm, &t))));
@@ -11774,7 +11774,7 @@ fn xml_stream_ctor(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
     let Ok(bytes) = std::fs::read(fspath(vm, &path)) else {
         return Ok(None);
     };
-    let chars: Vec<u16> = String::from_utf8_lossy(&bytes).encode_utf16().collect();
+    let chars: Vec<u16> = ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&bytes));
     let state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
     let instance = match vm.heap.get(this) {
         Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),

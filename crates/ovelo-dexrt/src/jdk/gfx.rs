@@ -2344,13 +2344,13 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => true,
                 };
                 if forwards {
-                    let at_boundary = text.encode_utf16().nth(count as usize).unwrap_or(0);
+                    let at_boundary = ovelo_dex::read::utf16_units(&text).get(count as usize).copied().unwrap_or(0);
                     if (0xDC00..0xE000).contains(&at_boundary) {
                         count -= 1;
                     }
                 } else {
                     let start = total_units - count as usize;
-                    let at_start = text.encode_utf16().nth(start).unwrap_or(0);
+                    let at_start = ovelo_dex::read::utf16_units(&text).get(start as usize).copied().unwrap_or(0);
                     if (0xDC00..0xE000).contains(&at_start) {
                         count -= 1;
                     }

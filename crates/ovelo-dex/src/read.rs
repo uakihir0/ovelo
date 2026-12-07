@@ -157,6 +157,14 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
     // the plane-15 private-use area 0xF0000..=0xF07FF so the unit
     // survives the UTF-8 round trip. `from_utf16_lossy` would smash them
     // all to U+FFFD, silently corrupting the schema decode arithmetic.
+    Ok(utf16_units_to_string(&units))
+}
+
+/// Decode raw UTF-16 units into the internal escaped representation —
+/// the inverse of `utf16_units`. Isolated surrogates escape to plane-15
+/// PUA; genuine plane-15 scalars re-escape to plane-16. Shared by the
+/// mutf8 decoder and runtime input paths reading UTF-16 data.
+pub fn utf16_units_to_string(units: &[u16]) -> String {
     // Plane-15 PUA rather than the BMP PUA 0xE000..=0xE7FF: those BMP
     // code points are expressible as single UTF-16 units, so escaping
     // there made genuine private-use characters in app strings
@@ -197,7 +205,7 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
         }
         i += 1;
     }
-    Ok(out)
+    out
 }
 
 /// Inverse of the mutf8 private-use mapping: iterate a stored string as
