@@ -530,7 +530,18 @@ pub(crate) fn call(
     } else if class.starts_with("Ljava/util/Optional") {
         optional_call(vm, class, name, args)
     } else if class == "Ljava/security/SecureRandom;" {
-        random_call(vm, name, args, true)
+        if name == "getInstance" || name == "getInstanceStrong" {
+            // The algorithm argument ("SHA1PRNG", "NativePRNGNonBlocking"
+            // …) selects a provider upstream; here every secure-random
+            // instance is the same os-entropy-mixed host object. K-9's
+            // autodiscovery TLS setup stalled on this stub forever
+            // (cont.512) — the lookup coroutine dies when the secure
+            // random it needs never materializes.
+            let h = vm.alloc_host("Ljava/security/SecureRandom;", HostState::Slot(V::I64(0)));
+            Some(Some(V::Ref(h)))
+        } else {
+            random_call(vm, name, args, true)
+        }
     } else if class == "Ljava/util/Random;" {
         random_call(vm, name, args, false)
     } else if class == "Ljava/util/concurrent/ThreadLocalRandom;" {
