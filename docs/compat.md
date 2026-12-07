@@ -13792,4 +13792,75 @@ stale positions (repeated sel 6/6 events post-hold) — recreation
 churn loses session-local caret state; re-offer is NOT a viable fix
 even if the write landed — the restartInput mechanism must fire
 properly instead.
+## cont.481 — full apply-chain decoded: onValueChange captured-lambda apply is the leaf; caret never even moves on long-press
+
+Static chain decode complete (androguard):
+1. access$updateSelection-jSglsI8 descriptor:
+   (manager, TextFieldValue, J position, Z, Z, SelectionAdjustment, Z,
+   HapticFeedbackType)J — COMPUTES and RETURNS the packed selection;
+   writes only toolbar/handle flags. THE CALLER applies the result.
+2. Long-press entry: touchSelectionObserver$1.onStart — gates on
+   TextLayoutResultProxy.isPositionOnText: TRUE path runs the
+   word-selection updateSelection; FALSE path builds a COLLAPSED
+   selection at the press offset. Both converge on
+   `onValueChange.invoke` — the apply — where onValueChange is a
+   Function1 field captured into the TextFieldSelectionManager AT
+   COMPOSITION TIME.
+3. BEHAVIORAL FACT sharpening the leaf (selM): after mid-word hold at
+   x76 on abcdefgh, X appended as "abcdefghX" — the caret NEVER even
+   MOVED to the press point. Since even the collapsed path would move
+   the caret (a visible, notification-producing change), the failure
+   is in the SHARED apply pipeline: either onValueChange.invoke never
+   runs, or it runs against a stale captured state. The prime suspect
+   is now precisely the captured Function1 / manager-instance
+   bifurcation (cont.356-364 family): the manager reads layout lazily
+   (explaining correct resolution inputs even if the manager itself is
+   a stale generation — same-text geometry is invariant) while its
+   captured onValueChange writes to the generation it was created
+   with, invisible to the live input session.
+4. Probe obstruction note: MTRACE-instrumented selP showed the
+   state-sync notifications LAGGING keystrokes badly (sel 3/3-4/4
+   reported after 8 chars typed) — the sync chain is asynchronous and
+   minutes-deep under instrumentation. Timing-scrambled probes cannot
+   cleanly capture the post-hold window; future selection probes need
+   longer inter-event gaps (3000ms+) or lighter filters.
+NEXT concrete steps, ordered:
+  (a) MTRACE constructor counts of TextFieldSelectionManager during a
+      plain typing run — if >1 generation exists and the gesture path
+      uses the first, bifurcation confirmed structurally.
+  (b) trace whether onValueChange.invoke fires at all post-hold:
+      filter the Function1 invoke is impractical, but the downstream
+      state-write (LegacyTextFieldState value mutation or the edit
+      consumer) can be filtered — find the concrete receiver class of
+      the lambda by reading CoreTextField's manager construction site.
+  (c) if confirmed: the root fix is the composition capture staleness
+      — the same root as every other capture-dependent path — no
+      selection-specific fix will be legitimate.
+## cont.482 — manager construction count is exactly ONE: bifurcation is not instance duplication; rememberUpdatedState semantics is the refined suspect
+
+selQ probe (MTRACE TextFieldSelectionManager.<init>, full
+type+hold+type-X scenario): exactly ONE construction — h72785 inside
+CoreTextField — across the whole run. This matches upstream design
+(the manager is a remember{}ed object) and KILLS the naive zombie
+duplicate-instance theory. Refined theory: upstream compose wires
+callbacks through rememberUpdatedState so the remembered manager
+always invokes the LATEST lambda; the update write is a snapshot state
+write consumed lazily. In this runtime, if that updated-state write
+does not propagate (the same capture/visibility starvation family),
+the manager forever invokes the FIRST-generation captured lambda —
+which closes over first-generation internals — and the selection
+apply lands in a dead generation even though the manager instance is
+canonical. VERIFY NEXT (static): read CoreTextField's construction of
+the manager — whether the onValueChange field is wired directly or
+through a mutable-state indirection (rememberUpdatedState lowering),
+and whether a per-recomposition write to that indirection exists in
+the dex. If the indirection exists, the leaf is exactly the visibility
+of that one state write — measurable by MTRACE on the indirection's
+setValue vs getValue handles. ALSO NOTE for probe methodology: all
+MTRACE runs are minutes-slow and scramble event ordering (cont.481
+observation) — the paint-churn/perf leaf (cont.472) is now the
+highest-leverage meta-target: fixing input-starvation-level repaint
+churn would make every subsequent probe faster and cleaner, quite
+apart from its user-facing value. Pivoting there next while this
+theory is queued for verification.
 
