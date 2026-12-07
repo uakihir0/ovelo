@@ -16018,3 +16018,27 @@ probe after the fix shows **zero hits for all five methods** (before:
 1589/248/62/46/10). dexrt 325/325, pseudo-slot uniqueness green
 (P_ME_SOURCE at MAX-927 — the cont.502 hole list is stale: 926 is
 P_WINDOW_TOKEN now; free holes confirmed 927-929, 963-967).
+
+### cont.558 — interaction census unit 2: sudoku gameplay surface (6 methods)
+
+The sudoku gameplay interaction probe (tap cells, type digits) surfaces
+yet another distinct stub population — every app's interaction surface
+differs from boot and from each other:
+- `ViewGroup.drawChild` — 4 hits → implemented: invokes the child's
+  chain `draw(Canvas)` method, returns whether it drew. The shell answer
+  (false) dropped the child entirely; custom ViewGroup subclasses call
+  this directly from dispatchDraw overrides
+- `View.getDrawingTime` — 4 hits → 0 outside a draw pass
+- `View.isInTouchMode` — 2 hits → touchscreen in touch mode
+- `View.getAutofillId` — 2 hits → memoized non-null per-view id
+- `WindowInsets.consumeSystemWindowInsets`/`consumeStableInsets` — 2 hits
+  → return the receiver, keeping chained insets flows alive
+
+Regression coverage: `sudoku_interaction_census_surface` (failing-first:
+memoized autofill identity, consume-returns-receiver, drawChild graceful
+degradation). Implementation verification: same probe after the fix —
+**zero hits for all six methods** (before: 14 total). dexrt 326/326,
+pseudo-slot uniqueness green (P_AUTOFILL_ID at MAX-928; free holes now
+929, 963-967). Residual surface: `WindowInsets$Type.systemOverlays`,
+`getRootWindowInsets`, `getImportantForAccessibility` — 1 hit each,
+marginal.
