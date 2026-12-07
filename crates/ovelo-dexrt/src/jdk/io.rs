@@ -9695,18 +9695,26 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 // the full 16-byte block. Keying this off mode_cbc alone
                 // handed CTR a 12-byte nonce, which neither matches Java's
                 // block-sized counter nor round-trips through getIV.
-                let gcm = match args.first() {
-                    Some(V::Ref(h)) => matches!(
-                        vm.heap.get(*h),
+                // 12-byte nonces for GCM AND ChaCha20 (both wire-compatible
+                // with their reference implementations); 16-byte blocks for
+                // CBC/CTR/CFB/OFB. ChaCha keyed off the non-GCM fallback got
+                // a 16-byte IV whose trailing bytes are never used, so the
+                // getIV bytes could not decrypt the stream elsewhere.
+                let nonce12 = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
                         Some(Obj::Host {
                             state: HostState::Cipher { algorithm, .. },
                             ..
-                        }) if algorithm.contains("GCM")
-                    ),
+                        }) => {
+                            algorithm.contains("GCM")
+                                || algorithm.to_lowercase().contains("chacha")
+                        }
+                        _ => false,
+                    },
                     _ => false,
                 };
                 use std::io::Read;
-                let mut rnd = vec![0u8; if gcm { 12 } else { 16 }];
+                let mut rnd = vec![0u8; if nonce12 { 12 } else { 16 }];
                 // Same rule as key generation — never encrypt under a
                 // predictable zero IV when the random source fails.
                 if std::fs::File::open("/dev/urandom")
