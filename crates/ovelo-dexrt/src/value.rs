@@ -851,7 +851,19 @@ impl Heap {
         // converts it into a distinct failure (dead-slot access) instead.
         static NOREUSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if !*NOREUSE.get_or_init(|| std::env::var_os("OVELO_NOREUSE").is_some()) {
-            if let Some(h) = self.free.pop() {
+            // Experiment: OVELO_GC_OLDESTFIRST reuses the oldest freed slot
+            // instead of the newest — if type-confusion corruption depends on
+            // quick reuse of recently-freed slots, the pattern shifts.
+            let h = if std::env::var_os("OVELO_GC_OLDESTFIRST").is_some() {
+                if self.free.is_empty() {
+                    None
+                } else {
+                    Some(self.free.remove(0))
+                }
+            } else {
+                self.free.pop()
+            };
+            if let Some(h) = h {
                 self.objs[h as usize - 1] = Some(o);
                 return h;
             }
