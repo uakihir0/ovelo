@@ -6433,6 +6433,11 @@ pub(crate) fn call(
             // measure-invalidate loop in dex code that defensively
             // re-asserts visibility each pass.
             let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            if crate::dbg_flag("OVELO_VISDBG") {
+                if let V::I32(v) = nv {
+                    eprintln!("[visdbg] h{this} {} -> {v}", class_of(vm, V::Ref(this)));
+                }
+            }
             pseudo_set(vm, this, P_VIS, nv);
             if changed {
                 mark_layout_requested(vm, this);
