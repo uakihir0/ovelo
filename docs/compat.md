@@ -11797,7 +11797,6 @@ dispatch. Next probe: trace methodref resolution for
 `Landroid/content/Context;.createDisplayContext` in osmand's dex
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
-||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
 ## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
 Cross-reference investigating.md cont.384: the complete input chain — hit-test,
 gesture coroutines, click, navigate() — verifiably works post-navigation. The
@@ -14557,7 +14556,6 @@ modern feature set (apps then exercise the stubbed WebSettings surface
 as no-ops) — rejected for now because it manufactures support claims
 the rendering surface cannot honor; revisit if a real WKWebView
 bridge ever lands.
-||||||| parent of e4b69eb6 (test(tools): re-pin notes canonical md5 — deterministic render change from fragment-lifecycle fixes (cont.509))
 
 ## cont.509 — notes canonical re-pinned: deterministic render change from the fragment-lifecycle correctness fixes, gates 6/7 + re-pin verified
 
@@ -14611,7 +14609,6 @@ unbox) is the prime suspect: either static writes on library classes
 do not persist, or the iget reads a different field identity. This is
 the same user-visible chain family as #640 (every appcompat activity
 initializes without its attachBaseContext customizations).
-||||||| parent of 6080b290 (test(tools): re-pin K-9/sudoku/calc canonicals — deterministic render improvements from parallel-lane fixes; gate-suite retry discriminator (cont.510))
 
 ## cont.510 — canonical sweep re-pinned for K-9/sudoku/calc: parallel-lane correctness fixes deterministically improved renders; gate-suite-level retry discriminator added
 
@@ -14684,7 +14681,6 @@ getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
 family. stubs 70→2 (OrientationEventListener sensor registration and
 KeyguardManager remain — narrow).
 Verification: kiss/opencamera/k9 crash-free, 302 tests pass.
-||||||| parent of 40c0c8a4 (docs(compat): cont.511 — full gate suite 7/7 green on re-pinned canonicals)
 
 ## cont.511 — full gate suite 7/7 green on re-pinned canonicals with detector v4: no retries needed
 
@@ -14746,7 +14742,6 @@ whose receiver chain is now stub-free — next probe: TRACE_THROW around
 the onCreate crash to find which null guest object dereferences. The
 `registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
 musicplayer are one-off niche APIs.
-||||||| parent of 5e541c8c (docs(compat): cont.512 — SecureRandom census unit verified fixed; autodiscovery's next leaf is ForgottenCoroutineScopeException (deferred with evidence))
 
 ## cont.512 — SecureRandom.getInstance census unit fixed (dexrt 303); K-9 autodiscovery's next leaf is compose coroutine abandonment
 
