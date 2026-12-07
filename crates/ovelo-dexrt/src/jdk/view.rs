@@ -6969,7 +6969,9 @@ pub(crate) fn call(
                     // content estimate is bind-timing noise (rows oscillate
                     // 8/56/156/204) — adopt the estimate instead so the
                     // collapsed intermediate never reaches layout.
-                    if !children(vm, this).is_empty() {
+                    if std::env::var_os("OVELO_CONTENT_FLOOR").is_some()
+                        && !children(vm, this).is_empty()
+                    {
                         let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                         let est = content_height_estimate(vm, this, 0);
                         if est >= 100 && cur < est / 2 {
