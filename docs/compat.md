@@ -15007,3 +15007,38 @@ capture path is never exercised or silently no-ops, so whether a
 recording actually captures/produces a playable file is UNVERIFIED —
 census candidate if a user-visible need appears (playback after confirm
 would expose it).
+
+## cont.520 — CharSequence identity leak root-caused and fixed (android.text.format.DateFormat.format implemented, dexrt 305)
+
+**Symptom** (found by the cont.519 voicerecorder player-flow probe):
+recording rows in the Player tab rendered their subtitle as the raw
+identity string `java/lang/CharSequence@42b6` — zoom-verified slash form
+(docs/captures/voicerecorder-charsequence-leak-zoom.png).
+
+**Root cause chain** (established by progressive instrumentation):
+1. `shallow_s` (jdk/mod.rs:1408) renders contentless host objects as
+   `{raw-desc}@{handle:x}` — slash form — matching the leak exactly.
+2. Allocation-site backtrace instrumentation (`OVELO_CHARSEQDBG`, kept)
+   showed the object is fabricated by **`stub_ret`**: unimplemented
+   methods whose return type is a reference type get a contentless
+   `HostState::Empty` shell typed by the return descriptor.
+3. The call chain `jdk::android::call → stub_ret` with zero STUBDBG hits
+   narrowed it to `android.text.format.DateFormat` — only
+   `is24HourFormat` was implemented; `format(CharSequence, …)` (returns
+   CharSequence) fell to the fallthrough. fossify binds the row subtitle
+   through exactly this API.
+
+**Fix**: `DateFormat.format` implemented, pattern-formatting the instant
+in the host zone through the same engine SimpleDateFormat uses
+(`clock_pattern_zoned` + `host_tz_offset_ms`); `time::millis_of` made
+pub(crate) for the Date/long extraction. Failing-first regression test
+`android_date_format_format_returns_patterned_text_not_shell` (pre-fix
+the result carries no string content — the test's `sv` expectation
+panics). dexrt 304 → **305/305**, framework 26/26.
+
+**End-to-end verification** (docs/captures/voicerecorder-subtitles-fixed.png):
+every recording row now renders a properly formatted localized subtitle
+("7 December 2026, 03:02 AM"), zero charseq-alloc hits in the log. The
+rows also confirm the cont.519 caveat: durations 00:00 and sizes 0 B —
+recordings are zero-length because audio capture is not real; that
+fidelity gap is unchanged and still open.
