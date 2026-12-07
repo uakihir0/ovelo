@@ -15665,3 +15665,35 @@ or a targeted resolution-failure counter in call_virtual), and consider
 making resolution misses loud (throw IncompatibleClassChangeError or at
 least count them) instead of silent-null — the silent-Ok(None) semantic
 remains the single most defect-hiding behavior in the runtime.
+
+## cont.536 — fossify math input-inertness: clicks dispatch correctly but app state never mutates; consistent with the parallel-owned coroutine-resumption leaf
+
+Interactive verification of org.fossify.math (boot render is pixel-complete:
+full pad grid + display). Probe chain and exact evidence:
+- tapview resolution is CORRECT: `[inputdbg] tapview "7" -> Some((45, 348))`
+  lands on the true centers (verified against rendered positions) and
+  TOUCHDBG shows hit+performClick firing on the right TextViews with the
+  right listener instances (`h2141 performClick listener=Some(2548)
+  class=Lu5/c;` — `u5.c` is the app's multi-purpose click listener).
+- Yet the calculator state NEVER changes: a digits-only probe (7, 8, = —
+  no operator pressed) still writes `0+0 | 0` to the Room history table
+  (exactly the boot-time default formula), i.e. the input the state machine
+  acts on is invariant to what is tapped.
+- No click-time exceptions (OVELO_TRACE_THROW shows only known boot-time
+  benign throws). Listener capture fields write correctly at construction
+  (per-instance `e` differs; `f` is a shared early object — plausibly the
+  activity binding, not a leak).
+- The listener bytecode path ends in coroutine-style machinery
+  (`Lz5/a;->a` resumption calls, `Lv4/c;->h` interface continuation) — the
+  state mutation happens inside coroutines that never resume, the SAME
+  signature as the documented parallel-owned coroutine-resumption leaf
+  (compose recomposition starvation, K-9 autodiscovery death). Recorded as
+  another symptom of that leaf with this exact evidence; re-probe recipe:
+  repeat the digits-only probe after the resumption fix lands — success =
+  history row `78 | 78` (or similar) instead of `0+0 | 0`.
+- Historical counter-evidence of capability: history rows from 2026-12-05
+  show correct calculations (`4+3|7`, `12+34|46`), so correct interaction
+  is possible when coroutines flow.
+- Minor unrelated fidelity note in passing: `7-6` historically evaluated to
+  `0.999999999999999` (BigDecimal division precision display artifact —
+  low priority, cosmetic).
