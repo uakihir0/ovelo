@@ -1007,6 +1007,57 @@ mod tests {
     }
 
     #[test]
+    fn hex_decode_bit_exact_for_curve_param_shapes() {
+        // Input-contamination probe for the BC F2m spin: the curve
+        // parameters feeding the inversion loop arrive as long hex
+        // strings decoded through BigInteger(String, 16). A single
+        // dropped carry or nibble makes the modulus non-coprime and
+        // the almost-inverse loop never terminates even with perfect
+        // arithmetic. Assert byte-exact round-trips for the secp256k1
+        // prime shape (high bits all set, 64 hex digits) and shapes
+        // with interior zeros and odd lengths.
+        let cases = [
+            "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F",
+            "0200A00000000000000000000000000000000000000000000000000000001",
+            "FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF01",
+            "1",
+            "0",
+            "ABCDEF0123456789",
+            "fFfFfFfF",
+        ];
+        for hex in cases {
+            let (sign, mag) = parse_mag_radix(&hex.to_lowercase(), 16).expect("parse");
+            let back = mag_to_radix(&mag, 16);
+            if hex == "0" {
+                assert_eq!(sign, 0);
+                continue;
+            }
+            let want = hex.to_lowercase().trim_start_matches('0').to_string();
+            let want = if want.is_empty() { "0".into() } else { want };
+            assert!(
+                sign == 1,
+                "positive sign for {hex}"
+            );
+            assert_eq!(
+                back.len(),
+                want.len(),
+                "hex digit count round-trip for {hex}: got {back}"
+            );
+            assert_eq!(
+                back,
+                want,
+                "hex round-trip for {hex}"
+            );
+            // leading-zero-prefixed inputs must parse identically to
+            // their trimmed form (curve hex is often zero-padded).
+            let padded = format!("0000{hex}");
+            let (s2, m2) = parse_mag_radix(&padded.to_lowercase(), 16).expect("parse padded");
+            assert_eq!(s2, sign, "padded sign {hex}");
+            assert_eq!(m2, mag, "padded mag {hex}");
+        }
+    }
+
+    #[test]
     fn bigint_bc_reduction_converges() {
         // The exact calculateResidue shape: r = 2^192 - q for the
         // secp192r1 prime q = 2^192 - 2^64 - 1, then repeated conditional
