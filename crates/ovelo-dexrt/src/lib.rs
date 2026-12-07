@@ -8108,6 +8108,12 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        // Root the argument backing for the GC scan: refs sitting in this
+        // Rust-heap Vec are invisible to both the coroutine-stack scan and
+        // the register scan, so a collection firing while the callee chain
+        // is suspended could otherwise recycle objects that are only
+        // reachable through not-yet-consumed arguments.
+        let _args_guard = RegRangeGuard::new(&args);
         // Skip the BouncyCastleProvider dex constructor: its registration
         // chain eagerly validates the full named-curve table (F2m
         // inversion/scalar-mult), which is astronomically expensive in the
