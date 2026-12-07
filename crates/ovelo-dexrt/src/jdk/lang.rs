@@ -6132,6 +6132,9 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             let (o, k) = unsafe_key(args).unwrap_or((0, 0));
             let old = unsafe_read_width(vm, o, k, width);
+            if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                eprintln!("[ftrace] {name} obj={o} off={k:#x} -> {old:?}");
+            }
             let old = match (old, wide) {
                 (V::I32(0), true) | (V::I64(0), false) => {
                     if wide {

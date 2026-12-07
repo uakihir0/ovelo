@@ -4653,3 +4653,23 @@ read values against the eqdbg-dumped stored values field by field.
 The int fields keyId 0x4b0f/status 0x4b10/outputPrefix 0x4b11 stored
 values are known from eq4: compare what ln7.g actually returns during
 the equality run.
+
+cont.502: unsafe int reads verified correct (getInt off=0x4b0f returns
+real keyIds). Implemented dex-instance List content equality in the
+universal arm (elementwise virtual size/get comparison with recursive
+element equality) — keys list classes (Le14, Lge3) implement
+java/util/List directly. Result: cannot-encrypt UNCHANGED (3). Probe
+shows NO list receivers ever reach equals dispatch at all — no e14/ge3
+in objeq-dispatch, no listish universal hits. CONCLUSION: schema
+equality ve4.i executes but NEVER REACHES the object-field comparison
+for either the keyset's key_ list field or the keys' keyData field.
+Since stored scalar values are correct and reads work, the divergence
+is inside ve4.i's iteration semantics: the schema int array (ve4.a)
+loop metadata. NEXT probes in order: (1) verify how far ve4.i iterates
+— instrument the interpreter for aget/if-ge on the schema array inside
+ve4.i frames; (2) value-level decisive probe — capture both keysets'
+toByteArray output and compare byte-wise: if serialized bytes differ,
+the divergence is in WRITE-path serialization (field presence/order),
+if identical the parsed copy is byte-perfect and equality must be
+failing structurally; (3) check ie6.x invocation count INSIDE ve4.i
+frames specifically (caller-attributed mtrace).

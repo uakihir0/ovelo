@@ -2781,7 +2781,66 @@ fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
     if a == b || a == 0 {
         return false;
     }
-    matches!(vm.heap.get(a), Some(Obj::Instance { .. }))
+    if !matches!(vm.heap.get(a), Some(Obj::Instance { .. })) {
+        return false;
+    }
+    // List implementations without a dex equals override (protobuf's
+    // internal repeated-field lists extend the framework AbstractList)
+    // must not defer: dex resolution finds no override and the stub
+    // answers false even for content-identical lists. Their equality is
+    // answered content-wise in the universal arm below.
+    !dex_instance_is_listish(vm, a)
+}
+
+/// Does the instance's class implement java/util/List anywhere in its
+/// hierarchy? Cached — equality checks are hot.
+fn dex_instance_is_listish(vm: &mut Vm, h: u32) -> bool {
+    let ci = match vm.heap.get(h) {
+        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+        _ => return false,
+    };
+    let desc = match vm.type_desc_of(ci) {
+        Ok(d) => d,
+        Err(_) => return false,
+    };
+    thread_local! {
+        static LISH: std::cell::RefCell<std::collections::HashMap<String, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    if let Some(hit) = LISH.with(|c| c.borrow().get(&desc).copied()) {
+        return hit;
+    }
+    let mut found = false;
+    let mut cur = Some(desc.clone());
+    for _ in 0..40 {
+        let Some(d) = cur else { break };
+        if d == "Ljava/lang/Object;" {
+            break;
+        }
+        if d == "Ljava/util/AbstractList;" || d == "Ljava/util/List;" {
+            found = true;
+            break;
+        }
+        let Some(ti) = vm.type_index_of(&d) else { break };
+        let Some((cg, def)) = vm.def_loc_of(ti) else { break };
+        if let Some(dex) = vm.dex_of(cg) {
+            if let Ok(types) = dex.type_list(def.interfaces_off) {
+                for t in types {
+                    if let Ok(td) = dex.type_descriptor(t as u32) {
+                        if td == "Ljava/util/List;" || td == "Ljava/util/Collection;" {
+                            found = true;
+                        }
+                    }
+                }
+            }
+        }
+        if found {
+            break;
+        }
+        cur = vm.super_desc(&d);
+    }
+    LISH.with(|c| c.borrow_mut().insert(desc, found));
+    found
 }
 
 /// Does the receiver's runtime class hierarchy override `equals` in dex?
@@ -2984,6 +3043,58 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     return Ok(Some(Some(V::I32(eq as i32))));
                 }
                 return Ok(Some(Some(V::I32(0))));
+            }
+            // Dex-instantiated List implementations whose hierarchy has no
+            // dex equals override (protobuf repeated-field lists extend the
+            // framework AbstractList): content-compare elementwise through
+            // virtual size()/get(i), recursing through the same equality
+            // semantics for elements. Identity would make content-identical
+            // keyset key lists unequal (chompass round-trip).
+            if let (Some(V::Ref(rh)), Some(V::Ref(oh))) = (args.first().copied(), args.get(1).copied()) {
+                if rh != 0 && oh != 0 && rh != oh
+                    && matches!(vm.heap.get(rh), Some(Obj::Instance { .. }))
+                    && matches!(vm.heap.get(oh), Some(Obj::Instance { .. }))
+                    && dex_instance_is_listish(vm, rh)
+                    && dex_instance_is_listish(vm, oh)
+                {
+                    let sz = |vm: &mut Vm, h: u32| -> Option<usize> {
+                        match vm.call_virtual_rt(h, "size", &[]) {
+                            Ok(Some(v)) => Some(crate::jdk::i32v(v) as usize),
+                            _ => None,
+                        }
+                    };
+                    if let (Some(sa), Some(sb)) = (sz(vm, rh), sz(vm, oh)) {
+                        if sa != sb {
+                            return Ok(Some(Some(V::I32(0))));
+                        }
+                        for i in 0..sa {
+                            let ga = vm
+                                .call_virtual_rt(rh, "get", &[V::I32(i as i32)])
+                                .ok()
+                                .flatten()
+                                .unwrap_or(V::Ref(0));
+                            let gb = vm
+                                .call_virtual_rt(oh, "get", &[V::I32(i as i32)])
+                                .ok()
+                                .flatten()
+                                .unwrap_or(V::Ref(0));
+                            let same = match (ga, gb) {
+                                (V::Ref(x), V::Ref(y)) if x == y => true,
+                                (V::Ref(x), V::Ref(y)) if x != 0 && y != 0 => {
+                                    match vm.call_virtual_rt(x, "equals", &[V::Ref(y)]) {
+                                        Ok(Some(v)) => crate::jdk::i32v(v) != 0,
+                                        _ => false,
+                                    }
+                                }
+                                (a, b) => value_eq(vm, a, b),
+                            };
+                            if !same {
+                                return Ok(Some(Some(V::I32(0))));
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                }
             }
             Some(Some(V::I32(
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
