@@ -464,14 +464,13 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     let Some((key_start, key_end)) = simple else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
-    if !invoke_lexer_exact(vm, "consumeNextToken", &["C"], vec![V::Ref(h), V::I32(34)]) {
-        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-    }
-    // consumeNextToken must land exactly where the peek predicted — a
-    // refill inside it compacts the window and invalidates key_start.
-    if lexer_pos(vm, h) != key_start {
-        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-    }
+    // Atomic commit: the peek validated whitespace + both quotes inside
+    // the window, and nothing has touched lexer state since — setting the
+    // cursor past the closing quote IS the whole consumption. The former
+    // design routed through dex consumeNextToken first, which could refill
+    // (compacting the window) mid-consumption; the post-check then
+    // "delegated" to dex with the cursor already inside the key, corrupting
+    // the stream deterministically at refill boundaries.
     let Some(source) = lexer_source(vm, h) else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
