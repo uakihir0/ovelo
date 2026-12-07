@@ -6458,6 +6458,12 @@ pub(crate) fn call(
         // these are null on real Android unless the app set one.
         "getTransformationMethod" => Some(Some(V::Ref(0))),
         "getStateListAnimator" => Some(Some(V::Ref(0))),
+        // pseudo-backed when set through the host setter, null otherwise —
+        // both beat the cont.520-class shell that passed non-null checks
+        // with no content (Material Files census hit ×5).
+        "getBackground" => Some(Some(
+            pseudo_get(vm, this, P_BACKGROUND_DRAWABLE).unwrap_or(V::Ref(0)),
+        )),
         "setClipChildren" => {
             pseudo_set(
                 vm,
