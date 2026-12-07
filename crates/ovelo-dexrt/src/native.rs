@@ -4383,21 +4383,21 @@ pub(crate) fn arm_offload_watchdog(
                 let mut summary = String::new();
                 for ti in 0..nthreads as usize {
                     let tp = unsafe { *list.add(ti) };
-                    let mut tb = [0u32; 72];
+                    let mut tb = [0u64; 36];
                     let mut tc: u32 = 68;
-                    if unsafe { thread_get_state(tp, 6, tb.as_mut_ptr(), &mut tc) } == 0 {
-                        let tx = unsafe { std::slice::from_raw_parts(&tb as *const u32 as *const u64, 34) };
+                    if unsafe { thread_get_state(tp, 6, tb.as_mut_ptr() as *mut u32, &mut tc) } == 0 {
+                        let tx = &tb;
                         summary.push_str(&format!(" t{ti}[port{tp}]pc={:#x}", tx[32]));
                     }
                 }
                 eprintln!("[ncall] watchdog {addr:#x} threads(n={nthreads}):{summary}");
             }
-            let mut buf = [0u32; 72];
+            let mut buf = [0u64; 36];
             let mut count: u32 = 68;
             // ARM64_THREAD_STATE64 = 6
-            let kr = unsafe { thread_get_state(port, 6, buf.as_mut_ptr(), &mut count) };
+            let kr = unsafe { thread_get_state(port, 6, buf.as_mut_ptr() as *mut u32, &mut count) };
             if kr == 0 {
-                let pcs = unsafe { std::slice::from_raw_parts(&buf as *const u32 as *const u64, 34) };
+                let pcs = &buf;
                 // u64 view: x0..x28, fp(29), lr(30), sp(31), pc(32)
                 let lr = pcs[30];
                 let pc = pcs[32];
