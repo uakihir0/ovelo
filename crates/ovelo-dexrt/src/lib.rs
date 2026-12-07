@@ -13096,6 +13096,40 @@ mod tests {
     // autodiscovery stalled forever because SecureRandom.getInstance(String)
     // hit the stub fallback — the static now returns a working host
     // instance whose instance methods produce randomness.
+    // cont.551-556 decisive routing test: dex-originated setVisibility
+    // misses resolution (skeleton View has no defs) and falls to
+    // call_builtin -> jdk::call with the exact owner class. This is the
+    // exact chain the kp540 probe proved broken in the wild (zero host
+    // setVisibility calls though dex provably invokes it).
+    #[test]
+    fn view_setvisibility_routes_through_jdk_call() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = crate::jdk::host(&mut vm, "Landroid/widget/TextView;", crate::value::HostState::Empty);
+        let V::Ref(vh) = view else { panic!("view not ref") };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "setVisibility",
+            "(I)V",
+            &[V::Ref(vh), V::I32(8)],
+        );
+        assert!(
+            matches!(r, Ok(Some(_))),
+            "jdk::call must implement View.setVisibility"
+        );
+        let vis = crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_VIS);
+        assert_eq!(vis, Some(V::I32(8)), "P_VIS must be 8 after setVisibility(8)");
+    }
+
     #[test]
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
