@@ -9200,8 +9200,21 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         }
     }
     if include_create {
-        let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-        let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+        // Use the androidx perform* pipeline, not the bare callbacks:
+        // performAttach wires the child fragment manager's controller
+        // (without it onCreate dies inside dispatchCreate — the child
+        // manager's FragmentManagerViewModel is null, kp498) and
+        // performCreate registers the lifecycle observers the registries
+        // rely on. Fall back to the bare callbacks only if the perform
+        // path itself is missing.
+        let ra = vm.call_virtual(frag, "performAttach", &[]);
+        if ra.is_err() {
+            let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
+        }
+        let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+        if rc.is_err() {
+            let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+        }
         if crate::dbg_flag("OVELO_FRAGDBG") {
             eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
         }
