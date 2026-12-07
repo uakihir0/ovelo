@@ -15785,3 +15785,27 @@ cosmetic leaf: the `15.000000000000002` noise is in the *evaluation*
 chain (BigDecimal arithmetic), not formatting — round_scale_mode was
 excluded empirically (exact for 15.0 at scales 5/8/10/15 in a Rust
 reproduction). Deferred pending a sharper repro of the evaluation ops.
+
+### cont.550 — BigDecimal MathContext rounding noise FIXED: decimal-string rounding (the `15.000000000000002` root cause)
+
+The fossify Calculator result noise (`7+8` → `15.000000000000002` in the
+history db) is root-caused and fixed. evalex evaluates with a DECIMAL128
+MathContext (precision 34), so every `BigDecimal.add` ran through
+`round_precision` — which scaled by `10^32` via powi multiply/divide.
+10^32 is not exactly representable in f64 and the round trip is lossy:
+exact reproduction `round_precision(15.0, 34)` → bits `0x402e000000000001`
+(= 15.000000000000002, byte-identical to the db string).
+
+Fix: `round_scale_mode` now rounds on the decimal digit string
+(`{:.16e}` decomposition, digit-wise rounding per RoundingMode, reparse)
+instead of binary scaling. The exact decimal expansion of a finite f64 is
+finite, so this is exact at f64 granularity — precision ≥ 17 is provably
+identity. Regression coverage (failing-first: the powi implementation
+fails the bit-exactness assertion):
+- `mathcontext_precision34_preserves_exact_values` — bit-exactness of
+  15.0 at precision 34, noise-tail rounding at precision 16
+  (0.30000000000000004 → 0.3), HALF_UP/HALF_EVEN tie behavior, scale-32
+  fraction scaling.
+- `bigdecimal_add_with_decimal128_mathcontext_is_exact` — end-to-end
+  through `BigDecimal.add(bd, mc)`: 7+8 under DECIMAL128 stays exactly 15.
+dexrt 322/322, framework 26/26.
