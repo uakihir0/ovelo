@@ -15666,6 +15666,22 @@ making resolution misses loud (throw IncompatibleClassChangeError or at
 least count them) instead of silent-null — the silent-Ok(None) semantic
 remains the single most defect-hiding behavior in the runtime.
 
+### RESMISS probe results — resolution misses correlate with keychain crash (cont.548)
+
+OVELO_RESMISS instrumentation (now in-tree) shows crash boots carry
+57-58 silent-null resolution misses vs 32 in clean boots. The
+crash-correlated delta: `KeyserverSyncManager$1.onPostExecute` and
+`TemporaryStorageDatabase.onConfigure/onOpen`. Two distinct systemic
+implications: (1) the dex subclass onConfigure/onOpen miss happens even
+though #681 added host absorbs — meaning a dex-walk resolution miss
+returns BEFORE host dispatch is consulted for virtual calls, so host
+absorbs never fire through the virtual path (verify whether host arms
+only serve direct dispatch); (2) onPostExecute missing on an AsyncTask
+inner class that surely defines it points at generics-erasure signature
+mismatch in resolution (bridge vs typed override) — timing-dependent
+task completion explains the crash intermittency. Next: read
+resolve_call_args matching logic for signature handling of covariant/
+erased overrides.
 ## cont.536 — fossify math input-inertness: clicks dispatch correctly but app state never mutates; consistent with the parallel-owned coroutine-resumption leaf
 
 Interactive verification of org.fossify.math (boot render is pixel-complete:
