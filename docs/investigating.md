@@ -5180,3 +5180,27 @@ walk died at skeleton framework classes (super_desc miss), receiver-chain
 fallback skipped when rc == class. Skip the entry-print probe for the
 ancestor-walk question; the open question is now whether dex-originated
 setVisibility REACHES the arm post-fix (visdbg arm print should fire now).
+
+## cont.562 — visibility leaf: wild-vs-test contradiction narrowed to hosts_named interception
+
+DECISIVE NEW EVIDENCE (fossify contacts probe, post-ancestor-fix): 92
+call_builtin ENTER prints for setVisibility (84 declaring View, 8 declaring
+ImageView — fossify uses framework static types directly, so the ancestor
+walk is NOT even needed here) yet ZERO arm prints at view.rs:6438. The unit
+test proves exact-owner jdk::call routing works in isolation. Therefore in
+the wild something returns BEFORE jdk::call inside call_builtin. Suspects
+eliminated this window:
+- notification_call name-only "setVisibility" arm (android.rs:9484):
+  EXONERATED for View — its caller guard restricts to
+  android.app.Notification* classes only (line 3032-3038).
+PRIME REMAINING SUSPECT: host_named interception at the top of
+call_builtin. If any hosts_named entry keyed ("setVisibility","(I)V") has
+an owner assignable-FROM-View (or descriptor-fallback matches), the
+registered host closure runs and returns before jdk::call — and if that
+closure is a bridge stub that doesn't implement P_VIS semantics, visibility
+is silently dropped. NEXT concrete step: enumerate who registers
+hosts_named entries for view methods (register callers around lib.rs:2497)
+and print/inspect whether a setVisibility registration exists; probe with a
+print inside the host-found branch. NOTE the ancestor-walk fix (cont.559)
+is still correct and necessary for appcompat-typed receivers (keepassdx
+OverflowMenuButton) — it just isn't sufficient for the fossify case.
