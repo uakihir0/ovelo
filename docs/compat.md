@@ -14713,3 +14713,36 @@ values), `KeyguardManager.inKeyguardRestrictedInputMode/isKeyguardLocked`
 (unlocked session). The ui-mode/keyguard arms had been drafted during the
 camera1 batch but never actually landed in the merged commit — redrafted
 here. KISS is fully clean: zero crashes, zero stubs.
+
+### Media metadata surface + serialization primitives + ContextThemeWrapper package fix (cont.530)
+
+Two new families onboarded — fossify musicplayer (media session) and
+OpenKeychain (crypto) — exposing three systemic gaps:
+
+1. **Wrong framework package**: the hierarchy tables catalogued
+   `ContextThemeWrapper` under `android.content` — the real package is
+   `android.view`. Method invocations typed at the real package missed
+   routing entirely (keychain's `getTheme` stubbed, cascading into the
+   onCreate NPE family). All internal references were table-only, so the
+   string was corrected outright.
+
+2. **Media metadata/description builders absent**: `MediaMetadata$Builder`
+   and `MediaDescription$Builder` — the entire library-indexing surface
+   of media apps — are now host-map-backed key-value parcels with
+   builder copy-on-build semantics and typed getters. Musicplayer stubs
+   296 → 4.
+
+3. **ObjectInputStream/ObjectOutputStream data primitives**: `readInt`/
+   `writeInt` and the byte/short/long/boolean family now move big-endian
+   bytes through the backing stream — keychain's keyring encoding path.
+   Keychain stubs 40 → 0.
+
+Plus the absorb layer: `MediaSession.setQueue/setQueueTitle/setExtras`,
+`PointF.length/offset`, `Thread.getThreadGroup`, `LoudnessCodecController`
+(API-35 shell), `NfcAdapter` (hardwareless but non-null adapter object).
+
+**Open leaf (cont.531)**: keychain still dies in onCreate with an NPE
+whose receiver chain is now stub-free — next probe: TRACE_THROW around
+the onCreate crash to find which null guest object dereferences. The
+`registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
+musicplayer are one-off niche APIs.
