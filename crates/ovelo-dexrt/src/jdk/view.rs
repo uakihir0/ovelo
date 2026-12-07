@@ -11165,6 +11165,14 @@ fn measure_child(
     if pseudo_get(vm, child, P_POPUP_ROOT).is_some() {
         return;
     }
+    // AOSP measure passes skip GONE children entirely — they consume no
+    // space. Dex layouts replicate that check in bytecode, but every
+    // host-side fallback path funnels through here without it, so a
+    // GONE end-icon/start-icon layout (TextInputLayout's 88px toggle)
+    // was measured into the budget and collapsed the field to padding.
+    if matches!(pseudo_get(vm, child, P_VIS), Some(V::I32(8))) {
+        return;
+    }
     let (mut lp_w, mut lp_h) = (None, None);
     let mut raw_h_dbg: Option<V> = None;
     let mut attr_h_dbg: Option<V> = None;
