@@ -14319,9 +14319,9 @@ segment). sudoku idle, perfectly linear from frame 60 onward:
   b64/b128/b512/big perfectly FLAT (properly recycled). Net ~6.7MB/min.
 - VM tables flat throughout (heap occupied pinned at 15206 across
   67560 frames) — guest heap exonerated again; framecb=0 — the leak is
-  NOT choreographer-callback-driven; the frame loop itself spins at
-  ~375fps uncapped (67560 frames in ~3min — frame pacing is its own
-  issue, it amplifies the leak rate ~6x over vsynced).
+  NOT choreographer-callback-driven; the frame loop ticks at
+  ~60-94fps (67560 frames in ~12min in the sudoku run — near-vsync,
+  not a runaway).
 
 notes idle (text editor, caret blink) — SAME PAIR SIGNATURE but 16x
 faster: b32/b256 +47/frame each, plus b64 +36/frame (flat in sudoku!),
