@@ -16163,3 +16163,17 @@ suspension. Deferred remains parallel-lane-owned (coroutine resumption
 machinery); the selection gate stays green because it exercises the
 shift+DPAD path which bypasses coroutines entirely. Probe artifacts:
 /tmp/lp-after.png (post-X capture), /tmp/longpress.txt (script).
+
+### cont.564 — interaction census unit 6: long-press gesture path surface
+
+The long-press probe flow itself exercises a distinct surface — the
+gesture machinery queries clickability and editor state:
+- `isLongClickable` 3 → 0 (pseudo-backed, false default)
+- `TextView.getPaintFlags` 2 → 0 (pseudo-backed)
+- `TextView.getImeOptions` 2 → 0 (pseudo/attr-backed — reuses the
+  existing P_IME_OPTIONS slot at MAX-5031; the pseudo-slot uniqueness
+  test caught my duplicate definition at build time, working as
+  designed)
+
+dexrt 328/328. Residual surface: `onCreateInputConnection` (1 hit —
+composition-owned, deferred), `getTextColors` (1 hit, marginal).

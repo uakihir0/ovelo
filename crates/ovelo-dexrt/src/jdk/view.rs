@@ -427,6 +427,8 @@ const P_FOREGROUND_DRAWABLE: u32 = u32::MAX - 929;
 const P_ROOT_INSETS: u32 = u32::MAX - 963;
 const P_INPUT_TYPE: u32 = u32::MAX - 964;
 const P_SYSUI_VIS: u32 = u32::MAX - 965;
+const P_LONGCLICKABLE: u32 = u32::MAX - 966;
+const P_PAINT_FLAGS: u32 = u32::MAX - 967;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -6676,6 +6678,20 @@ pub(crate) fn call(
             Some(Some(V::I32(v)))
         }
         "findOnBackInvokedDispatcher" => Some(Some(V::Ref(0))),
+        // long-press interaction census (cont.564) — the gesture path
+        // itself queries clickability and editor state:
+        "isLongClickable" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_LONGCLICKABLE).map(i32v).unwrap_or(0),
+        ))),
+        "getPaintFlags" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_PAINT_FLAGS).map(i32v).unwrap_or(0),
+        ))),
+        "getImeOptions" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_IME_OPTIONS)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "imeOptions").map(i32v))
+                .unwrap_or(0),
+        ))),
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
