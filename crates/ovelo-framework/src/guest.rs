@@ -2205,18 +2205,27 @@ impl GuestUi {
                     if redraw {
                         eprintln!("[redraw] h{h} {} capture ops={} cache={}", vm.dbg_class_of(h), captured.len(), existing.as_ref().map_or(0, |r| r.len()));
                     }
-                    if !captured.is_empty() {
-                        let raw = Rc::new(captured);
-                        let seq = vm.view_invalid_seq(h);
-                        captured_raw = Some((raw.clone(), seq, (w, hh)));
+                    // Cache even an empty capture at the current invalid
+                    // seq: a zero-op capture is deterministic while the
+                    // view state is unchanged, and without caching it the
+                    // pump re-ran the full interpreter draw pass EVERY
+                    // frame forever — starving all other guest execution
+                    // (measured 70 captures/sec idle on K-9, cont.483).
+                    // When compose finishes a measure the invalid seq
+                    // bumps and the capture is naturally retried.
+                    let empty = captured.is_empty();
+                    let raw = Rc::new(captured);
+                    let seq = vm.view_invalid_seq(h);
+                    captured_raw = Some((raw.clone(), seq, (w, hh)));
+                    if !empty {
                         Some(raw)
                     } else if forced {
                         // fall back to the stale cache rather than drawing
                         // nothing at all — an empty capture means compose
                         // was mid-measure, not that the tree vanished.
-                        existing.clone()
+                        existing.clone().or(Some(raw))
                     } else {
-                        None
+                        Some(raw)
                     }
                 }) else {
                     continue;

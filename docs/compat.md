@@ -13863,4 +13863,29 @@ highest-leverage meta-target: fixing input-starvation-level repaint
 churn would make every subsequent probe faster and cleaner, quite
 apart from its user-facing value. Pivoting there next while this
 theory is queued for verification.
+## cont.483 — PAINT-CHURN ROOT FIXED: empty compose captures are now cached; idle capture attempts 5243 → 3 per 75s; gates 6/6 green
+
+THE meta-performance leaf identified and fixed. Measurement (idle
+K-9, OVELO_REDRAWDBG, 75s windows):
+  BEFORE: 5243 capture attempts (~70/sec), every one ops=0 cache=0 —
+          the pump re-ran the full interpreter draw pass of the
+          ComposeView EVERY FRAME forever because an empty capture was
+          never cached, so the cache-validity test (existing ops at
+          the current invalid seq) could never pass.
+  AFTER:  3 attempts — empties now cached at their seq; re-capture
+          happens only when the invalid seq actually bumps.
+FIX (framework/guest.rs): cache even zero-op captures at the current
+invalid seq — a zero-op capture is deterministic while view state is
+unchanged; when compose completes a measure the seq bumps and capture
+retries naturally. No visual change (empty capture drew nothing
+either way); the AndroidComposeView itself captures fine (5 ops) —
+the empty one is the ComposeView wrapper whose content lives in the
+child. This was the input starvation engine behind: probe timing
+scrambling (cont.468/472/481), the hard-key racing artifacts
+(cont.457-460 era), and the minutes-long scenario replay times.
+VERIFY: typing-verify exit 0 (16/16 keys), full gate suite 6/6 PASS
+(canonical-sweep md5 identity included), dexrt 299/299, framework
+26/26. NEXT: re-run the selection probes — with the starvation gone,
+post-hold events should process in-order and fast, finally giving
+clean measurements for the cont.481-482 selection-apply leaf.
 
