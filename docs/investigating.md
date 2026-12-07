@@ -5122,3 +5122,25 @@ cont.555 — LEAF CORNERED TO FINAL LINK: decisive probe evidence (kp541 RSLVDBG
 cont.556 — SHADOWING EXONERATED + MATCH STRUCTURE EXONERATED: (1) no broad-prefix or exact arm for Landroid/view/View; exists before android.rs:7117 — the catch-all should be reached for exact-owner View calls; (2) the setVisibility arm in view.rs is UNGUARDED (match on name only, guards are receiver-based like is_search_view) — any call reaching view::call hits it. ALSO: `indefs=false` in rslvdbg — resolve_defined fails too — full resolution error → call_builtin definitely runs. THE FINAL UNREAD LINK: jdk::call routing in jdk/mod.rs — does it forward android.* classes to jdk::android::call at all, or does it route Landroid/view/View; to some other submodule (or early-return None)? — READ THIS FIRST NEXT WINDOW: `grep fn call jdk/mod.rs` then trace the routing for android/view classes. If jdk::call properly forwards, then the last remaining suspect is the exact-owner retry missing in call_builtin (maybe only ancestor-walk exists and it starts at super_desc(View) = nothing since View's super chain in skeleton land is broken — so NO jdk::call attempt with "Landroid/view/View;" ever happens!! — in that case the fix is either adding the exact-owner attempt or fixing the ancestor chain to include the starting class itself). Both fixes are a few lines. THE PAYOFF: visibility works → overlays hide → entry form visible → artifacts gone — biggest single unlock in the project. All merged 302/302.
 
 cont.557 — MAJOR INVERSION: unit test `view_setvisibility_routes_through_jdk_call` PASSES (committed, tests now 303) — jdk::call("Landroid/view/View;","setVisibility") DOES reach the view.rs arm and sets P_VIS correctly! The host chain is NOT broken in isolation. THEREFORE the wild failure is upstream of jdk::call: either (a) call_builtin never runs for these calls in the wild, or (b) call_builtin never attempts the exact-owner jdk::call (only ancestor-walk starting at super_desc(View) — broken in skeleton land — and receiver-chain — also skeleton-broken). NOTE the invoke-miss print proves builtin path entered for OverflowMenuButton.setVisibility specifically. BUT ALSO: kp540 had 2 segvs — possibly probe died before visibility activity AND — CRUCIAL REPLICATION GAP — the visdbg patch prints inside the arm BEFORE pseudo_set — verified correct. NEXT DECISIVE STEPS: (1) extend test coverage down the real path — call vm.call_builtin directly with a fixture dex method-ref for View.setVisibility (fixture infra: build(&[C{...methods}]) — see existing tests at lib.rs:12875+) and assert P_VIS — this tests exact-owner retry presence; (2) if that fails — the fix is adding exact-owner jdk::call attempt in call_builtin before the ancestor walk; (3) alternatively/additionally probe with a print INSIDE call_builtin for name==setVisibility showing each dispatch attempt+result — reveals exactly where it dies in the wild. skip_host EXONERATED (only gates registered host overrides, not builtin path). shadowing exonerated, match guards exonerated, is_viewish exonerated for exact-owner. All merged 303/303.
+
+## cont.558 — 2026-12-07 readUTF round-trip fixed; chompass coroutine exceptions DO propagate
+
+- readUTF/writeUTF round-trip: java_mutf8_decode ended in from_utf16_lossy,
+  destroying isolated surrogates writeUTF had faithfully encoded. Fixed to
+  decode via ovelo_dex::read::utf16_units_to_string (escape-aware inverse).
+  DataOutputStream-serialized keys (androidx.work Data blobs) now round-trip.
+  (cf179680)
+- char_unit_len conversion surface complete: every len_utf16 unit-position
+  walk (selection editing, breakText, io builders, kser json lexer) now
+  counts escaped plane-15 surrogates as 1 unit matching dex semantics.
+  (b265bad9, tests 304)
+- PARTIAL CONTRADICTION of the shared-coroutine-leaf model: chompass widget
+  update paths show FileNotFoundException propagating through 20+ coroutine
+  frames (invokeSuspend/resumeWith/collect chains) and being CAUGHT AND
+  LOGGED by the app's E/FudAIWidget error handler — catch lambdas DO fire
+  in this chain. The white-blank leaf is therefore not a blanket "catch
+  lambdas never fire" — it may be specific to particular completion/dispatch
+  paths (e.g. StateFlow collection in compose snapshot context vs plain
+  coroutine exception propagation). Evidence for the parallel leaf owners.
+- chompass xz ViewModel factory failure persists (xz:1) after all UTF-16 +
+  equals fixes — the DI-injecting factory chain remains the leaf.
