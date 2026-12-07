@@ -49,6 +49,7 @@ Legend:
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Real UI visually verified — flash-toggle button with vector icon, zoom slider, scan frame all draw; camera preview area is black because the guest has no camera hardware (expected); zero crashes |
 | Pie Launcher | `de.markusfisch.android.pielauncher` | 🟡 | Real UI visually verified — welcome screen with settings checklist text and Skip button renders. Startup is very slow on populated stores: it synchronously decodes every installed app's icon in onCreate (improved by the persistent icon cache in #352); pie-menu interaction unverified |
 | Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list visually verified rendering real seeded content after the writeUTF fix (#418) — "Notebooks" header, "Getting Started with Orgzly" entry with "Not modified" status and sync icons, navy FAB. Root cause chain: writeUTF was unimplemented → androidx.work.Data truncated → UseCaseWorker no-op'd → database never seeded → genuinely-empty list. Remaining minor glitches: FAB position slightly high, sync spinner appears stuck, drawer/note-editor interactions unverified |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Zero crashes, zero stubs on first contact (catalog app #56) — plain-text editing surface saturated by prior file-io/intent fixes |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — full toolbar (hamburger, new-note, folder, search, print, share, overflow), dark themed editing area, blue pencil FAB all render correctly; empty note area is correct for a fresh install |
 | Fossify Camera | `org.fossify.camera` | 🟡 | Real chrome visually verified — shutter button, camera-switch button with vector icon, bottom mode selector all draw; Photo/Video mode labels overlap each other (text-layout defect) and the preview area is black because the guest has no camera hardware (expected) |
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Real UI visually verified — main menu renders completely: game-board tile preview with correct numbered tiles and colors in the ViewPager, difficulty label, page indicator dots, Start New Game / Continue Game buttons. Root cause of the long-standing blank was the ViewPropertyAnimator auto-start defect fixed in #382 (fade-in alpha never restored); resource chain fixed earlier in #376. In-game board unverified (requires interaction) |
@@ -15747,3 +15748,22 @@ requested PCM encoding, silent-fill fallback when no device exists — the
 current zero-fill path already provides the correct fallback behavior).
 The same environmental fact retroactively validates the deliberate-silence
 playback design: no output device exists here either.
+
+### Catalog app #56: billthefarmer editor (cont.549)
+
+Zero-crash zero-stub first contact — plain-text editing fully covered
+by prior file-io/intent fixes; same saturation pattern as org.tasks.
+Simple-app onboarding no longer harvests defects — new yield requires
+genuinely new surface families (sensors, maps, media playback depth).
+
+### keychain chain anatomy finalized (cont.550)
+
+Full chain: recursive passes items INTO `SelectExtension$5.apply` as
+the third parameter; the null is born inside recursive's own traversal
+loop. Since host list reads are exonerated, remaining possibilities
+narrow to: (a) fastadapter's item list is a dex-implemented collection
+wrapping the host ArrayList (reads invisible to host instrumentation),
+or (b) iteration count derives from a different source than the item
+store (header/footer offset mapping). Both require reading the exact
+fastadapter bytecode keychain bundles — the investigation is now
+strictly a dex-static-analysis task, instrumentation-free.
