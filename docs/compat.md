@@ -15493,6 +15493,30 @@ growth from the cont.492 lane is gone (upstream's CharSequence identity
 fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
 but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
 
+## cont.530 — census stub surface EMPTY across all five store apps; getWindowToken implemented (dexrt 313)
+
+Regenerated the boot census on current main (post cont.524-528 fixes):
+**zero `[stub-shell]` hits in all five apps** (tasks.org, Material Files,
+sudoku, calendar, voicerecorder) — the census-driven defect-mining campaign
+that started at cont.522 has exhausted the boot-visible unimplemented
+surface. The hottest-methods table is now dominated by legitimately-hot
+implemented fast paths (`Object.getClass` ×396k goes through the lib.rs
+accelerated dispatch) and tasks.org's room/cursor boot work — performance
+territory, not correctness defects.
+
+Final census item implemented in this push: `getWindowToken`/
+`getApplicationWindowToken` — pre-fix stub answered a fresh contentless
+shell per call (no identity stability). Now faithful: hierarchy members
+share the window's token, memoized as a host Binder on the root ancestor
+(P_WINDOW_TOKEN = MAX-926, a verified-free pseudo slot — the collision
+class from cont.521 is checked with a repo-wide scan before allocation).
+Regression pin `window_token_is_stable_and_shared_within_a_window` asserts
+non-null + cross-call stability + parent/child sharing (the stub failed
+stability by construction). dexrt **313/313**, framework 26/26.
+
+Behavioral risk noted: non-null tokens activate latent guest paths
+(IME/popup window-identity checks) — gates re-running against this change.
+
 ### Residual seeds closed (cont.544) — catalog 51/55 clean
 
 ParsePosition/FieldPosition accessors (host arms reading the OBJ-layout
