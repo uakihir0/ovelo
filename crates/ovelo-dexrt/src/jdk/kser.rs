@@ -442,6 +442,17 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
 
     let (string_start, mut current) = if closing >= 0 && !escaped {
         let out = seq_substring(vm, source, start, closing);
+        if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+            static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 70 {
+                if let V::Ref(r) = out {
+                    if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
+                        eprintln!("ksertrace streamkey n={} start={} end={} key=<{}>", n, start, closing, t);
+                    }
+                }
+            }
+        }
         set_lexer_pos(vm, h, closing + 1);
         return out;
     } else if closing >= 0 {

@@ -5457,3 +5457,19 @@ and diff against ground truth positions printed in the cont.567 notes
 (entry.json key map: 1 timestamp,29 version,47 maxAge,61 index,71 name,
 97 sha256,175 size,193 numPackages,215 diffs,225 first-diff-key...).
 The first divergence pinpoints the exact operation corrupting state.
+
+## cont.572 — 2026-12-07 streamkey trace: big-index keys consistent; entry keys absent
+
+First trace data (n=0..21): keys are BIG-INDEX PACKAGE NAMES with consistent
+positions/lengths (end-start == key length, uniform gaps) — the streaming
+fastpath scans map keys correctly deep into the big document. SURPRISE:
+entry.json keys (timestamp/version/...) NEVER APPEAR in the stream trace —
+entry parsing bypasses both lexer fastpaths or uses another path entirely,
+yet the deterministic failure is inside entry's diffs. Map keys DO flow
+through consumeKeyString in this kotlinx version (contrary to the older
+consumeString assumption). NEXT: (1) determine which lexer instance parses
+entry.json — trace lexer instance handles; (2) since big-index key scanning
+is positionally correct, the corruption is likely in VALUE-string scanning
+or class-field key consumption — trace those branches distinctly;
+(3) the deterministic diff5 failure predates the big-index parse — capture
+the entry-parse-specific trace by gating on document start.
