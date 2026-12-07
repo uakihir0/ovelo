@@ -15283,3 +15283,20 @@ ran) while its adapter field stayed null. Fixed by verifying resolution
 before trusting the call. aegis boots crash-free; the same trap applied
 to every statically-inflated fragment whose androidx version lacks a
 resolvable performCreate.
+
+### androidx.webkit feature-gate absorb — WebView family boot milestone (cont.528 partial)
+
+The documented structural WebView leaf had a cheaper first milestone than
+the full chromium boundary: androidx.webkit's WebSettingsCompat feature
+methods throw UnsupportedOperationException BY DESIGN when the provider
+does not report support — the same trap shape as FragmentContainerView.
+Since register_host patches dex method-ids, host absorbs can shadow the
+dex implementations outright. setAlgorithmicDarkeningAllowed/setForceDark/
+setForceDarkStrategy are now no-op absorbs — justified because WebView
+content is host-rendered chrome regardless of what the gate decides.
+fossbrowser (the catalog's first WebView app) boots crash-free for the
+first time. What remains of the structural leaf: actual WebView rendering
+surface, the provider factory machinery for apps that branch on feature
+support, and androidx.webkit's other families (WebViewAssetLoader,
+ProxyController, service worker). The pattern generalizes: androidx
+compat-shim throws-by-design are absorbable at the dex method-id level.
