@@ -4570,3 +4570,20 @@ values read against the eqdbg-dumped stored values.
 Suspect (a) is cheaper and matches a pattern: class objects are
 compared with if-eq INSIDE dex, so pseudo-object identity matters —
 the same canonicalization requirement as the earlier Tink wrapper fix.
+
+cont.498: ftrace shows unsafe reads of key fields work correctly —
+objectFieldOffset Lkr3;.keyData_ -> 0x4b0e resolves, and getObject at
+that offset returns the correct non-null keyData refs (h7065 etc,
+matching the eqdbg dump). 43 reads per run. So suspect (b) offset
+misreads is DEAD for keyData_. Remaining explanation space for the
+missing wq3 equals invoke: (1) the keyData equality invokes happen on
+a path where the eqdbg hook does not fire — VERIFY hook coverage:
+the hook sits inside the invoke fast-path gate — dex-to-dex invokes
+that bypass the gate entirely (AOT-compiled methods!) never print.
+check whether ie6.x/ve4.i/kr3.equals are AOT-compiled — AOT execution
+skips the interpreter invoke handler completely, so no hooks fire but
+execution is real. THIS IS THE MOST LIKELY EXPLANATION for all the
+"missing" frames. (2) if AOT is confirmed, the equality failure is a
+genuine content mismatch inside schema equality — next probe must
+then be value-level: compare the two keysets' serialized bytes (write
+path) bit-for-bit; differences pinpoint the exact diverging field.
