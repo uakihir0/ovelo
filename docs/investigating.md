@@ -5473,3 +5473,23 @@ is positionally correct, the corruption is likely in VALUE-string scanning
 or class-field key consumption — trace those branches distinctly;
 (3) the deterministic diff5 failure predates the big-index parse — capture
 the entry-parse-specific trace by gating on document start.
+
+## cont.573 — 2026-12-07 entry.json FIXED (peek-driven consumeKeyString); chain advances into big index
+
+FIX VERIFIED: consume_key_string_fast rewritten as peek-driven — scans the
+window WITHOUT touching lexer state; only escape-free keys fully inside the
+window take the fast path; everything else delegates to dex with pristine
+state (the old implementation consumed the opening quote first, then
+reimplemented the refill/escape scanner — corrupting positions when keys
+spanned refill boundaries). After the fix, entry.json parses correctly and
+the chain advances into the big-index parse — errors moved deeper:
+AntiFeatureV2 'name' → FileV2 'name' → "Unexpected JSON token at offset 2"
+at $.packages.versions['21671b999a...'].
+ALSO FIXED: charset decode (ByteBuffer)→CharBuffer stored Unicode scalars
+instead of UTF-16 units — astral chars corrupted all downstream positions.
+KEY FACTS: antiFeatures sits at byte 7379 (inside the first lexer batch) yet
+corrupted — refill boundaries are NOT the sole mechanism. The document's
+non-ASCII/escape-heavy localized content is the stress factor. kotlinx 1.7
+chain: HTTP bytes → CharsetReader (dex, own UTF-8 decode) → ReaderJsonLexer.
+Remaining suspects: dex consumeString/appendRange escape handling on VM,
+surrogate-pair unit arithmetic, or structural token consumption errors.

@@ -417,120 +417,72 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     }
     let h = this(args);
+    // Peek-driven fast path: scan the current window WITHOUT touching
+    // lexer state. Only a quote-delimited, escape-free key fully inside
+    // the window qualifies — anything else delegates to the dex
+    // implementation with pristine state. The previous implementation
+    // consumed the opening quote first and reimplemented the
+    // escape/refill scanner in Rust; keys spanning refill boundaries
+    // (entry.json arrives in small gzip chunks, so refills are constant)
+    // corrupted positions and dropped class fields deterministically.
+    let entry = lexer_pos(vm, h);
+    let simple = (|| {
+        let source = lexer_source(vm, h)?;
+        let len = seq_len(vm, source);
+        let mut pos = entry;
+        // skip whitespace inside the window
+        while pos >= 0 && pos < len {
+            match seq_char(vm, source, pos).map(i32v).unwrap_or(0) {
+                32 | 10 | 13 | 9 => pos += 1,
+                _ => break,
+            }
+        }
+        if pos < 0 || pos >= len {
+            return None;
+        }
+        // opening quote
+        if seq_char(vm, source, pos).map(i32v).unwrap_or(0) != 34 {
+            return None;
+        }
+        let key_start = pos + 1;
+        let mut scan = key_start;
+        while scan >= 0 && scan < len {
+            match seq_char(vm, source, scan).map(i32v).unwrap_or(0) {
+                34 => return Some((key_start, scan)),
+                92 => return None, // escape — dex owns the state machine
+                _ => scan += 1,
+            }
+        }
+        None
+    })();
+    let Some((key_start, key_end)) = simple else {
+        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
+    };
     if !invoke_lexer_exact(vm, "consumeNextToken", &["C"], vec![V::Ref(h), V::I32(34)]) {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     }
-    let start = lexer_pos(vm, h);
+    // consumeNextToken must land exactly where the peek predicted — a
+    // refill inside it compacts the window and invalidates key_start.
+    if lexer_pos(vm, h) != key_start {
+        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
+    }
     let Some(source) = lexer_source(vm, h) else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
-    let len = seq_len(vm, source);
-    let mut closing = -1;
-    let mut escaped = false;
-    let mut pos = start;
-    while pos >= 0 && pos < len {
-        match seq_char(vm, source, pos).map(i32v).unwrap_or(0) {
-            34 => {
-                closing = pos;
-                break;
-            }
-            92 => escaped = true,
-            _ => {}
-        }
-        pos += 1;
-    }
-
-    let (string_start, mut current) = if closing >= 0 && !escaped {
-        let out = seq_substring(vm, source, start, closing);
-        if std::env::var_os("OVELO_KSER_TRACE").is_some() {
-            static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if n < 70 {
-                if let V::Ref(r) = out {
-                    if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
-                        eprintln!("ksertrace streamkey n={} start={} end={} key=<{}>", n, start, closing, t);
-                    }
+    let out = seq_substring(vm, source, key_start, key_end);
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 70 {
+            if let V::Ref(r) = out {
+                if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
+                    eprintln!("ksertrace streamkey n={} start={} end={} key=<{}>", n, key_start, key_end, t);
                 }
-            }
-        }
-        set_lexer_pos(vm, h, closing + 1);
-        return out;
-    } else if closing >= 0 {
-        // An escaped quote may be the first quote in the chunk. The
-        // general scanner decides whether it really terminates.
-        (start, start)
-    } else {
-        // No closing quote in this chunk. prefetchOrEof compacts and
-        // resets positions; the general scanner continues from the new
-        // buffer position just like the dex implementation.
-        match call_int(vm, h, "prefetchOrEof", &[V::I32(start)]) {
-            Some(next) if next >= 0 => (lexer_pos(vm, h), next),
-            _ => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
-        }
-    };
-
-    // consumeString(source, string_start, current): scan until the real
-    // closing quote, copying chunk prefixes/escaped sections into the
-    // lexer's escapedString only when needed.
-    let mut last = string_start;
-    let mut used_append = closing >= 0 && escaped;
-    loop {
-        let Some(source) = lexer_source(vm, h) else {
-            return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-        };
-        let len = seq_len(vm, source);
-        if current < 0 || current >= len {
-            return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-        }
-        let ch = seq_char(vm, source, current).map(i32v).unwrap_or(0);
-        if ch == 34 {
-            let out = if used_append {
-                match vm.call_virtual(h, "decodedString", &[V::I32(last), V::I32(current)]) {
-                    Ok(Some(v)) => v,
-                    _ => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
-                }
-            } else {
-                seq_substring(vm, source, last, current)
-            };
-            set_lexer_pos(vm, h, current + 1);
-            return out;
-        }
-        if ch == 92 {
-            used_append = true;
-            let Some(after_escape) =
-                call_int(vm, h, "appendEscape", &[V::I32(last), V::I32(current)])
-            else {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            };
-            let Some(next) = call_int(vm, h, "prefetchOrEof", &[V::I32(after_escape)]) else {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            };
-            if next < 0 {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            }
-            current = next;
-            last = current;
-        } else {
-            current += 1;
-            if current >= len {
-                used_append = true;
-                if vm
-                    .call_virtual(h, "appendRange", &[V::I32(last), V::I32(current)])
-                    .is_err()
-                {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                }
-                let Some(next) = call_int(vm, h, "prefetchOrEof", &[V::I32(current)]) else {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                };
-                if next < 0 {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                }
-                current = next;
-                last = current;
             }
         }
     }
+    set_lexer_pos(vm, h, key_end + 1);
+    out
 }
 
 fn consume_key_string_dex(vm: &mut Vm, args: &[V]) -> Option<V> {

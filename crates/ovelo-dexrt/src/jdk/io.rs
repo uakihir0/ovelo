@@ -6981,11 +6981,16 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
             HostState::StrBuf(st.into()),
         );
     }
-    // (ByteBuffer) → CharBuffer
+    // (ByteBuffer) → CharBuffer — CharBuffer storage is UTF-16 units:
+    // astral scalars must occupy two units (a surrogate pair), not one
+    // out-of-range slot — downstream unit arithmetic corrupts otherwise.
     pseudo_set(vm, in_h, P_BBUF_POS, V::I32((in_pos + consumed) as i32));
     let arr = vm.heap.alloc(Obj::Array {
         elem: "C".into(),
-        data: text.chars().map(|c| V::I32(c as i32)).collect(),
+        data: ovelo_dex::read::utf16_units(&text)
+            .into_iter()
+            .map(|u| V::I32(u as i32))
+            .collect(),
     });
     host(vm, "Ljava/nio/CharBuffer;", HostState::Slot(V::Ref(arr)))
 }
