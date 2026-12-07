@@ -9127,6 +9127,55 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         }
         _ => 0,
     };
+    // Attachment precondition (kp496): requireActivity() inside the
+    // fragment's view-model lazy throws "not attached to an activity"
+    // because the host drive never wires the fragment's mHost — dex
+    // FragmentManager normally sets it in Fragment.attach(). Chain:
+    // activity.mFragments (FragmentController) .mHost (FragmentHostCallback).
+    if let V::Ref(act) = ctx {
+        let cur_host = vm
+            .get_object_field(frag, fdesc, "mHost")
+            .or_else(|| {
+                vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentHostCallback;", false)
+                    .first()
+                    .and_then(|f| vm.get_object_field_gidx(frag, *f))
+            });
+        let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
+        if !host_set {
+            let controller = vm
+                .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
+                .or_else(|| {
+                    vm.find_fields_by_type(
+                        "Landroidx/fragment/app/FragmentActivity;",
+                        "Landroidx/fragment/app/FragmentController;",
+                        false,
+                    )
+                    .first()
+                    .and_then(|f| vm.get_object_field_gidx(act, *f))
+                });
+            if let Some(V::Ref(ctrl)) = controller {
+                if ctrl != 0 {
+                    let host = vm
+                        .find_fields_by_type(
+                            "Landroidx/fragment/app/FragmentController;",
+                            "Landroidx/fragment/app/FragmentHostCallback;",
+                            false,
+                        )
+                        .first()
+                        .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
+                        .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"));
+                    if let Some(V::Ref(hosth)) = host {
+                        if hosth != 0 {
+                            set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
+                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                                eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if include_create {
         let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
         let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
