@@ -14746,3 +14746,35 @@ whose receiver chain is now stub-free — next probe: TRACE_THROW around
 the onCreate crash to find which null guest object dereferences. The
 `registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
 musicplayer are one-off niche APIs.
+
+### Clipboard listener + media-controller/route-discovery residuals (cont.532)
+
+Second onboarding round of the session — org.tasks (Room/SQLite-heavy)
+booted **fully clean on first contact** (zero crashes, zero stubs), the
+clearest compounding-maturity signal yet: the ContentValues, theme,
+metadata and serialization fixes each removed failure classes before
+this app ever ran. florisboard (IME family) needed only
+`ClipboardManager.add/removePrimaryClipChangedListener` — absorbed as
+never-firing since clipboard contents only change under host control.
+musicplayer's residual one-offs closed: `MediaController.getQueue/
+getQueueTitle/getPlaybackState/getMetadata` (empty queue, null
+metadata), `MediaSession.setMediaButtonBroadcastReceiver` absorb,
+`RouteDiscoveryPreference` builder shell, and the API-34
+`registerDeviceIdChangeListener` absorb. All three apps now boot with
+zero crashes and zero stubs.
+
+### Clipboard listener + media-controller/route-discovery residuals (cont.532)
+
+Second onboarding round of the session — org.tasks (Room/SQLite-heavy)
+booted fully clean on first contact (zero crashes, zero stubs), the
+clearest compounding-maturity signal yet: the ContentValues, theme,
+metadata and serialization fixes each removed failure classes before
+this app ever ran. florisboard (IME family) needed only
+ClipboardManager.add/removePrimaryClipChangedListener — absorbed as
+never-firing since clipboard contents only change under host control.
+musicplayer residual one-offs closed: MediaController.getQueue/
+getQueueTitle/getPlaybackState/getMetadata (empty queue, null
+metadata), MediaSession.setMediaButtonBroadcastReceiver absorb,
+RouteDiscoveryPreference builder shell, and the API-34
+registerDeviceIdChangeListener absorb. All three apps now boot with
+zero crashes and zero stubs.
