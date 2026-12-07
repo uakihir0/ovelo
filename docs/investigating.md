@@ -5661,3 +5661,19 @@ bisect running: OVELO_GC_NOSCANCACHE=1 — if corruption vanishes, the per-gen
 coroutine scan cache is stale (scan result cached at gen N misses refs that
 appear in the stack later in the same gen — e.g. the cache is computed BEFORE
 the coroutine first suspends, or the SP-narrowing cuts live frames).
+
+## cont.585 — scan-cache exonerated; SP-narrowing suspect
+
+NOSCANCACHE probe corrupts too (MissingField 'name') — cache is not the bug:
+even freshly-scanned coroutine stacks miss the live refs. Remaining suspects:
+(1) SP-narrowing directional bug — scan cuts below (yield_sp - 8192), but after
+resume a coroutine can execute DEEPER than its last yield SP; GC triggering at
+that point leaves the deepest frames unscanned. FULLSTACK env now gates the
+narrowing for testing (in source, needs rebuild). (2) the running coroutine's
+Rust-local temporaries on the REAL main-thread stack (when the main thread —
+not a coroutine — hosts the GC-triggering execution) are never scanned. (3)
+in-flight args Vec<V> backings. (4) some other host-internal V-holding Rust
+structure. KEY FACTS: use-after-free confirmed (NOREUSE probe: zero errors,
+full sync, feed rendered, 5094 apps). MissingField positions still vary run to
+run. Parse errors dominate now (not check-cast) — corruption strikes DURING the
+parse, objects referenced only from the parse coroutine's frames.

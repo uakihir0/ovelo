@@ -4157,12 +4157,15 @@ impl Vm {
             // Narrow to the used region: frames grow down from base, so
             // nothing below the yield-time SP (minus slack for the
             // yielder machinery's own frames) can hold live refs.
-            let start = self
-                .worker_stack_sp
-                .get(&r)
-                .copied()
-                .map(|sp| sp.saturating_sub(8192).max(start).min(end))
-                .unwrap_or(start);
+            let start = if crate::dbg_flag("OVELO_GC_FULLSTACK") {
+                start
+            } else {
+                self.worker_stack_sp
+                    .get(&r)
+                    .copied()
+                    .map(|sp| sp.saturating_sub(8192).max(start).min(end))
+                    .unwrap_or(start)
+            };
             let bytes = end - start;
             let words = bytes / 8;
             let base = start as *const usize;
