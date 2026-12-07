@@ -616,6 +616,38 @@ pub(crate) fn with_guest_tls_at<R>(site: &'static str, f: impl FnOnce() -> R) ->
     }
 }
 
+/// Install this thread's alternate signal stack if it lacks one —
+/// BSD signal delivery pushes a frame on the faulting thread's SP;
+/// with a corrupt SP and no alternate stack the kernel declares the
+/// exception unrecoverable and SIGKILLs the task. Every thread that
+/// runs guest machine code (guest pthreads, JNI offload threads)
+/// needs its own.
+#[cfg(target_os = "macos")]
+pub(crate) fn ensure_sigaltstack() {
+    unsafe {
+        let mut old = SigStack {
+            ss_sp: std::ptr::null_mut(),
+            ss_size: 0,
+            ss_flags: 0,
+        };
+        sigaltstack(std::ptr::null(), &mut old);
+        if old.ss_sp.is_null() {
+            let stk = mmap(std::ptr::null_mut(), 128 * 1024, 3, 0x1002, -1, 0);
+            if stk as isize != -1 {
+                let ss = SigStack {
+                    ss_sp: stk,
+                    ss_size: 128 * 1024,
+                    ss_flags: 0,
+                };
+                sigaltstack(&ss, std::ptr::null_mut());
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn ensure_sigaltstack() {}
+
 /// Guest `pthread_create`: the Bionic signature matches libsystem's, but
 /// the start routine must run under a guest TCB — Darwin never sets
 /// TPIDR_EL0 on the new thread, so the `.so`'s first
@@ -627,6 +659,9 @@ extern "C" fn sh_pthread_create(
     entry: usize,
     arg: usize,
 ) -> i32 {
+    if crate::dbg_flag("OVELO_NCALL") {
+        eprintln!("[ncall] pthread-create entry={entry:#x} arg={arg:#x}");
+    }
     extern "C" {
         fn pthread_create(
             t: *mut c_void,
@@ -4289,6 +4324,137 @@ extern "C" fn sh_log_assert(
 /// heap: host code keeps running and a real bug surfaces as a crash
 /// inside zone functions with `[so]` frames pointing at the culprit.
 #[cfg(target_os = "macos")]
+/// Port of the dedicated JNI-offload worker thread, stashed at worker
+/// startup so the watchdog can sample its pc mid-job.
+pub(crate) static OFFLOAD_WORKER_PORT: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Watchdog: while an offload job runs longer than 15s, sample the
+/// worker thread's pc every 2s and print it. `sample`/lldb are
+/// unreliable against this process, but in-process mach thread state
+/// reads need no entitlements — the pc tells us whether the worker is
+/// spinning inside the guest .so or blocked in a host shim.
+#[cfg(target_os = "macos")]
+pub(crate) fn arm_offload_watchdog(
+    addr: usize,
+    shared: std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !crate::dbg_flag("OVELO_NCALL") {
+        return;
+    }
+    std::thread::spawn(move || {
+        extern "C" {
+            fn thread_get_state(
+                target_act: u32,
+                flavor: i32,
+                old_state: *mut u32,
+                old_state_count: *mut u32,
+            ) -> i32;
+        }
+        // Wait 15s before the first sample — most calls are sub-second.
+        for _ in 0..150 {
+            if shared[2].load(Relaxed) != 0 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let port = OFFLOAD_WORKER_PORT.load(Relaxed) as u32;
+        if port == 0 {
+            eprintln!("[ncall] watchdog {addr:#x} no worker port, exiting");
+            return;
+        }
+        eprintln!("[ncall] watchdog {addr:#x} sampling port={port}");
+        {
+            // Expose the vm mutex address so the blocked x0 can be
+            // compared: match = vm_lock starvation, mismatch = malloc zone.
+            let m = crate::jni::vm_mtx_pub();
+            eprintln!("[ncall] watchdog {addr:#x} vm_mtx={m:#x}");
+            let own = crate::jni::VM_OWNER.load(std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[ncall] watchdog {addr:#x} vm_owner_tid={own:#x}");
+        }
+        loop {
+            if shared[2].load(Relaxed) != 0 {
+                eprintln!("[ncall] watchdog {addr:#x} job complete, exiting");
+                return;
+            }
+            // Sample every thread in the task, not just the worker: if
+            // lane threads exist their pcs decide the threading question.
+            extern "C" {
+                fn mach_task_self() -> u32;
+                fn task_threads(target_task: u32, act_list: *mut *mut u32, act_count: *mut u32) -> i32;
+            }
+            let mut list: *mut u32 = std::ptr::null_mut();
+            let mut nthreads: u32 = 0;
+            let tk = unsafe { task_threads(mach_task_self(), &mut list, &mut nthreads) };
+            if tk == 0 && !list.is_null() {
+                extern "C" {
+                    fn thread_info(
+                        target_act: u32,
+                        flavor: i32,
+                        info: *mut u32,
+                        count: *mut u32,
+                    ) -> i32;
+                }
+                let mut summary = String::new();
+                for ti in 0..nthreads as usize {
+                    let tp = unsafe { *list.add(ti) };
+                    let mut tb = [0u64; 36];
+                    let mut tc: u32 = 68;
+                    // THREAD_IDENTIFIER_INFO = 4: first u64 is thread_id
+                    let mut idb = [0u64; 8];
+                    let mut idc: u32 = 16;
+                    let tid = if unsafe {
+                        thread_info(tp, 4, idb.as_mut_ptr() as *mut u32, &mut idc)
+                    } == 0
+                    {
+                        idb[0]
+                    } else {
+                        0
+                    };
+                    if unsafe { thread_get_state(tp, 6, tb.as_mut_ptr() as *mut u32, &mut tc) } == 0 {
+                        let tx = &tb;
+                        summary.push_str(&format!(" t{ti}[port{tp},tid{tid:#x}]pc={:#x}", tx[32]));
+                    }
+                }
+                eprintln!("[ncall] watchdog {addr:#x} threads(n={nthreads}):{summary}");
+            }
+            let mut buf = [0u64; 36];
+            let mut count: u32 = 68;
+            // ARM64_THREAD_STATE64 = 6
+            let kr = unsafe { thread_get_state(port, 6, buf.as_mut_ptr() as *mut u32, &mut count) };
+            if kr == 0 {
+                let pcs = &buf;
+                // u64 view: x0..x28, fp(29), lr(30), sp(31), pc(32)
+                let lr = pcs[30];
+                let pc = pcs[32];
+                eprintln!("[ncall] watchdog {addr:#x} worker pc={pc:#x} lr={lr:#x} sp={:#x}", pcs[31]);
+                eprintln!(
+                    "[ncall] watchdog {addr:#x} x0={:#x} x1={:#x} x2={:#x} x3={:#x} x4={:#x} x8={:#x}",
+                    pcs[0], pcs[1], pcs[2], pcs[3], pcs[4], pcs[8]
+                );
+                // Decode a few instructions at pc: in-process memory is
+                // directly readable, no entitlements needed.
+                let mut words = [0u32; 8];
+                for (i, w) in words.iter_mut().enumerate() {
+                    *w = unsafe { ((pc + (i * 4) as u64) as *const u32).read_volatile() };
+                }
+                eprintln!("[ncall] watchdog {addr:#x} insn@{pc:#x}: {:08x?}", words);
+            } else {
+                eprintln!("[ncall] watchdog {addr:#x} thread_get_state kr={kr}");
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn arm_offload_watchdog(
+    _addr: usize,
+    _shared: std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+) {
+}
+
 pub(crate) fn guest_zone() -> *mut c_void {
     static ZONE: OnceLock<usize> = OnceLock::new();
     *ZONE.get_or_init(|| unsafe { malloc_create_zone(0, 0) as usize }) as *mut c_void

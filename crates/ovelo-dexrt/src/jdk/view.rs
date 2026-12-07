@@ -16477,6 +16477,17 @@ fn dispatch_key_inner(
         if action == 0 && unicode != 0 {
             if let Some(ch) = char::from_u32(unicode as u32) {
                 if !ch.is_control() {
+                    // OVELO_REOFFER_INPUT_CONN=1 — diagnostic for the
+                    // selection-replacement leaf (cont.479): upstream, an
+                    // external selection change re-syncs the input session
+                    // via restartInput, which never fires in this runtime.
+                    // Re-creating the connection before each commit tests
+                    // whether the selection state write lands at all: if
+                    // replacement starts working, the write is fine and
+                    // only the refresh link is missing.
+                    if crate::dbg_flag("OVELO_REOFFER_INPUT_CONN") {
+                        let _ = input_connection(vm, ime_view, true);
+                    }
                     let text = jstr(vm, &ch.to_string());
                     if call_input(
                         vm,
