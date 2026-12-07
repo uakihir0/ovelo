@@ -9111,6 +9111,55 @@ impl Vm {
                     }
                     ancestor = self.super_desc(&desc);
                 }
+                // Interface dispatch whose implementation is inherited
+                // from a framework superclass: material's BadgeDrawable
+                // implements TextDrawableDelegate.getState purely by
+                // inheriting Drawable.getState — the interface's own
+                // ancestor walk above never reaches Drawable because
+                // interfaces do not extend it. Walk the RECEIVER's
+                // superclass chain (dex + host supers) as the strictly
+                // additive final attempt before stubbing.
+                if let Some(&V::Ref(h)) = args.first() {
+                    let rc0 = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        Some(Obj::Instance { class_idx, .. }) => {
+                            self.type_desc_of(*class_idx).ok()
+                        }
+                        _ => None,
+                    };
+                    if let Some(rc0) = rc0 {
+                        let mut chain: Vec<String> = Vec::new();
+                        let mut seen = std::collections::HashSet::new();
+                        let mut cur = Some(rc0);
+                        for _ in 0..32 {
+                            let Some(c) = cur else { break };
+                            if !seen.insert(c.clone()) {
+                                break;
+                            }
+                            chain.push(c.clone());
+                            let mut next: Option<String> = None;
+                            if let Some(dsup) = self.super_desc(&c) {
+                                if dsup != c && !seen.contains(&dsup) {
+                                    next = Some(dsup);
+                                }
+                            }
+                            if next.is_none() {
+                                for sup in jdk::host_supers(&c) {
+                                    if !seen.contains(*sup) {
+                                        next = Some((*sup).to_string());
+                                        break;
+                                    }
+                                }
+                            }
+                            cur = next;
+                        }
+                        for desc in &chain {
+                            if let Some(r) = jdk::call(self, desc, &name, &sig, &args)? {
+                                return Ok(void_resolved(r));
+                            }
+                        }
+                    }
+                }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);

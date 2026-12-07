@@ -14048,3 +14048,19 @@ empty shells built for flashlight apps; CameraX needs real keys
 (LENS_FACING, SENSOR_ORIENTATION, stream-configuration maps). Leaf:
 implement camera2 characteristics depth OR verify the executor actually
 runs the init task (async-init completion is the cheaper first probe).
+
+cont.337 — interface-inherited resolution fixed: receiver superclass walk
+
+The deep resolver leaf is closed. material's BadgeDrawable implements
+TextDrawableDelegate.getState purely by inheriting Drawable.getState —
+invoke-interface resolution lands on the abstract interface methodref,
+and the bodyless-method rescue at the execution site walked only the
+STATIC class's ancestors (the interface's superinterfaces) plus the
+receiver class itself. Neither reaches Drawable: interfaces do not
+extend it, and the guest receiver has no host implementation. The
+rescue now walks the receiver's full superclass chain (dex + host
+supers) as a strictly additive final attempt — Drawable.getState
+resolves through the graphics table. antennapod boots zero-stub across
+6 consecutive runs (previously ~50% showed 2-3 getState stubs); k9 and
+wikipedia regressions clean; 300 tests pass. This leaf affected every
+interface method implemented via framework-superclass inheritance.
