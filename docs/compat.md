@@ -15594,3 +15594,74 @@ except a small circle at vertical center — real Android shows the hourly
 grid lines even with zero events. Missing-grid is either a custom-view
 canvas fidelity gap or a measure/visibility leaf; uninvestigated, documented
 here so it does not get lost behind the cosmetic title item.
+
+## cont.533 — selection in-suite FAIL confirmed as known flake, not a getWindowToken regression; new filesystem-level voicerecorder gate
+
+Gates run after the getWindowToken change: 6/7 with selection FAILing
+in-suite ("9-char render"). Standalone re-run of the identical binary and
+script: PASS ("text x105-168 span 63px — 6-char replacement render") — the
+failure is the documented cont.514 in-suite flake family (selection
+application is composition-refresh-dependent; in-suite timing perturbation
+starves the refresh). The getWindowToken behavioral-risk flag from cont.530
+is cleared: no input-path regression.
+
+Also added `tools/voicerecorder-verify.sh` — a filesystem-level regression
+gate for the whole recording chain (mic tap → live session → confirm →
+non-zero .m4a exists), covering the cont.526 getBackground fix, the
+cont.527 notification-hijack fix, and the afconvert finalize path with no
+pixel detection at all. Suite wiring after standalone validation.
+
+## cont.534 — playback end-to-end verified: correct durations in rows, live position progression, active player UI
+
+Player-tab probe after tapping a recording row (capture
+docs/captures/voicerecorder-playback-active.png), exact observations:
+- Row renders **"00:30"** duration matching the container-extracted 29952ms
+  (the cont.529/531 chain feeding the visible UI) and "13.8 kB" size.
+- The bottom player opened with the recording loaded, seekbar at
+  **"00:26 / 00:30"** — pseudo-playback position advancing in real time —
+  with the pause glyph visible (playback active). MediaPlayer position
+  tracking, completion wiring, and duration extraction are coherent
+  end-to-end.
+- `tools/voicerecorder-verify.sh` validated standalone ("PASS: recording
+  finalized — 13808B") and is now wired into run-all-gates.sh as the 8th
+  gate.
+
+The red-rectangle cosmetic (cont.529) is now better characterized: it
+overlaps only the TOP row at list-rest — positionally consistent with a
+fastscroller thumb rendered oversized/mispositioned (fossify commons
+fastscroller thumb is a small accent rounded-rect at the list edge; here it
+covers the row's trailing duration text). Second row renders perfectly,
+confirming row-layout fidelity. Still cosmetic, still uninvestigated.
+
+## cont.535 — red-rectangle cosmetic narrowed: row-local trailing view, affects only the newest recording row
+
+TOUCHDBG evidence (tap directly on the artifact): the red region is inside
+the recording ROW's own hierarchy (row FrameLayout h16869 frame 0,64,360,126)
+— NOT a fastscroller (no fastscroller view exists in the hit chain). Two
+overlapping TextViews live in exactly that region: h4428 at 302,64,334,108
+(duration) and h16991 at 299,77,344,95 (size). Crucially the artifact only
+ever appears on the NEWEST recording row (045445 had it when it was newest;
+after 061924 was recorded it moved there and 045445 became clean) —
+consistent with fossify's new-recording highlight/marker rendering wrong
+(oversized or wrong-tint), not with list chrome. Row layout itself is
+faithful (second row pixel-perfect incl. "00:30"/"13.8 kB" trailing texts).
+Still cosmetic; the residue is a drawable-render fidelity question on the
+highlight indicator.
+### keychain leaf — leading hypothesis: interface resolution silent-null (cont.547)
+
+Pure-reasoning synthesis of all eliminated paths: host List.get never
+yields null (NULLGET), host iterators never yield null (ITERDBG), no
+stored nulls exist. Yet recursive's item is null. The overlooked
+systemic candidate: `IAdapter.getAdapterItem` is an INTERFACE method —
+if virtual resolution from the interface-typed invocation site misses
+the implementation (fastadapter's deep generics hierarchy:
+IAdapter→AbstractAdapter→ItemAdapter, with type-erased bridges), the
+call silently returns Ok(None) — the exact defect class fixed for
+fragments in #676 but still live for general call_virtual sites. The
+intermittency fits: resolution paths differ by which concrete item
+types/adapters the keyring state instantiates. Next loop's decisive
+test: probe whether ANY invocation of getAdapterItem resolves (methdbg
+or a targeted resolution-failure counter in call_virtual), and consider
+making resolution misses loud (throw IncompatibleClassChangeError or at
+least count them) instead of silent-null — the silent-Ok(None) semantic
+remains the single most defect-hiding behavior in the runtime.
