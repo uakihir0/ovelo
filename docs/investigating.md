@@ -5610,3 +5610,18 @@ mechanism at all. Force-yield quantum exists (OVELO_WORKER_QUANTUM, default
 100k steps) — parse coroutine suspends constantly mid-parse. RUNNING: quantum
 =999999999 probe — corruption vanishing implicates suspension (GC-exposure or
 suspend/resume state corruption); persisting means neither.
+
+## cont.581 — quantum-suspension bisect: corruption persists without force-yield
+
+OVELO_WORKER_QUANTUM=999999999 probe: MissingField STILL occurs (CategoryV2
+'name'). Force-yield elimination does NOT stop corruption. CAVEAT: reads may
+still block-suspend at okio/monitor level, so suspension is not fully excluded.
+If the parse truly ran without any suspension, then GC cannot run during it
+(single-threaded) — which would eliminate GC entirely for parse corruption,
+leaving: (a) lexer/stream logic bugs deterministic-per-execution, (b) HashMap
+seed/allocation-order nondeterminism in serializer resolution or reflection,
+(c) residual suspensions corrupting stream state. The errors cluster on
+required STRING fields ('name'/'url'/'sha256') — value-string consumption or
+key-matching path implicated. NEXT: verify whether suspensions actually occur
+during parse (instrument suspend_worker_until counting), and probe HashMap
+seed determinism.
