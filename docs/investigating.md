@@ -4247,3 +4247,19 @@ cont.484 — ROOT CAUSE CONFIRMED + FIX: the kp477 watchdog captured vm_mtx=0x10
 
 cont.485 — DEADLOCK NOT STARVATION: kp478 showed the fairshare policy IS active (worker lr = _pthread_mutex_fairshare_lock_wait vs firstfit before) yet the worker still never acquires vm_mtx. FIFO ordering makes starvation impossible — therefore the mutex is HELD PERMANENTLY. Leading theory: recursive-mutex over-hold by the interpreter thread — VM_DEPTH is a process-global counter shared with env-callback threads, so the accounting can drift; if the interpreter ends up holding residual levels, the recursive mutex lets IT re-enter freely (all dex work churns normally at 100% cpu — matches observation) while the mutex never fully releases and the offload worker blocks forever — exactly the observed signature. Without offload this is invisible because the interpreter is the only mutex user. Alternative suspect: a coroutine cancelled while suspended inside the offload wait's without_vm_lock — the relock sequence never executes — corrupting the depth invariant. kp479 instrumented with VM_OWNER tracking (mach tid of the depth 0→1 acquirer) to name the holder — analysis in flight. Next probable fix regardless of which path: convert VM_DEPTH to per-thread tracking so the recursive-mutex discipline is exact per thread, and audit the cancellation path of the offload wait coroutine.
 >>>>>>> origin/main
+
+## cont.487: protobuf corruption PINPOINTED — objects array pair-cache construction
+Direct slot dump at the corrupt read (OVELO_PROTODBG in aget): the schema's
+pair-cache array (len 6 = 3 schema/class pairs) contains `class:Ljava/lang/Object;`
+at slot 1 and null everywhere else. The construction NEVER writes the real proto
+classes into the odd slots — it is not read-side index corruption: the array
+content itself is wrong at birth. The write side is in schema construction
+(ve4.C / the field-info decoding path): either the copy loop computing source
+positions in the generated message-info objects array mis-indexes, or the class
+objects are never minted into the source array in the first place. Next probe:
+same slot-dump treatment for the SOURCE array — the one built by filled-new-array
+in the generated message's dynamicMethod ([fieldName, fieldName, Key.class] for
+Keyset) — if the source array itself shows Object.class/null where Key.class
+should be, the corruption is in array CONSTRUCTION (filled-new-array element
+ordering or const-class mirroring for nested classes like Lkr3); if the source
+is correct, the copy arithmetic in schema construction is the leaf.

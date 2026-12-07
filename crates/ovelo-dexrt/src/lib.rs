@@ -12455,7 +12455,31 @@ impl Vm {
                         self.throw_builtin("Ljava/lang/ArrayIndexOutOfBoundsException;", &d)
                     );
                 }
-                Ok(data[i])
+                let v = data[i];
+                // Protobuf schema-resolution probe: when a read pulls a
+                // Class mirror for java.lang.Object out of an objects
+                // array, dump the whole slot layout — that read is the
+                // "No factory for java.lang.Object" corruption point.
+                if crate::dbg_flag("OVELO_PROTODBG") {
+                    if let V::Ref(vh) = v {
+                        if let Some(Obj::Class { type_idx }) = self.heap.get(vh) {
+                            if self.type_desc_of(*type_idx).ok().as_deref() == Some("Ljava/lang/Object;") {
+                                let dump: Vec<String> = data.iter().take(12).map(|e| match e {
+                                    V::Ref(eh) if *eh != 0 => match self.heap.get(*eh) {
+                                        Some(Obj::Class { type_idx }) => format!("class:{}", self.type_desc_of(*type_idx).unwrap_or_default()),
+                                        Some(Obj::Str(_)) => format!("str:{}", crate::jdk::sv(self, *e).unwrap_or_default().chars().take(20).collect::<String>()),
+                                        Some(_) => self.heap.class_of(*eh).and_then(|ci| self.type_desc_of(ci).ok()).unwrap_or_else(|| "host?".into()),
+                                        None => "dead".into(),
+                                    },
+                                    V::Ref(_) => "null".into(),
+                                    other => format!("{:?}", other),
+                                }).collect();
+                                eprintln!("[proto] aget h{h} idx{i} len{} -> Object.class | slots: {}", data.len(), dump.join(" | "));
+                            }
+                        }
+                    }
+                }
+                Ok(v)
             }
             _ => Err(E::Vm(errd("dexrt.type", format!("aget h{h}")))),
         }
