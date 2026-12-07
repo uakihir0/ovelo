@@ -7318,6 +7318,13 @@ impl Vm {
     }
 
     fn call_builtin(&mut self, midx: GIdx, args: &[V], has_receiver: bool) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
+            eprintln!(
+                "[visdbg] call_builtin ENTER {} recv={:?}",
+                self.describe_method(midx),
+                args.first()
+            );
+        }
         if crate::dbg_flag("OVELO_VIEWDBG") && self.describe_method(midx).contains("setText") {
             eprintln!(
                 "[viewdbg] call_builtin {} args={args:?}",
