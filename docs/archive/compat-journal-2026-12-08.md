@@ -16247,3 +16247,22 @@ happen but no recompose, the break is downstream. Relevant debug
 flags: OVELO_DRAINDBG (framecb push/fire + sleeper census),
 METHDBG-based method tracing is stdout-buffered (useless under pkill),
 input dispatch logging via drain lines.
+
+### cont.569 — decisive typing-window evidence: zero frame-callback posts after boot
+DRAINDBG typing probe (/tmp/k9drain2.log): **4 total framecb pushes and
+3 doFrame fires in 100 seconds — all during boot** (ProfileInstaller
+plus the initial AndroidUiDispatcher$dispatchCallback$1 pulses). During
+the entire typing window (tap at 18s, "hello"/"test" typed): ZERO frame
+callback posts. Discrimination of the break point: the recompose
+scheduling chain is state write → snapshot write observer → recomposer
+schedules → AndroidUiDispatcher posts dispatchCallback to choreographer.
+Zero posts during typing means the chain breaks BEFORE the dispatcher
+posts — either (a) the state write never reaches the snapshot write
+observer (thread-local attribution or snapshot-record corruption), or
+(b) the observer registration never happened. NOT the frame pulse
+machinery itself: the boot-time pulses prove posting/firing works when
+the dex actually posts. Next experiment: trace whether the keystroke's
+state write executes `Snapshot.notifyWrite`/the write observer at all
+— needs an eprintln-based flag (stdout buffering makes METHDBG useless
+under pkill) on the snapshot write path, then check thread attribution
+of the write (cur_thread must be main for thread-local correctness).
