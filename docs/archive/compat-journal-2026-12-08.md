@@ -16191,3 +16191,16 @@ Final gates after the complete campaign (cont.561+564+565 in tree):
 **canonical-sweep 4/4 byte-exact, typing, del, backspace, selection,
 notes-typing, notes-persist all PASS**; voicerecorder FAIL remains the
 documented parallel-lane fragment-content leaf (cont.560).
+
+### cont.566 — fling/velocity gesture census: surface clean; campaign fully saturated
+K-9 message-list fling probe (rapid swipe sequences both directions):
+**zero View/input stub hits** — the gesture-velocity path is clean end
+to end. Sole residual: `TrustManagerFactory.getInstance(String)` 1 hit
+in io.rs during K-9's network layer — a TLS/crypto surface, not input;
+implementing it faithfully requires real trust-manager machinery and
+is a separate larger unit (deferred — K-9 mail sync itself needs
+credentials regardless). The interaction census campaign is now
+saturated across every probed dimension: boot (8 apps), tap, type,
+swipe, fling, long-press — no further census units exist without
+genuinely new evidence (apps outside the canonical 8, multi-window,
+or deeper IME/composition flows owned by the parallel lane).
