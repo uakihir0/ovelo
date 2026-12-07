@@ -1341,6 +1341,51 @@ mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
 
+    fn df_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mkdf(vm: &mut Vm) -> u32 {
+        let fmt = host(vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(h) = fmt else { panic!() };
+        let _ = call(vm, "Ljava/text/DecimalFormat;", "<init>", "()V", &[V::Ref(h)]);
+        h
+    }
+
+    // df_format semantics — the canonical number-format implementation.
+    // Trailing-zero suppression was the fossify Calculator regression
+    // seed: without it grouping-delimiter rewrites emitted "7.000".
+    #[test]
+    fn df_format_pattern_and_override_semantics() {
+        let mut vm = df_vm();
+        let h = mkdf(&mut vm);
+        // default pattern #,##0.### — `#` digits suppress insignificant zeros
+        assert_eq!(df_format(&vm, h, 7.0), "7");
+        assert_eq!(df_format(&vm, h, 1234.5), "1,234.5");
+        assert_eq!(df_format(&vm, h, 1234567.0), "1,234,567");
+        assert_eq!(df_format(&vm, h, 0.5), "0.5");
+        // grouping toggle off strips separators
+        pseudo_set(&mut vm, h, P_DF_GROUPING, V::I64(0));
+        assert_eq!(df_format(&vm, h, 1234.5), "1234.5");
+        pseudo_set(&mut vm, h, P_DF_GROUPING, V::I64(1));
+        // maximumFractionDigits override beats the pattern (fossify sets 15)
+        pseudo_set(&mut vm, h, P_DF_MAXFRAC, V::I64(1));
+        assert_eq!(df_format(&vm, h, 1.26), "1.3");
+        // minimumFractionDigits forces zeros even when the pattern uses #
+        pseudo_set(&mut vm, h, P_DF_MAXFRAC, V::I64(3));
+        pseudo_set(&mut vm, h, P_DF_MINFRAC, V::I64(2));
+        assert_eq!(df_format(&vm, h, 7.0), "7.00");
+    }
+
     #[test]
     fn collator_strength_round_trips_and_primary_compares_caselessly() {
         let (bytes, _ix) = build(&[C {
