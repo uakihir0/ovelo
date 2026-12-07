@@ -7500,7 +7500,7 @@ impl Vm {
                         return Ok(Some(V::I32(if s.is_ascii() {
                             s.len() as i32
                         } else {
-                            s.encode_utf16().count() as i32
+                            ovelo_dex::read::utf16_units(&s).len() as i32
                         })));
                     }
                 }

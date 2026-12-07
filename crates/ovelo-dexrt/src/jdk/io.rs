@@ -1461,7 +1461,7 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
         _ => {
             let t = v_to_s(vm, v);
             // write/append bounds are Java UTF-16 units.
-            let n = t.encode_utf16().count();
+            let n = ovelo_dex::read::utf16_units(&t).len();
             let lo = lo_v.map(|v| i64v(v).max(0) as usize).unwrap_or(0).min(n);
             let hi = if len_mode {
                 hi_v.map(|v| lo + i64v(v).max(0) as usize)
@@ -1798,7 +1798,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     {
                         // write(String, off, len) indexes UTF-16 units —
                         // scalar counting truncated non-BMP text.
-                        let len = text.encode_utf16().count() as i32;
+                        let len = ovelo_dex::read::utf16_units(&text).len() as i32;
                         vm.invoke_no_host(
                             midx,
                             vec![V::Ref(this), V::Ref(text_h), V::I32(0), V::I32(len)],
@@ -2858,7 +2858,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             let hi = args
                                 .get(3)
                                 .map(|v| lo + i64v(*v).max(0) as usize)
-                                .unwrap_or(t.encode_utf16().count());
+                                .unwrap_or(ovelo_dex::read::utf16_units(&t).len());
                             utf16_span(&t, lo, hi.max(lo))
                         }
                     },
@@ -5009,7 +5009,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 let clen = if t.is_ascii() {
                     t.len()
                 } else {
-                    t.encode_utf16().count()
+                    ovelo_dex::read::utf16_units(&t).len()
                 };
                 if width > clen {
                     let pad = width - clen;

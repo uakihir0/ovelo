@@ -2306,7 +2306,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
             // Paint.breakText counts UTF-16 units like every text API.
-            let mut len = text.encode_utf16().count() as i32;
+            let mut len = ovelo_dex::read::utf16_units(&text).len() as i32;
             // char[] overload: explicit count at args[3].
             if len == 0 {
                 if let Some(V::I32(c)) = args.get(3) {
@@ -2332,7 +2332,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // slices at the returned index and a split yields malformed
             // text. Units are UTF-16; a low surrogate at the boundary
             // means the pair started one unit earlier.
-            let total_units = text.encode_utf16().count();
+            let total_units = ovelo_dex::read::utf16_units(&text).len();
             if count > 0 && (count as usize) < total_units {
                 // measureForwards=false measures from the end: the span
                 // boundary sits at len-count, not count.
@@ -2397,7 +2397,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 .last()
                 .copied()
                 .map(|o| o.max(0) as usize)
-                .unwrap_or_else(|| text.encode_utf16().count());
+                .unwrap_or_else(|| ovelo_dex::read::utf16_units(&text).len());
             let mut units = 0usize;
             let mut span = String::new();
             for ch in text.chars() {
@@ -2438,7 +2438,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => None,
                 })
                 .collect();
-            let total_units = text.encode_utf16().count();
+            let total_units = ovelo_dex::read::utf16_units(&text).len();
             // char[] overloads take (index,count); String/CharSequence
             // overloads take (start,end) — distinguishable by the text
             // argument's shape.

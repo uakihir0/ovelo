@@ -886,7 +886,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[cii as usize] as i32))));
             }
-            let u16len = t.encode_utf16().count();
+            let u16len = ovelo_dex::read::utf16_units(&t).len();
             if cii < 0 || cii as usize >= u16len {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1002,7 +1002,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     (if ascii {
                         from + i
                     } else {
-                        t[..start + i].encode_utf16().count()
+                        ovelo_dex::read::utf16_units(&t[..start + i]).len()
                     }) as i32
                 })
                 .unwrap_or(-1),
@@ -1020,8 +1020,8 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // ASCII fast path: unit index == byte index throughout, so
             // neither encode pass nor the scalar walk runs.
             let ascii = t.is_ascii() && n.is_ascii();
-            let nunits = if ascii { n.len() } else { n.encode_utf16().count() };
-            let tunits = if ascii { t.len() } else { t.encode_utf16().count() };
+            let nunits = if ascii { n.len() } else { ovelo_dex::read::utf16_units(&n).len() };
+            let tunits = if ascii { t.len() } else { ovelo_dex::read::utf16_units(&t).len() };
             // UTF-16 unit space throughout, matching indexOf/charAt.
             let u2b = |uidx: usize| {
                 if ascii {
@@ -1054,7 +1054,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         if ascii {
                             i as i32
                         } else {
-                            hay[..i].encode_utf16().count() as i32
+                            ovelo_dex::read::utf16_units(&hay[..i]).len() as i32
                         }
                     })
                     .unwrap_or(-1),
@@ -1254,7 +1254,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let total = if t.is_ascii() {
                 t.len()
             } else {
-                t.encode_utf16().count()
+                ovelo_dex::read::utf16_units(&t).len()
             };
             let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
             // StringIndexOutOfBoundsException on negative, reversed or
@@ -1720,7 +1720,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     // are UTF-16 units per the CharSequence contract.
                     let t = sv(vm, args[1]).unwrap_or_default();
                     let (loi, hii) = (i32v(args[2]), i32v(args[3]));
-                    let ulen = t.encode_utf16().count();
+                    let ulen = ovelo_dex::read::utf16_units(&t).len();
                     if loi < 0 || hii < loi || hii as usize > ulen {
                         return Err(vm.throw_builtin(
                             "Ljava/lang/IndexOutOfBoundsException;",
@@ -1749,7 +1749,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::read::utf16_units(&b).len();
                 // insert offset must be within 0..=length — negative or
                 // over-length offsets throw instead of silently clamping.
                 if off < 0 || off as usize > ulen {
@@ -1770,7 +1770,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::read::utf16_units(&b).len();
                 // Java clamps end to length but throws on negative start
                 // or start > end-after-clamping.
                 let z = (zi.max(0) as usize).min(ulen);
@@ -1792,7 +1792,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::read::utf16_units(&b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1820,7 +1820,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::read::utf16_units(&b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1850,7 +1850,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     ));
                 }
                 let n = ni as usize;
-                let cur = b.encode_utf16().count();
+                let cur = ovelo_dex::read::utf16_units(&b).len();
                 if n < cur {
                     let at = utf16_byte(b, n);
                     b.truncate(at);
@@ -1865,19 +1865,19 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(jdynstr(vm, &t)))
         }
         "length" => {
-            let n = s(vm, h).map(|t| t.encode_utf16().count() as i32).unwrap_or(0);
+            let n = s(vm, h).map(|t| ovelo_dex::read::utf16_units(&t).len() as i32).unwrap_or(0);
             Some(Some(V::I32(n)))
         }
         "capacity" => {
             let n = s(vm, h)
-                .map(|t| t.encode_utf16().count().max(16) as i32)
+                .map(|t| ovelo_dex::read::utf16_units(&t).len().max(16) as i32)
                 .unwrap_or(16);
             Some(Some(V::I32(n)))
         }
         "charAt" => {
             let t = s(vm, h).unwrap_or_default();
             let ci = i32v(args[1]);
-            let ulen = t.encode_utf16().count();
+            let ulen = ovelo_dex::read::utf16_units(&t).len();
             if ci < 0 || ci as usize >= ulen {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1890,7 +1890,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
         "substring" | "subSequence" => {
             let t = s(vm, h).unwrap_or_default();
             let bi = i32v(args[1]);
-            let ulen = t.encode_utf16().count();
+            let ulen = ovelo_dex::read::utf16_units(&t).len();
             let ei = if args.len() > 2 { i32v(args[2]) } else { ulen as i32 };
             if bi < 0 || ei < bi || ei as usize > ulen {
                 return Err(vm.throw_builtin(
@@ -1910,7 +1910,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 t.rfind(&n)
             };
             // Reported index in UTF-16 units, consistent with length.
-            Some(Some(V::I32(i.map(|x| t[..x].encode_utf16().count() as i32).unwrap_or(-1))))
+            Some(Some(V::I32(i.map(|x| ovelo_dex::read::utf16_units(&t[..x]).len() as i32).unwrap_or(-1))))
         }
         "ensureCapacity" => Some(None),
         "codePointAt" | "codePointBefore" | "codePointCount" | "offsetByCodePoints" => {
@@ -2051,7 +2051,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::read::utf16_units(&b).len();
                 if ai < 0 || zi < ai || zi as usize > ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",

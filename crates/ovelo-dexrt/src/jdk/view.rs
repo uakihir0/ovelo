@@ -3731,7 +3731,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::read::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             // Android default: selection tracks the end of the text.
             Some(Some(match pseudo_get(vm, this, key) {
@@ -3743,7 +3743,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::read::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(0));
             pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(len));
@@ -3753,7 +3753,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::read::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
             let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
@@ -14721,7 +14721,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
     if bs >= be {
         // Empty line (e.g. a trailing newline) — caret goes to its byte
         // position.
-        return Some(text[..bs.min(text.len())].encode_utf16().count() as i32);
+        return Some(ovelo_dex::read::utf16_units(&text[..bs.min(text.len())]).len() as i32);
     }
     // Walk the line's chars, snapping to the nearest advance boundary.
     let chars: Vec<(usize, char)> = text.char_indices().collect();
@@ -14751,7 +14751,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         // line): the caret lands at the line's end byte.
         byte_pos = be;
     }
-    let out = text[..byte_pos.min(text.len())].encode_utf16().count() as i32;
+    let out = ovelo_dex::read::utf16_units(&text[..byte_pos.min(text.len())]).len() as i32;
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] tapoff result byte={byte_pos} utf16={out}");
     }
@@ -16393,7 +16393,7 @@ fn dispatch_key_inner(
                 let len = pseudo_get(vm, view, P_TEXT)
                     .or_else(|| attr_find(vm, view, "text"))
                     .and_then(|v| text_value_string(vm, v))
-                    .map(|t| t.encode_utf16().count() as i32)
+                    .map(|t| ovelo_dex::read::utf16_units(&t).len() as i32)
                     .unwrap_or(0);
                 pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(0));
                 pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(len));
@@ -16410,7 +16410,7 @@ fn dispatch_key_inner(
             // Selection is tracked in utf16 offsets (P_EDIT_SEL_*),
             // defaulting to end-of-text like a fresh Android EditText.
             let mut chars: Vec<char> = text.chars().collect();
-            let utf16_len = text.encode_utf16().count() as i32;
+            let utf16_len = ovelo_dex::read::utf16_units(&text).len() as i32;
             let sel_u16 = |key: u32| {
                 pseudo_get(vm, view, key)
                     .map(i32v)

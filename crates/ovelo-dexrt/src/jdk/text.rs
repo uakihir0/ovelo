@@ -24,7 +24,7 @@ fn bi_len(vm: &Vm, this: u32) -> i64 {
     // char against the guest's own string indices.
     pseudo_get(vm, this, P_DATA)
         .and_then(|v| sv(vm, v))
-        .map(|s| s.encode_utf16().count() as i64)
+        .map(|s| ovelo_dex::read::utf16_units(&s).len() as i64)
         .unwrap_or(0)
 }
 
