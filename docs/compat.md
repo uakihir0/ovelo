@@ -15594,3 +15594,19 @@ except a small circle at vertical center — real Android shows the hourly
 grid lines even with zero events. Missing-grid is either a custom-view
 canvas fidelity gap or a measure/visibility leaf; uninvestigated, documented
 here so it does not get lost behind the cosmetic title item.
+
+## cont.533 — selection in-suite FAIL confirmed as known flake, not a getWindowToken regression; new filesystem-level voicerecorder gate
+
+Gates run after the getWindowToken change: 6/7 with selection FAILing
+in-suite ("9-char render"). Standalone re-run of the identical binary and
+script: PASS ("text x105-168 span 63px — 6-char replacement render") — the
+failure is the documented cont.514 in-suite flake family (selection
+application is composition-refresh-dependent; in-suite timing perturbation
+starves the refresh). The getWindowToken behavioral-risk flag from cont.530
+is cleared: no input-path regression.
+
+Also added `tools/voicerecorder-verify.sh` — a filesystem-level regression
+gate for the whole recording chain (mic tap → live session → confirm →
+non-zero .m4a exists), covering the cont.526 getBackground fix, the
+cont.527 notification-hijack fix, and the afconvert finalize path with no
+pixel detection at all. Suite wiring after standalone validation.
