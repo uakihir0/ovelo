@@ -562,7 +562,7 @@ pub(crate) fn call(
                             );
                         });
                 }
-                Some(s.encode_utf16().collect())
+                Some(ovelo_dex::read::utf16_units(&s))
             } else if class == "Ljava/io/CharArrayReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
@@ -609,7 +609,7 @@ pub(crate) fn call(
                                         );
                                     });
                             }
-                            Some(s.encode_utf16().collect())
+                            Some(ovelo_dex::read::utf16_units(&s))
                         }
                         _ => None,
                     },
@@ -6870,7 +6870,7 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
         };
         // Java CharBuffer storage is UTF-16. Supplementary scalars take
         // two units and must never be split by an output-buffer boundary.
-        let units: Vec<u16> = text.encode_utf16().collect();
+        let units: Vec<u16> = ovelo_dex::read::utf16_units(&text);
         let mut wrote = units.len().min(cap);
         if wrote < units.len() && wrote > 0 && (0xD800..0xDC00).contains(&units[wrote - 1]) {
             wrote -= 1;

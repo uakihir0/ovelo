@@ -1564,8 +1564,8 @@ pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
     if a.is_ascii() && b.is_ascii() {
         return a.cmp(b) as i32;
     }
-    let x: Vec<u16> = a.encode_utf16().collect();
-    let y: Vec<u16> = b.encode_utf16().collect();
+    let x: Vec<u16> = ovelo_dex::read::utf16_units(&a);
+    let y: Vec<u16> = ovelo_dex::read::utf16_units(&b);
     x.cmp(&y) as i32
 }
 
@@ -4938,7 +4938,7 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
             let sa = s(vm, x);
             let sb = s(vm, y);
             match (sa, sb) {
-                (Some(pa), Some(pb)) => pa.encode_utf16().cmp(pb.encode_utf16()) as i32,
+                (Some(pa), Some(pb)) => ovelo_dex::read::utf16_units(&pa).iter().cmp(ovelo_dex::read::utf16_units(&pb).iter()) as i32,
                 _ => {
                     // Guest objects with a real `compareTo` (okio
                     // ByteString, HttpUrl, …) must order by it —

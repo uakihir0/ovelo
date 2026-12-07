@@ -9390,8 +9390,8 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 i32v(args[4]) as usize,
                 i32v(args[5]) as usize,
             );
-            let au: Vec<u16> = a.encode_utf16().collect();
-            let bu: Vec<u16> = b.encode_utf16().collect();
+            let au: Vec<u16> = ovelo_dex::read::utf16_units(&a);
+            let bu: Vec<u16> = ovelo_dex::read::utf16_units(&b);
             let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
                 && oo.checked_add(len).is_some_and(|e| e <= bu.len());
             let eq = in_range && au[to..to + len] == bu[oo..oo + len];
