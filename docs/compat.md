@@ -14971,3 +14971,23 @@ OpenSudoku's interactions re-render immediately (cont.516) — the
 starvation is lane-specific, not runtime-global, consistent with the
 parallel-owned coroutine-resumption leaf (deferral stands, evidence
 unchanged: sleepers never re-enter ready in the K-9 lane).
+
+## cont.518 — fossify calendar interactive navigation verified; K-9 autodiscovery confirmed dead-not-slow at 5 minutes
+
+**Calendar (fresh-app verification)**: cold boot renders the full month
+view correctly (docs/captures/calendar-month-view.png, 40s): December
+grid with correct date placement, today (7th) highlighted, day-of-week
+headers, month navigation arrows, search chrome, FAB. A scripted tap on
+the 9th (logical 180,230 = capture 236,300, script /tmp/calin.txt)
+navigates to the daily view titled "December 9"
+(docs/captures/calendar-day-view.png) — day-tap hit-testing and
+navigation work. Minor artifact: the daily-view title renders a
+glitched overlapping glyph where the day-of-week ordinal should be
+(font/shaping-level, cosmetic). Events list empty as expected for a
+fresh install.
+
+**K-9 autodiscovery is dead, not slow**: the "Looking up
+configuration…" spinner is unchanged after **5 minutes**
+(docs/captures/k9-autodiscovery-5min.png) — consistent with the
+worker-thread death evidence of cont.512 (the lookup chain never
+completes), not with slow networking. The deferred leaf stands.
