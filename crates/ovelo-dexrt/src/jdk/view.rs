@@ -422,6 +422,7 @@ const P_ME_EVENT_TIME: u32 = u32::MAX - 61;
 const P_ME_RAWX: u32 = u32::MAX - 62;
 const P_ME_RAWY: u32 = u32::MAX - 63;
 const P_ME_SOURCE: u32 = u32::MAX - 927;
+const P_AUTOFILL_ID: u32 = u32::MAX - 928;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -6548,6 +6549,56 @@ pub(crate) fn call(
         "isShowingLayoutBounds" => Some(Some(V::I32(0))),
         // Stable per-object drawing id — the handle is already unique.
         "getUniqueDrawingId" => Some(Some(V::I64(this as i64))),
+        // Touchscreen devices sit in touch mode once the user interacts
+        // with the screen (sudoku interaction census, cont.558).
+        "isInTouchMode" => Some(Some(V::I32(1))),
+        // mDrawingTime is only meaningful inside a draw pass; 0 outside.
+        "getDrawingTime" => Some(Some(V::I64(0))),
+        // Memoized per-view AutofillId — non-null once attached, and
+        // guests identity-compare it across calls.
+        "getAutofillId" => {
+            let id = match pseudo_get(vm, this, P_AUTOFILL_ID) {
+                Some(v) => v,
+                None => {
+                    let a = host(vm, "Landroid/view/autofill/AutofillId;", HostState::Empty);
+                    pseudo_set(vm, this, P_AUTOFILL_ID, a);
+                    a
+                }
+            };
+            Some(Some(id))
+        }
+        // WindowInsets consume* — returning the receiver keeps chained
+        // insets flows alive; ovelo does not model per-type insets yet.
+        "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
+            Some(Some(V::Ref(this)))
+        }
+        // AOSP drawChild invokes the child's internal draw pass and
+        // returns whether it drew. The shell answer (false) dropped the
+        // child entirely — custom ViewGroup subclasses (sudoku board)
+        // call this directly from their dispatchDraw overrides.
+        "drawChild" => {
+            let child = args.get(2).copied().unwrap_or(V::Ref(0));
+            let canvas = args.get(1).copied().unwrap_or(V::Ref(0));
+            let mut drew = 0;
+            if let V::Ref(ch) = child {
+                if ch != 0 {
+                    if let Some(ci) = vm.heap.class_of(ch) {
+                        if let Ok(Some(midx)) =
+                            vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
+                        {
+                            match vm.invoke_no_host(midx, vec![child, canvas], InvokeKind::Virtual) {
+                                Ok(_) => drew = 1,
+                                Err(E::Throw(t)) => {
+                                    vm.host_throw = Some(t);
+                                }
+                                Err(E::Vm(e)) => return Err(E::Vm(e)),
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(drew)))
+        }
         // Getter shells that pass guest non-null checks (cont.520 class):
         // these are null on real Android unless the app set one.
         "getTransformationMethod" => Some(Some(V::Ref(0))),
@@ -23629,6 +23680,44 @@ mod tests {
             other => panic!("obtainNoHistory must mint a copy"),
         };
         assert_eq!(pseudo_get(&vm, copy, P_ME_ACTION), Some(V::I32(1)));
+    }
+
+    #[test]
+    fn sudoku_interaction_census_surface() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/View;", "isInTouchMode", "()Z", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "touchscreen in touch mode");
+        let r = call(&mut vm, "Landroid/view/View;", "getDrawingTime", "()J", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::I64(0))))), "no draw pass no time");
+        // autofill id is non-null and memoized across calls
+        let r1 = call(&mut vm, "Landroid/view/View;", "getAutofillId", "()Landroid/view/autofill/AutofillId;", &[V::Ref(view)]);
+        let r2 = call(&mut vm, "Landroid/view/View;", "getAutofillId", "()Landroid/view/autofill/AutofillId;", &[V::Ref(view)]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                assert!(a != 0, "autofill id non-null");
+                assert_eq!(a, b, "memoized identity");
+            }
+            other => panic!("autofill id must be a ref"),
+        }
+        // consume* returns the receiver so chained insets flows survive
+        let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/WindowInsets;", "consumeSystemWindowInsets", "()Landroid/view/WindowInsets;", &[V::Ref(wi)]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(h)))) if h == wi), "consume returns receiver");
+        // drawChild with no dex draw method degrades gracefully to false
+        let grp = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/ViewGroup;", "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z", &[V::Ref(grp), V::Ref(0), V::Ref(child), V::I64(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(_))))), "drawChild answers a bool");
     }
 
     #[test]
