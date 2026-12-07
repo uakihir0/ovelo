@@ -10592,6 +10592,13 @@ impl Vm {
                         || n == "measure-3p2s80s"
                         || n == "performRecompose"
                         || n == "applyChanges"
+                        || n == "markRecomposePending"
+                        || n == "forceRecompose"
+                        || n == "forceRecomposeScopes"
+                        || n == "isRecomposing$runtime"
+                        || n == "runRecomposeAndApplyChanges"
+                        || n.starts_with("recompositionRunner")
+                        || n == "invalidate"
                         || n == "observeReads"
                         || n == "invalidate$runtime"
                         || n == "scheduleFrameEndCallback"

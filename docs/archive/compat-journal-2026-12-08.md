@@ -16330,3 +16330,25 @@ name in RecomposeScopeImpl) → markRecomposePending →
 recompositionRunner scheduling → AndroidUiDispatcher framecb push →
 runRecomposeAndApplyChanges/performRecompose. The first missing link
 in that ordering is the root leaf.
+
+### cont.573 — corrected-matcher probe: the runner RUNS but nothing ever marks recompose pending
+Probe with dex-verified matcher names (/tmp/k9write2.log):
+- `recompositionRunner` 49 hits, `runRecomposeAndApplyChanges` 6 hits —
+  the recompose coroutine machinery itself EXECUTES (boot-time loop)
+- **`markRecomposePending` 0, `forceRecompose` 0, `performRecompose` 0,
+  `isRecomposing` 0** — nothing EVER marks recomposition pending, so the
+  live runner never has work
+Combined with cont.570 (notifyWrite executes, setValue writes land):
+the chain break is precisely at write-observer → recomposer-invalidation
+delivery. The recomposer never learns about writes. Hypotheses:
+(a) the global write observer registration never executed or registered
+into a different snapshot/thread-local table than the writes land in —
+compose snapshot state is THREAD-LOCAL, so thread-attribution mismatch
+between the write path and the registration path is the prime suspect
+(input-commit writes: verify cur_thread pinning end-to-end; observer
+registration: verify which thread the Recomposer init ran on);
+(b) registration happened but inside a child snapshot that since
+closed. Next experiment: trace `Snapshot` observer-registration method
+executions during boot — extract exact names from dex (`snapshot`/
+`register`/`Observer` strings in Landroidx/compose/runtime/snapshots/)
+and check which thread each executes on vs the write-path thread.
