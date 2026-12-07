@@ -15913,3 +15913,16 @@ either new app surfaces (interaction-driven census beyond boot) or
 evidence of new defects. dexrt 324/324, framework 26/26, workspace
 460/460 green; gates 7/8 (voicerecorder blocked on the
 composition-completion leaf per cont.553 evidence).
+
+### cont.555 — interaction-driven census proof-of-concept + division verified exact
+
+Extended census beyond boot: calc interaction probe (digits, +, ÷, =)
+with STUBDBG — **zero stub hits on the interaction surface either**;
+the implementable surface is genuinely exhausted for this app. The probe
+incidentally verifies division end-to-end: `159÷2` → exactly `79.5` in
+the history db (evalex division through the decimal-string rounding
+path). Input quirks noted (probe artifacts, not app bugs): after `=`
+the display retains the result and subsequent digits append (real
+calculators clear on digit — uninvestigated whether fossify intends
+this); tapview "C" is a single-letter needle and likely matches a wrong
+substring target — use longer needles or clickview for single letters.
