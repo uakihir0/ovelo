@@ -4799,7 +4799,7 @@ fn stack_frames(vm: &mut Vm) -> V {
 
 const P_THROW_STACK: u32 = u32::MAX - 1400;
 
-fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
@@ -4808,39 +4808,35 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             // Throwable(msg) / Throwable(cause) / Throwable(msg, cause):
             // host classes have no dex <init> — store the args on pseudo
             // fields so getMessage/getCause and crash reporting see them.
-            for &a in args.iter().skip(1) {
-                match a {
-                    V::Ref(fh) if fh != 0 => {
-                        // Any string shape counts as the message (interned
-                        // Obj::Str, Host-backed or Instance-backed String) —
-                        // resolving through sv() first, since dex concats
-                        // rarely yield the interned form.
-                        let as_text = sv(vm, a);
-                        match (vm.heap.get(fh).map(|o| matches!(o, Obj::Str(_))), as_text) {
-                            (_, Some(text)) => {
-                                pseudo_set(vm, h, P_DATA, a);
-                                field_set(vm, h, THROWABLE, "detailMessage", a);
-                                // Mirror into the host representation's detail
-                                // slot so crash reporting (describe_throw)
-                                // prints constructor messages — previously every
-                                // guest-built exception reported an empty detail.
-                                if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
-                                    if detail.is_empty() {
-                                        *detail = text;
-                                    }
-                                }
-                            }
-                            (Some(true), None) => {
-                                pseudo_set(vm, h, P_DATA, a);
-                                field_set(vm, h, THROWABLE, "detailMessage", a);
-                            }
-                            _ => {
-                                field_set(vm, h, THROWABLE, "cause", a);
-                                pseudo_set(vm, h, P_TARGET, a);
-                            }
+            // Constructor overloads are distinguished by the dex signature,
+            // not by resolving the runtime value: a cause Throwable carries
+            // its own message in P_DATA, so sv() resolution misclassified
+            // causes as message strings (getCause lost, message duplicated).
+            let ps = params(sig);
+            for (i, &a) in args.iter().skip(1).enumerate() {
+                let is_message = matches!(ps.get(i).copied(), Some("Ljava/lang/String;") | Some("Ljava/lang/CharSequence;"));
+                if !is_message {
+                    if matches!(a, V::Ref(h2) if h2 != 0) {
+                        field_set(vm, h, THROWABLE, "cause", a);
+                        pseudo_set(vm, h, P_TARGET, a);
+                    }
+                    continue;
+                }
+                if !matches!(a, V::Ref(h2) if h2 != 0) {
+                    continue;
+                }
+                pseudo_set(vm, h, P_DATA, a);
+                field_set(vm, h, THROWABLE, "detailMessage", a);
+                // Mirror into the host representation's detail slot so
+                // crash reporting (describe_throw) prints constructor
+                // messages — previously every guest-built exception
+                // reported an empty detail.
+                if let Some(text) = sv(vm, a) {
+                    if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+                        if detail.is_empty() {
+                            *detail = text;
                         }
                     }
-                    _ => {}
                 }
             }
             Some(None)
