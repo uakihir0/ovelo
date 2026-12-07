@@ -14991,3 +14991,19 @@ configuration…" spinner is unchanged after **5 minutes**
 (docs/captures/k9-autodiscovery-5min.png) — consistent with the
 worker-thread death evidence of cont.512 (the lookup chain never
 completes), not with slow networking. The deferred leaf stands.
+
+## cont.519 — fossify voice recorder: recording session UI fully interactive
+
+Cold boot renders the recorder tab complete
+(docs/captures/voicerecorder-boot.png, 40s): search bar, visualization
+area, mic button, Recorder/Player/Recycle-bin tab bar. A scripted tap on
+the mic button (logical 184,520, script /tmp/vrin.txt) starts a
+recording session (docs/captures/voicerecorder-recording.png):
+"Recording" status bar, session timer **counting** (00:25 at capture),
+pause/cancel/confirm controls appearing — the session lifecycle and its
+timer loop run live. No permission dialog appears and no AudioRecord/
+MediaRecorder surface is invoked in the log: the runtime's audio
+capture path is never exercised or silently no-ops, so whether a
+recording actually captures/produces a playable file is UNVERIFIED —
+census candidate if a user-visible need appears (playback after confirm
+would expose it).
