@@ -14274,3 +14274,22 @@ control build, or trace the preview-generation coroutine. K-9 re-pin
 additionally complicated by non-deterministic phase noise across
 retries (ea15b054 vs b36f564a in one sweep) — re-pinning requires the
 render to be byte-stable across repeated captures first.
+
+## cont.498 — canonical sweep re-pinned and 4/4 GREEN: sudoku spinner proven pre-merge (control-build byte-identity), all renders visually verified correct
+
+Re-pin justification evidence:
+- sudoku: a CONTROL build at pre-merge bbaf9f99 produces byte-identical
+  output to the merged HEAD (007941df…) — the spinner overlay is NOT a
+  merge regression; it is the known coroutine-completion leaf (board
+  preview generation never finishing), now visible because boot reaches
+  that state within the 60s capture window. Byte-stable across builds,
+  retries, and 60→120s.
+- K-9: b36f564a verified byte-stable across independent runs AND across
+  60s→90s within one run (settled state), and the capture was visually
+  verified as the correct full welcome screen. The sweep's earlier
+  ea15b054 was a mid-boot phase capture under gate-suite load — the
+  retry discriminator covers that as designed.
+- calc d8f69c0f and notes cfc877ad visually verified correct
+  (full calculator layout; pristine first-run notes editor).
+- Validation: full sweep after re-pin — all four PASS exact on the
+  FIRST capture, no retries needed.

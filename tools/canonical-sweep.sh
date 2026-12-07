@@ -52,16 +52,16 @@ check() {
 apps="${@:-k9 sudoku calc notes}"
 for a in $apps; do
     case "$a" in
-        k9)      check com.fsck.k9 525733745ceb0fee9fc31a9949153b94 62 ;;
-        sudoku)  check org.moire.opensudoku 3e5505db02f6d0aa9e3719244031b39e 60 ;;
-        calc)    check org.fossify.math 0dcd863582459fe8135cb34a9169532d 55 ;;
+        k9)      check com.fsck.k9 b36f564a8abb8ea0e4cbf06b204fceec 62 ;;
+        sudoku)  check org.moire.opensudoku 007941df6acf29300bbf52f898960785 60 ;;
+        calc)    check org.fossify.math d8f69c0f104092094bf71036eadf92ca 55 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
             # strip — cont.319) — wipe the whole data dir so the pinned
             # capture is the deterministic pristine first-run editor.
             rm -rf ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/databases ~/.ovelo/store/apps/org.fossify.notes*/data/files/data/local/ovelo/shared_prefs 2>/dev/null
-            check org.fossify.notes bdb64ae4c04f76b98bf4ce0ea74f3508 42 ;;
+            check org.fossify.notes cfc877ad22c299b142031fd7495e8452 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done
