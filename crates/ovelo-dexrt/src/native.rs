@@ -4365,6 +4365,12 @@ pub(crate) fn arm_offload_watchdog(
             return;
         }
         eprintln!("[ncall] watchdog {addr:#x} sampling port={port}");
+        {
+            // Expose the vm mutex address so the blocked x0 can be
+            // compared: match = vm_lock starvation, mismatch = malloc zone.
+            let m = crate::jni::vm_mtx_pub();
+            eprintln!("[ncall] watchdog {addr:#x} vm_mtx={m:#x}");
+        }
         loop {
             if shared[2].load(Relaxed) != 0 {
                 eprintln!("[ncall] watchdog {addr:#x} job complete, exiting");

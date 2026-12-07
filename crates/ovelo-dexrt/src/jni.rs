@@ -63,6 +63,10 @@ const MUTEX_TYPE_RECURSIVE: i32 = 2;
 #[cfg(not(target_os = "macos"))]
 const MUTEX_TYPE_RECURSIVE: i32 = 1;
 
+pub(crate) fn vm_mtx_pub() -> usize {
+    vm_mtx() as usize
+}
+
 fn vm_mtx() -> *mut c_void {
     MTX_ONCE.call_once(|| unsafe {
         let a = std::ptr::addr_of_mut!(MUTEX_ATTR_STORAGE) as *mut c_void;
