@@ -59,9 +59,9 @@ Ovelo is a compatibility layer rather than an emulator:
   input hits the right object and whether the user can see the UI at all.
 - **Evidence beats apparent reachability.** A screen render is a milestone, not
   feature support. Compatibility rows should identify the actual flow verified.
-- **Unsupported hardware should fail explicitly or degrade deliberately.** The
-  current development VM lacks audio hardware; silent microphone fallback is a
-  deliberate compatibility choice, not proof of capture support.
+- **Unsupported hardware should fail explicitly or degrade deliberately.**
+  Silent `AudioRecord` input is a deliberate compatibility fallback, not proof
+  of microphone capture support.
 
 ## Signature and install behavior
 
