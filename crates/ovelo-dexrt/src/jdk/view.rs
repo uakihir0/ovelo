@@ -18230,6 +18230,9 @@ fn toggle_submenu_overflow(vm: &mut Vm, menu: u32, decor: u32) {
 }
 
 fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
+    if crate::dbg_flag("OVELO_POPDBG") {
+        eprintln!("[popdbg] toggle_menu_popup menu=h{menu} cur_act=h{} overflow={only_overflow}", vm.cur_activity);
+    }
     if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
         list_popup_dismiss(vm, menu);
         return;
