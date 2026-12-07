@@ -5770,3 +5770,15 @@ scan failure. Feed renders from the fresh db (evidence
 docs/app-screenshots/fdroid-feed-gmodern-*/). NEXT: flip GCMODERN to default,
 validate no regressions across the app suite, continue the queue (coroutine
 completion leaf, ViewModel factory, chompass keystore, BLACK-SURFACE games).
+
+## cont.592 — xz leaf reframed: re4 is a LOGGER, not the factory
+
+androguard: `Lre4;` has methods m(String,Object,Throwable), n(String,Throwable),
+v/w/x/y/z logging overloads + apply — it is the app's logging facade, not a
+ViewModel factory. The "at Lre4;.m" trace line is where the exception was
+LOGGED, not thrown. Also `Lqb6;` has a no-arg constructor — the dependency is
+constructible. The real question stands: why the app's manual factory (no
+dagger/hilt/koin present — manual DI) never creates xz before the androidx
+reflection fallback fires. The manual creation path likely fails earlier and
+silently. NEXT for this leaf: capture the FULL exception chain (the Throwable
+arg to re4.m/n) — the logged cause chain shows the real failure point.
