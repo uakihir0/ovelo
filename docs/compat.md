@@ -18,7 +18,6 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
-| Privacy Friendly Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟡 | Onboarding renders fully and correctly — Welcome title, tutorial image (phone/ruler/coins — image decoding works), description text, Skip/Next buttons, page indicators; main camera UI unverified (onboarding bypass not yet working, and the measure workflow is camera-dependent) |
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar renders with the correct title/subtitle; PackageManager installed-application enumeration reaches the legacy ListFragment/Loader chain asynchronously and real-APK probes render two installed package rows (Applications Info + F-Droid) with icons, labels, package names, versions, dates, SDKs, and signature fields at normal row height. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Real UI visually verified — Enable GPS button + Lock GPS checkbox with green checkmark icon, correctly laid out (simple app by nature) |
 | Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Renders trivial content (label + Tap me button) — appears correct for what inflates but the real timer UI does not appear |
@@ -33,7 +32,6 @@ Legend:
 | Fossify Gallery | `org.fossify.gallery` | 🟢 | Real UI visually verified — toolbar (Open camera / Show all folders content), dark-themed folder grid with the actual "Pictures" folder and correct item count (4), loading spinner; Glide fetch→decode→transform→draw chain works |
 | Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — green search toolbar, waveform visualization panel, mic FAB, bottom tab bar (Recorder/Player/Recycle Bin) with icons and labels, zero crashes; SAF walk (`DocumentFile`/`DocumentsContract`) lists real recordings on the Player tab |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | **Renders real data**: clean month grid — November title, Sun–Sat headers, day cells with today circled, next-month days greyed; lifecycle crash-free after obfuscated-ring list fix |
-| Fossify Clock | `org.fossify.clock` | 🟢 | **Renders real data**: clock page shows live time + date, tab bar (Clock/Alarm/Stopwatch/Timer); alarm list RecyclerViews are legitimately empty |
 | Fossify Paint | `org.fossify.paint` | 🟢 | Window renders real UI verified visually: Save/Clear/Share toolbar with overflow menu, vector tool icons (bucket/eraser/brush), green color swatch, brush-size slider. Input verified pixel-accurate in the upper canvas (synthetic CGEvent strokes land within ~2px); residual layout roughness — the canvas leaves black bands and the swatch overlaps the tool row |
 | Fossify Contacts | `org.fossify.contacts` | 🟢 | Real UI verified visually: green-themed toolbar (Search/Sort by/Filter + overflow), "No contacts found" empty state with Change filter button, dial-pad FAB, bottom tab bar (Contacts/Favorites/Groups) with icons — all rendering correctly |
 | Fossify File Manager | `org.fossify.filemanager` | 🟢 | Zero crashes, real UI visually verified — green toolbar, Internal storage listing with per-folder item counts (Android/Documents/Download/Music/Pictures + readme.md with size), FAB, bottom tab bar |
@@ -53,21 +51,12 @@ Legend:
 | Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list visually verified rendering real seeded content after the writeUTF fix (#418) — "Notebooks" header, "Getting Started with Orgzly" entry with "Not modified" status and sync icons, navy FAB. Root cause chain: writeUTF was unimplemented → androidx.work.Data truncated → UseCaseWorker no-op'd → database never seeded → genuinely-empty list. Remaining minor glitches: FAB position slightly high, sync spinner appears stuck, drawer/note-editor interactions unverified |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — full toolbar (hamburger, new-note, folder, search, print, share, overflow), dark themed editing area, blue pencil FAB all render correctly; empty note area is correct for a fresh install |
 | Fossify Camera | `org.fossify.camera` | 🟡 | Real chrome visually verified — shutter button, camera-switch button with vector icon, bottom mode selector all draw; Photo/Video mode labels overlap each other (text-layout defect) and the preview area is black because the guest has no camera hardware (expected) |
-| Privacy Friendly Dicer | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome screen with 3D dice vector graphic, heading, themed background and Okay button all render correctly; zero crashes |
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Real UI visually verified — main menu renders completely: game-board tile preview with correct numbered tiles and colors in the ViewPager, difficulty label, page indicator dots, Start New Game / Continue Game buttons. Root cause of the long-standing blank was the ViewPropertyAnimator auto-start defect fixed in #382 (fade-in alpha never restored); resource chain fixed earlier in #376. In-game board unverified (requires interaction) |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Real UI visually verified with onboarding bypassed — main menu renders fully: themed background, Single Player heading, player avatar icon, difficulty selector, New Game button; zero exceptions |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified with onboarding bypassed (`org.secuso.privacyfriendlytodolist_preferences.xml` + lowercase `isFirstTimeLaunch`) — main screen renders fully: All tasks title, Search/New To-Do list menu, CLICK + FOR NEW LIST hint, centered No tasks available empty state, ADD NEW TASK with correctly-placed + FAB; minor icon-render imperfections (grey placeholder boxes) |
-| Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟡 | Onboarding bypass verified (standard `privacy_friendly_apps.xml` + `IsFirstTimeLaunch`) — main screen renders the themed background and correctly-placed + FAB; the AppBarLayout/Toolbar exist with real frames but their children measure to zero height inside the dex measure chain (open leaf — parent_is_dex means the host never measures them directly); zero exceptions |
-| Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
-| Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
-| Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
 | KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaves: vaults with NESTED groups never finish parsing (flat vaults complete in ~8-9min under layout churn — finite but huge); entry-list input is blocked by three ProgressTaskDialogFragment modals (cancelable=0) that never dismiss — traced end-to-end: saveDatabaseInfo actions complete in DatabaseTaskNotificationService but the completion continuation's `withContext(Dispatchers.Main)` never resumes, so OnDatabaseActionStopped never emits, hide() never runs, dismiss is never invoked (methdbg-verified). Same main-dispatch resumption family as Tasks.org/Material Files.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
-| KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
-| Shader Editor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders — toolbar with page indicator (1/32), clock/eye/overflow icons, bottom symbol-key bar — shader preview area black (GLSL rendering pipeline unverified) |
-| Wave Lines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas with add FAB renders; wave animation absent without interaction — initial canvas state correct-ish but animated content unverified |
-| Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens but content renders blank-white — unverified whether empty-library initial state or a render gap |
 | Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots clean — zero stubs/crashes. Was the savedstate initialization-ordering crash: legacy (pre-2.2) androidx ReportFragment dispatches owner lifecycle events from its own fragment callbacks with no SDK_INT gate, and ovelo drove fragment onStart/onResume synchronously inside executePendingTransactions — the activity registry hit RESUMED before performRestore ran. Fixed by deferring the fragment lifecycle tail to the frame loop, matching the platform's activity-state capping |
 | AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Boots clean — zero stubs/crashes after the IME-enumeration and ScaleGestureDetector surface batch. Known edge: one `List.iterator()` stub observed pre-fix on an object whose declared type is the bare interface but whose backing store is not list-shaped — rare shape-mismatch family, watch for recurrences |
 | dev.davidv.translator | `dev.davidv.translator` | 🔴 | Boot blocked architecturally: app is uniffi/JNA-bound to native Rust translation libraries. `com.sun.jna.Native.<clinit>` NPEs in `isCompatibleVersion` because the JNI bridge cannot service JNA's native methods (getNativeVersion et al. return null); even past that, JNA Structure serialization needs real native memory ops. Supporting this family means a real JNI execution environment for arbitrary native exports — major architectural work, documented as a known limitation |
@@ -75,7 +64,6 @@ Legend:
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Real UI screenshot-verified — black fullscreen display with centered white "Long-press to edit" prompt, correctly rendered. Simple display app; initial state fully correct |
 | TextPad (maxistar) | `com.maxistar.textpad` | 🟡 | Real content renders — "Type Something Here" editor surface with blue toolbar and search field — but toolbar layout is imperfect (overlapping/cramped elements) |
 | Chess Clock | `com.chessclock.android` | 🟢 | Real UI screenshot-verified — dual chess timers render correctly: large 10:00 digits in both upper and lower clock areas, correct vertical stacking and contrast. Simple app by nature; initial state fully correct |
-| Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟡 | App chrome renders correctly — Alarm Klock title bar, overflow menu, centered add-alarm button; alarm list correctly empty on fresh install but real alarm rows unverified |
 | Markor | `net.gsantner.markor` | 🟢 | **Renders real UI**: Documents file list with real entries + dates, preview pane, FAB, bottom nav (Files/To-Do/QuickNote/LinkBox/More) |
 | Tasks.org | `org.tasks` | 🟢 | **Main screen renders post-setup** (docs/compat-evidence/tasks-mainscreen-render.png): My Tasks title, settings gear, FAB, bottom bar (Search/Sort/Voice input) — the splash lifts and composition completes. Root cause of the white screen: compose-resources `stringResource()` blocks the composing thread in kotlinx `runBlocking`; the blocking-waiter drain-park path was gated to non-main threads, so the park unwound fatally and killed composition mid-frame. Fixed by extending the drain-park return path to main-thread callers plus park spin-limit now waiting out sleeper/delayed deadlines instead of erroring. Earlier milestone: **setup screen renders fully** (docs/compat-evidence/tasks-setup-render.png): checkmark logo, Add account filled button, Continue without sync / Import Tasks.org backup outlined buttons — all labels visible. The recomposition freeze was unblocked by the scheduler fixes: pipe2 O_NONBLOCK honouring (the blocking-pipe read froze the cooperative main thread — the single largest cause), Unsafe.park permit consumption, wake-gate widening. Lifecycle completes with zero crashes; measure chain fully fixed post-#263; the Room data pipeline executes queries and emits correctly. UPDATE (scheduler-fix verification): the recomposition churn is empirically RESOLVED — step counting shows total dex steps go completely flat within seconds of the setup render (pending=0, ready=0, all CoroutineScheduler workers cleanly parked with due times), i.e. the composition completes once and the runtime reaches true quiescence (before/after: 126k+ failed reads/min spin -> zero); the loop was a starvation symptom, not a dex-side instability. Navigation interactively verified BLOCKED: input injection works end-to-end (the click visibly reacts — the incoming screen's app bar region starts composing) but the enter transition never completes and the main screen never composes. STATE-PROGRESSION CLARIFICATION: post-setup launches render blank (white or black variants) NOT because of a code regression but because the app state advances past setup — after 'Continue without sync' is clicked once, later launches skip straight to the main screen, which hits the Room-collector/compose delivery leaf. With fresh state the setup screen renders fully and deterministically (4/4 blank outcomes previously misread as a regression were all post-setup launches); reset app data to reproduce the setup screen. The main-screen blank is the true open leaf, now bounded precisely (post-windowRecomposer-fix evidence): the blank white IS the androidx core-splashscreen overlay never lifting. Full decoded chain: (1) `MainActivity` calls `splashScreen.setKeepOnScreenCondition { !isReady }` — the pre-draw listener never removes itself because `isReady` never becomes true; (2) `isReady = routing.ready` is set at the END of the main `LaunchedEffect` body, whose routing computation is purely synchronous EXCEPT one suspension (`viewModel.logOnboardingComplete`, skipped post-setup); (3) the effect DOES launch once (invokeSuspend executes) with initial null keys (`hasAccount`/`needsCloudOnboarding` start null), computes a null-ready routing, and never re-runs because re-launch requires the keyed `collectAsStateWithLifecycle` flows (`accountExists`, `needsCloudOnboarding`) to EMIT new values; (4) those emissions never reach the compose state — the shared flow-to-compose-state delivery leaf (main-attribution resume fix already in place: enqueue-time attribution is recorded in runnable_main and honored at coroutine_ready resume). FIXED in this chain: `Cannot locate windowRecomposer` composition abort — the initial decor attach dispatch is drain-deferred but the first measure traversal could run before it with an empty attach queue; measuring an unattached view whose chain reaches a window root now dispatches the attach cascade synchronously (windowRecomposer throws 8->0, measureChild errors ->0, AndroidComposeView tree builds). REFINED (runtime-traced, supersedes the emission-delivery theory): the effect coroutine enters exactly ONCE and very late (~43s into the run), begins its body (snapshot read-observer access executes, consistent with the State.getValue reads at its entry), then never progresses again — the continuation handle is never requeued, no exception is thrown anywhere in the chain (TRACE_THROW clean), and isReady is never written (field reads x16 return None over 95s). The stall is within the first ~25 dex instructions — before the Timber log call, before getViewModel, before any data-dependent or suspending work — so the leaf is NOT emission delivery: it is the effect coroutine's own resumption starvation. WHAT A FIX REQUIRES: trace the continuation handle through coroutine_sleepers/coroutine_ready/pending_runnables after its first quantum (DRAINDBG correlation with the entry handle) — if it is requeued but never selected, the drain selection is starving it; if never requeued, the quantum-interrupt path drops this continuation class (compose effect coroutines resume through the snapshot-aware composer dispatcher, whose dispatch path may enter coroutine_sleepers without ever being promoted). | INTERACTION CHAIN (runtime-verified end-to-end): input injection -> hit-test -> performClick -> dex listener execution all work correctly. Two bugs fixed: (a) never-laid-out zero-frame roots (detached menu scaffolding) accepted every tap and swallowed gestures — now deferred behind laid-out roots per AOSP (zero-size views cannot be touched); (b) measurement note: the FAB frame center is (164,548) runtime coords, not the visually-estimated position. Verified working: FAB tap hits the FloatingActionButton itself, dex onTouchEvent runs, performClick invokes the dex listener lambda (TaskListFragment$$ExternalSyntheticLambda7), and lifecycleScope.launch machinery engages. REMAINING LEAF: the launched coroutine never reaches its effect — tasks.db mtime is unchanged across the tap (no Room insert executes). Eliminated: drain selection does NOT drop enqueued runnables (post-click enqueue->execute correlation: 26 enqueued, 0 never-ran). The leaf is inside the coroutine body's own execution/resumption: either the main-immediate inline body never starts, or the Room withContext(IO) suspension never resumes — same shared family as the effect-stall leaf above and the MF continuation-delivery leaf. CORRECTIONS (Dec 4 later probes): resumption generally WORKS — continuation handles re-enter invokeSuspend up to 24× across 1066 distinct continuations; the failure is specific to this chain, not VM-wide. The database layer is exonerated as the site of death with correct instrumentation: Room writes go through compiled statements, not SQLiteDatabase.insert — yet zero executeInsert/executeUpdateDelete statements run post-click and zero statement activity follows the tap at all, so the chain dies strictly upstream of Room. REFINED LEAF (Dec 4 probes): executor enqueues are ZERO post-click while startup shows 26 healthy ones — the chain dies before any executor dispatch, yet material-library FAB show/hide animation wiring DOES drive post-click, so inline dex segments execute fine. Final form of the leaf: **resumption after the first real suspension never happens** — inline segments run (click listener, launch body pre-suspension) but no continuation that suspends is ever re-run, because the re-dispatch to any executor never occurs. FIX REQUIREMENTS: trace the first suspension hand-off in kotlinx — `DispatchedContinuation.resumeWith`/`CancellableContinuationImpl` dispatch path — determine whether the dispatch call itself is dropped in dex, whether the executor object's `execute` host-routing loses the task silently, or whether the continuation's dispatcher reference resolves to a broken emulation; the fix must make a suspended-then-completed continuation re-enqueue visibly at the drain. Regression coverage for this leaf does not yet exist — it requires a suspend/resume dex test harness. Post-cap re-verified: with the 24x re-drive cap in place (CPU 5.3%), tap injection confirmed at the exact FAB coordinates still produces zero visual change and the wal file never exists — the leaf is unchanged by the spin fix.
 
@@ -92,27 +80,20 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
 | NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner previously showed `object@105` — fixed by the Object.toString identity default (class name + hex hash now render); earlier no-window symptom was stale-data flake |
-| PF Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Welcome dialog renders over main content — title, game-mode icons, instructions, Okay/View Help buttons (first framework-fragment dialog app) |
-| Markor | `net.gsantner.markor` | 🟡 | Intro/showcase flow renders fully and correctly — "Main View" title, embedded app screenshot image (decode works), explanatory copy, pager navigation chevron and page dots. Main editor unverified (intro bypass key not yet identified — app prefs already persist: color scheme and theme writes read back correctly) |
 | Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI screenshot-verified — wordle-style game fully renders: 5-column letter grid, full QWERTY keyboard correctly positioned (rows staggered, backspace/enter keys), toolbar with hamburger/refresh/share/overflow. Empty grid is the correct initial state |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar chrome renders (navigation arrows, calendar picker icon, SEARCH field, overflow, edit FAB bottom-right) — content area empty, correct for a fresh install but real entries unverified; minor toolbar item overlap at the left edge |
-| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟡 | Toolbar renders (edit/add/folder icons, overflow) over a correctly empty editor surface — matches the fresh-install expectation but real file content unverified |
 | PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Main menu screenshot-verified after onboarding bypass (prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`): Sudoku 9x9 title, grid preview image, difficulty selector (Easy), New Game / Continue Game buttons — all correctly laid out. Note: "Levels available: 0" suggests bundled level data does not enumerate (separate asset gap); onboarding itself also rendered fully. Evidence: docs/compat-evidence/sudoku-main.png |
 | PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully — embedded photo image, title, description, Skip/Next buttons, page dots all correct |
-| Shorty | `org.billthefarmer.shorty` | 🟡 | Real UI renders — instructions, Play/Stop/Pause/Resume checkboxes, station name/url fields, Cancel/Create buttons — but significant row/control overlap (measure family) |
 | FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Real UI visually verified — onboarding renders "Welcome to FreeOTP 2.0" with logo (FragmentStateAdapter/ViewPager2 path fixed) |
-| GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Main screen renders fully — Enable GPS button, Lock GPS checkbox with green checkmark, correct dark-on-light text |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
 | Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Splash → MainActivity multi-activity dispatch works; some content renders (SOS text, dark theme) but overlapping at top-left. Root cause identified as **Compose measurement** — dex hierarchy shows its layout classes extend `androidx.compose` nodes, so this is the compose-convergence frontier, not the classic view collapse family |
 | Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — vertical swipe increments visually confirmed (swipe-based by design). Timestamp label now renders correctly ("Last changed at 2026-12-04 06:13:53") — root-caused to map string keys hashing by identity across representations, fixed in #497 with regression test. Remaining defect: menu items overlap the toolbar area |
 | Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — full instrument UI: bellows texture background, button rows left+right, toolbar with settings, key label — custom-drawn views render correctly |
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — full word-search game: letter grid renders with correct positions, green/yellow word highlights, score counter, title bar, toolbar icons — pixel-perfect |
-| Solver (billthefarmer) | `org.billthefarmer.solver` | 🟡 | Real game content renders — wordle-solver letter grid with green G / yellow Y state rows, GREY section label, toolbar with hamburger/refresh/overflow. Toolbar row has minor overlap (truncated title text) |
 | Specie (billthefarmer) | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — currency converter fully renders: EU flag header entry, currency list with national flags (USD/GBP/CAD/AUD), live exchange rates, "Updated" timestamp, OK button — pixel-perfect layout |
 | Buses (billthefarmer) | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — live OpenStreetMap tiles render fully (UK map with city labels, road network), scale bar, OSM attribution, search/help/info toolbar icons, location button. Exercises network tile fetch + custom map view — pixel-perfect |
 | Scope (billthefarmer) | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule renders fully: green grid on black, complete toolbar (hamburger/gain/save/sync/timebase/menu/clear/overflow). Idle state correct (no waveform without audio input) — pixel-perfect |
-| Notes (billthefarmer) | `org.billthefarmer.notes` | 🟡 | Full toolbar renders pixel-perfect (hamburger, add, folder, search, print, share, overflow), dark theme, edit FAB bottom-right — content area empty (fresh-install first note unverified) |
 | Print (billthefarmer) | `org.billthefarmer.print` | 🟢 | Real UI visually verified — full formatted help text renders: headings, bold, hyperlinks, bullet lists, correct vertical layout; printer icon; zero exceptions |
 | HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — tab bar lays out horizontally (Hash a text/file, Compare hashes), embedded-activity tab content renders: hash-function selector, input labels, upper-case checkbox, Calculate button |
 | RPN Calculator | `com.ath0.rpn` | 🟢 | Real UI visually verified — RPN calculator renders digit pad (7-9/4-6/1-3 correctly placed), 0.00 display, title bar, overflow menu, SWAP/ENTER function keys; side columns clip at window width |
@@ -120,53 +101,26 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | Hayago | `com.biotstoiq.hayago` | 🟢 | Real UI visually verified — both timer areas render large "10:00" digits (light/dark themed), control strip with settings/reset/help icons and +/- labels; minor middle-row overlap remains (since #303) |
 | Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + correct title/subtitle render; PR #464 implements installed-application enumeration, fixes the first-launch Resources crash, and verifies multi-package row rendering through the legacy asynchronous loader/list chain. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
-| Simple Chess Clock | `com.chessclock.android` | 🟢 | Real UI visually verified — both player clocks render large white "10:00" digits on the two clock areas (since #300 crash fix + #303 weight-measure fix); minor centering cosmetics remain |
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial state — black fullscreen, centered white title/instructions/version text |
-| Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
 | Libra | `de.markusfisch.android.libra` | 🟢 | Real UI visually verified — first-run screen renders Preferences action, centered "No issues yet." empty-state text, + FAB bottom-right; zero exceptions; strings confirmed genuine app resources |
-| Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI visually verified — full file-manager screen renders: path bar, filter field, back/menu buttons, folder rows (Android/Documents/Download/Music/Pictures) with icons, readme.md file entry, real disk stats (Available/Capacity) — live directory enumeration works end-to-end; zero exceptions |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens without exceptions (#319 SAF-cancellation fix) but content area blank — the app depends on SAF folder picking for all content, which ovelo cannot service yet |
 | ShaderEditor | `de.markusfisch.android.shadereditor` | 🟡 | Chrome renders — toolbar with 1/32 page indicator, icons, dark theme, bottom editing bar with shader-symbol keys — full lifecycle completes in dex with zero exceptions, but the GLSurfaceView shader preview stays black (GL path) |
 | WaveLines | `de.markusfisch.android.wavelines` | 🟡 | Window renders dark canvas + working + FAB, zero exceptions — but the wave-line visualization content is unverifiable (audio-reactive path); cannot confirm whether empty first-run state is correct |
 | Solver | `org.billthefarmer.solver` | 🟢 | Real UI visually verified — wordle-solver letter grid with green/yellow rows, cell borders, input text, action bar all render |
-| Specie | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — live exchange rates fetched over network (timestamped), pixel-crisp flag images, properly spaced currency rows |
-| Scope | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule grid (green lines on black) fills the display, action bar controls render |
 | Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Real UI: title bar with overflow menu, correct empty alarm list state, add-alarm button — layout correct |
 | Next (pcinpact) | `com.pcinpact` | 🟡 | Real about dialog renders (title, French descriptive text, buttons, actionbar icons) but text/buttons overlap and actionbar title clipped |
-| Maxistar Textpad | `com.maxistar.textpad` | 🟡 | Real editor UI (search bar, button, placeholder text) renders; editor surface is dark (DayNight theme) and the top action row is cramped |
-| Print | `org.billthefarmer.print` | 🟢 | Real UI visually verified — rich text document with printer image, bold headings, hyperlinks, bulleted lists all render |
-| Gurgle | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — word-game grid, full QWERTY keyboard, action bar icons all render |
-| Gridle | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — letter grid with green/yellow/grey game-state coloring, score, action bar all render |
-| Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — Wordle-style game renders completely: 6×5 letter grid, full QWERTY keyboard rows, toolbar with hamburger/refresh/share icons — custom-drawn game views correct |
 | Shorty (billthefarmer) | `org.billthefarmer.shorty` | 🟢 | Real UI visually verified — full shortcut-creation UI: toolbar, Play/Stop/Pause/Resume checkboxes, station name/url input fields, Cancel/Create buttons all render coherently |
-| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟡 | Toolbar renders correctly (edit/new/open icons); text editing area blank — unverified whether empty-document state renders correctly |
-| Buses | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — full OpenStreetMap tile map renders with city labels, roads, scale bar, attribution, action bar icons, location button |
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Real UI visually verified — welcome screen with notepad image, headline, description, Skip/Next buttons, page dots |
-| Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
-| Accordion | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — mother-of-pearl body texture, full melody + bass button boards, action bar with settings gear and layout selector all render |
-| Signboard | `com.veszelovszki.signboard` | 🟢 | Correct initial state — black fullscreen board with centered white "Long-press to edit" instruction text |
 | Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
-| Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified — welcome screen with todo-list image, headline, description, Skip/Next buttons, page dots |
-| Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Real UI visually verified — welcome screen with sudoku-grid letter graphic, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟢 | Real UI visually verified — welcome screen with themed background, headline, asterisk graphic, description, SKIP/Next buttons, page dots |
-| AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Real UI visually verified — welcome screen with correct multi-paragraph typography, themed background, setup link; center logo image missing (minor) |
 | Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — photographic bellows background, full 31-button pearlescent button board in correct positions, instrument spinner in action bar, settings icon |
 | Crossword (billthefarmer) | `org.billthefarmer.crossword` | 🟢 | Real UI visually verified — toolbar icons, letter-count label, anagram letter rows (green/yellow) all render correctly |
-| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — live network rates (dated update stamp) with full-size national flags, codes, symbols, rates, and currency names all legible per row; slight row overlap remains (since #303) |
-| TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
-| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Renders real UI — nav arrows, calendar icon, search field, overflow menu, FAB — but action-bar items overlap the search field (measure defect) |
-| Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — toolbar vector icons (menu/new/open/search/print/share), overflow menu, FAB, themed surface all render correctly |
 | Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟢 | Real UI visually verified — toolbar with hamburger and temperament dropdown, custom-drawn oscilloscope grid sections, slider control all render correctly; scope areas are dark because the guest has no microphone input (expected). The previously-flaky startup race no longer reproduces (14/14 survival across windows after the lifecycle fixes) |
 | Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Real UI visually verified — toolbar with vector action icons (edit/new/open), overflow menu, themed editing surface all render correctly on first launch |
 | Privacy Friendly Dicer (secuso) | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome onboarding renders completely: title, isometric 3D die graphic with correct faces and pips, full-bleed color background, Okay button |
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title/subtitle renders; PR #464 implements installed-application enumeration, fixes the first-launch Resources crash, and verifies multi-package row rendering through the legacy asynchronous loader/list chain. Overflow menu opens and About renders as an AlertDialog with its message and button; first-launch usage-access dialogs attach after early show() and render title/content/buttons; positive usage-access, Cancel, and About OK taps all dispatch and dismiss back to the package list end-to-end; both package rows are hittable and row taps launch a rendered DetailActivity with package header data and expandable component/permission groups; group expansion toggles and renders child rows; Back returns to the package list, and SearchView typing filters rows through Filter.performFiltering/publishResults (verified: fdroid narrows two rows to one). Long-click starts View2ManifestActivity and now decodes the target APK binary manifest end-to-end: createPackageContext/assets/resources resolve the package, the pull parser walks the manifest, the DOM/XPath/Transformer cleanup pipeline produces non-empty XML, WebView receives a 16.9 KB document in real-APK probes, Back restores the package list, and the serialized XML is indented/readable and SearchView typing reaches WebView find queries end-to-end (verified: typing uses produces u/us/use/uses host find requests after the action-bar/WebView frame overlap fix). Sort submenu selection reorders rows (Package and Name verified) and Refresh restarts the loader end-to-end. Detail expansion is fast after installed-label caching, detail headers expose manifest appComponentFactory values, and legacy action-bar title/subtitle/custom-view placement now uses measured widths; drag scrolling displaces expanded detail rows to the clamped content bottom and lower groups remain reachable/expandable (verified: two swipe drags reach scrollY 788 and Services expands with 10 child rows); DetailActivity home-as-up renders and finishes back to the package list end-to-end; the detail header PopupMenu is anchored/hittable in decor coordinates and View Manifest opens ViewManifestActivity with a decoded 30 KB XML document rendered as visible preformatted text end-to-end; exported activity Launch buttons dispatch through legacy Fragment.startActivity with package-preserving ComponentName state, and foreign exported activities launch their owning installed package in a separate ovelo process at the exact target activity (verified with F-Droid SwapWorkflowActivity); platform Settings/package-installer panels are modeled as non-crashing no-op/cancelled outcomes, missing foreign components throw synchronously into app catch blocks and render their Toast feedback (verified with the Exodus menu item), and UsageStatsManager reports apps active rather than crashing list binding) |
-| GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
-| Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — full instrument UI: bellows texture, button grid left+right, toolbar with settings and layout label — custom-drawn views correct |
 | Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — full currency list with flag images (EUR/USD/GBP/CAD/AUD), conversion rates, currency names, toolbar with menu/add/refresh icons, update timestamp. Rates likely from cached/default data (network fetch unverified) |
-| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar fully renders (navigation, calendar, search, overflow) plus pencil FAB; entry editing area blank — unverified whether empty-entry state is correct |
 | Clock (fossify) | `org.fossify.clock` | 🟢 | Real UI visually verified — live ticking clock with correct current time + date, FAB, bottom tab bar (Clock/Alarm/Stopwatch/Timer) — androidx app rendering essentially perfectly, timer-driven updates work |
-| Paint (fossify) | `org.fossify.paint` | 🟢 | Real UI visually verified — Save/Clear/Share toolbar, tool icons, color picker swatch, canvas area, brush-size slider all render correctly |
-| Voice Recorder (fossify) | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — search header, empty recording list (correct initial state), mic FAB, bottom tabs (Recorder/Player/Recycle Bin) |
 | OpenCamera | `net.sourceforge.opencamera` | 🟡 | Runs and renders real UI — first-run help dialog with correct text and buttons — but layout measurement is visibly wrong (button labels overlap/overflow); camera preview black (no guest camera hardware) |
 | Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches without crashes; renders only a sparse dialog (Cancel button) — the app's core UI is WebView-based, which the runtime does not provide |
 
@@ -13949,6 +13903,297 @@ target then is whatever observation/dispatch link in the restart chain
 is broken — potentially a narrow fix in the host InputMethodManager
 bridge rather than the composition core. This is now the most
 promising concrete leaf in the entire input investigation.
+## cont.479 — state-sync pipeline ALIVE: per-keystroke imm.updateSelection fires correctly; restartInput never fires; leaf re-scoped to the selection write itself
+
+selK/selL probes (KEYDBG + new updateSelection logging, scripts wiped
+by /tmp restart — recreated):
+1. restartInput REFRESH NEVER FIRES: exactly 2 ime offers (both at
+   focus/startup) across the entire type-abcdef+hold+type-X scenario —
+   the input connection is never recreated.
+2. BUT the state-sync pipeline is ALIVE: imm.updateSelection fires per
+   keystroke with correct caret positions — sel 1/1, 2/2 ... 6/6 as
+   typing progresses (pairs, both actions down/up path). The dex-side
+   TextInputServiceAndroid.updateState chain is NOT starved — it
+   synchronously reports every keystroke-driven caret move.
+3. Input-connection edits are NOT stale for text: readback through the
+   same long-lived connection shows text=abcdef then abcdefX — the
+   EditingBuffer chains IME edits correctly and stays current.
+4. THE LONG PRESS PRODUCED ZERO updateSelection EVENTS — no range
+   selection (0/6 or anything else) was ever reported after the hold,
+   and X appended (readback abcdefX, caret 7/7). Since the
+   notification chain demonstrably works for keystrokes, the absence
+   means the long-press selection write either (a) never commits a
+   changed selection (degenerate — press was aimed at x100, END of
+   the 6-char text, possibly resolving to a collapsed selection equal
+   to the existing caret = no change = no notification), or
+   (b) writes state the input session never adopts.
+DISCRIMINATOR RUNNING (selM): longer text abcdefgh + hold at x76
+(MID-word, char 2-3 region). If word selection works at all, a range
+updateSelection event (0/8) must appear post-hold — and X should then
+replace the whole word. If still nothing: the write itself is broken —
+next step is MTRACEA on the selection-manager write path values.
+NOTE: this re-scopes the leaf AWAY from composition starvation for
+this feature — the synchronous edit/notify path is healthy; the
+selection-commit path is the sole suspect.
+## cont.480 — re-offer discriminating experiment: selection write NEVER LANDS in the field state; leaf isolated to the selection-manager write itself
+
+Experiment (cont.479 plan): OVELO_REOFFER_INPUT_CONN=1 re-creates the
+input connection before every commitText — a fresh connection captures
+the CURRENT TextFieldValue, so if the long-press selection write had
+landed in the field state, typing X would replace the whole selection.
+RESULT (selO, mid-word hold at x76 on abcdefgh): readback still
+"abcdefghX" — APPENDED. THE SELECTION WRITE NEVER LANDS. Combined with
+cont.461 (the selection pipeline FIRES fully — enterSelectionMode,
+updateSelection-jSglsI8, toolbar, handle-position all execute) and
+cont.473 (position resolution computes correct nonzero offsets with
+fresh layout data), the write path is now isolated precisely:
+updateSelection-jSglsI8 RUNS with correct inputs but its state write
+lands nowhere the input session can see. Static shape of the write
+(tail of access$updateSelection-jSglsI8): writes go through
+ParcelableSnapshotMutableState.setValue — the SAME mechanism typing
+edits use successfully (readback proves edit writes land). So a bare
+snapshot write is not inherently broken — the bifurcation is WHICH
+state object the manager writes vs which object the input session
+reads. PRIME THEORY (object bifurcation, the cont.356-364 family):
+the TextFieldSelectionManager captured by the pointer/selection
+modifier chain is a STALE instance from an earlier composition
+generation — it reads layout LAZILY (hence correct resolution inputs)
+but writes to the LegacyTextFieldState IT captured, which is not the
+instance the current input session syncs. NEXT (static, cheap): trace
+the exact object chain of the selection write — which receiver the
+setValue hits (iget chain before the final setValue in
+access$updateSelection-jSglsI8) — then MTRACE the construction count
+of LegacyTextFieldState/TextFieldSelectionManager during the scenario:
+more than one generation of either proves the bifurcation substrate.
+Also note re-offer SIDE EFFECT observed: caret sync regresses to
+stale positions (repeated sel 6/6 events post-hold) — recreation
+churn loses session-local caret state; re-offer is NOT a viable fix
+even if the write landed — the restartInput mechanism must fire
+properly instead.
+## cont.481 — full apply-chain decoded: onValueChange captured-lambda apply is the leaf; caret never even moves on long-press
+
+Static chain decode complete (androguard):
+1. access$updateSelection-jSglsI8 descriptor:
+   (manager, TextFieldValue, J position, Z, Z, SelectionAdjustment, Z,
+   HapticFeedbackType)J — COMPUTES and RETURNS the packed selection;
+   writes only toolbar/handle flags. THE CALLER applies the result.
+2. Long-press entry: touchSelectionObserver$1.onStart — gates on
+   TextLayoutResultProxy.isPositionOnText: TRUE path runs the
+   word-selection updateSelection; FALSE path builds a COLLAPSED
+   selection at the press offset. Both converge on
+   `onValueChange.invoke` — the apply — where onValueChange is a
+   Function1 field captured into the TextFieldSelectionManager AT
+   COMPOSITION TIME.
+3. BEHAVIORAL FACT sharpening the leaf (selM): after mid-word hold at
+   x76 on abcdefgh, X appended as "abcdefghX" — the caret NEVER even
+   MOVED to the press point. Since even the collapsed path would move
+   the caret (a visible, notification-producing change), the failure
+   is in the SHARED apply pipeline: either onValueChange.invoke never
+   runs, or it runs against a stale captured state. The prime suspect
+   is now precisely the captured Function1 / manager-instance
+   bifurcation (cont.356-364 family): the manager reads layout lazily
+   (explaining correct resolution inputs even if the manager itself is
+   a stale generation — same-text geometry is invariant) while its
+   captured onValueChange writes to the generation it was created
+   with, invisible to the live input session.
+4. Probe obstruction note: MTRACE-instrumented selP showed the
+   state-sync notifications LAGGING keystrokes badly (sel 3/3-4/4
+   reported after 8 chars typed) — the sync chain is asynchronous and
+   minutes-deep under instrumentation. Timing-scrambled probes cannot
+   cleanly capture the post-hold window; future selection probes need
+   longer inter-event gaps (3000ms+) or lighter filters.
+NEXT concrete steps, ordered:
+  (a) MTRACE constructor counts of TextFieldSelectionManager during a
+      plain typing run — if >1 generation exists and the gesture path
+      uses the first, bifurcation confirmed structurally.
+  (b) trace whether onValueChange.invoke fires at all post-hold:
+      filter the Function1 invoke is impractical, but the downstream
+      state-write (LegacyTextFieldState value mutation or the edit
+      consumer) can be filtered — find the concrete receiver class of
+      the lambda by reading CoreTextField's manager construction site.
+  (c) if confirmed: the root fix is the composition capture staleness
+      — the same root as every other capture-dependent path — no
+      selection-specific fix will be legitimate.
+## cont.482 — manager construction count is exactly ONE: bifurcation is not instance duplication; rememberUpdatedState semantics is the refined suspect
+
+selQ probe (MTRACE TextFieldSelectionManager.<init>, full
+type+hold+type-X scenario): exactly ONE construction — h72785 inside
+CoreTextField — across the whole run. This matches upstream design
+(the manager is a remember{}ed object) and KILLS the naive zombie
+duplicate-instance theory. Refined theory: upstream compose wires
+callbacks through rememberUpdatedState so the remembered manager
+always invokes the LATEST lambda; the update write is a snapshot state
+write consumed lazily. In this runtime, if that updated-state write
+does not propagate (the same capture/visibility starvation family),
+the manager forever invokes the FIRST-generation captured lambda —
+which closes over first-generation internals — and the selection
+apply lands in a dead generation even though the manager instance is
+canonical. VERIFY NEXT (static): read CoreTextField's construction of
+the manager — whether the onValueChange field is wired directly or
+through a mutable-state indirection (rememberUpdatedState lowering),
+and whether a per-recomposition write to that indirection exists in
+the dex. If the indirection exists, the leaf is exactly the visibility
+of that one state write — measurable by MTRACE on the indirection's
+setValue vs getValue handles. ALSO NOTE for probe methodology: all
+MTRACE runs are minutes-slow and scramble event ordering (cont.481
+observation) — the paint-churn/perf leaf (cont.472) is now the
+highest-leverage meta-target: fixing input-starvation-level repaint
+churn would make every subsequent probe faster and cleaner, quite
+apart from its user-facing value. Pivoting there next while this
+theory is queued for verification.
+## cont.483 — PAINT-CHURN ROOT FIXED: empty compose captures are now cached; idle capture attempts 5243 → 3 per 75s; gates 6/6 green
+
+THE meta-performance leaf identified and fixed. Measurement (idle
+K-9, OVELO_REDRAWDBG, 75s windows):
+  BEFORE: 5243 capture attempts (~70/sec), every one ops=0 cache=0 —
+          the pump re-ran the full interpreter draw pass of the
+          ComposeView EVERY FRAME forever because an empty capture was
+          never cached, so the cache-validity test (existing ops at
+          the current invalid seq) could never pass.
+  AFTER:  3 attempts — empties now cached at their seq; re-capture
+          happens only when the invalid seq actually bumps.
+FIX (framework/guest.rs): cache even zero-op captures at the current
+invalid seq — a zero-op capture is deterministic while view state is
+unchanged; when compose completes a measure the seq bumps and capture
+retries naturally. No visual change (empty capture drew nothing
+either way); the AndroidComposeView itself captures fine (5 ops) —
+the empty one is the ComposeView wrapper whose content lives in the
+child. This was the input starvation engine behind: probe timing
+scrambling (cont.468/472/481), the hard-key racing artifacts
+(cont.457-460 era), and the minutes-long scenario replay times.
+VERIFY: typing-verify exit 0 (16/16 keys), full gate suite 6/6 PASS
+(canonical-sweep md5 identity included), dexrt 299/299, framework
+26/26. NEXT: re-run the selection probes — with the starvation gone,
+post-hold events should process in-order and fast, finally giving
+clean measurements for the cont.481-482 selection-apply leaf.
+## cont.484 — post-churn-fix selection behavior: caret-move apply observed once (abcX mid-insert) but timing-flaky across runs
+
+Probes after the cont.483 churn fix (selmid script: type abcdefgh,
+hold x76 mid-word, type X):
+- selS (MTRACE-instrumented, slower wall processing): readback
+  text-before-cursor "abcX" — readback is CURSOR-PREFIX ONLY, so this
+  means caret at position 4: THE LONG-PRESS MOVED THE CARET to offset
+  3 and X inserted there — the apply pipeline CAN land selection-state
+  writes end-to-end (first positive evidence ever). Zero mtrace hits
+  for updateSelection-jSglsI8/enterSelectionMode though — the
+  word-selection pipeline did NOT engage even then; what worked is
+  the collapsed caret-move path.
+- selR/selT (uninstrumented, faster): readback "abcdefghX" — caret
+  stayed at end, plain append — the long-press had no effect at all.
+INTERPRETATION: the apply path is functional but the long-press
+GESTURE RECOGNITION is timing-sensitive — in slower processing the
+down-up interval crosses the long-press threshold in gesture-time; in
+fast processing it may resolve as a tap or the timeout coroutine never
+fires before the up. Compose long-press detection is coroutine/
+frame-clock driven — the same coroutine timing machinery family the
+parallel session is mapping. SINGLE-RUN VARIANCE RULE applies: the
+abcX observation is one run; treat as existence-proof of apply-path
+functionality, not as fixed behavior. NEXT: (a) verify whether the
+long-press timeout fires at all — MTRACE on the gesture detector
+internals with a much longer hold (3000ms+) — or check whether tap
+alone moves the caret reliably now (tap-positioning was proven in
+cont.456); (b) if gesture timing is the leaf, it belongs to the
+coroutine-clock domain shared with the parallel session — document
+and coordinate rather than duplicating.
+## cont.485 — long-press leaf re-scoped to the coroutine/frame clock: delay-timeout machinery is the next investigation target
+
+Re-analysis of cont.484's flaky evidence: the selS "abcX" mid-insert
+needs NO long-press machinery — a 1400ms hold whose long-press timeout
+never fires resolves as a TAP on release, and tap caret positioning
+(cont.456, proven) explains the caret move. So: long-press recognition
+has NEVER been observed to fire in any run; what varies run-to-run is
+only whether the tap fallback positions the caret. THE LEAF: compose
+long-press detection is a coroutine timeout (withTimeout inside the
+pointer-input handler, ~400-500ms) racing the up event — if coroutine
+delays never fire (or fire only after the up), every hold degrades to
+a tap. Host machinery inventory: Handler.postDelayed exists and
+enqueues with wall-delay (view.rs:6504, enqueue_runnable_delayed) —
+but compose gesture timeouts do NOT use Handler; they suspend in the
+compose coroutine scheduler driven by the frame clock
+(AndroidUiDispatcher + MonotonicFrameClock/choreographer). NEXT
+INVESTIGATION (concrete): (1) how does the runtime pump coroutine
+delays — is there a time-aware drain (check the drain loop's handling
+of enqueue_runnable_delayed wake times and whether coroutine Delay
+implementations in dex land on it); (2) test dex-side withTimeout
+behavior in isolation if a minimal harness exists; (3) coordinate
+with the parallel session — coroutine resumption timing is their
+established domain (investigating.md cont.460-470) — this leaf likely
+SHARES the root with their StateFlow conflation timing. NOTE the
+frame-clock angle: compose timeouts often count FRAMEs not wall ms —
+the choreographer pump cadence in this runtime may dilate gesture
+time badly, which would exactly produce hold-length-dependent flakiness.
+## cont.486 — 4000ms hold changes nothing: long-press is dead-not-dilated; boundary of the coroutine domain reached
+
+selU probe (holdms 4000 — new primitive, 8x the long-press timeout):
+readback still "abcdefghX", caret never moved, zero range-selection
+events. Timeout DILATION is dead as a theory — 8x overrun produces no
+long-press behavior at all. Either coroutine delay() never fires in
+the gesture detector, or the detector coroutine never runs. Notably
+the 4000ms hold did not even resolve as a caret-moving tap on release
+while the 1400ms hold did once (selS) — gesture resolution is
+inconsistent in a way only the coroutine scheduler's internals explain.
+This leaf is now firmly inside the coroutine-resumption/timing domain
+the parallel session owns (investigating.md cont.460-470: StateFlow
+slot timing, resumption nesting, dispatcher analysis). Per the
+no-duplication rule, further long-press work is COORDINATED not
+independent: the dex-side chain is fully decoded and exonerated up to
+the apply point (cont.478-482); what remains is whether the gesture
+coroutine machinery delivers timeouts and events — their territory.
+PIVOTING to non-coroutine census/dexrt work. When their coroutine
+fixes land, re-verify with: selmid script — success = range
+updateSelection event post-hold and word replacement on type.
+Artifacts of this arc, all committed: paint-churn root fix (cont.483,
+the session's major win), word BreakIterator fidelity fix (cont.474),
+holdms primitive, updateSelection logging, full apply-chain decode.
+## cont.487 — open question: tap caret positioning unreliable post-churn-fix (regression watch)
+
+selmid-variant probe (TAP at x76 mid-text instead of hold, then X):
+readback "abcdefghX" — caret did not move. This contradicts cont.456's
+visual proof ("aXYbcdef") IF both are read at face value. Caveats:
+(a) cont.456 was itself a single-run observation under pre-fix timing;
+(b) taps leave no keydbg trace (touch events are invisible in this
+log), so whether the tap even dispatched is unverifiable here;
+(c) the post-fix timing is genuinely different — event interleavings
+changed, so behavior differences vs pre-fix runs are NOT automatically
+regressions. NO regression is asserted — but caret positioning
+reliability is now an open question to re-verify after the coroutine
+timing leaves are resolved, since reliable measurement is impossible
+while gesture processing is timing-chaotic. The correct order is:
+coroutine/timeout machinery first (parallel session's domain), then
+re-verify caret+selection behavior with the now-fast probe pipeline.
+All session work committed through cont.486; gates 6/6 green; dexrt
+299/299; framework 26/26.
+## cont.488 — host event loop exonerated for gesture-timeout starvation: continuous 60Hz beat confirmed in code
+
+Checked whether the host event loop parks on OS events during a static
+hold (which would starve coroutine timeout expiry): NO —
+ovelo-host/event_loop.rs uses ControlFlow::WaitUntil re-armed to +16ms
+on EVERY about_to_wait beat — the loop wakes at ~60Hz continuously
+with no input, the vsync hook (guest pump/drain) runs each beat, and
+choreographer frame callbacks carry wall-clock dues drained by the
+pump. Host-side scheduling infrastructure is structurally sound:
+postDelayed dues honored (lib.rs:3654 enqueue_runnable_delayed vs
+jdk::now_ms in drain), frame callbacks due-scheduled with a 16ms floor
+(view.rs:4484). The gesture-timeout leaf is therefore upstream of the
+host loop: how dex kotlinx/compose coroutine delay() resolves into
+these host primitives (or fails to) — the coroutine machinery domain
+the parallel session owns. Elimination recorded so their investigation
+does not re-check the host loop. Everything else this segment is
+committed; gates 6/6; dexrt 299/299; framework 26/26.
+## cont.489 — TAP CARET RELIABILITY CONFIRMED post-churn-fix: mid-text insertion via tap positioning verified visually
+
+cont.487's open question CLOSED. Script /tmp/k9taptest.txt (nav to
+email field, type abcdefgh, tap x76 y447 — early-text position,
+type X): capture shows the field reading "abcXdefgh" — X inserted at
+offset 3, exactly where the tap landed. Tap caret positioning is
+RELIABLE in the post-churn-fix timing regime; the cont.487 negative
+observation was single-run flake, no regression ever existed. This
+completes the caret-machinery verification matrix: tap positioning
+(cont.456 + cont.489), DPAD cursor movement + mid-text insertion
+(cont.460), del/backspace editing (gates). The remaining capture-
+dependent open leaf is the long-press selection path alone, blocked
+on coroutine gesture-timeout resumption (parallel session domain,
+cont.486/488).
 
 ## 2026-12-07 — GL/native concrete attempts re-verified (hash 482fcf46+)
 

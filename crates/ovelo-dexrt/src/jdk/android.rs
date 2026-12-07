@@ -1933,7 +1933,21 @@ pub(crate) fn call(
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
         match name {
-            "updateSelection" | "updateExtractedText" | "updateCursor"
+            "updateSelection" => {
+                if crate::dbg_flag("OVELO_KEYDBG") {
+                    let view = match args.get(1) {
+                        Some(V::Ref(h)) => *h,
+                        _ => 0,
+                    };
+                    eprintln!(
+                        "[keydbg] imm.updateSelection view h{view} sel {:?}/{:?}",
+                        args.get(2),
+                        args.get(3)
+                    );
+                }
+                Some(None)
+            }
+            "updateExtractedText" | "updateCursor"
             | "updateCursorAnchorInfo" | "notifyImeHidden"
             | "hideSoftInputFromWindow" | "hideSoftInputFromInputMethod"
             | "toggleSoftInput" | "hideStatusIcon" | "showInputMethodPicker"

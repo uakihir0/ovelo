@@ -2577,6 +2577,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 1400, 0, x, y, 1, 0));
                         t += 1460;
                     }
+                    "holdms" if parts.len() >= 5 => {
+                        // Hold with explicit duration — long-press timeout
+                        // discrimination (cont.485): if coroutine delays
+                        // are dilated, a much longer hold changes behavior.
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        let ms: u128 = parts[4].parse().unwrap_or(1400);
+                        script_events.push((t, 0, x, y, 0, 0));
+                        script_events.push((t + ms, 0, x, y, 1, 0));
+                        t += ms + 60;
+                    }
                     "tapview" if parts.len() >= 3 => {
                         // Coordinate-independent tap: at fire time the
                         // target view is located by visible text and the

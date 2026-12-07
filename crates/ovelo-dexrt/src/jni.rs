@@ -44,6 +44,8 @@ extern "C" {
     fn pthread_mutex_unlock(m: *mut c_void) -> i32;
     fn pthread_mutexattr_init(a: *mut c_void) -> i32;
     fn pthread_mutexattr_settype(a: *mut c_void, t: i32) -> i32;
+    #[cfg(target_os = "macos")]
+    fn pthread_mutexattr_setpolicy_np(a: *mut c_void, policy: i32) -> i32;
 }
 
 // pthread_mutex_t is 64 bytes on macOS; 128 leaves room for other Unix.
@@ -63,11 +65,24 @@ const MUTEX_TYPE_RECURSIVE: i32 = 2;
 #[cfg(not(target_os = "macos"))]
 const MUTEX_TYPE_RECURSIVE: i32 = 1;
 
+pub(crate) fn vm_mtx_pub() -> usize {
+    vm_mtx() as usize
+}
+
 fn vm_mtx() -> *mut c_void {
     MTX_ONCE.call_once(|| unsafe {
         let a = std::ptr::addr_of_mut!(MUTEX_ATTR_STORAGE) as *mut c_void;
         pthread_mutexattr_init(a);
         pthread_mutexattr_settype(a, MUTEX_TYPE_RECURSIVE);
+        // FIFO ordering is load-bearing once JNI offload is active: the
+        // default FIRSTFIT policy lets the interpreter barge ahead of a
+        // queued waiter on every release, so an env callback from the
+        // offload worker starves forever in __psynch_mutexwait (kp476/477
+        // — worker x0 exactly matched vm_mtx while the interpreter spun
+        // at 100% cpu). FAIRSHARE hands the mutex directly to the first
+        // queued waiter on unlock — the worker is guaranteed its window.
+        #[cfg(target_os = "macos")]
+        pthread_mutexattr_setpolicy_np(a, 1);
         let m = std::ptr::addr_of_mut!(MUTEX_STORAGE) as *mut c_void;
         pthread_mutex_init(m, a);
         VM_MTX.store(m as usize, std::sync::atomic::Ordering::Release);
@@ -81,22 +96,50 @@ fn vm_mtx() -> *mut c_void {
 /// while the interpreter is inside `call_native` — where
 /// `without_vm_lock` releases all levels — or between dispatches.
 pub(crate) struct VmLock;
+/// Mach thread id of the thread that took the mutex at depth 0→1 —
+/// published so the offload watchdog can name the deadlock holder.
+pub(crate) static VM_OWNER: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 impl Drop for VmLock {
     fn drop(&mut self) {
-        VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        let d = VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        if d == 1 {
+            VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
         unsafe {
             pthread_mutex_unlock(vm_mtx());
         }
     }
 }
+/// Set while a JNI offload is in flight: `vm_lock` inserts a short
+/// sleep before fresh acquisitions so the offloaded native's JNI env
+/// callbacks can win the mutex — otherwise the interpreter's
+/// continuous invoke stream re-locks within nanoseconds of every
+/// release and the env thread starves forever (kp451 evidence).
+pub(crate) static OFFLOAD_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn vm_lock() -> VmLock {
+    if OFFLOAD_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+        && VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed) == 0
+    {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     unsafe {
         if pthread_mutex_lock(vm_mtx()) != 0 {
             // Continuing without the lock is UB; aborting is safer.
             std::process::abort();
         }
     }
-    VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if d == 0 {
+        extern "C" {
+            fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
+        }
+        let mut id = 0u64;
+        unsafe { pthread_threadid_np(0, &mut id) };
+        VM_OWNER.store(id, std::sync::atomic::Ordering::Relaxed);
+    }
     VmLock
 }
 
@@ -2400,37 +2443,88 @@ fn call_native_offloadable(
         std::sync::atomic::AtomicU64::new(0),
         std::sync::atomic::AtomicU64::new(0),
     ]);
-    let sh = shared.clone();
-    std::thread::spawn(move || {
-        if crate::dbg_flag("OVELO_NCALL") {
-            eprintln!("[ncall] offload {addr:#x} thread-entry");
-        }
-        #[cfg(target_os = "macos")]
-        crate::native::ensure_sigaltstack();
-        let mut out = [0u64; 2];
-        crate::native::with_guest_tls_at("jni_offload", || unsafe {
-            if crate::dbg_flag("OVELO_NCALL") {
-                eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+    // One dedicated offload worker for the process: pre-warms its guest
+    // TCB and sigaltstack ONCE outside any native call, then serves jobs
+    // from a channel. Per-call std::thread::spawn crashed intermittently
+    // inside libsystem before the first TLS step (kp450/452/456/457 —
+    // fixed pc, `ldr x9,[x3]` on garbage) — a race in concurrent spawn+
+    // TLS setup; serializing all offload work on one pre-warmed thread
+    // removes the race class entirely and is strictly cheaper.
+    type Job = (
+        usize,
+        [u64; 8],
+        [f64; 8],
+        Vec<u64>,
+        std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+    );
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            #[cfg(target_os = "macos")]
+            crate::native::ensure_sigaltstack();
+            // Pre-warm: create this thread's guest TCB outside any job so
+            // no first-call allocation happens inside a native window.
+            crate::native::with_guest_tls_at("jni_offload_warm", || {});
+            #[cfg(target_os = "macos")]
+            {
+                extern "C" {
+                    fn mach_thread_self() -> u32;
+                }
+                let port = unsafe { mach_thread_self() };
+                crate::native::OFFLOAD_WORKER_PORT
+                    .store(port as u64, std::sync::atomic::Ordering::Relaxed);
             }
-            ovelo_jni_call(
-                addr,
-                ia.as_ptr(),
-                fa.as_ptr(),
-                out.as_mut_ptr(),
-                sa.as_ptr(),
-                sa.len() as u64,
-            );
             if crate::dbg_flag("OVELO_NCALL") {
-                eprintln!("[ncall] offload {addr:#x} post-call");
+                eprintln!("[ncall] offload worker ready");
+            }
+            while let Ok((addr, ia, fa, sa, sh)) = rx.recv() {
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} thread-entry");
+                    eprintln!(
+                        "[ncall] offload {addr:#x} args ia={:x?} sa_len={}",
+                        &ia[..],
+                        sa.len()
+                    );
+                    if !sa.is_empty() {
+                        eprintln!("[ncall] offload {addr:#x} sa={:x?}", &sa[..8.min(sa.len())]);
+                    }
+                }
+                // No host-side work may run inside the TLS window:
+                // with the guest TCB swapped in, pthread/TSD-dependent
+                // host code (eprintln's stdio lock!) reads garbage and
+                // crashes inside libsystem — the intermittent fixed-pc
+                // segv that killed kp450/452/456/457/462. Print outside.
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+                }
+                let mut out = [0u64; 2];
+                crate::native::with_guest_tls_at("jni_offload", || unsafe {
+                    ovelo_jni_call(
+                        addr,
+                        ia.as_ptr(),
+                        fa.as_ptr(),
+                        out.as_mut_ptr(),
+                        sa.as_ptr(),
+                        sa.len() as u64,
+                    );
+                });
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} post-call");
+                }
+                sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
+                sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
+                sh[2].store(1, std::sync::atomic::Ordering::Release);
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} native-complete");
+                }
             }
         });
-        sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
-        sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
-        sh[2].store(1, std::sync::atomic::Ordering::Release);
-        if crate::dbg_flag("OVELO_NCALL") {
-            eprintln!("[ncall] offload {addr:#x} native-complete");
-        }
+        tx
     });
+    let sh = shared.clone();
+    let _ = tx.send((addr, ia, fa, sa, sh));
+    OFFLOAD_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     if crate::dbg_flag("OVELO_NCALL") {
         eprintln!("[ncall] offload {addr:#x} spawned");
     }
@@ -2440,6 +2534,7 @@ fn call_native_offloadable(
     // wait — any JNI env callback from the native (argon2 performs
     // them even in init paths) would deadlock against us. This is the
     // same release/re-acquire machinery `call_native` relies on.
+    crate::native::arm_offload_watchdog(addr, std::sync::Arc::clone(&shared));
     without_vm_lock(|| {
         loop {
             if shared[2].load(std::sync::atomic::Ordering::Acquire) != 0 {
@@ -2462,6 +2557,7 @@ fn call_native_offloadable(
             }
         }
     });
+    OFFLOAD_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
     (
         shared[0].load(std::sync::atomic::Ordering::Relaxed),
         shared[1].load(std::sync::atomic::Ordering::Relaxed),
@@ -2556,3 +2652,55 @@ pub(crate) fn dispatch_native(
         _ => V::Ref(x0 as u32),
     }))
 }
+
+/// Regression for the kp476/477 mutex starvation: with the interpreter
+/// re-acquiring the VM mutex in a tight loop (the dex invoke stream
+/// pattern), a second thread that queues for the same mutex MUST
+/// acquire it promptly. FIRSTFIT barging made this test hang forever;
+/// the FAIRSHARE policy guarantees the handoff. Runs the race for a
+/// bounded wall-clock budget and asserts the waiter wins at least once
+/// among many hold/release cycles.
+#[test]
+fn vm_mutex_starvation_regression() {
+    use std::sync::atomic::Ordering::Relaxed;
+    static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static WON: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    STOP.store(false, Relaxed);
+    WON.store(0, Relaxed);
+    // Hold-and-release churn mimicking the interpreter.
+    let churn = std::thread::spawn(|| {
+        while !STOP.load(Relaxed) {
+            unsafe {
+                pthread_mutex_lock(vm_mtx());
+                pthread_mutex_unlock(vm_mtx());
+            }
+        }
+    });
+    // The waiter: same pattern — under FIRSTFIT it could starve
+    // indefinitely; the test fails if it cannot complete even a handful
+    // of acquire/release cycles in time.
+    let waiter = std::thread::spawn(|| {
+        for _ in 0..64 {
+            unsafe {
+                if pthread_mutex_lock(vm_mtx()) != 0 {
+                    break;
+                }
+                pthread_mutex_unlock(vm_mtx());
+            }
+            WON.fetch_add(1, Relaxed);
+        }
+    });
+    let t0 = std::time::Instant::now();
+    while WON.load(Relaxed) < 64 && t0.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    STOP.store(true, Relaxed);
+    let _ = churn.join();
+    let _ = waiter.join();
+    assert!(
+        WON.load(Relaxed) >= 64,
+        "waiter starved: only {} of 64 acquisitions completed in 10s",
+        WON.load(Relaxed)
+    );
+}
+
