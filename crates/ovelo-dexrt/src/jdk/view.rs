@@ -9142,37 +9142,60 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             });
         let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
         if !host_set {
-            let controller = vm
-                .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
-                .or_else(|| {
-                    vm.find_fields_by_type(
-                        "Landroidx/fragment/app/FragmentActivity;",
-                        "Landroidx/fragment/app/FragmentController;",
-                        false,
-                    )
-                    .first()
-                    .and_then(|f| vm.get_object_field_gidx(act, *f))
-                });
-            if let Some(V::Ref(ctrl)) = controller {
-                if ctrl != 0 {
-                    let host = vm
-                        .find_fields_by_type(
+            // Heap scan: the FragmentHostCallback is effectively a
+            // per-activity singleton — find the one whose getActivity()
+            // is this activity. More robust than the field chain under
+            // R8 renaming (kp498: chain lookup never fired).
+            let mut hosth = 0u32;
+            for h in vm.heap.live_handles() {
+                let d = class_of(vm, V::Ref(h));
+                if !d.contains("FragmentHostCallback") && !d.contains("HostCallbacks") {
+                    continue;
+                }
+                if let Ok(Some(V::Ref(a))) = vm.call_virtual(h, "getActivity", &[]) {
+                    if a == act {
+                        hosth = h;
+                        break;
+                    }
+                }
+            }
+            if hosth == 0 {
+                // Fallback: activity.mFragments.mHost field chain.
+                let controller = vm
+                    .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
+                    .or_else(|| {
+                        vm.find_fields_by_type(
+                            "Landroidx/fragment/app/FragmentActivity;",
                             "Landroidx/fragment/app/FragmentController;",
-                            "Landroidx/fragment/app/FragmentHostCallback;",
                             false,
                         )
                         .first()
-                        .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
-                        .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"));
-                    if let Some(V::Ref(hosth)) = host {
-                        if hosth != 0 {
-                            set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
-                            if crate::dbg_flag("OVELO_FRAGDBG") {
-                                eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
-                            }
+                        .and_then(|f| vm.get_object_field_gidx(act, *f))
+                    });
+                if let Some(V::Ref(ctrl)) = controller {
+                    if ctrl != 0 {
+                        if let Some(V::Ref(hh)) = vm
+                            .find_fields_by_type(
+                                "Landroidx/fragment/app/FragmentController;",
+                                "Landroidx/fragment/app/FragmentHostCallback;",
+                                false,
+                            )
+                            .first()
+                            .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
+                            .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"))
+                        {
+                            hosth = hh;
                         }
                     }
                 }
+            }
+            if hosth != 0 {
+                set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
+                }
+            } else if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] frag h{frag} mHost wiring FAILED — no host callback found");
             }
         }
     }
