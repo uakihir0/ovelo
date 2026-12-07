@@ -5782,3 +5782,15 @@ dagger/hilt/koin present — manual DI) never creates xz before the androidx
 reflection fallback fires. The manual creation path likely fails earlier and
 silently. NEXT for this leaf: capture the FULL exception chain (the Throwable
 arg to re4.m/n) — the logged cause chain shows the real failure point.
+
+## cont.593 — da1.h0 decoded: lenient fallback, real factory chain upstream
+
+`da1.h0`: getDeclaredConstructor(null) → if non-public log+null; newInstance
+exceptions mostly log+return-null via re4.m — the thrown RuntimeException is
+one specific branch. is7 = AndroidViewModelFactory-ish (d(Class,Application)).
+The chain compose-viewModel(v.z)→h26.C→zb6.b/c→is7.c/a/d→da1.h0 means every
+upstream factory delegated downward — on real Android one of them (probably
+zb6 — the app's manual-DI factory wrapper) creates xz with qb6 injected. LEAF:
+either zb6's creation path throws silently in ovelo (deeper dex/vm bug) or it
+depends on machinery that never ran. NEXT: read zb6.b/c bytecode. Cost-benefit:
+deep per-app analysis; pause unless broader compose-app evidence accrues.
