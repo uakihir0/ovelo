@@ -1441,11 +1441,19 @@ impl GuestUi {
                     Some(V::I32(v)) => *v,
                     _ => return Err(crate::err("guest.arg.type")),
                 };
+                // AOSP short-circuit: re-asserting unchanged visibility
+                // must not invalidate — dex code defensively re-asserts
+                // visibility each measure pass, feeding an
+                // invalidate-measure loop (view.rs arm semantics).
+                let unchanged = ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_VIS)
+                    == Some(V::I32(vis));
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
-                if let Some(rc) = ui.views.get(&this).cloned() {
-                    let mut g = rc.borrow_mut();
-                    g.view_mut().visibility = vis;
-                    g.view_mut().invalidate();
+                if !unchanged {
+                    if let Some(rc) = ui.views.get(&this).cloned() {
+                        let mut g = rc.borrow_mut();
+                        g.view_mut().visibility = vis;
+                        g.view_mut().invalidate();
+                    }
                 }
                 Ok(None)
             });
