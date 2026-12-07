@@ -13863,4 +13863,85 @@ highest-leverage meta-target: fixing input-starvation-level repaint
 churn would make every subsequent probe faster and cleaner, quite
 apart from its user-facing value. Pivoting there next while this
 theory is queued for verification.
+## cont.483 — PAINT-CHURN ROOT FIXED: empty compose captures are now cached; idle capture attempts 5243 → 3 per 75s; gates 6/6 green
+
+THE meta-performance leaf identified and fixed. Measurement (idle
+K-9, OVELO_REDRAWDBG, 75s windows):
+  BEFORE: 5243 capture attempts (~70/sec), every one ops=0 cache=0 —
+          the pump re-ran the full interpreter draw pass of the
+          ComposeView EVERY FRAME forever because an empty capture was
+          never cached, so the cache-validity test (existing ops at
+          the current invalid seq) could never pass.
+  AFTER:  3 attempts — empties now cached at their seq; re-capture
+          happens only when the invalid seq actually bumps.
+FIX (framework/guest.rs): cache even zero-op captures at the current
+invalid seq — a zero-op capture is deterministic while view state is
+unchanged; when compose completes a measure the seq bumps and capture
+retries naturally. No visual change (empty capture drew nothing
+either way); the AndroidComposeView itself captures fine (5 ops) —
+the empty one is the ComposeView wrapper whose content lives in the
+child. This was the input starvation engine behind: probe timing
+scrambling (cont.468/472/481), the hard-key racing artifacts
+(cont.457-460 era), and the minutes-long scenario replay times.
+VERIFY: typing-verify exit 0 (16/16 keys), full gate suite 6/6 PASS
+(canonical-sweep md5 identity included), dexrt 299/299, framework
+26/26. NEXT: re-run the selection probes — with the starvation gone,
+post-hold events should process in-order and fast, finally giving
+clean measurements for the cont.481-482 selection-apply leaf.
+## cont.484 — post-churn-fix selection behavior: caret-move apply observed once (abcX mid-insert) but timing-flaky across runs
+
+Probes after the cont.483 churn fix (selmid script: type abcdefgh,
+hold x76 mid-word, type X):
+- selS (MTRACE-instrumented, slower wall processing): readback
+  text-before-cursor "abcX" — readback is CURSOR-PREFIX ONLY, so this
+  means caret at position 4: THE LONG-PRESS MOVED THE CARET to offset
+  3 and X inserted there — the apply pipeline CAN land selection-state
+  writes end-to-end (first positive evidence ever). Zero mtrace hits
+  for updateSelection-jSglsI8/enterSelectionMode though — the
+  word-selection pipeline did NOT engage even then; what worked is
+  the collapsed caret-move path.
+- selR/selT (uninstrumented, faster): readback "abcdefghX" — caret
+  stayed at end, plain append — the long-press had no effect at all.
+INTERPRETATION: the apply path is functional but the long-press
+GESTURE RECOGNITION is timing-sensitive — in slower processing the
+down-up interval crosses the long-press threshold in gesture-time; in
+fast processing it may resolve as a tap or the timeout coroutine never
+fires before the up. Compose long-press detection is coroutine/
+frame-clock driven — the same coroutine timing machinery family the
+parallel session is mapping. SINGLE-RUN VARIANCE RULE applies: the
+abcX observation is one run; treat as existence-proof of apply-path
+functionality, not as fixed behavior. NEXT: (a) verify whether the
+long-press timeout fires at all — MTRACE on the gesture detector
+internals with a much longer hold (3000ms+) — or check whether tap
+alone moves the caret reliably now (tap-positioning was proven in
+cont.456); (b) if gesture timing is the leaf, it belongs to the
+coroutine-clock domain shared with the parallel session — document
+and coordinate rather than duplicating.
+## cont.485 — long-press leaf re-scoped to the coroutine/frame clock: delay-timeout machinery is the next investigation target
+
+Re-analysis of cont.484's flaky evidence: the selS "abcX" mid-insert
+needs NO long-press machinery — a 1400ms hold whose long-press timeout
+never fires resolves as a TAP on release, and tap caret positioning
+(cont.456, proven) explains the caret move. So: long-press recognition
+has NEVER been observed to fire in any run; what varies run-to-run is
+only whether the tap fallback positions the caret. THE LEAF: compose
+long-press detection is a coroutine timeout (withTimeout inside the
+pointer-input handler, ~400-500ms) racing the up event — if coroutine
+delays never fire (or fire only after the up), every hold degrades to
+a tap. Host machinery inventory: Handler.postDelayed exists and
+enqueues with wall-delay (view.rs:6504, enqueue_runnable_delayed) —
+but compose gesture timeouts do NOT use Handler; they suspend in the
+compose coroutine scheduler driven by the frame clock
+(AndroidUiDispatcher + MonotonicFrameClock/choreographer). NEXT
+INVESTIGATION (concrete): (1) how does the runtime pump coroutine
+delays — is there a time-aware drain (check the drain loop's handling
+of enqueue_runnable_delayed wake times and whether coroutine Delay
+implementations in dex land on it); (2) test dex-side withTimeout
+behavior in isolation if a minimal harness exists; (3) coordinate
+with the parallel session — coroutine resumption timing is their
+established domain (investigating.md cont.460-470) — this leaf likely
+SHARES the root with their StateFlow conflation timing. NOTE the
+frame-clock angle: compose timeouts often count FRAMEs not wall ms —
+the choreographer pump cadence in this runtime may dilate gesture
+time badly, which would exactly produce hold-length-dependent flakiness.
 
