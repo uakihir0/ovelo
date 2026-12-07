@@ -19404,6 +19404,10 @@ pub(crate) const P_STATS_EXTERNAL_OBB_SIZE: u32 = u32::MAX - 1184;
 /// `owner` ("" selects application-scoped entries).
 pub fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
     let entries = vm.manifest_meta_data.clone();
+    if crate::dbg_flag("OVELO_METADBG") {
+        let owners: Vec<&str> = entries.iter().map(|(o, _, _)| o.as_str()).collect();
+        eprintln!("[metadbg] lookup owner={owner:?} entries={} owners={owners:?}", entries.len());
+    }
     meta_bundle_entries(vm, owner, &entries)
 }
 
