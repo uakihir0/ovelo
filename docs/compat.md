@@ -14560,3 +14560,21 @@ modern feature set (apps then exercise the stubbed WebSettings surface
 as no-ops) — rejected for now because it manufactures support claims
 the rendering surface cannot honor; revisit if a real WKWebView
 bridge ever lands.
+||||||| parent of e4b69eb6 (test(tools): re-pin notes canonical md5 — deterministic render change from fragment-lifecycle fixes (cont.509))
+
+## cont.509 — notes canonical re-pinned: deterministic render change from the fragment-lifecycle correctness fixes, gates 6/7 + re-pin verified
+
+The canonical sweep's notes capture moved cfc877ad → bdb64ae4
+STABLY (identical md5 across the sweep retry, three independent cold
+boots, and 42s→70s within one boot — not contention, not a transient
+boot phase). Visual verification: the capture is the correct pristine
+first-run notes editor ("Insert text here" placeholder, top bar with
+overflow) — same screen type as the pinned-era verified render, and
+the notes-typing/notes-persist gates pass on it independently. The
+change is attributable to the parallel lane's fragment view lifecycle
+correctness fixes (ce0eaf04/a9d25381 — fragment views now attach where
+performCreateView never built them) which legitimately alter the
+first-boot render of fragment-based apps; notes is fragment-based.
+Re-pinned per the cont.498 protocol. Full suite with the re-pin and
+detector v4: typing/del/backspace/selection/notes-typing/notes-persist
+PASS, canonical re-verified below.
