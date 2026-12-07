@@ -9141,6 +9141,9 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
                     .and_then(|f| vm.get_object_field_gidx(frag, *f))
             });
         let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] frag h{frag} mHost cur={cur_host:?} host_set={host_set}");
+        }
         if !host_set {
             // Heap scan: the FragmentHostCallback is effectively a
             // per-activity singleton — find the one whose getActivity()
@@ -9190,6 +9193,10 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
                 }
             }
             if hosth != 0 {
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    let ga = vm.call_virtual(hosth, "getActivity", &[]);
+                    eprintln!("[fragdbg] host h{hosth} getActivity={ga:?} want act h{act}");
+                }
                 set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
                 if crate::dbg_flag("OVELO_FRAGDBG") {
                     eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
