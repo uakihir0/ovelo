@@ -15560,3 +15560,18 @@ type-erased interface boundary) producing null upstream. Next probe:
 bytecode-read FastAdapter.recursive/SelectExtension$5.apply to identify
 the exact variable source — the instrumentation question is now
 narrow enough for static analysis to replace probing.
+
+## cont.531 — media-store scan duration fidelity: m4a/mp4 container parsing in db.rs (dexrt 314)
+
+Static audit follow-up to the recording chain work: db.rs `audio_duration_ms`
+(the MediaStore scan duration column) only parsed WAV inside a 4K header
+window and fell back to a 128kbps bitrate heuristic for everything else —
+the same 13808-byte recording that `MediaMetadataRetriever` correctly read as
+29952ms scanned as ~863ms into media rows. Apps reading durations from the
+media cursor (the common case for players) saw garbage. Fixed: full-file
+container parse first, sharing android.rs's wav/mp4 walkers (now pub(crate));
+the bitrate heuristic survives only as the last-ditch fallback for
+unparseable formats. Failing-first test
+`media_scan_duration_reads_mp4_container_not_bitrate_guess` — pre-fix the
+heuristic answers ~11ms for the synthetic file, post-fix the exact
+mvhd-derived 30037ms. dexrt **314/314**.

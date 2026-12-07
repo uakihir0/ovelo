@@ -892,6 +892,18 @@ pub(crate) fn saf_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
 /// out ("0 tracks"). WAV parses the real fmt/data chunks; compressed
 /// formats estimate from size at ~128kbps so the value stays plausible.
 fn audio_duration_ms(p: &std::path::Path, size: i64) -> i64 {
+    // Container-accurate duration first — the mp4/m4a walk needs the whole
+    // file (moov may sit at the end for non-faststart encodes). The 4K
+    // header scan below only ever saw WAV anyway; m4a/m4b/mp4 fell through
+    // to the bitrate heuristic and reported garbage durations in media-store
+    // rows (cont.53x: a 30s afconvert recording read as <1s).
+    if let Ok(data) = std::fs::read(p) {
+        if let Some(ms) = crate::jdk::android::wav_duration_ms(&data)
+            .or_else(|| crate::jdk::android::mp4_duration_ms(&data))
+        {
+            return ms as i64;
+        }
+    }
     use std::io::Read;
     let mut b = [0u8; 4096];
     if let Ok(mut f) = std::fs::File::open(p) {
@@ -2646,4 +2658,33 @@ mod tests {
         }
     }
 
+    // Failing-first regression: media-store scan durations for m4a/mp4
+    // must come from the container metadata, not the 128kbps bitrate
+    // heuristic — pre-fix a synthetic 30037ms m4a read as a sub-second
+    // estimate.
+    #[test]
+    fn media_scan_duration_reads_mp4_container_not_bitrate_guess() {
+        let mut data = Vec::new();
+        data.extend_from_slice(&32u32.to_be_bytes());
+        data.extend_from_slice(b"ftypM4A ");
+        data.extend_from_slice(&[0u8; 20]);
+        let mut mvhd = Vec::new();
+        mvhd.extend_from_slice(&[0u8; 4]);
+        mvhd.extend_from_slice(&[0u8; 8]);
+        mvhd.extend_from_slice(&48000u32.to_be_bytes());
+        mvhd.extend_from_slice(&1441792u32.to_be_bytes());
+        mvhd.extend_from_slice(&[0u8; 80]);
+        let mut moov_body = Vec::new();
+        moov_body.extend_from_slice(&((8 + mvhd.len()) as u32).to_be_bytes());
+        moov_body.extend_from_slice(b"mvhd");
+        moov_body.extend_from_slice(&mvhd);
+        data.extend_from_slice(&((8 + moov_body.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"moov");
+        data.extend_from_slice(&moov_body);
+        let path = std::env::temp_dir().join(format!("ovelo-dur-test-{}.m4a", std::process::id()));
+        std::fs::write(&path, &data).unwrap();
+        let ms = audio_duration_ms(&path, data.len() as i64);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(ms, 30037, "m4a duration must come from mvhd, got {ms}");
+    }
 }

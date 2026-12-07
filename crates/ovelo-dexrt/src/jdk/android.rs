@@ -9292,7 +9292,7 @@ fn audio_file_duration_ms(vm: &Vm, guest_path: &str) -> Option<u64> {
     wav_duration_ms(&data).or_else(|| mp4_duration_ms(&data))
 }
 
-fn wav_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
         return None;
     }
@@ -9320,7 +9320,7 @@ fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     }
 }
 
-fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
     mp4_box_duration(data, 0, data.len(), 0)
 }
 
