@@ -16401,3 +16401,52 @@ ones that never apply, hypothesis confirmed. NOTE for matcher:
 `notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
 Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
 Snapshot argument identity can be diffed against the global snapshot.
+
+### cont.576 — mutable snapshots DO apply; snapfast bisect experiment launched
+Evidence refinement (/tmp/k9thread.log): writes notify both GlobalSnapshot
+(6 hits) and MutableSnapshot instances (18 hits); `MutableSnapshot.apply`
+executes 9 times — child snapshots ARE applied, so writes inside them
+should merge into the global snapshot IF the apply merges successfully.
+The dex contains `SnapshotApplyResult$Success`/`$Failure` — merges can
+fail. KEY OPEN LINK: do the applies succeed, and does the merged write
+then reach the recomposer's observer? Note the cont.294-295 prior art:
+the dex snapshot record-chain resolution was already known to lose
+writes wholesale — the snapfast acceleration existed exactly because of
+it. cont.342-343 claimed dex path works unaccelerated for K-9 typing —
+but `performRecompose` never fires now. BISECT EXPERIMENT RUNNING:
+same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
+performRecompose becomes nonzero under snapfast, the break is confirmed
+in the dex record-chain/merge/read-observation path rather than in
+scheduling machinery, and the root fix belongs there.
+
+### cont.577 — snapfast bisect null result; the missing link is SnapshotStateObserver notification dispatch
+SNAPFAST=1 typing probe (/tmp/k9snapfast.log): identical counts to the
+non-snapfast run — performRecompose still 0. NULL RESULT IS EXPECTED
+and uninformative for this leaf: snapfast only bypasses the READ path
+(it actively starves read-observation per its own design comment), so
+it cannot repair write→recomposer delivery. Abandoned as evidence.
+
+Refined mechanism model for continuation: the piece connecting global
+write notifications to recompose-pending marking in compose is
+`SnapshotStateObserver` (dex has `SnapshotStateObserver$ObservedScopeMap`):
+composition scopes register reads into it via `observeReads` (165 hits —
+active), and when a written state was previously observed it must fire
+the scope invalidation callback which marks the recomposer pending.
+Since `observeReads` runs but `markRecomposePending` never fires, the
+break is inside the write→SnapshotStateObserver notification delivery
+OR inside the observer's dispatch loop. Next experiment: extract the
+observer's dispatch method names from the dex (strings around
+SnapshotStateObserver: notify/clear/send/drain variants) and check
+whether the observer ever RECEIVES a write notification at all — if
+never, the registration of the observer with the snapshot machinery is
+the leaf; if it receives but doesn't dispatch, the loop is the leaf.
+
+### cont.578 — observer dispatch method inventory gap
+Dex strings around notification: `notifyInvalidation` EXISTS (likely
+the scope invalidation callback target — add to matchers), plus
+`ObservedTableStates`, `ObservedTableVersions`. NO dedicated
+SnapshotStateObserver dispatch/drain method names found — in this
+compose version the observer's write-notification delivery may flow
+through the snapshot writeObserver lambda directly. Matcher additions
+for the next probe: `notifyInvalidation`, `considerNotify` (interesting
+— present in dex), plus the ObservedTable* classes' methods.
