@@ -4113,3 +4113,25 @@ tasks execute at all or the drain itself never resumes. NOTE: guest throwable
 constructor messages now populate the host detail slot (commit after cont.479) —
 uncaught-report stderr lines print real exception messages, which unblocks the
 chompass protobuf layer and general diagnosis.
+
+## cont.480 (this session): throwable constructor routing gap CLOSED + protobuf factory-miss cracked open
+Two stacked fixes: (1) throwable constructors classify args by dex signature
+(and AssertionError's Object-as-message semantics), and (2) desc_is_a now
+unions host_supers with Vm::builtin_supers — before this, standard java
+exception subclasses (UnsupportedOperationException et al.) never routed to
+throwable_call, so every guest-built exception silently dropped its constructor
+message. Result: crash/error reports across ALL apps now print real messages.
+First payoff: chompass's protobuf failure is now legible — "No factory is
+available for message type: java.lang.Object". The schema lookup is asked for
+Object.class instead of the proto message class: Lve4 (obfuscated protobuf
+schema machinery) reads the class from its per-message objects array and the
+slot contains Object.class. Investigate next: (a) whether the dex array-fill
+(filled-new-array/aput-object) corrupts slots, (b) whether the generated
+message's objects array is built correctly at all — dump the array contents at
+the failure point. NOTE the registry path: Llr3.<clinit> registers
+(class→DEFAULT_INSTANCE) via Lxm2.t(Class, xm2) — protobuf-lite resolves
+schemas primarily through that map; the factory fallback firing at all suggests
+the primary path may already have failed (verify whether xm2.t/xm2's
+defaultInstance lookup round-trips — a map-key equality issue with Class
+mirrors would break it; class mirrors are canonicalized per type so equality
+should hold — verify).
