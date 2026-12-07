@@ -9356,6 +9356,170 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Block-accurate AES for ECB/CBC with NoPadding or PKCS7 semantics.
+/// Tink's CMAC subkey derivation encrypts a single zero block through
+/// AES/ECB/NoPadding and requires exactly one block back — routing that
+/// transformation through the padded CBC path either dropped it (no IV)
+/// or doubled it (padding block), breaking every CMAC key.
+fn aes_block_crypt(
+    key: &[u8],
+    iv: &[u8],
+    data: &[u8],
+    encrypt: bool,
+    ecb: bool,
+    no_padding: bool,
+) -> Option<Vec<u8>> {
+    use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+    if no_padding && data.len() % 16 != 0 {
+        return None;
+    }
+    // PKCS7 padding for the encrypt direction when padding applies.
+    let mut input = data.to_vec();
+    if encrypt && !no_padding {
+        let pad = 16 - (input.len() % 16);
+        input.extend(std::iter::repeat(pad as u8).take(pad));
+    }
+    if input.len() % 16 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(input.len());
+    macro_rules! run {
+        ($cipher:expr) => {{
+            for chunk in input.chunks(16) {
+                let mut block = [0u8; 16];
+                block.copy_from_slice(chunk);
+                if encrypt {
+                    let mut b = block.into();
+                    $cipher.encrypt_block(&mut b);
+                    let mut bytes: [u8; 16] = b.into();
+                    if !ecb {
+                        for i in 0..16 {
+                            bytes[i] ^= iv[i];
+                        }
+                        // CBC chains the plaintext xor BEFORE encryption —
+                        // handled by re-encrypting below.
+                    }
+                    out.extend_from_slice(&bytes);
+                } else {
+                    let mut b = block.into();
+                    $cipher.decrypt_block(&mut b);
+                    let bytes: [u8; 16] = b.into();
+                    out.extend_from_slice(&bytes);
+                }
+            }
+        }};
+    }
+    // CBC needs the chaining, so implement it properly rather than per-block.
+    if !ecb {
+        let mut chain = [0u8; 16];
+        let ivlen = iv.len();
+        for i in 0..16 {
+            chain[i] = if i < ivlen { iv[i] } else { 0 };
+        }
+        out.clear();
+        match key.len() {
+            16 => {
+                let c = aes::Aes128::new(key.into());
+                for chunk in input.chunks(16) {
+                    let mut block = [0u8; 16];
+                    block.copy_from_slice(chunk);
+                    if encrypt {
+                        for i in 0..16 {
+                            block[i] ^= chain[i];
+                        }
+                        let mut b = block.into();
+                        c.encrypt_block(&mut b);
+                        let bytes: [u8; 16] = b.into();
+                        chain = bytes;
+                        out.extend_from_slice(&bytes);
+                    } else {
+                        let saved = block;
+                        let mut b = block.into();
+                        c.decrypt_block(&mut b);
+                        let mut bytes: [u8; 16] = b.into();
+                        for i in 0..16 {
+                            bytes[i] ^= chain[i];
+                        }
+                        chain = saved;
+                        out.extend_from_slice(&bytes);
+                    }
+                }
+            }
+            32 => {
+                let c = aes::Aes256::new(key.into());
+                for chunk in input.chunks(16) {
+                    let mut block = [0u8; 16];
+                    block.copy_from_slice(chunk);
+                    if encrypt {
+                        for i in 0..16 {
+                            block[i] ^= chain[i];
+                        }
+                        let mut b = block.into();
+                        c.encrypt_block(&mut b);
+                        let bytes: [u8; 16] = b.into();
+                        chain = bytes;
+                        out.extend_from_slice(&bytes);
+                    } else {
+                        let saved = block;
+                        let mut b = block.into();
+                        c.decrypt_block(&mut b);
+                        let mut bytes: [u8; 16] = b.into();
+                        for i in 0..16 {
+                            bytes[i] ^= chain[i];
+                        }
+                        chain = saved;
+                        out.extend_from_slice(&bytes);
+                    }
+                }
+            }
+            24 => {
+                let c = aes::Aes192::new(key.into());
+                for chunk in input.chunks(16) {
+                    let mut block = [0u8; 16];
+                    block.copy_from_slice(chunk);
+                    if encrypt {
+                        for i in 0..16 {
+                            block[i] ^= chain[i];
+                        }
+                        let mut b = block.into();
+                        c.encrypt_block(&mut b);
+                        let bytes: [u8; 16] = b.into();
+                        chain = bytes;
+                        out.extend_from_slice(&bytes);
+                    } else {
+                        let saved = block;
+                        let mut b = block.into();
+                        c.decrypt_block(&mut b);
+                        let mut bytes: [u8; 16] = b.into();
+                        for i in 0..16 {
+                            bytes[i] ^= chain[i];
+                        }
+                        chain = saved;
+                        out.extend_from_slice(&bytes);
+                    }
+                }
+            }
+            _ => return None,
+        }
+    } else {
+        match key.len() {
+            16 => run!(aes::Aes128::new(key.into())),
+            24 => run!(aes::Aes192::new(key.into())),
+            32 => run!(aes::Aes256::new(key.into())),
+            _ => return None,
+        }
+    }
+    // Strip padding on decrypt when padding applies.
+    if !encrypt && !no_padding {
+        let pad = *out.last()? as usize;
+        if pad == 0 || pad > 16 || pad > out.len() {
+            return None;
+        }
+        out.truncate(out.len() - pad);
+    }
+    Some(out)
+}
+
 fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
     if crate::dbg_flag("OVELO_CRYPTODBG") {
@@ -9693,7 +9857,23 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 let out = if algo.to_lowercase().contains("chacha") {
                     chacha20_xor(&key, &iv12[..12.min(iv12.len())], &data).unwrap_or_default()
                 } else {
-                    aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default()
+                    let parts: Vec<&str> = algo.split('/').collect();
+                    let mode = parts.get(1).copied().unwrap_or("CBC");
+                    let padding = parts.get(2).copied().unwrap_or("PKCS5PADDING");
+                    let no_padding = padding.starts_with("NOPADDING");
+                    if mode == "ECB" || no_padding {
+                        match aes_block_crypt(&key, &iv, &data, encrypt, mode == "ECB", no_padding) {
+                            Some(o) => o,
+                            None => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/IllegalBlockSizeException;",
+                                    "input not a multiple of the block size",
+                                ))
+                            }
+                        }
+                    } else {
+                        aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default()
+                    }
                 };
                 return Ok(Some(Some(byte_arr(vm, &out))));
             }
