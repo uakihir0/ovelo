@@ -16816,6 +16816,34 @@ fn dispatch_key_inner(
             .unwrap_or(false))
 }
 
+/// Host-side `Activity.dispatchKeyEvent` super implementation. The
+/// outer key pipeline already walked the view tree before falling back
+/// to the activity, so the super call only needs the KeyEvent.dispatch
+/// fallback: route the event to the activity's own key callbacks
+/// (onKeyDown/onKeyUp dex virtuals). Apps that override dispatchKeyEvent
+/// and defer to super (the common interception pattern) otherwise
+/// swallowed every key — redreader's volume-key scrolling died here.
+pub(crate) fn activity_dispatch_key_super(
+    vm: &mut Vm,
+    activity: u32,
+    evt: u32,
+) -> ovelo_error::Result<bool> {
+    let action = pint(vm, evt, P_KE_ACTION);
+    let code = pint(vm, evt, P_KE_CODE);
+    let (name, sig): (&str, &[&str]) = match action {
+        0 => ("onKeyDown", &["I", "Landroid/view/KeyEvent;"]),
+        1 => ("onKeyUp", &["I", "Landroid/view/KeyEvent;"]),
+        _ => return Ok(false),
+    };
+    if !vm.has_dex_virtual(activity, name, sig) {
+        return Ok(false);
+    }
+    Ok(vm
+        .call_virtual_sig(activity, name, sig, &[V::I32(code), V::Ref(evt)])?
+        .map(|v| i32v(v) != 0)
+        .unwrap_or(false))
+}
+
 fn is_view_animator(vm: &Vm, h: u32) -> bool {
     let desc = class_of(vm, V::Ref(h));
     desc.contains("ViewAnimator")
