@@ -2413,37 +2413,65 @@ fn call_native_offloadable(
         std::sync::atomic::AtomicU64::new(0),
         std::sync::atomic::AtomicU64::new(0),
     ]);
-    let sh = shared.clone();
-    std::thread::spawn(move || {
-        if crate::dbg_flag("OVELO_NCALL") {
-            eprintln!("[ncall] offload {addr:#x} thread-entry");
-        }
-        #[cfg(target_os = "macos")]
-        crate::native::ensure_sigaltstack();
-        let mut out = [0u64; 2];
-        crate::native::with_guest_tls_at("jni_offload", || unsafe {
+    // One dedicated offload worker for the process: pre-warms its guest
+    // TCB and sigaltstack ONCE outside any native call, then serves jobs
+    // from a channel. Per-call std::thread::spawn crashed intermittently
+    // inside libsystem before the first TLS step (kp450/452/456/457 —
+    // fixed pc, `ldr x9,[x3]` on garbage) — a race in concurrent spawn+
+    // TLS setup; serializing all offload work on one pre-warmed thread
+    // removes the race class entirely and is strictly cheaper.
+    type Job = (
+        usize,
+        [u64; 8],
+        [f64; 8],
+        Vec<u64>,
+        std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
+    );
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            #[cfg(target_os = "macos")]
+            crate::native::ensure_sigaltstack();
+            // Pre-warm: create this thread's guest TCB outside any job so
+            // no first-call allocation happens inside a native window.
+            crate::native::with_guest_tls_at("jni_offload_warm", || {});
             if crate::dbg_flag("OVELO_NCALL") {
-                eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+                eprintln!("[ncall] offload worker ready");
             }
-            ovelo_jni_call(
-                addr,
-                ia.as_ptr(),
-                fa.as_ptr(),
-                out.as_mut_ptr(),
-                sa.as_ptr(),
-                sa.len() as u64,
-            );
-            if crate::dbg_flag("OVELO_NCALL") {
-                eprintln!("[ncall] offload {addr:#x} post-call");
+            while let Ok((addr, ia, fa, sa, sh)) = rx.recv() {
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} thread-entry");
+                }
+                let mut out = [0u64; 2];
+                crate::native::with_guest_tls_at("jni_offload", || unsafe {
+                    if crate::dbg_flag("OVELO_NCALL") {
+                        eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+                    }
+                    ovelo_jni_call(
+                        addr,
+                        ia.as_ptr(),
+                        fa.as_ptr(),
+                        out.as_mut_ptr(),
+                        sa.as_ptr(),
+                        sa.len() as u64,
+                    );
+                    if crate::dbg_flag("OVELO_NCALL") {
+                        eprintln!("[ncall] offload {addr:#x} post-call");
+                    }
+                });
+                sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
+                sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
+                sh[2].store(1, std::sync::atomic::Ordering::Release);
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} native-complete");
+                }
             }
         });
-        sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
-        sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
-        sh[2].store(1, std::sync::atomic::Ordering::Release);
-        if crate::dbg_flag("OVELO_NCALL") {
-            eprintln!("[ncall] offload {addr:#x} native-complete");
-        }
+        tx
     });
+    let sh = shared.clone();
+    let _ = tx.send((addr, ia, fa, sa, sh));
     OFFLOAD_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     if crate::dbg_flag("OVELO_NCALL") {
         eprintln!("[ncall] offload {addr:#x} spawned");
