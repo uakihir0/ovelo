@@ -15903,3 +15903,29 @@ remaining candidates are dex-side — consistent with the host-layer
 exoneration. The cheapest next decisive step is (a): a dex disassembly
 of exactly two methods (recursive, deselect) — write a small rust bin
 using the existing ovelo-dex crate rather than a python parser.
+
+### keychain leaf CLOSED — SparseArray indexOfKey/key-order semantics (cont.552)
+
+The last nonstructural crasher in the catalog, root-caused end-to-end
+via bundled-dex disassembly (ovelo-dex examples/disasmq):
+
+1. fastadapter v5 `getRelativeInfo` resolves positions through
+   `floorIndex(mAdapterSizes, position)` — and floorIndex is
+   `indexOfKey`-based: `idx<0 ? ~idx-1 : idx`. It decodes the floor
+   entry from Android's bitwise-complement insertion-point encoding.
+2. ovelo's host `indexOfKey` returned plain -1 on miss — so EVERY
+   non-exact position misresolved to floor index -1 — RelativeInfo
+   returned with a null item. Additionally keyAt/valueAt exposed
+   insertion order while real SparseArray guarantees ascending keys.
+3. The bundled fastadapter's `recursive` (older minor than develop)
+   passes `relativeInfo.item` into the predicate UNCHECKED — no null
+   guard exists in the bytecode.
+4. `SelectExtension.deselect` then NPEs on `item.withSetSelected`.
+
+Fix: keys insert in ascending order (replace-in-place), and indexOfKey
+returns `~insertionPoint` on miss; indexOfValue keeps linear -1
+semantics (split arms — they were incorrectly shared). Verification:
+keychain 0/6 crashes (was ~5/6), 324 tests pass, tasks/wikipedia/kiss/
+opencamera regression-clean, translator unchanged (structural canary).
+Intermittency explained: position-key alignment and drawer build
+ordering varied with keyring-load timing.
