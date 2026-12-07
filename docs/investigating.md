@@ -2985,3 +2985,5 @@ cont.626 — kp597 edit-flow first run: t350 still shows view-mode (edit FAB vis
   evidence.
 - When a theory is refuted, say so explicitly in the active note or remove the
   stale claim. Future agents otherwise mine refuted theories as facts.
+
+cont.628 — kp599 partial extraction (probe died early — probable kp201 segv recurrence): useful signals nonetheless — onclick invoke result=ok fires repeatedly (click dispatch fundamentally works including in entry state); popup_dismiss lines show the dismissal machinery now fires correctly (parent=true in-roots=true detached — clean teardown). kp600 relaunched for the FAB hit question. EXTRACTION PLAN for kp600: grep lines near the FAB tap timestamp (cumulative ~273s — the LAST tap in script4) — look for the hit-chain dump (`anc` lines) following it and whether onclick invoke fires for the FAB node; if the tap hits NestedScrollView instead of the FAB, the FAB host rect diverges from its visual position (mirror-geometry corruption family). DELETE log after extraction.
