@@ -8,7 +8,7 @@
   explicitly and ALWAYS verify the binary timestamp after building
   (`ls -l target/debug/ovelo`). An entire investigation thread was lost
   to this once.
-- Tests: `cargo test -p ovelo-dexrt` (currently ~300, fast).
+- Tests: `cargo test -p ovelo-dexrt` currently passes 326 unit tests plus 1 integration test (verified 2026-12-08; fast).
 - Before any runtime probe: `pkill -x ovelo` — leftover processes steal
   the window focus and corrupt measurements.
 - Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
@@ -20,8 +20,9 @@
 `OVELO_METHDBG` (method-name trace filter), `OVELO_TRACE_THROW`
 (exception origins), `OVELO_TRACE_FIELD`, `OVELO_THEMEDBG`,
 `OVELO_PSEUDODBG`, `OVELO_MTRACE`, `OVELO_MANIFESTDBG`,
-`OVELO_INPUT_SCRIPT` (deterministic tap/type/swipe injection:
-`<ms> tap x y` / `<ms> type text` / `<ms> key back` lines).
+`OVELO_INPUT_SCRIPT` (deterministic input injection; leading ms is
+relative to the running script clock, with command-specific padding — see
+`tools/input-harness/README.md` for exact syntax).
 
 ## Runtime structure gotchas
 
@@ -60,5 +61,8 @@
 - `docs/archive/` is historical evidence only. Do not read it for orientation
   or treat it as current truth; consult it only when tracing a specific fix,
   probe, or screenshot reference.
+- `docs/macos-android-compat-runtime-design.md` is a current architecture
+  snapshot; the chaptered v0.1 design referenced by older source comments is
+  archived and aspirational, not current capability truth.
 - After pushing a branch update, GitHub needs ~20-30s to recompute
   mergeability — poll `gh pr view --json mergeable` before merging.

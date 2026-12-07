@@ -42,11 +42,13 @@ before treating a negative click result as a regression.
 ## `OVELO_INPUT_SCRIPT`
 
 The runtime's deterministic scripted-input path uses lines whose first field is
-a millisecond delay **relative to the previous command** (not absolute time
-since script start). Commands expand into primitive events and advance the
-script clock by their own duration/padding, so the delay counts from the end of
-the previous command's expansion: `type` costs about 160ms per character,
-`swipe` 300ms, `key`/`tapview` 120ms, `hold` 1460ms, and similar.
+a millisecond delay added to the running script clock (not absolute time since
+script start). Commands expand into primitive events and may advance that clock
+by command-specific padding: `type` costs about 160ms per character, `swipe`
+300ms, `key`/`tapview` 120ms, `hold` 1460ms, and similar. Ordinary `tap` is an
+important exception: its up event is scheduled 90ms later but it does not
+advance the script clock, so the next delay is effectively measured from tap
+down. Consult the parser when exact inter-command timing matters.
 
 ```
 1000 tap 180 300
