@@ -14871,3 +14871,26 @@ next census-driven unit must come from a different app's boot window
 (tasks.org / Material Files / sudoku MCOUNT+STUBDBG sweep, queued).
 This cycle's census unit was SecureRandom.getInstance (cont.512,
 dexrt 303).
+
+## cont.514 — gate run verdict + selection gate suite-flake characterized
+
+Full `tools/run-all-gates.sh` on post-cont.513 main: canonical-sweep
+PASS, typing PASS, del PASS, backspace PASS (first exercise of the
+cont.513 dual-band detector — works), **selection FAIL both attempts in
+suite**, notes-typing PASS, notes-persist PASS. Standalone re-run of
+`bash tools/sel-verify.sh` on the same binary immediately after:
+**PASS** ("text x105-168 span 63px — 6-char replacement render").
+
+The in-suite failure capture (/tmp/k9-sel-verify.png) shows "aaaaaaaaX"
+(9 chars): the X inserted at the caret with zero replacement — the
+shift+DPAD selection state never reached the input connection in those
+runs. This is not capture timing: the gate captures 4 minutes after the
+input sequence, far beyond even the 30-80s recomposition batching of
+cont.507. The selection application itself is composition-refresh-
+dependent (the input connection's captured snapshot refreshes through
+the restartInput cycle, cont.47x), so whether it lands within a run is
+a function of the same coroutine/composition machinery the parallel
+lane owns — expect this gate to be suite-flaky until the starvation
+leaf lands, stable after. Detector and script are exonerated: same
+script, same detector, same binary pass standalone. framework 26/26,
+dexrt 303/303 green throughout.
