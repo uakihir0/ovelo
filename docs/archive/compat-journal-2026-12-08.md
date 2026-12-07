@@ -16145,3 +16145,21 @@ outside the canonical 8. Gates after the full campaign: canonical
 notes-persist all PASS; voicerecorder FAIL is the documented
 parallel-lane fragment-content leaf (cont.560), not a census
 regression — it was FAIL before the campaign began (cont.554).
+
+### cont.563 — long-press selection re-probe after noise removal: leaf persists, precisely re-scoped
+Re-probe per the post-noise-removal directive (paint-churn,
+mutex-recursion, hashbrown-cache fixes all landed; parallel lane
+measure/fragment work through cont.627 in tree). Failing-first
+evidence: notes fresh note — type "hello world", holdms 1500 at
+mid-text (180,300), then type X. Result captured: **"hello wXorld"** —
+the X inserted inside the word "world" rather than replacing it.
+Reading: caret positioning on press works (mid-text insertion is the
+tap-caret path, long since green), but **no selection is created** — if
+the long-press had selected "world" the X would have replaced it
+producing "hello X". The coroutine-timeout leaf therefore persists
+exactly as scoped in cont.516: selection computation is never applied
+because the long-press coroutine never resumes past its delay/timeout
+suspension. Deferred remains parallel-lane-owned (coroutine resumption
+machinery); the selection gate stays green because it exercises the
+shift+DPAD path which bypasses coroutines entirely. Probe artifacts:
+/tmp/lp-after.png (post-X capture), /tmp/longpress.txt (script).
