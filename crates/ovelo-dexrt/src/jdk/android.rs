@@ -1947,9 +1947,14 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            // hideSoftInputFromWindow is declared boolean in the framework —
+            // returning void here made every dex move-result on it raise
+            // dexrt.result.void, which propagated up and killed whole chains
+            // (KeePassDX entry-template build died inside setTemplate, kp520).
+            "hideSoftInputFromWindow" => Some(Some(V::I32(1))),
             "updateExtractedText" | "updateCursor"
             | "updateCursorAnchorInfo" | "notifyImeHidden"
-            | "hideSoftInputFromWindow" | "hideSoftInputFromInputMethod"
+            | "hideSoftInputFromInputMethod"
             | "toggleSoftInput" | "hideStatusIcon" | "showInputMethodPicker"
             | "showInputMethodPickerFromSystem" => Some(None),
             "showSoftInput" => {
