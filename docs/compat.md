@@ -14245,3 +14245,32 @@ run-all-gates for a clean 6/6. The sudoku capture additionally shows a
 spinner overlay at 60s that was absent in the pin era — verify whether
 it retires later (boot-phase timing) or never (regression) before
 re-pinning sudoku.
+
+## cont.497 — interaction gates 6/6 GREEN post-recalibration; canonical byte-pins blocked on sudoku spinner question (regression vs progression undecided)
+
+Gate verification after detector recalibration (cont.496), each run
+individually on an idle machine with the merged HEAD:
+
+- typing-verify PASS (RC=0, 16/16 keys, detector count 64)
+- del-verify PASS (text x95-119 span 24px — exactly the surviving
+  quartet after 8-type/4-delete)
+- backspace-verify PASS (in the full suite)
+- sel-verify PASS (text x95-135 span 40px — 6-char replacement render)
+- notes-typing PASS, notes-persist PASS (in the full suite)
+
+Canonical sweep status: K-9 render visually verified CORRECT (full
+welcome screen) — byte drift is legitimate layout change from the
+measure fixes; sudoku capture at BOTH 60s and 120s shows the
+board-preview loading spinner stuck open (byte-identical across
+retries — the spinner is static, never retiring). Open question: the
+spinner is the async board-preview generation never completing —
+either (a) a coroutine-completion regression from the merge, or (b)
+progression: boot is now fast enough that the 60s capture lands AFTER
+the spinner composes in, while the pin-era slower boot captured the
+pre-spinner phase (the preview-generation coroutine never completed in
+that era either — same leaf family as the long-press coroutine
+timeout). DECISION NEEDED before re-pinning: bisect with a bbaf9f99
+control build, or trace the preview-generation coroutine. K-9 re-pin
+additionally complicated by non-deterministic phase noise across
+retries (ea15b054 vs b36f564a in one sweep) — re-pinning requires the
+render to be byte-stable across repeated captures first.

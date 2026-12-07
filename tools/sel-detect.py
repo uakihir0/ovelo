@@ -8,6 +8,7 @@ caret moved but selection not extended -> "aaaaaXaaa".
 PASS: text present, rightmost bright column <= 170 (6-char render ends
 near x159; 9-char renders reach ~x186). Calibration shares del-detect's
 ~9px/char at x105 start."""
+# recalibrated cont.496: measure fixes shifted field up — primary text band now y390-412
 import sys
 
 src = open('tools/typing-detect.py').read().split('if __name__')[0]
@@ -18,7 +19,7 @@ def main(path):
     cols = []
     for x in range(95, 210):
         cnt = 0
-        for y in list(range(405, 430)) + list(range(500, 525)):
+        for y in list(range(390, 412)) + list(range(500, 530)):
             if y >= h:
                 break
             o = x * ch
