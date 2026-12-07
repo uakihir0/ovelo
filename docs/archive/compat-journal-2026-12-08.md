@@ -16266,3 +16266,67 @@ state write executes `Snapshot.notifyWrite`/the write observer at all
 — needs an eprintln-based flag (stdout buffering makes METHDBG useless
 under pkill) on the snapshot write path, then check thread attribution
 of the write (cur_thread must be main for thread-local correctness).
+
+### cont.570 — recomposition chain evidence: writes observed, recompose NEVER executes
+AEQDBG typing probe (/tmp/k9write.log, covers boot + typing window):
+- `setValue` 183 hits — state writes execute (ParcelableSnapshotMutableState.setValue)
+- `notifyWrite` 37, `recordWrite` 23 — the snapshot write-notification path EXECUTES
+- `observeReads` 165, `changed` 429 — read observation + change detection alive
+- **`performRecompose` 0, `recompose` 0, `dispatchRecomposes` 0, `recordComposerInvalidation` 0, `onValueChangedForScope` 0 — the entire recomposition-execution half of the chain NEVER RUNS, not even once, while writes and write-notifications do**
+
+The break is precisely between snapshot write-notification and the
+recomposer's invalidation-recording/scheduling. Hypotheses in order:
+(a) the recomposer never registered its write observer with the global
+snapshot (registration ran before/without the states, or the
+registration path itself is broken — check `onValueChangedForScope`=0:
+the scope-level invalidation callback never fires); (b) the observer
+fires on the wrong thread — snapshot state is thread-local and the
+write-notification must land in the same thread's table as the
+recomposer's registration (thread attribution of the write path: check
+cur_thread pinning for input-commit writes); (c) the recomposer's
+ scheduling coroutine is dead so even a correct registration can't
+schedule (but then `recordComposerInvalidation` would still be nonzero
+— it is zero, so the break is UPSTREAM of it). Caveat: `composeInitial`
+also reads 0 — either initial composition ran under a different method
+name in this compose version, or the initial composition never executes
+through that path at all (host-driven first materialize covers it);
+verify matcher names against the dex before trusting negative evidence
+on individual names. Next experiment: positive identification of which
+observer registrations exist — trace the Snapshot observer-registration
+methods themselves (registerWriteObserver/apply observers) during boot.
+
+### cont.571 — matcher-name validation against the dex: performRecompose evidence is SOLID
+Strings-scan of K-9's dex files: `performRecompose` and `composeInitial`
+ARE present as method-name strings, but `onValueChangedForScope`,
+`recordComposerInvalidation`, `dispatchRecomposes`, `registerWriteObserver`
+are ABSENT from the dex entirely — their zero counts in cont.570 are
+meaningless negative evidence (stale matcher names for this compose
+version), not proof of chain breakage. The solid surviving evidence:
+**`performRecompose` exists in the dex and never executes across boot +
+typing**, and the write-notification side (`notifyWrite`/`recordWrite`/
+`setValue`/`observeReads`/`changed` — all present and firing) is alive.
+The recomposition trigger path in this compose version uses differently
+named methods — next step: extract the actual Recomposer method names
+from the dex (class Landroidx/compose/runtime/Recomposer; method list)
+and re-probe with corrected matchers, then trace which of them execute
+during a committed keystroke. Also unexplained: composeInitial exists
+but reads zero in the probe window — either boot composition precedes
+AEQDBG method resolution or initial composition is host-driven here.
+
+### cont.572 — real Recomposer method inventory extracted from K-9's dex
+Method-name strings present in classes.dex (for corrected probe
+matchers): `Recomposer$runRecomposeAndApplyChanges$2`,
+`Recomposer$recompositionRunner$2`, `performRecompose`,
+`forceRecompose`, `forceRecomposeScopes`, `markRecomposePending`,
+`isRecomposing$runtime`, `recompose`, `recomposeMovableContent`,
+`getCurrentRecomposeScope$runtime`, `RecomposeScopeImpl`,
+`Recomposer$RecomposerErrorState`. Corrected next-probe plan: add these
+exact names to the AEQDBG cimpl matcher (replacing the stale
+`recordComposerInvalidation`/`dispatchRecomposes`/
+`onValueChangedForScope`/`registerWriteObserver`), then trace a typing
+session — the chain order to verify: keystroke state write →
+notifyWrite → (recomposer invalidation recording — find its actual
+name in RecomposeScopeImpl) → markRecomposePending →
+recompositionRunner scheduling → AndroidUiDispatcher framecb push →
+runRecomposeAndApplyChanges/performRecompose. The first missing link
+in that ordering is the root leaf.
