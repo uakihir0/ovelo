@@ -5,12 +5,16 @@ parallel lanes appended to the immutable archive before the documentation
 contract was enforced. This investigation is ACTIVE — when the leaf closes,
 summarize the outcome in `docs/investigating.md` and stop extending this file.
 
-## Current state (cont.574)
+## Current state (cont.578)
 
-Zero frame-callback posts occur after boot in the typing window; writes to
-state are observed but recomposition NEVER executes. The Recomposer runner
-runs, yet nothing ever marks recompose pending. Evidence chain and the
-snapshot-observer machinery inventory are in the raw entries below.
+State writes and write-notification machinery execute; thread attribution is
+exonerated (cont.575); mutable snapshots DO apply (cont.576); the snapfast
+bisect was a null result and is abandoned as evidence (cont.577). The open
+leaf is the write → `SnapshotStateObserver` notification-delivery/dispatch
+link: `observeReads` is active but `markRecomposePending`/`performRecompose`
+still never fire. Next matchers: `notifyInvalidation`, `considerNotify`, and
+`ObservedTable*` methods (cont.578). **If you are continuing this
+investigation, append new dated entries HERE — never to `docs/archive/`.**
 
 ## Raw entries
 
@@ -169,3 +173,82 @@ on, and compare against the cur_thread of keystroke-driven setValue
 writes (input pipeline attribution). The fix direction if mismatch is
 confirmed: pin the whole input-commit → state-write chain to the main
 thread end-to-end.
+
+### cont.575 — thread attribution EXONERATED; notification machinery all runs; leaf re-scoped to observer registration or snapshot isolation
+Thread-affinity experiment results (/tmp/k9thread.log, cimpl tracing now
+carries cur_thread):
+- doFrame callbacks execute attributed to t9613 — and doFrame is pinned
+  to main_thread_h in the drain loop, therefore **t9613 IS the main
+  thread**. recompositionRunner's 40/49 hits on t9613 are correctly
+  main-attributed; the t0 mass resolves to main via currentThread's
+  cur==0 fallback. Thread attribution is NOT the leaf.
+- `advanceGlobalSnapshot` EXECUTES 45 times — global snapshot advancing
+  works; `notifyWrite` executes 37 times (mostly main); setValue writes
+  land. EVERY piece of the notification machinery runs — yet
+  markRecomposePending/performRecompose never fire.
+Re-scoped hypotheses (in order):
+(a) **writes land in a mutable snapshot that is never applied** — if
+the input-commit write executes inside a child snapshot taken during a
+composition/measure pass and that snapshot is abandoned rather than
+applied, the write never reaches the global snapshot at all: the global
+advance is real but the write isn't in it. Check: does the write path
+execute inside an open mutable snapshot? Trace Snapshot.takeMutableSnapshot/
+openSnapshotCount around commitText.
+(b) the recomposer's write-observer registration never entered the
+global observer list — the registration itself may throw or resolve to
+a no-op in this runtime (check for exceptions in Recomposer init).
+Decisive experiment for (a): log the snapshot id/kind inside
+SnapshotKt.notifyWrite — if notified snapshots are non-global mutable
+ones that never apply, hypothesis confirmed. NOTE for matcher:
+`notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
+Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
+Snapshot argument identity can be diffed against the global snapshot.
+
+### cont.576 — mutable snapshots DO apply; snapfast bisect experiment launched
+Evidence refinement (/tmp/k9thread.log): writes notify both GlobalSnapshot
+(6 hits) and MutableSnapshot instances (18 hits); `MutableSnapshot.apply`
+executes 9 times — child snapshots ARE applied, so writes inside them
+should merge into the global snapshot IF the apply merges successfully.
+The dex contains `SnapshotApplyResult$Success`/`$Failure` — merges can
+fail. KEY OPEN LINK: do the applies succeed, and does the merged write
+then reach the recomposer's observer? Note the cont.294-295 prior art:
+the dex snapshot record-chain resolution was already known to lose
+writes wholesale — the snapfast acceleration existed exactly because of
+it. cont.342-343 claimed dex path works unaccelerated for K-9 typing —
+but `performRecompose` never fires now. BISECT EXPERIMENT RUNNING:
+same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
+performRecompose becomes nonzero under snapfast, the break is confirmed
+in the dex record-chain/merge/read-observation path rather than in
+scheduling machinery, and the root fix belongs there.
+
+### cont.577 — snapfast bisect null result; the missing link is SnapshotStateObserver notification dispatch
+SNAPFAST=1 typing probe (/tmp/k9snapfast.log): identical counts to the
+non-snapfast run — performRecompose still 0. NULL RESULT IS EXPECTED
+and uninformative for this leaf: snapfast only bypasses the READ path
+(it actively starves read-observation per its own design comment), so
+it cannot repair write→recomposer delivery. Abandoned as evidence.
+
+Refined mechanism model for continuation: the piece connecting global
+write notifications to recompose-pending marking in compose is
+`SnapshotStateObserver` (dex has `SnapshotStateObserver$ObservedScopeMap`):
+composition scopes register reads into it via `observeReads` (165 hits —
+active), and when a written state was previously observed it must fire
+the scope invalidation callback which marks the recomposer pending.
+Since `observeReads` runs but `markRecomposePending` never fires, the
+break is inside the write→SnapshotStateObserver notification delivery
+OR inside the observer's dispatch loop. Next experiment: extract the
+observer's dispatch method names from the dex (strings around
+SnapshotStateObserver: notify/clear/send/drain variants) and check
+whether the observer ever RECEIVES a write notification at all — if
+never, the registration of the observer with the snapshot machinery is
+the leaf; if it receives but doesn't dispatch, the loop is the leaf.
+
+### cont.578 — observer dispatch method inventory gap
+Dex strings around notification: `notifyInvalidation` EXISTS (likely
+the scope invalidation callback target — add to matchers), plus
+`ObservedTableStates`, `ObservedTableVersions`. NO dedicated
+SnapshotStateObserver dispatch/drain method names found — in this
+compose version the observer's write-notification delivery may flow
+through the snapshot writeObserver lambda directly. Matcher additions
+for the next probe: `notifyInvalidation`, `considerNotify` (interesting
+— present in dex), plus the ObservedTable* classes' methods.

@@ -1,9 +1,10 @@
 # KeePassDX probe state — 2026-12-08
 
-This focused note preserves post-cleanup KeePassDX investigation evidence that
-parallel lanes appended to the active guide before the documentation contract
-was enforced. It is not a new append-only journal; update the current map in
-`docs/investigating.md` when a leaf closes. Entries cont.623-626 are already
+This focused note preserves post-cleanup KeePassDX investigation evidence.
+It is not a new append-only journal; update the current map in
+`docs/investigating.md` when a leaf closes. **If you are continuing this
+investigation, append new dated entries HERE — never to `docs/archive/` or
+as chronological `cont.N` sections in the active guide.** Entries cont.623-626 are already
 preserved in the immutable archive because they landed before the cleanup
 merge.
 
@@ -13,17 +14,16 @@ merge.
   360x56 group rows and correct fill termination.
 - The kp201 long-probe freeze is fixed end-to-end by the TLS-heal fallback;
   kp606 reached GroupActivity and EntryActivity with correct broad layout.
-- Leaf narrowed decisively (cont.642-644): the data chain is 100% intact —
-  `populateEntryFieldView` receives the correct username `u` — and the entry
-  EditTexts ARE materialized host widgets. The value is lost inside the
-  dex-side population logic between the method body and the child widget
-  setText; only empty-string setText calls fire. This is a dex
-  execution/semantics leaf, not rendering. The source read (cont.645) found
-  the smoking-gun structure: `populateEntryFieldView` wraps everything in a
-  silent `catch(e: Exception)` swallow, so a failing unchecked cast or
-  value-setter step dies invisibly. Next: grep entry-state probe logs for
-  `Unable to populate entry field view` and use the exception/stack to
-  isolate the exact failing step.
+- DATA LAYER FIXED (cont.646-647): the silent-catch leaf was root-caused to a
+  dex append-mutation defect; `setText` now verifiably receives `u` at the
+  widget model end-to-end with a regression test in-tree. The visual is
+  unchanged — the remaining leaf is the field rows' VERTICAL GEOMETRY: rows
+  are height-collapsed to near-zero strips and the two visible icons sit at
+  the same y, suggesting rows overlap rather than stack. Measure SPECS are
+  sane (cont.648); next decisive probe is FRAMEDBG in the entry state
+  comparing measured vs laid-out frames for the field-row handles — suspects
+  are the measure→layout frame-assignment gap family or container
+  misclassification in the template row hierarchy (cont.649-650).
 - Edit/save remains unverified. FAB activation failure is still unresolved
   between hit-test/mirror-geometry divergence and dex click dispatch.
 - Other remaining visual leaves are the unlock-card collapse, missing TIL
@@ -113,3 +113,13 @@ cont.643 — materialize path orientation for next window: make_dex_view (guest.
 cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-reference — decisive): entry EditTexts ARE materialized (handles from textdbg appear in mtrldbg) — materialization/render exonerated. But in the entry state NO setText with real values ever fires (only empty strings), while populateEntryFieldView verifiably receives "u" and completes ok. THE VALUE IS LOST INSIDE THE DEX-SIDE POPULATION LOGIC — between the method body and the child widget setText. This is a dex execution/semantics leaf, not rendering. NEXT: read KeePassDX source (github.com/Kunzisoft/KeePassDX — TemplateAbstractView.populateEntryFieldView) to enumerate exactly what the method does — then trace which internal step silently fails in ovelo (prime suspects after string delivery: the char-array conversion for protected fields, reflection/type-boundary in the template attribute mapping, or a silent exception swallowed by a dex-level try/catch inside the library code).
 
 cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
+
+cont.646 — VALUE FORWARDING PATH FOUND — this is why host setText never fires: KeePassDX TextFieldView.value setter (view/TextFieldView.kt:219) calls `valueView.setCharArray(value)` — a CUSTOM EXTENSION function, NOT android setText! The display widget is an AppCompatTextView (line 108), and the value reaches it through the app's own char-array extension — which internally must assign text via some path the host bridge never intercepts (candidates: direct SpannableStringBuilder/Editable manipulation, or the extension ultimately does call setText but on a dex-internal framework path the host bridge doesn't register — either way the host widget never learns the string). ALSO RESOLVED the empty-screen mystery shape: the value views ARE TextViews (not EditText) — consistent with textdbg showing 27 empty-string AppCompatTextView sets: those ARE the field value/label views being initialized empty, and the real values never follow. NEXT WINDOW: (1) find setCharArray in the dex (1 hit in strings) — identify its class+mechanics via jadx or baksmali; (2) the FIX will likely be intercepting whatever terminal operation the extension uses (probably `setText(CharSequence)` AFTER all — but on a receiver whose bridge binding resolved through inherited View.<init> as Plain — remember the repair-path in the setText handler exists for exactly this — OR the extension uses append()/Editable methods which need their own host bridge handling); (3) verify with TEXTDBG probe that the terminal op fires after fix. NOTE Log.e surfaces fine in ovelo and no 'Unable to populate' appears — exceptions exonerated; the logic path completes normally.
+
+cont.647 — append-mutation fix VERIFIED at data layer (kp614): `setText h58396 AppCompatTextView = "u"` — the username now reaches the widget model end-to-end. Regression test in-tree (329/329). BUT the t350 visual is UNCHANGED — fields still invisible with two tiny icons mid-screen (key icon x~85 y~353, clock x~268 y~353 — these look like collapsed field-row icons). CONCLUSION: data layer fixed; the remaining leaf is the fields' VERTICAL GEOMETRY — the field rows are height-collapsed to near-zero strips (consistent with the longstanding measure-collapse family in the entry form — cyclic re-measure). The row icons render at tiny size because the rows crush. NEXT WINDOW: measure the entry field rows — a FRAMEDBG/MEASDBG probe of the entry state filtering the field row classes (EntryFieldView/TextFieldView/TemplateView descendants) — compare measured vs layout heights; prime suspect remains the cyclic re-measure EXACTLY/100→EXACTLY/12 collapse documented at cont.618-621 but now for HEIGHT in the entry scroll content. The white vertical bars artifact (x~78-102/253-278 bottom) also still unexplained — possibly related crushed-row rendering. kp614 captures committed to docs/evidence.
+
+cont.648 — kp615 partial measure extraction (log deleted after partial pass — do not repeat that mistake, extract RESULTS not just specs next time): entry-state field area measure SPECS look sane — width EXACTLY/332, heights AT_MOST/171-194, one row EXACTLY/70 — no catastrophic UNSPEC/0 or EXACTLY/12 in the input specs. So the height collapse is NOT in the offered specs — either the views resolve small despite generous offers (wrap-content resolution reading zero text height — e.g. font metrics zero in host TextView measure for these instances), or layout assigns different frames than measure results. NEXT PROBE must extract measured RESULTS (the value written to P_MEAS_H) not just spec inputs — grep the pseudo_set or result side of measdbg output. Also worth checking: host TextView.measure implementation — does a TextView with empty string measure to zero height even at 16pt font (missing font ascent/descent floor)? The rows have tiny icons visible — icons measure independently — consistent with text-bearing rows collapsing when text measure yields zero height.
+
+cont.649 — host TextView measure audit (widget.rs:495): text height comes from ovelo_ui::layout's ascent+descent — for EMPTY strings height may be zero with no floor. But the real suspect structural gap: cont.491 documented the ROWS measure→layout gap family — adapter/list rows measure correctly but layout never assigns frames. The entry form is NOT adapter-based though — it's a static template container. NEXT WINDOW concrete steps: (1) probe FRAMEDBG in entry state and compare measured vs laid-out frames for the field row handles — one grep; (2) if layout frames are zero-height while measure was sane, the leaf is in the host ViewGroup layout pass for the template container (likely overlay-vs-stack classification — TemplateView is a custom LinearLayout descendant — check extends_named resolution for custom classes: if the custom class ancestry lookup fails, container falls into the OVERLAY branch and children stack at y=0 crushed — HIGH SUSPICION since the two visible icons sit at the same y≈353 line!). The same-y positioning of the two icons in t350 is the strongest visual hint — rows are OVERLAPPING not stacking.
+
+cont.650 — template structure facts: TemplateAbstractView extends FrameLayout (correctly overlay-classified); rows live deeper — each field row is a RelativeLayout with icon+value+buttons (explains same-y different-x icons in t350 — likely ONE row's pieces or rows stacked at same y). extends_named ancestry resolution confirmed correct in principle (dex walk→host_supers fallback). NEXT WINDOW decisive probe: FRAMEDBG in entry state — dump laid-out frames of children under the template container handle — determines overlap-vs-crushed in one shot. If overlapping at same y: the row container (LinearLayout inside template?) is misclassified or its children frames never assigned (measure→layout gap family cont.491).

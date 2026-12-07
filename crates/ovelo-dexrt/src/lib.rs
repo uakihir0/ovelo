@@ -10876,7 +10876,8 @@ impl Vm {
                 }
             }
             eprintln!(
-                "[cimpl] {d} -> {:?}{extra}",
+                "[cimpl] {d} t{} -> {:?}{extra}",
+                self.cur_thread,
                 out.as_ref().ok().copied().flatten()
             );
         }

@@ -8,7 +8,7 @@
   explicitly and ALWAYS verify the binary timestamp after building
   (`ls -l target/debug/ovelo`). An entire investigation thread was lost
   to this once.
-- Tests: `cargo test -p ovelo-dexrt` currently passes 328 unit tests plus 1 integration test (verified 2026-12-08; fast).
+- Tests: `cargo test -p ovelo-dexrt` currently passes 329 unit tests plus 1 integration test (verified 2026-12-08; fast).
 - Before any runtime probe: `pkill -x ovelo` — leftover processes steal
   the window focus and corrupt measurements.
 - Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
