@@ -9833,6 +9833,25 @@ impl Vm {
         names.into_iter().map(|n| jdk::class_obj(self, n)).collect()
     }
 
+    /// A field's declared access flags (for Field-mirror getModifiers).
+    pub(crate) fn field_access_flags(&self, fidx: GIdx) -> Option<u32> {
+        let fidx = self.canon_field(fidx);
+        let owner_type = {
+            let d = self.dex_of(fidx)?;
+            let f = d.field(gl(fidx)).ok()?;
+            gx(gd(fidx), f.class_idx as u32)
+        };
+        let (cg, def) = self.def_loc_of(owner_type)?;
+        let d = self.dex_of(cg)?;
+        let cd = d.class_data_rc(def).ok()?;
+        for ef in cd.static_fields.iter().chain(cd.instance_fields.iter()) {
+            if ef.field_idx == gl(fidx) {
+                return Some(ef.access_flags);
+            }
+        }
+        None
+    }
+
     /// A field's declared type descriptor.
     pub(crate) fn field_type_desc(&self, fidx: GIdx) -> Option<String> {
         let fidx = self.canon_field(fidx);

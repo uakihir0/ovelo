@@ -3775,6 +3775,17 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             );
             if let V::Ref(h) = hv {
                 pseudo_set(vm, h, P_COMPONENT, cv);
+                // Carry the canonical field index like the plural path:
+                // getType/objectFieldOffset read P_DATA — without it every
+                // reflectively-resolved field degenerated to Object.class
+                // (protobuf message-field schema lookup collapse).
+                if let Some(g) = vm.field_index_of(&owner, &fname) {
+                    let cf = vm.canon_field(g);
+                    pseudo_set(vm, h, P_DATA, V::I64(cf as i64));
+                    if let Some(flags) = vm.field_access_flags(cf) {
+                        pseudo_set(vm, h, P_FLAGS, V::I32(flags as i32));
+                    }
+                }
             }
             Some(Some(hv))
         }
