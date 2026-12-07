@@ -16177,3 +16177,17 @@ gesture machinery queries clickability and editor state:
 
 dexrt 328/328. Residual surface: `onCreateInputConnection` (1 hit —
 composition-owned, deferred), `getTextColors` (1 hit, marginal).
+
+### cont.565 — census residual tail: getOutlineProvider, getDisplay, getTextColors
+The remaining one-hit marginals from the campaign implemented with
+faithful defaults: null outline provider, memoized non-null display
+shell (guests null-check it), real ColorStateList host object for
+default text colors. The pseudo-slot uniqueness test caught collisions
+with P_DB_WAL (MAX-973) and a text.rs inline slot (MAX-974) at build
+time — settled at MAX-983/984 after a fresh hole scan (free: 979,
+985-986). dexrt 328/328, uniqueness green.
+
+Final gates after the complete campaign (cont.561+564+565 in tree):
+**canonical-sweep 4/4 byte-exact, typing, del, backspace, selection,
+notes-typing, notes-persist all PASS**; voicerecorder FAIL remains the
+documented parallel-lane fragment-content leaf (cont.560).
