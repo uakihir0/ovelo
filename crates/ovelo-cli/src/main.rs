@@ -230,9 +230,42 @@ mod rustzone {
         ovelo_dexrt::RUST_ZONE.store(zone() as usize, std::sync::atomic::Ordering::Relaxed);
     }
 
+    // Per-size-class live-allocation census for the host-leak hunt
+    // (cont.493 design): ~28KB/frame retained with all VM tables flat —
+    // these bins pin which size classes grow, then malloc_history on a
+    // few survivors attributes the host-system caller. Printed by the
+    // OVELO_MEMDBG frame census. Bins: <=16, <=32, <=64, <=128, <=256,
+    // <=512, larger.
+    pub static ALLOC_BINS: [std::sync::atomic::AtomicUsize; 7] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 7];
+    pub static ALLOC_LIVE_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    pub fn bin_of(size: usize) -> usize {
+        match size {
+            0..=16 => 0,
+            17..=32 => 1,
+            33..=64 => 2,
+            65..=128 => 3,
+            129..=256 => 4,
+            257..=512 => 5,
+            _ => 6,
+        }
+    }
+
+    fn count_alloc(size: usize) {
+        ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn count_dealloc(size: usize) {
+        ALLOC_BINS[bin_of(size)].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        ALLOC_LIVE_BYTES.fetch_sub(size, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub struct ZoneAlloc;
-    unsafe impl GlobalAlloc for ZoneAlloc {
-        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+    impl ZoneAlloc {
+        unsafe fn alloc_inner(&self, l: Layout) -> *mut u8 {
             if nozone() {
                 if l.align() > 16 {
                     let mut p: *mut c_void = std::ptr::null_mut();
@@ -249,6 +282,17 @@ mod rustzone {
                 malloc_zone_malloc(zone(), l.size()) as *mut u8
             }
         }
+    }
+
+    unsafe impl GlobalAlloc for ZoneAlloc {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let p = self.alloc_inner(l);
+            if !p.is_null() {
+                count_alloc(l.size());
+            }
+            p
+        }
+
         unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
             // Route through `alloc` so >16-byte alignments are honored
             // in every mode (calloc/malloc_zone_calloc cap at 16).
@@ -262,6 +306,7 @@ mod rustzone {
             if leak() {
                 return;
             }
+            count_dealloc(_l.size());
             if nozone() {
                 return free(p as *mut c_void);
             }
@@ -289,9 +334,19 @@ mod rustzone {
                 // realloc (not reallocf): on failure the old block must
                 // stay live — reallocf frees it and Rust would touch or
                 // double-free a dead pointer on the error path.
-                return realloc(p as *mut c_void, n) as *mut u8;
+                let np = realloc(p as *mut c_void, n) as *mut u8;
+                if !np.is_null() {
+                    count_dealloc(l.size());
+                    count_alloc(n);
+                }
+                return np;
             }
-            malloc_zone_realloc(zone(), p as *mut c_void, n) as *mut u8
+            let np = malloc_zone_realloc(zone(), p as *mut c_void, n) as *mut u8;
+            if !np.is_null() {
+                count_dealloc(l.size());
+                count_alloc(n);
+            }
+            np
         }
     }
 
@@ -3025,6 +3080,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             vm.gc_mark,
                             c.0, c.1, c.2, c.3, c.4, c.5,
                         );
+                        {
+                            use std::sync::atomic::Ordering::Relaxed;
+                            let b = &rustzone::ALLOC_BINS;
+                            eprintln!(
+                                "[memalloc] frame={dex_frame} live={}k b16={} b32={} b64={} b128={} b256={} b512={} big={}",
+                                rustzone::ALLOC_LIVE_BYTES.load(Relaxed) / 1024,
+                                b[0].load(Relaxed), b[1].load(Relaxed), b[2].load(Relaxed),
+                                b[3].load(Relaxed), b[4].load(Relaxed), b[5].load(Relaxed), b[6].load(Relaxed),
+                            );
+                        }
                     }
                 }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
