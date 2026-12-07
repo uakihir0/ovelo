@@ -2980,6 +2980,7 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/MediaMetadata")
         || class.starts_with("Landroid/media/MediaDescription")
         || class.starts_with("Landroid/media/LoudnessCodecController")
+        || class.starts_with("Landroid/media/RouteDiscoveryPreference")
     {
         audio_call(vm, class, name, args)?
     } else if class == "Landroid/nfc/NfcAdapter;" {
@@ -3003,10 +3004,17 @@ pub(crate) fn call(
             // Session wiring is host-rendered chrome; the configuration
             // surface absorbs so players keep their setup paths.
             "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" | "setActive"
-            | "setQueue" | "setQueueTitle" | "setExtras"
+            | "setQueue" | "setQueueTitle" | "setExtras" | "setMediaButtonBroadcastReceiver"
             | "setCallback" | "setFlags" | "setMediaButtonReceiver" | "setMetadata"
             | "setSessionActivity" | "setRatingType" | "release" => Some(None),
             "isActive" => Some(Some(V::I32(1))),
+            "getQueueTitle" => Some(Some(V::Ref(0))),
+            "getQueue" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
+            "getPlaybackState" | "getMetadata" => Some(Some(V::Ref(0))),
             "getTransportControls" => Some(Some(host(
                 vm,
                 "Landroid/media/session/MediaController$TransportControls;",
@@ -6108,6 +6116,11 @@ pub(crate) fn call(
             | "Landroid/text/ClipboardManager;"
     ) {
         match name {
+            "addPrimaryClipChangedListener" | "removePrimaryClipChangedListener" => {
+                // Clipboard contents only change under host control —
+                // the listener simply never fires.
+                Some(None)
+            }
             "newPlainText" => {
                 let item = new_clip_item(
                     vm,
@@ -8198,6 +8211,19 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class.starts_with("Landroid/media/RouteDiscoveryPreference") {
+        // Media-router discovery preference parcel — values only feed
+        // route scanning on Android, so storing is the whole contract.
+        return Ok(match name {
+            "build" | "create" => Some(Some(host(
+                vm,
+                "Landroid/media/RouteDiscoveryPreference;",
+                HostState::Empty,
+            ))),
+            _ if name.starts_with("set") => Some(Some(V::Ref(this))),
+            _ => None,
+        });
+    }
     if class.starts_with("Landroid/media/LoudnessCodecController") {
         // API-35 loudness control — the host renders no audio, so the
         // controller exists but never applies gain.
@@ -13932,6 +13958,8 @@ fn context_call(
         | "sendStickyBroadcast"
         | "registerReceiver"
         | "unregisterReceiver"
+        | "registerDeviceIdChangeListener"
+        | "unregisterDeviceIdChangeListener"
         | "startInstrumentation"
         | "startIntentSender"
         | "startIntentSenderFromChild"
