@@ -15247,3 +15247,24 @@ null silently or the write targets a different object. Next probe:
 METHDBG on EntryAdapter.<init> to confirm the ctor runs and returns.
 Shipped debug flags: OVELO_BASEDBG (getBaseContext chain), OVELO_INFLDBG
 (inflation ctx class).
+
+### aegis EntryAdapter leaf — field-trace evidence (cont.536 narrowed)
+
+TRACE_FIELD=_adapter is decisive: EntryListView._adapter on the inflated
+fragment (obj 1943) is NEVER written — no iput executes — yet the
+inflation machinery reports performCreate/onCreate = Ok and onViewCreated
+= ok. MainActivity then reads _adapter directly (same-package field
+access compiles to iget/iput) and NPEs writing _codeGroupSize on the
+null adapter. The write path itself is healthy: IntroActivity._adapter
+IS written on the same boot. Conclusion: the fragment's overridden
+onCreate body silently does not execute even though the host-dispatched
+lifecycle call reports success. Leading hypotheses for next probe:
+(1) performCreate exists in this androidx version but its internal
+virtual onCreate dispatch misses the override — check whether
+EntryAdapter.<init> EVER runs (METHDBG=EntryAdapter produced zero lines,
+consistent with the body never executing); (2) the EntryAdapter ctor
+throws and the performCreate error is swallowed by the fallback path
+in inflate_static_fragment (the fallback re-calls plain onCreate — a
+double-invocation smell in its own right). Probe order: METHDBG on
+EntryListView.onCreate itself, then TRACE_THROW filtered to the
+fragment lifecycle window.
