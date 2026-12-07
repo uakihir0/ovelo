@@ -1407,6 +1407,26 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
     }
 }
 
+/// Extract the [lo, hi) span of `t` where the indices are Java UTF-16
+/// code units. Scalar-based skip/take misplaces every boundary when
+/// non-BMP text precedes them; a char is included when its lead unit
+/// falls inside the span (the closest representable form of Java's
+/// unit-granular substring semantics).
+fn utf16_span(t: &str, lo: usize, hi: usize) -> String {
+    let mut units = 0usize;
+    let mut out = String::new();
+    for ch in t.chars() {
+        if units >= hi {
+            break;
+        }
+        if units >= lo {
+            out.push(ch);
+        }
+        units += ch.len_utf16();
+    }
+    out
+}
+
 /// The text a writer's `write`/`append` argument denotes: an int is a
 /// single UTF-16 unit, a char[] is decoded as UTF-16 (surrogate pairs
 /// survive), anything else is its CharSequence view. `lo_v`/`hi_v` are
@@ -1440,7 +1460,8 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
         }
         _ => {
             let t = v_to_s(vm, v);
-            let n = t.chars().count();
+            // write/append bounds are Java UTF-16 units.
+            let n = t.encode_utf16().count();
             let lo = lo_v.map(|v| i64v(v).max(0) as usize).unwrap_or(0).min(n);
             let hi = if len_mode {
                 hi_v.map(|v| lo + i64v(v).max(0) as usize)
@@ -1452,7 +1473,7 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
             if lo == 0 && hi == n {
                 t
             } else {
-                t.chars().skip(lo).take(hi.max(lo) - lo).collect()
+                utf16_span(&t, lo, hi.max(lo))
             }
         }
     }
@@ -2837,8 +2858,8 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             let hi = args
                                 .get(3)
                                 .map(|v| lo + i64v(*v).max(0) as usize)
-                                .unwrap_or(t.chars().count());
-                            t.chars().skip(lo).take(hi - lo.min(hi)).collect()
+                                .unwrap_or(t.encode_utf16().count());
+                            utf16_span(&t, lo, hi.max(lo))
                         }
                     },
                     _ => String::new(),
@@ -4982,12 +5003,13 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     .collect::<String>()
                     .parse()
                     .unwrap_or(0);
-                // Width counts characters, not bytes — `t.len()` is the
-                // UTF-8 byte length and over-counts non-ASCII.
+                // Width counts UTF-16 units per the Java Formatter
+                // contract — `t.len()` is the UTF-8 byte length and
+                // scalar counts under-count non-BMP text.
                 let clen = if t.is_ascii() {
                     t.len()
                 } else {
-                    t.chars().count()
+                    t.encode_utf16().count()
                 };
                 if width > clen {
                     let pad = width - clen;

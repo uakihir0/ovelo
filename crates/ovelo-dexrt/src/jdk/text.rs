@@ -19,10 +19,21 @@ const P_LMAXL: u64 = 0xFFFD_FEF7;
 const P_LPAINT: u64 = 0xFFFD_FEF8;
 
 fn bi_len(vm: &Vm, this: u32) -> i64 {
+    // BreakIterator positions are UTF-16 code units per the Java
+    // contract — scalar counting desyncs every boundary past a non-BMP
+    // char against the guest's own string indices.
     pseudo_get(vm, this, P_DATA)
         .and_then(|v| sv(vm, v))
-        .map(|s| s.chars().count() as i64)
+        .map(|s| s.encode_utf16().count() as i64)
         .unwrap_or(0)
+}
+
+/// UTF-16 unit position of the scalar boundary at `chars` — helper for
+/// boundary translation.
+fn bi_text(vm: &Vm, this: u32) -> String {
+    pseudo_get(vm, this, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default()
 }
 
 fn bi_pos(vm: &Vm, this: u32) -> i64 {
@@ -1084,19 +1095,25 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// boundaries; a per-character fallback collapses the selection into a
 /// caret, which made long-press selection a no-op.
 fn bi_word_boundaries(vm: &Vm, this: u32) -> Vec<i64> {
-    let text = pseudo_get(vm, this, P_DATA)
-        .and_then(|v| sv(vm, v))
-        .unwrap_or_default();
-    let chars: Vec<char> = text.chars().collect();
+    let text = bi_text(vm, this);
+    // Positions accumulate in UTF-16 units — a non-BMP char advances
+    // the unit cursor by two so downstream guest indices line up.
     let mut out = vec![0i64];
-    for i in 1..chars.len() {
-        if chars[i].is_alphanumeric() != chars[i - 1].is_alphanumeric() {
-            out.push(i as i64);
+    let mut units = 0i64;
+    let mut prev_alnum = false;
+    let mut first = true;
+    for ch in text.chars() {
+        let lead = units;
+        units += ch.len_utf16() as i64;
+        let alnum = ch.is_alphanumeric();
+        if !first && alnum != prev_alnum {
+            out.push(lead);
         }
+        prev_alnum = alnum;
+        first = false;
     }
-    let end = chars.len() as i64;
-    if end > 0 && !out.contains(&end) {
-        out.push(end);
+    if units > 0 && !out.contains(&units) {
+        out.push(units);
     }
     out
 }
@@ -1229,6 +1246,20 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
                 "next" => {
                     let n = args.get(1).map(|v| i64v(*v)).unwrap_or(1);
+                    let text = bi_text(vm, this);
+                    let widths: Vec<i64> = {
+                        // widths[u] = UTF-16 width of the char whose
+                        // lead unit is u — stepping by it never lands
+                        // inside a surrogate pair.
+                        let mut w = Vec::new();
+                        for ch in text.chars() {
+                            w.push(ch.len_utf16() as i64);
+                            if ch.len_utf16() == 2 {
+                                w.push(0);
+                            }
+                        }
+                        w
+                    };
                     let mut p = pos;
                     let mut out = -1i64;
                     for _ in 0..n.max(1) {
@@ -1236,7 +1267,8 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                             out = -1;
                             break;
                         }
-                        p += 1;
+                        let step = widths.get(p as usize).copied().unwrap_or(1).max(1);
+                        p += step;
                         out = p;
                     }
                     pseudo_set(vm, this, P_BIPOS, V::I64(p));

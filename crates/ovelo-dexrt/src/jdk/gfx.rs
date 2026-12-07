@@ -2386,17 +2386,29 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => None,
                 })
                 .collect();
+            // start/offset arrive in Java string semantics — UTF-16 code
+            // units. Walking them as scalar positions mis-measures any
+            // span containing non-BMP text (compose emoji runs collapsed
+            // or over-wide). Include a char when its first unit falls
+            // inside [start, offset): the closest representable
+            // approximation of Java's unit-granular substring.
             let start = ints.first().copied().unwrap_or(0).max(0) as usize;
             let offset = ints
                 .last()
                 .copied()
                 .map(|o| o.max(0) as usize)
-                .unwrap_or_else(|| text.chars().count());
-            let span: String = text
-                .chars()
-                .skip(start)
-                .take(offset.saturating_sub(start))
-                .collect();
+                .unwrap_or_else(|| text.encode_utf16().count());
+            let mut units = 0usize;
+            let mut span = String::new();
+            for ch in text.chars() {
+                if units >= offset {
+                    break;
+                }
+                if units >= start {
+                    span.push(ch);
+                }
+                units += ch.len_utf16();
+            }
             let w = measure_text(&span, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
@@ -2414,12 +2426,20 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            let n = text.chars().count() as i32;
+            // Java semantics: the widths array is indexed by UTF-16
+            // code unit — a non-BMP char occupies two entries, its
+            // advance on the lead unit and zero on the trail unit.
+            let n = text.encode_utf16().count() as i32;
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
-                    for (i, ch) in text.chars().enumerate() {
+                    let mut u = 0i32;
+                    for ch in text.chars() {
                         let w = measure_text(&ch.to_string(), size);
-                        let _ = vm.aput(*mh, i as i32, V::F32(w));
+                        let _ = vm.aput(*mh, u, V::F32(w));
+                        if ch.len_utf16() == 2 {
+                            let _ = vm.aput(*mh, u + 1, V::F32(0.0));
+                        }
+                        u += ch.len_utf16() as i32;
                     }
                 }
             }
