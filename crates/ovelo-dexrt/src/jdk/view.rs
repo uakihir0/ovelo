@@ -6637,7 +6637,7 @@ pub(crate) fn call(
             // answer for unmeasured text.
             Some(Some(V::I32(1)))
         }
-        "getOnBackInvokedDispatcher" | "getWindowInsetsController" => {
+        "getOnBackInvokedDispatcher" | "getWindowInsetsController" | "getInsetsController" => {
             // Non-null controller shells keep guest null-checks green;
             // both are no-op surfaces until their methods are modeled.
             Some(Some(host(vm, "Landroid/view/WindowInsetsController;", HostState::Empty)))
@@ -6656,6 +6656,26 @@ pub(crate) fn call(
         // Null keylistener on non-editable text is correct AOSP; editable
         // fields carry a host listener only once input is modeled there.
         "getKeyListener" => Some(Some(V::Ref(0))),
+        // calendar interaction census (cont.561) — navigation surface:
+        // AOSP defaults: no layout transition unless set, auto autofill
+        // importance, parents don't join nested scroll by default.
+        "getLayoutTransition" => Some(Some(V::Ref(0))),
+        "getImportantForAutofill" => Some(Some(V::I32(0))),
+        "onStartNestedScroll" => Some(Some(V::I32(0))),
+        "getMarginStart" | "getMarginEnd" => {
+            // Relative margins unset fall back to absolute left/right
+            // (LTR). Fields live on the guest MarginLayoutParams object.
+            let fi = if name == "getMarginStart" { "leftMargin" } else { "rightMargin" };
+            let v = vm
+                .heap
+                .class_of(this)
+                .and_then(|ci| vm.find_field_by_name(ci, fi, false, Some("I")))
+                .and_then(|f| vm.get_object_field_gidx(this, f))
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "findOnBackInvokedDispatcher" => Some(Some(V::Ref(0))),
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
@@ -23856,6 +23876,30 @@ mod tests {
         let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
         let r = call(&mut vm, "Landroid/view/WindowInsets$Type;", "systemOverlays", "()I", &[V::Ref(wi)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(7))))), "overlay mask");
+    }
+
+    #[test]
+    fn calendar_interaction_census_surface() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        // null layout transition / autofill auto / no nested scroll by default
+        let r = call(&mut vm, "Landroid/view/ViewGroup;", "getLayoutTransition", "()Landroid/animation/LayoutTransition;", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "no transition");
+        let r = call(&mut vm, "Landroid/view/View;", "getImportantForAutofill", "()I", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "autofill auto");
+        let r = call(&mut vm, "Landroid/view/ViewParent;", "onStartNestedScroll", "(Landroid/view/View;Landroid/view/View;I)Z", &[V::Ref(view), V::Ref(0), V::Ref(0), V::I32(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "no nested scroll");
+        let r = call(&mut vm, "Landroid/view/View;", "findOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "null dispatcher");
     }
 
     #[test]
