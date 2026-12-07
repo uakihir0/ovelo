@@ -9143,6 +9143,13 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
         if crate::dbg_flag("OVELO_FRAGDBG") {
             eprintln!("[fragdbg] frag h{frag} mHost cur={cur_host:?} host_set={host_set}");
+            if let Some(V::Ref(ch)) = cur_host {
+                if ch != 0 {
+                    let cd = class_of(vm, V::Ref(ch));
+                    let ga = vm.call_virtual(ch, "getActivity", &[]);
+                    eprintln!("[fragdbg]   cur host h{ch} class={cd} getActivity={ga:?} want h{act}");
+                }
+            }
         }
         if !host_set {
             // Heap scan: the FragmentHostCallback is effectively a
