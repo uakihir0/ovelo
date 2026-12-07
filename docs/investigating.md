@@ -4164,3 +4164,24 @@ OVELO_DRAINDBG: (a) the drain loop drops tasks when runnable revalidation fails
 (c) repost-cap or dedup kills them — unlikely, each Task is a fresh object.
 NOTE overlap boundary: parallel sessions own coroutine-dispatch starvation; this
 executor-drain loss is VM run-loop machinery — adjacent but distinct, safe to pursue.
+
+## cont.483 (this session): MAJOR — WorkManager chain UNBLOCKED by Math.scalb/copySign float-overload fix
+Root cause of the multi-week "worker chain break": NOT executor drain, NOT
+coroutine starvation — the very first task (ForceStopRunnable) crashed inside
+SystemJobScheduler.schedule → WorkSpec.calculateNextRunTime with
+"f32v F64(30000.0)". WorkSpec backoff math calls Math.scalb(float,int); the
+host fast path ignored overloads and always returned F64, poisoning every
+downstream f32v read. Since androidx Schedulers.schedule invokes schedulers
+sequentially without try/catch, the SystemJobScheduler crash prevented
+GreedyScheduler (the immediate-execution path) from EVER running — one float
+bug silently killed the entire WorkManager immediate chain across all apps.
+Fix: scalb/copySign dispatch on the argument's value kind (commit 482fcf46).
+Verified post-fix: GreedyScheduler fires 21x, RepoUpdateWorker constructs,
+starts, and completes SUCCESS repeatedly. RESIDUAL GAP: the worker reports
+success without any network activity — the suspending doWork body never
+produces its download — this is now cleanly isolated as the
+coroutine-resumption leaf owned by parallel sessions (JNI offload /
+composition starvation). Also fixed this window: desc_is_a unions
+host_supers with builtin_supers so all standard java exception constructors
+route through throwable_call — exception messages are now populated
+everywhere (first payoff: chompass protobuf error legible).
