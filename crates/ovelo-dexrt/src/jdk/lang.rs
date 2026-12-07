@@ -3763,9 +3763,38 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // the constants back out of it.
             Some(Some(enum_values(vm, &d)))
         }
-        "getConstructors"
-        | "getDeclaredConstructors"
-        | "getPermittedSubclasses"
+        "getConstructors" | "getDeclaredConstructors" => {
+            // androidx SavedStateViewModelFactory matches ViewModel
+            // constructors by parameter types over this array — a stubbed
+            // empty array makes every SavedStateHandle-injected view model
+            // uninstantiable and the whole chain falls through to the
+            // no-arg reflection fallback ("Cannot create an instance").
+            let owner = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let ctors = vm.ctor_list(&owner);
+            let mut items = Vec::new();
+            for (midx, _params) in ctors {
+                let cv = jstr(vm, &owner);
+                let hv = host(
+                    vm,
+                    "Ljava/lang/reflect/Constructor;",
+                    HostState::StrBuf(String::new()),
+                );
+                if let V::Ref(h) = hv {
+                    pseudo_set(vm, h, P_COMPONENT, cv);
+                    pseudo_set(vm, h, P_CTOR, V::I64(midx as i64));
+                }
+                items.push(hv);
+            }
+            Some(Some(arr(vm, "Ljava/lang/reflect/Constructor;", items)))
+        }
+        "getPermittedSubclasses"
         | "getSigners"
         | "getRecordComponents"
         | "getNestMembers" => Some(Some(arr(vm, OBJ, vec![]))),

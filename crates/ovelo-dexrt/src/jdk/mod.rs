@@ -458,13 +458,39 @@ fn s_d(vm: &Vm, h: u32, depth: u8) -> Option<String> {
                 .map(|v| i32v(v).max(0) as usize)
                 .unwrap_or(usize::MAX);
             match vm.heap.get(*b) {
-                Some(Obj::Array { data, .. }) => Some(
-                    data.iter()
+                Some(Obj::Array { data, .. }) => {
+                    // Units are UTF-16: a high+low surrogate pair encodes
+                    // one astral scalar — converting each unit individually
+                    // makes char::from_u32 fail on both halves and an emoji
+                    // becomes two U+FFFDs. Pair them; lone units (incl. the
+                    // plane-15/16 escape scheme, which are valid scalars)
+                    // pass through individually.
+                    let units: Vec<u32> = data
+                        .iter()
                         .skip(base + pos)
                         .take(lim.saturating_sub(pos))
-                        .map(|v| char::from_u32(i32v(*v) as u32).unwrap_or('\u{FFFD}'))
-                        .collect(),
-                ),
+                        .map(|v| i32v(*v) as u32)
+                        .collect();
+                    let mut out = String::new();
+                    let mut i = 0;
+                    while i < units.len() {
+                        let u = units[i];
+                        if (0xD800..0xDC00).contains(&u)
+                            && i + 1 < units.len()
+                            && (0xDC00..0xE000).contains(&units[i + 1])
+                        {
+                            let combined = 0x10000
+                                + ((u - 0xD800) << 10)
+                                + (units[i + 1] - 0xDC00);
+                            out.push(char::from_u32(combined).unwrap_or('\u{FFFD}'));
+                            i += 2;
+                        } else {
+                            out.push(char::from_u32(u).unwrap_or('\u{FFFD}'));
+                            i += 1;
+                        }
+                    }
+                    Some(out)
+                }
                 _ => None,
             }
         }
