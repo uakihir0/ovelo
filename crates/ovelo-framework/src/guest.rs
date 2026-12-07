@@ -2111,6 +2111,21 @@ impl GuestUi {
                     v.invalidate();
                 }
             }
+            // Visibility sync: VM-internal writers
+            // (update_adapter_empty_state, inflation-time attrs, the
+            // view.rs arm for unregistered classes) set P_VIS without
+            // reaching ui.views, and the host compositor skips views by
+            // its own visibility field — the two diverge until some
+            // later bridged setVisibility happens to repair it. The dex
+            // state is authoritative; converge the host side here.
+            if let Some(V::I32(vis)) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_VIS) {
+                let mut g = rc.borrow_mut();
+                let v = g.view_mut();
+                if v.visibility != vis {
+                    v.visibility = vis;
+                    v.invalidate();
+                }
+            }
         }
         // Materialized dex views can be visually rescued by the host
         // layout engine even when the dex measure/layout pass left them
