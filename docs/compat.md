@@ -14031,3 +14031,36 @@ Consequences:
 Probe artifacts: /tmp/shsel1.log, /tmp/shsel1.png. Binary: skey
 primitive added to ovelo-cli main.rs (both events carry meta=1).
 
+
+cont.336 — binaryeye CameraX: initialization-never-ran evidence
+
+TRACE_THROW shows the IllegalStateException originates inside obfuscated
+androidx camera code (Lu;.t) with NO prior exception anywhere in the
+init chain — initialization did not fail, it never ran or never
+completed. The app itself does not catch it (chain: Llm.<init> →
+CameraActivity.u → onResume), so the uncaught propagation is faithful.
+Scan of the installed apk: the merged manifest genuinely lacks any
+CameraXConfig meta-data string, yet real devices initialize fine — the
+difference must be in the initialization completion path: CameraX
+initializes async through an executor/future, then validates cameras
+through CameraCharacteristics. ovelo's characteristics objects are
+empty shells built for flashlight apps; CameraX needs real keys
+(LENS_FACING, SENSOR_ORIENTATION, stream-configuration maps). Leaf:
+implement camera2 characteristics depth OR verify the executor actually
+runs the init task (async-init completion is the cheaper first probe).
+
+cont.337 — interface-inherited resolution fixed: receiver superclass walk
+
+The deep resolver leaf is closed. material's BadgeDrawable implements
+TextDrawableDelegate.getState purely by inheriting Drawable.getState —
+invoke-interface resolution lands on the abstract interface methodref,
+and the bodyless-method rescue at the execution site walked only the
+STATIC class's ancestors (the interface's superinterfaces) plus the
+receiver class itself. Neither reaches Drawable: interfaces do not
+extend it, and the guest receiver has no host implementation. The
+rescue now walks the receiver's full superclass chain (dex + host
+supers) as a strictly additive final attempt — Drawable.getState
+resolves through the graphics table. antennapod boots zero-stub across
+6 consecutive runs (previously ~50% showed 2-3 getState stubs); k9 and
+wikipedia regressions clean; 300 tests pass. This leaf affected every
+interface method implemented via framework-superclass inheritance.
