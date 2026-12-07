@@ -2457,19 +2457,24 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             let n = hi.saturating_sub(lo) as i32;
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
+                    // Write positions are unit offsets relative to the
+                    // span start — NOT a running counter. When `lo`
+                    // splits a surrogate pair the span's first unit is
+                    // a lone trail half (unwritten, effectively zero
+                    // width) and every following char must still land
+                    // on its true unit offset.
                     let mut units = 0usize;
-                    let mut u = 0i32;
                     for ch in text.chars() {
                         if units >= hi {
                             break;
                         }
                         if units >= lo {
                             let w = measure_text(&ch.to_string(), size);
+                            let u = (units - lo) as i32;
                             let _ = vm.aput(*mh, u, V::F32(w));
                             if ch.len_utf16() == 2 {
                                 let _ = vm.aput(*mh, u + 1, V::F32(0.0));
                             }
-                            u += ch.len_utf16() as i32;
                         }
                         units += ch.len_utf16();
                     }

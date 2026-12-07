@@ -11618,6 +11618,20 @@ impl Vm {
                     .iter()
                     .map(|&i| Self::reg(fr, i))
                     .collect::<Rt<_>>()?;
+                if crate::dbg_flag("OVELO_PROTODBG") && data.iter().any(|v| matches!(v, V::Ref(rh) if *rh != 0 && matches!(self.heap.get(*rh), Some(Obj::Class { .. })))) {
+                    let dump: Vec<String> = data.iter().map(|e| match e {
+                        V::Ref(eh) if *eh != 0 => match self.heap.get(*eh) {
+                            Some(Obj::Class { type_idx }) => format!("class:{}", self.type_desc_of(*type_idx).unwrap_or_default()),
+                            Some(Obj::Str(_)) => format!("str:{}", crate::jdk::sv(self, *e).unwrap_or_default().chars().take(24).collect::<String>()),
+                            Some(_) => self.heap.class_of(*eh).and_then(|ci| self.type_desc_of(ci).ok()).unwrap_or_else(|| "host?".into()),
+                            None => "dead".into(),
+                        },
+                        V::Ref(_) => "null".into(),
+                        other => format!("{:?}", other),
+                    }).collect();
+                    let md = self.describe_method(fr.loc.midx);
+                    eprintln!("[proto] filled-new-array in {md}: {}", dump.join(" | "));
+                }
                 let h = self.heap.alloc(Obj::Array { elem, data });
                 fr.result = Some(Some(V::Ref(h)));
             }
@@ -12520,6 +12534,21 @@ impl Vm {
                             );
                         }
                     }
+                }
+            }
+        }
+        if crate::dbg_flag("OVELO_PROTODBG") {
+            if let V::Ref(vh) = v {
+                if vh != 0 && matches!(self.heap.get(vh), Some(Obj::Class { .. })) {
+                    let cd = match self.heap.get(vh) {
+                        Some(Obj::Class { type_idx }) => self.type_desc_of(*type_idx).unwrap_or_default(),
+                        _ => "?".into(),
+                    };
+                    let len = match self.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    };
+                    eprintln!("[proto] aput class:{cd} into h{h} idx{i} len{len}");
                 }
             }
         }
