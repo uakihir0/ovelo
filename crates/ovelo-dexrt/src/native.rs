@@ -4370,6 +4370,28 @@ pub(crate) fn arm_offload_watchdog(
                 eprintln!("[ncall] watchdog {addr:#x} job complete, exiting");
                 return;
             }
+            // Sample every thread in the task, not just the worker: if
+            // lane threads exist their pcs decide the threading question.
+            extern "C" {
+                fn mach_task_self() -> u32;
+                fn task_threads(target_task: u32, act_list: *mut *mut u32, act_count: *mut u32) -> i32;
+            }
+            let mut list: *mut u32 = std::ptr::null_mut();
+            let mut nthreads: u32 = 0;
+            let tk = unsafe { task_threads(mach_task_self(), &mut list, &mut nthreads) };
+            if tk == 0 && !list.is_null() {
+                let mut summary = String::new();
+                for ti in 0..nthreads as usize {
+                    let tp = unsafe { *list.add(ti) };
+                    let mut tb = [0u32; 72];
+                    let mut tc: u32 = 68;
+                    if unsafe { thread_get_state(tp, 6, tb.as_mut_ptr(), &mut tc) } == 0 {
+                        let tx = unsafe { std::slice::from_raw_parts(&tb as *const u32 as *const u64, 34) };
+                        summary.push_str(&format!(" t{ti}[port{tp}]pc={:#x}", tx[32]));
+                    }
+                }
+                eprintln!("[ncall] watchdog {addr:#x} threads(n={nthreads}):{summary}");
+            }
             let mut buf = [0u32; 72];
             let mut count: u32 = 68;
             // ARM64_THREAD_STATE64 = 6
@@ -4380,6 +4402,17 @@ pub(crate) fn arm_offload_watchdog(
                 let lr = pcs[30];
                 let pc = pcs[32];
                 eprintln!("[ncall] watchdog {addr:#x} worker pc={pc:#x} lr={lr:#x} sp={:#x}", pcs[31]);
+                eprintln!(
+                    "[ncall] watchdog {addr:#x} x0={:#x} x1={:#x} x2={:#x} x3={:#x} x4={:#x} x8={:#x}",
+                    pcs[0], pcs[1], pcs[2], pcs[3], pcs[4], pcs[8]
+                );
+                // Decode a few instructions at pc: in-process memory is
+                // directly readable, no entitlements needed.
+                let mut words = [0u32; 8];
+                for (i, w) in words.iter_mut().enumerate() {
+                    *w = unsafe { ((pc + (i * 4) as u64) as *const u32).read_volatile() };
+                }
+                eprintln!("[ncall] watchdog {addr:#x} insn@{pc:#x}: {:08x?}", words);
             } else {
                 eprintln!("[ncall] watchdog {addr:#x} thread_get_state kr={kr}");
             }
