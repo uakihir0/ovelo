@@ -4673,3 +4673,32 @@ the divergence is in WRITE-path serialization (field presence/order),
 if identical the parsed copy is byte-perfect and equality must be
 failing structurally; (3) check ie6.x invocation count INSIDE ve4.i
 frames specifically (caller-attributed mtrace).
+
+cont.503 (VALUE-LEVEL EXONERATION — all compared content is correct):
+extended eqdbg now resolves string content through the P_DATA
+indirection. Full dq3 keyData comparison dump: typeUrl LEFT is a
+host-string shell whose s() resolution yields EXACTLY the right content
+("type.googleapis.com/google.crypto.tink.AesSivKey"), RIGHT is a
+canonical string with the same content; outputPrefix ints match;
+ByteString values (Lcb0 instances) share backing arrays; unknown-fields
+(hm7) is the SHARED empty instance. The entire equality chain dispatches
+correctly end-to-end: llr3(keyset)+kr3(key)+dq3(keydata)+hm7(unknowns)
+all resolve to dex implementations 3x per run; the key_ list content
+comparison works through the new host-side elementwise path (list
+receivers never reach dex dispatch because universal intercepts them
+content-wise first). cannot-encrypt dropped 3 -> 2 after the list fix.
+CONCLUSION: the compared VALUES are all correct — the residual failure
+is in the comparison MACHINERY for exactly one of: (a) the string
+comparison — receiver is a host Empty/P_DATA string: verify the
+lang.rs string-equals fast path actually resolves sv() on the receiver
+(the receiver-retry path for host objects, NOT dex instances — the
+defer logic only covers dex instances so host strings take the fast
+path — SHOULD be fine); (b) cb0 ByteString.equals dex execution —
+its content loop compares size() then iterates — cb0 never appears in
+the equals-resolved census even though dq3 does — verify whether the
+ByteString content comparison dispatches at all (next probe); (c) the
+keyset-level iteration order — the 2 remaining cannot-encrypt count
+dropped without code change between runs, suggesting nondeterminism
+(key count varies per run). NEXT PROBE: instrument cb0 resolution +
+add result-printing to the equals-resolved hook (print what the
+invocation RETURNED, captured at the invoke-completion point).

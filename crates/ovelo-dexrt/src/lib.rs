@@ -8165,7 +8165,23 @@ impl Vm {
                     let mut keys: Vec<String> = fields.iter().map(|(k, v)| {
                         let vs = match v {
                             V::Ref(0) => "null".into(),
-                            V::Ref(rh) => format!("h{rh}"),
+                            V::Ref(rh) => {
+                                if let Some(Obj::Str(s)) = vm.heap.get(*rh) {
+                                    format!("str:{:?}", s)
+                                } else if let Some(Obj::Instance { class_idx, .. }) = vm.heap.get(*rh) {
+                                    let cd = vm.type_desc_of(*class_idx).unwrap_or_default();
+                                    format!("h{rh}<{cd}>")
+                                } else if let Some(Obj::Host { desc, state, .. }) = vm.heap.get(*rh) {
+                                    let st = match state {
+                                        crate::value::HostState::StrBuf(s) => format!("StrBuf{:?}", s.chars().take(50).collect::<String>()),
+                                        other => format!("{other:?}"),
+                                    };
+                                    let resolved = crate::jdk::s(vm, *rh).map(|x| x.chars().take(50).collect::<String>());
+                                    format!("h{rh}<HOST{desc}|{st}|s={resolved:?}>")
+                                } else {
+                                    format!("h{rh}")
+                                }
+                            }
                             other => format!("{other:?}"),
                         };
                         format!("{k:#x}={vs}")
