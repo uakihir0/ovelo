@@ -16215,3 +16215,54 @@ focus navigation. The census-driven defect-mining methodology has no
 further surface to mine without genuinely new evidence dimensions
 (apps outside the canonical 8, multi-window flows, or composition/IME
 internals owned by the parallel lane).
+
+### cont.568 — composition root-leaf investigation: architecture map and current evidence
+Investigation state for the composition/coroutine root leaf (kicker
+directive: fix it in this lane). Architecture map:
+- compose runtime is REAL guest dex; host responsibilities are the
+  event loop, choreographer pulses, thread attribution, snapshot
+  thread-local correctness
+- `Choreographer.postFrameCallback` (view.rs:4611) pushes one-shot
+  callbacks into `vm.frame_callbacks` with a 16ms floor; the drain loop
+  (lib.rs:4419+) fires due ones via `doFrame` pinned to the main thread
+- coroutine sleepers: `suspend_worker_until` (jdk/mod.rs:1212) yields
+  corosensei worker coroutines; `drain_runnables_impl` promotes due
+  sleepers every pass — **the promotion path is intact**
+- dead-chain re-arm is REVERTED/opt-in (cont.90-91 evidence: never
+  usefully fires because consumed tokens are single-use)
+
+CURRENT-TREE drain evidence (K-9, OVELO_DRAINDBG, /tmp/k9drain.log):
+5 constant sleepers whose minwake counts down smoothly with wall time
+(33914→28117 over ~5.8s) — these are executor keep-alive/poll timeouts
+(innocent), NOT the recomposition chain. `q=0 fcb=0` sustained — but
+that is EXPECTED for an idle app. THE OPEN QUESTION the probe did not
+answer: does a keystroke cause a frame callback to be posted (the
+recompose scheduling chain: state write → snapshot write observer →
+recomposer schedules on AndroidUiDispatcher → frame clock posts
+callback)? Next decisive experiment: DRAINDBG probe focused on the
+typing window — grep `push framecb` lines around key events; if no
+framecb push follows a committed keystroke, the break is in write
+observation/scheduling (the per-key invalidation leaf); if pushes
+happen but no recompose, the break is downstream. Relevant debug
+flags: OVELO_DRAINDBG (framecb push/fire + sleeper census),
+METHDBG-based method tracing is stdout-buffered (useless under pkill),
+input dispatch logging via drain lines.
+
+### cont.569 — decisive typing-window evidence: zero frame-callback posts after boot
+DRAINDBG typing probe (/tmp/k9drain2.log): **4 total framecb pushes and
+3 doFrame fires in 100 seconds — all during boot** (ProfileInstaller
+plus the initial AndroidUiDispatcher$dispatchCallback$1 pulses). During
+the entire typing window (tap at 18s, "hello"/"test" typed): ZERO frame
+callback posts. Discrimination of the break point: the recompose
+scheduling chain is state write → snapshot write observer → recomposer
+schedules → AndroidUiDispatcher posts dispatchCallback to choreographer.
+Zero posts during typing means the chain breaks BEFORE the dispatcher
+posts — either (a) the state write never reaches the snapshot write
+observer (thread-local attribution or snapshot-record corruption), or
+(b) the observer registration never happened. NOT the frame pulse
+machinery itself: the boot-time pulses prove posting/firing works when
+the dex actually posts. Next experiment: trace whether the keystroke's
+state write executes `Snapshot.notifyWrite`/the write observer at all
+— needs an eprintln-based flag (stdout buffering makes METHDBG useless
+under pkill) on the snapshot write path, then check thread attribution
+of the write (cur_thread must be main for thread-local correctness).
