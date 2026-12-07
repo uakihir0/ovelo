@@ -15712,3 +15712,22 @@ damage-driven frame scheduling (the pump currently ticks continuously), but
 that risks every timing-sensitive probe and gate for a battery-only win —
 recorded as a deliberate deferral: revisit when the coroutine-resumption
 leaf lands (frame scheduling interacts with continuation draining).
+
+## cont.538 — host-microphone capture deferred: the dev environment has no audio hardware at all
+
+Feasibility probe for implementing real AudioRecord capture (cpal 0.18.2
+integration): a minimal cpal binary builds and finds a nominal default
+input device, but `default_input_config` fails with OSStatus 560947818
+(`!obj`). Root cause is environmental, not permission-related:
+`system_profiler SPAudioDataType` lists ZERO audio devices and
+`ioreg -c IOAudioDevice` finds none — this VM has no audio hardware (no
+input, no output; even `get volume settings` returns missing value). Real
+microphone capture therefore cannot be implemented or verified in this
+environment at all. Recorded as deferred with exact requirements: needs a
+host with actual audio hardware (any real Mac); the implementation plan
+itself is scoped and cheap (cpal input stream started in
+AudioRecord.startRecording, ring buffer drained by `read` with the
+requested PCM encoding, silent-fill fallback when no device exists — the
+current zero-fill path already provides the correct fallback behavior).
+The same environmental fact retroactively validates the deliberate-silence
+playback design: no output device exists here either.
