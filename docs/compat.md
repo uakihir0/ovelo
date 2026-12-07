@@ -15085,3 +15085,10 @@ Triage and fixes (committed):
 
 dexrt 306/306 (parallel lane added one), framework 26/26, full gate
 suite running on the final state.
+
+## cont.523 — final gate verdict: 7/7 green with the census-driven View fixes
+
+`tools/run-all-gates.sh` on the cont.522+getBackground state: PASS
+canonical-sweep (byte-pins intact — the faithful getter implementations
+do not shift any pinned render), PASS typing/del/backspace/selection/
+notes-typing/notes-persist. dexrt 306/306, framework 26/26.
