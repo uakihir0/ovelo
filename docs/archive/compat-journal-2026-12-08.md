@@ -16078,3 +16078,23 @@ verified interaction flow with OVELO_INPUT_SCRIPT under OVELO_STUBDBG,
 diff the stub population against the boot census, implement the
 faithful-default batch, verify hit counts drop to zero with the same
 probe.
+
+### cont.560 — voicerecorder gate failure root-confirmed as fragment-content leaf, NOT a census regression
+Fresh decisive evidence for the deferred composition leaf: with app
+data reset (fresh boot, default Recorder tab selected — verified by
+blue tab highlight), **the Recorder fragment content area is completely
+empty** — no mic button, no recorder UI — and taps at the mic
+coordinates hit nothing (no recording session starts). Tab SELECTION
+works (highlight switches Recorder/Player correctly) but fragment
+content never renders on either tab. This isolates the leaf to
+fragment content attachment/measure, not tab wiring, not input
+dispatch, not app state restore.
+
+Regression exclusion: the voicerecorder gate was already documented
+FAIL at cont.554 — before the cont.557-559 census units — so this is
+not a census regression; the 04:55/06:19/07:30 successful recordings
+were flake variance of the same composition leaf (the leaf is
+boot-phase flaky per cont.552/553). Remains parallel-lane-owned
+(fragment lifecycle / measure — their cont.619-627 active area).
+Probe artifacts: /tmp/vr-t1.png (Recorder tab selected, content empty),
+/tmp/vr-fresh.png (fresh-state boot, same symptom).

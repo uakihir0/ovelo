@@ -6637,7 +6637,7 @@ pub(crate) fn call(
             // answer for unmeasured text.
             Some(Some(V::I32(1)))
         }
-        "getOnBackInvokedDispatcher" | "getWindowInsetsController" => {
+        "getOnBackInvokedDispatcher" | "getWindowInsetsController" | "getInsetsController" => {
             // Non-null controller shells keep guest null-checks green;
             // both are no-op surfaces until their methods are modeled.
             Some(Some(host(vm, "Landroid/view/WindowInsetsController;", HostState::Empty)))
