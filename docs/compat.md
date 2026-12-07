@@ -14031,3 +14031,20 @@ Consequences:
 Probe artifacts: /tmp/shsel1.log, /tmp/shsel1.png. Binary: skey
 primitive added to ovelo-cli main.rs (both events carry meta=1).
 
+
+cont.336 — binaryeye CameraX: initialization-never-ran evidence
+
+TRACE_THROW shows the IllegalStateException originates inside obfuscated
+androidx camera code (Lu;.t) with NO prior exception anywhere in the
+init chain — initialization did not fail, it never ran or never
+completed. The app itself does not catch it (chain: Llm.<init> →
+CameraActivity.u → onResume), so the uncaught propagation is faithful.
+Scan of the installed apk: the merged manifest genuinely lacks any
+CameraXConfig meta-data string, yet real devices initialize fine — the
+difference must be in the initialization completion path: CameraX
+initializes async through an executor/future, then validates cameras
+through CameraCharacteristics. ovelo's characteristics objects are
+empty shells built for flashlight apps; CameraX needs real keys
+(LENS_FACING, SENSOR_ORIENTATION, stream-configuration maps). Leaf:
+implement camera2 characteristics depth OR verify the executor actually
+runs the init task (async-init completion is the cheaper first probe).
