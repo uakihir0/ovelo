@@ -367,6 +367,12 @@ fn lexer_scan_index(vm: &mut Vm, h: u32, start: i32, needle: Option<i32>, whites
     }
 }
 
+
+fn invoke_lexer_dex(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) -> Option<V> {
+    let midx = vm.find_method_by_sig(LEXER, name, params).ok().flatten()?;
+    vm.invoke_no_host(midx, args, crate::InvokeKind::Virtual).ok().flatten()
+}
+
 fn lexer_pos(vm: &Vm, h: u32) -> i32 {
     field(vm, h, ALEXER, "currentPosition")
         .map(i32v)
@@ -509,6 +515,9 @@ fn register_lexer(vm: &mut Vm) {
         "indexOf",
         "(CI)I",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOIDX").is_some() {
+                return Ok(invoke_lexer_dex(vm, "indexOf", &["C", "I"], a.to_vec()));
+            }
             let h = this(a);
             let needle = a.get(1).copied().map(i32v).unwrap_or(0);
             let start = a.get(2).copied().map(i32v).unwrap_or(0);
@@ -526,6 +535,9 @@ fn register_lexer(vm: &mut Vm) {
         "substring",
         "(II)Ljava/lang/String;",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSUB").is_some() {
+                return Ok(invoke_lexer_dex(vm, "substring", &["I", "I"], a.to_vec()));
+            }
             let h = this(a);
             let start = a.get(1).copied().map(i32v).unwrap_or(0);
             let end = a.get(2).copied().map(i32v).unwrap_or(0);
