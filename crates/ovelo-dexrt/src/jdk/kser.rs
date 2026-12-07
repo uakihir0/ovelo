@@ -402,6 +402,13 @@ fn invoke_lexer_exact(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) ->
 /// F-Droid routinely cross chunks, so falling back for them re-scans the
 /// whole string one interpreted character at a time.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
+    // OVELO_KSER_NOKEY bisects the entry.json corruption: delegates key
+    // consumption to the dex implementation while keeping the other fast
+    // paths — the failure signature (a lost field mid-document) points at
+    // either key consumption or value-string scanning, not both.
+    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
+        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
+    }
     let h = this(args);
     if !invoke_lexer_exact(vm, "consumeNextToken", &["C"], vec![V::Ref(h), V::I32(34)]) {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
@@ -727,6 +734,9 @@ fn string_lexer_dex_or_throw(
 }
 
 fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
+        return None;
+    }
     let h = this(args);
     if !is_exact_string_lexer(vm, h) {
         return None;
