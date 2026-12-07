@@ -14696,3 +14696,20 @@ framework 26/26. The suite is now robust to the two known flake
 sources (cold-boot nav races, 30-80s recomposition delay) via the
 gate-level retry discriminator, and detector v4 reads both layout
 generations correctly.
+
+### Character.codePointCount static CharSequence overload + user/launcher/keyguard surface (cont.529)
+
+The static `Character.codePointCount(CharSequence, int, int)` utility —
+distinct from the String instance method that already existed — was
+unimplemented; KISS launcher's label processing stubbed through it 11
+times per boot. Implemented with surrogate-pair counting over the
+charsequence content. Same batch closed the residual surface the
+parseBundleExtra cascade exposed: `UserManager.getSerialNumberForUser`
+(stable nonzero serial for user-keyed caches), `LauncherApps.register/unregisterCallback`
+(no-op — nothing installs or removes on a single-guest host),
+`LauncherUserInfo.getUserType` (`android.os.usertype.full.SYSTEM`),
+`UiModeManager.getContrast/getNightMode/getCurrentModeType` (standard
+values), `KeyguardManager.inKeyguardRestrictedInputMode/isKeyguardLocked`
+(unlocked session). The ui-mode/keyguard arms had been drafted during the
+camera1 batch but never actually landed in the merged commit — redrafted
+here. KISS is fully clean: zero crashes, zero stubs.
