@@ -15697,3 +15697,18 @@ full pad grid + display). Probe chain and exact evidence:
 - Minor unrelated fidelity note in passing: `7-6` historically evaluated to
   `0.999999999999999` (BigDecimal division precision display artifact —
   low priority, cosmetic).
+
+## cont.537 — idle CPU analysis: ~10-14% of one core at rest, no single dominant hotspot; structural fix deferred
+
+Idle-burn measurement (notes, settled 60s+): 13.7% of one core sustained;
+with `OVELO_NOPUMP=1` (draw pipeline skipped) still 10.2% — so the cost
+lives mostly in the surrounding frame loop, not capture/replay. Samples
+show no dominant leaf: cost spreads across hashbrown map ops,
+`drive_dex_layout_pass::walk`, `pseudo_get`, `subtree_has_zero_frame`,
+`dex_view` — plus objc runtime overhead — with most thread time in mach_msg
+waits. The layout pass itself is already well-gated (only 2 passes in a 10s
+idle window — the 600-frame catch-all). The structural fix would be
+damage-driven frame scheduling (the pump currently ticks continuously), but
+that risks every timing-sensitive probe and gate for a battery-only win —
+recorded as a deliberate deferral: revisit when the coroutine-resumption
+leaf lands (frame scheduling interacts with continuation draining).
