@@ -16401,3 +16401,20 @@ ones that never apply, hypothesis confirmed. NOTE for matcher:
 `notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
 Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
 Snapshot argument identity can be diffed against the global snapshot.
+
+### cont.576 — mutable snapshots DO apply; snapfast bisect experiment launched
+Evidence refinement (/tmp/k9thread.log): writes notify both GlobalSnapshot
+(6 hits) and MutableSnapshot instances (18 hits); `MutableSnapshot.apply`
+executes 9 times — child snapshots ARE applied, so writes inside them
+should merge into the global snapshot IF the apply merges successfully.
+The dex contains `SnapshotApplyResult$Success`/`$Failure` — merges can
+fail. KEY OPEN LINK: do the applies succeed, and does the merged write
+then reach the recomposer's observer? Note the cont.294-295 prior art:
+the dex snapshot record-chain resolution was already known to lose
+writes wholesale — the snapfast acceleration existed exactly because of
+it. cont.342-343 claimed dex path works unaccelerated for K-9 typing —
+but `performRecompose` never fires now. BISECT EXPERIMENT RUNNING:
+same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
+performRecompose becomes nonzero under snapfast, the break is confirmed
+in the dex record-chain/merge/read-observation path rather than in
+scheduling machinery, and the root fix belongs there.
