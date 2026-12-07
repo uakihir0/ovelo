@@ -10628,7 +10628,12 @@ impl Vm {
 
     /// Execute one frame to return or throw.
     fn exec(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
-        if self.depth >= 1024 {
+        // 1024 was calibrated for small native thread stacks, but dex
+        // execution now happens on 64 MiB coroutine stacks (workers) or
+        // the 512 MiB main-thread stack — compose snapshot read chains
+        // nest far deeper than 1024 frames legitimately, and capping
+        // there threw StackOverflowError in a hot recompose loop.
+        if self.depth >= 16384 {
             return Err(self.throw_builtin("Ljava/lang/StackOverflowError;", "call depth exceeded"));
         }
         self.depth += 1;
