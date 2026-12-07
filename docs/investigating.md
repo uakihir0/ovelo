@@ -5834,3 +5834,14 @@ Fixed: real getConstructors/getDeclaredConstructors enumeration via ctor_list
 + P_METH on the mirror. chompass onboarding now renders fully (compass logo,
 typography, feature list, CTA) — evidence docs/app-screenshots/chompass-
 onboarding-*/. Zero "Cannot create an instance" errors.
+
+## cont.595 — aegis FULLY WORKING after generational handles + reflection fixes
+
+com.beemdevelopment.aegis — previously WHITE-BLANK (presumed coroutine-leaf
+member per cont.520) — now renders completely: vault entries with names +
+LIVE TOTP codes (6-digit rotating), backup warning, FAB, search. The vault
+decrypts and TOTP crypto computes — full data+UI chain working. Either the
+generational handles fixed its corruption or the reflection fixes unblocked
+its ViewModel chain — or both. felicity/jotdown remain white (true coroutine-
+leaf members). chompass onboarding also renders (cont.594). Net newly-working
+apps this round: chompass + aegis.
