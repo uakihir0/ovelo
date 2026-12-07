@@ -15042,3 +15042,11 @@ every recording row now renders a properly formatted localized subtitle
 rows also confirm the cont.519 caveat: durations 00:00 and sizes 0 B —
 recordings are zero-length because audio capture is not real; that
 fidelity gap is unchanged and still open.
+
+## cont.521 — full gate suite 7/7 green on post-DateFormat main
+
+`tools/run-all-gates.sh` on the cont.520 state: PASS canonical-sweep
+(byte-pins intact — the DateFormat implementation does not shift any
+pinned boot render), PASS typing, PASS del, PASS backspace, PASS
+selection (in-suite this time — contrast the cont.514 flake note),
+PASS notes-typing, PASS notes-persist. dexrt 305/305, framework 26/26.
