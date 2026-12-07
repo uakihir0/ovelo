@@ -285,6 +285,12 @@ pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
+// Set only by setMeasuredDimension: distinguishes a genuine dex measurement
+// from the measure-entry raw-spec preseed, so the collapse dampener never
+// treats the preseed as real content evidence (kp485 MaterialToolbar: the
+// AT_MOST-640 preseed blocked the correct 64px measure as a "collapse" and
+// the toolbar ballooned over the whole screen).
+const P_MEAS_REAL: u32 = 0xFFFD_FFAE;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
 const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
@@ -6722,6 +6728,7 @@ pub(crate) fn call(
             };
             pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
             pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+            pseudo_set(vm, this, P_MEAS_REAL, V::I32(0));
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
@@ -6998,7 +7005,8 @@ pub(crate) fn call(
             // tighten) so the frame never sees the collapsed intermediate.
             if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
-                if prev >= 100 && fh > 0 && fh < prev / 2 {
+                let prev_real = pseudo_get(vm, this, P_MEAS_REAL).map(i32v) == Some(1);
+                if prev_real && prev >= 100 && fh > 0 && fh < prev / 2 {
                     // keep prev — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
@@ -7010,15 +7018,17 @@ pub(crate) fn call(
                 // narrow constraints — self-cementing. Apply the same
                 // severe-collapse rejection so width cannot ratchet down.
                 let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                if prevw >= 100 && fw > 0 && fw < prevw / 2 {
+                if prev_real && prevw >= 100 && fw > 0 && fw < prevw / 2 {
                     // keep prev width — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
                 }
+                pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
                 return Ok(Some(None));
             }
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
             pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
+            pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
             Some(None)
         }
         "layout" => {
