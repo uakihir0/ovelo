@@ -5758,3 +5758,15 @@ fresh sync with OVELO_GCMODERN=1 — if the stale-numeric-handle theory is right
 MissingField corruption vanishes and the sync completes in near-normal mode
 (slot reuse still active — memory bounded). This is the decisive experiment
 for the entire corruption arc.
+
+## cont.591 — RESOLVED: generational handles complete the sync end-to-end
+
+OVELO_GCMODERN probe: FULL 76MB index sync completed — 5094 apps, lastUpdated
+set, ZERO errors, memory bounded at ~4.6GB (slot reuse active — this is NOT
+the noreuse diagnostic). ~34min wall for the full parse+write. The stale-
+numeric-handle theory CONFIRMED and FIXED: corruption was handle reuse
+silently aliasing recycled objects for stale integer-cached references, not a
+scan failure. Feed renders from the fresh db (evidence
+docs/app-screenshots/fdroid-feed-gmodern-*/). NEXT: flip GCMODERN to default,
+validate no regressions across the app suite, continue the queue (coroutine
+completion leaf, ViewModel factory, chompass keystore, BLACK-SURFACE games).
