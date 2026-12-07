@@ -846,9 +846,15 @@ impl Heap {
                 );
             }
         }
-        if let Some(h) = self.free.pop() {
-            self.objs[h as usize - 1] = Some(o);
-            return h;
+        // Experiment knob: never reuse freed slots. If the nondeterministic
+        // type-confusion corruption is use-after-free via slot reuse, this
+        // converts it into a distinct failure (dead-slot access) instead.
+        static NOREUSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if !*NOREUSE.get_or_init(|| std::env::var_os("OVELO_NOREUSE").is_some()) {
+            if let Some(h) = self.free.pop() {
+                self.objs[h as usize - 1] = Some(o);
+                return h;
+            }
         }
         self.objs.push(Some(o));
         self.objs.len() as u32

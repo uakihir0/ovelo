@@ -5625,3 +5625,17 @@ required STRING fields ('name'/'url'/'sha256') — value-string consumption or
 key-matching path implicated. NEXT: verify whether suspensions actually occur
 during parse (instrument suspend_worker_until counting), and probe HashMap
 seed determinism.
+
+## cont.582 — NOREUSE probe: strong use-after-free evidence
+
+OVELO_NOREUSE=1 (never recycle freed heap slots) probe: parse runs 20+ min at
+100% CPU with ZERO MissingField/check-cast errors — far beyond the usual
+failure window (~4min in prior probes). Strong evidence: corruption mechanism
+is use-after-free — live objects freed by GC, slots reused by wrong-type
+allocations, producing the nondeterministic type-confusion. V layout verified
+scan-safe (u32 halves cover all handle bits in regs backing). REMAINING SCAN
+GAPS (refs invisible to GC): (a) in-flight args Vec<V> backings during nested
+invokes, (b) other Rust-heap temporaries. NEXT: (1) confirm parse completion +
+app list render in NOREUSE mode, (2) extend REG_RANGES-style scanning to args
+arrays at invoke sites, (3) iterate until corruption gone in normal mode.
+NOTE: NOREUSE itself is not shippable (unbounded slot growth) — diagnostic only.

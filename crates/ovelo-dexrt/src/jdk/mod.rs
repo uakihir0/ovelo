@@ -1210,6 +1210,13 @@ pub(crate) fn run_on_worker(
 /// clock milliseconds). Returns false outside a coroutine activation.
 #[allow(unsafe_code)]
 pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
+    if crate::dbg_flag("OVELO_SUSPENDDBG") {
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 30 || n % 200 == 0 {
+            eprintln!("[suspenddbg] n={} due={}", n, due);
+        }
+    }
     let r = vm.cur_runnable;
     if r == 0 {
         return false;
