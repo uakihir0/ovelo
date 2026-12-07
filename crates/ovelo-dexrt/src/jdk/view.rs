@@ -421,6 +421,7 @@ const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
 const P_ME_EVENT_TIME: u32 = u32::MAX - 61;
 const P_ME_RAWX: u32 = u32::MAX - 62;
 const P_ME_RAWY: u32 = u32::MAX - 63;
+const P_ME_SOURCE: u32 = u32::MAX - 927;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -4467,6 +4468,43 @@ pub(crate) fn call(
         "getAction" | "getActionMasked" if class == "Landroid/view/MotionEvent;" => {
             Some(Some(V::I32(pint(vm, this, P_ME_ACTION))))
         }
+        // CLASSIFICATION_NONE — gestures are never ambiguously classified
+        // on this runtime (248 hits per K-9 typing session).
+        "getClassification" if class == "Landroid/view/MotionEvent;" => Some(Some(V::I32(0))),
+        // Synthetic input events are touchscreen-sourced; anything else
+        // the guest manufactures itself is SOURCE_UNKNOWN (0x0).
+        "isFromSource" if class == "Landroid/view/MotionEvent;" => {
+            let want = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            let src = pseudo_get(vm, this, P_ME_SOURCE).map(i32v).unwrap_or(0x1002);
+            // AOSP: (getSource() & source) == source — pure bitmask test.
+            Some(Some(V::I32(if (src & want) == want { 1 } else { 0 })))
+        }
+        // No batching/history is modeled — a no-history copy is the same
+        // field copy the plain obtain overload performs.
+        "obtainNoHistory" if class == "Landroid/view/MotionEvent;" => {
+            let V::Ref(h) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            if h != 0 {
+                if let Some(V::Ref(src)) = args.iter().find(|a| matches!(a, V::Ref(h) if *h != 0)).copied() {
+                    for k in [
+                        P_ME_ACTION,
+                        P_ME_X,
+                        P_ME_Y,
+                        P_ME_DOWN_TIME,
+                        P_ME_EVENT_TIME,
+                        P_ME_RAWX,
+                        P_ME_RAWY,
+                        P_ME_SOURCE,
+                    ] {
+                        if let Some(v) = pseudo_get(vm, src, k) {
+                            pseudo_set(vm, h, k, v);
+                        }
+                    }
+                }
+            }
+            Some(Some(V::Ref(h)))
+        }
         "getX" if class == "Landroid/view/MotionEvent;" => {
             Some(Some(pseudo_get(vm, this, P_ME_X).unwrap_or(V::F32(0.0))))
         }
@@ -6505,6 +6543,11 @@ pub(crate) fn call(
             Some(Some(V::I32(linear_vertical(vm, this) as i32)))
         }
         "isLaidOut" => Some(Some(V::I32(layout_done(vm, this) as i32))),
+        // Developer-options toggle — always off outside a debugged system
+        // (K-9 typing interaction hits this 1589 times per session).
+        "isShowingLayoutBounds" => Some(Some(V::I32(0))),
+        // Stable per-object drawing id — the handle is already unique.
+        "getUniqueDrawingId" => Some(Some(V::I64(this as i64))),
         // Getter shells that pass guest non-null checks (cont.520 class):
         // these are null on real Android unless the app set one.
         "getTransformationMethod" => Some(Some(V::Ref(0))),
@@ -23542,6 +23585,52 @@ mod tests {
     // records the position argument into its `pos` instance field:
     // `iput v3, v0, field@0` (v3 = the int position parameter) then
     // `return-void`.
+    // Interaction-census surface (cont.557): the K-9 typing flow hits
+    // isShowingLayoutBounds 1589x, getClassification 248x, isFromSource
+    // 62x, getUniqueDrawingId 46x, obtainNoHistory 10x per session. All
+    // were unimplemented stub shells.
+    #[test]
+    fn motion_event_and_view_query_census_surface() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/View;", "isShowingLayoutBounds", "()Z", &[V::Ref(view)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "layout bounds off");
+        // drawing ids are stable and distinct per instance
+        let view2 = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let r1 = call(&mut vm, "Landroid/view/View;", "getUniqueDrawingId", "()J", &[V::Ref(view)]);
+        let r2 = call(&mut vm, "Landroid/view/View;", "getUniqueDrawingId", "()J", &[V::Ref(view2)]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::I64(a)))), Ok(Some(Some(V::I64(b))))) => assert_ne!(a, b),
+            other => panic!("drawing ids must be i64"),
+        }
+        // MotionEvent surface
+        let me = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
+        let r = call(&mut vm, "Landroid/view/MotionEvent;", "getClassification", "()I", &[V::Ref(me)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "classification none");
+        // isFromSource — AOSP bitmask semantics against the touchscreen default
+        let r = call(&mut vm, "Landroid/view/MotionEvent;", "isFromSource", "(I)Z", &[V::Ref(me), V::I32(0x1002)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "touchscreen source");
+        let r = call(&mut vm, "Landroid/view/MotionEvent;", "isFromSource", "(I)Z", &[V::Ref(me), V::I32(0x200)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "not joystick");
+        // obtainNoHistory round-trips the action field
+        pseudo_set(&mut vm, me, P_ME_ACTION, V::I32(1));
+        let r = call(&mut vm, "Landroid/view/MotionEvent;", "obtainNoHistory", "(Landroid/view/MotionEvent;)Landroid/view/MotionEvent;", &[V::Ref(me), V::Ref(me)]);
+        let copy = match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            other => panic!("obtainNoHistory must mint a copy"),
+        };
+        assert_eq!(pseudo_get(&vm, copy, P_ME_ACTION), Some(V::I32(1)));
+    }
+
     #[test]
     fn spinner_row_click_updates_selection_and_fires_on_item_selected() {
         let (bytes, _ix) = build(&[C {
