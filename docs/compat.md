@@ -15836,3 +15836,25 @@ trace is unreliable under pkill (block-buffered stdout lost) — negative
 method-trace evidence must not be trusted without a clean shutdown;
 the `0+0` rows write *twice* per probe (down+up or double listener —
 uninvestigated, cosmetic).
+
+### cont.552 — voicerecorder/selection gate failures: boot-to-boot layout-collapse variance, composition family
+
+Post-cont.551 gate investigation with exact evidence:
+- selection gate: capture shows `aaaaaaaaX` appended — the documented
+  composition-staleness leaf (shift-selection state never reaches the
+  edit path within script timing), unchanged, parallel-lane-owned.
+- voicerecorder gate: **boot-to-boot variance in the idle layout itself**.
+  A no-input boot renders the correct idle UI (search bar, list area,
+  mic FAB, bottom tabs — /tmp/vrboot.png evidence); script boots can
+  compose into a collapsed state instead — tab bar pulled to y~440, no
+  mic FAB, empty content (/tmp/vr-mid2.png, /tmp/vr-late.png) — in which
+  case the 15s/30s mic tap hits nothing and the session never starts.
+  Bisect evidence: reverting 475ff12b (exactness injection) does NOT
+  restore the correct layout (negative); the cont.551 format regression
+  is also exonerated (failure persists after the fix). The collapse is
+  the composition/measure family the parallel lane is actively
+  rewriting (cont.592-597) — recorded as deferred to that lane with
+  this evidence; the 07:30 success was a lucky-boot composition.
+- Investigation artifact: two captures of the collapsed state are
+  byte-similar (87538/85722B) — the collapsed composition is static,
+  no further recomposition happens after the initial frame.
