@@ -4854,3 +4854,20 @@ cont.517 — ASSIGNENTRYINFO DIES IN 1-2 BYTECODE STEPS (kp515): enters with VAL
 cont.518 — kp516 died to nondeterministic kp201 guest-thread segv (again — recurrence rate notable, still deferred). kp517 rerun with wide filter in progress. jadx pre-analysis: EntryInfo.getTemplate is a trivial getter (won't crash) — so the instant-ERR inside assignEntryInfo is elsewhere: candidates now (a) this.templateView field read/lateinit check path, (b) setTemplate dispatch into TemplateView dex method crashing internally without athrow (host-level error inside view machinery), (c) the static access$ bridge itself. kp517 will discriminate. All else banked cont.517. Tests 302/302 merged.
 
 cont.519 — DEATH PINPOINTED TO THE setTemplate DISPATCH LINE (kp517 decisive trace): exact sequence: emit→access$assignEntryInfo→assignEntryInfo enter (valid args)→checkNotNullParameter(TemplateView#52769,String#319) exits ok — PROVES templateView field non-null real object — then INSTANT ERR. Nothing prints between: no getTemplate enter, no setTemplate enter, no athrow. Since receiver+args are real objects and both methods exist in dex, the death is IN THE INVOKE-VIRTUAL MACHINERY ITSELF at the first call `templateView.setTemplate(entryInfo.getTemplate())` — either (a) dispatch resolution failure on TemplateView.setTemplate or EntryInfo.getTemplate (class-hierarchy break — but getVisualTitle dispatched fine on SortedEntryInfo elsewhere), or (b) arg evaluation crash in the trivial getter impossible, so most likely VM-level invoke dispatch fault. KEY NEXT STEP: grep vm invoke-virtual resolution code for silent-err paths; add temporary eprintln in the invoke-virtual resolution failure path OR probe with EXDBG='TemplateView' alone won't help (death pre-enter). Look at how dispatch handles interface/class misses — the err should surface. Alternative cheap probe: LCDBG or global verbose around that line — or inspect: does TemplateView class have setTemplate in THIS apk's dex — check jadx TemplateView.java exists (it does — has setOnXxxListener methods which DID enter/exit fine in kp515!!!). WAIT — critical contradiction: TemplateView methods setOnOtpUpdatedListener etc entered+exited fine — so dispatch to TemplateView methods WORKS — meaning setTemplate specifically — maybe setTemplate does NOT EXIST in the dex (R8 stripped/inlined?) or signature mismatch — verify setTemplate existence in jadx TemplateView.java FIRST next window. kp517 log on disk. Tests 302/302 all merged. CONTEXT NOTE: this window achieved the multi-week breakthrough — assignEntryInfo chain connected (cont.516).
+
+cont.511 (review-driven fixes batch — all pushed): three real bugs fixed
+from review findings: (1) AES-CTR implemented (was falling into CBC) +
+random-IV sizing now mode-aware (CTR was getting 12-byte GCM nonces);
+(2) surrogate escape moved to plane-15 PUA 0xF0000-0xF07FF with genuine
+plane-15 scalars re-escaped to plane-16 0x100000-0x1007FF reversing to
+surrogate PAIRS — collision-free both directions; (3) String.length and
+kser writer paths unified on utf16_units (encode_utf16 counts escapes
+as 2 units — divergence vs charAt). HYGIENE DEBT: ~60 remaining
+encode_utf16 sites in xml/gfx/io/collect/mod/text/android/view.rs are
+not yet swept — low priority since escape chars only exist in protobuf
+info strings consumed via lang.rs paths, but a full sweep is strictly
+correct. Test invariants locked in ovelo-dex read.rs tests. List string
+equality fixed (builtin Obj::Str elements compare by content). Chompass
+crypto chain verified clean after all changes (cannot/block/wire/tag
+all zero). F-Droid render timing is HIGH VARIANCE (blank at 25s,
+scaffold at 40s) — probe conclusions need >=40s windows.
