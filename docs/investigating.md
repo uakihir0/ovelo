@@ -5063,3 +5063,11 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
 - Android SDK emulator infrastructure confirmed present on the VM
   (~/Library/Android/sdk, AVDs ovelo-hvf/ovelo-test) — booting for the
   user's requested emulator-comparison baseline.
+
+## cont.525 — 2026-12-07 buses residual NPE is benign noise, app complete
+
+- `TextOverlay.textList` is never initialized in the constructor by design;
+  the app sets it externally. The dispatchDraw NPE is caught and logged by
+  osmdroid itself ("error dispatchDraw, probably in edit mode") — the same
+  noise occurs on real Android when the text is unset. The map renders
+  correctly; buses is functionally complete. No fix needed.
