@@ -9691,19 +9691,22 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // empty one corrupts its nonce arraycopy.
             let iv = if iv.is_empty() && encrypt {
                 // IV length is mode-specific: GCM nonces are 12 bytes
-                // (Tink's wire format assumes it), CBC blocks are 16.
-                let cbc = match args.first() {
+                // (Tink's wire format assumes it); CBC/CTR/CFB/OFB all use
+                // the full 16-byte block. Keying this off mode_cbc alone
+                // handed CTR a 12-byte nonce, which neither matches Java's
+                // block-sized counter nor round-trips through getIV.
+                let gcm = match args.first() {
                     Some(V::Ref(h)) => matches!(
                         vm.heap.get(*h),
                         Some(Obj::Host {
-                            state: HostState::Cipher { mode_cbc: true, .. },
+                            state: HostState::Cipher { algorithm, .. },
                             ..
-                        })
+                        }) if algorithm.contains("GCM")
                     ),
-                    _ => true,
+                    _ => false,
                 };
                 use std::io::Read;
-                let mut rnd = vec![0u8; if cbc { 16 } else { 12 }];
+                let mut rnd = vec![0u8; if gcm { 12 } else { 16 }];
                 // Same rule as key generation — never encrypt under a
                 // predictable zero IV when the random source fails.
                 if std::fs::File::open("/dev/urandom")
