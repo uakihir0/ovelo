@@ -4185,3 +4185,11 @@ composition starvation). Also fixed this window: desc_is_a unions
 host_supers with builtin_supers so all standard java exception constructors
 route through throwable_call — exception messages are now populated
 everywhere (first payoff: chompass protobuf error legible).
+
+## cont.484 (this session): fossify contacts grey-box overlay CONFIRMED still present at e386862d
+Screenshot evidence: docs/app-screenshots/contacts-greybox-evidence.png — a large light-grey
+rectangle covers the contact list body (search bar + edge avatar fragments render correctly
+behind/above it). A green dialer-pad icon renders bottom-center INSIDE the grey area — the grey
+shape may be a mismeasured/mispositioned popup or FAB-adjacent container, or a dialog fragment
+that should be hidden. NOT related to the UTF-16 fixes (ASCII-only data). Next: probe whether the
+overlay view is a PopupWindow/DialogFragment (view-tree dump) and bisect against pre-main-merge.
