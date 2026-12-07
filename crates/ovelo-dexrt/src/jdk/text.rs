@@ -598,7 +598,115 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getSpanStart" | "getSpanEnd" | "getSpanFlags" | "nextSpanTransition" => {
             Some(Some(V::I32(-1)))
         }
-        "append" | "insert" | "delete" | "clear" | "clearSpans" => {
+        "clear" | "clearSpans" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::StrBuf(_)) {
+                    *state = HostState::StrBuf(String::new());
+                }
+            }
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        // Editable mutation ops must mutate: KeePassDX builds field values
+        // char-by-char into a fresh SpannableStringBuilder and the no-op
+        // append silently produced empty strings for every entry field.
+        // Indexes are UTF-16 code units — convert through the UTF-16 view.
+        "append" => {
+            let cur = cs_text(vm, this);
+            let next = match args.len() {
+                // append(char)
+                2 => match args[1] {
+                    V::I32(c) => {
+                        let mut t = cur;
+                        if let Some(ch) = char::from_u32(c as u32) {
+                            t.push(ch);
+                        } else {
+                            // surrogate half of a supplementary char —
+                            // buffer the pair via UTF-16 units
+                            let mut u16s: Vec<u16> = t.encode_utf16().collect();
+                            u16s.push(c as u16);
+                            t = String::from_utf16_lossy(&u16s);
+                        }
+                        t
+                    }
+                    // append(CharSequence)
+                    V::Ref(_) => cur + &cs_arg(vm, args[1]),
+                    _ => cur,
+                },
+                // append(CharSequence, int, int) — UTF-16 index range
+                4 => {
+                    let src = cs_arg(vm, args[1]);
+                    let (st, en) = match (args.get(2), args.get(3)) {
+                        (Some(V::I32(a)), Some(V::I32(b))) => (*a as usize, *b as usize),
+                        _ => (0, usize::MAX),
+                    };
+                    let u16s: Vec<u16> = src.encode_utf16().collect();
+                    let en = en.min(u16s.len());
+                    let st = st.min(en);
+                    cur + &String::from_utf16_lossy(&u16s[st..en])
+                }
+                _ => cur,
+            };
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::StrBuf(_)) {
+                    *state = HostState::StrBuf(next);
+                }
+            }
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        "insert" => {
+            let cur = cs_text(vm, this);
+            let at = match args.get(1) {
+                Some(V::I32(i)) => *i as usize,
+                _ => 0,
+            };
+            let piece = match args.len() {
+                3 => match args[2] {
+                    V::I32(c) => char::from_u32(c as u32).map(String::from).unwrap_or_default(),
+                    V::Ref(_) => cs_arg(vm, args[2]),
+                    _ => String::new(),
+                },
+                // insert(int, CharSequence, int, int)
+                5 => {
+                    let src = cs_arg(vm, args[2]);
+                    let (st, en) = match (args.get(3), args.get(4)) {
+                        (Some(V::I32(a)), Some(V::I32(b))) => (*a as usize, *b as usize),
+                        _ => (0, usize::MAX),
+                    };
+                    let u16s: Vec<u16> = src.encode_utf16().collect();
+                    let en = en.min(u16s.len());
+                    String::from_utf16_lossy(&u16s[st.min(en)..en])
+                }
+                _ => String::new(),
+            };
+            let mut u16s: Vec<u16> = cur.encode_utf16().collect();
+            let ins: Vec<u16> = piece.encode_utf16().collect();
+            let at = at.min(u16s.len());
+            u16s.splice(at..at, ins);
+            let next = String::from_utf16_lossy(&u16s);
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::StrBuf(_)) {
+                    *state = HostState::StrBuf(next);
+                }
+            }
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        "delete" => {
+            let cur = cs_text(vm, this);
+            let (st, en) = match (args.get(1), args.get(2)) {
+                (Some(V::I32(a)), Some(V::I32(b))) => (*a as usize, *b as usize),
+                _ => (0, 0),
+            };
+            let mut u16s: Vec<u16> = cur.encode_utf16().collect();
+            let en = en.min(u16s.len());
+            if st < en {
+                u16s.drain(st..en);
+            }
+            let next = String::from_utf16_lossy(&u16s);
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::StrBuf(_)) {
+                    *state = HostState::StrBuf(next);
+                }
+            }
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         _ => None,
@@ -1364,6 +1472,39 @@ mod tests {
     // df_format semantics — the canonical number-format implementation.
     // Trailing-zero suppression was the fossify Calculator regression
     // seed: without it grouping-delimiter rewrites emitted "7.000".
+    // SpannableStringBuilder mutation ops must actually mutate — KeePassDX
+    // builds entry field values char-by-char into a fresh builder; the
+    // no-op append silently emptied every entry field.
+    #[test]
+    fn spannable_builder_append_insert_delete_mutate() {
+        let mut vm = df_vm();
+        let sb = host(&mut vm, "Landroid/text/SpannableStringBuilder;", HostState::Empty);
+        let V::Ref(h) = sb else { panic!() };
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "<init>", "()V", &[V::Ref(h)]);
+        // append(char) one at a time — the KeePassDX setCharArray pattern
+        for c in ['u', 'x'] {
+            let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "append", "(C)Landroid/text/Editable;", &[V::Ref(h), V::I32(c as i32)]);
+        }
+        assert_eq!(cs_text(&vm, h), "ux");
+        // append(CharSequence)
+        let q = jstr(&mut vm, "yz");
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "append", "(Ljava/lang/CharSequence;)Landroid/text/Editable;", &[V::Ref(h), q]);
+        assert_eq!(cs_text(&vm, h), "uxyz");
+        // append(CharSequence, start, end) — UTF-16 range
+        let q2 = jstr(&mut vm, "abcd");
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "append", "(Ljava/lang/CharSequence;II)Landroid/text/Editable;", &[V::Ref(h), q2, V::I32(1), V::I32(3)]);
+        assert_eq!(cs_text(&vm, h), "uxyzbc");
+        // insert(int, char)
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "insert", "(IC)Landroid/text/Editable;", &[V::Ref(h), V::I32(0), V::I32('Q' as i32)]);
+        assert_eq!(cs_text(&vm, h), "Quxyzbc");
+        // delete(start, end)
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "delete", "(II)Landroid/text/Editable;", &[V::Ref(h), V::I32(0), V::I32(2)]);
+        assert_eq!(cs_text(&vm, h), "xyzbc");
+        // clear empties
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "clear", "()V", &[V::Ref(h)]);
+        assert_eq!(cs_text(&vm, h), "");
+    }
+
     #[test]
     fn df_format_pattern_and_override_semantics() {
         let mut vm = df_vm();
