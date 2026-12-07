@@ -15085,3 +15085,20 @@ Triage and fixes (committed):
 
 dexrt 306/306 (parallel lane added one), framework 26/26, full gate
 suite running on the final state.
+
+## cont.523 — final gate verdict: 7/7 green with the census-driven View fixes
+
+`tools/run-all-gates.sh` on the cont.522+getBackground state: PASS
+canonical-sweep (byte-pins intact — the faithful getter implementations
+do not shift any pinned render), PASS typing/del/backspace/selection/
+notes-typing/notes-persist. dexrt 306/306, framework 26/26.
+
+## cont.524 — interactive-flow census round: getMatrix implemented, sudoku nearly clean
+
+Interactive census (input-scripted flows, not just boot):
+- **calendar day-tap flow**: getMatrix ×20 — a reference shell feeding
+  hit-testing/transform math. Implemented: a fresh host Matrix reads as
+  identity per mat_read defaults, faithful for untransformed views.
+  Post-fix verification: 20 → **0**. Other hits are faithful defaults.
+- **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
+  (opaque IBinder token, low harm).
