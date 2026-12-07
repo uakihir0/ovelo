@@ -14820,3 +14820,18 @@ first-boot render of fragment-based apps; notes is fragment-based.
 Re-pinned per the cont.498 protocol. Full suite with the re-pin and
 detector v4: typing/del/backspace/selection/notes-typing/notes-persist
 PASS, canonical re-verified below.
+
+## Android emulator comparison baseline — DEFERRED (environment-blocked)
+
+The user's requested emulator-comparison workflow cannot run on this Devin
+session VM: the Android emulator's arm64 system images REQUIRE hardware
+acceleration, but the VM is itself virtualized and Hypervisor.framework
+reports `HV_UNSUPPORTED` (no nested virtualization); qemu TCG software
+emulation is explicitly unsupported for arm64 images ("A hardware CPU
+accelerator is required"). The SDK/AVD infrastructure is otherwise in place
+(~/Library/Android/sdk, AVDs ovelo-hvf/ovelo-test).
+
+**Exactly what is needed**: a bare-metal Apple Silicon Mac (or a macOS VM
+with nested virtualization exposed) running the same AVD; install the APK
+with `adb install`, screenshot the reference behavior, and compare with
+ovelo captures from docs/app-screenshots/.
