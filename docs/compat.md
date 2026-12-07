@@ -15187,3 +15187,36 @@ fossify calendar / voicerecorder (MCOUNT+STUBDBG, no input):
 
 No implementable census unit exposed this cycle; the census tooling is
 now automated for future sweeps.
+
+## cont.516 — OpenSudoku end-to-end interactive gameplay verified (cell tap → digit input → validation → mistake counter)
+
+Major app-fidelity milestone (parallel-lane coroutine/lifecycle work
+landing visibly). Three probes on current main, no input beyond the
+scripted taps:
+
+1. **Home screen fully renders** (docs/captures/sudoku-home-render.png,
+   45s cold boot): complete mini-board preview WITH digits, Continue
+   Game / Play random puzzle / Browse Puzzles / What's New / About —
+   the multi-week spinner-only state is gone.
+2. **Puzzle screen fully renders after tapping Continue Game**
+   (logical 179,370; script /tmp/sudplay.txt;
+   docs/captures/sudoku-puzzle90-board.png): full 9x9 board with givens,
+   numeric keypad, hint/undo/erase chrome, timer **ticking** (00:59 at
+   capture) — live game loop.
+3. **Interactive digit input works end-to-end**
+   (docs/captures/sudoku-cell-digit-input.png): script taps empty cell
+   row1col1 (logical 24,70) then the keypad's 1 key (logical 54,480 —
+   intended 5 but x-miscalculated; the key actually hit is irrelevant
+   to the verification). Capture shows: digit **1 rendered in the tapped
+   cell in red** (incorrect for the solution), **Mistakes incremented
+   3 → 4**, keypad digit-key highlight moved to 1, same-number board
+   highlighting active, timer at 01:01. Cell selection, digit entry,
+   solution validation, mistake accounting and re-render all fire, and
+   re-renders are immediate in this app (no starvation lag visible —
+   unlike the K-9 compose lanes).
+
+This is the first verified interactive gameplay loop in a complex
+compose app on the runtime. Regression-gate candidacy: the sequence is
+scriptable but assertions need image analysis beyond simple band
+scans (digit-in-cell verification) — deferred as a gate until a stable
+detector exists; the captures above are the reference evidence.
