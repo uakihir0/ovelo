@@ -19725,6 +19725,9 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
 /// provide; adapter `getView` still supplies the app's row layout,
 /// icons and labels.
 fn list_popup_show(vm: &mut Vm, popup: u32) {
+    if crate::dbg_flag("OVELO_POPDBG") {
+        eprintln!("[popdbg] list_popup_show h{popup} cur_act=h{}", vm.cur_activity);
+    }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup enter h{popup}");
     }
