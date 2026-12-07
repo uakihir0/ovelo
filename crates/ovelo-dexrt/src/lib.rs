@@ -4182,6 +4182,27 @@ impl Vm {
             scan_roots.extend(mine.iter().copied());
             self.worker_scan_cache.insert(r, (gen, mine));
         }
+        // Register backing stores of in-flight frames: the scan above
+        // covers coroutine STACK memory only — Vec backing lives on the
+        // Rust heap. Scan each range fresh (small; a few hundred bytes
+        // per frame) with the same handle-pattern rule.
+        REG_RANGES.with(|rr| {
+            for (ptr, len) in rr.borrow().iter().copied() {
+                let base = ptr as *const usize;
+                for wi in 0..len {
+                    // SAFETY: registered ranges are live Vec backing
+                    // stores; removal happens before the Vec drops, and
+                    // collection cannot interleave (single-threaded).
+                    #[allow(unsafe_code)]
+                    let w = unsafe { base.add(wi).read() };
+                    for half in [w & 0xffff_ffff, w >> 32] {
+                        if half != 0 && half <= heap_len {
+                            scan_roots.push(half as u32);
+                        }
+                    }
+                }
+            }
+        });
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc-scan] fresh={scanned_fresh} cached={} scan_ms={:.2}",
@@ -11230,6 +11251,7 @@ impl Vm {
         let mut regs = self.reg_pool.pop().unwrap_or_default();
         regs.clear();
         regs.resize(nregs, V::I32(0));
+        let _reg_guard = RegRangeGuard::new(&regs);
         let mut fr = Frame {
             regs,
             result: None,
@@ -11449,6 +11471,49 @@ enum Out {
     Next(usize),
     /// Method returned.
     Return(Option<V>),
+}
+
+
+// Live register-backing ranges of in-flight interpreter frames. Dex
+// Frame.regs backing stores live on the Rust heap, which the Boehm-style
+// coroutine-stack scan can never see — objects referenced only from a
+// suspended coroutine's registers were collected and their handles
+// recycled, surfacing as nondeterministic type confusion (F-Droid index
+// parse: random objects cast to Map/Map$Entry). Every in-flight frame
+// registers its backing range here; the conservative scan treats these
+// ranges exactly like coroutine stacks.
+thread_local! {
+    pub(crate) static REG_RANGES: std::cell::RefCell<Vec<(usize, usize)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) struct RegRangeGuard {
+    ptr: usize,
+}
+
+impl RegRangeGuard {
+    fn new(regs: &[V]) -> Self {
+        let ptr = regs.as_ptr() as usize;
+        if ptr != 0 {
+            REG_RANGES.with(|r| r.borrow_mut().push((ptr, regs.len())));
+        }
+        Self { ptr }
+    }
+}
+
+impl Drop for RegRangeGuard {
+    fn drop(&mut self) {
+        if self.ptr == 0 {
+            return;
+        }
+        let ptr = self.ptr;
+        REG_RANGES.with(|r| {
+            let mut v = r.borrow_mut();
+            if let Some(pos) = v.iter().rposition(|(p, _)| *p == ptr) {
+                v.swap_remove(pos);
+            }
+        });
+    }
 }
 
 struct Frame {
