@@ -8211,7 +8211,28 @@ impl Vm {
                                                     // objects array) are meaningless as
                                                     // bare handles.
                                                     let cd = self.dbg_class_of(*h);
-                                                    s.push_str(&format!(" h{h}<{cd}>"));
+                                                    // Object[] args dump one level deeper:
+                                                    // element classes are the whole point
+                                                    // of protobuf schema-construction
+                                                    // tracing (cont.491).
+                                                    if let Some(Obj::Array { data, .. }) = self.heap.get(*h) {
+                                                        if cd.starts_with("[L") {
+                                                            let els: Vec<String> = data.iter().take(8).map(|e| match e {
+                                                                V::Ref(eh) if *eh != 0 => match self.heap.get(*eh) {
+                                                                    Some(Obj::Str(_)) => format!("str:{}", crate::jdk::sv(self, *e).unwrap_or_default().chars().take(16).collect::<String>()),
+                                                                    Some(Obj::Class { type_idx }) => format!("class:{}", self.type_desc_of(*type_idx).unwrap_or_default()),
+                                                                    _ => self.dbg_class_of(*eh),
+                                                                },
+                                                                V::Ref(_) => "null".into(),
+                                                                other => format!("{other:?}"),
+                                                            }).collect();
+                                                            s.push_str(&format!(" h{h}<{cd}>[{}]", els.join(",")));
+                                                        } else {
+                                                            s.push_str(&format!(" h{h}<{cd}>"));
+                                                        }
+                                                    } else {
+                                                        s.push_str(&format!(" h{h}<{cd}>"));
+                                                    }
                                                 }
                                             }
                                             V::F32(x) => s.push_str(&format!(" f{x}")),

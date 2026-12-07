@@ -4402,3 +4402,36 @@ Decisive readings:
    values against the dex-static expectation. The Object.class must either be
    present at birth (generated array corrupt) or appear via mis-indexed reads
    in ve4.C's copy loop.
+
+
+### cont.492 — the len-3 objects array is CORRECT per dex; Object.class must come from mis-indexed reads (Dec 7)
+
+Element dumping at the bw5 constructor sites shows the runtime arrays match
+the dex EXACTLY. Lax2 (HmacKeyFormat-like: params_, keySize_, version_):
+
+```
+dex:  const-string "params_","keySize_","version_"
+      filled-new-array v2,v3,v0  → len-3 array, NO class element — correct!
+run:  h4665<[Object[]>[str:params_,str:keySize_,str:version_] — identical
+```
+
+So the generated arrays are NOT corrupt at birth — they genuinely contain only
+field-name strings, and params_ (a message-typed field) has NO class element
+in the array. Yet real protobuf resolves these fields fine on Android — so the
+class resolution for such fields does NOT come from the objects array at all,
+or the indexing arithmetic assigns meaning to positions differently than
+ovelo's execution of ve4.C computes. The Object.class that ve4.C copies into
+its internal pair array must therefore arise from ve4.C reading a position
+in the len-3 array that does NOT hold the intended value — i.e. the running
+objects-index arithmetic in the decode loop is wrong for these field shapes,
+OR the read is meant to hit a different array entirely (the Field-mirror shape
+fallback — note the `instance-of java/lang/reflect/Field` test in the copy
+loop, and protobuf-java's reflection-based field resolution path).
+
+Next leaf: trace the exact index sequence ve4.C computes (v14 progression)
+against the info string `  	` —
+instrument aget-object reads on the constructor array handle with their index
+values, then map each read to the decode step. The type-0x0b/0x09 ordinals in
+the string tail (MESSAGE=9/BYTES=10/11-ish ordering) decide whether a class
+lookup even happens — verifying protobuf-java's exact FieldType ordinal table
+against ovelo's execution is part of the leaf.
