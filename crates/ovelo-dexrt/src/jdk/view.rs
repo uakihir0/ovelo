@@ -21896,6 +21896,13 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 if i32v(v) != 0 {
                     pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
                 }
+                // super(base) — the host constructor replaces the whole
+                // chain, so the base context must be recorded here or
+                // getBaseContext() walks to null and androidx fragment
+                // inflation throws "must be within a FragmentActivity".
+                if let Some(base) = a.get(1).copied() {
+                    pseudo_set(vm, cx, P_CONTEXT, base);
+                }
             }
             Ok(None)
         })) as HostCall,
