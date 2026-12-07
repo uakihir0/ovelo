@@ -95,6 +95,11 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
         is = out;
     }
     let mut fs = fs;
+    // `#` fraction digits suppress insignificant trailing zeros — only
+    // `0` pattern digits (minfrac) are ever forced.
+    while fs.len() as i64 > minfrac && fs.ends_with('0') {
+        fs.pop();
+    }
     while (fs.len() as i64) < minfrac {
         fs.push('0');
     }
@@ -294,6 +299,21 @@ pub(crate) fn call(
     match class {
         "Ljava/text/DecimalFormat;" | "Ljava/text/NumberFormat;"
         | "Ljava/text/DecimalFormatSymbols;" => Ok(decfmt_call(vm, class, name, args)),
+        // `format`/`parse` invocations whose declared receiver type is the
+        // Format base class: number-family receivers are answered here,
+        // date-family receivers fall through to io.rs.
+        "Ljava/text/Format;" => {
+            let numfmt = matches!(args.first(), Some(V::Ref(_)))
+                && {
+                    let d = class_of(vm, args[0]);
+                    desc_is_a(&d, "Ljava/text/NumberFormat;") || desc_is_a(&d, "Ljava/text/DecimalFormat;")
+                };
+            if numfmt {
+                Ok(decfmt_call(vm, class, name, args))
+            } else {
+                Ok(None)
+            }
+        }
         "Ljava/text/BreakIterator;" | "Landroid/icu/text/BreakIterator;" => {
             Ok(breakiter_call(vm, name, args))
         }
