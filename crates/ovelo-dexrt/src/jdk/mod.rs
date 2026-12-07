@@ -2764,6 +2764,77 @@ pub(crate) fn call(
     Ok(None)
 }
 
+/// Does the receiver's runtime class hierarchy override `equals` in dex?
+/// protobuf/generated-message equality is dex code that must run — the
+/// universal identity fallback otherwise intercepts every
+/// `Ljava/lang/Object;->equals` virtual invoke and makes two distinct but
+/// content-equal instances compare false (chompass keyset self-test).
+/// Cached per class descriptor: equals is hot in compose workloads.
+fn receiver_has_dex_equals(vm: &mut Vm, args: &[V]) -> bool {
+    let h = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return false,
+    };
+    let ci = match vm.heap.get(h) {
+        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+        _ => return false,
+    };
+    let desc = match vm.type_desc_of(ci) {
+        Ok(d) => d,
+        Err(_) => return false,
+    };
+    thread_local! {
+        static DEXEQ: std::cell::RefCell<std::collections::HashMap<String, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    if let Some(hit) = DEXEQ.with(|c| c.borrow().get(&desc).copied()) {
+        return hit;
+    }
+    // Walk the superclass chain looking for a dex-defined equals override.
+    let mut cur = Some(desc.clone());
+    let mut found = false;
+    for _ in 0..32 {
+        let Some(d) = cur else { break };
+        if d == "Ljava/lang/Object;" {
+            break;
+        }
+        let Some(ti) = vm.type_index_of(&d) else { break };
+        let Some((cg, def)) = vm.def_loc_of(ti) else { break };
+        let mut hit_here = false;
+        if let Some(dex) = vm.dex_of(cg) {
+            if let Ok(cd) = dex.class_data_rc(def) {
+                for m in &cd.virtual_methods {
+                    if let Ok(om) = dex.method(m.method_idx) {
+                        let n = dex.string(om.name_idx).unwrap_or_default();
+                        if n == "equals" {
+                            let sig_matches = dex
+                                .proto(om.proto_idx as u32)
+                                .ok()
+                                .and_then(|p| dex.type_descriptor(p.return_type_idx).ok())
+                                .map(|r| r == "Z")
+                                .unwrap_or(false);
+                            if sig_matches {
+                                hit_here = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if hit_here {
+            found = true;
+            break;
+        }
+        cur = vm.super_desc(&d);
+    }
+    DEXEQ.with(|c| c.borrow_mut().insert(desc.clone(), found));
+    if crate::dbg_flag("OVELO_EQDBG") {
+        eprintln!("[eqdbg] dex-override-walk {desc} -> {found}");
+    }
+    found
+}
+
 /// Methods that mean the same thing on every object.
 fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
@@ -2857,8 +2928,13 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         "equals" if class != "Ljava/util/Arrays;"
             && class != "Ljava/util/UUID;"
             && !desc_is_a(class, "Landroid/net/Uri;")
-            && !lang::primitive_type(class) =>
+            && !lang::primitive_type(class)
+            && !matches!(args.first(), Some(V::Ref(h)) if matches!(vm.heap.get(*h), Some(Obj::Instance { .. })))
+            && !receiver_has_dex_equals(vm, args) =>
         {
+            if crate::dbg_flag("OVELO_EQDBG") {
+                eprintln!("[eqdbg] universal-identity-equals {class}");
+            }
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
             // override (the class isn't in any dex) — but java.util

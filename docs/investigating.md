@@ -4472,3 +4472,24 @@ Residual leaf — precisely characterized:
   key sets and values at that point; the divergence appears immediately.
   Alternatively capture the serialized bytes both directions — a difference
   pinpoints write-side; identity pinpoints parse/equals-side.
+
+cont.494 (equals interception root cause + fix): protobuf keyset round-trip
+inequality root-caused end-to-end. Chain: schema equality (ve4.i) compares
+object fields through ie6.x, which invokes Ljava/lang/Object;->equals. For
+any dex-instance receiver the universal identity fallback answered every
+such invoke with false for distinct-but-content-equal instances, so nested
+message equality (keyData inside keys inside keysets) could never hold.
+The receiver-first jdk retry itself returned the identity answer before dex
+dispatch ran. Fix: universal equals now defers to dex dispatch whenever the
+receiver is a dex Obj::Instance (virtual resolution then either finds the
+real override or lands on Object and falls back to identity — correct in
+both cases). Verified: chompass Tink self-test `cannot encrypt keyset`
+count 3 -> 0. Residual next leaf: Tink registry double-registration throw
+"non-equal PrimitiveWrapper ... input class" — fn5 implementors (La84, Lb9,
+Lbr0, Lyl1) define no equals so identity semantics apply; the throw means
+registration runs twice with distinct wrapper instances — suspect class
+init / initialization-path duplication, NOT an equality defect. Instrument:
+eqdbg hook moved outside the mtrace nest (prints both operands' field-key
+spaces); objeq-dispatch lines print rc/declared/hit for equals invokes;
+dex-override-walk prints per-class resolution (currently dead for
+instances since the instance check short-circuits first).

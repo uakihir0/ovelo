@@ -7546,7 +7546,11 @@ impl Vm {
                     // framework implementation, which nulled view-inflation
                     // results and blanked tasks.org's task list.
                     if matches!(name.as_str(), "equals" | "hashCode" | "toString" | "compareTo") {
-                        if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
+                        let hit = jdk::call(self, rc, &name, &sig, args)?;
+                        if crate::dbg_flag("OVELO_EQDBG") && name == "equals" {
+                            eprintln!("[eqdbg] objeq-dispatch rc={rc} declared={class} hit={}", hit.is_some());
+                        }
+                        if let Some(r) = hit {
                             return Ok(r);
                         }
                     }
@@ -8149,7 +8153,36 @@ impl Vm {
             }
         }
         let mtrace = crate::dbg_value("OVELO_MTRACE");
-        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || mtrace.is_some() {
+            // Equals-hook (cont.493): protobuf's keyset
+    // round-trip self-test fails equality with no
+    // exception — dump both operands' field-key
+    // spaces and value shapes at the comparison.
+    if crate::dbg_flag("OVELO_EQDBG") && args.len() == 2 && self.method_sig(midx).map(|ms| ms.1.as_str() == "equals").unwrap_or(false) {
+        let dump = |vm: &Self, h: u32| -> String {
+            match vm.heap.get(h) {
+                Some(Obj::Instance { fields, class_idx, .. }) | Some(Obj::Host { fields, class_idx, .. }) => {
+                    let cd = vm.type_desc_of(*class_idx).unwrap_or_default();
+                    let mut keys: Vec<String> = fields.iter().map(|(k, v)| {
+                        let vs = match v {
+                            V::Ref(0) => "null".into(),
+                            V::Ref(rh) => format!("h{rh}"),
+                            other => format!("{other:?}"),
+                        };
+                        format!("{k:#x}={vs}")
+                    }).collect();
+                    keys.sort();
+                    format!("{cd}{{{}}}", keys.join(","))
+                }
+                _ => format!("h{h}?"),
+            }
+        };
+        if let (V::Ref(a), V::Ref(b)) = (args[0], args[1]) {
+            if a != 0 && b != 0 {
+                eprintln!("[eqdbg] equals: {} <-> {}", dump(self, a), dump(self, b));
+            }
+        }
+    }
+        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || crate::dbg_flag("OVELO_EQDBG") || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
