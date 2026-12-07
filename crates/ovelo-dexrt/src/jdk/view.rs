@@ -15340,12 +15340,31 @@ fn dispatch_touch_inner(
             })
             .collect();
         let mut consumed = false;
+        // Notifications are non-interactive overlays on real Android —
+        // they live in SystemUI, outside the app's input path. ovelo mounts
+        // them through the popup mechanism so they render at all, but they
+        // must neither modally consume outside touches nor be dismissed by
+        // them: a foreground-service notification would otherwise hijack
+        // every tap in the app for as long as it is posted (voicerecorder
+        // recording controls dead mid-session, cont.526/527).
+        let notif_flags: Vec<bool> = popups
+            .iter()
+            .map(|(popup, _)| {
+                let pc = class_of(vm, V::Ref(*popup));
+                pc == "Landroid/app/Notification;" || desc_is_a(&pc, "Landroid/app/Notification;")
+            })
+            .collect();
         let inside_overlay = popups
             .iter()
-            .any(|(_, proot)| view_or_descendant(vm, *proot, target));
-        for (popup, proot) in popups {
+            .zip(notif_flags.iter())
+            .filter(|(_, notif)| !**notif)
+            .any(|((_, proot), _)| view_or_descendant(vm, *proot, target));
+        for ((popup, proot), notif) in popups.into_iter().zip(notif_flags.iter()) {
             if inside_overlay {
                 break;
+            }
+            if *notif {
+                continue;
             }
             // Background-activity popups neither receive nor modally
             // consume foreground input (Android per-window scoping).
