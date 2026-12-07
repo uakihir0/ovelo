@@ -1028,6 +1028,11 @@ pub(crate) fn call(
             "setRemoveOnCancelPolicy" | "setExecuteExistingDelayedTasksAfterShutdownPolicy"
             | "setContinueExistingPeriodicTasksAfterShutdownPolicy" => Some(None),
             "isShutdown" | "isTerminated" => Some(Some(V::I32(0))),
+            // Pool policy configuration — the host executor has no
+            // queue bounds, so rejection never triggers; the handler
+            // only matters for saturation policy guests can't observe.
+            "setRejectedExecutionHandler" | "setThreadFactory" | "setCorePoolSize"
+            | "setMaximumPoolSize" | "setKeepAliveTime" | "allowCoreThreadTimeOut" => Some(None),
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {
                     Some(Some(V::Ref(0)))
