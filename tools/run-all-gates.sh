@@ -19,6 +19,7 @@ run canonical-sweep bash tools/canonical-sweep.sh
 run typing bash tools/typing-verify.sh
 run del bash tools/del-verify.sh
 run backspace bash tools/backspace-verify.sh
+run selection bash tools/sel-verify.sh
 run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
 echo "=== gate summary ==="

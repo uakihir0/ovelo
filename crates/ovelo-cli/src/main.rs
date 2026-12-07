@@ -2981,6 +2981,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // application unless a started/foreground service is
                     // keeping the process alive (music players rely on
                     // exactly that notification-only lifetime).
+                    eprintln!("[exitdbg] root activity finishing with no services — requesting exit");
                     w.request_exit();
                 }
             }
@@ -3010,12 +3011,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
                 if cli_dbg_flag("OVELO_MEMDBG") {
-                    eprintln!(
-                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
-                        vm.heap.len(),
-                        vm.heap.occupied(),
-                        vm.gc_mark
-                    );
+                    if dex_frame % 60 == 0 {
+                        let c = vm.memdbg_counts();
+                        eprintln!(
+                            "[mem] frame={dex_frame} heap={} occupied={} mark={} delayed={} sleepers={} ready={} pending={} framecb={} unparkd={}",
+                            vm.heap.len(),
+                            vm.heap.occupied(),
+                            vm.gc_mark,
+                            c.0, c.1, c.2, c.3, c.4, c.5,
+                        );
+                    }
                 }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();

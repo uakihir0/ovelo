@@ -4319,6 +4319,20 @@ impl Vm {
     }
 
     /// Drain up to `max` pending main-loop callbacks.
+    /// Diagnostic snapshot of internal queue/table sizes for the
+    /// host-side memory-growth hunt (pub(crate) fields are unreachable
+    /// from the CLI crate).
+    pub fn memdbg_counts(&self) -> (usize, usize, usize, usize, usize, usize) {
+        (
+            self.delayed_runnables.len(),
+            self.coroutine_sleepers.len(),
+            self.coroutine_ready.len(),
+            self.pending_runnables.len(),
+            self.frame_callbacks.len(),
+            self.unparkable_delayed.len(),
+        )
+    }
+
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
