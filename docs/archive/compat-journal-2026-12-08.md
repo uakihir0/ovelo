@@ -16440,3 +16440,13 @@ SnapshotStateObserver: notify/clear/send/drain variants) and check
 whether the observer ever RECEIVES a write notification at all — if
 never, the registration of the observer with the snapshot machinery is
 the leaf; if it receives but doesn't dispatch, the loop is the leaf.
+
+### cont.578 — observer dispatch method inventory gap
+Dex strings around notification: `notifyInvalidation` EXISTS (likely
+the scope invalidation callback target — add to matchers), plus
+`ObservedTableStates`, `ObservedTableVersions`. NO dedicated
+SnapshotStateObserver dispatch/drain method names found — in this
+compose version the observer's write-notification delivery may flow
+through the snapshot writeObserver lambda directly. Matcher additions
+for the next probe: `notifyInvalidation`, `considerNotify` (interesting
+— present in dex), plus the ObservedTable* classes' methods.
