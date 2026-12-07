@@ -5543,3 +5543,25 @@ CharsetReader/lexer instances are shared across coroutine boundaries.
 ALSO NOTED: check-cast X->Map errors with garbage source descriptors ('?',
 Mirror, MeasuredPolygon, WeakReference->Activity) — same nondeterministic
 family — type confusion from corrupted object references.
+
+## cont.576 — 2026-12-07 consumeKeyString fastpath corruption — atomic fix
+
+BISECT RESULTS (all with byte-identical input, NOGC for determinism):
+- indexOf+substring fastpaths disabled (dex delegation): SAME failure — INNOCENT
+- consumeKeyString disabled (NOKEY): NO error after 4 minutes — prime suspect
+- NOGC alone: failure deterministic at versions['21671b...'].manifest.nativecode[2]
+  (byte ~2354700) — array element double-read signature (position reset backwards)
+
+ROOT CAUSE (fixed): the consumeKeyString fastpath consumed the opening quote via
+dex consumeNextToken BEFORE committing. consumeNextToken can trigger a refill,
+which compacts the lexer window — after which the mismatch-check fallback
+re-entered dex consumeKeyString with the cursor already mid-key. Dex expects the
+cursor before the opening quote → misparses → position desync → downstream
+structural corruption. FIX: fully atomic fastpath — peek validates everything,
+commit is a pure cursor move, no dex round-trip. Delegation only happens with
+PRISTINE state (before any consumption).
+
+OPEN: whether this explains the GC-on nondeterminism fully (refill positions are
+input-deterministic, so GC-timing-dependent variance needs another mechanism —
+possibly coroutine scheduling affecting read chunking after all). Full-run probe
+with GC enabled in progress (log /tmp/fdk_fullrun.err).
