@@ -4203,3 +4203,22 @@ coroutines and the grey box is the pre-load scaffold. When the loading coroutine
 content renders; when it starves (the shared coroutine-resumption leaf), the grey scaffold stays.
 NOT a commit-level regression — deprioritize bisect; the coroutine leaf fix should close this too.
 The FAB mid-grey position is suspicious though — verify FAB anchoring separately after the leaf fix.
+
+## cont.486: tictactoe null-segv analysis — healer can't cover non-TCB threads
+The startup crash: pc=0x0 branch-to-null on a thread where the segv-nullret
+emulation does NOT apply (tcb_for(thread)==0 or x30 outside mapped guest code),
+so the handler dumps+suspends the thread and the process silently hangs before
+any window. Emulating null-calls as no-op-returns is only safe for guest-coded
+vtable pumps; the host-side caller here means a JNI/trampoline target was null
+(native method resolution failure or broken registration in the libGDX load
+chain). Even if fixed, tictactoe hits the same GLES2 deferred wall as the other
+libGDX games — low app-specific value, but the same hole can silently kill ANY
+app whose JNI registration partially fails. Proper fix direction: when a native
+method fails to resolve, the dex-side InvocationTargetException/UnsatisfiedLinkError
+path must raise in-guest instead of jumping to a null target — audit the
+call_native trampoline for null-target branches. ALSO this window: protobuf
+getClass probe NEGATIVE — getClass never returns Object.class for proto
+instances (3383 calls traced, zero Object results); the class object enters the
+schema lookup through the objects-array read in ve4.p (aget-object path, no
+getClass involved) — array slot corruption or wrong-index computation confirmed
+as the remaining suspect space.
