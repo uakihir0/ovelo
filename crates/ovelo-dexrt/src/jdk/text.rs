@@ -255,6 +255,42 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // ParsePosition/FieldPosition are JDK-side carrier objects minted
+    // with an OBJ layout — the accessors are plain field traffic.
+    if class == "Ljava/text/ParsePosition;" {
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let PP = "Ljava/text/ParsePosition;";
+        let get = |n: &str| match vm.get_object_field(this, PP, n) {
+            Some(V::I32(i)) => i,
+            _ => 0,
+        };
+        return Ok(Some(match name {
+            "getIndex" => Some(V::I32(get("index"))),
+            "getErrorIndex" => Some(V::I32(get("errorIndex"))),
+            "setIndex" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "index", v);
+                }
+                None
+            }
+            "setErrorIndex" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "errorIndex", v);
+                }
+                None
+            }
+            "<init>" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "index", v);
+                }
+                None
+            }
+            _ => return Ok(None),
+        }));
+    }
     match class {
         "Ljava/text/DecimalFormat;" | "Ljava/text/NumberFormat;"
         | "Ljava/text/DecimalFormatSymbols;" => Ok(decfmt_call(vm, class, name, args)),
