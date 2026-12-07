@@ -12,7 +12,7 @@ and similar; they live in the repo so they survive `/tmp` cleanup.
   `CGEventCreateKeyboardEvent.restype = c_void_p` declaration is mandatory;
   without it the process can segfault.
 - `cap.swift list` — print the frontmost ovelo window id for `screencapture -l`.
-- `winpos.swift` — print `pid x y w h` of ovelo windows.
+- `winpos.swift` — print `window-id x y w h` of ovelo windows.
 
 ## Coordinate conversion
 
@@ -43,7 +43,10 @@ before treating a negative click result as a regression.
 
 The runtime's deterministic scripted-input path uses lines whose first field is
 a millisecond delay **relative to the previous command** (not absolute time
-since script start):
+since script start). Commands expand into primitive events and advance the
+script clock by their own duration/padding, so the delay counts from the end of
+the previous command's expansion: `type` costs about 160ms per character,
+`swipe` 300ms, `key`/`tapview` 120ms, `hold` 1460ms, and similar.
 
 ```
 1000 tap 180 300
@@ -54,10 +57,12 @@ since script start):
 ```
 
 Supported forms in the current CLI include `tap`, `tapgap`, `hold`, `holdms`,
-`type`, `key`, `swipe`, `tapview`, and `clickview`. `tapview` resolves visible
-text at fire time and taps the actual center; `clickview` bypasses hit-testing
-and invokes `performClick` directly. See the parser in
-`crates/ovelo-cli/src/main.rs` for exact current syntax before adding scripts.
+`type`, `key`, `skey`, `pause`, `resume`, `waitidle`, `swipe`, `tapview`, and
+`clickview`. `waitidle <quiet-ms>` waits for frame-generation stability and is
+the preferred settle primitive. `tapview` resolves visible text at fire time
+and taps the actual center; `clickview` bypasses hit-testing and invokes
+`performClick` directly. See the parser in `crates/ovelo-cli/src/main.rs` for
+exact current syntax before adding scripts.
 
 Executable regression examples live one directory up in `tools/`, especially
 `run-all-gates.sh`, `canonical-sweep.sh`, `typing-verify.sh`,

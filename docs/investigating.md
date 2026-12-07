@@ -104,8 +104,13 @@ for kill-heavy probes or allow clean shutdown.
 
 `OVELO_INPUT_SCRIPT=<file>` injects deterministic guest input. The first column
 is a delay in milliseconds **relative to the previous command**, not absolute
-script time. Coordinates are logical surface pixels in the 360x640 content area.
-Commands include:
+script time. More precisely, most commands expand into timed primitive events
+and then advance the script clock by their own duration/padding (for example
+`type` takes about 160ms per character, `swipe` 300ms, `key`/`tapview` 120ms,
+`hold` 1460ms). The next line's delay therefore counts from the end of the
+previous command's expansion, not merely from when that command started.
+Coordinates are logical surface pixels in the 360x640 content area. Commands
+include:
 
 ```
 1000 tap 180 300
@@ -114,10 +119,20 @@ Commands include:
 500 holdms 180 300 2000
 500 type hello world
 200 key back
+200 key del
+200 skey 20
+500 pause
+500 resume
+1000 waitidle 1500
 500 swipe 300 500 100 500
 500 tapview Sign in
 500 clickview Save
 ```
+
+`waitidle <quiet-ms>` pauses the script until the frame generation has been
+stable for that quiet period and is the preferred primitive for navigation or
+composition settling. `skey` sends a shift-modified raw keycode; `pause` and
+`resume` drive lifecycle probes.
 
 `tapview` resolves visible text at fire time and taps the actual center;
 `clickview` bypasses hit-testing and invokes `performClick` directly. Use these
@@ -195,7 +210,10 @@ take tens of seconds to recompute mergeability; poll before merging.
 ## Recording new evidence
 
 - Put concise current truth in `docs/compat.md` or this file's current map.
-- Put long evidence chains in a focused, dated investigation note if needed.
+- Put long evidence chains in a focused dated note under
+  `docs/investigations/` (for example `docs/investigations/2026-12-08-topic.md`)
+  when they are still needed, and link the note from the relevant active row or
+  leaf. Keep these notes scoped rather than maintaining one append-only log.
 - Do not append new chronology to `docs/archive/`; it is immutable historical
   evidence.
 - When a theory is refuted, say so explicitly in the active note or remove the
