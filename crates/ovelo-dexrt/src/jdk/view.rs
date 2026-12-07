@@ -8947,6 +8947,16 @@ fn inflate_static_fragment(
         // state machine. Drive the same resumed lifecycle or
         // repeatOnLifecycle(RESUMED) collectors never start.
         drive_fragment_start_resume(vm, frag);
+        // performStart/performResume can die mid-body in the broken dex
+        // child-FragmentManager machinery before they reach the registry
+        // handleLifecycleEvent calls — drive the registry directly too.
+        // send_lifecycle_events is flap-guarded and ordinal-ascending, so
+        // this is a no-op when the perform* path already advanced it.
+        if let Some(V::Ref(registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry") {
+            if registry != 0 {
+                send_lifecycle_events(vm, registry, frag);
+            }
+        }
         advance_fragment_view_lifecycle(vm, frag);
     }
     // Mark driven only when the view-half completed cleanly — an errored
