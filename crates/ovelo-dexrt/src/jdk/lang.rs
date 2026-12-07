@@ -2840,6 +2840,35 @@ fn boxed_call(
             )))
         }
         "charCount" => Some(Some(V::I32(if i32v(args[0]) >= 0x10000 { 2 } else { 1 }))),
+        "codePointCount" => {
+            // Static CharSequence overload — surrogate pairs count once.
+            // KISS launcher's label processing goes through this (the
+            // instance-method surface on String is separate).
+            let text = match args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let a = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let b = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            let mut n = 0i32;
+            if a >= 0 && b >= a && (b as usize) <= units.len() {
+                let mut i = a as usize;
+                while i < b as usize {
+                    let u = units[i];
+                    n += 1;
+                    i += if (0xD800..0xDC00).contains(&u)
+                        && i + 1 < b as usize
+                        && (0xDC00..0xE000).contains(&units[i + 1])
+                    {
+                        2
+                    } else {
+                        1
+                    };
+                }
+            }
+            Some(Some(V::I32(n)))
+        }
         "highSurrogate" | "lowSurrogate" => {
             let cp = i32v(args[0]) as u32;
             let v = if name == "highSurrogate" {
@@ -4348,6 +4377,15 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 _ => 0,
             };
             Some(Some(V::I64(thread_tid(vm, h))))
+        }
+        "getThreadGroup" => {
+            // Every thread sits in the root group — the runtime has no
+            // subgroup machinery, and callers only enumerate/interrupt.
+            Some(Some(host(
+                vm,
+                "Ljava/lang/ThreadGroup;",
+                HostState::Empty,
+            )))
         }
         "getName" => {
             let n = s(

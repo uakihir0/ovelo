@@ -2477,7 +2477,7 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/os/Bundle;" || class == "Landroid/os/BaseBundle;"
-        || class == "Landroid/os/PersistableBundle;"
+        || class == "Landroid/os/PersistableBundle;" || class == "Landroid/content/ContentValues;"
     {
         // Bundle is a plain string-keyed map — every typed put/get pair
         // is the same storage with a per-type default. Fragment/activity
@@ -2490,6 +2490,15 @@ pub(crate) fn call(
             _ => 0,
         };
         if name == "<init>" {
+            // Copy constructor — ContentValues(cv) / Bundle(b) clone the
+            // source entries; databases and parcel round-trips rely on it.
+            if let Some(&V::Ref(src)) = args.get(1) {
+                if src != h {
+                    for (k, v) in map_pairs_of(vm, src) {
+                        map_put(vm, h, k, v);
+                    }
+                }
+            }
             None
         } else if name.starts_with("put") {
             // putX(key, value) — except putAll(bundle) and
@@ -2944,6 +2953,8 @@ pub(crate) fn call(
         || class == "Landroid/net/NetworkRequest$Builder;"
         || class == "Landroid/net/NetworkInfo;"
         || class == "Landroid/net/Network;"
+        || class == "Landroid/net/wifi/WifiManager;"
+        || class.starts_with("Landroid/net/wifi/WifiManager$")
     {
         network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
@@ -2966,8 +2977,21 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
+        || class.starts_with("Landroid/media/MediaMetadata")
+        || class.starts_with("Landroid/media/MediaDescription")
+        || class.starts_with("Landroid/media/LoudnessCodecController")
+        || class.starts_with("Landroid/media/RouteDiscoveryPreference")
     {
         audio_call(vm, class, name, args)?
+    } else if class == "Landroid/nfc/NfcAdapter;" {
+        match name {
+            // No NFC hardware — but hand out an adapter object so callers
+            // that null-check poorly still reach isEnabled() == false.
+            "getDefaultAdapter" => Some(Some(host(vm, class, HostState::Empty))),
+            "isEnabled" | "isNdefPushEnabled" | "isSecureNfcEnabled" => Some(Some(V::I32(0))),
+            "enable" | "disable" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class.starts_with("Landroid/media/MediaCodec")
         || class.starts_with("Landroid/media/MediaFormat")
     {
@@ -2980,9 +3004,17 @@ pub(crate) fn call(
             // Session wiring is host-rendered chrome; the configuration
             // surface absorbs so players keep their setup paths.
             "setPlaybackState" | "setPlaybackToLocal" | "sendCustomAction" | "setActive"
+            | "setQueue" | "setQueueTitle" | "setExtras" | "setMediaButtonBroadcastReceiver"
             | "setCallback" | "setFlags" | "setMediaButtonReceiver" | "setMetadata"
             | "setSessionActivity" | "setRatingType" | "release" => Some(None),
             "isActive" => Some(Some(V::I32(1))),
+            "getQueueTitle" => Some(Some(V::Ref(0))),
+            "getQueue" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
+            "getPlaybackState" | "getMetadata" => Some(Some(V::Ref(0))),
             "getTransportControls" => Some(Some(host(
                 vm,
                 "Landroid/media/session/MediaController$TransportControls;",
@@ -3302,6 +3334,10 @@ pub(crate) fn call(
             // distinguishes direct-boot from normal startup with this.
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
+            // Stable per-user serial — Android never recycles these
+            // within a boot, so a fixed nonzero value satisfies user-keyed
+            // caches (KISS app-list indexing).
+            "getSerialNumberForUser" => Some(Some(V::I64(10))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
             // Never null per the platform contract — launchers enumerate
             // profiles to build their app list (KISS crashed its onResume
@@ -3317,6 +3353,32 @@ pub(crate) fn call(
                     HostState::List(vec![me]),
                 )))
             }
+            _ => None,
+        }
+    } else if class == "Landroid/app/UiModeManager;" {
+        match name {
+            // Standard contrast — 0.0 is the platform default (1.0 is max).
+            "getContrast" => Some(Some(V::F32(0.0))),
+            "getNightMode" => Some(Some(V::I32(1))),
+            "getCurrentModeType" => Some(Some(V::I32(1))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/KeyguardManager;" {
+        match name {
+            // Unlocked interactive session — no keyguard is up.
+            "inKeyguardRestrictedInputMode" | "isKeyguardLocked" | "isDeviceLocked" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/LauncherUserInfo;" {
+        match name {
+            // Primary full user — the only profile this host exposes.
+            "getUserType" => Some(Some(host(
+                vm,
+                "Ljava/lang/String;",
+                HostState::StrBuf("android.os.usertype.full.SYSTEM".into()),
+            ))),
             _ => None,
         }
     } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/") {
@@ -3875,6 +3937,9 @@ pub(crate) fn call(
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
         match name {
+            // No other apps appear or disappear on a single-guest host —
+            // the callback simply never fires.
+            "registerCallback" | "unregisterCallback" => Some(None),
             // Never null per the platform contract. A single-guest runtime
             // has no other installed apps to enumerate, but launchers
             // iterate the result unconditionally (KISS onResume cascade).
@@ -6051,6 +6116,11 @@ pub(crate) fn call(
             | "Landroid/text/ClipboardManager;"
     ) {
         match name {
+            "addPrimaryClipChangedListener" | "removePrimaryClipChangedListener" => {
+                // Clipboard contents only change under host control —
+                // the listener simply never fires.
+                Some(None)
+            }
             "newPlainText" => {
                 let item = new_clip_item(
                     vm,
@@ -6278,6 +6348,108 @@ pub(crate) fn call(
                 }
             }
             _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/hardware/Camera;"
+        || class.starts_with("Landroid/hardware/Camera$")
+        || class == "Landroid/media/CamcorderProfile;"
+    {
+        // Legacy camera1 surface — deprecated but still the backbone of
+        // long-lived camera apps (Open Camera). One virtual back camera,
+        // parameters answering plausible desktop-cam values; actual
+        // frame capture is out of scope like camera2.
+        match (class, name) {
+            ("Landroid/hardware/Camera;", "getNumberOfCameras") => Some(Some(V::I32(1))),
+            ("Landroid/hardware/Camera;", "open") | ("Landroid/hardware/Camera;", "openLegacy") => {
+                Some(Some(host(vm, "Landroid/hardware/Camera;", HostState::Empty)))
+            }
+            ("Landroid/hardware/Camera;", "getParameters") => Some(Some(host(
+                vm,
+                "Landroid/hardware/Camera$Parameters;",
+                HostState::Empty,
+            ))),
+            ("Landroid/hardware/Camera;", "setParameters")
+            | ("Landroid/hardware/Camera;", "startPreview")
+            | ("Landroid/hardware/Camera;", "stopPreview")
+            | ("Landroid/hardware/Camera;", "release")
+            | ("Landroid/hardware/Camera;", "lock")
+            | ("Landroid/hardware/Camera;", "unlock")
+            | ("Landroid/hardware/Camera;", "reconnect")
+            | ("Landroid/hardware/Camera;", "setPreviewDisplay")
+            | ("Landroid/hardware/Camera;", "setPreviewTexture")
+            | ("Landroid/hardware/Camera;", "setDisplayOrientation")
+            | ("Landroid/hardware/Camera;", "setErrorCallback")
+            | ("Landroid/hardware/Camera;", "setPreviewCallback")
+            | ("Landroid/hardware/Camera;", "setPreviewCallbackWithBuffer")
+            | ("Landroid/hardware/Camera;", "addCallbackBuffer")
+            | ("Landroid/hardware/Camera;", "autoFocus")
+            | ("Landroid/hardware/Camera;", "cancelAutoFocus")
+            | ("Landroid/hardware/Camera;", "takePicture") => Some(None),
+            ("Landroid/hardware/Camera$Parameters;", "getPreviewSize")
+            | ("Landroid/hardware/Camera$Parameters;", "getPictureSize") => {
+                let sz = host(vm, "Landroid/hardware/Camera$Size;", HostState::Empty);
+                if let V::Ref(sh) = sz {
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "width", V::I32(1280));
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "height", V::I32(720));
+                }
+                Some(Some(sz))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getSupportedPreviewSizes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedPictureSizes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedVideoSizes") => {
+                let sz = host(vm, "Landroid/hardware/Camera$Size;", HostState::Empty);
+                if let V::Ref(sh) = sz {
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "width", V::I32(1280));
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "height", V::I32(720));
+                }
+                Some(Some(arr(vm, "Landroid/hardware/Camera$Size;", vec![sz])))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getSupportedFocusModes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedFlashModes") => {
+                let mode = jstr(vm, "auto");
+                Some(Some(arr(vm, "Ljava/lang/String;", vec![mode])))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getFocusMode")
+            | ("Landroid/hardware/Camera$Parameters;", "getFlashMode") => {
+                Some(Some(jstr(vm, "auto")))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "flatten") => {
+                Some(Some(jstr(vm, "preview-width=1280;preview-height=720")))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getMaxZoom")
+            | ("Landroid/hardware/Camera$Parameters;", "getMaxNumFocusAreas") => {
+                Some(Some(V::I32(1)))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "isZoomSupported")
+            | ("Landroid/hardware/Camera$Parameters;", "isVideoSnapshotSupported")
+            | ("Landroid/hardware/Camera$Parameters;", "isAutoExposureLockSupported") => {
+                Some(Some(V::I32(0)))
+            }
+            ("Landroid/hardware/Camera$Parameters;", _) => Some(Some(V::Ref(0))),
+            ("Landroid/hardware/Camera$Size;", _) => {
+                // width/height field reads land on pseudo slots via the
+                // generic ifield path; anything else is benign.
+                Some(Some(V::I32(0)))
+            }
+            ("Landroid/hardware/Camera;", "getCameraInfo") => {
+                // Fill the caller's CameraInfo: one back-facing virtual
+                // sensor, no shutter-sound control.
+                if let Some(V::Ref(ih)) = args.get(1).copied() {
+                    if ih != 0 {
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "facing", V::I32(0));
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "orientation", V::I32(90));
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "canDisableShutterSound", V::I32(0));
+                    }
+                }
+                Some(None)
+            }
+            ("Landroid/hardware/Camera$CameraInfo;", "<init>") => Some(None),
+            ("Landroid/media/CamcorderProfile;", "hasProfile") => Some(Some(V::I32(1))),
+            ("Landroid/media/CamcorderProfile;", "get") => Some(Some(host(
+                vm,
+                "Landroid/media/CamcorderProfile;",
+                HostState::Empty,
+            ))),
+            _ => None,
         }
     } else if class == "Landroid/hardware/camera2/CameraManager;"
         || class == "Landroid/hardware/camera2/CameraCharacteristics;"
@@ -8039,6 +8211,140 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class.starts_with("Landroid/media/RouteDiscoveryPreference") {
+        // Media-router discovery preference parcel — values only feed
+        // route scanning on Android, so storing is the whole contract.
+        return Ok(match name {
+            "build" | "create" => Some(Some(host(
+                vm,
+                "Landroid/media/RouteDiscoveryPreference;",
+                HostState::Empty,
+            ))),
+            _ if name.starts_with("set") => Some(Some(V::Ref(this))),
+            _ => None,
+        });
+    }
+    if class.starts_with("Landroid/media/LoudnessCodecController") {
+        // API-35 loudness control — the host renders no audio, so the
+        // controller exists but never applies gain.
+        return Ok(match name {
+            "create" => Some(Some(host(vm, class, HostState::Empty))),
+            _ => Some(None),
+        });
+    }
+    // MediaMetadata / MediaDescription — plain key-value parcels. The
+    // builders accumulate entries on a host map and build() copies them
+    // onto the immutable product; getters read back by key. Media apps
+    // (fossify musicplayer) run their whole library indexing through
+    // this surface.
+    if class == "Landroid/media/MediaMetadata$Builder;" || class == "Landroid/media/MediaDescription$Builder;" {
+        fn bmap(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        return Ok(match name {
+            "<init>" => {
+                if let Some(o) = vm.heap.get_mut(this) {
+                    if let Obj::Host { state, .. } = o {
+                        *state = HostState::Map(Vec::new());
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                let product = if class.contains("MediaMetadata") {
+                    "Landroid/media/MediaMetadata;"
+                } else {
+                    "Landroid/media/MediaDescription;"
+                };
+                let h = host(vm, product, HostState::Map(bmap(vm, this)));
+                Some(Some(h))
+            }
+            _ => {
+                // Every set*/put* overload is (key, value) -> Builder.
+                if name.starts_with("put") || name.starts_with("set") {
+                    let mut m = bmap(vm, this);
+                    let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    m.retain(|(ek, _)| *ek != k);
+                    m.push((k, v));
+                    if let Some(o) = vm.heap.get_mut(this) {
+                        if let Obj::Host { state, .. } = o {
+                            *state = HostState::Map(m);
+                        }
+                    }
+                    Some(Some(V::Ref(this)))
+                } else {
+                    None
+                }
+            }
+        });
+    }
+    if class == "Landroid/media/MediaMetadata;" || class == "Landroid/media/MediaDescription;" {
+        fn mmap(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        fn key_match(vm: &Vm, m: &[(V, V)], want: V) -> Option<V> {
+            let ws = match want {
+                V::Ref(h) if h != 0 => crate::jdk::s(vm, h),
+                _ => None,
+            };
+            m.iter().find(|(k, _)| {
+                let ks = match k {
+                    V::Ref(h) if *h != 0 => crate::jdk::s(vm, *h),
+                    _ => None,
+                };
+                ks.is_some() && ks == ws
+            }).map(|(_, v)| *v)
+        }
+        return Ok(match name {
+            "getText" | "getString" | "getBitmap" | "getRating" | "getMediaId" | "getTitle"
+            | "getSubtitle" | "getDescription" | "getIconBitmap" | "getIconUri" | "getMediaUri" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                // No-arg getters read the canonical key for the field.
+                let lookup = if name.starts_with("get") && args.len() > 1 {
+                    key_match(vm, &mmap(vm, this), k)
+                } else {
+                    let wkey = match name {
+                        "getMediaId" => "android.media.metadata.MEDIA_ID",
+                        "getTitle" => "android.media.metadata.TITLE",
+                        "getSubtitle" => "android.media.metadata.DISPLAY_SUBTITLE",
+                        "getDescription" => "android.media.metadata.DISPLAY_DESCRIPTION",
+                        "getIconUri" | "getMediaUri" => "android.media.metadata.MEDIA_URI",
+                        _ => "",
+                    };
+                    let kh = host(vm, "Ljava/lang/String;", HostState::StrBuf(wkey.into()));
+                    key_match(vm, &mmap(vm, this), kh)
+                };
+                Some(Some(lookup.unwrap_or(V::Ref(0))))
+            }
+            "getLong" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                match key_match(vm, &mmap(vm, this), k) {
+                    Some(V::I64(l)) => Some(Some(V::I64(l))),
+                    Some(V::I32(i)) => Some(Some(V::I64(i as i64))),
+                    _ => Some(Some(V::I64(0))),
+                }
+            }
+            "containsKey" => {
+                let k = args.get(1).copied().unwrap_or(V::Ref(0));
+                Some(Some(V::I32(key_match(vm, &mmap(vm, this), k).is_some() as i32)))
+            }
+            "size" => Some(Some(V::I32(mmap(vm, this).len() as i32))),
+            _ => None,
+        });
+    }
     if class == "Landroid/media/AudioAttributes$Builder;" {
         return Ok(match name {
             "setUsage" | "setContentType" | "setFlags" | "setLegacyStreamType"
@@ -12053,6 +12359,21 @@ fn active_network(vm: &mut Vm, connectivity: V) -> V {
 
 fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
     match (class, name) {
+        ("Landroid/net/wifi/WifiManager;", "createWifiLock") => {
+            // Mint the lock object — ssh/vpn-style apps take one before
+            // long transfers; acquire state is a no-op flag on a desktop
+            // host where the radio never sleeps anyway.
+            Some(Some(host(
+                vm,
+                "Landroid/net/wifi/WifiManager$WifiLock;",
+                HostState::Empty,
+            )))
+        }
+        ("Landroid/net/wifi/WifiManager$WifiLock;", "acquire")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "release")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "setReferenceCounted")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "setWorkSource") => Some(None),
+        ("Landroid/net/wifi/WifiManager$WifiLock;", "isHeld") => Some(Some(V::I32(1))),
         ("Landroid/net/ConnectivityManager;", "getActiveNetwork") => {
             Some(Some(active_network(vm, args[0])))
         }
@@ -12531,6 +12852,24 @@ fn context_call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     Ok(match name {
+        "dispatchKeyEvent" => {
+            // Host-side super implementation — the outer key pipeline
+            // walks the view tree first, then falls back here; forward
+            // to the activity's own onKeyDown/onKeyUp dex virtuals
+            // (KeyEvent.dispatch semantics).
+            let (act, evt) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(a)), Some(V::Ref(e))) => (*a, *e),
+                _ => (0, 0),
+            };
+            if act != 0 && evt != 0 {
+                Some(Some(V::I32(
+                    view::activity_dispatch_key_super(vm, act, evt).map_err(crate::E::Vm)? as i32
+                )))
+            } else {
+                Some(Some(V::I32(0)))
+            }
+        }
+
         "getPackageName" | "getOpPackageName" => {
             let cx = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -13619,6 +13958,8 @@ fn context_call(
         | "sendStickyBroadcast"
         | "registerReceiver"
         | "unregisterReceiver"
+        | "registerDeviceIdChangeListener"
+        | "unregisterDeviceIdChangeListener"
         | "startInstrumentation"
         | "startIntentSender"
         | "startIntentSenderFromChild"
@@ -15530,6 +15871,84 @@ fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let res_id = || -> u32 { i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32 };
     Ok(match name {
+        // `<extra android:name=.. android:type=.. android:value=.. />`
+        // parsing for xml-driven config (shortcut/widget/preference
+        // declarations). The xml-cursor AttributeSet carries string
+        // values; the type attribute picks the conversion, defaulting
+        // to string like the platform.
+        "parseBundleExtra" => {
+            let attrs_h = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let out_h = match args.get(2).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            if attrs_h != 0 && out_h != 0 {
+                let count = match xml::pull_call(
+                    vm,
+                    "Landroid/util/AttributeSet;",
+                    "getAttributeCount",
+                    "()I",
+                    &[V::Ref(attrs_h)],
+                )? {
+                    Some(Some(V::I32(n))) => n.max(0),
+                    _ => 0,
+                };
+                let read = |vm: &mut Vm, want: &str| -> Option<String> {
+                    for i in 0..count {
+                        let nm = match xml::pull_call(
+                            vm,
+                            "Landroid/util/AttributeSet;",
+                            "getAttributeName",
+                            "(I)Ljava/lang/String;",
+                            &[V::Ref(attrs_h), V::I32(i)],
+                        ) {
+                            Ok(Some(Some(V::Ref(sh)))) if sh != 0 => {
+                                vm.heap.str_val(sh).map(|t| t.to_string())
+                            }
+                            _ => None,
+                        };
+                        if nm.as_deref() == Some(want) {
+                            if let Ok(Some(Some(V::Ref(vh)))) = xml::pull_call(
+                                vm,
+                                "Landroid/util/AttributeSet;",
+                                "getAttributeValue",
+                                "(I)Ljava/lang/String;",
+                                &[V::Ref(attrs_h), V::I32(i)],
+                            ) {
+                                if vh != 0 {
+                                    return vm.heap.str_val(vh).map(|t| t.to_string());
+                                }
+                            }
+                        }
+                    }
+                    None
+                };
+                let key = read(vm, "name");
+                let ty = read(vm, "type").unwrap_or_else(|| "string".to_string());
+                let raw = read(vm, "value");
+                if let (Some(k), Some(v)) = (key, raw) {
+                    let kv = jstr(vm, &k);
+                    let val = match ty.as_str() {
+                        "integer" | "int" => {
+                            V::I32(v.trim().parse::<i64>().map(|x| x as i32).unwrap_or(0))
+                        }
+                        "boolean" => {
+                            V::I32(matches!(v.trim(), "true" | "1") as i32)
+                        }
+                        "float" => V::F32(v.trim().parse().unwrap_or(0.0)),
+                        "double" => V::F64(v.trim().parse().unwrap_or(0.0)),
+                        "long" => V::I64(v.trim().parse().unwrap_or(0)),
+                        _ => jstr(vm, &v),
+                    };
+                    map_put(vm, out_h, kv, val);
+                }
+            }
+            Some(None)
+        }
+
         "<init>" => {
             // Resources(AssetManager, DisplayMetrics, Configuration):
             // package contexts mint package-aware AssetManagers; keep the
@@ -18454,6 +18873,15 @@ fn graphics_call(
                     } else {
                         pointf_write(vm, this, 0.0, 0.0);
                     }
+                    Some(None)
+                }
+                "length" => {
+                    let (x, y) = pointf_xy(vm, this);
+                    Some(Some(V::F32((x * x + y * y).sqrt())))
+                }
+                "offset" => {
+                    let (x, y) = pointf_xy(vm, this);
+                    pointf_write(vm, this, x + flt32(args[1]), y + flt32(args[2]));
                     Some(None)
                 }
                 "set" => {

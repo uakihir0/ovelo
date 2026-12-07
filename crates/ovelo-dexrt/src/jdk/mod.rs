@@ -5396,20 +5396,20 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // ----- android.content tree
         "Landroid/content/Context;" => &[OBJ],
         "Landroid/content/ContextWrapper;" => &["Landroid/content/Context;", OBJ],
-        "Landroid/content/ContextThemeWrapper;" => &[
+        "Landroid/view/ContextThemeWrapper;" => &[
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
             OBJ,
         ],
         "Landroid/app/Activity;" => &[
-            "Landroid/content/ContextThemeWrapper;",
+            "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
             OBJ,
         ],
         "Landroid/app/NativeActivity;" => &[
             "Landroid/app/Activity;",
-            "Landroid/content/ContextThemeWrapper;",
+            "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
             OBJ,
@@ -6069,7 +6069,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroidx/fragment/app/FragmentActivity;",
             "Landroidx/activity/ComponentActivity;",
             "Landroid/app/Activity;",
-            "Landroid/content/ContextThemeWrapper;",
+            "Landroid/view/ContextThemeWrapper;",
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",
             OBJ,

@@ -1506,6 +1506,27 @@ fn object_output_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             None
         }
+        "writeInt" | "writeLong" | "writeByte" | "writeShort" | "writeBoolean" => {
+            // DataOutput primitives — big-endian bytes onto the sink,
+            // same channel writeObject uses (keychain keyring encoding).
+            let v = match args.get(1).copied() {
+                Some(V::I32(i)) => i as i64,
+                Some(V::I64(l)) => l,
+                _ => 0,
+            };
+            let bytes: Vec<u8> = match name {
+                "writeLong" => v.to_be_bytes().to_vec(),
+                "writeInt" => (v as i32).to_be_bytes().to_vec(),
+                "writeShort" => (v as i16).to_be_bytes().to_vec(),
+                _ => vec![v as u8],
+            };
+            let arr_v = byte_arr(vm, &bytes);
+            if let Some(sink) = pseudo_get(vm, this, P_DATA) {
+                let write_args = [sink, arr_v, V::I32(0), V::I32(bytes.len() as i32)];
+                let _ = stream_call(vm, "write", &write_args)?;
+            }
+            None
+        }
         "flush" | "close" => {
             if let Some(sink) = pseudo_get(vm, this, P_DATA) {
                 let close_args = [sink];
@@ -1544,6 +1565,46 @@ fn object_input_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
                 Some(shallow_clone_object(vm, h))
             } else {
                 Some(V::Ref(0))
+            }
+        }
+        "readInt" | "readLong" | "readByte" | "readShort" | "readBoolean" | "readUnsignedByte" => {
+            // DataInput primitives — big-endian bytes pulled from the
+            // backing source stream.
+            let width = match name {
+                "readLong" => 8usize,
+                "readInt" => 4,
+                "readShort" => 2,
+                _ => 1,
+            };
+            let mut got = 0i64;
+            if let Some(source) = pseudo_get(vm, this, P_DATA) {
+                let buf = byte_arr(vm, &vec![0u8; width]);
+                let r = stream_call(vm, "read", &[source, buf, V::I32(0), V::I32(width as i32)])?;
+                let n = match r {
+                    Some(Some(V::I32(n))) if n > 0 => n as usize,
+                    _ => 0,
+                };
+                if n == width {
+                    if let V::Ref(bh) = buf {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                            for i in 0..width {
+                                let b = match data.get(i) {
+                                    Some(V::I32(x)) => *x as u8 as i64,
+                                    _ => 0,
+                                };
+                                got = (got << 8) | b;
+                            }
+                        }
+                    }
+                }
+            }
+            match name {
+                "readLong" => Some(V::I64(got)),
+                "readBoolean" => Some(V::I32((got != 0) as i32)),
+                "readByte" => Some(V::I32(got as i8 as i32)),
+                "readShort" => Some(V::I32(got as i16 as i32)),
+                "readUnsignedByte" => Some(V::I32(got as u8 as i32)),
+                _ => Some(V::I32(got as i32)),
             }
         }
         "close" => None,

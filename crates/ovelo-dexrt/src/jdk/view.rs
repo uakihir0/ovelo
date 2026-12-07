@@ -1482,9 +1482,14 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
         || pseudo_get(vm, h, P_RIGHT).is_none();
     if changed {
         if crate::dbg_flag("OVELO_FRAMEDBG") {
+            let par = match pseudo_get(vm, h, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
             eprintln!(
-                "[framedbg] h{h} {} {l},{t},{r},{b}",
-                class_of(vm, V::Ref(h))
+                "[framedbg] h{h} {} {l},{t},{r},{b} parent=h{par} {}",
+                class_of(vm, V::Ref(h)),
+                if par != 0 { class_of(vm, V::Ref(par)) } else { "-".to_string() }
             );
         }
         pseudo_set(vm, h, P_LEFT, V::I32(l));
@@ -6428,6 +6433,11 @@ pub(crate) fn call(
             // measure-invalidate loop in dex code that defensively
             // re-asserts visibility each pass.
             let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            if crate::dbg_flag("OVELO_VISDBG") {
+                if let V::I32(v) = nv {
+                    eprintln!("[visdbg] h{this} {} -> {v}", class_of(vm, V::Ref(this)));
+                }
+            }
             pseudo_set(vm, this, P_VIS, nv);
             if changed {
                 mark_layout_requested(vm, this);
@@ -6964,7 +6974,9 @@ pub(crate) fn call(
                     // content estimate is bind-timing noise (rows oscillate
                     // 8/56/156/204) — adopt the estimate instead so the
                     // collapsed intermediate never reaches layout.
-                    if !children(vm, this).is_empty() {
+                    if std::env::var_os("OVELO_CONTENT_FLOOR").is_some()
+                        && !children(vm, this).is_empty()
+                    {
                         let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                         let est = content_height_estimate(vm, this, 0);
                         if est >= 100 && cur < est / 2 {
@@ -16814,6 +16826,34 @@ fn dispatch_key_inner(
             )?
             .map(|v| i32v(v) != 0)
             .unwrap_or(false))
+}
+
+/// Host-side `Activity.dispatchKeyEvent` super implementation. The
+/// outer key pipeline already walked the view tree before falling back
+/// to the activity, so the super call only needs the KeyEvent.dispatch
+/// fallback: route the event to the activity's own key callbacks
+/// (onKeyDown/onKeyUp dex virtuals). Apps that override dispatchKeyEvent
+/// and defer to super (the common interception pattern) otherwise
+/// swallowed every key — redreader's volume-key scrolling died here.
+pub(crate) fn activity_dispatch_key_super(
+    vm: &mut Vm,
+    activity: u32,
+    evt: u32,
+) -> ovelo_error::Result<bool> {
+    let action = pint(vm, evt, P_KE_ACTION);
+    let code = pint(vm, evt, P_KE_CODE);
+    let (name, sig): (&str, &[&str]) = match action {
+        0 => ("onKeyDown", &["I", "Landroid/view/KeyEvent;"]),
+        1 => ("onKeyUp", &["I", "Landroid/view/KeyEvent;"]),
+        _ => return Ok(false),
+    };
+    if !vm.has_dex_virtual(activity, name, sig) {
+        return Ok(false);
+    }
+    Ok(vm
+        .call_virtual_sig(activity, name, sig, &[V::I32(code), V::Ref(evt)])?
+        .map(|v| i32v(v) != 0)
+        .unwrap_or(false))
 }
 
 fn is_view_animator(vm: &Vm, h: u32) -> bool {

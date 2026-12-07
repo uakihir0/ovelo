@@ -462,6 +462,11 @@ pub struct ManifestInfo {
     pub activities: Vec<String>,
     /// Declared services.
     pub services: Vec<String>,
+    /// Per-service enabled flags parallel to [`Self::services`] —
+    /// `android:enabled="false"` components (appcompat's locales holder
+    /// is the canonical case) must answer PackageManager lookups as
+    /// absent, so the flat name list cannot carry the semantics alone.
+    pub service_enabled: Vec<bool>,
     /// Declared receivers.
     pub receivers: Vec<String>,
     /// Declared providers.
@@ -766,6 +771,8 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     let q = qualify(&info.package, n);
                     cur_service_for_filter = Some(q.clone());
                     info.services.push(q);
+                    info.service_enabled
+                        .push(!matches!(el.android("enabled"), Some(Value::Bool(false))));
                 }
             }
             "receiver" => {

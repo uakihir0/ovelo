@@ -11797,7 +11797,6 @@ dispatch. Next probe: trace methodref resolution for
 `Landroid/content/Context;.createDisplayContext` in osmand's dex
 (check whether a dex shim def exists for it in classes*.dex vs a pure
 methodref), and instrument the invoke-virtual resolution walk result.
-||||||| parent of a0d4ff2f (docs: input exonerated end-to-end — navigate fires per tap (cont.337/384))
 ## cont.337 — input exonerated end-to-end on K-9: navigate() fires per post-nav tap
 Cross-reference investigating.md cont.384: the complete input chain — hit-test,
 gesture coroutines, click, navigate() — verifiably works post-navigation. The
@@ -14802,7 +14801,6 @@ modern feature set (apps then exercise the stubbed WebSettings surface
 as no-ops) — rejected for now because it manufactures support claims
 the rendering surface cannot honor; revisit if a real WKWebView
 bridge ever lands.
-||||||| parent of e4b69eb6 (test(tools): re-pin notes canonical md5 — deterministic render change from fragment-lifecycle fixes (cont.509))
 
 ## cont.509 — notes canonical re-pinned: deterministic render change from the fragment-lifecycle correctness fixes, gates 6/7 + re-pin verified
 
@@ -14835,3 +14833,302 @@ accelerator is required"). The SDK/AVD infrastructure is otherwise in place
 with nested virtualization exposed) running the same AVD; install the APK
 with `adb install`, screenshot the reference behavior, and compare with
 ovelo captures from docs/app-screenshots/.
+||||||| af064492
+
+
+## cont.529 — new-app onboarding round 2: redreader+connectbot clean; key-event super, ContentValues surface, wifi lock
+Catalog expansion with network-heavy apps (redreader, connectbot —
+both booted crash-free out of the box, evidence of runtime maturity)
+surfaced three systemic gaps, all fixed:
+1. **Activity.dispatchKeyEvent super implementation** — the outer key
+   pipeline walks the view tree then falls back to the activity's
+   dispatchKeyEvent virtual; apps overriding it and deferring to super
+   (the standard interception pattern) hit an unimplemented host method
+   and every unconsumed key died — redreader volume-key scrolling was
+   the visible casualty. The super implementation now performs the
+   KeyEvent.dispatch fallback: action-down/up route to the activity's
+   onKeyDown/onKeyUp dex virtuals when present.
+2. **ContentValues joined the string-keyed map surface** — the class
+   had NO host implementation at all (super chain Parcelable→Object);
+   every database-heavy app's CRUD helper stubbed. The Bundle map
+   surface is name-generic enough to cover it verbatim: put* prefix
+   (putNull included), get* prefix typed defaults (getAsInteger
+   contains "Int" etc.), containsKey/size/remove family. Added the
+   copy-constructor semantics to <init> for both classes while here —
+   ContentValues(cv)/Bundle(b) clone the source pairs.
+3. **WifiManager.createWifiLock** + WifiLock acquire/release/isHeld —
+   minted host objects; the router condition was also missing the
+   wifi classes entirely (network_call arms never fired).
+Verification: redreader stubs 11→0 crashes 0, connectbot stubs 3→0
+crashes 0, k9 regression clean, 302 tests pass.
+OPEN LEAF surfaced underneath (documented for the next round):
+appcompat's isAutoStorageOptedIn NPEs on `Boolean.booleanValue()` null
+receiver in EVERY appcompat app's attachBaseContext (redreader 2/2) —
+the static-field caching round-trip
+(sIsAutoStoreLocalesOptedIn = Boolean.valueOf(result) → sput → iget →
+unbox) is the prime suspect: either static writes on library classes
+do not persist, or the iget reads a different field identity. This is
+the same user-visible chain family as #640 (every appcompat activity
+initializes without its attachBaseContext customizations).
+
+## cont.510 — canonical sweep re-pinned for K-9/sudoku/calc: parallel-lane correctness fixes deterministically improved renders; gate-suite-level retry discriminator added
+
+All four canonical captures moved deterministically (each stable across
+the sweep retry AND independent cold boots AND within-boot time
+windows) as the parallel lane's correctness fixes landed
+(fragment-lifecycle owner construction, hideSoftInputFromWindow return
+type, template build completion):
+- K-9 52573374: visually verified — the correct complete welcome
+  screen (logo, tagline, Get started, Import, footer), stable 60s→85s.
+- notes bdb64ae4 (cont.509): correct pristine editor.
+- sudoku 3e5505db: IMPROVEMENT — the spinner overlay is GONE; the
+  board preview now renders with visible digits, meaning board
+  generation completes further than the pinned-era coroutine state.
+  Full main screen correct (Continue Game Puzzle #90, buttons).
+- calc 0dcd8635: correct full calculator layout verified visually.
+Gate hardening: run-all-gates.sh now retries each failing gate once
+and reports PASS-on-retry distinctly (cold-boot nav races and the
+30-80s recomposition delay make every wall-clock gate flaky;
+cont.507/508) — one uniform discriminator instead of per-script hacks.
+
+## cont.535 — guest-catchable NameNotFoundException: the appcompat Boolean leaf closed
+The cont.529 open leaf is resolved, and the mechanism turned out one
+level deeper than the static-field hypothesis: appcompat's
+isAutoStorageOptedIn probes AppLocalesMetadataHolderService through
+PackageManager.getServiceInfo inside a try/catch for
+NameNotFoundException. Apps that do not merge the holder service
+(redreader: the string is literally absent from the merged manifest —
+verified in the binary xml) depend on the lookup THROWING so the catch
+assigns the default; ovelo's lenient fallback minted a bare ServiceInfo
+with null metaData instead, the static cache stayed null, and the
+return-path unboxing NPEd in EVERY appcompat app's attachBaseContext.
+The catch machinery for host throwables already existed — the missing
+piece was expressibility: registered HostCall closures return
+ovelo_error::Result (uncatchable VM faults), while internal builtins
+use the E::Throw channel. But the dispatcher already consumed a
+`host_throw` side-channel after each closure — it just had no public
+arming API. Added Vm::host_throw_builtin (mints the throwable object,
+arms the channel); the CLI's getServiceInfo/getReceiverInfo/
+getActivityInfo miss path now raises a catchable
+NameNotFoundException instead of minting the bare fallback.
+CRITICAL SEMANTIC CORRECTION along the way: direct component-name
+lookups resolve even for enabled=false components — the MATCH_DISABLED
+filtering applies to intent resolution, not explicit ComponentName
+queries. Proof case: camera-core declares MetadataHolderService
+enabled=false in every consumer app, and CameraX initialization
+requires the lookup to succeed — an enabled filter regressed binaryeye
+within minutes of the first version of this fix. The service_enabled
+parse stays in the manifest model for the future intent-resolution
+path but is deliberately unused here.
+Verification: redreader attachBaseContext failures 2→0 with crashes 0,
+binaryeye crashes 0 (camera chain intact), k9/wikipedia/fossify-notes/
+files/connectbot all crash-free, 302 tests pass.
+
+## cont.536 — launcher/camera onboarding: parseBundleExtra cascade + camera1 surface
+Onboarding round 3 (fr.neamar.kiss launcher, Open Camera) — two new
+subsystem families. KISS booted with 3 crashes/51 stubs rooted in one
+systemic gap: Resources.parseBundleExtra (the `<extra android:name/
+type/value>` xml-config parser) was unimplemented — 39 hits inside the
+inflation chain and the launcher layout died inflating custom views.
+Implemented with the xml-cursor AttributeSet backing (typed value
+conversion per android:type, string default). Cascade effect: crashes
+3→0 AND stubs 51→1 in a single fix — the crash had masked how much of
+the boot path depended on it.
+Open Camera booted crash-free out of the box but with 70 stubs against
+the legacy camera1 API — still the backbone of long-lived camera apps.
+Implemented the surface as one virtual back camera: getNumberOfCameras/
+open/getParameters(+Size 1280x720 through the object-field channel)/
+getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
+family. stubs 70→2 (OrientationEventListener sensor registration and
+KeyguardManager remain — narrow).
+Verification: kiss/opencamera/k9 crash-free, 302 tests pass.
+
+## cont.511 — full gate suite 7/7 green on re-pinned canonicals with detector v4: no retries needed
+
+run-all-gates.sh on the re-pinned HEAD: canonical-sweep 4/4 exact
+(K-9 52573374, sudoku 3e5505db, calc 0dcd8635, notes bdb64ae4),
+typing (detector v4), del, backspace, selection, notes-typing,
+notes-persist — all PASS on first attempts, exit 0. dexrt 302/302,
+framework 26/26. The suite is now robust to the two known flake
+sources (cold-boot nav races, 30-80s recomposition delay) via the
+gate-level retry discriminator, and detector v4 reads both layout
+generations correctly.
+
+### Character.codePointCount static CharSequence overload + user/launcher/keyguard surface (cont.529)
+
+The static `Character.codePointCount(CharSequence, int, int)` utility —
+distinct from the String instance method that already existed — was
+unimplemented; KISS launcher's label processing stubbed through it 11
+times per boot. Implemented with surrogate-pair counting over the
+charsequence content. Same batch closed the residual surface the
+parseBundleExtra cascade exposed: `UserManager.getSerialNumberForUser`
+(stable nonzero serial for user-keyed caches), `LauncherApps.register/unregisterCallback`
+(no-op — nothing installs or removes on a single-guest host),
+`LauncherUserInfo.getUserType` (`android.os.usertype.full.SYSTEM`),
+`UiModeManager.getContrast/getNightMode/getCurrentModeType` (standard
+values), `KeyguardManager.inKeyguardRestrictedInputMode/isKeyguardLocked`
+(unlocked session). The ui-mode/keyguard arms had been drafted during the
+camera1 batch but never actually landed in the merged commit — redrafted
+here. KISS is fully clean: zero crashes, zero stubs.
+
+### Media metadata surface + serialization primitives + ContextThemeWrapper package fix (cont.530)
+
+Two new families onboarded — fossify musicplayer (media session) and
+OpenKeychain (crypto) — exposing three systemic gaps:
+
+1. **Wrong framework package**: the hierarchy tables catalogued
+   `ContextThemeWrapper` under `android.content` — the real package is
+   `android.view`. Method invocations typed at the real package missed
+   routing entirely (keychain's `getTheme` stubbed, cascading into the
+   onCreate NPE family). All internal references were table-only, so the
+   string was corrected outright.
+
+2. **Media metadata/description builders absent**: `MediaMetadata$Builder`
+   and `MediaDescription$Builder` — the entire library-indexing surface
+   of media apps — are now host-map-backed key-value parcels with
+   builder copy-on-build semantics and typed getters. Musicplayer stubs
+   296 → 4.
+
+3. **ObjectInputStream/ObjectOutputStream data primitives**: `readInt`/
+   `writeInt` and the byte/short/long/boolean family now move big-endian
+   bytes through the backing stream — keychain's keyring encoding path.
+   Keychain stubs 40 → 0.
+
+Plus the absorb layer: `MediaSession.setQueue/setQueueTitle/setExtras`,
+`PointF.length/offset`, `Thread.getThreadGroup`, `LoudnessCodecController`
+(API-35 shell), `NfcAdapter` (hardwareless but non-null adapter object).
+
+**Open leaf (cont.531)**: keychain still dies in onCreate with an NPE
+whose receiver chain is now stub-free — next probe: TRACE_THROW around
+the onCreate crash to find which null guest object dereferences. The
+`registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
+musicplayer are one-off niche APIs.
+
+## cont.512 — SecureRandom.getInstance census unit fixed (dexrt 303); K-9 autodiscovery's next leaf is compose coroutine abandonment
+
+**Census unit (fixed):** the cont.507-era probe showed K-9's
+"Looking up configuration…" autodiscovery spinner persisting ~135s with
+`STUBDBG` reporting 12 hits of the
+`Ljava/security/SecureRandom;.getInstance(Ljava/lang/String;)` stub.
+`jdk/collect.rs` now implements `getInstance`/`getInstanceStrong` as an
+os-entropy-mixed host object (the algorithm argument is a provider
+selection detail upstream; here every secure random is the same host
+entropy source). Regression test
+`secure_random_get_instance_returns_working_host_object` is failing-first
+valid: pre-fix the dispatch returned a null (`Some(None)`) which fails
+the test's `Some(Some(V::Ref(_)))` pattern. dexrt 302 → **303/303**.
+
+**Verification probe** (script /tmp/k9next.txt = nav + type test@example.com
++ Next tap; `OVELO_KEYDBG=1 OVELO_STUBDBG=1`, capture at +75s):
+
+- the SecureRandom stub hits are **gone** (12 → 0).
+- the spinner still persists; capture /tmp/k9sr.png shows
+  "Looking up configuration…" unchanged.
+- `STUBDBG` still shows one
+  `Thread$UncaughtExceptionHandler.uncaughtException` hit — a worker
+  thread dies.
+
+**The dying exception is now identified** (`OVELO_TRACE_THROW=1` probe,
+/tmp/k9tt.log, 46 recomposition-related throws):
+
+```
+[throw] Lkotlin/ResultKt;.throwOnFailure +0009 -> guest throwable
+  Landroidx/compose/runtime/ForgottenCoroutineScopeException;:
+  "The coroutine scope left the composition"
+[throw] Landroidx/compose/runtime/Recomposer$recompositionRunner$2$2;.invokeSuspend +0642
+[throw] Landroidx/compose/runtime/SnapshotStateKt__ProduceStateKt$produceState$1$1;.invokeSuspend +0069
+[throw] Lkotlinx/coroutines/flow/SafeFlow;.collect — the autodiscovery
+  flow collection dies inside produceState
+```
+
+`ForgottenCoroutineScopeException` is thrown by the recomposer into
+composition-owned coroutines when the composition scope is abandoned;
+on Android it is control flow absorbed by the coroutine machinery. Here
+it propagates through `BaseContinuationImpl.resumeWith` to uncaught,
+killing the worker and with it the entire autodiscovery chain — the
+same composition/coroutine-abandonment family as the cont.507
+composition-starvation leaf (sleepers never re-enter ready;
+recomposition batched 30-80s late). **Deferred to the parallel lane
+with exact evidence**: post-fix acceptance = the flow collection in
+`produceState` either completes (autodiscovery error screen for
+example.com within seconds) or is cancelled with an absorbed
+`CancellationException` — never uncaught. The K-9 probe script
+/tmp/k9next.txt + `OVELO_TRACE_THROW=1` reproduces in ~80s.
+
+**What is NOT the blocker any more**: SecureRandom (fixed above). TLS
+entropy, DNS, and socket paths have not been reached yet — the chain
+dies in coroutine machinery before any network I/O.
+### Clipboard listener + media-controller/route-discovery residuals (cont.532)
+
+Second onboarding round of the session — org.tasks (Room/SQLite-heavy)
+booted **fully clean on first contact** (zero crashes, zero stubs), the
+clearest compounding-maturity signal yet: the ContentValues, theme,
+metadata and serialization fixes each removed failure classes before
+this app ever ran. florisboard (IME family) needed only
+`ClipboardManager.add/removePrimaryClipChangedListener` — absorbed as
+never-firing since clipboard contents only change under host control.
+musicplayer's residual one-offs closed: `MediaController.getQueue/
+getQueueTitle/getPlaybackState/getMetadata` (empty queue, null
+metadata), `MediaSession.setMediaButtonBroadcastReceiver` absorb,
+`RouteDiscoveryPreference` builder shell, and the API-34
+`registerDeviceIdChangeListener` absorb. All three apps now boot with
+zero crashes and zero stubs.
+
+### Clipboard listener + media-controller/route-discovery residuals (cont.532)
+
+Second onboarding round of the session — org.tasks (Room/SQLite-heavy)
+booted fully clean on first contact (zero crashes, zero stubs), the
+clearest compounding-maturity signal yet: the ContentValues, theme,
+metadata and serialization fixes each removed failure classes before
+this app ever ran. florisboard (IME family) needed only
+ClipboardManager.add/removePrimaryClipChangedListener — absorbed as
+never-firing since clipboard contents only change under host control.
+musicplayer residual one-offs closed: MediaController.getQueue/
+getQueueTitle/getPlaybackState/getMetadata (empty queue, null
+metadata), MediaSession.setMediaButtonBroadcastReceiver absorb,
+RouteDiscoveryPreference builder shell, and the API-34
+registerDeviceIdChangeListener absorb. All three apps now boot with
+zero crashes and zero stubs.
+
+## cont.513 — hot-method census regenerated on current main (K-9 boot window)
+
+`OVELO_MCOUNT=1` boot census (no input script, `OVELO_PICKER_CANCEL=1`,
+log /tmp/k9census.log) on post-cont.512 main. Top of table:
+
+```
+ 57682 Ljava/lang/Object;.getClass()Ljava/lang/Class;
+ 19711 Ljava/lang/Object;.<init>()V
+  9536 Lsun/misc/Unsafe;.getObjectVolatile + ConcurrentHashMap.k machinery
+  8946 Lkotlin/jvm/internal/Intrinsics;.areEqual
+  7534 Ljava/lang/Object;.equals
+  7060 Ljava/lang/String;.charAt(I)C
+  5805 SlotWriter.groupIndexToAddress (+getCapacity 3587, dataIndexToDataAddress 3110)
+  5088 ClassBasedDeclarationContainer.getJClass  (reflection cluster)
+  4545 ktor ParserKt.getJavaObjectType
+  3784 StackTraceElement.getClassName  (cont.328 anomaly persists)
+```
+
+Analysis against census-unit criteria (implementable host surface,
+outside parallel-owned coroutine/dispatch machinery):
+
+- `Object.getClass`/`charAt`/`equals`/`hashCode`/`areEqual` are already
+  host-builtins with O(1) bodies (jdk/mod.rs:2940, lang.rs:865) — the
+  remaining cost is interpreter dispatch itself, which is architecture,
+  not a census unit.
+- `SlotWriter.*` is compose guest code (gapbuffer internals) — correct
+  as-is; acceleration would mean reimplementing compose internals on
+  the host, forbidden by the no-reimplementation spirit.
+- The `StackTraceElement.getClassName` hotness is faithful guest
+  behavior: kotlin-reflect's `KClassExtKt.getFullName` parses the
+  throwing stack trace to derive class names — real Android pays this
+  too. `fillInStackTrace` already captures once at construction
+  (lang.rs:4878). No host defect exposed.
+- Stub surface on the deep K-9 probe remains a single entry
+  (`UncaughtExceptionHandler.uncaughtException` — a death report, not
+  implementable surface).
+
+Conclusion: the implementable-stub census is dry on the K-9 lane; the
+next census-driven unit must come from a different app's boot window
+(tasks.org / Material Files / sudoku MCOUNT+STUBDBG sweep, queued).
+This cycle's census unit was SecureRandom.getInstance (cont.512,
+dexrt 303).

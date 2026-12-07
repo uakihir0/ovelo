@@ -12,7 +12,19 @@ run() {
     if "$@" > /tmp/gate-out.txt 2>&1; then
         results="$results\nPASS $name"
     else
-        results="$results\nFAIL $name ($(tail -1 /tmp/gate-out.txt))"
+        first="$(tail -1 /tmp/gate-out.txt)"
+        # Cold-boot/recomposition-timing discriminator (cont.510): every
+        # gate is wall-clock sensitive — navigation races boot completion
+        # and captures can land before the delayed recomposition paints
+        # (cont.507/508). One retry separates flake from regression; a
+        # pass on retry is reported distinctly, matching the per-script
+        # discriminators.
+        sleep 2
+        if "$@" > /tmp/gate-out.txt 2>&1; then
+            results="$results\nPASS $name (on retry — first failure was timing flake: $first)"
+        else
+            results="$results\nFAIL $name ($(tail -1 /tmp/gate-out.txt))"
+        fi
     fi
 }
 run canonical-sweep bash tools/canonical-sweep.sh

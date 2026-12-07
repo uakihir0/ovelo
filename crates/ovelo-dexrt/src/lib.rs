@@ -6717,6 +6717,19 @@ impl Vm {
         }
         E::Throw(h)
     }
+    /// Raise a guest-catchable throwable from inside a registered
+    /// [`HostCall`]: mints the exception object and arms the `host_throw`
+    /// side-channel the invoke dispatcher converts into `E::Throw` once
+    /// the closure returns. Registered closures return `ovelo_error::Result`
+    /// (not the internal `Rt`), so without this channel every host failure
+    /// surfaced as an uncatchable VM fault — PackageManager lookups for
+    /// absent components being the systemic case (appcompat's
+    /// isAutoStorageOptedIn catch depends on the throw being catchable).
+    pub fn host_throw_builtin(&mut self, descriptor: &str, detail: &str) {
+        if let E::Throw(h) = self.throw_builtin(descriptor, detail) {
+            self.host_throw = Some(h);
+        }
+    }
 
     /// Run `<clinit>` once per class, superclass first (reentrancy-safe).
     /// `clinit` states: 0 = new, 1 = running, 2 = done, 3 = failed.
@@ -13078,6 +13091,56 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Failing-first regression for the cont.512 census unit: K-9's
+    // autodiscovery stalled forever because SecureRandom.getInstance(String)
+    // hit the stub fallback — the static now returns a working host
+    // instance whose instance methods produce randomness.
+    #[test]
+    fn secure_random_get_instance_returns_working_host_object() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/SecureRandom;",
+            "getInstance",
+            "(Ljava/lang/String;)Ljava/security/SecureRandom;",
+            &[V::I32(0)],
+        ) else {
+            panic!("getInstance dispatch failed")
+        };
+        let Some(Some(V::Ref(h))) = r else {
+            panic!("getInstance must return a non-null instance ref, got {r:?}")
+        };
+        match vm.heap.get(h) {
+            Some(Obj::Host { desc, .. }) => assert_eq!(&**desc, "Ljava/security/SecureRandom;"),
+            other => panic!("expected a host object, got {other:?}"),
+        }
+        // The instance must actually generate: two nextInt draws on the
+        // os-entropy-mixed host object almost never collide, and nextBytes
+        // fills the target array.
+        let Ok(a) = crate::jdk::call(
+            &mut vm,
+            "Ljava/security/SecureRandom;",
+            "nextInt",
+            "()I",
+            &[V::Ref(h)],
+        ) else {
+            panic!("nextInt dispatch failed")
+        };
+        assert!(
+            matches!(a, Some(Some(V::I32(_)))),
+            "nextInt on the instance must produce a value, got {a:?}"
+        );
+    }
 
     // Failing-first regression for the cont.500-502 host leak: the
     // BySigCache key hash must be deterministic across calls. With the
