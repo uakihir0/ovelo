@@ -5433,3 +5433,27 @@ NEXT: (a) log lengths at InputStreamReader construction vs final download
 sizes; (b) audit read([C) dispatch for wrapper readers hitting the -1
 fallback mid-chain; (c) check whether the update chain starts parsing before
 stream close (coroutine ordering).
+
+## cont.571 — 2026-12-07 DETERMINISM RESTORED + map-key insight
+
+Full-error capture: identical diff5 sha256 error reproduced verbatim across
+runs with full fastpaths — SAME key '1795199469786' (diff keys persist across
+days, entry.json content is stable). The variance seen earlier came from
+DIFFERENT configs (NOKEY variants) and possibly republished/mirror inputs —
+treat the core corruption as DETERMINISTIC, not a race. The 'version'-missing
+run remains unexplained (possibly different mirror input — mirrors serve
+inconsistent states; log mirror URLs per attempt next probe).
+Structural insight: in kotlinx, MAP KEYS (the 13-digit diff timestamps) do
+NOT go through consumeKeyString — they use consumeString. consumeKeyString
+is only for CLASS FIELD keys (name/sha256/size/numPackages). The deterministic
+loss of the sha256 FIELD for diff5 means consumeKeyString misreads after the
+preceding map-key/value consumption — interaction between the two paths via
+shared lexer position state. Positions: diff5 key at byte 914, its sha256
+string spans ~976-1040 — the 1024 boundary coincidence is UNCONFIRMED as a
+mechanism (Chars reader verified exact, no caps anywhere in the chain).
+NEXT: trace ACTUAL stream-keys + positions for the first ~60 consumeKeyString
+invocations (extend OVELO_KSER_TRACE stream branch like the string branch)
+and diff against ground truth positions printed in the cont.567 notes
+(entry.json key map: 1 timestamp,29 version,47 maxAge,61 index,71 name,
+97 sha256,175 size,193 numPackages,215 diffs,225 first-diff-key...).
+The first divergence pinpoints the exact operation corrupting state.
