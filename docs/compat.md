@@ -14449,3 +14449,11 @@ fragment-lifecycle work causes no interaction regressions. Parallel
 lane still mid-debug on the coroutine collector resumption leaf
 (their cont.512-515) — composition starvation and long-press selection
 remain gated on that landing; re-probes are ready.
+
+## cont.506 — sudoku leak verification: byte-flat, warmup-only initial growth
+
+Sudoku (the third census app): frame 7860→8220 every bin byte-identical
+(b16=340344, b32=21127, b256=18140, live ~528MB flat). The frame
+120→7860 growth (+13..+301 across bins) is one-time warmup (glyph and
+layout caches) — no ongoing leak. All three representative apps now
+verified byte-flat post-fix.
