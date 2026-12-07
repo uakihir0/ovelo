@@ -4189,7 +4189,8 @@ impl Vm {
         REG_RANGES.with(|rr| {
             for (ptr, len) in rr.borrow().iter().copied() {
                 let base = ptr as *const usize;
-                for wi in 0..len {
+                let words = len * std::mem::size_of::<V>() / 8;
+                for wi in 0..words {
                     // SAFETY: registered ranges are live Vec backing
                     // stores; removal happens before the Vec drops, and
                     // collection cannot interleave (single-threaded).

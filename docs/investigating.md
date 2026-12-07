@@ -5599,3 +5599,14 @@ dex Frame.regs is a Vec<V> — heap-backed, NOT on the coroutine stack —
 the conservative Boehm scan can never see register contents. Suspended
 coroutines' register-only references are invisible to GC. RUNNING:
 NOGC+NO_AOT long probe — if parse+write completes clean, GC confirmed.
+
+## cont.580 — register-scan fix insufficient; quantum-suspension bisect
+
+Register backing scan implemented (REG_RANGES + RAII guard, word-count
+corrected — V spans multiple usize). Tests 305/305. Corruption PERSISTS
+(MissingField 'name' in Permission/FileV2, varying positions) — either other
+Rust-heap state (args arrays, temporaries) still unscanned, or GC is not the
+mechanism at all. Force-yield quantum exists (OVELO_WORKER_QUANTUM, default
+100k steps) — parse coroutine suspends constantly mid-parse. RUNNING: quantum
+=999999999 probe — corruption vanishing implicates suspension (GC-exposure or
+suspend/resume state corruption); persisting means neither.
