@@ -4587,3 +4587,29 @@ execution is real. THIS IS THE MOST LIKELY EXPLANATION for all the
 genuine content mismatch inside schema equality — next probe must
 then be value-level: compare the two keysets' serialized bytes (write
 path) bit-for-bit; differences pinpoint the exact diverging field.
+
+cont.499: AOT exonerated — OVELO_NO_AOT=1 run shows identical failure
+(3 cannot-encrypt) AND identical trace shape (kr3 equals hook fires 3x,
+wq3 keyData equals NEVER fires). So the missing keyData equals invoke
+is real execution behavior, not an AOT/measurement artifact, and the
+inequality reproduces in pure interpretation. Remaining explanation
+space narrowed to: (1) kr3's dex xm2.equals executes but never reaches
+the keyData schema comparison — the getClass identity check inside
+xm2.equals is the ONLY gate before schema equality: verify directly
+whether the two kr3 getClass results compare if-eq — class mirrors are
+interned+GC-rooted so this SHOULD pass, but the fast-path getClass on
+dex instances must return the interned mirror — VERIFY with a targeted
+hook on getClass returns for kr3 receivers (print handle pairs);
+(2) resolve_virtual for equals starting at kr3 fails to find xm2.equals
+— because xm2.equals is declared on the ABSTRACT base — check whether
+find/resolve scans abstract-class virtual methods correctly (the scan
+requires m.code_off != 0 — xm2.equals has code — should pass);
+(3) the schema equality reads keyData as null on one side (one-null
+comparison fails without invoking equals) — possible if the PARSE-side
+keyData write uses a different key than 0x4b0e — eqdbg showed parsed
+keys DO carry 0x4b0e — but verify whether schema equality reads the
+SAME canonical id — the schema's compiled offset comes from reflection
+on the generated class while parse writes come from the same schema —
+consistent in theory. FASTEST next probe: instrument inside invoke
+handler for kr3-receiver equals — print resolution outcome (which loc
+or builtin) — decisive for (2) vs (1).
