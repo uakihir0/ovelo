@@ -14064,3 +14064,14 @@ resolves through the graphics table. antennapod boots zero-stub across
 6 consecutive runs (previously ~50% showed 2-3 getState stubs); k9 and
 wikipedia regressions clean; 300 tests pass. This leaf affected every
 interface method implemented via framework-superclass inheritance.
+
+cont.338 — camera capabilities array type bug (phyphox regression surfaced)
+
+CameraCharacteristics.get branched capability-list keys to an empty
+int-array — but minted it as arr("[I") which is the NESTED type [[I.
+phyphox's DepthInput.isAvailable check-casts to [I and died with
+ClassCastException — surfaced now because the interface-resolution fix
+(let alone direct invocation depth) reaches this path reliably. Empty
+or not, check-cast validates the array type. Fixed to arr("I").
+phyphox boots clean; 47-app census otherwise shows only the known
+binaryeye/translator structural crashers.

@@ -6324,7 +6324,7 @@ pub(crate) fn call(
                 if kn.contains("capabilities") || kn.contains("available_") && kn.ends_with("s") {
                     // Empty capability set: no depth output, no raw — the
                     // virtual torch exposes flash only.
-                    Some(Some(arr(vm, "[I", vec![])))
+                    Some(Some(arr(vm, "I", vec![])))
                 } else {
                     Some(Some(super::boxed_integer(vm, 10)))
                 }
