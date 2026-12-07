@@ -1900,6 +1900,10 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::Empty,
             ))),
+            // Registration is system-dialer plumbing the host does not
+            // have — absorbed so VoIP setup paths complete (linphone).
+            "registerPhoneAccount" | "unregisterPhoneAccount" => Some(None),
+            "isInCall" | "isInManagedCall" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/accounts/Account;" {
@@ -2983,6 +2987,133 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/RouteDiscoveryPreference")
     {
         audio_call(vm, class, name, args)?
+    } else if class.starts_with("Landroid/security/keystore/KeyGenParameterSpec") {
+        // Key-generation parameter parcel — the builder accumulates
+        // constraints and build() freezes them onto the spec. The values
+        // only constrain key generation inside the hardware keystore on
+        // Android; here they are informational, so storing is the whole
+        // contract (linphone/aegis AndroidKeyStore setup paths).
+        let this = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        fn spec_map(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        fn spec_get(vm: &Vm, h: u32, key: &str) -> Option<V> {
+            let kh = crate::jdk::jstr;
+            let _ = kh;
+            spec_map(vm, h)
+                .into_iter()
+                .find(|(k, _)| {
+                    matches!(k, V::Ref(kh) if *kh != 0 && crate::jdk::s(vm, *kh).as_deref() == Some(key))
+                })
+                .map(|(_, v)| v)
+        }
+        match name {
+            "<init>" => {
+                if class.ends_with("$Builder;") {
+                    if let Some(o) = vm.heap.get_mut(this) {
+                        if let Obj::Host { state, .. } = o {
+                            *state = HostState::Map(Vec::new());
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                let h = host(
+                    vm,
+                    "Landroid/security/keystore/KeyGenParameterSpec;",
+                    HostState::Map(spec_map(vm, this)),
+                );
+                Some(Some(h))
+            }
+            "getKeySize" => Some(Some(
+                spec_get(vm, this, "keySize").unwrap_or(V::I32(-1)),
+            )),
+            "isUserAuthenticationRequired" | "getUserAuthenticationType" => {
+                Some(Some(V::I32(0)))
+            }
+            _ if name.starts_with("get") => {
+                // Parcel getters read the same-name key the builder stored;
+                // absent entries use the platform defaults (empty array,
+                // false, zero).
+                let raw = name.trim_start_matches("get");
+                let key = raw
+                    .char_indices()
+                    .next()
+                    .map(|(i, c)| format!("{}{}", c.to_lowercase(), &raw[i + c.len_utf8()..]))
+                    .unwrap_or_default();
+                match spec_get(vm, this, &key) {
+                    Some(v) => Some(Some(v)),
+                    _ => Some(Some(V::Ref(0))),
+                }
+            }
+            _ if class.ends_with("$Builder;") && name.starts_with("set") => {
+                let mut m = spec_map(vm, this);
+                let raw = name.trim_start_matches("set");
+                let key = raw
+                    .char_indices()
+                    .next()
+                    .map(|(i, c)| format!("{}{}", c.to_lowercase(), &raw[i + c.len_utf8()..]))
+                    .unwrap_or_default();
+                let kh = host(vm, "Ljava/lang/String;", HostState::StrBuf(key));
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let khh = match kh {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                m.retain(|(ek, _)| {
+                    !matches!(ek, V::Ref(h2) if *h2 != 0 && crate::jdk::s(vm, *h2) == crate::jdk::s(vm, khh))
+                });
+                m.push((kh, v));
+                if let Some(o) = vm.heap.get_mut(this) {
+                    if let Obj::Host { state, .. } = o {
+                        *state = HostState::Map(m);
+                    }
+                }
+                Some(Some(V::Ref(this)))
+            }
+            _ => None,
+        }
+    } else if class.starts_with("Landroid/telecom/") {
+        let this = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        // Telecom registration parcels — account handles only feed the
+        // system dialer on Android, so builders carry and products freeze.
+        match name {
+            "builder" => Some(Some(host(
+                vm,
+                "Landroid/telecom/PhoneAccount$Builder;",
+                HostState::Empty,
+            ))),
+            "registerPhoneAccount" | "unregisterPhoneAccount" | "registerConnectionManager"
+            | "isInCall" | "isInManagedCall" => {
+                if name.starts_with("is") {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
+            "build" | "create" => Some(Some(host(vm, class, HostState::Empty))),
+            _ if name.starts_with("set") || name == "<init>" => {
+                if name == "<init>" {
+                    Some(None)
+                } else {
+                    Some(Some(V::Ref(this)))
+                }
+            }
+            _ => None,
+        }
     } else if class == "Landroid/nfc/NfcAdapter;" {
         match name {
             // No NFC hardware — but hand out an adapter object so callers
@@ -3359,6 +3490,7 @@ pub(crate) fn call(
         match name {
             // Standard contrast — 0.0 is the platform default (1.0 is max).
             "getContrast" => Some(Some(V::F32(0.0))),
+            "setApplicationNightMode" | "setNightMode" | "setNightModeCustomType" => Some(None),
             "getNightMode" => Some(Some(V::I32(1))),
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,
@@ -12958,14 +13090,21 @@ fn context_call(
             Some(None)
         }
         "getApplicationContext" | "getApplication" => Some(Some(app_object(vm))),
-        "getBaseContext" => Some(Some(
-            args.first()
+        "getBaseContext" => {
+            let r = args
+                .first()
                 .and_then(|a| match a {
                     V::Ref(h) => pseudo_get(vm, *h, view::P_CONTEXT),
                     _ => None,
                 })
-                .unwrap_or(args[0]),
-        )),
+                .unwrap_or(args[0]);
+            if crate::dbg_flag("OVELO_BASEDBG") {
+                let tc = class_of(vm, args[0]);
+                let rc = class_of(vm, r);
+                eprintln!("[basedbg] {tc} h{:?} -> {rc} {:?}", args.first(), r);
+            }
+            Some(Some(r))
+        }
         "getApplicationInfo" => Some(Some(app_info(vm))),
         "getActivityInfo" => {
             // Per-component ActivityInfo: name/packageName plus the

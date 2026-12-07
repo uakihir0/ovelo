@@ -6492,12 +6492,42 @@ pub(crate) fn call(
         // these are null on real Android unless the app set one.
         "getTransformationMethod" => Some(Some(V::Ref(0))),
         "getStateListAnimator" => Some(Some(V::Ref(0))),
-        // pseudo-backed when set through the host setter, null otherwise —
-        // both beat the cont.520-class shell that passed non-null checks
-        // with no content (Material Files census hit ×5).
-        "getBackground" => Some(Some(
-            pseudo_get(vm, this, P_BACKGROUND_DRAWABLE).unwrap_or(V::Ref(0)),
-        )),
+        // pseudo-backed when set through the host setter; otherwise lazily
+        // materialize the inflation-time `android:background` attr into a
+        // real memoized drawable — real Android inflates backgrounds into
+        // live objects, and guests dereference them (voicerecorder
+        // RecorderFragment.v NPE, cont.525). Null only when no background
+        // exists at all.
+        "getBackground" => {
+            if let Some(v) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
+                Some(Some(v))
+            } else {
+                let materialized = attr_find(vm, this, "background").map(|av| {
+                    let color = color_v(vm, av);
+                    let d = match color {
+                        Some(c) => {
+                            let d = host(vm, "Landroid/graphics/drawable/ColorDrawable;", HostState::Empty);
+                            if let V::Ref(dh) = d {
+                                pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(c));
+                            }
+                            d
+                        }
+                        None => {
+                            let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                            if let (V::Ref(dh), V::I32(id)) = (d, av) {
+                                if id > 0 {
+                                    pseudo_set(vm, dh, P_BGRES, V::I32(id));
+                                }
+                            }
+                            d
+                        }
+                    };
+                    pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, d);
+                    d
+                });
+                Some(Some(materialized.unwrap_or(V::Ref(0))))
+            }
+        }
         // Views here carry no scroll/scale/rotation transform, so the
         // faithful matrix is identity — which is exactly what a fresh
         // host Matrix reads as (mat_read defaults, gfx.rs). The shell
@@ -8578,6 +8608,13 @@ pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
     } else {
         ctx
     };
+    if crate::dbg_flag("OVELO_INFLDBG") {
+        eprintln!(
+            "[infldbg] inflate_res {res_id:#x} ctx={} cur_act=h{}",
+            class_of(vm, ctx),
+            vm.cur_activity
+        );
+    }
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -8655,7 +8692,18 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         };
         eprintln!("[viewdbg] toolbar ctor attrs: {names:?}");
     }
-    let h = try_construct_view(vm, &desc, ctx, attrs).unwrap_or_else(|| {
+    // FragmentContainerView's public constructors throw UOE by design
+    // whenever the attrs carry android:name — real Android never uses
+    // them during inflation (the fragment-aware factory invokes the
+    // internal FragmentManager-taking ctor). ovelo's static-fragment
+    // machinery re-reads the real attrs after construction, so the ctor
+    // itself runs attribute-free (aegis MainActivity onCreate chain).
+    let ctor_attrs = if desc == "Landroidx/fragment/app/FragmentContainerView;" {
+        V::Ref(0)
+    } else {
+        attrs
+    };
+    let h = try_construct_view(vm, &desc, ctx, ctor_attrs).unwrap_or_else(|| {
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] make_view_named {desc} -> host stub");
         }
@@ -21960,6 +22008,13 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 if i32v(v) != 0 {
                     pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
                 }
+                // super(base) — the host constructor replaces the whole
+                // chain, so the base context must be recorded here or
+                // getBaseContext() walks to null and androidx fragment
+                // inflation throws "must be within a FragmentActivity".
+                if let Some(base) = a.get(1).copied() {
+                    pseudo_set(vm, cx, P_CONTEXT, base);
+                }
             }
             Ok(None)
         })) as HostCall,
@@ -22082,6 +22137,63 @@ mod tests {
         assert!(
             matches!(id, Some(Some(V::I32(1)))),
             "an untransformed view's matrix must read as identity, got {id:?}"
+        );
+    }
+
+    // Failing-first regression for cont.525: voicerecorder's
+    // RecorderFragment.v() NPEs dereferencing getBackground() because the
+    // XML-inflated `android:background` never materializes into a drawable
+    // object — inflation records the attr but no setter ever runs. Real
+    // Android answers a live drawable here.
+    #[test]
+    fn getbackground_materializes_inflation_background_attr() {
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        // No background anywhere: null is the faithful real-Android answer.
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getBackground",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(v)],
+        ) else {
+            panic!("getBackground dispatch failed")
+        };
+        assert!(
+            matches!(r, Some(Some(V::Ref(0)))),
+            "view without background must answer null, got {r:?}"
+        );
+        // Record an inflation-time android:background color attr the way the
+        // inflater does (P_ATTRS string-keyed map).
+        let key = jstr(&mut vm, "background");
+        let map = vm.alloc_host("Ljava/util/HashMap;", HostState::Map(vec![(key, V::I32(0xFF112233u32 as i32))]));
+        pseudo_set(&mut vm, v, P_ATTRS, V::Ref(map));
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getBackground",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(v)],
+        ) else {
+            panic!("getBackground dispatch failed")
+        };
+        let Some(Some(V::Ref(d))) = r else {
+            panic!("inflated background must materialize a drawable, got {r:?}")
+        };
+        assert!(d != 0, "inflated background must be non-null");
+        // Memoized: a second call returns the same object.
+        let Ok(r2) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getBackground",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(v)],
+        ) else {
+            panic!("getBackground dispatch failed")
+        };
+        assert!(
+            matches!(r2, Some(Some(V::Ref(d2))) if d2 == d),
+            "getBackground must be stable across calls, got {r2:?}"
         );
     }
 

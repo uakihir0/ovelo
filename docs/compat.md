@@ -15102,3 +15102,169 @@ Interactive census (input-scripted flows, not just boot):
   Post-fix verification: 20 → **0**. Other hits are faithful defaults.
 - **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
   (opaque IBinder token, low harm).
+
+## cont.525 — voicerecorder zero-byte recordings root-caused upstream of MediaRecorder: the recording flow dies in RecorderFragment NPEs before any audio API is reached
+
+Follow-up on the zero-length recording rows (cont.519/520). Static read of the
+MediaRecorder host implementation showed `stop`/`release` DO finalize through
+`finish_media_recording` (android.rs:9213) — writes a silent WAV of the correct
+recorded duration, transcoding to AAC-in-m4a via host `afconvert` with a raw-WAV
+fallback, so a completed recording can never be zero bytes. Yet every file in
+`Music/Recordings/` IS zero bytes (verified on disk:
+`ls -la ~/.ovelo/store/shared-storage/emulated/0/Music/Recordings/*.m4a` → all
+size 0 across many runs). Resolution: the recording flow never reaches
+MediaRecorder at all.
+
+Evidence (`OVELO_TRACE_THROW=1 ./target/debug/ovelo run org.fossify.voicerecorder`):
+
+```
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.v()V +002c ->
+  Ljava/lang/NullPointerException;: null receiver calling Ljava/lang/Object;.getClass
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.s()V +0000 -> NPE (same)
+[throw] Lorg/fossify/voicerecorder/activities/MainActivity;.onResume()V +016f -> NPE (same)
+callback onResume crashed: DEX_UNSUPPORTED [dex_exec] dexrt.exception.uncaught:
+  Ljava/lang/NullPointerException;
+[throw] RecorderFragment;.onAttachedToWindow()V +0003 -> NPE (same)
+[throw] PlayerFragment;.A()V +006e / .onAttachedToWindow()V +000c -> NPE (same)
+```
+
+The `MainActivity.onResume` crash is fatal to the whole flow: fragments attach
+but their setup methods throw on a virtual call against a null receiver —
+consistent with a view/binding lookup returning null (findViewById miss or a
+stub-typed object failing an instanceof/null check upstream). Both visible
+fragments (Recorder AND Player) hit the same null-receiver family, suggesting
+one shared missing prerequisite rather than fragment-specific bugs.
+
+Additional boot-surface throws observed (all app-tolerated):
+- `PackageManager$NameNotFoundException: org.fossify.thankyou` ×2 — correct
+  faithful behavior (the thank-you app genuinely is not installed).
+- `ClassNotFoundException: Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl;`
+  in `Lv22;.<clinit>` — kotlin-reflect is not bundled; the kotlinx reflection
+  fallback path. Tolerated by the app but worth a census note.
+- `RuntimeException: EmojiCompat font provider not available on this device`
+  in `Lbj0;.run` — known font-provider gap, tolerated.
+
+Also corrected an earlier misread: input-script taps DID fire in earlier probes
+but `[keydbg] script` lines only print for key events, not taps — the "no input
+lines" reading was an instrumentation-coverage artifact, not missing input.
+
+**Open leaf** (next unit candidate): identify the null receiver in
+`RecorderFragment.v()+002c` — needs dex disassembly at those offsets; the prime
+suspects are findViewById returning null for an inflated-but-unmapped id or a
+`getXxx()` stub returning null where the app expects non-null. Once fixed, the
+zero-byte recording question can be re-probed end-to-end (the finalize path is
+already implemented and ready).
+
+## cont.526 — RecorderFragment NPE root-caused and fixed: getBackground now materializes inflation-time background attrs (dexrt 308)
+
+The cont.525 null-receiver leaf fully resolved by dex disassembly
+(`cargo run -p ovelo-dex --example disasmq` — prebuilt example covers method
+filtering): `RecorderFragment.v()+002c` dereferences the result of
+`View.getBackground()` — `mutate()`/`setColorFilter` on the toggle button's
+inflated background. ovelo's inflater records `android:background` into the
+view's attr map for the paint pipeline but never materialized a drawable
+object, so getBackground answered null and the fragment setup crashed before
+wiring any recording logic. Both visible fragments plus MainActivity.onResume
+died to the same leaf, which is why recordings never reached MediaRecorder and
+every output file stayed zero bytes.
+
+Fix (view.rs getBackground arm): pseudo-backed value first (host setter path);
+otherwise lazily materialize the inflation attr — ColorDrawable with
+P_DRAW_COLOR when the attr resolves to a color, generic Drawable carrying
+P_BGRES when it is an unresolved resource reference — memoized into
+P_BACKGROUND_DRAWABLE so repeated calls are identity-stable. Null only when no
+background exists at all (faithful real-Android answer, verified in-test).
+
+Failing-first test `getbackground_materializes_inflation_background_attr`:
+pre-fix "inflated background must be non-null" FAIL → post-fix PASS;
+dexrt **308/308**, framework 26/26.
+
+Behavioral verification (`OVELO_TRACE_THROW=1` boot, exact evidence):
+- pre-fix: `RecorderFragment.v/s/onAttachedToWindow`, `PlayerFragment.A`,
+  `MainActivity.onResume` all NPE-crash, onResume reported "crashed".
+- post-fix: zero RecorderFragment/PlayerFragment/onResume throws; the
+  recording flow now STARTS — mic tap engages a live session with the timer
+  counting (capture: 00:45 mid-recording, cancel/pause/confirm buttons
+  rendered). Remaining boot throws are the app-tolerated set
+  (`Lnv0;.G` NPE ×4 — amplitude-visualizer family, under investigation),
+  plus the known thank-you/kotlin-reflect/EmojiCompat tolerance noises.
+- zero-byte finalize still open: confirm taps during the session did not
+  stop the recording in two probes — under investigation whether input
+  timing (interpreter-late session start) or a confirm-path defect.
+### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
+
+Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
+setup surface — KeyGenParameterSpec/Builder is now a name-keyed parcel
+with builder accumulation, build-freeze, and defaulted getters. Telecom
+registration parcels (PhoneAccount$Builder) got the same shell. linphone
+framework stubs 50 → 3 (the remainder is the linphone-core native SDK,
+structural like every JNI family).
+
+The ContextThemeWrapper (Context, int) host constructor never recorded
+its base context — super(base) vanishes when the host replaces the whole
+constructor chain — so getBaseContext() walked to null and androidx
+fragment inflation threw "must be within a FragmentActivity". Fixed by
+recording the base in P_CONTEXT alongside the theme id. Deeper aegis
+leaf documented: some appcompat inflation wrappers are rooted at the
+Application rather than the dispatching activity (basedbg evidence:
+handles 1162/3631 chain to AegisApplication while later ones correctly
+reach IntroActivity) — the application-rooted chain can never satisfy
+the FragmentActivity walk. Next probe: who mints application-rooted
+appcompat wrappers during startup (creation-site trace). The env-gated
+OVELO_BASEDBG trace flag ships in this commit for that.
+
+### TelecomManager registration absorb + UiModeManager night-mode (cont.534)
+
+linphone framework-tail closure: registerPhoneAccount/unregister absorb
+(no system dialer exists), isInCall family false, UiModeManager
+setApplicationNightMode absorb, PhoneAccount.builder static mints.
+linphone now reports zero framework stubs — the only residuals are the
+linphone-core native SDK methods, structural to every JNI-family app.
+Note the branch-ordering trap: an exact-class TelecomManager dispatch at
+the top of android.rs shadows any later prefix branch — new absorbs for
+an exactly-dispatched class belong in the exact branch.
+
+### FragmentContainerView ctor trap — inflation semantics corrected (cont.535)
+
+The "must be within a FragmentActivity" UnsupportedOperationException is
+thrown UNCONDITIONALLY by FragmentContainerView's public constructors
+whenever attrs carry android:name — it is not a context-chain check at
+all (verified against androidx source). Real Android never runs those
+constructors during inflation: the fragment-aware factory invokes the
+internal (Context, AttributeSet, FragmentManager) ctor. ovelo's inflater
+now constructs FragmentContainerView attribute-free — the static-fragment
+machinery re-reads the real attrs afterward — eliminating the UOE chain
+for every modern statically-declared fragment. aegis verification: all
+FragmentContainerView/fragment exceptions gone (the earlier
+ContextThemeWrapper base recording and instanceof theories were
+disproven by the androidx source — the base-chain fix stays because it
+is semantically correct regardless).
+
+**Remaining aegis leaf (cont.536)**: MainActivity.onCreate +00b8 still
+NPEs on `iput EntryAdapter._codeGroupSize` — receiver null with no
+antecedent throws in the trace. The adapter construction either returns
+null silently or the write targets a different object. Next probe:
+METHDBG on EntryAdapter.<init> to confirm the ctor runs and returns.
+Shipped debug flags: OVELO_BASEDBG (getBaseContext chain), OVELO_INFLDBG
+(inflation ctx class).
+
+### aegis EntryAdapter leaf — field-trace evidence (cont.536 narrowed)
+
+TRACE_FIELD=_adapter is decisive: EntryListView._adapter on the inflated
+fragment (obj 1943) is NEVER written — no iput executes — yet the
+inflation machinery reports performCreate/onCreate = Ok and onViewCreated
+= ok. MainActivity then reads _adapter directly (same-package field
+access compiles to iget/iput) and NPEs writing _codeGroupSize on the
+null adapter. The write path itself is healthy: IntroActivity._adapter
+IS written on the same boot. Conclusion: the fragment's overridden
+onCreate body silently does not execute even though the host-dispatched
+lifecycle call reports success. Leading hypotheses for next probe:
+(1) performCreate exists in this androidx version but its internal
+virtual onCreate dispatch misses the override — check whether
+EntryAdapter.<init> EVER runs (METHDBG=EntryAdapter produced zero lines,
+consistent with the body never executing); (2) the EntryAdapter ctor
+throws and the performCreate error is swallowed by the fallback path
+in inflate_static_fragment (the fallback re-calls plain onCreate — a
+double-invocation smell in its own right). Probe order: METHDBG on
+EntryListView.onCreate itself, then TRACE_THROW filtered to the
+fragment lifecycle window.
