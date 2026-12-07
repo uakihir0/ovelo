@@ -13944,4 +13944,27 @@ SHARES the root with their StateFlow conflation timing. NOTE the
 frame-clock angle: compose timeouts often count FRAMEs not wall ms —
 the choreographer pump cadence in this runtime may dilate gesture
 time badly, which would exactly produce hold-length-dependent flakiness.
+## cont.486 — 4000ms hold changes nothing: long-press is dead-not-dilated; boundary of the coroutine domain reached
+
+selU probe (holdms 4000 — new primitive, 8x the long-press timeout):
+readback still "abcdefghX", caret never moved, zero range-selection
+events. Timeout DILATION is dead as a theory — 8x overrun produces no
+long-press behavior at all. Either coroutine delay() never fires in
+the gesture detector, or the detector coroutine never runs. Notably
+the 4000ms hold did not even resolve as a caret-moving tap on release
+while the 1400ms hold did once (selS) — gesture resolution is
+inconsistent in a way only the coroutine scheduler's internals explain.
+This leaf is now firmly inside the coroutine-resumption/timing domain
+the parallel session owns (investigating.md cont.460-470: StateFlow
+slot timing, resumption nesting, dispatcher analysis). Per the
+no-duplication rule, further long-press work is COORDINATED not
+independent: the dex-side chain is fully decoded and exonerated up to
+the apply point (cont.478-482); what remains is whether the gesture
+coroutine machinery delivers timeouts and events — their territory.
+PIVOTING to non-coroutine census/dexrt work. When their coroutine
+fixes land, re-verify with: selmid script — success = range
+updateSelection event post-hold and word replacement on type.
+Artifacts of this arc, all committed: paint-churn root fix (cont.483,
+the session's major win), word BreakIterator fidelity fix (cont.474),
+holdms primitive, updateSelection logging, full apply-chain decode.
 
