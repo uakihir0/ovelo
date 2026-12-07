@@ -4601,3 +4601,37 @@ target circle — sensor quaternion path uses the fixed getRotationMatrixFromVec
 unote FLAT→rendering (toolbar + note content, minor layout overlap remains);
 tickerwidget BLACK-SURFACE→rendering (dark-theme UI + bottom nav); buses/contacts/
 cryptopass unchanged (no regressions). Evidence: docs/app-screenshots/floatfix-validation-*/.
+
+## cont.601 — F-Droid post-merge parse-slowness bisect (2026-12-08)
+
+Post-merge end-to-end re-verification of the F-Droid index sync surfaced a
+severe slowdown: probes on the current binary (post reflection-fixes,
+generational handles, float fixes, CharBuffer optimization) ran 70+ cpu-minutes
+after the 76MB index download without the write phase starting, whereas the
+Dec-6 pre-merge binary completed end-to-end in ~34 minutes wall.
+
+Evidence gathered:
+- Download phase completes and caches: cache/db4d498b… is the full
+  76,750,556-byte index-v2.json (byte-identical to source, verified earlier).
+- Write phase CAN happen on the current binary: fdroid_db grew 0→65MB over
+  17min in one cycle — then rolled back when a duplicate sweep-launched
+  fdroid instance (same shared data dir!) contending on the same sqlite file
+  was killed. Lesson: NEVER run two fdroid instances concurrently — the
+  per-app data dir is shared and sqlite locking serializes/conflicts.
+- Parse-phase memory climbs monotonically (2.4→7.5GB over ~50min) — samples
+  show dominance in Vm::invoke_inner (genuine dex execution, not GC-scan
+  stalls). Either the parse is genuinely progressing (huge object graph) or
+  looping.
+- Regression window: reflection fixes (real getConstructors + constructor
+  mirrors with P_METH), review fixes, generational handles, float-bits fixes,
+  CharBuffer optimization.
+- Generational-handle concern: 8-bit generation wraps after 256 slot reuses —
+  hot slots in a million-allocation parse cycle fast; a stale handle surviving
+  256 generations of its slot becomes valid again — type confusion returns
+  probabilistically. UNVERIFIED.
+
+Decisive experiment running: relaunched with OVELO_GCLEGACY=1 (generation
+handles off) at 15:03. If the sync completes in ~35min wall, generational
+handles are implicated and the wraparound/perf mechanism needs fixing; if it
+also stalls, the reflection-fix window is implicated instead.
+
