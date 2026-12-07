@@ -5204,3 +5204,32 @@ and print/inspect whether a setVisibility registration exists; probe with a
 print inside the host-found branch. NOTE the ancestor-walk fix (cont.559)
 is still correct and necessary for appcompat-typed receivers (keepassdx
 OverflowMenuButton) — it just isn't sufficient for the fossify case.
+
+## cont.563 — VISIBILITY LEAF RESOLVED AS PHANTOM: the bridge already handles it
+
+ROOT-CAUSE ANSWER to cont.562's mystery: guest.rs:1438 registers
+hosts_named closures for setVisibility("(I)V") on 10 framework classes
+(View, ViewGroup, TextView, Button, LinearLayout, FrameLayout,
+RelativeLayout, AbsoluteLayout, ScrollView, HorizontalScrollView). The
+closure is CORRECT: pseudo_sets P_VIS, updates ui.views visibility and
+invalidates. host_named matches subclass call sites via assignable
+(ImageView-typed calls hit the View registration). THE ZERO ARM PRINTS
+WERE BENIGN — calls resolve through the bridge closure before jdk::call,
+so the view.rs arm correctly never runs. The entire visdbg-zero-hits
+evidence chain (cont.553-557) was measuring the wrong success signal:
+visibility was never broken for these classes. IMPLICATIONS:
+1. The kp-series visual artifacts attributed to visibility are NOT a
+   setVisibility dispatch failure — measure-collapse (resolution prime
+   suspect) is back as the explanation for overlay/crushed-layout artifacts.
+2. The ancestor-walk host-supers fallback (cont.559) is still correct and
+   necessary for classes OUTSIDE the registered 10 (e.g. appcompat-only
+   or widget classes not in the list) — the view.rs arm path remains the
+   fallback of record.
+3. REMAINING minor gaps in the bridge closure vs the arm: no
+   changed-shortcircuit (every setVisibility invalidates — possible
+   measure-invalidate loop feeding, see view.rs:6431 comment) and no
+   mark_layout_requested — worth aligning the closure with the arm's
+   semantics, but neither explains visual artifacts.
+RECOMMEND parallel STOP the visibility line and refocus on the
+measure-collapse resolution leaf; the unlock-screen artifacts need
+re-attribution.
