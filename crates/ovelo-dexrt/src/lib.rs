@@ -7598,8 +7598,17 @@ impl Vm {
                         }
                     }
                 }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner try class={class}");
+                }
                 if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                        eprintln!("[visdbg] exact-owner HIT");
+                    }
                     return Ok(r);
+                }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner NONE");
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
