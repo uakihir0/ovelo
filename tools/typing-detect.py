@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Bright-column detector for typed text in a K-9 email-field capture.
 
-Counts bright pixels in the typed-text tail region (x195-420, y394-406).
-Threshold 30. Calibrated in cont.299 against ground-truth captures: typed 158,
-welcome-screen furniture 0, get-started 8. v1 was void — see cont.299.
-Recalibrated cont.496 after the measure-correctness fixes (78482bab, c7fdadd4,
-80519ac0) shifted the field layout upward — the old y406-418 window now lands
-on the welcome screen's Get-started button band. v3 calibration: typed 100,
-welcome 8, empty field 0."""
+v4 (cont.508): two layout generations exist in this runtime because the
+delayed recomposition relayouts the onboarding screen — pre-recomposition
+the typed text sits at y494-512, post-recomposition at y405-423 (capture
+coords). The scan covers both bands from the text-start x100, threshold 100.
+v3 (x195-420, y394-406) silently missed everything: x195 starts mid-string
+for short inputs, and neither band matched a generation — captures with the
+full typed string visible measured 0-7 and screen_hint then misread the
+text pixels as the welcome band. v4 calibration on ground-truth captures:
+typed pre-recomp 205, typed post-recomp 205-495, empty field 52, so
+threshold 100 separates with >2x margin both ways."""
 import sys
 import zlib
 
@@ -64,19 +67,19 @@ def png_rows(path):
 
 
 def bright_columns(path):
-    """v3 (cont.496): bright PIXEL count in x195-420, y394-406 — the typed
-    text tail region after the measure fixes shifted the layout upward.
-    v2 used y406-418, now the welcome Get-started button band (false PASS).
-    Calibrated: typed 100, welcome 8, empty field 0."""
+    """v4 (cont.508): bright PIXEL count across both layout generations —
+    x100-430, y405-423 (post-recomposition text position) plus y494-512
+    (pre-recomposition position). Calibrated: typed 205-495, empty 52."""
     w, h, ch, rows = png_rows(path)
     n = 0
-    for y in range(394, 406):
-        if y >= h:
-            break
-        for x in range(195, 420):
-            o = x * ch
-            if ch >= 3 and rows[y][o] + rows[y][o + 1] + rows[y][o + 2] > 420:
-                n += 1
+    for y0, y1 in ((405, 423), (494, 512)):
+        for y in range(y0, y1):
+            if y >= h:
+                break
+            for x in range(100, 430):
+                o = x * ch
+                if ch >= 3 and rows[y][o] + rows[y][o + 1] + rows[y][o + 2] > 420:
+                    n += 1
     return n
 
 
@@ -108,4 +111,4 @@ if __name__ == "__main__":
         sys.exit(0)
     n = bright_columns(sys.argv[1] if len(sys.argv) < 3 else sys.argv[-1])
     print(n)
-    sys.exit(0 if n >= 30 else 1)
+    sys.exit(0 if n >= 100 else 1)
