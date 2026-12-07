@@ -13836,4 +13836,31 @@ NEXT concrete steps, ordered:
   (c) if confirmed: the root fix is the composition capture staleness
       — the same root as every other capture-dependent path — no
       selection-specific fix will be legitimate.
+## cont.482 — manager construction count is exactly ONE: bifurcation is not instance duplication; rememberUpdatedState semantics is the refined suspect
+
+selQ probe (MTRACE TextFieldSelectionManager.<init>, full
+type+hold+type-X scenario): exactly ONE construction — h72785 inside
+CoreTextField — across the whole run. This matches upstream design
+(the manager is a remember{}ed object) and KILLS the naive zombie
+duplicate-instance theory. Refined theory: upstream compose wires
+callbacks through rememberUpdatedState so the remembered manager
+always invokes the LATEST lambda; the update write is a snapshot state
+write consumed lazily. In this runtime, if that updated-state write
+does not propagate (the same capture/visibility starvation family),
+the manager forever invokes the FIRST-generation captured lambda —
+which closes over first-generation internals — and the selection
+apply lands in a dead generation even though the manager instance is
+canonical. VERIFY NEXT (static): read CoreTextField's construction of
+the manager — whether the onValueChange field is wired directly or
+through a mutable-state indirection (rememberUpdatedState lowering),
+and whether a per-recomposition write to that indirection exists in
+the dex. If the indirection exists, the leaf is exactly the visibility
+of that one state write — measurable by MTRACE on the indirection's
+setValue vs getValue handles. ALSO NOTE for probe methodology: all
+MTRACE runs are minutes-slow and scramble event ordering (cont.481
+observation) — the paint-churn/perf leaf (cont.472) is now the
+highest-leverage meta-target: fixing input-starvation-level repaint
+churn would make every subsequent probe faster and cleaner, quite
+apart from its user-facing value. Pivoting there next while this
+theory is queued for verification.
 
