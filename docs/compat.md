@@ -13970,4 +13970,34 @@ completes the caret-machinery verification matrix: tap positioning
 dependent open leaf is the long-press selection path alone, blocked
 on coroutine gesture-timeout resumption (parallel session domain,
 cont.486/488).
+## cont.490 — selection layout-chain statically decoded: remember-stable state + snapshot reads; bifurcation theories dead; probe blocked behind coroutine leaf
+
+Androguard decode of the selection handle layout-resolution chain
+(K-9 classes.dex):
+- TextFieldSelectionManager.getHandlePosition reads this.state
+  (plain field) -> LegacyTextFieldState.getLayoutResult() ->
+  layoutResultState.getValue() — a ParcelableSnapshotMutableState
+  snapshot read — then proxy.value/multiParagraph plain fields.
+- manager.state is written in exactly ONE place dex-wide:
+  BasicTextKt.CoreTextField.
+- LegacyTextFieldState is constructed in exactly ONE place:
+  CoreTextField, inside a textbook remember{} pattern (composer
+  cache sentinel check guarding construction, updateRememberedValue
+  after construction) — the same remember machinery already proven
+  working by the manager singleton observation (cont.482).
+- No setLayoutResult method exists; writes go through the state
+  object's setValue — read in the measure pass
+  (CoreTextField$8$1$1.measure) and in getLayoutResult.
+
+Consequences: object-bifurcation theories at the state/manager level
+are dead — the design is a stable singleton chain with snapshot-state
+reads, and remember is proven machinery. The residual staleness
+question is empirical runtime-only: at long-press time does
+getLayoutResult() yield a layout whose multiParagraph has real data —
+a snapshot-visibility-timing or degenerate-measure question. Both
+branches are testable ONLY once the long-press gesture actually fires
+— which is blocked on the coroutine gesture-timeout leaf owned by the
+parallel session (cont.486/488). No further static discrimination is
+available; the discriminating probe (MTRACE the getLayoutResult read
+during a live long-press) is queued behind their resumption fix.
 
