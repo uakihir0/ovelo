@@ -5047,3 +5047,19 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
   fallback fired. Not a simple reflection bug; the qb6-injecting factory
   path is the investigation target. Also note h0 passes NULL (const/4 0)
   as the parameter array — the runtime already treats that as empty.
+
+## cont.524 — 2026-12-07 fossify contacts is pure-compose; layout deltas catalogued
+
+- fossify contacts v13 ships ZERO XML layouts — the entire UI is compose.
+  The FAB-position and row-artifact divergences are therefore compose
+  measure/layout fidelity issues, not XML attribute handling. Evidence:
+  docs/app-screenshots/org.fossify.contacts-2026-12-07-detail.jpg
+- Current render: search bar + rows (Ada/Test with avatars) + both FABs +
+  bottom nav all present — close to correct. Remaining deltas vs real
+  Android: (1) white rectangular artifact overlapping rows right-of-center,
+  (2) fast-scroller letters "A T" floating at right edge mid-row instead of
+  in a side index rail, (3) row heights compressed with divider overlap,
+  (4) "+" FAB renders grey instead of accent-tinted.
+- Android SDK emulator infrastructure confirmed present on the VM
+  (~/Library/Android/sdk, AVDs ovelo-hvf/ovelo-test) — booting for the
+  user's requested emulator-comparison baseline.
