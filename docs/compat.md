@@ -15575,3 +15575,22 @@ unparseable formats. Failing-first test
 `media_scan_duration_reads_mp4_container_not_bitrate_guess` — pre-fix the
 heuristic answers ~11ms for the synthetic file, post-fix the exact
 mvhd-derived 30037ms. dexrt **314/314**.
+
+## cont.532 — calendar day-view glyph overlap narrowed: advance-width failure hypothesis + empty day-grid observation
+
+Re-inspection of docs/captures/calendar-day-view.png with fresh eyes: the
+title reads "December 9 (?)" where the parenthesized day-of-week span renders
+as 2-3 glyphs **superimposed at one x position** — the signature of a
+glyph-advance failure (every glyph advancing 0px piles them at the same
+origin), not a text-content bug. The rest of the title ("December 9 (") uses
+the default typeface correctly, so the failure is specific to whatever
+typeface span fossify applies to the weekday portion — plausibly a
+`Typeface.create`/font-family resolution gap feeding zeroed advance widths.
+Narrowed hypothesis for whoever picks up the cosmetic pass; not DateFormat-
+or content-related (the parens content IS the weekday abbreviation).
+
+Second observation in the same capture: the day-view body renders empty
+except a small circle at vertical center — real Android shows the hourly
+grid lines even with zero events. Missing-grid is either a custom-view
+canvas fidelity gap or a measure/visibility leaf; uninvestigated, documented
+here so it does not get lost behind the cosmetic title item.
