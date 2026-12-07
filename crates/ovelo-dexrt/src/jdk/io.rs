@@ -3425,6 +3425,23 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     V::I32(0)
                 })
             }
+            // Static convenience reads: browsers/editors slurp small
+            // config files wholesale through these rather than streaming.
+            // readAllBytes mirrors newInputStream's backing read but hands
+            // the bytes to the guest directly as [B.
+            "readAllBytes" => {
+                let bytes = path_at(0)
+                    .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
+                    .unwrap_or_default();
+                Some(arr(vm, "B", bytes.iter().map(|&x| V::I32(x as i32)).collect()))
+            }
+            "size" => {
+                let n = path_at(0)
+                    .and_then(|p| std::fs::metadata(fspath(vm, &p)).ok())
+                    .map(|m| m.len() as i64)
+                    .unwrap_or(0);
+                Some(V::I64(n))
+            }
             "newInputStream" => {
                 let bytes = path_at(0)
                     .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
