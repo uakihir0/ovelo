@@ -1444,12 +1444,23 @@ impl GuestUi {
                 // AOSP short-circuit: re-asserting unchanged visibility
                 // must not invalidate — dex code defensively re-asserts
                 // visibility each measure pass, feeding an
-                // invalidate-measure loop (view.rs arm semantics).
+                // invalidate-measure loop (view.rs arm semantics). The
+                // skip is only sound when the HOST side already agrees —
+                // VM-internal writers (update_adapter_empty_state) set
+                // P_VIS directly without reaching ui.views, so comparing
+                // P_VIS alone would strand the host view in a stale
+                // visibility state forever.
+                let rc = ui.views.get(&this).cloned();
+                let host_agrees = rc
+                    .as_ref()
+                    .map(|rc| rc.borrow().view().visibility == vis)
+                    .unwrap_or(false);
                 let unchanged = ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_VIS)
-                    == Some(V::I32(vis));
+                    == Some(V::I32(vis))
+                    && host_agrees;
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
                 if !unchanged {
-                    if let Some(rc) = ui.views.get(&this).cloned() {
+                    if let Some(rc) = rc {
                         let mut g = rc.borrow_mut();
                         g.view_mut().visibility = vis;
                         g.view_mut().invalidate();
