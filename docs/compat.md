@@ -13985,4 +13985,21 @@ coroutine/timeout machinery first (parallel session's domain), then
 re-verify caret+selection behavior with the now-fast probe pipeline.
 All session work committed through cont.486; gates 6/6 green; dexrt
 299/299; framework 26/26.
+## cont.488 — host event loop exonerated for gesture-timeout starvation: continuous 60Hz beat confirmed in code
+
+Checked whether the host event loop parks on OS events during a static
+hold (which would starve coroutine timeout expiry): NO —
+ovelo-host/event_loop.rs uses ControlFlow::WaitUntil re-armed to +16ms
+on EVERY about_to_wait beat — the loop wakes at ~60Hz continuously
+with no input, the vsync hook (guest pump/drain) runs each beat, and
+choreographer frame callbacks carry wall-clock dues drained by the
+pump. Host-side scheduling infrastructure is structurally sound:
+postDelayed dues honored (lib.rs:3654 enqueue_runnable_delayed vs
+jdk::now_ms in drain), frame callbacks due-scheduled with a 16ms floor
+(view.rs:4484). The gesture-timeout leaf is therefore upstream of the
+host loop: how dex kotlinx/compose coroutine delay() resolves into
+these host primitives (or fails to) — the coroutine machinery domain
+the parallel session owns. Elimination recorded so their investigation
+does not re-check the host loop. Everything else this segment is
+committed; gates 6/6; dexrt 299/299; framework 26/26.
 
