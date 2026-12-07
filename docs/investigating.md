@@ -4895,3 +4895,12 @@ docs/compat.md. Just pushed: utf16 unit-count unification (36 sites,
 encode_utf16().count() -> utf16_units().len()); 35 complex encode_utf16
 sites remain (collect/nth/map chains — output encoding paths, lower
 priority since escape chars never reach them in practice).
+
+cont.513 (sweep classifier calibration): the first-pass crop
+(620,140,990,800) caught window chrome/shadow — blank white windows
+read var~750 falsely "rendered". Tightened to interior (665,200,945,750)
+and added mean-brightness classification: var>100 RENDERED; var low +
+mean<30 BLACK-SURFACE (game/GL not drawing — distinct failure class
+from WHITE-BLANK compose-leaf). Ground truth: jotdown white-blank var=0
+interior; S.N.A.K.E uniform black (GL surface class). Finalizer at
+/Users/devin/sweep-finalize.py — run when sweep-results.txt completes.
