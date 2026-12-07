@@ -13792,4 +13792,48 @@ stale positions (repeated sel 6/6 events post-hold) — recreation
 churn loses session-local caret state; re-offer is NOT a viable fix
 even if the write landed — the restartInput mechanism must fire
 properly instead.
+## cont.481 — full apply-chain decoded: onValueChange captured-lambda apply is the leaf; caret never even moves on long-press
+
+Static chain decode complete (androguard):
+1. access$updateSelection-jSglsI8 descriptor:
+   (manager, TextFieldValue, J position, Z, Z, SelectionAdjustment, Z,
+   HapticFeedbackType)J — COMPUTES and RETURNS the packed selection;
+   writes only toolbar/handle flags. THE CALLER applies the result.
+2. Long-press entry: touchSelectionObserver$1.onStart — gates on
+   TextLayoutResultProxy.isPositionOnText: TRUE path runs the
+   word-selection updateSelection; FALSE path builds a COLLAPSED
+   selection at the press offset. Both converge on
+   `onValueChange.invoke` — the apply — where onValueChange is a
+   Function1 field captured into the TextFieldSelectionManager AT
+   COMPOSITION TIME.
+3. BEHAVIORAL FACT sharpening the leaf (selM): after mid-word hold at
+   x76 on abcdefgh, X appended as "abcdefghX" — the caret NEVER even
+   MOVED to the press point. Since even the collapsed path would move
+   the caret (a visible, notification-producing change), the failure
+   is in the SHARED apply pipeline: either onValueChange.invoke never
+   runs, or it runs against a stale captured state. The prime suspect
+   is now precisely the captured Function1 / manager-instance
+   bifurcation (cont.356-364 family): the manager reads layout lazily
+   (explaining correct resolution inputs even if the manager itself is
+   a stale generation — same-text geometry is invariant) while its
+   captured onValueChange writes to the generation it was created
+   with, invisible to the live input session.
+4. Probe obstruction note: MTRACE-instrumented selP showed the
+   state-sync notifications LAGGING keystrokes badly (sel 3/3-4/4
+   reported after 8 chars typed) — the sync chain is asynchronous and
+   minutes-deep under instrumentation. Timing-scrambled probes cannot
+   cleanly capture the post-hold window; future selection probes need
+   longer inter-event gaps (3000ms+) or lighter filters.
+NEXT concrete steps, ordered:
+  (a) MTRACE constructor counts of TextFieldSelectionManager during a
+      plain typing run — if >1 generation exists and the gesture path
+      uses the first, bifurcation confirmed structurally.
+  (b) trace whether onValueChange.invoke fires at all post-hold:
+      filter the Function1 invoke is impractical, but the downstream
+      state-write (LegacyTextFieldState value mutation or the edit
+      consumer) can be filtered — find the concrete receiver class of
+      the lambda by reading CoreTextField's manager construction site.
+  (c) if confirmed: the root fix is the composition capture staleness
+      — the same root as every other capture-dependent path — no
+      selection-specific fix will be legitimate.
 
