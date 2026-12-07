@@ -8895,8 +8895,17 @@ fn inflate_static_fragment(
         ],
         &[ctx, attrs, V::Ref(0)],
     );
-    let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-    let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    if let V::Ref(acth) = ctx {
+        wire_fragment_host(vm, frag, acth);
+    }
+    let ra = vm.call_virtual(frag, "performAttach", &[]);
+    if ra.is_err() {
+        let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
+    }
+    let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+    if rc.is_err() {
+        let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    }
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
     }
@@ -8925,6 +8934,9 @@ fn inflate_static_fragment(
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
         let ovc = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        if ovc.is_ok() {
+            pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
+        }
         if crate::dbg_flag("OVELO_FRAGDBG") {
             match &ovc {
                 Ok(_) => eprintln!("[fragdbg] {class_name} onViewCreated ok"),
@@ -8938,7 +8950,12 @@ fn inflate_static_fragment(
         let _ = vm.call_virtual(frag, "onResume", &[]);
         advance_fragment_view_lifecycle(vm, frag);
     }
-    pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+    // Mark driven only when the view-half completed cleanly — an errored
+    // fragment must stay visible to the dynamic scan so the retry path
+    // re-fires onViewCreated once attachment settles (kp503).
+    if pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1) {
+        pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+    }
 }
 
 /// Dynamic fragments added through androidx transactions execute their
@@ -9112,6 +9129,72 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
 
 /// Shared lifecycle drive for host-intercepted fragments — the same
 /// sequence the static `<fragment>` inflation performs after wiring.
+/// Wire a fragment's mHost from the activity's FragmentHostCallback
+/// (heap scan first — R8 renames the field chain). Shared by the static
+/// inflation path and the dynamic scan drive (kp496/kp503).
+fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let cur_host = vm
+        .get_object_field(frag, fdesc, "mHost")
+        .or_else(|| {
+            vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentHostCallback;", false)
+                .first()
+                .and_then(|f| vm.get_object_field_gidx(frag, *f))
+        });
+    let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
+    if host_set {
+        return;
+    }
+    let mut hosth = 0u32;
+    for h in vm.heap.live_handles() {
+        let d = class_of(vm, V::Ref(h));
+        if !d.contains("FragmentHostCallback") && !d.contains("HostCallbacks") {
+            continue;
+        }
+        if let Ok(Some(V::Ref(a))) = vm.call_virtual(h, "getActivity", &[]) {
+            if a == act {
+                hosth = h;
+                break;
+            }
+        }
+    }
+    if hosth == 0 {
+        let controller = vm
+            .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
+            .or_else(|| {
+                vm.find_fields_by_type(
+                    "Landroidx/fragment/app/FragmentActivity;",
+                    "Landroidx/fragment/app/FragmentController;",
+                    false,
+                )
+                .first()
+                .and_then(|f| vm.get_object_field_gidx(act, *f))
+            });
+        if let Some(V::Ref(ctrl)) = controller {
+            if ctrl != 0 {
+                if let Some(V::Ref(hh)) = vm
+                    .find_fields_by_type(
+                        "Landroidx/fragment/app/FragmentController;",
+                        "Landroidx/fragment/app/FragmentHostCallback;",
+                        false,
+                    )
+                    .first()
+                    .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
+                    .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"))
+                {
+                    hosth = hh;
+                }
+            }
+        }
+    }
+    if hosth != 0 {
+        set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
+        }
+    }
+}
+
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
@@ -9131,91 +9214,8 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         }
         _ => 0,
     };
-    // Attachment precondition (kp496): requireActivity() inside the
-    // fragment's view-model lazy throws "not attached to an activity"
-    // because the host drive never wires the fragment's mHost — dex
-    // FragmentManager normally sets it in Fragment.attach(). Chain:
-    // activity.mFragments (FragmentController) .mHost (FragmentHostCallback).
     if let V::Ref(act) = ctx {
-        let cur_host = vm
-            .get_object_field(frag, fdesc, "mHost")
-            .or_else(|| {
-                vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentHostCallback;", false)
-                    .first()
-                    .and_then(|f| vm.get_object_field_gidx(frag, *f))
-            });
-        let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
-        if crate::dbg_flag("OVELO_FRAGDBG") {
-            eprintln!("[fragdbg] frag h{frag} mHost cur={cur_host:?} host_set={host_set}");
-            if let Some(V::Ref(ch)) = cur_host {
-                if ch != 0 {
-                    let cd = class_of(vm, V::Ref(ch));
-                    let ga = vm.call_virtual(ch, "getActivity", &[]);
-                    eprintln!("[fragdbg]   cur host h{ch} class={cd} getActivity={ga:?} want h{act}");
-                }
-            }
-        }
-        if !host_set {
-            // Heap scan: the FragmentHostCallback is effectively a
-            // per-activity singleton — find the one whose getActivity()
-            // is this activity. More robust than the field chain under
-            // R8 renaming (kp498: chain lookup never fired).
-            let mut hosth = 0u32;
-            for h in vm.heap.live_handles() {
-                let d = class_of(vm, V::Ref(h));
-                if !d.contains("FragmentHostCallback") && !d.contains("HostCallbacks") {
-                    continue;
-                }
-                if let Ok(Some(V::Ref(a))) = vm.call_virtual(h, "getActivity", &[]) {
-                    if a == act {
-                        hosth = h;
-                        break;
-                    }
-                }
-            }
-            if hosth == 0 {
-                // Fallback: activity.mFragments.mHost field chain.
-                let controller = vm
-                    .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
-                    .or_else(|| {
-                        vm.find_fields_by_type(
-                            "Landroidx/fragment/app/FragmentActivity;",
-                            "Landroidx/fragment/app/FragmentController;",
-                            false,
-                        )
-                        .first()
-                        .and_then(|f| vm.get_object_field_gidx(act, *f))
-                    });
-                if let Some(V::Ref(ctrl)) = controller {
-                    if ctrl != 0 {
-                        if let Some(V::Ref(hh)) = vm
-                            .find_fields_by_type(
-                                "Landroidx/fragment/app/FragmentController;",
-                                "Landroidx/fragment/app/FragmentHostCallback;",
-                                false,
-                            )
-                            .first()
-                            .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
-                            .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"))
-                        {
-                            hosth = hh;
-                        }
-                    }
-                }
-            }
-            if hosth != 0 {
-                if crate::dbg_flag("OVELO_FRAGDBG") {
-                    let ga = vm.call_virtual(hosth, "getActivity", &[]);
-                    eprintln!("[fragdbg] host h{hosth} getActivity={ga:?} want act h{act}");
-                }
-                set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
-                if crate::dbg_flag("OVELO_FRAGDBG") {
-                    eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
-                }
-            } else if crate::dbg_flag("OVELO_FRAGDBG") {
-                eprintln!("[fragdbg] frag h{frag} mHost wiring FAILED — no host callback found");
-            }
-        }
+        wire_fragment_host(vm, frag, act);
     }
     if include_create {
         // Use the androidx perform* pipeline, not the bare callbacks:
