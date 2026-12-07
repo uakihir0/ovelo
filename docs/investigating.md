@@ -4922,3 +4922,15 @@ risk (7.5MB logs each); consider capping probe stderr.
 ||||||| b71e66ef
 
 cont.526 — TEMPLATE BUILD COMPLETES (kp521 — kicker item 1 core): ROOT CAUSE of the multi-week assignEntryInfo death chain: host hideSoftInputFromWindow returned void but framework declares boolean — every dex move-result raised dexrt.result.void, error propagated up killing whole chains. Fixed to return I32(1). VALIDATED: setTemplate exits ok, buildLinearTextView 30 hits (fields CONSTRUCTED), assignEntryInfo exits ok(none). EXEXIT now prints error detail (ERR vm <display>) — the diagnostic gap that hid this for weeks is closed. Evidence docs/evidence/keepassdx-template-builds-kp521.png: NestedEntry title correct, edit FAB correct — BUT template fields still not visibly drawn in the green content area (white boxes top/bottom in earlier shots are sections). REMAINING VISUAL LEAF: field views constructed but not visible — measure/layout/visibility chain. The template container views may be measured zero-height or the views never attach host-side. ALSO the kp521 probe had full chain. NEXT: probe the view hierarchy — check whether TextFieldView instances get P_PARENT/attach + measure — the buildLinearTextView constructs views in dex then addView into SectionView containers — verify attachment. THEN kicker items 2-8. Tests 302/302 merged.
+
+cont.516 (buses exception storm leaf): org.billthefarmer.buses spins at
+7000+ SQLiteException/15s — OsmDroid tile cache open of
+/data/local/ovelo/databases/ (TRAILING SLASH, no filename) fails with
+unable-to-open in a tight retry loop, burning CPU and disk logs; window
+stays BLACK-SURFACE. Host dir contains a file named `ovelo` (360KB db)
+so the mapping layer resolves something, but the guest-visible filename
+component is empty. NEXT: trace how SQLiteDatabase.openDatabase
+resolves its path argument in db.rs — either osmdroid passes a bare
+directory (app-level bug we must tolerate) or the name resolution drops
+the file component. Also: cap repeated identical exceptions in logging
+to protect disk.
