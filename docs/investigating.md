@@ -5860,3 +5860,10 @@ cont.623 — kp596 formal end-to-end evidence probe launched across the boundary
 cont.624 — kp596 formal evidence extracted and committed (kp596-t120-fileselect/t300-group/t350-entry.png): FRAMEDBG row heights stable — row LinearLayouts frame at exactly 360x56 (fill-loop guard target ~56px confirmed holding: h5780 0,0,360,56 inside RecyclerView; ConstraintLayout rows also 360x56). RecyclerView frames GROW correctly across fills (0,15,332,15 → 0,15,332,30 — incremental fill termination working). This closes the kp239+kp248 successor evidence requirement (item 6 partially — edit/save flow still untested end-to-end). REMAINING item-6 piece: entry edit+save interaction test — needs an extended input script (tap edit FAB, modify field, save) — write kpscript3 for it next.
 
 cont.625 — kpscript3 written (docs/evidence/kpscript3-edit-flow.txt): extends kpscript2 with edit/save interaction — after NestedEntry opens: tap edit FAB (330,630), tap first field (180,300), type EDITED, back x2 (save+exit). Verification plan: run probe with this script, capture t300-400 series, check whether the edit screen appears, the typed text lands, and the save returns to view mode. Coordinates are best-effort guesses from kp588/kp593 screenshots — adjust after first run evidence.
+
+## cont.596 — chompass keystore leaf resolved (2026-12-08)
+
+Post-reflection-fix verification: `value must be a block` occurrences = 0, `Cannot create` = 0
+in a 20s chompass run. The ViewModel factory chain fix (cont.594) also unblocked the
+keystore/block-parsing path — the error was a downstream symptom of the failed ViewModel
+creation, not an independent keystore parsing bug. Queue item closed.
