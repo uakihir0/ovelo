@@ -15887,6 +15887,57 @@ Post-cont.551 gate investigation with exact evidence:
   byte-similar (87538/85722B) — the collapsed composition is static,
   no further recomposition happens after the initial frame.
 
+### keychain leaf — library-source analysis (cont.551)
+
+Version facts established: keychain declares fastadapter 3.3.0 but
+materialdrawer 6.1.2 transitively pulls fastadapter v5.x — and the
+crash chain's SelectExtension exists only in v5+, so the bundled
+runtime is kotlin v5.x. Reading the v5 source (develop branch):
+`FastAdapter.recursive` null-checks every item before predicate.apply,
+and the apply lambda's item parameter is kotlin-non-null (intrinsic
+checked). `deselect(item, position, entries)` body is trivial —
+`item.isSelected = false` (older minors call item.withSetSelected
+directly, matching the crash). The library logic therefore cannot pass
+null through the documented path — which localizes the defect to one
+of: (a) keychain's bundled v5 minor differs from develop — its
+recursive may lack the null check, letting a null from getRelativeInfo
+through (the decisive artifact is the exact bundled bytecode — extract
+classes*.dex from the stored apk and disassemble recursive); (b)
+getRelativeInfo/adapter item retrieval itself misreads through
+fastadapter's DefaultItemList — a dex-IMPLEMENTED list wrapper, whose
+reads are invisible to every host-side instrumentation built so far;
+(c) expandable sub-items iteration inside deselect (materialdrawer
+items are IExpandable) reading dex-side subitem lists. All three
+remaining candidates are dex-side — consistent with the host-layer
+exoneration. The cheapest next decisive step is (a): a dex disassembly
+of exactly two methods (recursive, deselect) — write a small rust bin
+using the existing ovelo-dex crate rather than a python parser.
+
+### keychain leaf CLOSED — SparseArray indexOfKey/key-order semantics (cont.552)
+
+The last nonstructural crasher in the catalog, root-caused end-to-end
+via bundled-dex disassembly (ovelo-dex examples/disasmq):
+
+1. fastadapter v5 `getRelativeInfo` resolves positions through
+   `floorIndex(mAdapterSizes, position)` — and floorIndex is
+   `indexOfKey`-based: `idx<0 ? ~idx-1 : idx`. It decodes the floor
+   entry from Android's bitwise-complement insertion-point encoding.
+2. ovelo's host `indexOfKey` returned plain -1 on miss — so EVERY
+   non-exact position misresolved to floor index -1 — RelativeInfo
+   returned with a null item. Additionally keyAt/valueAt exposed
+   insertion order while real SparseArray guarantees ascending keys.
+3. The bundled fastadapter's `recursive` (older minor than develop)
+   passes `relativeInfo.item` into the predicate UNCHECKED — no null
+   guard exists in the bytecode.
+4. `SelectExtension.deselect` then NPEs on `item.withSetSelected`.
+
+Fix: keys insert in ascending order (replace-in-place), and indexOfKey
+returns `~insertionPoint` on miss; indexOfValue keeps linear -1
+semantics (split arms — they were incorrectly shared). Verification:
+keychain 0/6 crashes (was ~5/6), 324 tests pass, tasks/wikipedia/kiss/
+opencamera regression-clean, translator unchanged (structural canary).
+Intermittency explained: position-key alignment and drawer build
+ordering varied with keyring-load timing.
 ### cont.553 — voicerecorder gate failure ROOT-CONFIRMED: pre-tap boot composition collapse (deferred to composition lane)
 
 Decisive before/after evidence: a boot with the mic tap delayed to 40s
@@ -15907,3 +15958,41 @@ notes-persist. voicerecorder blocked on the composition-completion
 leaf, parallel-lane-owned (cont.589-597+ active measure/composition
 rewrite chain). dexrt 324/324 (df_format semantics coverage added),
 framework 26/26, workspace 460/460.
+
+### cont.554 — census regeneration: implementable stub surface fully exhausted across 8 apps
+
+boot-census.sh against current main: **zero implementable stubs hit in
+all 8 canonical apps** (K-9, Material Files, calendar, math, notes,
+voicerecorder, sudoku, tasks.org) — the defect-mining campaign has
+cleared the entire boot-visible stub surface; no new census-driven
+units exist to generate. The hottest-methods table is dominated by
+already-fast-pathed machinery (`Object.getClass` 461k hits is the
+lib.rs:7514 intrinsic path, not dispatch; `throwIfClosed`/
+`getColumnCount` are Room's own hot loops). Next census units require
+either new app surfaces (interaction-driven census beyond boot) or
+evidence of new defects. dexrt 324/324, framework 26/26, workspace
+460/460 green; gates 7/8 (voicerecorder blocked on the
+composition-completion leaf per cont.553 evidence).
+
+### cont.555 — interaction-driven census proof-of-concept + division verified exact
+
+Extended census beyond boot: calc interaction probe (digits, +, ÷, =)
+with STUBDBG — **zero stub hits on the interaction surface either**;
+the implementable surface is genuinely exhausted for this app. The probe
+incidentally verifies division end-to-end: `159÷2` → exactly `79.5` in
+the history db (evalex division through the decimal-string rounding
+path). Input quirks noted (probe artifacts, not app bugs): after `=`
+the display retains the result and subsequent digits append (real
+calculators clear on digit — uninvestigated whether fossify intends
+this); tapview "C" is a single-letter needle and likely matches a wrong
+substring target — use longer needles or clickview for single letters.
+
+### cont.556 — digit-append-after-equals confirmed FAITHFUL fossify behavior (not a bug)
+
+Source-verified against FossifyOrg/Calculator `CalculatorImpl.kt`:
+`numpadClicked` after EQUALS only re-marks `lastOperation` and proceeds
+to `addDigit`, which appends to the result-valued formula (the only
+clearing is `formula == "0"`). Typing 9 after `7+8=` genuinely produces
+`159` on a real device — ovelo's behavior matches exactly. The cont.555
+"uninvestigated" note is resolved: rows `159+0`/`159÷2` were correct
+end-to-end behavior including the append semantics.

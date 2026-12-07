@@ -55,20 +55,20 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Coroutine/resumption defects remain a cross-app risk.** Tasks.org, K-9,
   and other Compose apps still have suspension/state-progression leaves even
   though several individual scheduler and dispatch root causes have been fixed.
-- **Entry-form geometry is fixed; rendering is the active leaf.**
-  KeePassDX entry fields now reach real widths after the child-measure-spec
-  exactness fix, and the popup/toolbar double-compositing artifact is fixed.
-  The remaining defect is render-level: TIL box/text pixels are still absent,
-  while the separate unlock-card subtree can still collapse narrowly.
+- **KeePassDX visual defects are now render/measure leaves, not overlay
+  persistence.** Entry fields have real geometry and the popup/toolbar
+  double-compositing artifact is fixed. Remaining evidence points to a missing
+  TextInputLayout box-outline rendering path, uncertain entry-field population,
+  deterministic white-bar artifacts, and a dominant unlock-card collapse leaf.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
   corresponding product-code regression; treat single gate failures as signals
   to retry, not proof.
-- **Silent method-resolution misses are a correctness hazard.**
-  `OVELO_RESMISS` evidence correlates misses such as
-  `KeyserverSyncManager$1.onPostExecute` and database `onConfigure/onOpen`
-  with intermittent OpenKeychain boot crashes; the OpenKeychain fastadapter
-  null-item chain has also been narrowed to dex-side traversal.
+- **Silent method-resolution misses remain a correctness hazard.**
+  `OVELO_RESMISS` is useful instrumentation, but the OpenKeychain fastadapter
+  crash initially correlated with misses was ultimately root-caused to host
+  SparseArray ordering/`indexOfKey` complement semantics and fixed. Treat
+  correlation evidence as a hypothesis, not proof.
 - **Audio hardware is absent in the current development VM.** AudioRecord
   deliberately falls back to silence; real microphone capture needs a Mac
   with audio hardware.
@@ -84,7 +84,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Simple main UI renders correctly: Enable GPS button, Lock GPS checkbox, and icon. |
 | Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Trivial label/button content renders, but the real timer UI does not appear. |
 | HashDroid | `com.hobbyone.HashDroid` | 🟢 | Main hash UI renders correctly with tabs, algorithm selector, input field, checkbox, and Calculate button. |
-| Fossify Calculator | `org.fossify.math` | 🟢 | Keypad/display render correctly and scripted `7 + 8 =` writes the exact history result `15`; Format-base dispatch and BigDecimal rounding regressions were fixed. |
+| Fossify Calculator | `org.fossify.math` | 🟢 | Keypad/display render correctly, scripted `7 + 8 =` writes `15`, and division is exact (`159 ÷ 2 = 79.5`); append-after-equals behavior is source-verified as faithful Fossify behavior. |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Real first-run UI renders: green toolbar, empty state, conversation CTA, and FAB. |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟢 | Real UI renders including toolbar, track count, now-playing bar, seeded track, controls, and tabs; startup is slow because media/session initialization is expensive. |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
@@ -116,8 +116,8 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry-field geometry and the dark-overlay double-draw are fixed; remaining caveats are absent TIL/text pixels, unlock-card collapse, deterministic white-bar artifacts, and incomplete vault-confirmation coverage. |
-| OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | Boot reaches a largely stub-free crypto surface in some boots, but intermittent fastadapter/generic-interface resolution misses can crash key-list startup before a dependable UI flow. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry geometry and the dark-overlay double-draw are fixed; remaining caveats are missing TIL box-outline rendering, uncertain entry-field population, unlock-card collapse, deterministic white-bar artifacts, and incomplete vault-confirmation coverage. |
+| OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | The intermittent fastadapter startup crash is closed by correct SparseArray key ordering and bitwise-complement `indexOfKey` semantics (0/6 crashes in verification). No dependable key-management UI/data-flow milestone is recorded yet. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |
 | Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟡 | Boots cleanly after the savedstate lifecycle-ordering fix, but no concrete UI/data-flow milestone is recorded yet. |
