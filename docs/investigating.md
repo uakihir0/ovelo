@@ -4702,3 +4702,27 @@ dropped without code change between runs, suggesting nondeterminism
 (key count varies per run). NEXT PROBE: instrument cb0 resolution +
 add result-printing to the equals-resolved hook (print what the
 invocation RETURNED, captured at the invoke-completion point).
+
+cont.504 (ROOT CAUSE CORNERED — generated-side ByteString backing array
+is arr[0]): array-content eqdbg shows the decisive divergence — at
+equality time the GENERATED keyData value ByteString wraps a ZERO-LENGTH
+array (arr[0]) while the PARSED copy wraps 64 real key bytes
+(c1fcd99c…). The parsed copy proves serialization emitted real content,
+so the bytes existed at write time. The empty backing on the generated
+side is either (a) protobuf's shared EMPTY constant because the builder's
+setValue never wrote the real array — but then serialization would emit
+empty too, contradiction — or (b) the write-path reads through a
+different representation (protobuf lazy/deferred byte source) that the
+backing-array field doesn't reflect, and equality compares the raw
+backing arrays byte-by-byte — meaning equality needs the content the
+backing array doesn't carry in ovelo's representation. NEXT PROBES:
+(1) trace what object protobuf serialization actually reads for the
+value field (ftrace during keyset write) — if it reads a DIFFERENT
+field/pseudo than 0x1b27, the backing array is a red herring and the
+write-side storage diverges from the equality-side storage;
+(2) check whether cb0 ByteString construction goes through a
+copyOfRange/arraycopy that yields zero-length (Arrays.copyOf with a
+size read as 0 — instrumentation in the Arrays fast path);
+(3) examine whether the generated-side ByteString is a LAZY protobuf
+ByteString subclass whose content lives in a different field — compare
+cb0's class hierarchy for lazy variants in this dex.
