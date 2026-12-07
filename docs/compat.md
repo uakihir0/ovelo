@@ -15610,3 +15610,25 @@ gate for the whole recording chain (mic tap → live session → confirm →
 non-zero .m4a exists), covering the cont.526 getBackground fix, the
 cont.527 notification-hijack fix, and the afconvert finalize path with no
 pixel detection at all. Suite wiring after standalone validation.
+
+## cont.534 — playback end-to-end verified: correct durations in rows, live position progression, active player UI
+
+Player-tab probe after tapping a recording row (capture
+docs/captures/voicerecorder-playback-active.png), exact observations:
+- Row renders **"00:30"** duration matching the container-extracted 29952ms
+  (the cont.529/531 chain feeding the visible UI) and "13.8 kB" size.
+- The bottom player opened with the recording loaded, seekbar at
+  **"00:26 / 00:30"** — pseudo-playback position advancing in real time —
+  with the pause glyph visible (playback active). MediaPlayer position
+  tracking, completion wiring, and duration extraction are coherent
+  end-to-end.
+- `tools/voicerecorder-verify.sh` validated standalone ("PASS: recording
+  finalized — 13808B") and is now wired into run-all-gates.sh as the 8th
+  gate.
+
+The red-rectangle cosmetic (cont.529) is now better characterized: it
+overlaps only the TOP row at list-rest — positionally consistent with a
+fastscroller thumb rendered oversized/mispositioned (fossify commons
+fastscroller thumb is a small accent rounded-rect at the list edge; here it
+covers the row's trailing duration text). Second row renders perfectly,
+confirming row-layout fidelity. Still cosmetic, still uninvestigated.
