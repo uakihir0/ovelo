@@ -8616,7 +8616,22 @@ impl Vm {
                     }
                 }
                 let rl = match self.resolve_virtual(midx, ci, true) {
-                    Ok(l) => l,
+                    Ok(l) => {
+                        if crate::dbg_flag("OVELO_EQDBG") {
+                            if let Ok(ms) = self.method_sig(midx) {
+                                if ms.1 == "equals" {
+                                    if let Some(Obj::Instance { .. }) = self.heap.get(recv) {
+                                        eprintln!(
+                                            "[eqdbg] equals-resolved recv={} -> {}",
+                                            self.dbg_class_of(recv),
+                                            self.describe_method(l.midx)
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        l
+                    }
                     Err(_) => {
                         // invoke-interface resolution failures on lambda
                         // receivers are the cont.275 write-path suspect —

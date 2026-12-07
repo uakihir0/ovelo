@@ -3030,7 +3030,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         }
         "getClass" => {
             let d = class_of(vm, args[0]);
-            Some(Some(class_obj(vm, d)))
+            let out = class_obj(vm, d.clone());
+            if crate::dbg_flag("OVELO_EQDBG") && matches!(d.as_str(), "Lkr3;" | "Lwq3;" | "Llr3;") {
+                eprintln!("[eqdbg] getClass {d} -> {out:?}");
+            }
+            Some(Some(out))
         }
         "clone" => {
             // Object.clone() is a shallow copy. Returning the receiver

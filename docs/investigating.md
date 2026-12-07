@@ -4613,3 +4613,25 @@ on the generated class while parse writes come from the same schema —
 consistent in theory. FASTEST next probe: instrument inside invoke
 handler for kr3-receiver equals — print resolution outcome (which loc
 or builtin) — decisive for (2) vs (1).
+
+cont.500: resolution exonerated — kr3 equals resolves correctly to dex
+Lxm2;.equals (eqdbg equals-resolved lines) and executes. Yet inside,
+neither the getClass invokes nor ANY nested keyData equals ever print.
+This means xm2.equals either exits at its first branch (identity — but
+handles are distinct) or the body execution diverges from the dex
+control flow. STRONGEST REMAINING HYPOTHESIS: xm2.equals is a tiny
+method (21 instructions, branches on getClass identity) — its execution
+may hit the `getClass` FAST PATH interception asymmetry: getClass is in
+the fast-path table keyed on Object — for the two invocations the
+interpreter may resolve-and-execute them as host calls returning before
+dex semantics — but that still returns correct mirrors. The alternative
+now most probable: THE METHOD EXITS BECAUSE THE FIRST if-ne IDENTITY
+COMPARE (ins 0) sees the two operands as EQUAL — if-ne jumps when NOT
+equal — hmm — verify whether ovelo passes the receiver correctly as
+v2/p0 and the argument as v3/p1 — A REGISTER ALLOCATION BUG in method
+entry would make v2==v3 or garbage — the eqdbg dump already proved the
+OUTER call's operands are correct distinct objects, but the dex frame
+register mapping inside could still misalign — TEST: instrument frame
+entry for xm2.equals printing the raw register values.
+NOTE: eq16 probe — getClass kr3 print never fired even once — either
+the print's class_of format differs or getClass truly never runs.
