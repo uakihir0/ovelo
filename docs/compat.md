@@ -14457,3 +14457,50 @@ Sudoku (the third census app): frame 7860→8220 every bin byte-identical
 120→7860 growth (+13..+301 across bins) is one-time warmup (glyph and
 layout caches) — no ongoing leak. All three representative apps now
 verified byte-flat post-fix.
+
+## cont.507 — long-press/recomposition probes with noise removed: symptom is coroutine-resumption starvation, DEFERRED to the parallel lane with exact evidence
+
+Re-probes on the post-churn/mutex/leak-fix HEAD (input scripts
+/tmp/lplong.txt, /tmp/nohold.txt; logs /tmp/lpl.log, /tmp/nh75.log,
+/lpmem.log):
+
+1. TYPING COMMITS LAND IMMEDIATELY: readback shows the full string
+   accumulating per keystroke (`[keydbg] readback conn text=testword`,
+   updateSelection cursor advancing 6/6→7/7→8/8) within ~1s of the
+   script typing.
+2. RENDERING/RECOMPOSITION IS BATCHED 30-80 SECONDS LATE: captures at
+   45-50s show the field EMPTY (no text, sometimes no caret) despite
+   the model holding the full string; at 80-100s the text IS rendered.
+   In one run (nh75) the late recomposition also dropped the two sign-in
+   buttons (full relayout); in another (lpl) the text appeared while
+   the pre-recomposition layout was still on screen — the lazy draw
+   path renders fresh state, so visible text is not proof of
+   recomposition, but the layout shift is.
+3. LONG-PRESS SELECTION NEVER FIRES: holdms 200 447 4000 on the typed
+   text produces zero post-hold updateSelection lines and no selection
+   UI even ~70s after the hold (lpl capture). The timeout hypothesis
+   is CONFIRMED as far as the host can observe: no dilation amount
+   short of a minute-plus produces the gesture.
+4. FRAME CALLBACKS ARE DRIVEN: drain_runnables processes frame
+   callbacks every host frame when present with correct main-thread
+   pinning (the cur_thread pinning in drain_runnables_impl) — the host
+   event loop is not the starving party.
+5. LIVE TABLE COUNTS DURING THE HOLD WINDOW (memdbg, K-9):
+   sleepers constant 6-7, ready constant 0, delayed 0, framecb 0-1
+   across frames 60→2580 — coroutine sleepers never transition to
+   ready. The sleeper population does not even grow at the hold —
+   consistent with the gesture coroutine either never starting or
+   joining the permanently-asleep population.
+
+CONCLUSION: the root leaf of both composition starvation and the
+long-press selection timeout is the coroutine resumption machinery —
+the exact subsystem the parallel lane is actively instrumenting and
+rewriting (their cont.512-525: "registry resumed but no collect",
+"collector dies at first line", buildTemplate internals). DEFERRED to
+that lane with this evidence; writing in it from this lane would
+collide with their in-flight rewrite. What remains in this lane:
+gates, regression coverage of the working paths, and re-verification
+the moment their resumption fix lands — the probes above are the
+ready-made acceptance test (expected post-fix behavior: text renders
+within ~1s of typing; holdms produces updateSelection range updates
+and visible selection handles).
