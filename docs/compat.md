@@ -14611,3 +14611,36 @@ unbox) is the prime suspect: either static writes on library classes
 do not persist, or the iget reads a different field identity. This is
 the same user-visible chain family as #640 (every appcompat activity
 initializes without its attachBaseContext customizations).
+
+## cont.535 — guest-catchable NameNotFoundException: the appcompat Boolean leaf closed
+The cont.529 open leaf is resolved, and the mechanism turned out one
+level deeper than the static-field hypothesis: appcompat's
+isAutoStorageOptedIn probes AppLocalesMetadataHolderService through
+PackageManager.getServiceInfo inside a try/catch for
+NameNotFoundException. Apps that do not merge the holder service
+(redreader: the string is literally absent from the merged manifest —
+verified in the binary xml) depend on the lookup THROWING so the catch
+assigns the default; ovelo's lenient fallback minted a bare ServiceInfo
+with null metaData instead, the static cache stayed null, and the
+return-path unboxing NPEd in EVERY appcompat app's attachBaseContext.
+The catch machinery for host throwables already existed — the missing
+piece was expressibility: registered HostCall closures return
+ovelo_error::Result (uncatchable VM faults), while internal builtins
+use the E::Throw channel. But the dispatcher already consumed a
+`host_throw` side-channel after each closure — it just had no public
+arming API. Added Vm::host_throw_builtin (mints the throwable object,
+arms the channel); the CLI's getServiceInfo/getReceiverInfo/
+getActivityInfo miss path now raises a catchable
+NameNotFoundException instead of minting the bare fallback.
+CRITICAL SEMANTIC CORRECTION along the way: direct component-name
+lookups resolve even for enabled=false components — the MATCH_DISABLED
+filtering applies to intent resolution, not explicit ComponentName
+queries. Proof case: camera-core declares MetadataHolderService
+enabled=false in every consumer app, and CameraX initialization
+requires the lookup to succeed — an enabled filter regressed binaryeye
+within minutes of the first version of this fix. The service_enabled
+parse stays in the manifest model for the future intent-resolution
+path but is deliberately unused here.
+Verification: redreader attachBaseContext failures 2→0 with crashes 0,
+binaryeye crashes 0 (camera chain intact), k9/wikipedia/fossify-notes/
+files/connectbot all crash-free, 302 tests pass.
