@@ -3013,8 +3013,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if cli_dbg_flag("OVELO_MEMDBG") {
                     if dex_frame % 60 == 0 {
                         let c = vm.memdbg_counts();
+                        let extra: String = vm
+                            .memdbg_counts2()
+                            .iter()
+                            .map(|(n, name)| format!(" {name}={n}"))
+                            .collect();
                         eprintln!(
-                            "[mem] frame={dex_frame} heap={} occupied={} mark={} delayed={} sleepers={} ready={} pending={} framecb={} unparkd={}",
+                            "[mem] frame={dex_frame} heap={} occupied={} mark={} delayed={} sleepers={} ready={} pending={} framecb={} unparkd={}{extra}",
                             vm.heap.len(),
                             vm.heap.occupied(),
                             vm.gc_mark,
@@ -3329,7 +3334,37 @@ fn cmd() -> Result<(), OveloError> {
     }
 }
 
+/// Diagnostic SIGABRT trap (cont.492): the spontaneous death is
+/// status-134 SIGABRT with no crash report and no stderr output — so
+/// none of the instrumented abort sites fired. Catch the signal in
+/// process, dump a backtrace of the aborting thread to stderr, then
+/// re-raise the default disposition so the exit status is unchanged.
+#[cfg(target_os = "macos")]
+fn install_abort_tracer() {
+    extern "C" {
+        fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+        fn signal(sig: i32, f: usize) -> usize;
+        fn raise(sig: i32) -> i32;
+    }
+    const SIGABRT: i32 = 6;
+    extern "C" fn on_abrt(_sig: i32) {
+        let bt = std::backtrace::Backtrace::force_capture();
+        // Raw write — stderr may be interlocked at the abort site.
+        let msg = format!("\n[abrt] SIGABRT caught — backtrace:\n{bt}\n");
+        unsafe {
+            write(2, msg.as_ptr() as *const _, msg.len());
+            signal(SIGABRT, 0);
+            raise(SIGABRT);
+        }
+    }
+    unsafe {
+        signal(SIGABRT, on_abrt as usize);
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    install_abort_tracer();
     match cmd() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -14181,3 +14181,35 @@ aggregating stacks by the first frame OUTSIDE the dexrt interpreter
 recursion (the fragmentation is an artifact of aggregating full
 stacks; the interesting frame is the host-system caller: frame loop,
 draw pass, input dispatch, or choreographer).
+
+## cont.495 — death root-caused to mutex recursion-count drift: per-thread TLS depth fix + errno instrumentation; 16min idle survival (was 2-5min)
+
+**Decisive mechanism evidence** (host-side experiments, no dex needed):
+- macOS recursive pthread mutexes fail `pthread_mutex_lock` with
+  **EAGAIN (35) at depth 65535** (`/tmp/mtxmax.c`: "lock failed at
+  depth 65535 rc=35"). A ratcheting recursion count is the ONLY way a
+  valid recursive mutex's lock returns nonzero — cross-thread unlock is
+  harmless EPERM and leaves the mutex consistent (`/tmp/mtxtest.c`:
+  "C: unlock while A owns rc=1", owner unlocks all fine afterwards).
+- The drift mechanism: the process-global `VM_DEPTH` counted lock
+  levels across ALL threads (main interpreter + JNI-offload workers).
+  `without_vm_lock` released that global count on the CURRENT thread,
+  which physically held fewer — the surplus unlocks EPERM no-op while
+  the relock loop re-acquires the full count: **net +1 recursion drift
+  per mismatched suspension**, ratcheting monotonically to 65535 over
+  minutes of coroutine churn → EAGAIN → `std::process::abort()` —
+  the silent 2-5min death of cont.492, exit status 134.
+- Fix: per-thread `VM_DEPTH_TLS` depth tracking — vm_lock increments,
+  VmLock::drop decrements, without_vm_lock releases/relocks exactly the
+  current thread's own levels. Plus the relock loop now prints the
+  errno (`[vmlock] relock FAILED rc=…`) before aborting, so any
+  residual failure mode is self-describing.
+- Verification so far: idle K-9 run alive at **16:00+ minutes** (RSS
+  1.1GB — the separate host leak persists) vs previous 4/4 deaths at
+  2-5min. Stress verification with continuous input follows.
+- Residual theory note: if coroutines ever migrate across host threads
+  with live invoke-chain guards, per-thread counting can still drift
+  (guard acquired on thread A, dropped on B). The correct long-term
+  design is global software recursion counting over a binary
+  ownership-free physical exclusion primitive; deferred unless the
+  errno probe produces rc=35 again.

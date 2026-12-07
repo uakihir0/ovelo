@@ -100,8 +100,23 @@ pub(crate) struct VmLock;
 /// published so the offload watchdog can name the deadlock holder.
 pub(crate) static VM_OWNER: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
+// Per-thread recursion depth of the VM mutex. The recursive pthread
+// mutex has exactly one owner thread at a time, so the owner's
+// thread-local count always equals the mutex's true recursion count —
+// unlike the process-global VM_DEPTH, which drifts whenever one
+// thread's `without_vm_lock` suspension window overlaps another
+// thread's acquisitions: the relock loop then unlocks/locks a wrong
+// count, the recursive mutex state corrupts (UB on unlocking unowned
+// levels), and a later pthread_mutex_lock returns EINVAL — the
+// abort() observed as the silent status-134 death at 2-5 minutes
+// (cont.492).
+thread_local! {
+    static VM_DEPTH_TLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 impl Drop for VmLock {
     fn drop(&mut self) {
+        VM_DEPTH_TLS.with(|t| t.set(t.get().saturating_sub(1)));
         let d = VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         if d == 1 {
             VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -132,6 +147,7 @@ pub(crate) fn vm_lock() -> VmLock {
         }
     }
     let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    VM_DEPTH_TLS.with(|t| t.set(t.get() + 1));
     if d == 0 {
         extern "C" {
             fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
@@ -150,10 +166,25 @@ pub(crate) fn vm_lock() -> VmLock {
 /// during exactly that window.
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
 pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
-    // VM_DEPTH is a process-global counter, not per-thread — sound
-    // because the recursive pthread mutex serializes holders anyway:
-    // only one thread can have a nonzero depth at a time.
-    let n = VM_DEPTH.swap(0, std::sync::atomic::Ordering::Relaxed);
+    // The unlock/relock count must be THIS thread's recursion depth.
+    // The process-global VM_DEPTH counts every owner's levels across
+    // the suspension window (another thread legitimately acquires and
+    // releases while this one is suspended), so swapping it zero and
+    // unlocking that many times could release levels this thread never
+    // held — UB that corrupts the recursive mutex state and ends in
+    // the status-134 pthread_mutex_lock EINVAL abort (cont.492). The
+    // thread-local count is exact: one owner at a time means the
+    // owner's TLS count IS the mutex's recursion count. The global is
+    // still adjusted for the owner/fairness diagnostics, but only this
+    // thread's own contribution is subtracted/returned.
+    let n = VM_DEPTH_TLS.with(|t| {
+        let v = t.get();
+        t.set(0);
+        v
+    });
+    if n != 0 {
+        VM_DEPTH.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
+    }
     let m = vm_mtx();
     for _ in 0..n {
         unsafe {
@@ -161,14 +192,21 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
         }
     }
     let r = f();
-    for _ in 0..n {
+    for i in 0..n {
         unsafe {
-            if pthread_mutex_lock(m) != 0 {
+            let rc = pthread_mutex_lock(m);
+            if rc != 0 {
+                eprintln!(
+                    "[vmlock] relock FAILED rc={rc} iter={i}/{n} — 22=EINVAL 11=EDEADLK 16=EBUSY depth_tls={} depth_global={}",
+                    VM_DEPTH_TLS.with(|t| t.get()),
+                    VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+                );
                 std::process::abort();
             }
         }
     }
     VM_DEPTH.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+    VM_DEPTH_TLS.with(|t| t.set(t.get() + n));
     r
 }
 

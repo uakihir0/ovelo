@@ -271,7 +271,10 @@ impl ApplicationHandler for HostWindow {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, ev: WindowEvent) {
         match ev {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                eprintln!("[exitdbg] CloseRequested window event — exiting");
+                el.exit();
+            }
             WindowEvent::Resized(sz) => {
                 let (w, h) = (sz.width.max(1) as usize, sz.height.max(1) as usize);
                 let _ = self.presenter.resize(self.surface_id, w, h);
@@ -378,6 +381,7 @@ impl ApplicationHandler for HostWindow {
             self.vsync_hook = Some(h);
         }
         if self.exit_requested {
+            eprintln!("[exitdbg] exit_requested flag — exiting event loop");
             el.exit();
             return;
         }
