@@ -16352,3 +16352,22 @@ closed. Next experiment: trace `Snapshot` observer-registration method
 executions during boot — extract exact names from dex (`snapshot`/
 `register`/`Observer` strings in Landroidx/compose/runtime/snapshots/)
 and check which thread each executes on vs the write-path thread.
+
+### cont.574 — snapshot observer machinery inventory
+Dex strings present: `SnapshotStateObserver`,
+`SnapshotStateObserver$ObservedScopeMap`,
+`TransparentObserverMutableSnapshot`, `TransparentObserverSnapshot`,
+`snapshotObserver`, `writeObserver`, `applyObserver`, `applyObservers`,
+`getSnapshotObserver`. Absent: `registerGlobalWriteObserver`/
+`registerWriteObserver` as standalone names — registration in this
+compose version goes through the `writeObserver`/`applyObserver`
+properties or the TransparentObserver snapshot wrappers. Probe
+implementation note for continuation: thread-attribution verification
+is the decisive experiment — compose snapshot state is thread-local;
+if input-commit writes execute attributed to a different thread than
+the recomposer's registration snapshot, invalidation never delivers.
+Trace `writeObserver`/`applyObserver` executions + the thread each runs
+on, and compare against the cur_thread of keystroke-driven setValue
+writes (input pipeline attribution). The fix direction if mismatch is
+confirmed: pin the whole input-commit → state-write chain to the main
+thread end-to-end.
