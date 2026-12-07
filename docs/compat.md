@@ -14438,3 +14438,22 @@ not acceleratable host surface), the known KClass reflection cluster
 correctness units exist on current main; remaining census opportunity
 is performance-only and items stay as previously classified. Recorded
 per cont.327 procedure without reopening dismissed items.
+
+## cont.505 — gates re-verified 7/7 green on newest main incl. parallel fragment-lifecycle commits
+
+Rebased onto github/main with the parallel session's fragment view
+lifecycle owner fixes (ce0eaf04, a9d25381) and re-ran the full gate
+suite: canonical-sweep 4/4 byte-identical, typing, del, backspace,
+selection, notes-typing, notes-persist — 7/7 PASS, exit 0. The
+fragment-lifecycle work causes no interaction regressions. Parallel
+lane still mid-debug on the coroutine collector resumption leaf
+(their cont.512-515) — composition starvation and long-press selection
+remain gated on that landing; re-probes are ready.
+
+## cont.506 — sudoku leak verification: byte-flat, warmup-only initial growth
+
+Sudoku (the third census app): frame 7860→8220 every bin byte-identical
+(b16=340344, b32=21127, b256=18140, live ~528MB flat). The frame
+120→7860 growth (+13..+301 across bins) is one-time warmup (glyph and
+layout caches) — no ongoing leak. All three representative apps now
+verified byte-flat post-fix.
