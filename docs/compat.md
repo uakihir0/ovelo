@@ -14213,3 +14213,35 @@ draw pass, input dispatch, or choreographer).
   design is global software recursion counting over a binary
   ownership-free physical exclusion primitive; deferred unless the
   errno probe produces rc=35 again.
+
+## cont.496 — gate failures after merge are DETECTOR-CALIBRATION staleness, not regression: typing renders "test@example.com" perfectly; layout legitimately shifted by parallel measure fixes
+
+Post-merge gate suite results: backspace PASS, notes-typing PASS,
+notes-persist PASS; canonical-sweep/typing/del/selection FAIL.
+Investigation with a keydbg-instrumented run (75s, same timing as the
+gate):
+
+- `[keydbg] readback conn h85067 text=test@example.com` — the full
+  16-char string reaches the input connection; 16/16 key events
+  dispatched.
+- `docs/evidence/k9-typing-rendered-cont505.png` — the capture shows
+  **test@example.com with caret rendered in the email field**, on the
+  correct sign-in screen, navigation fully completed.
+
+The typing pipeline is intact end-to-end. The failures are calibration
+drift: the parallel session's measure-correctness fixes (reentrant
+preseed 78482bab, cache-hit restore c7fdadd4, zero-collapse rejection
+80519ac0) changed K-9's onboarding layout — the email field now sits
+higher on screen, so typing-detect.py's calibrated pixel coordinates
+(y480-era) sample empty regions and misclassify the screen as
+"welcome-or-addaccount stuck". The canonical byte-pins capture the
+pre-fix layout and drift for the same reason.
+
+NEXT ACTIONS (recalibration, not runtime work): (1) re-measure field
+position in the new layout and update typing-detect.py/sel-detect.py
+coordinates; (2) visually verify each canonical render is correct, then
+re-pin md5s deliberately with this commit range noted; (3) re-run
+run-all-gates for a clean 6/6. The sudoku capture additionally shows a
+spinner overlay at 60s that was absent in the pin era — verify whether
+it retires later (boot-phase timing) or never (regression) before
+re-pinning sudoku.
