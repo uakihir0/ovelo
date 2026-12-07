@@ -6002,6 +6002,40 @@ pub(crate) fn call(
                     || tag.starts_with("en-PH");
                 Some(Some(V::I32((!twelve) as i32)))
             }
+            // Factory methods returning java.text.DateFormat instances —
+            // unimplemented they fabricated contentless shells whose
+            // format() renders degenerate fallback text (voicerecorder
+            // boot census ×8, cont.528). Patterns follow the host-locale
+            // conventions already used by is24HourFormat.
+            "getTimeFormat" => {
+                let tag = super::io::current_locale_tag();
+                let twelve = tag.starts_with("en-US")
+                    || tag.starts_with("en_US")
+                    || tag.starts_with("en-PH");
+                let pat = if twelve { "h:mm a" } else { "HH:mm" };
+                Some(Some(host(
+                    vm,
+                    "Ljava/text/SimpleDateFormat;",
+                    HostState::StrBuf(pat.into()),
+                )))
+            }
+            "getDateFormat" | "getLongDateFormat" | "getMediumDateFormat" => {
+                let tag = super::io::current_locale_tag();
+                let us = tag.starts_with("en-US") || tag.starts_with("en_US");
+                let pat = match (name, us) {
+                    ("getLongDateFormat", true) => "MMMM d, yyyy",
+                    ("getLongDateFormat", false) => "d MMMM yyyy",
+                    ("getMediumDateFormat", true) => "MMM d, yyyy",
+                    ("getMediumDateFormat", false) => "d MMM yyyy",
+                    (_, true) => "M/d/yy",
+                    (_, false) => "dd/MM/yy",
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/text/SimpleDateFormat;",
+                    HostState::StrBuf(pat.into()),
+                )))
+            }
             "format" => {
                 // format(CharSequence pattern, long/Date/Calendar) —
                 // pattern-format the instant in the host zone through the
@@ -24717,5 +24751,53 @@ mod alarm_manager_tests {
         wav.extend_from_slice(&data_len.to_le_bytes());
         wav.extend_from_slice(&vec![0u8; data_len as usize]);
         assert_eq!(wav_duration_ms(&wav), Some(1000));
+    }
+    // Failing-first for the cont.528 census unit: voicerecorder hits
+    // android.text.format.DateFormat.getDateFormat/getTimeFormat ×8 at
+    // boot — pre-fix they fabricate contentless shells whose format()
+    // output is degenerate.
+    #[test]
+    fn dateformat_factories_return_working_patterned_instances() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (factory, pat_check) in [("getTimeFormat", true), ("getDateFormat", true), ("getLongDateFormat", true)] {
+            let ctx = host(&mut vm, "Landroid/content/Context;", HostState::Empty);
+            let sig = "(Landroid/content/Context;)Ljava/text/DateFormat;";
+            let Ok(r) = crate::jdk::call(
+                &mut vm, "Landroid/text/format/DateFormat;", factory, sig, &[ctx],
+            ) else { panic!("{factory} dispatch failed") };
+            let Some(Some(V::Ref(df))) = r else {
+                panic!("{factory} must return a real instance, got {r:?}")
+            };
+            assert!(df != 0, "{factory} must be non-null");
+            // The instance must carry a real pattern — a contentless shell
+            // (HostState::Empty) is the pre-fix defect: format() then
+            // renders degenerate fallback text.
+            let carries = matches!(
+                vm.heap.get(df),
+                Some(Obj::Host { state: HostState::StrBuf(p), .. }) if !p.is_empty()
+            );
+            assert!(carries, "{factory} must return a pattern-carrying SimpleDateFormat, not a shell");
+            if pat_check {
+                let date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(1_800_000_000_000));
+                let Ok(f) = crate::jdk::call(
+                    &mut vm, "Ljava/text/SimpleDateFormat;", "format", "",
+                    &[V::Ref(df), date],
+                ) else { panic!("format dispatch failed") };
+                let text = f.and_then(|x| x).and_then(|v| crate::jdk::sv(&vm, v)).unwrap_or_default();
+                assert!(
+                    text.len() >= 4 && !text.contains("java/lang") && !text.contains('@'),
+                    "{factory} format must be patterned text, got {text:?}"
+                );
+            }
+        }
     }
 }

@@ -15376,6 +15376,25 @@ capture the panic message; the probe log had no rust backtrace. Possibly
 the same family as the process-death lane — check whether upstream's
 leak fix changed abort behavior.
 
+## cont.528 — census unit: android.text.format.DateFormat factory methods implemented (dexrt 312)
+
+The stale-but-valid census surface from the voicerecorder boot capture
+showed `(Landroid/content/Context;)Ljava/text/DateFormat;` hit ×8 — the
+`getTimeFormat`/`getDateFormat` family fabricating contentless shells;
+guests formatting through them render degenerate fallback text. Implemented
+all four factories (`getTimeFormat`, `getDateFormat`, `getLongDateFormat`,
+`getMediumDateFormat`) returning pattern-carrying SimpleDateFormat host
+objects. Patterns follow the host-locale conventions of the existing
+is24HourFormat logic: en-US gets 12-hour `h:mm a` and month-first dates,
+other locales `HH:mm` and day-first. Failing-first test
+`dateformat_factories_return_working_patterned_instances` — first version
+passed vacuously against shells (format() fallback text is non-empty), a
+discrimination lesson recorded: the strengthened assertion inspects the
+host state directly for a non-empty StrBuf pattern. Test FAILED pre-fix,
+passes post-fix. dexrt **312/312**, framework 26/26. Note the census logs
+in /tmp are pre-fix artifacts — getMatrix/getBackground hits in them are
+already fixed (cont.524/526); regenerating after gates.
+
 ### Dex string-cache reentrancy panic eliminated (cont.539 closed)
 
 The files abort traced to a RefCell borrow panic at ovelo-dex
