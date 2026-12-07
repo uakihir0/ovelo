@@ -5370,3 +5370,38 @@ Traceresults (OVELO_KSER_TRACE — counts key consumption per lexer):
   streaming value-string path (indexOf/substring fastpaths or refill).
 NEXT: same-config determinism test (3 consecutive full-fastpath probes);
 then bisect indexOf/substring fastpaths on the streaming lexer.
+
+## cont.569 — 2026-12-07 nondeterminism evidence + error catalog
+
+Same-config repeated probes (full fastpaths, HOSTIO) yield DIFFERENT failures
+run-to-run — the corruption is NONDETERMINISTIC:
+- run A: sha256 missing at diffs['1795199469786'] (entry.json, seen 2x)
+- run B: 'version' missing for type Entry at EMPTY path (entry.json top-level!)
+- run C: promoGraphic 'has no size' (deep in big-index packages)
+- run D: CategoryV2 'name' missing at $.repo.
+- run E: check-cast Mirror -> Map
+Facts constraining theories:
+- entry.json is tiny, pure ASCII, fully downloaded before parse — corruption
+  there cannot be positional drift or stream truncation. 'version' is the
+  SECOND key of the document — fields are lost almost immediately, not deep.
+- The empty path in run B's error and the trailing dot in run D's ($.repo.)
+  suggest the path-tracking keys themselves are empty/corrupt.
+- 3 consecutive 60s probes showed NO error — but entry.json content ROLLS
+  (F-Droid republishes; diff keys rotate) so the exact triggering input
+  varies; absence at 60s may also mean the error surfaces later (run B
+  appeared at 170s).
+- ArrayAsSequence dex-verified fields: buffer+length only, no offset —
+  positions are window-relative, matching fastpath assumptions.
+PRIME SUSPECT REFRAME: nondeterministic field loss in tiny static documents
+points AWAY from lexer position logic and TOWARD (a) VM heap/threading
+concurrency corruption (parse runs on worker coroutines), (b) string-keyed
+map/equals/hash instability under concurrent access, or (c) kotlinx
+deserializer framework state corruption. The serializer machinery
+(decodeElementIndex, structure decoding) is pure dex — a VM-level
+interpreter concurrency bug would corrupt it exactly like this.
+NEXT: (1) test whether a single-worker-thread config exists/exposes the
+difference; (2) check LinkedHashMap/HashMap host implementations for
+thread-safety assumptions; (3) examine string interning/caching races;
+(4) consider that 'version' missing at empty path = the class discriminator
+or first keys consumed by a DIFFERENT lexer instance — trace lexer instance
+ids alongside keys.
