@@ -16294,3 +16294,21 @@ verify matcher names against the dex before trusting negative evidence
 on individual names. Next experiment: positive identification of which
 observer registrations exist — trace the Snapshot observer-registration
 methods themselves (registerWriteObserver/apply observers) during boot.
+
+### cont.571 — matcher-name validation against the dex: performRecompose evidence is SOLID
+Strings-scan of K-9's dex files: `performRecompose` and `composeInitial`
+ARE present as method-name strings, but `onValueChangedForScope`,
+`recordComposerInvalidation`, `dispatchRecomposes`, `registerWriteObserver`
+are ABSENT from the dex entirely — their zero counts in cont.570 are
+meaningless negative evidence (stale matcher names for this compose
+version), not proof of chain breakage. The solid surviving evidence:
+**`performRecompose` exists in the dex and never executes across boot +
+typing**, and the write-notification side (`notifyWrite`/`recordWrite`/
+`setValue`/`observeReads`/`changed` — all present and firing) is alive.
+The recomposition trigger path in this compose version uses differently
+named methods — next step: extract the actual Recomposer method names
+from the dex (class Landroidx/compose/runtime/Recomposer; method list)
+and re-probe with corrected matchers, then trace which of them execute
+during a committed keystroke. Also unexplained: composeInitial exists
+but reads zero in the probe window — either boot composition precedes
+AEQDBG method resolution or initial composition is host-driven here.
