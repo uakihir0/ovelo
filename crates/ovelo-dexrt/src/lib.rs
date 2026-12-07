@@ -8205,7 +8205,13 @@ impl Vm {
                                                     let snip: String = sv.chars().take(120).collect();
                                                     s.push_str(&format!(" S=\"{snip}\""));
                                                 } else {
-                                                    s.push_str(&format!(" h{h}"));
+                                                    // Non-string refs carry their runtime
+                                                    // class descriptor — protobuf schema
+                                                    // constructor args (default instance,
+                                                    // objects array) are meaningless as
+                                                    // bare handles.
+                                                    let cd = self.dbg_class_of(*h);
+                                                    s.push_str(&format!(" h{h}<{cd}>"));
                                                 }
                                             }
                                             V::F32(x) => s.push_str(&format!(" f{x}")),

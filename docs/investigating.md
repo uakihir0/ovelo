@@ -4372,3 +4372,33 @@ at `Lbw5;-><init>` sites, then diff against the dex-static expectation
 birth, the corruption is in the read-index arithmetic (v14 progression driven
 by the info-string decode — char arithmetic on continuation-marked units);
 if already corrupt at birth, the generated builder path itself is broken.
+
+
+### cont.491 — schema constructors run for Lgb/Lwq3/Ldx2/Lax2 with correct arrays; xm2.i attribution is an artifact (Dec 7)
+
+MTRACEA now dumps non-string ref args with runtime class descriptors. The bw5
+constructor invocations in chompass:
+
+```
+h4227: default-instance <Lgb;>  + Object[]  <- (attributed) Lxm2;.i
+h4519: default-instance <Lwq3;> + Object[]
+h4656: default-instance <Ldx2;> + Object[]
+h4667: default-instance <Lax2;> + Object[]
+```
+
+Decisive readings:
+1. xm2.i is `public abstract` (dex flags 0x401) — it CANNOT execute — yet four
+   distinct default-instance classes construct infos from frames attributed to
+   it. The attribution is therefore an artifact: virtual dispatch DOES reach
+   the generated per-class overrides (resolve probes showed start==hit with
+   real code offsets), but trace/canonicalization labels the frame by the
+   methodref owner. Separate bug worth fixing in describe_method/CALLER_STACK.
+2. The generated overrides DO run and DO pass real Object[] arrays — the
+   construction path is healthy for these four Tink registry protos.
+3. The crash happens on a message-typed field within one of these (or a
+   nested) messages. The objects arrays exist at birth — next probe: dump the
+   array ELEMENTS (extend MTRACEA one level into Object[] args, or log aget
+   reads of the constructor array handles h4225/h4654/h4665) and compare slot
+   values against the dex-static expectation. The Object.class must either be
+   present at birth (generated array corrupt) or appear via mis-indexed reads
+   in ve4.C's copy loop.
