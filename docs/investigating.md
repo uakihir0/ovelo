@@ -62,8 +62,12 @@ update it when a leaf closes.
   [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
 - **Compose/coroutine state progression**: several scheduler and dispatch root
   causes are fixed, but Tasks.org/K-9-style composition and navigation flows can
-  still stall around suspension, recomposition, or state delivery. Do not treat
-  one visual boot as proof either way.
+  still stall around suspension, recomposition, or state delivery. The active
+  recomposition leaf: state writes are observed but recomposition never executes
+  because nothing marks recompose pending (zero frame-callback posts after
+  boot). Evidence chain:
+  [`docs/investigations/2026-12-08-compose-recomposition.md`](investigations/2026-12-08-compose-recomposition.md).
+  Do not treat one visual boot as proof either way.
 - **Voice Recorder/selection gates**: failures have been root-confirmed as
   boot-time composition/layout collapse variance in at least some runs. Retry
   before attributing a failure to an unrelated product-code change.
@@ -78,7 +82,8 @@ update it when a leaf closes.
   implemented with regression coverage; later Tasks.org/fling/DPAD probes were
   naturally clean. Remaining residuals are separate larger units (for example
   composition-owned input machinery or TLS trust-manager behavior), not another
-  cheap census batch.
+  cheap census batch. Campaign evidence:
+  [`docs/investigations/2026-12-08-interaction-census-campaign.md`](investigations/2026-12-08-interaction-census-campaign.md).
 - **Material Files**: input/JNI enumeration were largely exonerated in the older
   investigation chain; the remaining historically identified leaf is the dynamic
   dex-androidx fragment transaction/materialization path. Re-verify against
