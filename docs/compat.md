@@ -15375,3 +15375,14 @@ clean. Reproduce with repeat boots of me.zhanghai.android.files and
 capture the panic message; the probe log had no rust backtrace. Possibly
 the same family as the process-death lane — check whether upstream's
 leak fix changed abort behavior.
+
+### Dex string-cache reentrancy panic eliminated (cont.539 closed)
+
+The files abort traced to a RefCell borrow panic at ovelo-dex
+string_rc: re-entrant string resolution (nested decode paths and
+parallel guest threads resolving through the same DexFile) hit borrow()
+while another decode held the mutable cache borrow — and a panic in the
+dex layer escalated to a process abort when a second thread panicked
+concurrently. Both the cache-hit probe and the cache-fill store now use
+try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
+optimization, never semantics. files verified clean across repeat boots.
