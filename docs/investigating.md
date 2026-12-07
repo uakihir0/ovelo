@@ -5252,3 +5252,26 @@ cont.560b — THE DECISIVE SYNTHESIS (kp543): 230 call_builtin ENTERs for setVis
   wrong FAB theming persist. Confirms those artifacts are NOT
   visibility-divergence — measure-collapse (resolution leaf) remains the
   attribution, consistent with parallel's prime suspect.
+
+## cont.565 — 2026-12-07 F-Droid coroutine leaf CAUGHT IN THE ACT, persisted in sqlite
+
+RepositoryPreferences row 1 in the on-disk fdroid_db contains, in what is
+evidently the last-error column, the literal text:
+  "Exception in completion handler ChildHandleNode@111fc[job@1079d] for
+   SupervisorJobImpl{Cancelling}@1079d" followed by
+  "Exception in completion handler InvokeOnCompletion@10f73[job@111fb] for
+   JobImpl{Cancelled}@111fb"
+PROVES: (1) the repo update DID execute far enough to fail inside kotlinx
+completion handlers during job cancellation — the worker is not trivially
+no-oping on an empty repo list (CoreRepository has both repos seeded,
+timestamp -1 = update never succeeded); (2) F-Droid's own error handler
+CAUGHT the failure and wrote it to the DB — so catch/report paths fire even
+while the completion-handler machinery itself is broken; (3) the leaf is
+specifically in CHILD-JOB COMPLETION handler execution during cancellation —
+ChildHandleNode/InvokeOnCompletion handlers throwing or being invoked with
+wrong state. This is the precise kotlinx subsystem to audit: JobSupport
+completion handler invocation (ChildHandleNode, InvokeOnCompletion) when a
+SupervisorJob cancels. ALSO: sqlite writes/reads are clearly working end to
+end (schema correct, seed data present, error persisted) — the whole
+Room/sqlite layer is exonerated for F-Droid. AppMetadata empty = index
+never parsed into db because the update chain dies at the coroutine leaf.
