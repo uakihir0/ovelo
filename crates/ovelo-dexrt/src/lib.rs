@@ -6713,6 +6713,19 @@ impl Vm {
         }
         E::Throw(h)
     }
+    /// Raise a guest-catchable throwable from inside a registered
+    /// [`HostCall`]: mints the exception object and arms the `host_throw`
+    /// side-channel the invoke dispatcher converts into `E::Throw` once
+    /// the closure returns. Registered closures return `ovelo_error::Result`
+    /// (not the internal `Rt`), so without this channel every host failure
+    /// surfaced as an uncatchable VM fault — PackageManager lookups for
+    /// absent components being the systemic case (appcompat's
+    /// isAutoStorageOptedIn catch depends on the throw being catchable).
+    pub fn host_throw_builtin(&mut self, descriptor: &str, detail: &str) {
+        if let E::Throw(h) = self.throw_builtin(descriptor, detail) {
+            self.host_throw = Some(h);
+        }
+    }
 
     /// Run `<clinit>` once per class, superclass first (reentrancy-safe).
     /// `clinit` states: 0 = new, 1 = running, 2 = done, 3 = failed.
