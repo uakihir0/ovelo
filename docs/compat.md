@@ -14293,3 +14293,18 @@ Re-pin justification evidence:
   (full calculator layout; pristine first-run notes editor).
 - Validation: full sweep after re-pin — all four PASS exact on the
   FIRST capture, no retries needed.
+
+## cont.499 — FULL GATE SUITE 7/7 GREEN on merged HEAD: canonical-sweep, typing, del, backspace, selection, notes-typing, notes-persist
+
+Complete run-all-gates.sh on an idle machine at the merged HEAD:
+every gate PASS, exit 0. The post-merge regression scare resolves
+entirely into (a) detector-calibration drift from the legitimate
+measure-correctness fixes (fixed in cont.496's recalibration) and
+(b) canonical byte-pin drift (re-pinned cont.498 with control-build
+evidence). No runtime regressions from either session's merged work
+are known at this point. Open leaves standing: the host-side memory
+leak (~15-100MB/min by activity; census instrumentation landed this
+segment — [memalloc] size-class bins in the OVELO_MEMDBG frame print),
+the sudoku board-preview spinner / long-press coroutine-completion
+leaf family (parallel session's resumption machinery), and the
+selection-handle layout-capture leaf documented cont.464-467.
