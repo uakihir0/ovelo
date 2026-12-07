@@ -5405,3 +5405,31 @@ thread-safety assumptions; (3) examine string interning/caching races;
 (4) consider that 'version' missing at empty path = the class discriminator
 or first keys consumed by a DIFFERENT lexer instance — trace lexer instance
 ids alongside keys.
+
+## cont.570 — 2026-12-07 TRUNCATION theory — strongest unifying suspect
+
+Reframed: ALL observed errors are consistent with INPUT TRUNCATION at varying
+positions rather than lexer corruption: kotlinx reports the FIRST missing
+required field in declaration order — truncation after 'name' yields the
+sha256 error; truncation after 'timestamp' yields the version error with
+near-empty path; deep-document truncation yields the promoGraphic/CategoryV2
+errors. Nondeterministic truncation points = nondeterministic errors.
+Prime mechanism suspects in jdk/io.rs:
+1. The catch-all fallback `"read" => -1` ("Streams without a byte payload
+   report EOF") — any wrapper-reader layer (dex GZIPInputStream/okio chain)
+   whose delegate resolution fails turns reads into INSTANT EOF — truncated
+   input while looking like a complete stream to the caller.
+2. `ready` returning 0 and `skip` returning 0 in the fallback — the streaming
+   lexer/buffered layers may misread stream state.
+3. InputStreamReader construction snapshots `String::from_utf8_lossy(&b[*p..])`
+   AT CONSTRUCTION TIME — if the underlying byte payload is still being
+   appended (download racing the parse), the reader freezes a partial input.
+   THE RACE IS TIMING-DEPENDENT = nondeterministic truncation — fits all
+   evidence. Verify: does the parse of entry.json/index begin before the
+   download stream is fully drained/closed? If HostState::Bytes Rc is shared
+   with the writer side, *p snapshot vs growing b — construction-time copy
+   into_owned() freezes whatever length existed then.
+NEXT: (a) log lengths at InputStreamReader construction vs final download
+sizes; (b) audit read([C) dispatch for wrapper readers hitting the -1
+fallback mid-chain; (c) check whether the update chain starts parsing before
+stream close (coroutine ordering).
