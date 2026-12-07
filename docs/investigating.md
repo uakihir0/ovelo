@@ -4193,3 +4193,13 @@ behind/above it). A green dialer-pad icon renders bottom-center INSIDE the grey 
 shape may be a mismeasured/mispositioned popup or FAB-adjacent container, or a dialog fragment
 that should be hidden. NOT related to the UTF-16 fixes (ASCII-only data). Next: probe whether the
 overlay view is a PopupWindow/DialogFragment (view-tree dump) and bisect against pre-main-merge.
+
+## cont.485: contacts/calendar grey-box is SYSTEMATIC + flaky — coroutine-leaf loading artifact, not a commit regression
+fossify calendar shows the identical grey-content-box pattern (search bar renders, content area
+grey, FAB floating mid-grey at wrong position). Key evidence: contacts rendered FULLY earlier
+the same day on the same merge state, then grey later — the flakiness across identical binaries
+means this is a timing-dependent async-content load: fossify list/grid content loads on IO
+coroutines and the grey box is the pre-load scaffold. When the loading coroutine wins the race,
+content renders; when it starves (the shared coroutine-resumption leaf), the grey scaffold stays.
+NOT a commit-level regression — deprioritize bisect; the coroutine leaf fix should close this too.
+The FAB mid-grey position is suspicious though — verify FAB anchoring separately after the leaf fix.
