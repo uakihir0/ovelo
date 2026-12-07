@@ -5714,3 +5714,16 @@ granularity; (b) audit okio/reader buffer state — the parse reads through
 host-backed buffers whose segments may hold handles or be corrupted; (c)
 consider that the corrupted objects are the STRINGS themselves (key/value
 strings freed mid-parse) — test by rooting all strings (broad but decisive).
+
+## cont.588 — critical open question for next window
+
+NOREUSE logical puzzle: if live objects were wrongly freed, NOREUSE mode should
+STILL corrupt (dead-slot access instead of reuse-confusion) — yet it ran clean.
+Either (a) dead-slot reads in ovelo silently yield null-ish behavior that the
+parse tolerates (check value.rs dead-slot read semantics — recorded below), or
+(b) the larger heap_len in NOREUSE mode makes the conservative scan
+qualitatively more conservative (`half <= heap_len` admits more), or (c) reuse
+itself is the corrupting mechanism — stale refs silently reading wrong-type
+objects — and dead slots error differently. Resolve by reading what a dead-slot
+read returns, then design the decisive experiment: keep reuse but make reused
+slots IMPOSSIBLE to confuse — e.g. slot generation counters in handles.
