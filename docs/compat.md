@@ -14828,3 +14828,46 @@ metadata), MediaSession.setMediaButtonBroadcastReceiver absorb,
 RouteDiscoveryPreference builder shell, and the API-34
 registerDeviceIdChangeListener absorb. All three apps now boot with
 zero crashes and zero stubs.
+
+## cont.513 — hot-method census regenerated on current main (K-9 boot window)
+
+`OVELO_MCOUNT=1` boot census (no input script, `OVELO_PICKER_CANCEL=1`,
+log /tmp/k9census.log) on post-cont.512 main. Top of table:
+
+```
+ 57682 Ljava/lang/Object;.getClass()Ljava/lang/Class;
+ 19711 Ljava/lang/Object;.<init>()V
+  9536 Lsun/misc/Unsafe;.getObjectVolatile + ConcurrentHashMap.k machinery
+  8946 Lkotlin/jvm/internal/Intrinsics;.areEqual
+  7534 Ljava/lang/Object;.equals
+  7060 Ljava/lang/String;.charAt(I)C
+  5805 SlotWriter.groupIndexToAddress (+getCapacity 3587, dataIndexToDataAddress 3110)
+  5088 ClassBasedDeclarationContainer.getJClass  (reflection cluster)
+  4545 ktor ParserKt.getJavaObjectType
+  3784 StackTraceElement.getClassName  (cont.328 anomaly persists)
+```
+
+Analysis against census-unit criteria (implementable host surface,
+outside parallel-owned coroutine/dispatch machinery):
+
+- `Object.getClass`/`charAt`/`equals`/`hashCode`/`areEqual` are already
+  host-builtins with O(1) bodies (jdk/mod.rs:2940, lang.rs:865) — the
+  remaining cost is interpreter dispatch itself, which is architecture,
+  not a census unit.
+- `SlotWriter.*` is compose guest code (gapbuffer internals) — correct
+  as-is; acceleration would mean reimplementing compose internals on
+  the host, forbidden by the no-reimplementation spirit.
+- The `StackTraceElement.getClassName` hotness is faithful guest
+  behavior: kotlin-reflect's `KClassExtKt.getFullName` parses the
+  throwing stack trace to derive class names — real Android pays this
+  too. `fillInStackTrace` already captures once at construction
+  (lang.rs:4878). No host defect exposed.
+- Stub surface on the deep K-9 probe remains a single entry
+  (`UncaughtExceptionHandler.uncaughtException` — a death report, not
+  implementable surface).
+
+Conclusion: the implementable-stub census is dry on the K-9 lane; the
+next census-driven unit must come from a different app's boot window
+(tasks.org / Material Files / sudoku MCOUNT+STUBDBG sweep, queued).
+This cycle's census unit was SecureRandom.getInstance (cont.512,
+dexrt 303).
