@@ -1438,6 +1438,13 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
     }
 }
 
+/// Collapse-dampen decision: reject a severe shrink only when the prior
+/// value came from a genuine dex measurement (never the measure-entry
+/// raw-spec preseed — kp485/kp486 MaterialToolbar 640px balloon).
+pub(crate) fn collapse_reject(prev: i32, new: i32, prev_real: bool) -> bool {
+    prev_real && prev >= 100 && new > 0 && new < prev / 2
+}
+
 /// Store a view frame; returns whether it changed (View.setFrame's
 /// contract and `layout`'s `changed` argument).
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
@@ -7006,7 +7013,7 @@ pub(crate) fn call(
             if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 let prev_real = pseudo_get(vm, this, P_MEAS_REAL).map(i32v) == Some(1);
-                if prev_real && prev >= 100 && fh > 0 && fh < prev / 2 {
+                if collapse_reject(prev, fh, prev_real) {
                     // keep prev — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
@@ -7018,7 +7025,7 @@ pub(crate) fn call(
                 // narrow constraints — self-cementing. Apply the same
                 // severe-collapse rejection so width cannot ratchet down.
                 let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                if prev_real && prevw >= 100 && fw > 0 && fw < prevw / 2 {
+                if collapse_reject(prevw, fw, prev_real) {
                     // keep prev width — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
@@ -21683,6 +21690,19 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collapse_dampener_ignores_preseed() {
+        // kp485 regression: the AT_MOST-640 raw-spec preseed must not block
+        // the correct 64px measure — rejection requires a REAL prior measure.
+        assert!(!collapse_reject(640, 64, false));
+        assert!(collapse_reject(640, 64, true));
+        assert!(!collapse_reject(640, 400, true));
+        assert!(!collapse_reject(64, 8, false));
+        assert!(collapse_reject(156, 8, true));
+        assert!(!collapse_reject(156, 0, true));
+    }
+
     use ovelo_dex::testdex::*;
 
     // Regression test for the popup frame sweep gen-signaling fix (#485):
