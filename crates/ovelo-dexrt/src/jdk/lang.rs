@@ -4810,27 +4810,36 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             // fields so getMessage/getCause and crash reporting see them.
             for &a in args.iter().skip(1) {
                 match a {
-                    V::Ref(fh) if fh != 0 => match vm.heap.get(fh) {
-                        Some(Obj::Str(_)) => {
-                            pseudo_set(vm, h, P_DATA, a);
-                            field_set(vm, h, THROWABLE, "detailMessage", a);
-                            // Mirror into the host representation's detail
-                            // slot so crash reporting (describe_throw)
-                            // prints constructor messages — previously every
-                            // guest-built exception reported an empty detail.
-                            if let Some(text) = vm.heap.str_val(fh).map(|t| t.to_string()) {
+                    V::Ref(fh) if fh != 0 => {
+                        // Any string shape counts as the message (interned
+                        // Obj::Str, Host-backed or Instance-backed String) —
+                        // resolving through sv() first, since dex concats
+                        // rarely yield the interned form.
+                        let as_text = sv(vm, a);
+                        match (vm.heap.get(fh).map(|o| matches!(o, Obj::Str(_))), as_text) {
+                            (_, Some(text)) => {
+                                pseudo_set(vm, h, P_DATA, a);
+                                field_set(vm, h, THROWABLE, "detailMessage", a);
+                                // Mirror into the host representation's detail
+                                // slot so crash reporting (describe_throw)
+                                // prints constructor messages — previously every
+                                // guest-built exception reported an empty detail.
                                 if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
                                     if detail.is_empty() {
                                         *detail = text;
                                     }
                                 }
                             }
+                            (Some(true), None) => {
+                                pseudo_set(vm, h, P_DATA, a);
+                                field_set(vm, h, THROWABLE, "detailMessage", a);
+                            }
+                            _ => {
+                                field_set(vm, h, THROWABLE, "cause", a);
+                                pseudo_set(vm, h, P_TARGET, a);
+                            }
                         }
-                        _ => {
-                            field_set(vm, h, THROWABLE, "cause", a);
-                            pseudo_set(vm, h, P_TARGET, a);
-                        }
-                    },
+                    }
                     _ => {}
                 }
             }
