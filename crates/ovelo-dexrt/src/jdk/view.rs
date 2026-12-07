@@ -88,7 +88,7 @@ const P_CLIP_CHILDREN: u32 = u32::MAX - 29;
 const P_IND_DRAW: u32 = u32::MAX - 22;
 const P_PROG_DRAW: u32 = u32::MAX - 23;
 /// The window target (activity/dialog handle) owning a decor root.
-const P_WIN_OWNER: u32 = u32::MAX - 24;
+pub(crate) const P_WIN_OWNER: u32 = u32::MAX - 24;
 /// View -> its lazily minted ViewTreeObserver object.
 const P_VTO: u32 = u32::MAX - 25;
 /// `ImageView`'s current image: a `Bitmap` handle, a `Drawable`
@@ -5022,7 +5022,13 @@ pub(crate) fn call(
             }
             Some(Some(V::Ref(hit)))
         }
-        "getId" => Some(Some(V::I32(view_id(vm, this)))),
+        "getId" => {
+            let id = view_id(vm, this);
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] getId h{this} -> {id:#x}");
+            }
+            Some(Some(V::I32(id)))
+        }
         "generateViewId" => Some(Some(V::I32(generate_view_id()))),
         "setId" => {
             pseudo_set(
@@ -10829,7 +10835,17 @@ fn child_measure_spec(spec: i32, padding: i32, child_dim: i32) -> i32 {
         m if m == AT_MOST => match child_dim {
             d if d > 0 => (EXACTLY, d),
             0 | -2 => (AT_MOST, size),
-            _ => (AT_MOST, size),
+            // MATCH_PARENT under AT_MOST: AOSP answers AT_MOST here and
+            // relies on the solver/second-pass re-measure to exact the
+            // child at the final width. ovelo's constraint solver does
+            // not reliably impose those exact widths (cont.594/596:
+            // exactness never enters the chain, so every wrap_content
+            // aggregate collapses to padding-only bottom-up — the
+            // measure-collapse family). Inject the exactness eagerly:
+            // a match_parent child fills the offer on the first pass,
+            // which matches what the AOSP second pass converges to in
+            // every exactly-anchored real-world chain.
+            _ => (EXACTLY, size),
         },
         // UNSPECIFIED: a fixed child dimension still measures EXACTLY
         // (AOSP); MATCH_PARENT/WRAP_CONTENT measure at UNSPECIFIED 0.
@@ -18048,6 +18064,14 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         .copied()
         .unwrap_or(vm.theme_id);
     let has_action_bar = crate::theme_has_action_bar(vm, theme);
+    if std::env::var_os("OVELO_THEMEDBG").is_some() {
+        let tname = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.resource_name(theme))
+            .unwrap_or_else(|| "?".to_string());
+        eprintln!("[themedbg] decor owner=h{owner} theme={theme:#x} {tname} actionbar={has_action_bar}");
+    }
     if has_action_bar {
         pseudo_set(vm, d, P_LEGACY_ACTION_BAR_DECOR, V::I32(1));
         let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
@@ -18206,6 +18230,9 @@ fn toggle_submenu_overflow(vm: &mut Vm, menu: u32, decor: u32) {
 }
 
 fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
+    if crate::dbg_flag("OVELO_POPDBG") {
+        eprintln!("[popdbg] toggle_menu_popup menu=h{menu} cur_act=h{} overflow={only_overflow}", vm.cur_activity);
+    }
     if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
         list_popup_dismiss(vm, menu);
         return;
@@ -18232,6 +18259,8 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18261 h{}", root); }
+    pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     let width = 180;
     let row_h = 42;
     for (pos, ih) in items.iter().copied().enumerate() {
@@ -18272,6 +18301,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     let x = (decor_w - width - 4).max(0);
     frame_set(vm, root, x, 56, x + width, 56 + height);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18302 h{}", menu); }
     attach(vm, decor, V::Ref(root));
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
@@ -18780,6 +18810,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18810 h{}", root); }
     let width = 190;
     let row_h = 42;
     for (pos, ih) in items.iter().copied().enumerate() {
@@ -18857,6 +18888,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18887 h{}", menu); }
     mark_layout_requested(vm, root);
 }
 
@@ -19700,6 +19732,9 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
 /// provide; adapter `getView` still supplies the app's row layout,
 /// icons and labels.
 fn list_popup_show(vm: &mut Vm, popup: u32) {
+    if crate::dbg_flag("OVELO_POPDBG") {
+        eprintln!("[popdbg] list_popup_show h{popup} cur_act=h{}", vm.cur_activity);
+    }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup enter h{popup}");
     }
@@ -19754,6 +19789,8 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(popup));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line19787 h{}", root); }
+    pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
         pseudo_set(vm, root, P_CONTEXT, V::Ref(ctx));
     }
@@ -19846,6 +19883,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19880 h{}", popup); }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup show root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
@@ -19878,6 +19916,33 @@ fn innermost_open_menu_popup(vm: &Vm, menu: u32) -> u32 {
     cur
 }
 
+/// Dismiss every open popup root owned by a different activity — Android
+/// popup windows do not survive their owning activity, and ovelo's
+/// menu popups otherwise composite permanently across activity switches
+/// (kp578/kp580: the full-width dark overflow bar persisting into the
+/// entry screen).
+pub(crate) fn dismiss_popups_not_owned_by(vm: &mut Vm, activity: u32) {
+    let roots: Vec<(u32, u32)> = vm
+        .view_roots
+        .iter()
+        .copied()
+        .filter(|h| is_popup_root(vm, *h))
+        .filter_map(|h| match pseudo_get(vm, h, P_POPUP_ROOT) {
+            Some(V::Ref(popup)) if popup != 0 => Some((h, popup)),
+            _ => None,
+        })
+        .collect();
+    for (root, popup) in roots {
+        let root_owner = match pseudo_get(vm, root, P_WIN_OWNER) {
+            Some(V::Ref(o)) => o,
+            _ => 0,
+        };
+        if root_owner != activity {
+            list_popup_dismiss(vm, popup);
+        }
+    }
+}
+
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let Some(V::Ref(root)) = pseudo_get(vm, popup, P_POPUP_ROOT) else {
         if crate::dbg_flag("OVELO_TOUCHDBG") {
@@ -19895,6 +19960,7 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let in_roots_before = vm.view_roots.contains(&root);
     vm.view_roots.retain(|r| *r != root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(0));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19956 h{}", popup); }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] popup_dismiss h{popup} root h{root} parent={had_parent} in-roots={in_roots_before} detached");
     }
@@ -19940,6 +20006,7 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(spinner));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20001 h{}", root); }
     if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {
         pseudo_set(vm, root, P_CONTEXT, ctx);
     }
@@ -20095,6 +20162,7 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20156 h{}", root); }
     pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
     // Tapping the panel fires the content intent — the universal
@@ -20521,6 +20589,7 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     let deadline = (now_ms() + if long { 3500 } else { 2000 }) as u64;
     vm.toast_overlays.push((root, deadline));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20582 h{}", root); }
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
     // Pin the geometry: the toast is attached into the activity tree only
     // for hit-testing, but the parent's dex measure/layout treats it as a
@@ -20942,6 +21011,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21003 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
     ensure_subtree_frames(vm, root);
@@ -21484,6 +21554,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // shown ahead of setContentView otherwise has no live root for the
     // sweep's pending-attach retry to discover.
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21545 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     if !vm.view_roots.contains(&root) {
         vm.view_roots.push(root);
@@ -23826,4 +23897,21 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_R), Some(V::I32(411)));
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
+    #[test]
+    fn child_spec_match_parent_injects_exactness_under_at_most() {
+        // Regression pin for the measure-collapse root fix (cont.597):
+        // a match_parent child of an AT_MOST parent measures EXACTLY at
+        // the offered size — the exactness the solver would impose.
+        let at_most_304: i32 = (2 << 30) | 304;
+        let spec = child_measure_spec(at_most_304, 0, -1);
+        assert_eq!(spec as u32 & 0xC000_0000, 0x4000_0000, "mode EXACTLY");
+        assert_eq!(spec & 0x3FFF_FFFF, 304, "size = offer");
+        // wrap_content still measures AT_MOST (content-driven).
+        let wrap = child_measure_spec(at_most_304, 0, -2);
+        assert_eq!(wrap as u32 & 0xC000_0000, 0x8000_0000);
+        // padding reduces the offer.
+        let padded = child_measure_spec(at_most_304, 24, -1);
+        assert_eq!(padded & 0x3FFF_FFFF, 280);
+    }
+
 }

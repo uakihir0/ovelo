@@ -15767,3 +15767,113 @@ or (b) iteration count derives from a different source than the item
 store (header/footer offset mapping). Both require reading the exact
 fastadapter bytecode keychain bundles — the investigation is now
 strictly a dex-static-analysis task, instrumentation-free.
+### cont.549 — fossify Calculator input root cause FIXED: Format base-class dispatch + trailing-zero suppression
+
+The total input invariance bisected in cont.536/538 was **not** coroutine
+related (cont.536's attribution is hereby corrected — sudoku input working
+was the counter-evidence all along). ftrace evidence showed digit writes
+were always correct (`iput ... .e <- "7"` in addDigit); the corruption
+happened in `addThousandsDelimiter` because `DecimalFormat.format` is
+invoked in guest bytecode through the **declared receiver type**
+`Ljava/text/Format;` — and no dispatch module covered that base class for
+number-family receivers. The call fell through every module unhandled.
+
+Consolidation fix (the shadowing structure was the real trap):
+- `jdk/text.rs` is the canonical number-format implementation (pseudo-slot
+  patterns, DecimalFormatSymbols, min/max digit setters); `jdk/io.rs` had
+  a shadowed duplicate that only ever fired for `Format`-class invocations
+  and could never see the pseudo-slot pattern (hence the earlier probes'
+  `pat=None`). `text.rs` now answers `Ljava/text/Format;` invocations for
+  number-family receivers (date family still falls through to io.rs).
+- `df_format` now suppresses insignificant trailing zeros for `#` fraction
+  digits (Java semantics) — regression test caught `7.000` before the fix.
+- This also explains why the io.rs `<init>` instrumentation never fired:
+  constructors were always routed to text.rs.
+
+Regression coverage: `number_format_dispatches_through_format_base_class`
+— failing-first evidence: before the fix, class=`Ljava/text/Format;`
+was unhandled and `NumberFormat`/`DecimalFormat` invocations produced
+`"7.000"`; after the fix all three declaring classes produce `"7"` and
+`"1,234.5"` (grouping). dexrt 318/318 (includes the sparse-switch large
+resource-id key coverage from this segment), framework 26/26.
+
+End-to-end verification: `OVELO_INPUT_SCRIPT=/tmp/calcinA.txt ovelo run
+org.fossify.math` (tapview 7 → + → 8 → =) writes
+`11|7+8|15.000000000000002` to calculator.db — formula correct. Remaining
+cosmetic leaf: the `15.000000000000002` noise is in the *evaluation*
+chain (BigDecimal arithmetic), not formatting — round_scale_mode was
+excluded empirically (exact for 15.0 at scales 5/8/10/15 in a Rust
+reproduction). Deferred pending a sharper repro of the evaluation ops.
+
+### cont.550 — BigDecimal MathContext rounding noise FIXED: decimal-string rounding (the `15.000000000000002` root cause)
+
+The fossify Calculator result noise (`7+8` → `15.000000000000002` in the
+history db) is root-caused and fixed. evalex evaluates with a DECIMAL128
+MathContext (precision 34), so every `BigDecimal.add` ran through
+`round_precision` — which scaled by `10^32` via powi multiply/divide.
+10^32 is not exactly representable in f64 and the round trip is lossy:
+exact reproduction `round_precision(15.0, 34)` → bits `0x402e000000000001`
+(= 15.000000000000002, byte-identical to the db string).
+
+Fix: `round_scale_mode` now rounds on the decimal digit string
+(`{:.16e}` decomposition, digit-wise rounding per RoundingMode, reparse)
+instead of binary scaling. The exact decimal expansion of a finite f64 is
+finite, so this is exact at f64 granularity — precision ≥ 17 is provably
+identity. Regression coverage (failing-first: the powi implementation
+fails the bit-exactness assertion):
+- `mathcontext_precision34_preserves_exact_values` — bit-exactness of
+  15.0 at precision 34, noise-tail rounding at precision 16
+  (0.30000000000000004 → 0.3), HALF_UP/HALF_EVEN tie behavior, scale-32
+  fraction scaling.
+- `bigdecimal_add_with_decimal128_mathcontext_is_exact` — end-to-end
+  through `BigDecimal.add(bd, mc)`: 7+8 under DECIMAL128 stays exactly 15.
+dexrt 322/322, framework 26/26.
+
+### cont.551 — fossify Calculator COMPLETE: `7+8` → exactly `15` end-to-end
+
+The pipeline is fully working: `tapview 7 → + → 8 → =` writes
+`18|7+8|15` to calculator.db — correct formula and the exact integer
+result (cont.550's noise gone in the real app, not just unit tests).
+
+**Self-inflicted regression found and fixed in this segment:** cont.549's
+consolidation moved `Format`-base-class dispatch to text.rs's
+`decfmt_call` — whose `format` arm extracted numeric arguments as
+`_ => 0.0` for any Ref. Real guests pass BigDecimal *objects*, so every
+digit formatted as "0" and the formula corrupted to `0+0` — the exact
+symptom the original fix cured, reintroduced by the consolidation.
+Evidence trail: rows 9-11 (correct, written by the pre-consolidation
+binary) vs rows 12-17 (all `0+0`), tapview landing at correct centers,
+clickview (hit-test-bypassing) equally broken — input dispatch and hit
+frames exonerated; extraction logic convicted. Fixed: `format` now reads
+host slots via `slot_of` for Ref arguments. Regression coverage extended:
+`number_format_dispatches_through_format_base_class` now also formats
+BigDecimal host objects through all three declaring classes
+(failing-first: the `_ => 0.0` extraction produced "0" for these).
+
+**Investigation artifacts of independent value:** the methdbg println
+trace is unreliable under pkill (block-buffered stdout lost) — negative
+method-trace evidence must not be trusted without a clean shutdown;
+the `0+0` rows write *twice* per probe (down+up or double listener —
+uninvestigated, cosmetic).
+
+### cont.552 — voicerecorder/selection gate failures: boot-to-boot layout-collapse variance, composition family
+
+Post-cont.551 gate investigation with exact evidence:
+- selection gate: capture shows `aaaaaaaaX` appended — the documented
+  composition-staleness leaf (shift-selection state never reaches the
+  edit path within script timing), unchanged, parallel-lane-owned.
+- voicerecorder gate: **boot-to-boot variance in the idle layout itself**.
+  A no-input boot renders the correct idle UI (search bar, list area,
+  mic FAB, bottom tabs — /tmp/vrboot.png evidence); script boots can
+  compose into a collapsed state instead — tab bar pulled to y~440, no
+  mic FAB, empty content (/tmp/vr-mid2.png, /tmp/vr-late.png) — in which
+  case the 15s/30s mic tap hits nothing and the session never starts.
+  Bisect evidence: reverting 475ff12b (exactness injection) does NOT
+  restore the correct layout (negative); the cont.551 format regression
+  is also exonerated (failure persists after the fix). The collapse is
+  the composition/measure family the parallel lane is actively
+  rewriting (cont.592-597) — recorded as deferred to that lane with
+  this evidence; the 07:30 success was a lucky-boot composition.
+- Investigation artifact: two captures of the collapsed state are
+  byte-similar (87538/85722B) — the collapsed composition is static,
+  no further recomposition happens after the initial frame.

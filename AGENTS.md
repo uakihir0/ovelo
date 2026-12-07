@@ -29,6 +29,20 @@
   adding a class arm EARLY shadows every later arm for the same class.
   Always grep for existing class arms before adding one (an
   AssetFileDescriptor regression was shipped this way).
+- Shadowing is TWO-DIMENSIONAL: whole modules shadow later modules in
+  the jdk/mod.rs fan-out order (math, lang, util, text, collect, io,
+  time, android, gfx, gl). text.rs's DecimalFormat/NumberFormat is the
+  canonical implementation and completely shadows io.rs's duplicate —
+  which only ever fires for `Ljava/text/Format;` base-class invocations.
+  Guest bytecode invokes inherited methods through the DECLARED receiver
+  type, so base classes (`Format`, `NumberFormat`) must be covered;
+  discriminate receiver families with `jdk::class_of`. When consolidating
+  a duplicate, compare argument extraction fidelity first — text.rs read
+  Number arguments as `_ => 0.0` while io.rs extracted host slots, and
+  consolidating naively reintroduced the exact bug being fixed (cont.551).
+- Method tracing via OVELO_METHDBG prints to stdout (block-buffered) —
+  negative trace evidence is meaningless if the process was pkill'ed
+  before flush. eprintln-based flags (draindbg/inputdbg) survive.
 - The CLI (`ovelo-cli/src/main.rs`) registers host overrides that
   shadow dexrt builtins — when a builtin "should" work but doesn't,
   check for a CLI-side registered override.

@@ -678,6 +678,7 @@ pub(crate) fn call(
         matcher_call(vm, name, args)?
     } else if desc_is_a(class, "Ljava/text/SimpleDateFormat;")
         || desc_is_a(class, "Ljava/text/DateFormat;")
+        || class == "Ljava/text/Format;"
         || class == "Ljava/text/NumberFormat;"
         || class == "Ljava/text/DecimalFormat;"
         || class == "Ljava/text/DecimalFormatSymbols;"
@@ -5438,13 +5439,35 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
     }
     Ok(match name {
         "<init>" => {
-            if let (Some(V::Ref(this)), Some(pat)) = (
-                args.first().copied(),
-                args.get(1)
+            if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                eprintln!("[numfmtdbg] <init> nargs={} a0={:?}", args.len(), args.first());
+            }
+            if let Some(V::Ref(this)) = args.first().copied() {
+                match args
+                    .get(1)
                     .and_then(|v| sv(vm, *v))
-                    .filter(|p| !p.is_empty()),
-            ) {
-                set_pattern(vm, this, pat);
+                    .filter(|p| !p.is_empty())
+                {
+                    Some(pat) => set_pattern(vm, this, pat),
+                    // The no-arg DecimalFormat constructor applies the
+                    // locale default pattern — without it every format()
+                    // fell to the raw fallback, bypassing grouping and
+                    // fraction-digit limits entirely (fossify Calculator
+                    // showed full f64 noise like 15.000000000000002).
+                    None if matches!(
+                        vm.heap.get(this),
+                        Some(Obj::Host { desc, .. })
+                            if desc_is_a(desc, "Ljava/text/DecimalFormat;")
+                                || desc_is_a(desc, "Ljava/text/NumberFormat;")
+                    ) =>
+                    {
+                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                            eprintln!("[numfmtdbg] default pattern applied h{this}");
+                        }
+                        set_pattern(vm, this, "#,##0.###".to_string())
+                    }
+                    None => {}
+                }
             }
             Some(None)
         }
@@ -5529,18 +5552,30 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                         p
                     }
                 });
+                if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                    eprintln!("[numfmtdbg] format num={num:?} pat={pat:?}");
+                }
                 match (num, pat) {
                     (Some(x), Some(p)) if !p.is_empty() && p.contains(['0', '#']) => {
-                        match decimal_format(&p, x) {
+                        let r = match decimal_format(&p, x) {
                             Some(text) => Some(Some(jstr(vm, &text))),
                             None => {
                                 let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
                                 Some(Some(jstr(vm, &t)))
                             }
+                        };
+                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                            if let Some(Some(V::Ref(h))) = r {
+                                eprintln!("[numfmtdbg] -> {:?}", sv(vm, V::Ref(h)));
+                            }
                         }
+                        r
                     }
                     _ => {
                         let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
+                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                            eprintln!("[numfmtdbg] fallback -> {t:?}");
+                        }
                         Some(Some(jstr(vm, &t)))
                     }
                 }
@@ -12348,6 +12383,61 @@ mod stream_forward_tests {
                 "ssl factory must mint ssl sockets even through the base-class ref"
             ),
             other => panic!("socket host object missing: {other:?}"),
+        }
+    }
+
+    // fossify Calculator regression: guest code invokes `format` through
+    // the inherited base-class reference `java/text/Format.format` — the
+    // dispatch only covered the concrete classes, so the call fell
+    // through unhandled and digit formatting never applied (every typed
+    // digit rewrote to "0"). Covers every declaring class on the
+    // invocation path plus the `#` trailing-zero suppression the
+    // grouping delimiter rewrite depends on.
+    #[test]
+    fn number_format_dispatches_through_format_base_class() {
+        let mut vm = bare_vm();
+        let df = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(df) = df else { panic!() };
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            "<init>",
+            "()V",
+            &[V::Ref(df)],
+        );
+        // The real guest path passes BigDecimal objects, not primitives —
+        // a regression here read the Ref as 0.0 and corrupted every digit
+        // of the fossify Calculator formula to "0".
+        let bd7 = host(&mut vm, "Ljava/math/BigDecimal;", HostState::Slot(V::F64(7.0)));
+        let bd1234 = host(
+            &mut vm,
+            "Ljava/math/BigDecimal;",
+            HostState::Slot(V::F64(1234.5)),
+        );
+        for class in [
+            "Ljava/text/Format;",
+            "Ljava/text/NumberFormat;",
+            "Ljava/text/DecimalFormat;",
+        ] {
+            for (val, want) in [
+                (V::F64(7.0), "7"),
+                (V::F64(1234.5), "1,234.5"),
+                (bd7, "7"),
+                (bd1234, "1,234.5"),
+            ] {
+                let r = crate::jdk::call(
+                    &mut vm,
+                    class,
+                    "format",
+                    "(Ljava/lang/Object;)Ljava/lang/String;",
+                    &[V::Ref(df), val],
+                );
+                let text = match r {
+                    Ok(Some(Some(v))) => crate::jdk::sv(&vm, v),
+                    _ => panic!("{class}.format must be handled"),
+                };
+                assert_eq!(text.as_deref(), Some(want), "{class}.format({want})");
+            }
         }
     }
 

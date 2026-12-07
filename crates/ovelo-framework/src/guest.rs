@@ -2010,12 +2010,38 @@ impl GuestUi {
         // their independent roots as overlay layers above the
         // materialized content, positioned absolutely.
         let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-        let proots = vm.popup_view_roots();
+        let proots = vm.popup_view_roots_for(activity);
         if viewdbg() {
             eprintln!("[viewdbg] overlay pass roots={proots:?}");
         }
         for overlay_root in proots {
             if overlay_root == root {
+                continue;
+            }
+            // A popup-tagged root already attached inside the tree being
+            // composited renders in place — compositing it again as an
+            // absolute overlay double-draws it (kp587: appcompat toolbar
+            // title/menu LinearLayouts inside the activity decor carry
+            // popup tags, so every activity composited its toolbar twice
+            // and backgrounded activities' bars bled into the foreground
+            // activity).
+            let mut anc = vm.dex_parent(overlay_root);
+            let mut in_tree = false;
+            for _ in 0..64 {
+                if anc == 0 {
+                    break;
+                }
+                if anc == root {
+                    in_tree = true;
+                    break;
+                }
+                let next = vm.dex_parent(anc);
+                if next == anc {
+                    break;
+                }
+                anc = next;
+            }
+            if in_tree {
                 continue;
             }
             let Some(orc) = self.materialize_dex(vm, overlay_root) else {
