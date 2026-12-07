@@ -18259,6 +18259,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18261 h{}", root); }
     pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     let width = 180;
     let row_h = 42;
@@ -18300,6 +18301,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     let x = (decor_w - width - 4).max(0);
     frame_set(vm, root, x, 56, x + width, 56 + height);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18302 h{}", menu); }
     attach(vm, decor, V::Ref(root));
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
@@ -18808,6 +18810,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18810 h{}", root); }
     let width = 190;
     let row_h = 42;
     for (pos, ih) in items.iter().copied().enumerate() {
@@ -18885,6 +18888,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18887 h{}", menu); }
     mark_layout_requested(vm, root);
 }
 
@@ -19785,6 +19789,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(popup));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line19787 h{}", root); }
     pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
         pseudo_set(vm, root, P_CONTEXT, V::Ref(ctx));
@@ -19878,6 +19883,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19880 h{}", popup); }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup show root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
@@ -19954,6 +19960,7 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let in_roots_before = vm.view_roots.contains(&root);
     vm.view_roots.retain(|r| *r != root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(0));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19956 h{}", popup); }
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] popup_dismiss h{popup} root h{root} parent={had_parent} in-roots={in_roots_before} detached");
     }
@@ -19999,6 +20006,7 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(spinner));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20001 h{}", root); }
     if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {
         pseudo_set(vm, root, P_CONTEXT, ctx);
     }
@@ -20154,6 +20162,7 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20156 h{}", root); }
     pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
     // Tapping the panel fires the content intent — the universal
@@ -20580,6 +20589,7 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     let deadline = (now_ms() + if long { 3500 } else { 2000 }) as u64;
     vm.toast_overlays.push((root, deadline));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20582 h{}", root); }
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
     // Pin the geometry: the toast is attached into the activity tree only
     // for hit-testing, but the parent's dex measure/layout treats it as a
@@ -21001,6 +21011,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21003 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
     ensure_subtree_frames(vm, root);
@@ -21543,6 +21554,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // shown ahead of setContentView otherwise has no live root for the
     // sweep's pending-attach retry to discover.
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21545 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     if !vm.view_roots.contains(&root) {
         vm.view_roots.push(root);
