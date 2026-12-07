@@ -139,7 +139,7 @@ const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
 const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
-const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5015;
+const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5070;
 pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 5046;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 5018;
