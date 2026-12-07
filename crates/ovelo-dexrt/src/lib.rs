@@ -11893,6 +11893,21 @@ impl Vm {
             }
             0x4b..=0x51 => {
                 let (h, i, v) = (Self::refv(r(1)?)?, Self::i32v(r(2)?)?, r(0)?);
+                // Caller-aware class-write capture: which method stores
+                // Object.class into protobuf's pair-cache arrays — the
+                // cont.489 residual leaf. `aput` itself has no frame
+                // access, so the attribution lives here at the handler.
+                if crate::dbg_flag("OVELO_PROTODBG") {
+                    if let V::Ref(vh) = v {
+                        if vh != 0 && matches!(self.heap.get(vh), Some(Obj::Class { .. })) {
+                            let cd = match self.heap.get(vh) {
+                                Some(Obj::Class { type_idx }) => self.type_desc_of(*type_idx).unwrap_or_default(),
+                                _ => "?".into(),
+                            };
+                            eprintln!("[proto] aput-class {cd} into h{h} idx{i} in {}", self.describe_method(fr.loc.midx));
+                        }
+                    }
+                }
                 self.aput(h, i, v)?;
             }
             // ---- instance fields ----

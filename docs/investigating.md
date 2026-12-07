@@ -4342,3 +4342,33 @@ at the aput-object opcode handler (thread-locals don't work; the handler has
 `fr`). Then check whether the write originates in ve4.C's decode loop reading
 a wrong objects-array slot vs the generated array genuinely containing
 Object.class.
+
+
+### cont.490 — Object.class write is a verbatim copy INSIDE ve4.C; source array already corrupt (Dec 7)
+
+The caller-capture hook (aput-object opcode handler, frame-aware) pinpoints the
+single Object.class write: `Lve4;.C` (the schema constructor) itself, at the
+objects-array copy loop:
+
+```
+add-int/lit8 v18, v14, 1
+aget-object v14, v20, v14    ; read SOURCE objects[running-index]
+aput-object v14, v12, v4     ; write internal[computed-slot]
+```
+
+The copy is verbatim — so the SOURCE objects array already contains
+Object.class at the read position when the schema constructor runs. Two
+instructions later the constructor tests `instance-of v8, v7,
+Ljava/lang/reflect/Field;` — protobuf handles BOTH array shapes: generated
+arrays (field-name strings + class literals) and manifest-schema arrays
+(java.lang.reflect.Field objects). Either way the real nested-message class
+or Field never materializes.
+
+Key remaining question: what does the source array ACTUALLY contain at
+construction. The bw5 constructor invocations pass it as arg3 — next probe:
+extend OVELO_MTRACEA array-typed argument dumping to print element descriptors
+at `Lbw5;-><init>` sites, then diff against the dex-static expectation
+(["primaryKeyId_", "key_", Lkr3.class] for Keyset). If the array is correct at
+birth, the corruption is in the read-index arithmetic (v14 progression driven
+by the info-string decode — char arithmetic on continuation-marked units);
+if already corrupt at birth, the generated builder path itself is broken.
