@@ -3939,6 +3939,13 @@ impl Vm {
     /// `extra_roots` are guest handles held by callers (e.g. the UI's
     /// bound-view tables) that the VM cannot see itself.
     pub fn collect_garbage(&mut self, extra_roots: &mut dyn Iterator<Item = u32>) -> usize {
+        // OVELO_NOGC: bisect switch — nondeterministic corruption in the
+        // F-Droid index parse points at collection timing; with collection
+        // disabled the parse either stabilizes (GC guilty) or not.
+        if std::env::var_os("OVELO_NOGC").is_some() {
+            let _ = extra_roots;
+            return 0;
+        }
         // depth/stack count frames of SUSPENDED worker coroutines as
         // well as in-flight ones — gating on them starved collection
         // entirely (measured: 100% BLOCKED, heap 104k→174k in 23s on
