@@ -4135,3 +4135,20 @@ the primary path may already have failed (verify whether xm2.t/xm2's
 defaultInstance lookup round-trips — a map-key equality issue with Class
 mirrors would break it; class mirrors are canonicalized per type so equality
 should hold — verify).
+
+## cont.481: protobuf objects-array lead — filled-new-array construction is correct, deeper machinery implicated
+Dynamic trace (Lpu5/Lx94/Lje4/Lve4): schema CONSTRUCTION runs (ve4.C x14,
+ve4.s/U/V hot), the composite factory scan fires 11x and the fatal lookup asks
+for java.lang.Object. Dex evidence: Keyset (Llr3) builds its message-info
+objects array with `filled-new-array` of [fieldName, fieldName, Key.class] —
+ovelo's filled-new-array implementation reads registers in order and is almost
+certainly correct (35c decode errors would break invoke-* everywhere). The
+objects array therefore probably arrives intact; the corruption is more likely
+in how ve4 (protobuf's schema machinery) READS it: ve4.p indexes the array with
+computed slots (div3/mul2 arithmetic) — hypothesis for next session: dump the
+actual array contents + the computed index at the failing schemaFor call.
+Cheap discriminator: `getClass()` returning Object.class was ruled out for
+dex instances (fast path 7416 resolves heap.class_of correctly, and broad
+kotlinx/Gson-dependent apps work). Note the registry path xm2.t DOES fire 10x
+(registrations happen) — verify next whether the schemaFor lookup even consults
+registered default instances in lite, or always goes through the factory scan.
