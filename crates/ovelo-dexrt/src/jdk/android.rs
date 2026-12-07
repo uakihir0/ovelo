@@ -2477,7 +2477,7 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/os/Bundle;" || class == "Landroid/os/BaseBundle;"
-        || class == "Landroid/os/PersistableBundle;"
+        || class == "Landroid/os/PersistableBundle;" || class == "Landroid/content/ContentValues;"
     {
         // Bundle is a plain string-keyed map — every typed put/get pair
         // is the same storage with a per-type default. Fragment/activity
@@ -2490,6 +2490,15 @@ pub(crate) fn call(
             _ => 0,
         };
         if name == "<init>" {
+            // Copy constructor — ContentValues(cv) / Bundle(b) clone the
+            // source entries; databases and parcel round-trips rely on it.
+            if let Some(&V::Ref(src)) = args.get(1) {
+                if src != h {
+                    for (k, v) in map_pairs_of(vm, src) {
+                        map_put(vm, h, k, v);
+                    }
+                }
+            }
             None
         } else if name.starts_with("put") {
             // putX(key, value) — except putAll(bundle) and
@@ -2944,6 +2953,8 @@ pub(crate) fn call(
         || class == "Landroid/net/NetworkRequest$Builder;"
         || class == "Landroid/net/NetworkInfo;"
         || class == "Landroid/net/Network;"
+        || class == "Landroid/net/wifi/WifiManager;"
+        || class.starts_with("Landroid/net/wifi/WifiManager$")
     {
         network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
@@ -12053,6 +12064,21 @@ fn active_network(vm: &mut Vm, connectivity: V) -> V {
 
 fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
     match (class, name) {
+        ("Landroid/net/wifi/WifiManager;", "createWifiLock") => {
+            // Mint the lock object — ssh/vpn-style apps take one before
+            // long transfers; acquire state is a no-op flag on a desktop
+            // host where the radio never sleeps anyway.
+            Some(Some(host(
+                vm,
+                "Landroid/net/wifi/WifiManager$WifiLock;",
+                HostState::Empty,
+            )))
+        }
+        ("Landroid/net/wifi/WifiManager$WifiLock;", "acquire")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "release")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "setReferenceCounted")
+        | ("Landroid/net/wifi/WifiManager$WifiLock;", "setWorkSource") => Some(None),
+        ("Landroid/net/wifi/WifiManager$WifiLock;", "isHeld") => Some(Some(V::I32(1))),
         ("Landroid/net/ConnectivityManager;", "getActiveNetwork") => {
             Some(Some(active_network(vm, args[0])))
         }
@@ -12531,6 +12557,24 @@ fn context_call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     Ok(match name {
+        "dispatchKeyEvent" => {
+            // Host-side super implementation — the outer key pipeline
+            // walks the view tree first, then falls back here; forward
+            // to the activity's own onKeyDown/onKeyUp dex virtuals
+            // (KeyEvent.dispatch semantics).
+            let (act, evt) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(a)), Some(V::Ref(e))) => (*a, *e),
+                _ => (0, 0),
+            };
+            if act != 0 && evt != 0 {
+                Some(Some(V::I32(
+                    view::activity_dispatch_key_super(vm, act, evt).map_err(crate::E::Vm)? as i32
+                )))
+            } else {
+                Some(Some(V::I32(0)))
+            }
+        }
+
         "getPackageName" | "getOpPackageName" => {
             let cx = match args.first() {
                 Some(V::Ref(h)) => *h,
