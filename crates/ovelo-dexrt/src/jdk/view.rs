@@ -8544,6 +8544,13 @@ pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
     } else {
         ctx
     };
+    if crate::dbg_flag("OVELO_INFLDBG") {
+        eprintln!(
+            "[infldbg] inflate_res {res_id:#x} ctx={} cur_act=h{}",
+            class_of(vm, ctx),
+            vm.cur_activity
+        );
+    }
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -8621,7 +8628,18 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         };
         eprintln!("[viewdbg] toolbar ctor attrs: {names:?}");
     }
-    let h = try_construct_view(vm, &desc, ctx, attrs).unwrap_or_else(|| {
+    // FragmentContainerView's public constructors throw UOE by design
+    // whenever the attrs carry android:name — real Android never uses
+    // them during inflation (the fragment-aware factory invokes the
+    // internal FragmentManager-taking ctor). ovelo's static-fragment
+    // machinery re-reads the real attrs after construction, so the ctor
+    // itself runs attribute-free (aegis MainActivity onCreate chain).
+    let ctor_attrs = if desc == "Landroidx/fragment/app/FragmentContainerView;" {
+        V::Ref(0)
+    } else {
+        attrs
+    };
+    let h = try_construct_view(vm, &desc, ctx, ctor_attrs).unwrap_or_else(|| {
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] make_view_named {desc} -> host stub");
         }

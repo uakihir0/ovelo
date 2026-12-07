@@ -15186,3 +15186,27 @@ linphone-core native SDK methods, structural to every JNI-family app.
 Note the branch-ordering trap: an exact-class TelecomManager dispatch at
 the top of android.rs shadows any later prefix branch — new absorbs for
 an exactly-dispatched class belong in the exact branch.
+
+### FragmentContainerView ctor trap — inflation semantics corrected (cont.535)
+
+The "must be within a FragmentActivity" UnsupportedOperationException is
+thrown UNCONDITIONALLY by FragmentContainerView's public constructors
+whenever attrs carry android:name — it is not a context-chain check at
+all (verified against androidx source). Real Android never runs those
+constructors during inflation: the fragment-aware factory invokes the
+internal (Context, AttributeSet, FragmentManager) ctor. ovelo's inflater
+now constructs FragmentContainerView attribute-free — the static-fragment
+machinery re-reads the real attrs afterward — eliminating the UOE chain
+for every modern statically-declared fragment. aegis verification: all
+FragmentContainerView/fragment exceptions gone (the earlier
+ContextThemeWrapper base recording and instanceof theories were
+disproven by the androidx source — the base-chain fix stays because it
+is semantically correct regardless).
+
+**Remaining aegis leaf (cont.536)**: MainActivity.onCreate +00b8 still
+NPEs on `iput EntryAdapter._codeGroupSize` — receiver null with no
+antecedent throws in the trace. The adapter construction either returns
+null silently or the write targets a different object. Next probe:
+METHDBG on EntryAdapter.<init> to confirm the ctor runs and returns.
+Shipped debug flags: OVELO_BASEDBG (getBaseContext chain), OVELO_INFLDBG
+(inflation ctx class).
