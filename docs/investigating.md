@@ -4825,3 +4825,13 @@ catch-all handler search misses the range. NEXT PROBE: EXDBG on k80.c
 entries during the FNFE sequence — zero entries confirms the coroutine
 delivery leaf; nonzero entries with rethrow means the instanceof result
 is wrong after all (dump both operands at that point).
+
+cont.509 (datastore leaf RESOLVED to the shared coroutine leaf): EXDBG
+shows ZERO k80.c entries across the whole FNFE sequence — the datastore
+missing-file fallback lambda is never invoked. Exception delivery into
+kotlinx flow catch machinery breaks upstream in coroutine state-machine
+propagation — the same leaf that blocks F-Droid's worker output,
+Wikipedia/NewPipe compose content, and felicity rendering. All
+app-specific layers of chompass are now exonerated: crypto (done),
+protobuf equality (done), datastore (this — coroutine leaf). Chompass
+will render once the shared coroutine exception-delivery leaf is fixed.
