@@ -6094,7 +6094,7 @@ impl Vm {
     }
 
     /// Known supers of builtin throwable descriptors.
-    fn builtin_supers(d: &str) -> &'static [&'static str] {
+    pub(crate) fn builtin_supers(d: &str) -> &'static [&'static str] {
         match d {
             "Ljava/lang/NullPointerException;"
             | "Ljava/lang/ArrayIndexOutOfBoundsException;"

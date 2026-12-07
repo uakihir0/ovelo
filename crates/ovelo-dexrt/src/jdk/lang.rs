@@ -4813,8 +4813,17 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             // its own message in P_DATA, so sv() resolution misclassified
             // causes as message strings (getCause lost, message duplicated).
             let ps = params(sig);
+            // AssertionError's sole distinct constructor takes Object and
+            // treats it as the detail MESSAGE (String.valueOf semantics),
+            // never as a cause — unlike every other throwable.
+            let assertion_error = vm
+                .heap
+                .class_of(h)
+                .and_then(|ci| vm.type_desc_of(ci).ok())
+                .is_some_and(|d| d.contains("AssertionError"));
             for (i, &a) in args.iter().skip(1).enumerate() {
-                let is_message = matches!(ps.get(i).copied(), Some("Ljava/lang/String;") | Some("Ljava/lang/CharSequence;"));
+                let is_message = assertion_error
+                    || matches!(ps.get(i).copied(), Some("Ljava/lang/String;") | Some("Ljava/lang/CharSequence;"));
                 if !is_message {
                     if matches!(a, V::Ref(h2) if h2 != 0) {
                         field_set(vm, h, THROWABLE, "cause", a);

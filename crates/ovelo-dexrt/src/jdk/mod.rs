@@ -1630,7 +1630,11 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
 }
 
 pub(crate) fn desc_is_a(sub: &str, sup: &str) -> bool {
-    sub == sup || host_supers(sub).contains(&sup)
+    // Both hierarchy tables: host_supers drives jdk routing while
+    // Vm::builtin_supers carries the standard java exception tree — the
+    // constructor of e.g. UnsupportedOperationException only reaches
+    // throwable_call (and stores its message) when this sees the union.
+    sub == sup || host_supers(sub).contains(&sup) || crate::Vm::builtin_supers(sub).contains(&sup)
 }
 
 pub(crate) fn dotted(desc: &str) -> String {
