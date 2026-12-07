@@ -15926,3 +15926,13 @@ the display retains the result and subsequent digits append (real
 calculators clear on digit — uninvestigated whether fossify intends
 this); tapview "C" is a single-letter needle and likely matches a wrong
 substring target — use longer needles or clickview for single letters.
+
+### cont.556 — digit-append-after-equals confirmed FAITHFUL fossify behavior (not a bug)
+
+Source-verified against FossifyOrg/Calculator `CalculatorImpl.kt`:
+`numpadClicked` after EQUALS only re-marks `lastOperation` and proceeds
+to `addDigit`, which appends to the result-valued formula (the only
+clearing is `formula == "0"`). Typing 9 after `7+8=` genuinely produces
+`159` on a real device — ovelo's behavior matches exactly. The cont.555
+"uninvestigated" note is resolved: rows `159+0`/`159÷2` were correct
+end-to-end behavior including the append semantics.
