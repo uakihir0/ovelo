@@ -4669,10 +4669,10 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             // Constant true made every slice-equality probe answer
             // "equal" — range-copy comparisons and array equality
             // helpers misbehaved silently. Element-wise comparison.
-            let data_of = |v: V, vm: &crate::Vm| -> Option<Vec<V>> {
+            let data_of = |v: V, vm: &crate::Vm| -> Option<(String, Vec<V>)> {
                 match v {
                     V::Ref(h) => match vm.heap.get(h) {
-                        Some(Obj::Array { data, .. }) => Some(data.clone()),
+                        Some(Obj::Array { elem, data }) => Some((elem.clone(), data.clone())),
                         _ => None,
                     },
                     _ => None,
@@ -4681,11 +4681,19 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             let a = data_of(args.first().copied().unwrap_or(V::Ref(0)), vm);
             let b = data_of(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
             let eq = match (a, b) {
-                (Some(a), Some(b)) if a.len() == b.len() => {
+                (Some((ea, a)), Some((eb, b))) if a.len() == b.len() => {
+                    // Byte arrays canonicalize signed-byte semantics:
+                    // producers disagree on stored width (sign-extended
+                    // vs zero-masked), so compare the low byte's signed
+                    // value — matches the aget-byte read normalization.
+                    let bytes = ea == "B" && eb == "B";
                     let mut same = true;
                     for i in 0..a.len() {
                         let (x, y) = (a[i], b[i]);
                         let c = match (x, y) {
+                            (V::I32(xv), V::I32(yv)) if bytes => {
+                                (xv as i8) as i32 != (yv as i8) as i32
+                            }
                             (V::I32(_), V::I32(_)) | (V::I64(_), V::I64(_)) => x != y,
                             _ => natural_cmp(vm, x, y) != 0,
                         };

@@ -12594,7 +12594,7 @@ impl Vm {
     fn aget(&mut self, h: u32, i: i32) -> Rt<V> {
         self.null_check(h, "aget")?;
         match self.heap.get(h) {
-            Some(Obj::Array { data, .. }) => {
+            Some(Obj::Array { elem, data }) => {
                 let i = i as usize;
                 if i >= data.len() {
                     let d = format!("aget idx {i} len {}", data.len());
@@ -12602,7 +12602,21 @@ impl Vm {
                         self.throw_builtin("Ljava/lang/ArrayIndexOutOfBoundsException;", &d)
                     );
                 }
-                let v = data[i];
+                let mut v = data[i];
+                // Byte arrays must read through the dex `aget-byte`
+                // sign-extension contract: producers disagree on the
+                // stored representation (dex `aput-byte` keeps the
+                // sign-extended form, host stream copies keep the
+                // zero-masked form), so reads canonicalize both to the
+                // signed byte value. Without this, element-wise content
+                // comparisons of round-tripped byte arrays (protobuf
+                // ByteString equality in Tink keysets) compare
+                // 0xffffffcc against 0xcc and fail on every high byte.
+                if elem == "B" {
+                    if let V::I32(x) = v {
+                        v = V::I32((x as i8) as i32);
+                    }
+                }
                 // Protobuf schema-resolution probe: when a read pulls a
                 // Class mirror for java.lang.Object out of an objects
                 // array, dump the whole slot layout — that read is the
