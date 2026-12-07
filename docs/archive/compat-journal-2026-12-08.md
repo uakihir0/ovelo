@@ -15996,3 +15996,25 @@ clearing is `formula == "0"`). Typing 9 after `7+8=` genuinely produces
 `159` on a real device — ovelo's behavior matches exactly. The cont.555
 "uninvestigated" note is resolved: rows `159+0`/`159÷2` were correct
 end-to-end behavior including the append semantics.
+
+### cont.557 — interaction-census unit: View/MotionEvent query surface implemented (5 methods)
+
+The interaction-driven census (K-9 typing flow) surfaces a completely
+different stub population than boot — proof the technique extends the
+defect-mining surface beyond the exhausted boot surface:
+- `View.isShowingLayoutBounds` — **1589 hits/session** → implemented
+  (developer-options toggle, always off)
+- `MotionEvent.getClassification` — 248 hits → CLASSIFICATION_NONE
+- `MotionEvent.isFromSource` — 62 hits → AOSP bitmask semantics,
+  touchscreen-sourced synthetic events
+- `View.getUniqueDrawingId` — 46 hits → stable per-handle id
+- `MotionEvent.obtainNoHistory` — 10 hits → field-copy (no batching
+  modeled)
+
+Regression coverage: `motion_event_and_view_query_census_surface` —
+bitmask source semantics, distinct drawing ids, action round-trip
+through obtainNoHistory. Implementation verification: same interaction
+probe after the fix shows **zero hits for all five methods** (before:
+1589/248/62/46/10). dexrt 325/325, pseudo-slot uniqueness green
+(P_ME_SOURCE at MAX-927 — the cont.502 hole list is stale: 926 is
+P_WINDOW_TOKEN now; free holes confirmed 927-929, 963-967).
