@@ -10895,7 +10895,16 @@ impl Vm {
                     // collector emits this reveals exactly which values
                     // arrive, which pure entry/exit counts cannot show.
                     let argdesc = args.iter().filter_map(|a| match a {
-                        V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
+                        V::Ref(r) if *r != 0 => {
+                            let cls = jdk::class_of(self, *a);
+                            let short = cls.split('/').last().unwrap_or("").trim_end_matches(';');
+                            if cls.contains("java/lang/String") {
+                                let sv = jdk::cs_text_arg(self, *a);
+                                Some(format!("String#{}={:?}", r, &sv[..sv.len().min(28)]))
+                            } else {
+                                Some(format!("{}#{r}", short))
+                            }
+                        }
                         _ => None,
                     }).collect::<Vec<_>>().join(",");
                     eprintln!("[exec] enter {eff} arg={argdesc} cur={} mh={}", self.cur_thread, self.main_thread_h);

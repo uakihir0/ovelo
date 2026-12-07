@@ -45,17 +45,19 @@ update it when a leaf closes.
 
 - **KeePassDX visual/probe chain**: vault creation/unlock/parse/navigation are
   verified, entry geometry is fixed, row height is stable at 56px in the kp596
-  evidence series, and the dark cross-activity overlay is fixed. Active leaves
-  are the unlock-card collapse (cyclic re-measure 304→EXACTLY/100→EXACTLY/12),
+  evidence series, and the dark cross-activity overlay is fixed. The kp201
+  long-probe freeze is fixed end-to-end by the TLS-heal fallback, so long
+  probes are viable again. The top active leaf is upstream of rendering: the
+  vault really contains username `u` and password `p`, but entry-field views
+  receive empty `setText` values; bisect XML/model population versus
+  binding/observer delivery next. Other open leaves are unlock-card collapse,
   missing TextInputLayout box-outline rendering, deterministic white-bar
-  artifacts, uncertain entry-field population, and FAB hit-test divergence that
-  blocks edit/save verification. The deterministic probe-blocker is now the
-  kp201-family guest segv in the unlock window, decoded as a null+0x31 field or
-  method dereference rather than control-flow corruption; capture a full segv
-  line with thread-id/lr/insn evidence next. The BC F2m spin item is closed for
-  the vault path (provider constructor bypass); do not re-work it without
-  coordinating on general arithmetic semantics. Detailed post-cleanup notes are
-  in [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
+  artifacts, and FAB activation failure with hit-test versus click dispatch
+  still unresolved; edit/save remains unverified. The BC F2m spin item is
+  closed for the vault path (provider constructor bypass); do not re-work it
+  without coordinating on general arithmetic semantics. Detailed post-cleanup
+  notes are in
+  [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
 - **Compose/coroutine state progression**: several scheduler and dispatch root
   causes are fixed, but Tasks.org/K-9-style composition and navigation flows can
   still stall around suspension, recomposition, or state delivery. Do not treat
@@ -67,12 +69,14 @@ update it when a leaf closes.
   correct host SparseArray ascending-key order and bitwise-complement
   `indexOfKey` miss semantics (0/6 crashes in verification). A useful
   key-management UI flow still needs verification.
-- **Census surface**: boot-visible implementable stubs are currently exhausted
-  across the canonical app set. Interaction-driven census is now the productive
-  variant: K-9, Open Sudoku, Fossify Notes, and Voice Recorder each exposed
-  disjoint high-frequency stub populations that were implemented and verified
-  down to zero hits for their probed flows. New census yield requires additional
-  apps or deeper interaction coverage.
+- **Census surface**: the census-driven defect-mining campaign is saturated for
+  currently probed dimensions: boot across eight apps plus tap, type, swipe,
+  fling, long-press, and DPAD focus navigation. High-frequency interaction
+  surfaces in K-9, Open Sudoku, Notes, Voice Recorder, and Calendar were
+  implemented with regression coverage; later Tasks.org/fling/DPAD probes were
+  naturally clean. Remaining residuals are separate larger units (for example
+  composition-owned input machinery or TLS trust-manager behavior), not another
+  cheap census batch.
 - **Material Files**: input/JNI enumeration were largely exonerated in the older
   investigation chain; the remaining historically identified leaf is the dynamic
   dex-androidx fragment transaction/materialization path. Re-verify against
@@ -218,7 +222,12 @@ take tens of seconds to recompute mergeability; poll before merging.
 
 ## Recording new evidence
 
-- readDocumentStreamed loop (jadx): `while(true){ if(readNextNode){ if(xpp.next()==1) break } else readNextNode=true; eventType=xpp.getEventType(); if 2→readXmlElement, if 3→endXmlElement }`. Sub-readers consume child tokens internally and set readNextNode=false to signal position already advanced.
-- kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
-- Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
-- Also unexplained: events array is built eagerly, so total size is known — if pos never advances, END_DOCUMENT never arrives and the loop can't break. Verify by checking what next() returns at pos=154 in a unit repro: feed nested1 XML plaintext into the host parser directly in a dexrt test.
+- Put concise current truth in `docs/compat.md` or this file's current map.
+- Put long evidence chains in a focused dated note under
+  `docs/investigations/` (for example `docs/investigations/2026-12-08-topic.md`)
+  when they are still needed, and link the note from the relevant active row or
+  leaf. Keep these notes scoped rather than maintaining one append-only log.
+- Do not append new chronology to `docs/archive/`; it is immutable historical
+  evidence.
+- When a theory is refuted, say so explicitly in the active note or remove the
+  stale claim. Future agents otherwise mine refuted theories as facts.

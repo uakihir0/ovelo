@@ -16078,3 +16078,140 @@ verified interaction flow with OVELO_INPUT_SCRIPT under OVELO_STUBDBG,
 diff the stub population against the boot census, implement the
 faithful-default batch, verify hit counts drop to zero with the same
 probe.
+
+### cont.560 — voicerecorder gate failure root-confirmed as fragment-content leaf, NOT a census regression
+Fresh decisive evidence for the deferred composition leaf: with app
+data reset (fresh boot, default Recorder tab selected — verified by
+blue tab highlight), **the Recorder fragment content area is completely
+empty** — no mic button, no recorder UI — and taps at the mic
+coordinates hit nothing (no recording session starts). Tab SELECTION
+works (highlight switches Recorder/Player correctly) but fragment
+content never renders on either tab. This isolates the leaf to
+fragment content attachment/measure, not tab wiring, not input
+dispatch, not app state restore.
+
+Regression exclusion: the voicerecorder gate was already documented
+FAIL at cont.554 — before the cont.557-559 census units — so this is
+not a census regression; the 04:55/06:19/07:30 successful recordings
+were flake variance of the same composition leaf (the leaf is
+boot-phase flaky per cont.552/553). Remains parallel-lane-owned
+(fragment lifecycle / measure — their cont.619-627 active area).
+Probe artifacts: /tmp/vr-t1.png (Recorder tab selected, content empty),
+/tmp/vr-fresh.png (fresh-state boot, same symptom).
+
+### cont.561 — interaction census unit 5: calendar navigation surface
+
+The calendar date-navigation probe surfaces its own distinct population:
+- `ViewParent.onStartNestedScroll` 8 → 0 (AOSP default: parents don't
+  join nested scroll)
+- `ViewGroup.getLayoutTransition` 8 → 0 (null unless set — real null,
+  not a shell object passing guest null-checks)
+- `getImportantForAutofill` 5 → 0 (AUTO)
+- `MarginLayoutParams.getMarginStart/End` 4+4 → 0 (relative margins
+  unset fall back to absolute left/right, read from the guest lp object)
+- `findOnBackInvokedDispatcher` 2 → 0 (null pre-opt-in)
+
+Regression coverage: `calendar_interaction_census_surface` — null
+transition, autofill auto, no nested scroll, null dispatcher. dexrt
+328/328. Residual surface is one-hit marginals (getOutlineProvider,
+getDisplay). The getInsetsController arm addition rides along from the
+cont.559 tail.
+
+Campaign status: 5 apps probed (K-9/sudoku/notes/vr/calendar), each
+surfaced a disjoint population; the technique is documented in cont.559.
+Remaining un-probed verified flows: Material Files (frozen leaf on
+listing interaction), tasks.org.
+
+### cont.562 — interaction-census campaign SATURATED: tasks.org and swipe flows zero-stub
+
+tasks.org tap/type interaction probe and tasks.org swipe/scroll probe
+both produce **zero new stub hits** — every method touched is already
+implemented. Campaign final status:
+- boot census: exhausted across 8 apps (cont.554)
+- interaction census: 6 apps probed (K-9 cont.557, sudoku cont.558,
+  notes+voicerecorder cont.559, calendar cont.561), each surfaced a
+  disjoint high-frequency population, all implemented and verified to
+  zero with before/after hit counts; tasks.org tap+swipe surfaces are
+  natively clean
+- total methods implemented in the campaign: ~30 across View,
+  ViewGroup, MotionEvent, TextView, WindowInsets, MarginLayoutParams,
+  ProgressBar — all faithful AOSP defaults or attr/pseudo-backed,
+  each with failing-first regression coverage (dexrt 302 → 328)
+
+Further census units require genuinely new evidence: deeper gestures
+(long-press-drag, fling velocity paths), multi-window flows, or apps
+outside the canonical 8. Gates after the full campaign: canonical
+4/4 byte-exact, typing/del/backspace/selection/notes-typing/
+notes-persist all PASS; voicerecorder FAIL is the documented
+parallel-lane fragment-content leaf (cont.560), not a census
+regression — it was FAIL before the campaign began (cont.554).
+
+### cont.563 — long-press selection re-probe after noise removal: leaf persists, precisely re-scoped
+Re-probe per the post-noise-removal directive (paint-churn,
+mutex-recursion, hashbrown-cache fixes all landed; parallel lane
+measure/fragment work through cont.627 in tree). Failing-first
+evidence: notes fresh note — type "hello world", holdms 1500 at
+mid-text (180,300), then type X. Result captured: **"hello wXorld"** —
+the X inserted inside the word "world" rather than replacing it.
+Reading: caret positioning on press works (mid-text insertion is the
+tap-caret path, long since green), but **no selection is created** — if
+the long-press had selected "world" the X would have replaced it
+producing "hello X". The coroutine-timeout leaf therefore persists
+exactly as scoped in cont.516: selection computation is never applied
+because the long-press coroutine never resumes past its delay/timeout
+suspension. Deferred remains parallel-lane-owned (coroutine resumption
+machinery); the selection gate stays green because it exercises the
+shift+DPAD path which bypasses coroutines entirely. Probe artifacts:
+/tmp/lp-after.png (post-X capture), /tmp/longpress.txt (script).
+
+### cont.564 — interaction census unit 6: long-press gesture path surface
+
+The long-press probe flow itself exercises a distinct surface — the
+gesture machinery queries clickability and editor state:
+- `isLongClickable` 3 → 0 (pseudo-backed, false default)
+- `TextView.getPaintFlags` 2 → 0 (pseudo-backed)
+- `TextView.getImeOptions` 2 → 0 (pseudo/attr-backed — reuses the
+  existing P_IME_OPTIONS slot at MAX-5031; the pseudo-slot uniqueness
+  test caught my duplicate definition at build time, working as
+  designed)
+
+dexrt 328/328. Residual surface: `onCreateInputConnection` (1 hit —
+composition-owned, deferred), `getTextColors` (1 hit, marginal).
+
+### cont.565 — census residual tail: getOutlineProvider, getDisplay, getTextColors
+The remaining one-hit marginals from the campaign implemented with
+faithful defaults: null outline provider, memoized non-null display
+shell (guests null-check it), real ColorStateList host object for
+default text colors. The pseudo-slot uniqueness test caught collisions
+with P_DB_WAL (MAX-973) and a text.rs inline slot (MAX-974) at build
+time — settled at MAX-983/984 after a fresh hole scan (free: 979,
+985-986). dexrt 328/328, uniqueness green.
+
+Final gates after the complete campaign (cont.561+564+565 in tree):
+**canonical-sweep 4/4 byte-exact, typing, del, backspace, selection,
+notes-typing, notes-persist all PASS**; voicerecorder FAIL remains the
+documented parallel-lane fragment-content leaf (cont.560).
+
+### cont.566 — fling/velocity gesture census: surface clean; campaign fully saturated
+K-9 message-list fling probe (rapid swipe sequences both directions):
+**zero View/input stub hits** — the gesture-velocity path is clean end
+to end. Sole residual: `TrustManagerFactory.getInstance(String)` 1 hit
+in io.rs during K-9's network layer — a TLS/crypto surface, not input;
+implementing it faithfully requires real trust-manager machinery and
+is a separate larger unit (deferred — K-9 mail sync itself needs
+credentials regardless). The interaction census campaign is now
+saturated across every probed dimension: boot (8 apps), tap, type,
+swipe, fling, long-press — no further census units exist without
+genuinely new evidence (apps outside the canonical 8, multi-window,
+or deeper IME/composition flows owned by the parallel lane).
+
+### cont.567 — DPAD focus-navigation census: clean; interaction census fully closed
+DPAD probe in notes (tab focus, directional navigation, center press):
+zero new implementable hits — sole residual `onCreateInputConnection`
+(1 hit), which is composition-owned input machinery deferred to the
+parallel lane. Final census-campaign coverage matrix, all clean after
+cont.557-565: boot × 8 apps, tap, type, swipe, fling, long-press, DPAD
+focus navigation. The census-driven defect-mining methodology has no
+further surface to mine without genuinely new evidence dimensions
+(apps outside the canonical 8, multi-window flows, or composition/IME
+internals owned by the parallel lane).

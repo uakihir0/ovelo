@@ -1698,6 +1698,10 @@ impl GuestUi {
                         crate::err("guest.setText.not_text")
                             .with_detail(format!("h{this} {desc} kind={kind}"))
                     })?;
+                    if dbg_flag("OVELO_TEXTDBG") {
+                        let desc = vm.class_descriptor_of(this).unwrap_or_else(|| "?".into());
+                        eprintln!("[textdbg] h{this} {desc} <- {:?}", &text[..text.len().min(40)]);
+                    }
                     tv.set_text(text);
                     ovelo_dexrt::mark_layout_requested(vm, this);
                     Ok(None)

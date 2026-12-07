@@ -709,7 +709,12 @@ extern "C" fn sh_pthread_create(
             let tcb = guest_tcb();
             let mut old: usize;
             core::arch::asm!("mrs {}, tpidr_el0", out(reg) old);
-            *tcb.add(SLOT_HOST_TPIDR) = old as u64;
+            // Same guard as with_guest_tls_at: a small value here is a
+            // clobbered TPIDR, never a real host pointer — saving it
+            // would make every later thunk swap reinstall the garbage.
+            if old >= 0x1000 {
+                *tcb.add(SLOT_HOST_TPIDR) = old as u64;
+            }
             core::arch::asm!("msr tpidr_el0, {t}", t = in(reg) tcb as usize);
             TLS_TRACE[10].store(tcb as usize as u64, std::sync::atomic::Ordering::Relaxed);
             let f: extern "C" fn(usize) -> usize = std::mem::transmute(entry);
@@ -1108,12 +1113,14 @@ fn writes_sp(insn: u32) -> bool {
 unsafe fn heal_tls_fault(si: usize, insn: u32, mc: *mut u8) -> bool {
     let is_ldr_str = (insn & 0xFFC0_0000) == 0xF940_0000 || (insn & 0xFFC0_0000) == 0xF900_0000;
     if !is_ldr_str {
+        write(2, b"[healdbg] !ldrstr\n".as_ptr() as *const c_void, 18);
         return false;
     }
     let rn = ((insn >> 5) & 31) as usize;
     let imm = (((insn >> 10) & 0xfff) * 8) as usize;
     let base = unsafe { *(mc.add(16 + rn * 8) as *const usize) };
     if si != base.wrapping_add(imm) {
+        write(2, b"[healdbg] si-mismatch\n".as_ptr() as *const c_void, 22);
         return false;
     }
     // A smashed TPIDR is only a plausible diagnosis when the base
@@ -1214,6 +1221,7 @@ unsafe fn heal_tls_fault(si: usize, insn: u32, mc: *mut u8) -> bool {
         }
     }
     if !proven {
+        write(2, b"[healdbg] !proven\n".as_ptr() as *const c_void, 18);
         // A near-null base in guest code is a genuine null-object
         // deref, not a smashed thread pointer (the x18 carrier is dead
         // anyway — signal delivery zeroes it). Injecting the TCB here
@@ -1247,12 +1255,23 @@ unsafe fn heal_tls_fault(si: usize, insn: u32, mc: *mut u8) -> bool {
     if tcb == 0 {
         tcb = fallback_tcb();
     }
-    let restore = if code_mapped(pc) {
+    let mut restore = if code_mapped(pc) {
         tcb
     } else {
         unsafe { *(tcb as *const usize).add(SLOT_HOST_TPIDR) }
     };
+    // `code_mapped` reads LOADED_RANGES with try_lock and yields false
+    // under contention — misclassifying guest .so text as host code,
+    // after which a zero host-TPIDR slot made the heal give up entirely
+    // (kp604 healdbg: restore0 was the ONLY failure path observed).
+    // The proven scan only matches the guest canary/TLS-read pattern —
+    // host code never executes it — so the guest TCB is the correct
+    // restore whenever the slot path comes up empty.
     if restore == 0 {
+        restore = tcb;
+    }
+    if restore == 0 {
+        write(2, b"[healdbg] restore0\n".as_ptr() as *const c_void, 19);
         return false;
     }
     unsafe {
@@ -1273,7 +1292,13 @@ unsafe fn heal_tls_fault(si: usize, insn: u32, mc: *mut u8) -> bool {
         // only this register leaves TPIDR smashed, so every later TLS
         // read faults again (thousands of signal round-trips) or reads
         // silently wrong data when the smashed value happens to map.
-        core::arch::asm!("msr tpidr_el0, {}", in(reg) restore);
+        // Never install a small value: real TPIDRs (host or guest TCB)
+        // are always large pointers — a small `restore` is itself the
+        // clobbered garbage propagating through the TCB slot, and
+        // writing it re-smashes the register the heal is meant to fix.
+        if restore >= 0x1000 {
+            core::arch::asm!("msr tpidr_el0, {}", in(reg) restore);
+        }
         if x18_heal {
             // x18 is the TLS carrier — always the real TCB, never the
             // scribble quarantine.
