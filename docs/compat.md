@@ -15050,3 +15050,38 @@ fidelity gap is unchanged and still open.
 pinned boot render), PASS typing, PASS del, PASS backspace, PASS
 selection (in-suite this time — contrast the cont.514 flake note),
 PASS notes-typing, PASS notes-persist. dexrt 305/305, framework 26/26.
+
+## cont.522 — named stub-shell census: View getter defects found and fixed
+
+The cont.520 follow-up instrumentation now names the exact unimplemented
+method behind each reference-shell fabrication (`[stub-shell-named]`,
+wired through the view.rs fallthroughs). First full census round:
+
+**Material Files boot window**: getOrientation ×14, getTransformationMethod
+×10, getStateListAnimator ×9, isLaidOut ×7, getElevation ×7,
+getLayoutDirection ×6, getBackground ×5, getFilters ×5 — sudoku/tasks
+add WindowInsets ×4, AutofillId ×2, WindowInsetsController ×1.
+
+Triage and fixes (committed):
+- **getOrientation hardcoded HORIZONTAL** — real defect: XML/constructor
+  vertical layouts read back horizontal. Implemented through the
+  existing `linear_vertical` fidelity helper (XML attr, constructor
+  defaults for RadioGroup/TableLayout, LinearLayoutCompat dex field).
+- **isLaidOut hardcoded false** — real defect: layout-completed views
+  report never-laid-out; guest logic gating on it never proceeds.
+  Implemented through `layout_done` (P_LAYOUT_DONE/PUBLISHED).
+- **getTransformationMethod/getStateListAnimator shells** — cont.520
+  class: faithful answer is null (nothing can ever set them through the
+  host path; no setter exists), shells pass guest non-null checks. Now
+  null.
+- Faithful-default noise, correctly left alone: getLayoutDirection
+  (LTR=0), getElevation (0), getImportantForAccessibility (AUTO=0),
+  getFitsSystemWindows (false), getFilters (empty), getMeasuredState (0).
+- WindowInsets shells in sudoku/tasks are **behaviorally identical** to
+  the real zero-insets object — the shell is correctly typed and the
+  class-wide accessors answer zero either way (analysis, no fix needed).
+- Post-fix verification census: all four implemented methods eliminated
+  from the hit list.
+
+dexrt 306/306 (parallel lane added one), framework 26/26, full gate
+suite running on the final state.
