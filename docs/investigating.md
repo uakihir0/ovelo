@@ -5565,3 +5565,16 @@ OPEN: whether this explains the GC-on nondeterminism fully (refill positions are
 input-deterministic, so GC-timing-dependent variance needs another mechanism —
 possibly coroutine scheduling affecting read chunking after all). Full-run probe
 with GC enabled in progress (log /tmp/fdk_fullrun.err).
+
+## cont.577 — 2026-12-07 JSON parse corruption FIXED — next leaf: check-cast type confusion
+
+FULL-RUN PROBE RESULT (atomic key fastpath, GC enabled): RepoUpdateWorker completes
+with NO JsonDecoding/MissingField/Unexpected-token errors — the parse corruption is
+FIXED. The chain now advances to a NEW downstream failure:
+  check-cast Lorg/fdroid/index/v2/FileV2; -> Ljava/util/Map$Entry;
+A FileV2 object lands where a Map.Entry is expected — either (a) entrySet/iterator
+host implementation yields wrong objects, or (b) GC handle recycling type confusion
+(the garbage-descriptor check-cast family: '?', Mirror, MeasuredPolygon — same
+signature). entrySet minting verified correct by inspection (SimpleEntry wrapping
+(k,v)). DISCRIMINATING PROBE: NOGC full run — if the check-cast error vanishes,
+GC frees live objects / recycles handles mid-parse (the nondeterminism mechanism).
