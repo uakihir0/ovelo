@@ -14684,6 +14684,18 @@ getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
 family. stubs 70→2 (OrientationEventListener sensor registration and
 KeyguardManager remain — narrow).
 Verification: kiss/opencamera/k9 crash-free, 302 tests pass.
+||||||| parent of 40c0c8a4 (docs(compat): cont.511 — full gate suite 7/7 green on re-pinned canonicals)
+
+## cont.511 — full gate suite 7/7 green on re-pinned canonicals with detector v4: no retries needed
+
+run-all-gates.sh on the re-pinned HEAD: canonical-sweep 4/4 exact
+(K-9 52573374, sudoku 3e5505db, calc 0dcd8635, notes bdb64ae4),
+typing (detector v4), del, backspace, selection, notes-typing,
+notes-persist — all PASS on first attempts, exit 0. dexrt 302/302,
+framework 26/26. The suite is now robust to the two known flake
+sources (cold-boot nav races, 30-80s recomposition delay) via the
+gate-level retry discriminator, and detector v4 reads both layout
+generations correctly.
 
 ### Character.codePointCount static CharSequence overload + user/launcher/keyguard surface (cont.529)
 
