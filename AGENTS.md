@@ -1,0 +1,46 @@
+# ovelo agent notes
+
+## Build/test hygiene (hard-won)
+
+- The `cargo` in PATH can be a broken mise shim that silently leaves
+  `target/debug/ovelo` stale — builds "succeed" but the binary never
+  updates, invalidating every probe. Use `/Users/N3275/.cargo/bin/cargo`
+  explicitly and ALWAYS verify the binary timestamp after building
+  (`ls -l target/debug/ovelo`). An entire investigation thread was lost
+  to this once.
+- Tests: `cargo test -p ovelo-dexrt` (currently ~300, fast).
+- Before any runtime probe: `pkill -x ovelo` — leftover processes steal
+  the window focus and corrupt measurements.
+- Census scripts must set `OVELO_PICKER_CANCEL=1` or the picker blocks.
+- Cold-boot results can be flaky — repeat before trusting a negative.
+
+## Debug env vars
+
+`OVELO_STUBDBG` (unimplemented framework surface — best defect mine),
+`OVELO_METHDBG` (method-name trace filter), `OVELO_TRACE_THROW`
+(exception origins), `OVELO_TRACE_FIELD`, `OVELO_THEMEDBG`,
+`OVELO_PSEUDODBG`, `OVELO_MTRACE`, `OVELO_MANIFESTDBG`,
+`OVELO_INPUT_SCRIPT` (deterministic tap/type/swipe injection:
+`<ms> tap x y` / `<ms> type text` / `<ms> key back` lines).
+
+## Runtime structure gotchas
+
+- The method dispatch in jdk/android.rs is a giant else-if chain —
+  adding a class arm EARLY shadows every later arm for the same class.
+  Always grep for existing class arms before adding one (an
+  AssetFileDescriptor regression was shipped this way).
+- The CLI (`ovelo-cli/src/main.rs`) registers host overrides that
+  shadow dexrt builtins — when a builtin "should" work but doesn't,
+  check for a CLI-side registered override.
+- Host objects carry state in `HostState` variants + `pseudo_set/get`
+  keyed fields; guest field reads on framework classes are served by
+  `jdk::ifield` (owner, name) match arms.
+- Install store layout: `~/.ovelo/store/apps/<pkg>@<hash>/current` is a
+  metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
+
+## Git workflow notes
+
+- Both lanes append to docs/compat.md — merge conflicts are guaranteed.
+  Resolution: keep both sides (theirs-then-ours append order).
+- After pushing a branch update, GitHub needs ~20-30s to recompute
+  mergeability — poll `gh pr view --json mergeable` before merging.
