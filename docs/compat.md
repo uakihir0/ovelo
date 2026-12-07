@@ -14412,3 +14412,15 @@ Root cause of the cont.500 per-frame host leak, proven end-to-end:
 - Also eliminates the per-frame duplicate-insert CPU churn.
 - A grep audit found no other use of `build_hasher`/`DefaultHashBuilder`
   in the workspace — the pattern was unique to BySigCache.
+
+## cont.503 — leak fix verified across apps + gates: notes byte-flat, full gate suite 7/7 green
+
+Post-fix verification on the worst leaker (notes, ~110MB/min before):
+frame 8760→9000 every bin byte-identical (b32=39069, b256=11725,
+live=132150k flat) — zero residual growth. Calc likewise flat
+(frame 9600→10500: b32 +2, b256 +0). Full gate suite on the fixed
+HEAD: canonical-sweep 4/4 byte-identical, typing, del, backspace,
+selection, notes-typing, notes-persist — 7/7 PASS. dexrt 302/302,
+framework 26/26. Also fixed a pseudo-slot collision on main
+(P_DIALOG_CANCELABLE/P_FRAG_VIEW_READY both MAX-5015 → renumbered
+to MAX-5070) flagged by the pseudo_slot_uniqueness integration test.
