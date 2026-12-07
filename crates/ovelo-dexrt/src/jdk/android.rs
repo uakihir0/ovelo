@@ -1736,6 +1736,27 @@ pub(crate) fn call(
     ) {
         return Ok(None);
     }
+    // Sensor-less listener shells: orientation detection never fires
+    // without hardware, but enable/disable are unconditional no-ops.
+    if class == "Landroid/view/OrientationEventListener;" {
+        return Ok(Some(match name {
+            "canDetectOrientation" => Some(V::I32(0)),
+            _ => None,
+        }));
+    }
+    // Runtime resource-loader plumbing — ovelo's resources resolve
+    // statically, so loader/provider registration has no observable
+    // effect; loadFromTable answering null means "no table here".
+    if class.starts_with("Landroid/content/res/loader/")
+        || name == "addLoaders" && class == "Landroid/content/res/Resources;"
+    {
+        return Ok(Some(None));
+    }
+    // The runtime's own uncaught-exception reporting handles guest
+    // throwables; a default-handler callback is a no-op here.
+    if class == "Ljava/lang/Thread$UncaughtExceptionHandler;" && name == "uncaughtException" {
+        return Ok(Some(None));
+    }
     if name == "onCreate" {
         if let Some(V::Ref(h)) = args.first().copied() {
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
