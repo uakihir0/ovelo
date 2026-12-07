@@ -13725,4 +13725,36 @@ target then is whatever observation/dispatch link in the restart chain
 is broken — potentially a narrow fix in the host InputMethodManager
 bridge rather than the composition core. This is now the most
 promising concrete leaf in the entire input investigation.
+## cont.479 — state-sync pipeline ALIVE: per-keystroke imm.updateSelection fires correctly; restartInput never fires; leaf re-scoped to the selection write itself
+
+selK/selL probes (KEYDBG + new updateSelection logging, scripts wiped
+by /tmp restart — recreated):
+1. restartInput REFRESH NEVER FIRES: exactly 2 ime offers (both at
+   focus/startup) across the entire type-abcdef+hold+type-X scenario —
+   the input connection is never recreated.
+2. BUT the state-sync pipeline is ALIVE: imm.updateSelection fires per
+   keystroke with correct caret positions — sel 1/1, 2/2 ... 6/6 as
+   typing progresses (pairs, both actions down/up path). The dex-side
+   TextInputServiceAndroid.updateState chain is NOT starved — it
+   synchronously reports every keystroke-driven caret move.
+3. Input-connection edits are NOT stale for text: readback through the
+   same long-lived connection shows text=abcdef then abcdefX — the
+   EditingBuffer chains IME edits correctly and stays current.
+4. THE LONG PRESS PRODUCED ZERO updateSelection EVENTS — no range
+   selection (0/6 or anything else) was ever reported after the hold,
+   and X appended (readback abcdefX, caret 7/7). Since the
+   notification chain demonstrably works for keystrokes, the absence
+   means the long-press selection write either (a) never commits a
+   changed selection (degenerate — press was aimed at x100, END of
+   the 6-char text, possibly resolving to a collapsed selection equal
+   to the existing caret = no change = no notification), or
+   (b) writes state the input session never adopts.
+DISCRIMINATOR RUNNING (selM): longer text abcdefgh + hold at x76
+(MID-word, char 2-3 region). If word selection works at all, a range
+updateSelection event (0/8) must appear post-hold — and X should then
+replace the whole word. If still nothing: the write itself is broken —
+next step is MTRACEA on the selection-manager write path values.
+NOTE: this re-scopes the leaf AWAY from composition starvation for
+this feature — the synchronous edit/notify path is healthy; the
+selection-commit path is the sole suspect.
 
