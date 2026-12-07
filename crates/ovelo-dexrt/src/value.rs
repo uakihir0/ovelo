@@ -812,8 +812,11 @@ pub struct Heap {
 }
 
 pub(crate) fn gmodern() -> bool {
+    // Generational handles are the default: they close the stale-numeric-
+    // handle corruption class (cont.589-591). OVELO_GCLEGACY opts back into
+    // raw handles for bisection only.
     static G: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *G.get_or_init(|| std::env::var_os("OVELO_GCMODERN").is_some())
+    *G.get_or_init(|| std::env::var_os("OVELO_GCLEGACY").is_none())
 }
 
 /// Decode a handle into (slot_index, generation-valid) — without generations
