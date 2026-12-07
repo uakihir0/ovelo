@@ -22055,6 +22055,30 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             Ok(None)
         })) as HostCall,
     );
+    // androidx.webkit feature gates: WebSettingsCompat methods consult
+    // the chromium provider boundary this runtime does not implement and
+    // throw UnsupportedOperationException by design when the feature is
+    // absent. WebView content is host-rendered chrome here regardless —
+    // the gates must not crash apps that configure darkening/force-dark
+    // unconditionally (fossbrowser's NinjaWebView.initPreferences chain).
+    for (mname, msig) in [
+        (
+            "setAlgorithmicDarkeningAllowed",
+            "(Landroid/webkit/WebSettings;Z)V",
+        ),
+        ("setForceDark", "(Landroid/webkit/WebSettings;I)V"),
+        (
+            "setForceDarkStrategy",
+            "(Landroid/webkit/WebSettings;I)V",
+        ),
+    ] {
+        let _ = vm.register_host(
+            "Landroidx/webkit/WebSettingsCompat;",
+            mname,
+            msig,
+            Rc::new(RefCell::new(|_vm: &mut Vm, _a: &[V]| Ok(None))) as HostCall,
+        );
+    }
     for class in [
         "Landroid/app/Activity;",
         "Landroidx/fragment/app/FragmentActivity;",

@@ -15331,3 +15331,33 @@ ran) while its adapter field stayed null. Fixed by verifying resolution
 before trusting the call. aegis boots crash-free; the same trap applied
 to every statically-inflated fragment whose androidx version lacks a
 resolvable performCreate.
+
+### androidx.webkit feature-gate absorb — WebView family boot milestone (cont.528 partial)
+
+The documented structural WebView leaf had a cheaper first milestone than
+the full chromium boundary: androidx.webkit's WebSettingsCompat feature
+methods throw UnsupportedOperationException BY DESIGN when the provider
+does not report support — the same trap shape as FragmentContainerView.
+Since register_host patches dex method-ids, host absorbs can shadow the
+dex implementations outright. setAlgorithmicDarkeningAllowed/setForceDark/
+setForceDarkStrategy are now no-op absorbs — justified because WebView
+content is host-rendered chrome regardless of what the gate decides.
+fossbrowser (the catalog's first WebView app) boots crash-free for the
+first time. What remains of the structural leaf: actual WebView rendering
+surface, the provider factory machinery for apps that branch on feature
+support, and androidx.webkit's other families (WebViewAssetLoader,
+ProxyController, service worker). The pattern generalizes: androidx
+compat-shim throws-by-design are absorbable at the dex method-id level.
+
+### AnimatorSet.Builder chaining + StateListDrawable.addState (cont.537)
+
+Post-fragment-fix census exposed the next stub layer: AnimatorSet play()
+returned the set itself (no Builder object), so the builder combinators
+with/before/after stubbed 25 times across phyphox and aegis. Since
+animations drive to completion state regardless of ordering constraints
+on this host, the combinators absorb as identity chains. Same shape for
+StateListDrawable.addState — entries only matter to state-driven draw
+selection; owncloud chained twelve per boot. All three apps now report
+zero crashes and zero stubs. Census instrumentation note: the mid-run
+binary swap makes per-app numbers non-comparable within a single census;
+treat crashes=0 as stable but re-verify stub deltas per-app.
