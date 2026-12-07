@@ -52,9 +52,13 @@
 - Install store layout: `~/.ovelo/store/apps/<pkg>@<hash>/current` is a
   metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
 
-## Git workflow notes
+## Git/docs workflow notes
 
-- Both lanes append to docs/compat.md — merge conflicts are guaranteed.
-  Resolution: keep both sides (theirs-then-ours append order).
+- `docs/compat.md` is a curated snapshot, not an append-only journal.
+  Do not add chronological `cont.N` investigation entries there; keep table
+  rows short and put long evidence chains in a scoped investigation note.
+- `docs/archive/` is historical evidence only. Do not read it for orientation
+  or treat it as current truth; consult it only when tracing a specific fix,
+  probe, or screenshot reference.
 - After pushing a branch update, GitHub needs ~20-30s to recompute
   mergeability — poll `gh pr view --json mergeable` before merging.
