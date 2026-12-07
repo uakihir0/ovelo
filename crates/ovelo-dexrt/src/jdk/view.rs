@@ -5254,7 +5254,7 @@ pub(crate) fn call(
             }
             Some(match ret(sig) {
                 "V" => None,
-                _ => Some(stub_ret(vm, sig)),
+                _ => Some(stub_ret_named(vm, sig, class, name)),
             })
         }
         "removeView" | "removeViewInLayout" => {
@@ -6445,6 +6445,19 @@ pub(crate) fn call(
             Some(None)
         }
         "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
+        // Census-driven (cont.522): these hit the fallthrough in Material
+        // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
+        // isLaidOut 7x hardcoded false. Both have faithful sources.
+        "getOrientation" if class == "Landroid/widget/LinearLayout;"
+            || desc_is_a(class, "Landroid/widget/LinearLayout;") =>
+        {
+            Some(Some(V::I32(linear_vertical(vm, this) as i32)))
+        }
+        "isLaidOut" => Some(Some(V::I32(layout_done(vm, this) as i32))),
+        // Getter shells that pass guest non-null checks (cont.520 class):
+        // these are null on real Android unless the app set one.
+        "getTransformationMethod" => Some(Some(V::Ref(0))),
+        "getStateListAnimator" => Some(Some(V::Ref(0))),
         "setClipChildren" => {
             pseudo_set(
                 vm,
@@ -7943,7 +7956,7 @@ pub(crate) fn call(
         | "dispatchGenericMotionEvent" => Some(match ret(sig) {
             "V" => None,
             "Z" => Some(V::I32(if name == "setRefreshing" { 0 } else { 1 })),
-            _ => Some(stub_ret(vm, sig)),
+            _ => Some(stub_ret_named(vm, sig, class, name)),
         }),
 
         // ---------- Window ----------
@@ -8207,7 +8220,7 @@ pub(crate) fn call(
             // by return type so setters no-op and getters don't lie.
             Some(match ret(sig) {
                 "V" => None,
-                _ => Some(stub_ret(vm, sig)),
+                _ => Some(stub_ret_named(vm, sig, class, name)),
             })
         }
     })

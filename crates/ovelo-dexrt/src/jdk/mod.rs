@@ -1298,6 +1298,16 @@ pub(crate) fn app_object(vm: &mut Vm) -> V {
 /// Default return for an uncovered method, by its signature —
 /// object/array types get a typed placeholder (never null, so chained
 /// framework calls keep flowing), String gets "", primitives 0.
+/// stub_ret with the caller's method context — the census names the
+/// exact unimplemented method instead of only the fabricated type.
+#[allow(dead_code)]
+pub(crate) fn stub_ret_named(vm: &mut Vm, sig: &str, class: &str, name: &str) -> V {
+    if crate::dbg_flag("OVELO_STUBDBG") {
+        eprintln!("[stub-shell-named] {class}.{name}{sig}");
+    }
+    stub_ret(vm, sig)
+}
+
 pub(crate) fn stub_ret(vm: &mut Vm, sig: &str) -> V {
     // Reference-typed shells are user-visible when guests bind them into
     // UI text (the cont.520 identity-leak class) — surface every
