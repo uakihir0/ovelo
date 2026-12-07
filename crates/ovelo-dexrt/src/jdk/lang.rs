@@ -1529,11 +1529,11 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
         "usascii" | "ascii" => t.chars().map(|c| {
             if c.is_ascii() { c as u8 } else { b'?' }
         }).collect(),
-        "utf16be" => t.encode_utf16().flat_map(|u| u.to_be_bytes()).collect(),
-        "utf16le" => t.encode_utf16().flat_map(|u| u.to_le_bytes()).collect(),
+        "utf16be" => ovelo_dex::read::utf16_units(&t).into_iter().flat_map(|u| u.to_be_bytes()).collect(),
+        "utf16le" => ovelo_dex::read::utf16_units(&t).into_iter().flat_map(|u| u.to_le_bytes()).collect(),
         "utf16" => {
             let mut out = vec![0xFE, 0xFF];
-            out.extend(t.encode_utf16().flat_map(|u| u.to_be_bytes()));
+            out.extend(ovelo_dex::read::utf16_units(&t).into_iter().flat_map(|u| u.to_be_bytes()));
             out
         }
         _ => t.as_bytes().to_vec(),
