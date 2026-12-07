@@ -14749,3 +14749,28 @@ the moment their resumption fix lands — the probes above are the
 ready-made acceptance test (expected post-fix behavior: text renders
 within ~1s of typing; holdms produces updateSelection range updates
 and visible selection handles).
+
+## cont.508 — typing detector v4: the "nav-stuck" failures were detector misreads; typing was working all along
+
+Ground-truth capture analysis after a typing-verify FAIL showed
+"test@example.com" fully rendered WITH caret in the very capture the
+harness had rejected. Two stacked detector bugs:
+- v3 scanned x195-420 — the middle of the string — so short inputs
+  ending before x195 measured zero even when perfectly rendered;
+- the single y394-406 band matches neither layout generation: the
+  delayed recomposition (cont.507) relayouts the onboarding screen, so
+  typed text sits at capture y405-423 post-recomposition and y494-512
+  pre-recomposition. The v3 band then measured noise (0-7) and
+  screen_hint misread the text pixels themselves as the welcome band —
+  every recent "navigation stuck on welcome-or-addaccount" FAIL was a
+  detection artifact, not a navigation failure.
+v4: x100-430 across both generation bands, threshold 100. Calibration
+on ground truth: post-recomp typed 495/205, pre-recomp typed 205,
+empty field 52 — separation >2x both ways. Also hardened
+typing-verify.sh with a retry discriminator (write-path evidence or
+harness-flake classes retry once, pass-on-retry reported distinctly)
+and fixed the set -e interaction that killed the script before the
+retry. The del/sel detectors already scan dual bands from x95;
+backspace-verify is single-generation (y406-418) — passes today but
+carries the same latent misread risk when a capture lands in the
+pre-recomposition layout.
