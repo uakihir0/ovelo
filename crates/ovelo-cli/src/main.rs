@@ -265,6 +265,18 @@ mod rustzone {
         [const { std::sync::atomic::AtomicUsize::new(0) }; 8];
     static SAMPLE_TICK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+    // Allocation-site backtrace ring (cont.502): every 4093rd allocation
+    // in the leaking bins captures a backtrace so the census can print
+    // WHERE the per-frame churn blocks are minted. try_lock + a
+    // thread-local guard keep this reentrancy- and deadlock-safe: the
+    // capture/format/push allocations themselves re-enter the allocator
+    // but the guard is already set, so they skip sampling.
+    pub static BT_RING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    static BT_TICK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    thread_local! {
+        static IN_BT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
     fn count_alloc_ptr(size: usize, p: *mut u8) {
         ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
@@ -276,6 +288,20 @@ mod rustzone {
                 _ => return,
             };
             ring[(t / 997) % 8].store(p as usize, std::sync::atomic::Ordering::Relaxed);
+        }
+        if matches!(size, 17..=32) || matches!(size, 129..=256) {
+            let bt = BT_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if bt % 4093 == 0 && !IN_BT.with(|c| c.replace(true)) {
+                let trace = format!("{:?}", std::backtrace::Backtrace::force_capture());
+                if let Ok(mut g) = BT_RING.try_lock() {
+                    if g.len() >= 4 {
+                        g.remove(0);
+                    }
+                    g.push(format!("size={size}
+{trace}"));
+                }
+                IN_BT.with(|c| c.set(false));
+            }
         }
     }
 
@@ -3126,6 +3152,22 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                                     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
                                     let ascii: String = bytes.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }).collect();
                                     eprintln!("[memsample{tag}] @{p:x} {hex} |{ascii}|");
+                                }
+                            }
+                            // Allocation-site attribution: the newest
+                            // captured backtrace of a bin-1/4 allocation,
+                            // filtered to ovelo frames (cont.502). The
+                            // sample stream mixes transients with the
+                            // leaked population, but the dominant mint
+                            // site is the lead either way.
+                            if let Ok(g) = rustzone::BT_RING.try_lock() {
+                                if let Some(trace) = g.last() {
+                                    let frames: Vec<&str> = trace
+                                        .lines()
+                                        .filter(|l| l.contains("ovelo"))
+                                        .take(10)
+                                        .collect();
+                                    eprintln!("[membt] {}", frames.join(" <= "));
                                 }
                             }
                         }

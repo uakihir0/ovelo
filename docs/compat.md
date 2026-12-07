@@ -14381,3 +14381,34 @@ which bins go flat; (2) trace who retains per-frame strings: grep
 retention of class_of clones and CanvasOps vectors in pseudo/thread
 structures; (3) if needed, extend the counting allocator with a
 backtrace sample ring guarded against reentrancy.
+
+## cont.502 — MEMORY LEAK ROOT-CAUSED AND FIXED: non-deterministic foldhash hashing made BySigCache miss forever and grow unboundedly (dexrt 302)
+
+Root cause of the cont.500 per-frame host leak, proven end-to-end:
+- `BySigCache::hash_key` built a fresh `hashbrown::DefaultHashBuilder`
+  hasher per call. In hashbrown 0.15 that type is
+  `foldhash::fast::RandomState` — **seeded per instance**, so the same
+  logical key hashed to a different bucket every single call.
+  Consequence: `get` could never hit any entry `insert` had stored
+  under a different-seeded hash — the cache missed permanently and
+  every lookup pushed a duplicate `(Box<str> class, Box<str> name,
+  Box<[Box<str>]> params, Option<GIdx>)` tuple into the bucket Vec.
+- The pump path (`pump_gl_frames` → `has_custom_draw` →
+  `find_method_on_chain_sig` → `find_method_by_sig`) runs per view per
+  frame, so the buckets grew linearly with frames — exactly the
+  observed b32 (class-descriptor strings like the 25-byte
+  `Landroid/graphics/Canvas;`) + b256 (tuple Vec backing growth) pair.
+- Attribution chain captured by the new allocation-site backtrace
+  sampler (membt ring in the OVELO_MEMDBG census): Vec push inside
+  `BySigCache::insert` ← `find_method_by_sig` ← `has_custom_draw` ←
+  `pump_gl_frames` — full chain in /tmp/btprobe.log.
+- Fix: deterministic FNV-1a over class/name/params (no seed state at
+  all), with the regression test `bysig_cache_hits_after_insert`
+  asserting get-after-insert hits and hit-path bucket stability
+  (dexrt 302/302).
+- Verified on calc idle: BEFORE the fix b32/b256 grew +29 blocks/frame
+  each; AFTER: frame 9600→10500 (900 frames) b32 +2, b256 +0 — live
+  bytes flat at ~120MB — the residual is startup warmup, not a leak.
+- Also eliminates the per-frame duplicate-insert CPU churn.
+- A grep audit found no other use of `build_hasher`/`DefaultHashBuilder`
+  in the workspace — the pattern was unique to BySigCache.
