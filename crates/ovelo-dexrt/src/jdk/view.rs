@@ -8946,8 +8946,7 @@ fn inflate_static_fragment(
         // Static fragments are materialized outside FragmentManager's
         // state machine. Drive the same resumed lifecycle or
         // repeatOnLifecycle(RESUMED) collectors never start.
-        let _ = vm.call_virtual(frag, "onStart", &[]);
-        let _ = vm.call_virtual(frag, "onResume", &[]);
+        drive_fragment_start_resume(vm, frag);
         advance_fragment_view_lifecycle(vm, frag);
     }
     // Mark driven only when the view-half completed cleanly — an errored
@@ -9132,6 +9131,18 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
 /// Wire a fragment's mHost from the activity's FragmentHostCallback
 /// (heap scan first — R8 renames the field chain). Shared by the static
 /// inflation path and the dynamic scan drive (kp496/kp503).
+// performStart/performResume advance the fragment LifecycleRegistry to
+// STARTED/RESUMED (and internally fire onStart/onResume); the bare callbacks
+// do not — repeatOnLifecycle(STARTED) collectors gate forever without them
+// (kp507: EntryFragment collector never collected).
+fn drive_fragment_start_resume(vm: &mut Vm, frag: u32) {
+    for (perf, cb) in [("performStart", "onStart"), ("performResume", "onResume")] {
+        if vm.call_virtual(frag, perf, &[]).is_err() {
+            let _ = vm.call_virtual(frag, cb, &[]);
+        }
+    }
+}
+
 fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let cur_host = vm
@@ -9273,8 +9284,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             let rv = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
             if rv.is_ok() {
                 pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
-                let _ = vm.call_virtual(frag, "onStart", &[]);
-                let _ = vm.call_virtual(frag, "onResume", &[]);
+                drive_fragment_start_resume(vm, frag);
             } else if crate::dbg_flag("OVELO_FRAGDBG") {
                 eprintln!("[fragdbg] frag h{frag} onViewCreated retry pending: {:?}", rv.is_err());
             }
