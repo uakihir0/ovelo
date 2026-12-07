@@ -4152,3 +4152,15 @@ dex instances (fast path 7416 resolves heap.class_of correctly, and broad
 kotlinx/Gson-dependent apps work). Note the registry path xm2.t DOES fire 10x
 (registrations happen) — verify next whether the schemaFor lookup even consults
 registered default instances in lite, or always goes through the factory scan.
+
+## cont.482 (this session): WorkManager executor-drain evidence — posted tasks never run
+Probe (MTRACE SerialExecutor/ThreadPoolExecutor/execute): TaskExecutor.executeOnTaskThread
+fires 4x, SerialExecutorImpl.scheduleNext only 2x, SerialExecutorImpl$Task.run only 1x.
+The serial-drain dex logic partially runs, but 3 of 4 posted tasks NEVER execute their
+run(). The backing-executor post path (enqueue_executor_task → enqueue_runnable →
+pending_runnables → drain loop) loses tasks. Hypotheses to discriminate with
+OVELO_DRAINDBG: (a) the drain loop drops tasks when runnable revalidation fails
+(GC'd handle recycling?), (b) tasks get stuck behind main-attributed ordering,
+(c) repost-cap or dedup kills them — unlikely, each Task is a fresh object.
+NOTE overlap boundary: parallel sessions own coroutine-dispatch starvation; this
+executor-drain loss is VM run-loop machinery — adjacent but distinct, safe to pursue.
