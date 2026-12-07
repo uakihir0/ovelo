@@ -13888,4 +13888,33 @@ VERIFY: typing-verify exit 0 (16/16 keys), full gate suite 6/6 PASS
 26/26. NEXT: re-run the selection probes — with the starvation gone,
 post-hold events should process in-order and fast, finally giving
 clean measurements for the cont.481-482 selection-apply leaf.
+## cont.484 — post-churn-fix selection behavior: caret-move apply observed once (abcX mid-insert) but timing-flaky across runs
+
+Probes after the cont.483 churn fix (selmid script: type abcdefgh,
+hold x76 mid-word, type X):
+- selS (MTRACE-instrumented, slower wall processing): readback
+  text-before-cursor "abcX" — readback is CURSOR-PREFIX ONLY, so this
+  means caret at position 4: THE LONG-PRESS MOVED THE CARET to offset
+  3 and X inserted there — the apply pipeline CAN land selection-state
+  writes end-to-end (first positive evidence ever). Zero mtrace hits
+  for updateSelection-jSglsI8/enterSelectionMode though — the
+  word-selection pipeline did NOT engage even then; what worked is
+  the collapsed caret-move path.
+- selR/selT (uninstrumented, faster): readback "abcdefghX" — caret
+  stayed at end, plain append — the long-press had no effect at all.
+INTERPRETATION: the apply path is functional but the long-press
+GESTURE RECOGNITION is timing-sensitive — in slower processing the
+down-up interval crosses the long-press threshold in gesture-time; in
+fast processing it may resolve as a tap or the timeout coroutine never
+fires before the up. Compose long-press detection is coroutine/
+frame-clock driven — the same coroutine timing machinery family the
+parallel session is mapping. SINGLE-RUN VARIANCE RULE applies: the
+abcX observation is one run; treat as existence-proof of apply-path
+functionality, not as fixed behavior. NEXT: (a) verify whether the
+long-press timeout fires at all — MTRACE on the gesture detector
+internals with a much longer hold (3000ms+) — or check whether tap
+alone moves the caret reliably now (tap-positioning was proven in
+cont.456); (b) if gesture timing is the leaf, it belongs to the
+coroutine-clock domain shared with the parallel session — document
+and coordinate rather than duplicating.
 
