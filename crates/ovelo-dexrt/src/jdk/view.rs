@@ -18064,6 +18064,14 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         .copied()
         .unwrap_or(vm.theme_id);
     let has_action_bar = crate::theme_has_action_bar(vm, theme);
+    if std::env::var_os("OVELO_THEMEDBG").is_some() {
+        let tname = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.resource_name(theme))
+            .unwrap_or_else(|| "?".to_string());
+        eprintln!("[themedbg] decor owner=h{owner} theme={theme:#x} {tname} actionbar={has_action_bar}");
+    }
     if has_action_bar {
         pseudo_set(vm, d, P_LEGACY_ACTION_BAR_DECOR, V::I32(1));
         let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
