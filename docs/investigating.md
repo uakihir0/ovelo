@@ -49,10 +49,12 @@ update it when a leaf closes.
   long-probe freeze is fixed by the TLS-heal fallback. The top active leaf is
   now dex-internal: `populateEntryFieldView` verifiably receives the correct
   values (username `u`) and the entry EditTexts ARE materialized host widgets,
-  yet only empty-string `setText` calls fire — the value is lost inside the
-  dex-side population logic between the method body and the child widget
-  setText. Next step: read KeePassDX's TemplateAbstractView source and trace
-  which internal step silently fails. Other open leaves: unlock-card collapse,
+  yet only empty-string `setText` calls fire. The source read found the
+  smoking-gun structure: `populateEntryFieldView` wraps everything in a silent
+  `catch(e: Exception)` swallow, so a failing unchecked cast or value-setter
+  step dies invisibly. Next step: grep entry-state probe logs for `Unable to
+  populate entry field view` and use the exception/stack to isolate the exact
+  failing step. Other open leaves: unlock-card collapse,
   missing TextInputLayout box-outline rendering, deterministic white-bar
   artifacts, and FAB activation failure with hit-test versus click dispatch
   still unresolved; edit/save remains unverified. The BC F2m spin item is
