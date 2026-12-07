@@ -4435,3 +4435,40 @@ values, then map each read to the decode step. The type-0x0b/0x09 ordinals in
 the string tail (MESSAGE=9/BYTES=10/11-ish ordering) decide whether a class
 lookup even happens — verifying protobuf-java's exact FieldType ordinal table
 against ovelo's execution is part of the leaf.
+
+
+### cont.493 — getDeclaredField P_DATA fixed (factory errors ZERO); residual is keyset round-trip inequality (Dec 7)
+
+Two root-caused fixes landed this window:
+1. **mutf8 isolated-surrogate preservation** (4178a496) — wire-type errors zero.
+2. **getDeclaredField mirrors now carry P_DATA** (efd29f3f) — the singular
+   reflective lookup never set the canonical field index, so Field.getType
+   silently fell back to Object.class for every field resolved by name.
+   protobuf's schema constructor resolves message-field classes exactly that
+   way (generated objects arrays hold field-name strings — verified correct
+   per dex). After the fix: factory errors ZERO, schema construction completes
+   for all Tink keyset messages (all field offsets resolve), and the flow
+   advances deep into keyset encryption.
+
+Residual leaf — precisely characterized:
+- Tink's self-test (Lfm.e idx86-98): serialize keyset → master-AEAD encrypt →
+  decrypt → parse → `.equals()` compare. The throw `cannot encrypt keyset`
+  fires from the equality-failure branch — NO exception is thrown anywhere in
+  serialize/encrypt/parse (throwdbg-verified: only the final
+  GeneralSecurityException athrows). Crypto is fine; the round trip completes
+  but messages compare unequal.
+- Field-level tracing shows parse populates everything correctly: keyData_
+  object refs written and read back, keyId/status/outputPrefix ints written
+  with generation-matching values, the repeated key_ list installed and keys
+  added. Serialization reads resolve real values (no I32(0) holes in the
+  sampled reads).
+- Key suspects remaining: (a) unknownFields divergence — parse may attach a
+  non-empty unknown-fields object where the builder original has the shared
+  empty one, and schema equals compares them; (b) equality of the repeated
+  key_ list or nested ByteString content; (c) memoizedHashCode/serializedSize
+  bookkeeping noise.
+- NEXT PROBE (implementable cheaply): hook invoke entries for
+  `Lxm2;.equals` (and the schema-equality helper) — dump BOTH objects' field
+  key sets and values at that point; the divergence appears immediately.
+  Alternatively capture the serialized bytes both directions — a difference
+  pinpoints write-side; identity pinpoints parse/equals-side.

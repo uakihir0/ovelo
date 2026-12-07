@@ -6088,7 +6088,11 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "putObject" | "putObjectVolatile" => {
             if let Some((o, k)) = unsafe_key(args) {
-                unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::Ref(0)));
+                let v = args.get(3).copied().unwrap_or(V::Ref(0));
+                if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                    eprintln!("[ftrace] {name} obj={o} off={k:#x} <- {v:?}");
+                }
+                unsafe_write(vm, o, k, v);
             }
             None
         }
@@ -6170,7 +6174,11 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 } else {
                     4
                 };
-                unsafe_write_width(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
+                let wv = args.get(3).copied().unwrap_or(V::I32(0));
+                if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                    eprintln!("[ftrace] {name} obj={o} off={k:#x} <- {wv:?}");
+                }
+                unsafe_write_width(vm, o, k, wv, width);
             }
             None
         }
