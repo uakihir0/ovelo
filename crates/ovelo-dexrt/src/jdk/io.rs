@@ -1772,7 +1772,12 @@ fn java_mutf8_decode(bytes: &[u8]) -> String {
             i += 1;
         }
     }
-    String::from_utf16_lossy(&units)
+    // Escape-aware inverse of writeUTF's per-unit encoding: isolated
+    // surrogates must survive the round trip as plane-15 escapes exactly
+    // as the dex decoder represents them — from_utf16_lossy destroyed
+    // them to U+FFFD and DataOutputStream-serialized keys/protobuf data
+    // came back corrupted.
+    ovelo_dex::read::utf16_units_to_string(&units)
 }
 
 /// Universal byte-array write to a stream that may be host-modeled or
