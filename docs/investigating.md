@@ -5821,6 +5821,7 @@ cont.618 — kp593 evidence series committed: unlock screen at t240 (keepassdx-u
 
 cont.619 — unlock-vs-entry measure divergence question refined: entry EditTexts measure 216px post-exactness but unlock EditText h20254 still 12px (kp589). Hypotheses: (a) unlock EditText lp is wrap_content (not match_parent) so exactness never applies — its width then depends on content/hint measurement — group_measure_fallback measures empty text with hint fallback (raw_view_hint reads TIL dex `hint` field correctly per code inspection) — 12px means the hint fell back unresolved OR the leaf measure path isn't the fallback at all (dex TIL onMeasure governs — host fallback bypassed); (b) measurement happens before text population and never re-measures. NEXT probe: MEASDBG focused on the unlock chain — capture first-pass specs+results for h20254's chain specifically (tilw-check lines + measure lines) — determine whether lp is wrap vs match and whether hint resolves. cheap parallel check: read the unlock layout xml from the apk res (MainCredentialView/HardwareKeySelectionView layout) — lp widths are static knowledge.
 
+
 ## cont.594 — RESOLVED: ViewModel factory chain — getConstructors stub + P_METH gap
 
 Two-part root cause for `Cannot create an instance of class xz` (affects ALL
@@ -5845,3 +5846,7 @@ generational handles fixed its corruption or the reflection fixes unblocked
 its ViewModel chain — or both. felicity/jotdown remain white (true coroutine-
 leaf members). chompass onboarding also renders (cont.594). Net newly-working
 apps this round: chompass + aegis.
+||||||| f6566d3e
+
+
+cont.620 — kp594 MEASDBG probe launched (running across boundary): extraction plan — grep tilw-check and measure lines for the UNLOCK chain (HardwareKeySelectionView subtree — handles differ per run; identify via 'MeasurePass' or the card chain MaterialCardView specs 0x80000148-ish). Questions to answer: (1) unlock EditText lp wrap vs match (tilw-check lp= field); (2) does the first-pass offer reach 304 like the entry chain; (3) where EXACTLY forging still appears post-fix. DELETE log immediately after extraction (grows 250MB+).
