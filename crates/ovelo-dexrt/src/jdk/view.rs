@@ -1482,9 +1482,14 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
         || pseudo_get(vm, h, P_RIGHT).is_none();
     if changed {
         if crate::dbg_flag("OVELO_FRAMEDBG") {
+            let par = match pseudo_get(vm, h, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
             eprintln!(
-                "[framedbg] h{h} {} {l},{t},{r},{b}",
-                class_of(vm, V::Ref(h))
+                "[framedbg] h{h} {} {l},{t},{r},{b} parent=h{par} {}",
+                class_of(vm, V::Ref(h)),
+                if par != 0 { class_of(vm, V::Ref(par)) } else { "-".to_string() }
             );
         }
         pseudo_set(vm, h, P_LEFT, V::I32(l));
