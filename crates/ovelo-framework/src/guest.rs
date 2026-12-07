@@ -657,7 +657,15 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             changed = true;
         }
         let mut border = info.bg_stroke.map(|(c, w)| (argb(c), w));
-        if border.is_none() && bg.is_none() && info.desc.contains("EditText") {
+        // A fully transparent captured background paints nothing — treat
+        // it as absent so the platform-frame fallback still fires. TIL
+        // edit fields carry exactly such a transparent bg: the box is
+        // drawn by the TextInputLayout's custom drawable, which the
+        // materialize pipeline does not capture (cont.615), leaving the
+        // field invisible without the fallback.
+        let bg_transparent = matches!(info.bg_color, Some(c) if c as u32 >> 24 == 0);
+        let bg_eff = if bg_transparent { None } else { bg };
+        if border.is_none() && bg_eff.is_none() && info.desc.contains("EditText") {
             // Platform themes give EditText a visible frame/underline
             // even with no explicit background; without a default the
             // input is invisible when empty (legacy holo apps like
@@ -1459,6 +1467,11 @@ impl GuestUi {
                     == Some(V::I32(vis))
                     && host_agrees;
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
+                if std::env::var_os("OVELO_VISDBG").is_some() {
+                    let cls = vm.dbg_class_of(this);
+                    let hit = rc.is_some();
+                    eprintln!("[visdbg] fw-override h{this} {cls} vis={vis} uiviews_hit={hit}");
+                }
                 if !unchanged {
                     if let Some(rc) = rc {
                         let mut g = rc.borrow_mut();
@@ -2024,12 +2037,38 @@ impl GuestUi {
         // their independent roots as overlay layers above the
         // materialized content, positioned absolutely.
         let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-        let proots = vm.popup_view_roots();
+        let proots = vm.popup_view_roots_for(activity);
         if viewdbg() {
             eprintln!("[viewdbg] overlay pass roots={proots:?}");
         }
         for overlay_root in proots {
             if overlay_root == root {
+                continue;
+            }
+            // A popup-tagged root already attached inside the tree being
+            // composited renders in place — compositing it again as an
+            // absolute overlay double-draws it (kp587: appcompat toolbar
+            // title/menu LinearLayouts inside the activity decor carry
+            // popup tags, so every activity composited its toolbar twice
+            // and backgrounded activities' bars bled into the foreground
+            // activity).
+            let mut anc = vm.dex_parent(overlay_root);
+            let mut in_tree = false;
+            for _ in 0..64 {
+                if anc == 0 {
+                    break;
+                }
+                if anc == root {
+                    in_tree = true;
+                    break;
+                }
+                let next = vm.dex_parent(anc);
+                if next == anc {
+                    break;
+                }
+                anc = next;
+            }
+            if in_tree {
                 continue;
             }
             let Some(orc) = self.materialize_dex(vm, overlay_root) else {

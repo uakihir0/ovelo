@@ -138,13 +138,104 @@ fn round_unit(x: f64, mode: i32) -> f64 {
 
 fn round_scale_mode(f: f64, scale: i32, mode: i32) -> f64 {
     let scale = scale.clamp(-300, 300);
-    let p = 10f64.powi(scale.abs());
-    let scaled = if scale >= 0 { f * p } else { f / p };
-    let rounded = round_unit(scaled, mode);
-    if scale >= 0 {
-        rounded / p
+    round_decimal(f, scale, mode)
+}
+
+/// Decimal rounding on the digit string rather than binary scaling:
+/// `f * 10^scale / 10^scale` is a noise source whenever 10^scale is not
+/// exactly representable — evalex's DECIMAL128 MathContext (precision 34)
+/// scaled values by 10^32 and turned the exact sum 7+8 into
+/// `15.000000000000002` in the fossify Calculator history. The exact
+/// decimal expansion of a finite f64 is finite, so rounding its decimal
+/// representation and parsing back is exact at f64 granularity.
+fn round_decimal(f: f64, scale: i32, mode: i32) -> f64 {
+    if !f.is_finite() || f == 0.0 {
+        return f;
+    }
+    let neg = f.is_sign_negative();
+    // 17 significant digits round-trip any f64 exactly.
+    let sci = format!("{:.16e}", f.abs());
+    let Some((mantissa, exp_s)) = sci.split_once('e') else { return f };
+    let exp10: i32 = exp_s.parse().unwrap_or(0);
+    let digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
+    // value = 0.d1d2..d17 × 10^(exp10+1); digit di sits at 10^(exp10+1-i).
+    let big_e = exp10 + 1;
+    // Keep digits down to 10^(-scale): count = big_e + scale.
+    let keep = big_e as i64 + scale as i64;
+    if keep >= 17 {
+        // Nothing the rounding could change survives the f64 round trip.
+        return f;
+    }
+    let bytes = digits.as_bytes();
+    let d = |i: usize| -> u32 { (bytes[i] - b'0') as u32 };
+    if keep <= 0 {
+        // Everything is discarded — the result is zero, or the smallest
+        // unit at this scale when the rounding mode rounds away/up. The
+        // value relative to the unit is 0.digits × 10^keep: negative keep
+        // is always below half a unit, keep == 0 compares digit-by-digit.
+        let any_nonzero = bytes.iter().any(|b| *b != b'0');
+        let unit = 10f64.powi(-scale);
+        let d0 = d(0);
+        let rest_nonzero = bytes[1..].iter().any(|b| *b != b'0');
+        let up = match mode {
+            ROUND_UP => any_nonzero,
+            ROUND_DOWN => false,
+            ROUND_CEILING => !neg && any_nonzero,
+            ROUND_FLOOR => neg && any_nonzero,
+            _ if keep < 0 => false,
+            ROUND_HALF_UP => d0 >= 5,
+            ROUND_HALF_DOWN => d0 > 5 || (d0 == 5 && rest_nonzero),
+            // tie goes to the even candidate — zero is always even.
+            ROUND_HALF_EVEN => d0 > 5 || (d0 == 5 && rest_nonzero),
+            _ => d0 >= 5,
+        };
+        let out = if up { unit } else { 0.0 };
+        return if neg { -out } else { out };
+    }
+    let keep = keep as usize;
+    let first_discarded = d(keep);
+    let rest_nonzero = bytes[keep + 1..].iter().any(|b| *b != b'0');
+    let round_up = match mode {
+        ROUND_UP => first_discarded > 0 || rest_nonzero,
+        ROUND_DOWN => false,
+        ROUND_CEILING => !neg && (first_discarded > 0 || rest_nonzero),
+        ROUND_FLOOR => neg && (first_discarded > 0 || rest_nonzero),
+        ROUND_HALF_UP => first_discarded >= 5,
+        ROUND_HALF_DOWN => first_discarded > 5 || (first_discarded == 5 && rest_nonzero),
+        ROUND_HALF_EVEN => {
+            first_discarded > 5
+                || (first_discarded == 5 && rest_nonzero)
+                || (first_discarded == 5 && !rest_nonzero && d(keep - 1) % 2 == 1)
+        }
+        _ => first_discarded >= 5,
+    };
+    let mut kept: Vec<u8> = bytes[..keep].to_vec();
+    let mut big_e = big_e;
+    if round_up {
+        let mut i = keep;
+        loop {
+            if i == 0 {
+                kept.insert(0, b'1');
+                big_e += 1;
+                break;
+            }
+            i -= 1;
+            if kept[i] == b'9' {
+                kept[i] = b'0';
+            } else {
+                kept[i] += 1;
+                break;
+            }
+        }
+        kept.truncate(keep);
+    }
+    // Reassemble 0.kept × 10^big_e.
+    let mantissa_str: String = kept.iter().map(|b| (*b - b'0' + b'0') as char).collect();
+    let assembled: f64 = format!("0.{mantissa_str}e{big_e}").parse().unwrap_or(f.abs());
+    if neg {
+        -assembled
     } else {
-        rounded * p
+        assembled
     }
 }
 
@@ -903,6 +994,60 @@ mod tests {
     use super::*;
     use crate::V;
 
+    // fossify Calculator regression: evalex evaluates with a DECIMAL128
+    // MathContext (precision 34) — the powi-scaling implementation of
+    // round_precision turned the exact sum 7+8 into 15.000000000000002
+    // because 10^32 is not exactly representable. Decimal-string rounding
+    // is exact at f64 granularity. Failing-first evidence: the binary
+    // scaling implementation produces bits 0x402e000000000001 here.
+    #[test]
+    fn mathcontext_precision34_preserves_exact_values() {
+        // direct: 15.0 at precision 34 (scale 32) must stay bit-exact
+        let r = round_precision(15.0, 34, ROUND_HALF_UP);
+        assert_eq!(r.to_bits(), 15.0f64.to_bits(), "exact values must survive precision-34 rounding");
+        // rounding must still happen when digits exceed the precision
+        let noisy = 0.1f64 + 0.2; // 0.30000000000000004
+        let r = round_precision(noisy, 16, ROUND_HALF_UP);
+        assert_eq!(r, 0.3, "precision 16 rounds the f64 noise tail away");
+        // half-up tie behavior at a real scale boundary
+        assert_eq!(round_scale_mode(2.5, 0, ROUND_HALF_UP), 3.0);
+        assert_eq!(round_scale_mode(2.4, 0, ROUND_HALF_UP), 2.0);
+        assert_eq!(round_scale_mode(-2.5, 0, ROUND_HALF_UP), -3.0);
+        assert_eq!(round_scale_mode(0.125, 2, ROUND_HALF_UP), 0.13);
+        // fraction-digit scaling with inexact powers of ten
+        assert_eq!(round_scale_mode(15.0, 32, ROUND_HALF_UP), 15.0);
+        // HALF_EVEN tie: round to even last-kept digit
+        assert_eq!(round_scale_mode(0.5, 0, ROUND_HALF_EVEN), 0.0);
+        assert_eq!(round_scale_mode(1.5, 0, ROUND_HALF_EVEN), 2.0);
+    }
+
+    #[test]
+    fn bigdecimal_add_with_decimal128_mathcontext_is_exact() {
+        let mut vm = mkvm();
+        let mc = host(
+            &mut vm,
+            "Ljava/math/MathContext;",
+            HostState::List(vec![V::I32(34), V::I32(ROUND_HALF_UP)]),
+        );
+        let seven = uc(call(&mut vm, "Ljava/math/BigDecimal;", "valueOf", "(J)Ljava/math/BigDecimal;", &[V::I64(7)]));
+        let eight = uc(call(&mut vm, "Ljava/math/BigDecimal;", "valueOf", "(J)Ljava/math/BigDecimal;", &[V::I64(8)]));
+        let sum = uc(call(
+            &mut vm,
+            "Ljava/math/BigDecimal;",
+            "add",
+            "(Ljava/math/BigDecimal;Ljava/math/MathContext;)Ljava/math/BigDecimal;",
+            &[seven, eight, mc],
+        ));
+        let V::Ref(h) = sum else { panic!("sum must be a ref") };
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Slot(V::F64(f)),
+                ..
+            }) => assert_eq!(f.to_bits(), 15.0f64.to_bits(), "7+8 under DECIMAL128 must be exactly 15"),
+            other => panic!("unexpected sum object: {other:?}"),
+        }
+    }
+
     fn mkvm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -1004,6 +1149,57 @@ mod tests {
         assert_eq!(cmp(&mut vm, back, one), 0);
         // bitLength(2^192) == 193 — the BC reduction loop terminator.
         assert_eq!(int1(&mut vm, "bitLength", sh), 193);
+    }
+
+    #[test]
+    fn hex_decode_bit_exact_for_curve_param_shapes() {
+        // Input-contamination probe for the BC F2m spin: the curve
+        // parameters feeding the inversion loop arrive as long hex
+        // strings decoded through BigInteger(String, 16). A single
+        // dropped carry or nibble makes the modulus non-coprime and
+        // the almost-inverse loop never terminates even with perfect
+        // arithmetic. Assert byte-exact round-trips for the secp256k1
+        // prime shape (high bits all set, 64 hex digits) and shapes
+        // with interior zeros and odd lengths.
+        let cases = [
+            "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F",
+            "0200A00000000000000000000000000000000000000000000000000000001",
+            "FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF01",
+            "1",
+            "0",
+            "ABCDEF0123456789",
+            "fFfFfFfF",
+        ];
+        for hex in cases {
+            let (sign, mag) = parse_mag_radix(&hex.to_lowercase(), 16).expect("parse");
+            let back = mag_to_radix(&mag, 16);
+            if hex == "0" {
+                assert_eq!(sign, 0);
+                continue;
+            }
+            let want = hex.to_lowercase().trim_start_matches('0').to_string();
+            let want = if want.is_empty() { "0".into() } else { want };
+            assert!(
+                sign == 1,
+                "positive sign for {hex}"
+            );
+            assert_eq!(
+                back.len(),
+                want.len(),
+                "hex digit count round-trip for {hex}: got {back}"
+            );
+            assert_eq!(
+                back,
+                want,
+                "hex round-trip for {hex}"
+            );
+            // leading-zero-prefixed inputs must parse identically to
+            // their trimmed form (curve hex is often zero-padded).
+            let padded = format!("0000{hex}");
+            let (s2, m2) = parse_mag_radix(&padded.to_lowercase(), 16).expect("parse padded");
+            assert_eq!(s2, sign, "padded sign {hex}");
+            assert_eq!(m2, mag, "padded mag {hex}");
+        }
     }
 
     #[test]

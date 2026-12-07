@@ -208,6 +208,20 @@ that matter for most investigations:
   then handles the method); the real census signal is `[stub]` lines.
 - `OVELO_TOUCHDBG=1` — touch hit-testing and dispatch; `ote=false` /
   `unhandled` lines on clicks that reach composition are often noise.
+  KEY DIAGNOSTIC: a tap shows `a0 hit <view>` (DOWN lands) but no
+  matching `a1 hit` line and no `onclick invoke` — the gesture was
+  consumed mid-sequence. Check for `outside tap dismiss popup` lines:
+  anything mounted through the popup-root mechanism modally consumes
+  outside touches (the cont.527 notification-hijack class, now fixed
+  for `Landroid/app/Notification;` owners — other popup types still
+  consume by design).
+- `OVELO_METHDBG=<names>` — dex invoke tracer, comma-separated
+  substrings matched against the method NAME only (not the class).
+  `OVELO_METHDBG=MediaRecorder` matches nothing; use
+  `start,stop,prepare` and grep the printed full signature.
+- `OVELO_MEDIADBG=1` — MediaMetadataRetriever/MediaRecorder path
+  resolution and audio-parse results (setDataSource uri→guest-path,
+  extractMetadata key/ms).
 - `OVELO_INVDBG=1` — first-40 method-entry trace at startup.
 - `OVELO_CORDBG` / `OVELO_APPDBG` — coroutine machinery / K-9 app
   navigation tracing.
@@ -5281,6 +5295,7 @@ cont.561 — THE COMPLETE MECHANISM FOUND (THE leaf): framework guest.rs:1447 re
 
 cont.562 — VISIBILITY VALUE EVIDENCE (kp543): 6 arm hits ALL CheckedTextView→0 (VISIBLE) — no GONE/8 sets visible in chain. 230 entries cluster: h22835×22, h19591×7, h19585×7, h59962×6 — and NONE of those receivers produce arm hits — dispatch dies between ENTER and arm for the high-frequency receivers (OR nv type mismatch blocks the print but not pseudo_set — still ambiguous). dex_view_info visible computation VERIFIED CORRECT end-to-end (line 2016: reads P_VIS, 4/8 → invisible; materialize skips invisible; framework draw skips visibility!=0) — the render machinery is innocent. OPEN QUESTION narrowed to exactly one: do the wild calls carry value 8 that never lands, or does the app never send 8 (hide logic dead upstream)? PATCHED NEXT PROBE: entry print must include class+value — then one probe decides definitively. If values are 8 and arm unreached → dispatch leaf inside call_builtin intermediate returns (the receiver-chain walk at 7620+ or the ancestor walk returning early Some-stub for skeleton classes!! — the ancestor walk `jdk::call(self,&desc,...)` per superclass — if any skeleton superclass arm matches broadly and returns a default stub for setVisibility — e.g. a generic Object/framework stub — the exact-owner retry at 7593 is NEVER REACHED because wait — no — exact-owner at 7593 runs BEFORE the ancestor walk at 7609 — hmm — so exact-owner fires first — UNLESS exact-owner jdk::call itself returns Some-stub before reaching view::call — inside jdk::call the module order: jul/universal/math/lang/util/text/collect/io/time THEN android — if any earlier module answers (class=View,name=setVisibility) — universal handles only object methods — lang/util — hmm — check whether `util` or `lang` has a catch-all that stubs unknown methods on any class!!! — grep for unguarded `_ =>` returns in lang.rs/util.rs that match any class!). All merged 303/303.
 
+
 ## cont.566 — 2026-12-07 coroutine leaf DECOMPOSED — reproducible, root causes visible
 
 REPRODUCIBLE PROTOCOL banked: sqlite3 UPDATE RepositoryPreferences SET
@@ -5794,3 +5809,5 @@ zb6 — the app's manual-DI factory wrapper) creates xz with qb6 injected. LEAF:
 either zb6's creation path throws silently in ovelo (deeper dex/vm bug) or it
 depends on machinery that never ran. NEXT: read zb6.b/c bytecode. Cost-benefit:
 deep per-app analysis; pause unless broader compose-app evidence accrues.
+||||||| f42eae8d
+ origin/main

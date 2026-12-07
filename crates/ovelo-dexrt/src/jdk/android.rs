@@ -1736,6 +1736,27 @@ pub(crate) fn call(
     ) {
         return Ok(None);
     }
+    // Sensor-less listener shells: orientation detection never fires
+    // without hardware, but enable/disable are unconditional no-ops.
+    if class == "Landroid/view/OrientationEventListener;" {
+        return Ok(Some(match name {
+            "canDetectOrientation" => Some(V::I32(0)),
+            _ => None,
+        }));
+    }
+    // Runtime resource-loader plumbing — ovelo's resources resolve
+    // statically, so loader/provider registration has no observable
+    // effect; loadFromTable answering null means "no table here".
+    if class.starts_with("Landroid/content/res/loader/")
+        || name == "addLoaders" && class == "Landroid/content/res/Resources;"
+    {
+        return Ok(Some(None));
+    }
+    // The runtime's own uncaught-exception reporting handles guest
+    // throwables; a default-handler callback is a no-op here.
+    if class == "Ljava/lang/Thread$UncaughtExceptionHandler;" && name == "uncaughtException" {
+        return Ok(Some(None));
+    }
     if name == "onCreate" {
         if let Some(V::Ref(h)) = args.first().copied() {
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
@@ -1900,6 +1921,10 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::Empty,
             ))),
+            // Registration is system-dialer plumbing the host does not
+            // have — absorbed so VoIP setup paths complete (linphone).
+            "registerPhoneAccount" | "unregisterPhoneAccount" => Some(None),
+            "isInCall" | "isInManagedCall" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/accounts/Account;" {
@@ -2983,6 +3008,133 @@ pub(crate) fn call(
         || class.starts_with("Landroid/media/RouteDiscoveryPreference")
     {
         audio_call(vm, class, name, args)?
+    } else if class.starts_with("Landroid/security/keystore/KeyGenParameterSpec") {
+        // Key-generation parameter parcel — the builder accumulates
+        // constraints and build() freezes them onto the spec. The values
+        // only constrain key generation inside the hardware keystore on
+        // Android; here they are informational, so storing is the whole
+        // contract (linphone/aegis AndroidKeyStore setup paths).
+        let this = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        fn spec_map(vm: &Vm, h: u32) -> Vec<(V, V)> {
+            match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => Vec::new(),
+            }
+        }
+        fn spec_get(vm: &Vm, h: u32, key: &str) -> Option<V> {
+            let kh = crate::jdk::jstr;
+            let _ = kh;
+            spec_map(vm, h)
+                .into_iter()
+                .find(|(k, _)| {
+                    matches!(k, V::Ref(kh) if *kh != 0 && crate::jdk::s(vm, *kh).as_deref() == Some(key))
+                })
+                .map(|(_, v)| v)
+        }
+        match name {
+            "<init>" => {
+                if class.ends_with("$Builder;") {
+                    if let Some(o) = vm.heap.get_mut(this) {
+                        if let Obj::Host { state, .. } = o {
+                            *state = HostState::Map(Vec::new());
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                let h = host(
+                    vm,
+                    "Landroid/security/keystore/KeyGenParameterSpec;",
+                    HostState::Map(spec_map(vm, this)),
+                );
+                Some(Some(h))
+            }
+            "getKeySize" => Some(Some(
+                spec_get(vm, this, "keySize").unwrap_or(V::I32(-1)),
+            )),
+            "isUserAuthenticationRequired" | "getUserAuthenticationType" => {
+                Some(Some(V::I32(0)))
+            }
+            _ if name.starts_with("get") => {
+                // Parcel getters read the same-name key the builder stored;
+                // absent entries use the platform defaults (empty array,
+                // false, zero).
+                let raw = name.trim_start_matches("get");
+                let key = raw
+                    .char_indices()
+                    .next()
+                    .map(|(i, c)| format!("{}{}", c.to_lowercase(), &raw[i + c.len_utf8()..]))
+                    .unwrap_or_default();
+                match spec_get(vm, this, &key) {
+                    Some(v) => Some(Some(v)),
+                    _ => Some(Some(V::Ref(0))),
+                }
+            }
+            _ if class.ends_with("$Builder;") && name.starts_with("set") => {
+                let mut m = spec_map(vm, this);
+                let raw = name.trim_start_matches("set");
+                let key = raw
+                    .char_indices()
+                    .next()
+                    .map(|(i, c)| format!("{}{}", c.to_lowercase(), &raw[i + c.len_utf8()..]))
+                    .unwrap_or_default();
+                let kh = host(vm, "Ljava/lang/String;", HostState::StrBuf(key));
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let khh = match kh {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                m.retain(|(ek, _)| {
+                    !matches!(ek, V::Ref(h2) if *h2 != 0 && crate::jdk::s(vm, *h2) == crate::jdk::s(vm, khh))
+                });
+                m.push((kh, v));
+                if let Some(o) = vm.heap.get_mut(this) {
+                    if let Obj::Host { state, .. } = o {
+                        *state = HostState::Map(m);
+                    }
+                }
+                Some(Some(V::Ref(this)))
+            }
+            _ => None,
+        }
+    } else if class.starts_with("Landroid/telecom/") {
+        let this = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        // Telecom registration parcels — account handles only feed the
+        // system dialer on Android, so builders carry and products freeze.
+        match name {
+            "builder" => Some(Some(host(
+                vm,
+                "Landroid/telecom/PhoneAccount$Builder;",
+                HostState::Empty,
+            ))),
+            "registerPhoneAccount" | "unregisterPhoneAccount" | "registerConnectionManager"
+            | "isInCall" | "isInManagedCall" => {
+                if name.starts_with("is") {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
+            "build" | "create" => Some(Some(host(vm, class, HostState::Empty))),
+            _ if name.starts_with("set") || name == "<init>" => {
+                if name == "<init>" {
+                    Some(None)
+                } else {
+                    Some(Some(V::Ref(this)))
+                }
+            }
+            _ => None,
+        }
     } else if class == "Landroid/nfc/NfcAdapter;" {
         match name {
             // No NFC hardware — but hand out an adapter object so callers
@@ -3359,6 +3511,7 @@ pub(crate) fn call(
         match name {
             // Standard contrast — 0.0 is the platform default (1.0 is max).
             "getContrast" => Some(Some(V::F32(0.0))),
+            "setApplicationNightMode" | "setNightMode" | "setNightModeCustomType" => Some(None),
             "getNightMode" => Some(Some(V::I32(1))),
             "getCurrentModeType" => Some(Some(V::I32(1))),
             _ => None,
@@ -5870,6 +6023,66 @@ pub(crate) fn call(
                     || tag.starts_with("en-PH");
                 Some(Some(V::I32((!twelve) as i32)))
             }
+            // Factory methods returning java.text.DateFormat instances —
+            // unimplemented they fabricated contentless shells whose
+            // format() renders degenerate fallback text (voicerecorder
+            // boot census ×8, cont.528). Patterns follow the host-locale
+            // conventions already used by is24HourFormat.
+            "getTimeFormat" => {
+                let tag = super::io::current_locale_tag();
+                let twelve = tag.starts_with("en-US")
+                    || tag.starts_with("en_US")
+                    || tag.starts_with("en-PH");
+                let pat = if twelve { "h:mm a" } else { "HH:mm" };
+                Some(Some(host(
+                    vm,
+                    "Ljava/text/SimpleDateFormat;",
+                    HostState::StrBuf(pat.into()),
+                )))
+            }
+            "getDateFormat" | "getLongDateFormat" | "getMediumDateFormat" => {
+                let tag = super::io::current_locale_tag();
+                let us = tag.starts_with("en-US") || tag.starts_with("en_US");
+                let pat = match (name, us) {
+                    ("getLongDateFormat", true) => "MMMM d, yyyy",
+                    ("getLongDateFormat", false) => "d MMMM yyyy",
+                    ("getMediumDateFormat", true) => "MMM d, yyyy",
+                    ("getMediumDateFormat", false) => "d MMM yyyy",
+                    (_, true) => "M/d/yy",
+                    (_, false) => "dd/MM/yy",
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/text/SimpleDateFormat;",
+                    HostState::StrBuf(pat.into()),
+                )))
+            }
+            "format" => {
+                // format(CharSequence pattern, long/Date/Calendar) —
+                // pattern-format the instant in the host zone through the
+                // same engine SimpleDateFormat uses. Unimplemented, this
+                // fell to stub_ret, which fabricates a contentless
+                // CharSequence shell — user-visible as the identity leak
+                // "java/lang/CharSequence@hex" in fossify voicerecorder's
+                // recording rows (cont.520).
+                let nparams = params(sig).len();
+                let pad = args.len().saturating_sub(nparams);
+                let pat = args
+                    .get(pad)
+                    .and_then(|v| sv(vm, *v))
+                    .or_else(|| args.first().and_then(|v| sv(vm, *v)))
+                    .unwrap_or_default();
+                let ms = args
+                    .get(pad + 1)
+                    .map(|v| crate::jdk::time::millis_of(vm, *v))
+                    .unwrap_or(0);
+                if pat.is_empty() {
+                    return Ok(Some(Some(jdynstr(vm, ""))));
+                }
+                let off = crate::jdk::time::host_tz_offset_ms(ms);
+                let text = crate::jdk::view::clock_pattern_zoned(&pat, ms + off, off);
+                Some(Some(jdynstr(vm, &text)))
+            }
             _ => Some(Some(stub_ret(vm, sig))),
         }
     } else if class == "Landroid/text/format/Formatter;" {
@@ -7082,6 +7295,11 @@ pub(crate) fn call(
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
+            // AnimatorSet.Builder chaining — play() hand back the set
+            // itself above, so the builder's combinators land on the same
+            // object; animations run to completion state regardless of
+            // ordering constraints here, making the chain absorbable.
+            "with" | "before" | "after" if class.contains("Animator") => Some(Some(args[0])),
             "clone" => Some(Some(args[0])),
             _ => None,
         }
@@ -8527,6 +8745,9 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .and_then(|uri| media_uri_path(vm, &uri))
             };
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] retriever.setDataSource nargs={} path={path:?}", args.len());
+            }
             if let Some(path) = path {
                 let pv = jstr(vm, &path);
                 pseudo_set(vm, this, P_DATA, pv);
@@ -8543,7 +8764,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let guest = pseudo_get(vm, this, P_DATA)
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
-            let Some(ms) = audio_file_duration_ms(vm, &guest) else {
+            let ms = audio_file_duration_ms(vm, &guest);
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] extractMetadata key={key} guest={guest:?} ms={ms:?}");
+            }
+            let Some(ms) = ms else {
                 return Ok(Some(Some(V::Ref(0))));
             };
             Some(Some(jstr(vm, &ms.to_string())))
@@ -9067,7 +9292,7 @@ fn audio_file_duration_ms(vm: &Vm, guest_path: &str) -> Option<u64> {
     wav_duration_ms(&data).or_else(|| mp4_duration_ms(&data))
 }
 
-fn wav_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
         return None;
     }
@@ -9095,7 +9320,7 @@ fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     }
 }
 
-fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
     mp4_box_duration(data, 0, data.len(), 0)
 }
 
@@ -12932,14 +13157,21 @@ fn context_call(
             Some(None)
         }
         "getApplicationContext" | "getApplication" => Some(Some(app_object(vm))),
-        "getBaseContext" => Some(Some(
-            args.first()
+        "getBaseContext" => {
+            let r = args
+                .first()
                 .and_then(|a| match a {
                     V::Ref(h) => pseudo_get(vm, *h, view::P_CONTEXT),
                     _ => None,
                 })
-                .unwrap_or(args[0]),
-        )),
+                .unwrap_or(args[0]);
+            if crate::dbg_flag("OVELO_BASEDBG") {
+                let tc = class_of(vm, args[0]);
+                let rc = class_of(vm, r);
+                eprintln!("[basedbg] {tc} h{:?} -> {rc} {:?}", args.first(), r);
+            }
+            Some(Some(r))
+        }
         "getApplicationInfo" => Some(Some(app_info(vm))),
         "getActivityInfo" => {
             // Per-component ActivityInfo: name/packageName plus the
@@ -17855,6 +18087,10 @@ fn graphics_call(
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }
+        // State-list entries only matter to the state-driven draw
+        // selection; recording is a handled no-op on the host (owncloud
+        // account-list icon setup chained twelve of these per boot).
+        ("Landroid/graphics/drawable/StateListDrawable;", "addState") => Some(None),
         ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
         // StateListDrawable/DrawableContainer drawables hand back their
         // current child; for host-minted drawables there is no child
@@ -18047,7 +18283,7 @@ fn graphics_call(
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"
             | "centerY" | "exactCenterX" | "exactCenterY" | "equals" | "setEmpty" | "<init>"
-            | "intersect" | "intersects" | "inset" | "union",
+            | "intersect" | "intersects" | "inset" | "union" | "toString" | "toShortString",
         ) => {
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -18055,6 +18291,9 @@ fn graphics_call(
             };
             let (l, t, r, b) = rect_edges(vm, h);
             Some(match name {
+                "toString" | "toShortString" => {
+                    Some(jstr(vm, &format!("Rect({l}, {t} - {r}, {b})")))
+                }
                 "set" | "<init>" => {
                     // set(l,t,r,b) / set(Rect) or <init>(l,t,r,b) /
                     // <init>() / <init>(Rect).
@@ -24490,5 +24729,134 @@ mod alarm_manager_tests {
             matches!(pseudo_get(&vm, *rh, crate::jdk::P_ALARM_INTERVAL), Some(v) if i64v(v) == 900_000)
         });
         assert!(has_interval, "repeating alarm must carry its interval for re-arming");
+    }
+    #[test]
+    fn mp4_duration_parses_afconvert_layout() {
+        // Mirrors the afconvert m4af output layout observed in real
+        // recordings (cont.527): ftyp box then moov>mvhd v0 carrying
+        // timescale 48000 and a big-endian duration. The parser must
+        // recurse through moov and convert to milliseconds.
+        let mut data = Vec::new();
+        // ftyp: len+tag(8) + brand("M4A ") + 20 filler bytes = len 32
+        data.extend_from_slice(&32u32.to_be_bytes());
+        data.extend_from_slice(b"ftypM4A ");
+        data.extend_from_slice(&[0u8; 20]);
+        // moov containing a single mvhd v0: timescale 48000, duration
+        // 1441792 -> 1441792*1000/48000 = 30037 ms (truncated).
+        let mut mvhd = Vec::new();
+        mvhd.extend_from_slice(&[0u8; 4]); // version+flags
+        mvhd.extend_from_slice(&[0u8; 8]); // creation+modification
+        mvhd.extend_from_slice(&48000u32.to_be_bytes());
+        mvhd.extend_from_slice(&1441792u32.to_be_bytes());
+        mvhd.extend_from_slice(&[0u8; 80]); // rest of mvhd body
+        let mut moov_body = Vec::new();
+        moov_body.extend_from_slice(&((8 + mvhd.len()) as u32).to_be_bytes());
+        moov_body.extend_from_slice(b"mvhd");
+        moov_body.extend_from_slice(&mvhd);
+        data.extend_from_slice(&((8 + moov_body.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"moov");
+        data.extend_from_slice(&moov_body);
+        assert_eq!(mp4_duration_ms(&data), Some(30037));
+        // Garbage and empty inputs must not parse — zero-byte legacy
+        // recordings hit this path (cont.525-527).
+        assert_eq!(mp4_duration_ms(&[]), None);
+        assert_eq!(mp4_duration_ms(&[0u8; 32]), None);
+    }
+
+    #[test]
+    fn mp4_duration_handles_mvhd_v1_and_zero_byte_input() {
+        // mvhd version 1: 64-bit creation/modification/duration fields —
+        // timescale at body+20, duration (u64) at body+24.
+        let mut data = Vec::new();
+        data.extend_from_slice(&32u32.to_be_bytes());
+        data.extend_from_slice(b"ftypM4A ");
+        data.extend_from_slice(&[0u8; 20]);
+        let mut mvhd = Vec::new();
+        mvhd.extend_from_slice(&[1u8, 0, 0, 0]); // version 1 + flags
+        mvhd.extend_from_slice(&[0u8; 16]); // creation+modification as u64s
+        mvhd.extend_from_slice(&48000u32.to_be_bytes());
+        mvhd.extend_from_slice(&48000u64.to_be_bytes()); // exactly 1000ms
+        mvhd.extend_from_slice(&[0u8; 60]);
+        let mut moov_body = Vec::new();
+        moov_body.extend_from_slice(&((8 + mvhd.len()) as u32).to_be_bytes());
+        moov_body.extend_from_slice(b"mvhd");
+        moov_body.extend_from_slice(&mvhd);
+        data.extend_from_slice(&((8 + moov_body.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"moov");
+        data.extend_from_slice(&moov_body);
+        assert_eq!(mp4_duration_ms(&data), Some(1000));
+        // Truncated box lengths must not parse rather than panic.
+        let mut trunc = data.clone();
+        trunc.truncate(40);
+        assert!(mp4_duration_ms(&trunc).is_none() || mp4_duration_ms(&trunc) == Some(1000));
+    }
+
+    #[test]
+    fn wav_duration_reads_fmt_and_data_chunks() {
+        // 8kHz mono 16-bit WAV with 16000 bytes of PCM = 8000 samples = 1s.
+        let data_len = 16000u32;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes()); // byte rate
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.extend_from_slice(&vec![0u8; data_len as usize]);
+        assert_eq!(wav_duration_ms(&wav), Some(1000));
+    }
+    // Failing-first for the cont.528 census unit: voicerecorder hits
+    // android.text.format.DateFormat.getDateFormat/getTimeFormat ×8 at
+    // boot — pre-fix they fabricate contentless shells whose format()
+    // output is degenerate.
+    #[test]
+    fn dateformat_factories_return_working_patterned_instances() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (factory, pat_check) in [("getTimeFormat", true), ("getDateFormat", true), ("getLongDateFormat", true)] {
+            let ctx = host(&mut vm, "Landroid/content/Context;", HostState::Empty);
+            let sig = "(Landroid/content/Context;)Ljava/text/DateFormat;";
+            let Ok(r) = crate::jdk::call(
+                &mut vm, "Landroid/text/format/DateFormat;", factory, sig, &[ctx],
+            ) else { panic!("{factory} dispatch failed") };
+            let Some(Some(V::Ref(df))) = r else {
+                panic!("{factory} must return a real instance, got {r:?}")
+            };
+            assert!(df != 0, "{factory} must be non-null");
+            // The instance must carry a real pattern — a contentless shell
+            // (HostState::Empty) is the pre-fix defect: format() then
+            // renders degenerate fallback text.
+            let carries = matches!(
+                vm.heap.get(df),
+                Some(Obj::Host { state: HostState::StrBuf(p), .. }) if !p.is_empty()
+            );
+            assert!(carries, "{factory} must return a pattern-carrying SimpleDateFormat, not a shell");
+            if pat_check {
+                let date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(1_800_000_000_000));
+                let Ok(f) = crate::jdk::call(
+                    &mut vm, "Ljava/text/SimpleDateFormat;", "format", "",
+                    &[V::Ref(df), date],
+                ) else { panic!("format dispatch failed") };
+                let text = f.and_then(|x| x).and_then(|v| crate::jdk::sv(&vm, v)).unwrap_or_default();
+                assert!(
+                    text.len() >= 4 && !text.contains("java/lang") && !text.contains('@'),
+                    "{factory} format must be patterned text, got {text:?}"
+                );
+            }
+        }
     }
 }

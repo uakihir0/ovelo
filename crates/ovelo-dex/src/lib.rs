@@ -340,8 +340,21 @@ impl DexFile {
     /// Interned form of [`DexFile::string`] — the decode happens once
     /// per index, hits clone the `Rc`.
     pub fn string_rc(&self, idx: u32) -> Result<Rc<str>> {
-        if let Some(Some(s)) = self.strings.borrow().get(idx as usize) {
-            return Ok(s.clone());
+        // Re-entrant resolution reaches here while another string decode
+        // is mid-flight (mutf8 recursion through malformed inputs, and
+        // parallel guest threads both resolve through the same DexFile).
+        // A plain borrow() panics in that case — and a panic inside the
+        // dex layer took the whole process down with it (files abort
+        // trap). Decode fresh when the cache is busy; the result is the
+        // same either way.
+        if let Some(s) = self
+            .strings
+            .try_borrow()
+            .ok()
+            .and_then(|c| c.get(idx as usize).cloned())
+            .flatten()
+        {
+            return Ok(s);
         }
         let off = *self
             .string_ids
@@ -355,8 +368,10 @@ impl DexFile {
             end += 1;
         }
         let s: Rc<str> = mutf8(&self.bytes[start..end])?.into();
-        if let Some(slot) = self.strings.borrow_mut().get_mut(idx as usize) {
-            *slot = Some(s.clone());
+        if let Ok(mut cells) = self.strings.try_borrow_mut() {
+            if let Some(slot) = cells.get_mut(idx as usize) {
+                *slot = Some(s.clone());
+            }
         }
         Ok(s)
     }

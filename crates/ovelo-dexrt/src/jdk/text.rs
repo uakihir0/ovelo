@@ -106,6 +106,11 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
         is = out;
     }
     let mut fs = fs;
+    // `#` fraction digits suppress insignificant trailing zeros — only
+    // `0` pattern digits (minfrac) are ever forced.
+    while fs.len() as i64 > minfrac && fs.ends_with('0') {
+        fs.pop();
+    }
     while (fs.len() as i64) < minfrac {
         fs.push('0');
     }
@@ -162,10 +167,17 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             Some(Some(fmt))
         }
         "format" => {
+            // The argument is usually a java.lang.Number object — most
+            // importantly a host-backed BigDecimal (fossify Calculator
+            // formats every digit through bigDecimalToString). Reading it
+            // as zero corrupts the formula to "0" per digit; extract the
+            // numeric payload from primitives and host slots alike.
             let val = match args.get(1).copied() {
                 Some(V::F64(d)) => d,
+                Some(V::F32(x)) => x as f64,
                 Some(V::I64(l)) => l as f64,
                 Some(V::I32(i)) => i as f64,
+                Some(V::Ref(h)) if h != 0 => slot_of(vm, h).map(f64v).unwrap_or(0.0),
                 _ => 0.0,
             };
             let s = df_format(vm, this, val);
@@ -266,9 +278,60 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // ParsePosition/FieldPosition are JDK-side carrier objects minted
+    // with an OBJ layout — the accessors are plain field traffic.
+    if class == "Ljava/text/ParsePosition;" {
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let PP = "Ljava/text/ParsePosition;";
+        let get = |n: &str| match vm.get_object_field(this, PP, n) {
+            Some(V::I32(i)) => i,
+            _ => 0,
+        };
+        return Ok(Some(match name {
+            "getIndex" => Some(V::I32(get("index"))),
+            "getErrorIndex" => Some(V::I32(get("errorIndex"))),
+            "setIndex" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "index", v);
+                }
+                None
+            }
+            "setErrorIndex" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "errorIndex", v);
+                }
+                None
+            }
+            "<init>" => {
+                if let Some(v) = args.get(1).copied() {
+                    vm.set_object_field(this, PP, "index", v);
+                }
+                None
+            }
+            _ => return Ok(None),
+        }));
+    }
     match class {
         "Ljava/text/DecimalFormat;" | "Ljava/text/NumberFormat;"
         | "Ljava/text/DecimalFormatSymbols;" => Ok(decfmt_call(vm, class, name, args)),
+        // `format`/`parse` invocations whose declared receiver type is the
+        // Format base class: number-family receivers are answered here,
+        // date-family receivers fall through to io.rs.
+        "Ljava/text/Format;" => {
+            let numfmt = matches!(args.first(), Some(V::Ref(_)))
+                && {
+                    let d = class_of(vm, args[0]);
+                    desc_is_a(&d, "Ljava/text/NumberFormat;") || desc_is_a(&d, "Ljava/text/DecimalFormat;")
+                };
+            if numfmt {
+                Ok(decfmt_call(vm, class, name, args))
+            } else {
+                Ok(None)
+            }
+        }
         "Ljava/text/BreakIterator;" | "Landroid/icu/text/BreakIterator;" => {
             Ok(breakiter_call(vm, name, args))
         }
@@ -1325,6 +1388,51 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    fn df_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mkdf(vm: &mut Vm) -> u32 {
+        let fmt = host(vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let V::Ref(h) = fmt else { panic!() };
+        let _ = call(vm, "Ljava/text/DecimalFormat;", "<init>", "()V", &[V::Ref(h)]);
+        h
+    }
+
+    // df_format semantics — the canonical number-format implementation.
+    // Trailing-zero suppression was the fossify Calculator regression
+    // seed: without it grouping-delimiter rewrites emitted "7.000".
+    #[test]
+    fn df_format_pattern_and_override_semantics() {
+        let mut vm = df_vm();
+        let h = mkdf(&mut vm);
+        // default pattern #,##0.### — `#` digits suppress insignificant zeros
+        assert_eq!(df_format(&vm, h, 7.0), "7");
+        assert_eq!(df_format(&vm, h, 1234.5), "1,234.5");
+        assert_eq!(df_format(&vm, h, 1234567.0), "1,234,567");
+        assert_eq!(df_format(&vm, h, 0.5), "0.5");
+        // grouping toggle off strips separators
+        pseudo_set(&mut vm, h, P_DF_GROUPING, V::I64(0));
+        assert_eq!(df_format(&vm, h, 1234.5), "1234.5");
+        pseudo_set(&mut vm, h, P_DF_GROUPING, V::I64(1));
+        // maximumFractionDigits override beats the pattern (fossify sets 15)
+        pseudo_set(&mut vm, h, P_DF_MAXFRAC, V::I64(1));
+        assert_eq!(df_format(&vm, h, 1.26), "1.3");
+        // minimumFractionDigits forces zeros even when the pattern uses #
+        pseudo_set(&mut vm, h, P_DF_MAXFRAC, V::I64(3));
+        pseudo_set(&mut vm, h, P_DF_MINFRAC, V::I64(2));
+        assert_eq!(df_format(&vm, h, 7.0), "7.00");
+    }
 
     #[test]
     fn collator_strength_round_trips_and_primary_compares_caselessly() {

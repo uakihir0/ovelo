@@ -6,7 +6,7 @@
 //! `dexrt.invoke.unresolved`).
 
 pub(crate) mod android;
-mod collect;
+pub(crate) mod collect;
 pub(crate) mod db;
 pub(crate) mod gfx;
 pub(crate) mod gl;
@@ -14,11 +14,11 @@ pub(crate) mod http;
 pub(crate) mod io;
 pub(crate) mod kser;
 pub(crate) mod lang;
-mod math;
+pub(crate) mod math;
 mod rx;
-mod text;
+pub(crate) mod text;
 pub(crate) mod time;
-mod util;
+pub(crate) mod util;
 pub(crate) mod vector;
 pub(crate) mod view;
 pub(crate) mod xml;
@@ -1305,7 +1305,33 @@ pub(crate) fn app_object(vm: &mut Vm) -> V {
 /// Default return for an uncovered method, by its signature —
 /// object/array types get a typed placeholder (never null, so chained
 /// framework calls keep flowing), String gets "", primitives 0.
+/// stub_ret with the caller's method context — the census names the
+/// exact unimplemented method instead of only the fabricated type.
+#[allow(dead_code)]
+pub(crate) fn stub_ret_named(vm: &mut Vm, sig: &str, class: &str, name: &str) -> V {
+    if crate::dbg_flag("OVELO_STUBDBG") {
+        eprintln!("[stub-shell-named] {class}.{name}{sig}");
+    }
+    stub_ret(vm, sig)
+}
+
 pub(crate) fn stub_ret(vm: &mut Vm, sig: &str) -> V {
+    // Reference-typed shells are user-visible when guests bind them into
+    // UI text (the cont.520 identity-leak class) — surface every
+    // fabrication in the census instead of letting it pass silently.
+    if crate::dbg_flag("OVELO_STUBDBG") {
+        let r = ret(sig);
+        if r.starts_with('L') {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let caller = bt
+                .lines()
+                .filter(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
+                .next()
+                .map(str::trim)
+                .unwrap_or("?");
+            eprintln!("[stub-shell] {sig} <- {caller}");
+        }
+    }
     match ret(sig) {
         "V" => V::I32(0),
         "Ljava/lang/String;" => jstr(vm, ""),
@@ -1412,6 +1438,13 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                         // reads it; the identity string is the last resort.
                         s(vm, h).unwrap_or_else(|| {
                             let d = desc.trim_start_matches('L').trim_end_matches(';');
+                            if crate::dbg_flag("OVELO_SHALLOWDBG") {
+                                let state = vm.heap.get(h).map(|o| match o {
+                                    Obj::Host { state, .. } => format!("{state:?}").chars().take(80).collect::<String>(),
+                                    _ => "nonhost".into(),
+                                }).unwrap_or_else(|| "gone".into());
+                                eprintln!("[shallowdbg] identity-render h={h} desc={desc} state={state}");
+                            }
                             format!("{d}@{h:x}")
                         })
                     }
@@ -2914,7 +2947,7 @@ fn receiver_has_dex_equals(vm: &mut Vm, args: &[V]) -> bool {
 }
 
 /// Methods that mean the same thing on every object.
-fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
         let v = match args.first() {
             Some(V::Ref(h)) => match vm.heap.get(*h) {

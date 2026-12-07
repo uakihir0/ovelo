@@ -34,6 +34,7 @@ run backspace bash tools/backspace-verify.sh
 run selection bash tools/sel-verify.sh
 run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
+run voicerecorder bash tools/voicerecorder-verify.sh
 echo "=== gate summary ==="
 echo "$results"
 echo "$results" | grep -q FAIL && exit 1

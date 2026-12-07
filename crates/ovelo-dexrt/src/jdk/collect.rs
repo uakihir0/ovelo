@@ -1028,6 +1028,11 @@ pub(crate) fn call(
             "setRemoveOnCancelPolicy" | "setExecuteExistingDelayedTasksAfterShutdownPolicy"
             | "setContinueExistingPeriodicTasksAfterShutdownPolicy" => Some(None),
             "isShutdown" | "isTerminated" => Some(Some(V::I32(0))),
+            // Pool policy configuration — the host executor has no
+            // queue bounds, so rejection never triggers; the handler
+            // only matters for saturation policy guests can't observe.
+            "setRejectedExecutionHandler" | "setThreadFactory" | "setCorePoolSize"
+            | "setMaximumPoolSize" | "setKeepAliveTime" | "allowCoreThreadTimeOut" => Some(None),
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {
                     Some(Some(V::Ref(0)))
@@ -2131,7 +2136,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 // IndexOutOfBoundsException where a null would NPE
                 // later (NewPipe Tab.getTabName on the default tab
                 // list).
-                Some(v) => Some(Some(v)),
+                Some(v) => {
+                    if crate::dbg_flag("OVELO_NULLGET") && matches!(v, V::Ref(0)) {
+                        eprintln!("[nullget] list h{h} idx{i} yields stored null");
+                    }
+                    Some(Some(v))
+                }
                 None => {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/IndexOutOfBoundsException;",
@@ -6405,7 +6415,24 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             Some(None)
         }
         "put" | "append" | "setValueAt" => {
-            map_put(vm, h, V::I32(i32v(args[1])), *args.last().unwrap());
+            // Real SparseArray keeps keys ascending: keyAt/valueAt
+            // iterate in sorted key order and binary-search consumers
+            // (fastadapter's floorIndex over mAdapterSizes) silently
+            // misresolve when entries sit in insertion order. Insert
+            // at the sorted position; replace existing keys in place.
+            let key = i32v(args[1]);
+            let v = *args.last().unwrap();
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                match m.iter().position(|(k, _)| i32v(*k) >= key) {
+                    Some(i) if i32v(m[i].0) == key => m[i].1 = v,
+                    Some(i) => m.insert(i, (V::I32(key), v)),
+                    None => m.push((V::I32(key), v)),
+                }
+            }
             Some(None)
         }
         "get" => {
@@ -6454,7 +6481,41 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             };
             Some(Some(v))
         }
-        "indexOfKey" | "indexOfValue" => {
+        // indexOfKey binary-searches the sorted key array in real
+        // Android and returns the bitwise complement of the insertion
+        // point on a miss — never plain -1. Binary-search consumers
+        // (fastadapter floorIndex: `idx<0 ? ~idx-1 : idx`) decode the
+        // floor entry from that encoding; a plain -1 makes every
+        // non-exact lookup misresolve to -1, which is how fastadapter's
+        // getRelativeInfo returned null items into the unchecked
+        // recursive traversal (keychain onCreate NPE). indexOfValue is
+        // a plain linear scan with -1 on miss — different semantics.
+        "indexOfKey" => {
+            let key = i32v(args[1]);
+            let i = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => {
+                    let mut out = None;
+                    for (i, (k, _)) in m.iter().enumerate() {
+                        let ki = i32v(*k);
+                        if ki == key {
+                            out = Some(i as i32);
+                            break;
+                        }
+                        if ki > key {
+                            out = Some(!(i as i32));
+                            break;
+                        }
+                    }
+                    out.unwrap_or(!(m.len() as i32))
+                }
+                _ => -1,
+            };
+            Some(Some(V::I32(i)))
+        }
+        "indexOfValue" => {
             let i = match vm.heap.get(h) {
                 Some(Obj::Host {
                     state: HostState::Map(m),

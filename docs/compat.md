@@ -49,12 +49,13 @@ Legend:
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Real UI visually verified — flash-toggle button with vector icon, zoom slider, scan frame all draw; camera preview area is black because the guest has no camera hardware (expected); zero crashes |
 | Pie Launcher | `de.markusfisch.android.pielauncher` | 🟡 | Real UI visually verified — welcome screen with settings checklist text and Skip button renders. Startup is very slow on populated stores: it synchronously decodes every installed app's icon in onCreate (improved by the persistent icon cache in #352); pie-menu interaction unverified |
 | Orgzly Revived | `com.orgzlyrevived` | 🟢 | Main notebook list visually verified rendering real seeded content after the writeUTF fix (#418) — "Notebooks" header, "Getting Started with Orgzly" entry with "Not modified" status and sync icons, navy FAB. Root cause chain: writeUTF was unimplemented → androidx.work.Data truncated → UseCaseWorker no-op'd → database never seeded → genuinely-empty list. Remaining minor glitches: FAB position slightly high, sync spinner appears stuck, drawer/note-editor interactions unverified |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Zero crashes, zero stubs on first contact (catalog app #56) — plain-text editing surface saturated by prior file-io/intent fixes |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — full toolbar (hamburger, new-note, folder, search, print, share, overflow), dark themed editing area, blue pencil FAB all render correctly; empty note area is correct for a fresh install |
 | Fossify Camera | `org.fossify.camera` | 🟡 | Real chrome visually verified — shutter button, camera-switch button with vector icon, bottom mode selector all draw; Photo/Video mode labels overlap each other (text-layout defect) and the preview area is black because the guest has no camera hardware (expected) |
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Real UI visually verified — main menu renders completely: game-board tile preview with correct numbered tiles and colors in the ViewPager, difficulty label, page indicator dots, Start New Game / Continue Game buttons. Root cause of the long-standing blank was the ViewPropertyAnimator auto-start defect fixed in #382 (fade-in alpha never restored); resource chain fixed earlier in #376. In-game board unverified (requires interaction) |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Real UI visually verified with onboarding bypassed — main menu renders fully: themed background, Single Player heading, player avatar icon, difficulty selector, New Game button; zero exceptions |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified with onboarding bypassed (`org.secuso.privacyfriendlytodolist_preferences.xml` + lowercase `isFirstTimeLaunch`) — main screen renders fully: All tasks title, Search/New To-Do list menu, CLICK + FOR NEW LIST hint, centered No tasks available empty state, ADD NEW TASK with correctly-placed + FAB; minor icon-render imperfections (grey placeholder boxes) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaves: vaults with NESTED groups never finish parsing (flat vaults complete in ~8-9min under layout churn — finite but huge); entry-list input is blocked by three ProgressTaskDialogFragment modals (cancelable=0) that never dismiss — traced end-to-end: saveDatabaseInfo actions complete in DatabaseTaskNotificationService but the completion continuation's `withContext(Dispatchers.Main)` never resumes, so OnDatabaseActionStopped never emits, hide() never runs, dismiss is never invoked (methdbg-verified). Same main-dispatch resumption family as Tasks.org/Material Files.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaves: vaults with NESTED groups never finish parsing (flat vaults complete in ~8-9min under layout churn — finite but huge); entry-list input is blocked by three ProgressTaskDialogFragment modals (cancelable=0) that never dismiss — traced end-to-end: saveDatabaseInfo actions complete in DatabaseTaskNotificationService but the completion continuation's `withContext(Dispatchers.Main)` never resumes, so OnDatabaseActionStopped never emits, hide() never runs, dismiss is never invoked (methdbg-verified). Same main-dispatch resumption family as Tasks.org/Material Files.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** | **Update (exactness-fix era, kp581/kp588 screenshot-verified): full chain unlock→decrypt→parse→GroupActivity→row-tap→EntryActivity runs end-to-end; file-select screen renders correctly (rows/checkboxes/buttons); entry screen lays out full-width with correct FAB — remaining visual defects: form field boxes/text sparse, unlock-screen card narrow.**
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
 | Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots clean — zero stubs/crashes. Was the savedstate initialization-ordering crash: legacy (pre-2.2) androidx ReportFragment dispatches owner lifecycle events from its own fragment callbacks with no SDK_INT gate, and ovelo drove fragment onStart/onResume synchronously inside executePendingTransactions — the activity registry hit RESUMED before performRestore ran. Fixed by deferring the fragment lifecycle tail to the frame loop, matching the platform's activity-state capping |
@@ -15252,3 +15253,998 @@ configuration…" spinner is unchanged after **5 minutes**
 (docs/captures/k9-autodiscovery-5min.png) — consistent with the
 worker-thread death evidence of cont.512 (the lookup chain never
 completes), not with slow networking. The deferred leaf stands.
+
+## cont.519 — fossify voice recorder: recording session UI fully interactive
+
+Cold boot renders the recorder tab complete
+(docs/captures/voicerecorder-boot.png, 40s): search bar, visualization
+area, mic button, Recorder/Player/Recycle-bin tab bar. A scripted tap on
+the mic button (logical 184,520, script /tmp/vrin.txt) starts a
+recording session (docs/captures/voicerecorder-recording.png):
+"Recording" status bar, session timer **counting** (00:25 at capture),
+pause/cancel/confirm controls appearing — the session lifecycle and its
+timer loop run live. No permission dialog appears and no AudioRecord/
+MediaRecorder surface is invoked in the log: the runtime's audio
+capture path is never exercised or silently no-ops, so whether a
+recording actually captures/produces a playable file is UNVERIFIED —
+census candidate if a user-visible need appears (playback after confirm
+would expose it).
+
+## cont.520 — CharSequence identity leak root-caused and fixed (android.text.format.DateFormat.format implemented, dexrt 305)
+
+**Symptom** (found by the cont.519 voicerecorder player-flow probe):
+recording rows in the Player tab rendered their subtitle as the raw
+identity string `java/lang/CharSequence@42b6` — zoom-verified slash form
+(docs/captures/voicerecorder-charsequence-leak-zoom.png).
+
+**Root cause chain** (established by progressive instrumentation):
+1. `shallow_s` (jdk/mod.rs:1408) renders contentless host objects as
+   `{raw-desc}@{handle:x}` — slash form — matching the leak exactly.
+2. Allocation-site backtrace instrumentation (`OVELO_CHARSEQDBG`, kept)
+   showed the object is fabricated by **`stub_ret`**: unimplemented
+   methods whose return type is a reference type get a contentless
+   `HostState::Empty` shell typed by the return descriptor.
+3. The call chain `jdk::android::call → stub_ret` with zero STUBDBG hits
+   narrowed it to `android.text.format.DateFormat` — only
+   `is24HourFormat` was implemented; `format(CharSequence, …)` (returns
+   CharSequence) fell to the fallthrough. fossify binds the row subtitle
+   through exactly this API.
+
+**Fix**: `DateFormat.format` implemented, pattern-formatting the instant
+in the host zone through the same engine SimpleDateFormat uses
+(`clock_pattern_zoned` + `host_tz_offset_ms`); `time::millis_of` made
+pub(crate) for the Date/long extraction. Failing-first regression test
+`android_date_format_format_returns_patterned_text_not_shell` (pre-fix
+the result carries no string content — the test's `sv` expectation
+panics). dexrt 304 → **305/305**, framework 26/26.
+
+**End-to-end verification** (docs/captures/voicerecorder-subtitles-fixed.png):
+every recording row now renders a properly formatted localized subtitle
+("7 December 2026, 03:02 AM"), zero charseq-alloc hits in the log. The
+rows also confirm the cont.519 caveat: durations 00:00 and sizes 0 B —
+recordings are zero-length because audio capture is not real; that
+fidelity gap is unchanged and still open.
+
+## cont.521 — full gate suite 7/7 green on post-DateFormat main
+
+`tools/run-all-gates.sh` on the cont.520 state: PASS canonical-sweep
+(byte-pins intact — the DateFormat implementation does not shift any
+pinned boot render), PASS typing, PASS del, PASS backspace, PASS
+selection (in-suite this time — contrast the cont.514 flake note),
+PASS notes-typing, PASS notes-persist. dexrt 305/305, framework 26/26.
+
+## cont.522 — named stub-shell census: View getter defects found and fixed
+
+The cont.520 follow-up instrumentation now names the exact unimplemented
+method behind each reference-shell fabrication (`[stub-shell-named]`,
+wired through the view.rs fallthroughs). First full census round:
+
+**Material Files boot window**: getOrientation ×14, getTransformationMethod
+×10, getStateListAnimator ×9, isLaidOut ×7, getElevation ×7,
+getLayoutDirection ×6, getBackground ×5, getFilters ×5 — sudoku/tasks
+add WindowInsets ×4, AutofillId ×2, WindowInsetsController ×1.
+
+Triage and fixes (committed):
+- **getOrientation hardcoded HORIZONTAL** — real defect: XML/constructor
+  vertical layouts read back horizontal. Implemented through the
+  existing `linear_vertical` fidelity helper (XML attr, constructor
+  defaults for RadioGroup/TableLayout, LinearLayoutCompat dex field).
+- **isLaidOut hardcoded false** — real defect: layout-completed views
+  report never-laid-out; guest logic gating on it never proceeds.
+  Implemented through `layout_done` (P_LAYOUT_DONE/PUBLISHED).
+- **getTransformationMethod/getStateListAnimator shells** — cont.520
+  class: faithful answer is null (nothing can ever set them through the
+  host path; no setter exists), shells pass guest non-null checks. Now
+  null.
+- Faithful-default noise, correctly left alone: getLayoutDirection
+  (LTR=0), getElevation (0), getImportantForAccessibility (AUTO=0),
+  getFitsSystemWindows (false), getFilters (empty), getMeasuredState (0).
+- WindowInsets shells in sudoku/tasks are **behaviorally identical** to
+  the real zero-insets object — the shell is correctly typed and the
+  class-wide accessors answer zero either way (analysis, no fix needed).
+- Post-fix verification census: all four implemented methods eliminated
+  from the hit list.
+
+dexrt 306/306 (parallel lane added one), framework 26/26, full gate
+suite running on the final state.
+
+## cont.523 — final gate verdict: 7/7 green with the census-driven View fixes
+
+`tools/run-all-gates.sh` on the cont.522+getBackground state: PASS
+canonical-sweep (byte-pins intact — the faithful getter implementations
+do not shift any pinned render), PASS typing/del/backspace/selection/
+notes-typing/notes-persist. dexrt 306/306, framework 26/26.
+
+## cont.524 — interactive-flow census round: getMatrix implemented, sudoku nearly clean
+
+Interactive census (input-scripted flows, not just boot):
+- **calendar day-tap flow**: getMatrix ×20 — a reference shell feeding
+  hit-testing/transform math. Implemented: a fresh host Matrix reads as
+  identity per mat_read defaults, faithful for untransformed views.
+  Post-fix verification: 20 → **0**. Other hits are faithful defaults.
+- **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
+  (opaque IBinder token, low harm).
+
+## cont.525 — voicerecorder zero-byte recordings root-caused upstream of MediaRecorder: the recording flow dies in RecorderFragment NPEs before any audio API is reached
+
+Follow-up on the zero-length recording rows (cont.519/520). Static read of the
+MediaRecorder host implementation showed `stop`/`release` DO finalize through
+`finish_media_recording` (android.rs:9213) — writes a silent WAV of the correct
+recorded duration, transcoding to AAC-in-m4a via host `afconvert` with a raw-WAV
+fallback, so a completed recording can never be zero bytes. Yet every file in
+`Music/Recordings/` IS zero bytes (verified on disk:
+`ls -la ~/.ovelo/store/shared-storage/emulated/0/Music/Recordings/*.m4a` → all
+size 0 across many runs). Resolution: the recording flow never reaches
+MediaRecorder at all.
+
+Evidence (`OVELO_TRACE_THROW=1 ./target/debug/ovelo run org.fossify.voicerecorder`):
+
+```
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.v()V +002c ->
+  Ljava/lang/NullPointerException;: null receiver calling Ljava/lang/Object;.getClass
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.s()V +0000 -> NPE (same)
+[throw] Lorg/fossify/voicerecorder/activities/MainActivity;.onResume()V +016f -> NPE (same)
+callback onResume crashed: DEX_UNSUPPORTED [dex_exec] dexrt.exception.uncaught:
+  Ljava/lang/NullPointerException;
+[throw] RecorderFragment;.onAttachedToWindow()V +0003 -> NPE (same)
+[throw] PlayerFragment;.A()V +006e / .onAttachedToWindow()V +000c -> NPE (same)
+```
+
+The `MainActivity.onResume` crash is fatal to the whole flow: fragments attach
+but their setup methods throw on a virtual call against a null receiver —
+consistent with a view/binding lookup returning null (findViewById miss or a
+stub-typed object failing an instanceof/null check upstream). Both visible
+fragments (Recorder AND Player) hit the same null-receiver family, suggesting
+one shared missing prerequisite rather than fragment-specific bugs.
+
+Additional boot-surface throws observed (all app-tolerated):
+- `PackageManager$NameNotFoundException: org.fossify.thankyou` ×2 — correct
+  faithful behavior (the thank-you app genuinely is not installed).
+- `ClassNotFoundException: Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl;`
+  in `Lv22;.<clinit>` — kotlin-reflect is not bundled; the kotlinx reflection
+  fallback path. Tolerated by the app but worth a census note.
+- `RuntimeException: EmojiCompat font provider not available on this device`
+  in `Lbj0;.run` — known font-provider gap, tolerated.
+
+Also corrected an earlier misread: input-script taps DID fire in earlier probes
+but `[keydbg] script` lines only print for key events, not taps — the "no input
+lines" reading was an instrumentation-coverage artifact, not missing input.
+
+**Open leaf** (next unit candidate): identify the null receiver in
+`RecorderFragment.v()+002c` — needs dex disassembly at those offsets; the prime
+suspects are findViewById returning null for an inflated-but-unmapped id or a
+`getXxx()` stub returning null where the app expects non-null. Once fixed, the
+zero-byte recording question can be re-probed end-to-end (the finalize path is
+already implemented and ready).
+
+## cont.526 — RecorderFragment NPE root-caused and fixed: getBackground now materializes inflation-time background attrs (dexrt 308)
+
+The cont.525 null-receiver leaf fully resolved by dex disassembly
+(`cargo run -p ovelo-dex --example disasmq` — prebuilt example covers method
+filtering): `RecorderFragment.v()+002c` dereferences the result of
+`View.getBackground()` — `mutate()`/`setColorFilter` on the toggle button's
+inflated background. ovelo's inflater records `android:background` into the
+view's attr map for the paint pipeline but never materialized a drawable
+object, so getBackground answered null and the fragment setup crashed before
+wiring any recording logic. Both visible fragments plus MainActivity.onResume
+died to the same leaf, which is why recordings never reached MediaRecorder and
+every output file stayed zero bytes.
+
+Fix (view.rs getBackground arm): pseudo-backed value first (host setter path);
+otherwise lazily materialize the inflation attr — ColorDrawable with
+P_DRAW_COLOR when the attr resolves to a color, generic Drawable carrying
+P_BGRES when it is an unresolved resource reference — memoized into
+P_BACKGROUND_DRAWABLE so repeated calls are identity-stable. Null only when no
+background exists at all (faithful real-Android answer, verified in-test).
+
+Failing-first test `getbackground_materializes_inflation_background_attr`:
+pre-fix "inflated background must be non-null" FAIL → post-fix PASS;
+dexrt **308/308**, framework 26/26.
+
+Behavioral verification (`OVELO_TRACE_THROW=1` boot, exact evidence):
+- pre-fix: `RecorderFragment.v/s/onAttachedToWindow`, `PlayerFragment.A`,
+  `MainActivity.onResume` all NPE-crash, onResume reported "crashed".
+- post-fix: zero RecorderFragment/PlayerFragment/onResume throws; the
+  recording flow now STARTS — mic tap engages a live session with the timer
+  counting (capture: 00:45 mid-recording, cancel/pause/confirm buttons
+  rendered). Remaining boot throws are the app-tolerated set
+  (`Lnv0;.G` NPE ×4 — amplitude-visualizer family, under investigation),
+  plus the known thank-you/kotlin-reflect/EmojiCompat tolerance noises.
+- zero-byte finalize still open: confirm taps during the session did not
+  stop the recording in two probes — under investigation whether input
+  timing (interpreter-late session start) or a confirm-path defect.
+### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
+
+Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
+setup surface — KeyGenParameterSpec/Builder is now a name-keyed parcel
+with builder accumulation, build-freeze, and defaulted getters. Telecom
+registration parcels (PhoneAccount$Builder) got the same shell. linphone
+framework stubs 50 → 3 (the remainder is the linphone-core native SDK,
+structural like every JNI family).
+
+The ContextThemeWrapper (Context, int) host constructor never recorded
+its base context — super(base) vanishes when the host replaces the whole
+constructor chain — so getBaseContext() walked to null and androidx
+fragment inflation threw "must be within a FragmentActivity". Fixed by
+recording the base in P_CONTEXT alongside the theme id. Deeper aegis
+leaf documented: some appcompat inflation wrappers are rooted at the
+Application rather than the dispatching activity (basedbg evidence:
+handles 1162/3631 chain to AegisApplication while later ones correctly
+reach IntroActivity) — the application-rooted chain can never satisfy
+the FragmentActivity walk. Next probe: who mints application-rooted
+appcompat wrappers during startup (creation-site trace). The env-gated
+OVELO_BASEDBG trace flag ships in this commit for that.
+
+### TelecomManager registration absorb + UiModeManager night-mode (cont.534)
+
+linphone framework-tail closure: registerPhoneAccount/unregister absorb
+(no system dialer exists), isInCall family false, UiModeManager
+setApplicationNightMode absorb, PhoneAccount.builder static mints.
+linphone now reports zero framework stubs — the only residuals are the
+linphone-core native SDK methods, structural to every JNI-family app.
+Note the branch-ordering trap: an exact-class TelecomManager dispatch at
+the top of android.rs shadows any later prefix branch — new absorbs for
+an exactly-dispatched class belong in the exact branch.
+
+### FragmentContainerView ctor trap — inflation semantics corrected (cont.535)
+
+The "must be within a FragmentActivity" UnsupportedOperationException is
+thrown UNCONDITIONALLY by FragmentContainerView's public constructors
+whenever attrs carry android:name — it is not a context-chain check at
+all (verified against androidx source). Real Android never runs those
+constructors during inflation: the fragment-aware factory invokes the
+internal (Context, AttributeSet, FragmentManager) ctor. ovelo's inflater
+now constructs FragmentContainerView attribute-free — the static-fragment
+machinery re-reads the real attrs afterward — eliminating the UOE chain
+for every modern statically-declared fragment. aegis verification: all
+FragmentContainerView/fragment exceptions gone (the earlier
+ContextThemeWrapper base recording and instanceof theories were
+disproven by the androidx source — the base-chain fix stays because it
+is semantically correct regardless).
+
+**Remaining aegis leaf (cont.536)**: MainActivity.onCreate +00b8 still
+NPEs on `iput EntryAdapter._codeGroupSize` — receiver null with no
+antecedent throws in the trace. The adapter construction either returns
+null silently or the write targets a different object. Next probe:
+METHDBG on EntryAdapter.<init> to confirm the ctor runs and returns.
+Shipped debug flags: OVELO_BASEDBG (getBaseContext chain), OVELO_INFLDBG
+(inflation ctx class).
+
+## cont.527 — notification modal-popup input hijack root-caused and fixed: recording finalize end-to-end works (real non-zero .m4a written)
+
+The zero-byte recording leaf fully closed. After the cont.526 getBackground
+fix, recording sessions started (MediaRecorder.setOutputFile/prepare/start all
+invoked — verified via `OVELO_METHDBG=start,stop,prepare,setOutputFile`) but
+`stop` never fired: confirm AND cancel taps both dead mid-session while the
+initial mic tap worked. TOUCHDBG evidence chain:
+
+```
+183,528 a0 hit h4141 AppCompatImageView   <- mic tap DOWN hits
+183,528 a1 hit h4141 AppCompatImageView   <- mic tap UP hits
+onclick invoke h10048 result=ok           <- click completes: recording starts
+74,530 a0 hit h4109 AppCompatImageView    <- cancel tap DOWN hits correct button
+outside tap dismiss popup h27134 root h27139 class=Landroid/app/Notification; cancelable=1
+popup_dismiss ... detached                <- NO a1 line ever: gesture consumed
+```
+
+Mechanism: fossify's foreground RecorderService posts a persistent
+notification the moment recording starts. `notification_show` mounts
+notification panels through the popup-root mechanism (`P_POPUP_ROOT`), and the
+touch dispatch treats every popup root as a MODAL overlay: ACTION_DOWN outside
+it consumes the gesture (`touch_gesture_target = u32::MAX`), so the UP never
+reaches the button and the click never completes. Every tap in the app was
+hijacked for as long as the notification was posted — which is exactly the
+recording session, explaining why the first tap (mic, pre-notification) worked
+and everything after was dead.
+
+Fix (view.rs touch dispatch): notifications are non-interactive overlays on
+real Android (they live in SystemUI, outside the app input path) — popup roots
+whose owner object is a `Landroid/app/Notification;` (or dex subclass) now
+neither consume outside touches nor get dismissed by them, and are excluded
+from the inside-overlay computation. Rendering path untouched.
+
+End-to-end verification (scripted: mic tap → 30s → confirm tap):
+- `294,527 a1 hit h4171 AppCompatImageView` + `onclick invoke result=ok` —
+  the confirm click cycle now completes mid-session.
+- `Music/Recordings/20261207_045445.m4a` size **13808** — first real non-zero
+  recording (silent WAV duration-matched to the session, transcoded to
+  AAC-in-m4a by host afconvert through the pre-existing finalize path).
+- Post-confirm capture: recorder back to idle mic state, the foreground
+  "Recording" notification visibly rendered as a top overlay panel.
+- dexrt 308/308, framework 26/26 green.
+
+This defect class likely explains dead-interaction reports in ANY app flow
+that posts notifications mid-session (music players, download progress,
+messaging sync) — the canonical-sweep interaction sanity gates all pass
+pre-fix only because those flows never post notifications during the probe.
+
+### aegis EntryAdapter leaf — field-trace evidence (cont.536 narrowed)
+
+TRACE_FIELD=_adapter is decisive: EntryListView._adapter on the inflated
+fragment (obj 1943) is NEVER written — no iput executes — yet the
+inflation machinery reports performCreate/onCreate = Ok and onViewCreated
+= ok. MainActivity then reads _adapter directly (same-package field
+access compiles to iget/iput) and NPEs writing _codeGroupSize on the
+null adapter. The write path itself is healthy: IntroActivity._adapter
+IS written on the same boot. Conclusion: the fragment's overridden
+onCreate body silently does not execute even though the host-dispatched
+lifecycle call reports success. Leading hypotheses for next probe:
+(1) performCreate exists in this androidx version but its internal
+virtual onCreate dispatch misses the override — check whether
+EntryAdapter.<init> EVER runs (METHDBG=EntryAdapter produced zero lines,
+consistent with the body never executing); (2) the EntryAdapter ctor
+throws and the performCreate error is swallowed by the fallback path
+in inflate_static_fragment (the fallback re-calls plain onCreate — a
+double-invocation smell in its own right). Probe order: METHDBG on
+EntryListView.onCreate itself, then TRACE_THROW filtered to the
+fragment lifecycle window.
+
+### Resolution-miss silent-Ok — fragment onCreate never ran (cont.536 closed)
+
+The aegis EntryAdapter leaf closed with a systemic runtime fix.
+call_virtual returns Ok(None) when method resolution misses —
+indistinguishable from a successful void call. inflate_static_fragment
+trusted that result for performCreate: the method does not resolve for
+the androidx version aegis ships, the miss reported success, the
+onCreate fallback never fired (nothing errored), and the fragment's
+overridden onCreate — where EntryAdapter is constructed — silently never
+executed. The fragment then looked fully lifecycled (onViewCreated even
+ran) while its adapter field stayed null. Fixed by verifying resolution
+before trusting the call. aegis boots crash-free; the same trap applied
+to every statically-inflated fragment whose androidx version lacks a
+resolvable performCreate.
+
+### androidx.webkit feature-gate absorb — WebView family boot milestone (cont.528 partial)
+
+The documented structural WebView leaf had a cheaper first milestone than
+the full chromium boundary: androidx.webkit's WebSettingsCompat feature
+methods throw UnsupportedOperationException BY DESIGN when the provider
+does not report support — the same trap shape as FragmentContainerView.
+Since register_host patches dex method-ids, host absorbs can shadow the
+dex implementations outright. setAlgorithmicDarkeningAllowed/setForceDark/
+setForceDarkStrategy are now no-op absorbs — justified because WebView
+content is host-rendered chrome regardless of what the gate decides.
+fossbrowser (the catalog's first WebView app) boots crash-free for the
+first time. What remains of the structural leaf: actual WebView rendering
+surface, the provider factory machinery for apps that branch on feature
+support, and androidx.webkit's other families (WebViewAssetLoader,
+ProxyController, service worker). The pattern generalizes: androidx
+compat-shim throws-by-design are absorbable at the dex method-id level.
+
+### AnimatorSet.Builder chaining + StateListDrawable.addState (cont.537)
+
+Post-fragment-fix census exposed the next stub layer: AnimatorSet play()
+returned the set itself (no Builder object), so the builder combinators
+with/before/after stubbed 25 times across phyphox and aegis. Since
+animations drive to completion state regardless of ordering constraints
+on this host, the combinators absorb as identity chains. Same shape for
+StateListDrawable.addState — entries only matter to state-driven draw
+selection; owncloud chained twelve per boot. All three apps now report
+zero crashes and zero stubs. Census instrumentation note: the mid-run
+binary swap makes per-app numbers non-comparable within a single census;
+treat crashes=0 as stable but re-verify stub deltas per-app.
+
+### Executor pool-policy absorbs (cont.538)
+
+ThreadPoolExecutor configuration surface — setRejectedExecutionHandler,
+setThreadFactory, pool sizing — absorbed: the host executor is unbounded,
+so rejection policy is unobservable. binaryeye/files/fossbrowser all
+measure zero crashes zero stubs after the AnimatorSet.Builder cascade.
+
+**New defect class observed (cont.539)**: files aborted with Abort
+trap: 6 (host panic, not a guest crash) mid-boot — after reporting
+clean. Reproduce with repeat boots of me.zhanghai.android.files and
+capture the panic message; the probe log had no rust backtrace. Possibly
+the same family as the process-death lane — check whether upstream's
+leak fix changed abort behavior.
+
+## cont.528 — census unit: android.text.format.DateFormat factory methods implemented (dexrt 312)
+
+The stale-but-valid census surface from the voicerecorder boot capture
+showed `(Landroid/content/Context;)Ljava/text/DateFormat;` hit ×8 — the
+`getTimeFormat`/`getDateFormat` family fabricating contentless shells;
+guests formatting through them render degenerate fallback text. Implemented
+all four factories (`getTimeFormat`, `getDateFormat`, `getLongDateFormat`,
+`getMediumDateFormat`) returning pattern-carrying SimpleDateFormat host
+objects. Patterns follow the host-locale conventions of the existing
+is24HourFormat logic: en-US gets 12-hour `h:mm a` and month-first dates,
+other locales `HH:mm` and day-first. Failing-first test
+`dateformat_factories_return_working_patterned_instances` — first version
+passed vacuously against shells (format() fallback text is non-empty), a
+discrimination lesson recorded: the strengthened assertion inspects the
+host state directly for a non-empty StrBuf pattern. Test FAILED pre-fix,
+passes post-fix. dexrt **312/312**, framework 26/26. Note the census logs
+in /tmp are pre-fix artifacts — getMatrix/getBackground hits in them are
+already fixed (cont.524/526); regenerating after gates.
+
+### Dex string-cache reentrancy panic eliminated (cont.539 closed)
+
+The files abort traced to a RefCell borrow panic at ovelo-dex
+string_rc: re-entrant string resolution (nested decode paths and
+parallel guest threads resolving through the same DexFile) hit borrow()
+while another decode held the mutable cache borrow — and a panic in the
+dex layer escalated to a process abort when a second thread panicked
+concurrently. Both the cache-hit probe and the cache-fill store now use
+try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
+optimization, never semantics. files verified clean across repeat boots.
+
+## cont.529 — recording metadata chain verified end-to-end: correct duration extraction, player rows render formatted dates
+
+Post-cont.527/528 verification with `OVELO_MEDIADBG` (new permanent
+instrumentation on the retriever path). Exact evidence:
+
+```
+[mediadbg] retriever.setDataSource nargs=3 path=Some("/storage/emulated/0/Music/Recordings/20261207_045445.m4a")
+[mediadbg] extractMetadata key=9 guest="...20261207_045445.m4a" ms=Some(29952)
+```
+
+The full chain works: fossify's `setDataSource(Context, Uri)` resolves the
+file uri, the m4a parse reads the afconvert mvhd box, and 29952ms matches the
+30-second scripted session exactly. The persisting `Lnv0;.G` NPEs were all on
+LEGACY zero-byte files from the pre-fix era — null metadata on a corrupt file
+is the faithful answer; the files were test pollution and have been deleted
+(zero-byte files can no longer be produced now that finalize works).
+
+Player tab visual verification (capture
+docs/captures/voicerecorder-player-row-duration.png): the recording row shows
+the filename, **"7 December 2026, 04:55 AM"** correctly formatted through the
+DateFormat chain, the file size, and the bottom player control bar with
+seekbar and time labels — a working media-player UI end-to-end.
+
+Open cosmetic item: a solid accent-red rectangle overlaps the row's trailing
+duration/size text region (zoom inspection shows partially occluded text —
+likely a fastscroller thumb or state-drawable rendering fidelity issue).
+Mechanism unknown, not input-blocking; documented for the next cosmetic pass.
+
+### keychain fastadapter leaf — evidence chain narrowed (cont.540)
+
+Intermittent (roughly 2-in-3 boots) NPE: null receiver calling
+`IItem.withSetSelected` inside `SelectExtension.deselect(IItem, int,
+Iterator)`. Ruled out by OVELO_ITERDBG across repeat boots: host
+iterators NEVER yield null here (zero `yields null` events even in
+crash-adjacent runs with 60+ iterator operations). The null therefore
+enters as the explicit `item` argument — most plausible source:
+`FastAdapter.recursive` obtains it from `getAdapterItem(position)` on
+the dex-side item list. Next probe: instrument host `List.get` for the
+fastadapter item list — log when a get() returns Ref(0) for an index
+below size during recursive walks — or trace which positions recursive
+visits versus which the adapter populated. The intermittency suggests
+a population-ordering race: recursive walks a position range derived
+from one count while items land asynchronously.
+
+### Memory: leak re-measurement (cont.541)
+
+Post-CharSequence-fix footprint: org.tasks boots to ~650MB, climbs to
+~1.7GB within 30s of window-up, then plateaus (+9MB over the next 30s).
+The unbounded-growth pattern from the cont.492 lane appears broken;
+absolute footprint remains extreme. Confirm with a multi-minute run —
+if plateau holds, remaining work is footprint reduction (glyph caches,
+per-frame allocations retained in arenas), not leak-hunting.
+
+## Final census — 55/55 apps, definitive binary (cont.542)
+
+Full-catalog measurement with the post-#680 binary (AnimatorSet,
+StateListDrawable, executor-policy, dex-stringcache fixes all in):
+
+- **46/55 fully clean** (zero crashes, zero stubs)
+- **Crashing: 2** — dev.davidv.translator (JNA/native, structural) and
+  org.sufficientlysecure.keychain (intermittent fastadapter leaf, see
+  cont.540 — iterator null-yield ruled out; null enters as the deselect
+  `item` argument, most plausibly via getAdapterItem)
+- **Structural stub residues**: linphone 34 (native org.linphone.core
+  SDK), libretrack 24 (FlutterJNI)
+- **Harvestable stub residues** (next-loop seeds, all cheap absorbs):
+  - org.wikipedia 7: Thread$UncaughtExceptionHandler.uncaughtException,
+    java.text.ParsePosition getIndex/getErrorIndex (host arms needed —
+    ParsePosition is JDK-side, minted OBJ-layout at mod.rs:5002, field
+    accessors unimplemented)
+  - org.fossify.messages 6: Rect.toShortString (Matrix has one at
+    gfx.rs:3366 — Rect lacks its own)
+  - fr.neamar.kiss 4: ResourcesLoader/ResourcesProvider family —
+    absorb-only is correct; static resource resolution never consults
+    runtime loaders
+  - eu.faircode.netguard 1: SQLiteOpenHelper.onConfigure — host invokes
+    it virtually (db.rs:1256) but the base no-op arm is missing
+  - net.sourceforge.opencamera 1: OrientationEventListener.enable
+
+### Process-death leak: CLOSED (cont.543)
+
+Three-minute measurement on org.tasks: RSS 1587MB (t=60) → 1421MB
+(t=120) → 1157MB (t=180) — monotonically decreasing. The unbounded
+growth from the cont.492 lane is gone (upstream's CharSequence identity
+fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
+but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
+
+## cont.530 — census stub surface EMPTY across all five store apps; getWindowToken implemented (dexrt 313)
+
+Regenerated the boot census on current main (post cont.524-528 fixes):
+**zero `[stub-shell]` hits in all five apps** (tasks.org, Material Files,
+sudoku, calendar, voicerecorder) — the census-driven defect-mining campaign
+that started at cont.522 has exhausted the boot-visible unimplemented
+surface. The hottest-methods table is now dominated by legitimately-hot
+implemented fast paths (`Object.getClass` ×396k goes through the lib.rs
+accelerated dispatch) and tasks.org's room/cursor boot work — performance
+territory, not correctness defects.
+
+Final census item implemented in this push: `getWindowToken`/
+`getApplicationWindowToken` — pre-fix stub answered a fresh contentless
+shell per call (no identity stability). Now faithful: hierarchy members
+share the window's token, memoized as a host Binder on the root ancestor
+(P_WINDOW_TOKEN = MAX-926, a verified-free pseudo slot — the collision
+class from cont.521 is checked with a repo-wide scan before allocation).
+Regression pin `window_token_is_stable_and_shared_within_a_window` asserts
+non-null + cross-call stability + parent/child sharing (the stub failed
+stability by construction). dexrt **313/313**, framework 26/26.
+
+Behavioral risk noted: non-null tokens activate latent guest paths
+(IME/popup window-identity checks) — gates re-running against this change.
+
+### Residual seeds closed (cont.544) — catalog 51/55 clean
+
+ParsePosition/FieldPosition accessors (host arms reading the OBJ-layout
+fields — note: routing needed no central registration; every module
+call sees every invocation and self-selects by class), OrientationEvent
+Listener shell, ResourcesLoader/ResourcesProvider plumbing absorb,
+Thread$UncaughtExceptionHandler default-callback no-op. wikipedia,
+kiss, opencamera all zero-stub. **Key structural fact**: jdk::call
+fans out to every module unconditionally — absorbing a new class is
+always a local module change, never a routing-table change.
+
+### keychain null-item chain — final narrowing (cont.545)
+
+Host List.get verified correct: out-of-range throws IOOBE (never
+null), in-range returns the stored value. Therefore the null item
+passed into SelectExtension.deselect was genuinely STORED in the
+backing list — the defect is upstream at insertion time, not at read
+time. Candidate mechanisms, in plausibility order: (1) an
+Arrays$ArrayList or fixed-size host array backing with trailing null
+slots iterated as items (iterdbg showed Arrays$ArrayList instances in
+the keychain boot), (2) addAll from a collection whose snapshot/length
+mismatch pads nulls, (3) a dex-implemented iterator (invisible to
+ITERDBG, which only instruments HostState::Iter) yielding nulls into a
+copy. Next decisive probe: instrument host list insertion paths
+(add/addAll/set) to log when V::Ref(0) is stored into any list whose
+elements are fastadapter IItems — or simpler, log ALL null insertions
+during keychain boot and correlate with the crash.
+
+### keychain null chain — host layer fully exonerated (cont.546)
+
+Decisive probe (OVELO_NULLGET, kept in-tree as the next loop's tool):
+3-of-4 boots crashed with zero stored-null reads — no host `List.get`
+ever returns null, and ITERDBG already proved host iterators never
+yield null. **Every host-side collection read path is now ruled out.**
+The null is therefore minted dex-side: either (a) items live in a dex
+array or dex object fields and a write/read roundtrip loses them
+(field/array write-read consistency defect in the interpreter itself),
+or (b) the `item` variable in the dex lambda chain is never the adapter
+item at all — a kotlin generics/null-safety roundtrip (elvis, cast,
+type-erased interface boundary) producing null upstream. Next probe:
+bytecode-read FastAdapter.recursive/SelectExtension$5.apply to identify
+the exact variable source — the instrumentation question is now
+narrow enough for static analysis to replace probing.
+
+## cont.531 — media-store scan duration fidelity: m4a/mp4 container parsing in db.rs (dexrt 314)
+
+Static audit follow-up to the recording chain work: db.rs `audio_duration_ms`
+(the MediaStore scan duration column) only parsed WAV inside a 4K header
+window and fell back to a 128kbps bitrate heuristic for everything else —
+the same 13808-byte recording that `MediaMetadataRetriever` correctly read as
+29952ms scanned as ~863ms into media rows. Apps reading durations from the
+media cursor (the common case for players) saw garbage. Fixed: full-file
+container parse first, sharing android.rs's wav/mp4 walkers (now pub(crate));
+the bitrate heuristic survives only as the last-ditch fallback for
+unparseable formats. Failing-first test
+`media_scan_duration_reads_mp4_container_not_bitrate_guess` — pre-fix the
+heuristic answers ~11ms for the synthetic file, post-fix the exact
+mvhd-derived 30037ms. dexrt **314/314**.
+
+## cont.532 — calendar day-view glyph overlap narrowed: advance-width failure hypothesis + empty day-grid observation
+
+Re-inspection of docs/captures/calendar-day-view.png with fresh eyes: the
+title reads "December 9 (?)" where the parenthesized day-of-week span renders
+as 2-3 glyphs **superimposed at one x position** — the signature of a
+glyph-advance failure (every glyph advancing 0px piles them at the same
+origin), not a text-content bug. The rest of the title ("December 9 (") uses
+the default typeface correctly, so the failure is specific to whatever
+typeface span fossify applies to the weekday portion — plausibly a
+`Typeface.create`/font-family resolution gap feeding zeroed advance widths.
+Narrowed hypothesis for whoever picks up the cosmetic pass; not DateFormat-
+or content-related (the parens content IS the weekday abbreviation).
+
+Second observation in the same capture: the day-view body renders empty
+except a small circle at vertical center — real Android shows the hourly
+grid lines even with zero events. Missing-grid is either a custom-view
+canvas fidelity gap or a measure/visibility leaf; uninvestigated, documented
+here so it does not get lost behind the cosmetic title item.
+
+## cont.533 — selection in-suite FAIL confirmed as known flake, not a getWindowToken regression; new filesystem-level voicerecorder gate
+
+Gates run after the getWindowToken change: 6/7 with selection FAILing
+in-suite ("9-char render"). Standalone re-run of the identical binary and
+script: PASS ("text x105-168 span 63px — 6-char replacement render") — the
+failure is the documented cont.514 in-suite flake family (selection
+application is composition-refresh-dependent; in-suite timing perturbation
+starves the refresh). The getWindowToken behavioral-risk flag from cont.530
+is cleared: no input-path regression.
+
+Also added `tools/voicerecorder-verify.sh` — a filesystem-level regression
+gate for the whole recording chain (mic tap → live session → confirm →
+non-zero .m4a exists), covering the cont.526 getBackground fix, the
+cont.527 notification-hijack fix, and the afconvert finalize path with no
+pixel detection at all. Suite wiring after standalone validation.
+
+## cont.534 — playback end-to-end verified: correct durations in rows, live position progression, active player UI
+
+Player-tab probe after tapping a recording row (capture
+docs/captures/voicerecorder-playback-active.png), exact observations:
+- Row renders **"00:30"** duration matching the container-extracted 29952ms
+  (the cont.529/531 chain feeding the visible UI) and "13.8 kB" size.
+- The bottom player opened with the recording loaded, seekbar at
+  **"00:26 / 00:30"** — pseudo-playback position advancing in real time —
+  with the pause glyph visible (playback active). MediaPlayer position
+  tracking, completion wiring, and duration extraction are coherent
+  end-to-end.
+- `tools/voicerecorder-verify.sh` validated standalone ("PASS: recording
+  finalized — 13808B") and is now wired into run-all-gates.sh as the 8th
+  gate.
+
+The red-rectangle cosmetic (cont.529) is now better characterized: it
+overlaps only the TOP row at list-rest — positionally consistent with a
+fastscroller thumb rendered oversized/mispositioned (fossify commons
+fastscroller thumb is a small accent rounded-rect at the list edge; here it
+covers the row's trailing duration text). Second row renders perfectly,
+confirming row-layout fidelity. Still cosmetic, still uninvestigated.
+
+## cont.535 — red-rectangle cosmetic narrowed: row-local trailing view, affects only the newest recording row
+
+TOUCHDBG evidence (tap directly on the artifact): the red region is inside
+the recording ROW's own hierarchy (row FrameLayout h16869 frame 0,64,360,126)
+— NOT a fastscroller (no fastscroller view exists in the hit chain). Two
+overlapping TextViews live in exactly that region: h4428 at 302,64,334,108
+(duration) and h16991 at 299,77,344,95 (size). Crucially the artifact only
+ever appears on the NEWEST recording row (045445 had it when it was newest;
+after 061924 was recorded it moved there and 045445 became clean) —
+consistent with fossify's new-recording highlight/marker rendering wrong
+(oversized or wrong-tint), not with list chrome. Row layout itself is
+faithful (second row pixel-perfect incl. "00:30"/"13.8 kB" trailing texts).
+Still cosmetic; the residue is a drawable-render fidelity question on the
+highlight indicator.
+### keychain leaf — leading hypothesis: interface resolution silent-null (cont.547)
+
+Pure-reasoning synthesis of all eliminated paths: host List.get never
+yields null (NULLGET), host iterators never yield null (ITERDBG), no
+stored nulls exist. Yet recursive's item is null. The overlooked
+systemic candidate: `IAdapter.getAdapterItem` is an INTERFACE method —
+if virtual resolution from the interface-typed invocation site misses
+the implementation (fastadapter's deep generics hierarchy:
+IAdapter→AbstractAdapter→ItemAdapter, with type-erased bridges), the
+call silently returns Ok(None) — the exact defect class fixed for
+fragments in #676 but still live for general call_virtual sites. The
+intermittency fits: resolution paths differ by which concrete item
+types/adapters the keyring state instantiates. Next loop's decisive
+test: probe whether ANY invocation of getAdapterItem resolves (methdbg
+or a targeted resolution-failure counter in call_virtual), and consider
+making resolution misses loud (throw IncompatibleClassChangeError or at
+least count them) instead of silent-null — the silent-Ok(None) semantic
+remains the single most defect-hiding behavior in the runtime.
+
+### RESMISS probe results — resolution misses correlate with keychain crash (cont.548)
+
+OVELO_RESMISS instrumentation (now in-tree) shows crash boots carry
+57-58 silent-null resolution misses vs 32 in clean boots. The
+crash-correlated delta: `KeyserverSyncManager$1.onPostExecute` and
+`TemporaryStorageDatabase.onConfigure/onOpen`. Two distinct systemic
+implications: (1) the dex subclass onConfigure/onOpen miss happens even
+though #681 added host absorbs — meaning a dex-walk resolution miss
+returns BEFORE host dispatch is consulted for virtual calls, so host
+absorbs never fire through the virtual path (verify whether host arms
+only serve direct dispatch); (2) onPostExecute missing on an AsyncTask
+inner class that surely defines it points at generics-erasure signature
+mismatch in resolution (bridge vs typed override) — timing-dependent
+task completion explains the crash intermittency. Next: read
+resolve_call_args matching logic for signature handling of covariant/
+erased overrides.
+## cont.536 — fossify math input-inertness: clicks dispatch correctly but app state never mutates; consistent with the parallel-owned coroutine-resumption leaf
+
+Interactive verification of org.fossify.math (boot render is pixel-complete:
+full pad grid + display). Probe chain and exact evidence:
+- tapview resolution is CORRECT: `[inputdbg] tapview "7" -> Some((45, 348))`
+  lands on the true centers (verified against rendered positions) and
+  TOUCHDBG shows hit+performClick firing on the right TextViews with the
+  right listener instances (`h2141 performClick listener=Some(2548)
+  class=Lu5/c;` — `u5.c` is the app's multi-purpose click listener).
+- Yet the calculator state NEVER changes: a digits-only probe (7, 8, = —
+  no operator pressed) still writes `0+0 | 0` to the Room history table
+  (exactly the boot-time default formula), i.e. the input the state machine
+  acts on is invariant to what is tapped.
+- No click-time exceptions (OVELO_TRACE_THROW shows only known boot-time
+  benign throws). Listener capture fields write correctly at construction
+  (per-instance `e` differs; `f` is a shared early object — plausibly the
+  activity binding, not a leak).
+- The listener bytecode path ends in coroutine-style machinery
+  (`Lz5/a;->a` resumption calls, `Lv4/c;->h` interface continuation) — the
+  state mutation happens inside coroutines that never resume, the SAME
+  signature as the documented parallel-owned coroutine-resumption leaf
+  (compose recomposition starvation, K-9 autodiscovery death). Recorded as
+  another symptom of that leaf with this exact evidence; re-probe recipe:
+  repeat the digits-only probe after the resumption fix lands — success =
+  history row `78 | 78` (or similar) instead of `0+0 | 0`.
+- Historical counter-evidence of capability: history rows from 2026-12-05
+  show correct calculations (`4+3|7`, `12+34|46`), so correct interaction
+  is possible when coroutines flow.
+- Minor unrelated fidelity note in passing: `7-6` historically evaluated to
+  `0.999999999999999` (BigDecimal division precision display artifact —
+  low priority, cosmetic).
+
+## cont.537 — idle CPU analysis: ~10-14% of one core at rest, no single dominant hotspot; structural fix deferred
+
+Idle-burn measurement (notes, settled 60s+): 13.7% of one core sustained;
+with `OVELO_NOPUMP=1` (draw pipeline skipped) still 10.2% — so the cost
+lives mostly in the surrounding frame loop, not capture/replay. Samples
+show no dominant leaf: cost spreads across hashbrown map ops,
+`drive_dex_layout_pass::walk`, `pseudo_get`, `subtree_has_zero_frame`,
+`dex_view` — plus objc runtime overhead — with most thread time in mach_msg
+waits. The layout pass itself is already well-gated (only 2 passes in a 10s
+idle window — the 600-frame catch-all). The structural fix would be
+damage-driven frame scheduling (the pump currently ticks continuously), but
+that risks every timing-sensitive probe and gate for a battery-only win —
+recorded as a deliberate deferral: revisit when the coroutine-resumption
+leaf lands (frame scheduling interacts with continuation draining).
+
+## cont.538 — host-microphone capture deferred: the dev environment has no audio hardware at all
+
+Feasibility probe for implementing real AudioRecord capture (cpal 0.18.2
+integration): a minimal cpal binary builds and finds a nominal default
+input device, but `default_input_config` fails with OSStatus 560947818
+(`!obj`). Root cause is environmental, not permission-related:
+`system_profiler SPAudioDataType` lists ZERO audio devices and
+`ioreg -c IOAudioDevice` finds none — this VM has no audio hardware (no
+input, no output; even `get volume settings` returns missing value). Real
+microphone capture therefore cannot be implemented or verified in this
+environment at all. Recorded as deferred with exact requirements: needs a
+host with actual audio hardware (any real Mac); the implementation plan
+itself is scoped and cheap (cpal input stream started in
+AudioRecord.startRecording, ring buffer drained by `read` with the
+requested PCM encoding, silent-fill fallback when no device exists — the
+current zero-fill path already provides the correct fallback behavior).
+The same environmental fact retroactively validates the deliberate-silence
+playback design: no output device exists here either.
+
+### Catalog app #56: billthefarmer editor (cont.549)
+
+Zero-crash zero-stub first contact — plain-text editing fully covered
+by prior file-io/intent fixes; same saturation pattern as org.tasks.
+Simple-app onboarding no longer harvests defects — new yield requires
+genuinely new surface families (sensors, maps, media playback depth).
+
+### keychain chain anatomy finalized (cont.550)
+
+Full chain: recursive passes items INTO `SelectExtension$5.apply` as
+the third parameter; the null is born inside recursive's own traversal
+loop. Since host list reads are exonerated, remaining possibilities
+narrow to: (a) fastadapter's item list is a dex-implemented collection
+wrapping the host ArrayList (reads invisible to host instrumentation),
+or (b) iteration count derives from a different source than the item
+store (header/footer offset mapping). Both require reading the exact
+fastadapter bytecode keychain bundles — the investigation is now
+strictly a dex-static-analysis task, instrumentation-free.
+### cont.549 — fossify Calculator input root cause FIXED: Format base-class dispatch + trailing-zero suppression
+
+The total input invariance bisected in cont.536/538 was **not** coroutine
+related (cont.536's attribution is hereby corrected — sudoku input working
+was the counter-evidence all along). ftrace evidence showed digit writes
+were always correct (`iput ... .e <- "7"` in addDigit); the corruption
+happened in `addThousandsDelimiter` because `DecimalFormat.format` is
+invoked in guest bytecode through the **declared receiver type**
+`Ljava/text/Format;` — and no dispatch module covered that base class for
+number-family receivers. The call fell through every module unhandled.
+
+Consolidation fix (the shadowing structure was the real trap):
+- `jdk/text.rs` is the canonical number-format implementation (pseudo-slot
+  patterns, DecimalFormatSymbols, min/max digit setters); `jdk/io.rs` had
+  a shadowed duplicate that only ever fired for `Format`-class invocations
+  and could never see the pseudo-slot pattern (hence the earlier probes'
+  `pat=None`). `text.rs` now answers `Ljava/text/Format;` invocations for
+  number-family receivers (date family still falls through to io.rs).
+- `df_format` now suppresses insignificant trailing zeros for `#` fraction
+  digits (Java semantics) — regression test caught `7.000` before the fix.
+- This also explains why the io.rs `<init>` instrumentation never fired:
+  constructors were always routed to text.rs.
+
+Regression coverage: `number_format_dispatches_through_format_base_class`
+— failing-first evidence: before the fix, class=`Ljava/text/Format;`
+was unhandled and `NumberFormat`/`DecimalFormat` invocations produced
+`"7.000"`; after the fix all three declaring classes produce `"7"` and
+`"1,234.5"` (grouping). dexrt 318/318 (includes the sparse-switch large
+resource-id key coverage from this segment), framework 26/26.
+
+End-to-end verification: `OVELO_INPUT_SCRIPT=/tmp/calcinA.txt ovelo run
+org.fossify.math` (tapview 7 → + → 8 → =) writes
+`11|7+8|15.000000000000002` to calculator.db — formula correct. Remaining
+cosmetic leaf: the `15.000000000000002` noise is in the *evaluation*
+chain (BigDecimal arithmetic), not formatting — round_scale_mode was
+excluded empirically (exact for 15.0 at scales 5/8/10/15 in a Rust
+reproduction). Deferred pending a sharper repro of the evaluation ops.
+
+### cont.550 — BigDecimal MathContext rounding noise FIXED: decimal-string rounding (the `15.000000000000002` root cause)
+
+The fossify Calculator result noise (`7+8` → `15.000000000000002` in the
+history db) is root-caused and fixed. evalex evaluates with a DECIMAL128
+MathContext (precision 34), so every `BigDecimal.add` ran through
+`round_precision` — which scaled by `10^32` via powi multiply/divide.
+10^32 is not exactly representable in f64 and the round trip is lossy:
+exact reproduction `round_precision(15.0, 34)` → bits `0x402e000000000001`
+(= 15.000000000000002, byte-identical to the db string).
+
+Fix: `round_scale_mode` now rounds on the decimal digit string
+(`{:.16e}` decomposition, digit-wise rounding per RoundingMode, reparse)
+instead of binary scaling. The exact decimal expansion of a finite f64 is
+finite, so this is exact at f64 granularity — precision ≥ 17 is provably
+identity. Regression coverage (failing-first: the powi implementation
+fails the bit-exactness assertion):
+- `mathcontext_precision34_preserves_exact_values` — bit-exactness of
+  15.0 at precision 34, noise-tail rounding at precision 16
+  (0.30000000000000004 → 0.3), HALF_UP/HALF_EVEN tie behavior, scale-32
+  fraction scaling.
+- `bigdecimal_add_with_decimal128_mathcontext_is_exact` — end-to-end
+  through `BigDecimal.add(bd, mc)`: 7+8 under DECIMAL128 stays exactly 15.
+dexrt 322/322, framework 26/26.
+
+### cont.551 — fossify Calculator COMPLETE: `7+8` → exactly `15` end-to-end
+
+The pipeline is fully working: `tapview 7 → + → 8 → =` writes
+`18|7+8|15` to calculator.db — correct formula and the exact integer
+result (cont.550's noise gone in the real app, not just unit tests).
+
+**Self-inflicted regression found and fixed in this segment:** cont.549's
+consolidation moved `Format`-base-class dispatch to text.rs's
+`decfmt_call` — whose `format` arm extracted numeric arguments as
+`_ => 0.0` for any Ref. Real guests pass BigDecimal *objects*, so every
+digit formatted as "0" and the formula corrupted to `0+0` — the exact
+symptom the original fix cured, reintroduced by the consolidation.
+Evidence trail: rows 9-11 (correct, written by the pre-consolidation
+binary) vs rows 12-17 (all `0+0`), tapview landing at correct centers,
+clickview (hit-test-bypassing) equally broken — input dispatch and hit
+frames exonerated; extraction logic convicted. Fixed: `format` now reads
+host slots via `slot_of` for Ref arguments. Regression coverage extended:
+`number_format_dispatches_through_format_base_class` now also formats
+BigDecimal host objects through all three declaring classes
+(failing-first: the `_ => 0.0` extraction produced "0" for these).
+
+**Investigation artifacts of independent value:** the methdbg println
+trace is unreliable under pkill (block-buffered stdout lost) — negative
+method-trace evidence must not be trusted without a clean shutdown;
+the `0+0` rows write *twice* per probe (down+up or double listener —
+uninvestigated, cosmetic).
+
+### cont.552 — voicerecorder/selection gate failures: boot-to-boot layout-collapse variance, composition family
+
+Post-cont.551 gate investigation with exact evidence:
+- selection gate: capture shows `aaaaaaaaX` appended — the documented
+  composition-staleness leaf (shift-selection state never reaches the
+  edit path within script timing), unchanged, parallel-lane-owned.
+- voicerecorder gate: **boot-to-boot variance in the idle layout itself**.
+  A no-input boot renders the correct idle UI (search bar, list area,
+  mic FAB, bottom tabs — /tmp/vrboot.png evidence); script boots can
+  compose into a collapsed state instead — tab bar pulled to y~440, no
+  mic FAB, empty content (/tmp/vr-mid2.png, /tmp/vr-late.png) — in which
+  case the 15s/30s mic tap hits nothing and the session never starts.
+  Bisect evidence: reverting 475ff12b (exactness injection) does NOT
+  restore the correct layout (negative); the cont.551 format regression
+  is also exonerated (failure persists after the fix). The collapse is
+  the composition/measure family the parallel lane is actively
+  rewriting (cont.592-597) — recorded as deferred to that lane with
+  this evidence; the 07:30 success was a lucky-boot composition.
+- Investigation artifact: two captures of the collapsed state are
+  byte-similar (87538/85722B) — the collapsed composition is static,
+  no further recomposition happens after the initial frame.
+
+### keychain leaf — library-source analysis (cont.551)
+
+Version facts established: keychain declares fastadapter 3.3.0 but
+materialdrawer 6.1.2 transitively pulls fastadapter v5.x — and the
+crash chain's SelectExtension exists only in v5+, so the bundled
+runtime is kotlin v5.x. Reading the v5 source (develop branch):
+`FastAdapter.recursive` null-checks every item before predicate.apply,
+and the apply lambda's item parameter is kotlin-non-null (intrinsic
+checked). `deselect(item, position, entries)` body is trivial —
+`item.isSelected = false` (older minors call item.withSetSelected
+directly, matching the crash). The library logic therefore cannot pass
+null through the documented path — which localizes the defect to one
+of: (a) keychain's bundled v5 minor differs from develop — its
+recursive may lack the null check, letting a null from getRelativeInfo
+through (the decisive artifact is the exact bundled bytecode — extract
+classes*.dex from the stored apk and disassemble recursive); (b)
+getRelativeInfo/adapter item retrieval itself misreads through
+fastadapter's DefaultItemList — a dex-IMPLEMENTED list wrapper, whose
+reads are invisible to every host-side instrumentation built so far;
+(c) expandable sub-items iteration inside deselect (materialdrawer
+items are IExpandable) reading dex-side subitem lists. All three
+remaining candidates are dex-side — consistent with the host-layer
+exoneration. The cheapest next decisive step is (a): a dex disassembly
+of exactly two methods (recursive, deselect) — write a small rust bin
+using the existing ovelo-dex crate rather than a python parser.
+
+### keychain leaf CLOSED — SparseArray indexOfKey/key-order semantics (cont.552)
+
+The last nonstructural crasher in the catalog, root-caused end-to-end
+via bundled-dex disassembly (ovelo-dex examples/disasmq):
+
+1. fastadapter v5 `getRelativeInfo` resolves positions through
+   `floorIndex(mAdapterSizes, position)` — and floorIndex is
+   `indexOfKey`-based: `idx<0 ? ~idx-1 : idx`. It decodes the floor
+   entry from Android's bitwise-complement insertion-point encoding.
+2. ovelo's host `indexOfKey` returned plain -1 on miss — so EVERY
+   non-exact position misresolved to floor index -1 — RelativeInfo
+   returned with a null item. Additionally keyAt/valueAt exposed
+   insertion order while real SparseArray guarantees ascending keys.
+3. The bundled fastadapter's `recursive` (older minor than develop)
+   passes `relativeInfo.item` into the predicate UNCHECKED — no null
+   guard exists in the bytecode.
+4. `SelectExtension.deselect` then NPEs on `item.withSetSelected`.
+
+Fix: keys insert in ascending order (replace-in-place), and indexOfKey
+returns `~insertionPoint` on miss; indexOfValue keeps linear -1
+semantics (split arms — they were incorrectly shared). Verification:
+keychain 0/6 crashes (was ~5/6), 324 tests pass, tasks/wikipedia/kiss/
+opencamera regression-clean, translator unchanged (structural canary).
+Intermittency explained: position-key alignment and drawer build
+ordering varied with keyring-load timing.
+### cont.553 — voicerecorder gate failure ROOT-CONFIRMED: pre-tap boot composition collapse (deferred to composition lane)
+
+Decisive before/after evidence: a boot with the mic tap delayed to 40s
+shows the collapsed layout (no mic FAB, tab bar pulled up, empty
+content) **already at 35s — before any tap** (/tmp/vr-pretap.png). The
+collapse is a boot-time composition failure of the recorder fragment,
+not input-dispatch, not the measure-exactness change (bisect-negative),
+not the format consolidation (post-fix persistence). The mic button
+never exists in collapsed boots, so no tap can start a session — the
+gate cannot pass until composition completes reliably. Same-boot
+variance confirmed: a no-input boot of the same binary composed the
+correct idle layout (mic FAB present) at 30s.
+
+Gate status with this evidence: **7/8 green** — canonical-sweep 4/4,
+typing, del, backspace, selection (retry discriminator working as
+designed: first-run timing flake FAIL, retry PASS), notes-typing,
+notes-persist. voicerecorder blocked on the composition-completion
+leaf, parallel-lane-owned (cont.589-597+ active measure/composition
+rewrite chain). dexrt 324/324 (df_format semantics coverage added),
+framework 26/26, workspace 460/460.
+
+### cont.554 — census regeneration: implementable stub surface fully exhausted across 8 apps
+
+boot-census.sh against current main: **zero implementable stubs hit in
+all 8 canonical apps** (K-9, Material Files, calendar, math, notes,
+voicerecorder, sudoku, tasks.org) — the defect-mining campaign has
+cleared the entire boot-visible stub surface; no new census-driven
+units exist to generate. The hottest-methods table is dominated by
+already-fast-pathed machinery (`Object.getClass` 461k hits is the
+lib.rs:7514 intrinsic path, not dispatch; `throwIfClosed`/
+`getColumnCount` are Room's own hot loops). Next census units require
+either new app surfaces (interaction-driven census beyond boot) or
+evidence of new defects. dexrt 324/324, framework 26/26, workspace
+460/460 green; gates 7/8 (voicerecorder blocked on the
+composition-completion leaf per cont.553 evidence).
+
+### cont.555 — interaction-driven census proof-of-concept + division verified exact
+
+Extended census beyond boot: calc interaction probe (digits, +, ÷, =)
+with STUBDBG — **zero stub hits on the interaction surface either**;
+the implementable surface is genuinely exhausted for this app. The probe
+incidentally verifies division end-to-end: `159÷2` → exactly `79.5` in
+the history db (evalex division through the decimal-string rounding
+path). Input quirks noted (probe artifacts, not app bugs): after `=`
+the display retains the result and subsequent digits append (real
+calculators clear on digit — uninvestigated whether fossify intends
+this); tapview "C" is a single-letter needle and likely matches a wrong
+substring target — use longer needles or clickview for single letters.
+
+### cont.556 — digit-append-after-equals confirmed FAITHFUL fossify behavior (not a bug)
+
+Source-verified against FossifyOrg/Calculator `CalculatorImpl.kt`:
+`numpadClicked` after EQUALS only re-marks `lastOperation` and proceeds
+to `addDigit`, which appends to the result-valued formula (the only
+clearing is `formula == "0"`). Typing 9 after `7+8=` genuinely produces
+`159` on a real device — ovelo's behavior matches exactly. The cont.555
+"uninvestigated" note is resolved: rows `159+0`/`159÷2` were correct
+end-to-end behavior including the append semantics.

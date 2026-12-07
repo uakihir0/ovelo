@@ -3037,6 +3037,9 @@ impl Vm {
     /// Mark which activity's code is dispatching — content/decor roots
     /// attached while it runs are recorded under it.
     pub fn set_activity(&mut self, activity: u32) {
+        if activity != 0 && activity != self.cur_activity {
+            jdk::view::dismiss_popups_not_owned_by(self, activity);
+        }
         self.cur_activity = activity;
     }
 
@@ -3243,6 +3246,10 @@ impl Vm {
             .ok_or_else(|| E::Vm(errd("dexrt.bad_this", name.to_string())))?;
         let (midx, eff_args) = self.resolve_call_args(ci, name, args).map_err(E::Vm)?;
         let Some(midx) = midx else {
+            if crate::dbg_flag("OVELO_RESMISS") {
+                let d = self.type_desc_of(ci).unwrap_or_default();
+                eprintln!("[resmiss] {d}.{name} unresolved — silent-null");
+            }
             if crate::dbg_flag("OVELO_VIEWDBG") && matches!(name, "onMeasure" | "onLayout") {
                 let d = self.type_desc_of(ci).unwrap_or_default();
                 eprintln!("[viewdbg] onChain miss {name} ci_desc={d}");
@@ -5395,6 +5402,24 @@ impl Vm {
             .collect()
     }
 
+    /// Popup roots eligible to composite above `activity`'s content: a
+    /// root tagged with a different owning activity belongs to a
+    /// backgrounded activity's window and must not draw (kp578: menu
+    /// popups accumulated across activity switches and composited as
+    /// permanent overlays). Untagged/owner-0 roots predate the tagging
+    /// and keep the legacy always-composite behavior.
+    pub fn popup_view_roots_for(&self, activity: u32) -> Vec<u32> {
+        self.popup_view_roots()
+            .into_iter()
+            .filter(|h| {
+                match jdk::pseudo_get(self, *h, jdk::view::P_WIN_OWNER) {
+                    Some(V::Ref(o)) => o == 0 || o == activity,
+                    _ => true,
+                }
+            })
+            .collect()
+    }
+
     /// Run the view's guest `onDraw(Canvas)` over a recording canvas
     /// sized `(w, h)` and return the ops for host replay. Empty when
     /// no class in the chain overrides `onDraw` or the call fails.
@@ -6409,6 +6434,11 @@ impl Vm {
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
     pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+        if desc == "Ljava/lang/CharSequence;" && crate::dbg_flag("OVELO_CHARSEQDBG") {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).take(9).collect();
+            eprintln!("[charseq-alloc] state={:?} frames:{}", matches!(&state, HostState::Empty), frames.join(" | ").chars().take(600).collect::<String>());
+        }
         let class_idx = self.type_index_of(desc).unwrap_or(GX_NONE);
         self.heap.alloc(Obj::Host {
             class_idx,
@@ -7480,7 +7510,10 @@ impl Vm {
                             }
                         }
                     }
-                    return r;
+                    if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
+                            eprintln!("[visdbg] host-override RETURN midx-desc={} recv={:?}", self.describe_method(midx), args.first());
+                        }
+                        return r;
                 }
                 // Guest code re-entering the same registered callback
                 // (attach → onAttachedToWindow → setContent → addView)
@@ -7692,8 +7725,17 @@ impl Vm {
                         }
                     }
                 }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner try class={class}");
+                }
                 if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                        eprintln!("[visdbg] exact-owner HIT");
+                    }
                     return Ok(r);
+                }
+                if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
+                    eprintln!("[visdbg] exact-owner NONE");
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
@@ -13268,6 +13310,205 @@ mod tests {
     }
 
     #[test]
+    // Failing-first regression for cont.520: android.text.format.DateFormat
+    // .format must pattern-format the instant. Pre-fix it fell through to
+    // stub_ret, which fabricates a contentless host shell typed by the
+    // return type — user-visible as "java/lang/CharSequence@hex" identity
+    // text in fossify voicerecorder's recording rows.
+    #[test]
+    fn animator_end_task_defers_until_duration_elapsed() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let target = crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let V::Ref(th) = target else { panic!() };
+        let anim = crate::jdk::host(&mut vm, "Landroid/view/ViewPropertyAnimator;", crate::value::HostState::Empty);
+        let V::Ref(ah) = anim else { panic!() };
+        use crate::jdk::view::{
+            animator_task_run, P_ALPHA, P_ANIM_ALPHA, P_ANIM_DURATION, P_ANIM_LISTENER,
+            P_ANIM_OWNER, P_ANIM_START_TIME, P_ANIM_TARGET, P_ANIM_TASK_MARKER,
+        };
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_TARGET, V::Ref(th));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_ALPHA, V::F32(0.0));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_DURATION, V::I64(10_000));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms()));
+        let task = crate::jdk::host(&mut vm, "Lovelo/ViewPropertyAnimatorEnd;", crate::value::HostState::Empty);
+        let V::Ref(task_h) = task else { panic!() };
+        for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_LISTENER] {
+            if let Some(v) = crate::jdk::pseudo_get(&vm, ah, key) {
+                crate::jdk::pseudo_set(&mut vm, task_h, key, v);
+            }
+        }
+        crate::jdk::pseudo_set(&mut vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
+        crate::jdk::pseudo_set(&mut vm, task_h, P_ANIM_OWNER, V::Ref(ah));
+        animator_task_run(&mut vm, task_h).expect("run");
+        assert!(
+            !matches!(crate::jdk::pseudo_get(&vm, th, P_ALPHA), Some(V::F32(a)) if a == 0.0),
+            "alpha must not be applied before duration elapses"
+        );
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms() - 20_000));
+        animator_task_run(&mut vm, task_h).expect("run2");
+        assert!(
+            matches!(crate::jdk::pseudo_get(&vm, th, P_ALPHA), Some(V::F32(a)) if a == 0.0),
+            "alpha must be applied once duration has elapsed"
+        );
+    }
+
+    #[test]
+    fn android_date_format_format_returns_patterned_text_not_shell() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pat = crate::jdk::jstr(&mut vm, "yyyy");
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/format/DateFormat;",
+            "format",
+            "(Ljava/lang/CharSequence;J)Ljava/lang/CharSequence;",
+            &[pat, V::I64(1_800_000_000_000)],
+        ) else {
+            panic!("format dispatch failed")
+        };
+        let Some(Some(V::Ref(h))) = r else {
+            panic!("format must return a non-null ref, got {r:?}")
+        };
+        let text = crate::jdk::sv(&vm, V::Ref(h))
+            .expect("format result must carry string content — a stub shell has none");
+        assert_eq!(text.len(), 4, "yyyy must render a 4-digit year, got {text:?}");
+        assert!(text.chars().all(|c| c.is_ascii_digit()), "yyyy must be digits, got {text:?}");
+    }
+
+    fn view_setvisibility_bisect_with_dex_instance_receiver() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LDexView;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let ih = vm.instantiate("LDexView;").expect("instance");
+        let args = [V::Ref(ih), V::I32(8)];
+        let cls = "Landroid/view/View;";
+        let nm = "setVisibility";
+        let sg = "(I)V";
+        let mut claimant = "none";
+        macro_rules! probe {
+            ($label:expr, $m:expr) => {
+                if claimant == "none" {
+                    if let Ok(Some(_)) = $m(&mut vm, cls, nm, sg, &args) {
+                        claimant = $label;
+                    }
+                }
+            };
+        }
+        probe!("universal", crate::jdk::universal);
+        probe!("math", crate::jdk::math::call);
+        probe!("lang", crate::jdk::lang::call);
+        probe!("util", crate::jdk::util::call);
+        probe!("text", crate::jdk::text::call);
+        probe!("collect", crate::jdk::collect::call);
+        probe!("io", crate::jdk::io::call);
+        probe!("time", crate::jdk::time::call);
+        probe!("android", crate::jdk::android::call);
+        eprintln!("[bisect] claimant={claimant}");
+        let r = crate::jdk::call(&mut vm, cls, nm, sg, &args);
+        assert!(matches!(r, Ok(Some(_))), "jdk::call must implement");
+        let vis = crate::jdk::pseudo_get(&vm, ih, crate::jdk::view::P_VIS);
+        assert_eq!(
+            vis,
+            Some(V::I32(8)),
+            "P_VIS must be 8 for instance receiver (claimant={claimant})"
+        );
+    }
+
+    #[test]
+    fn measured_dimension_width_zero_collapse_rejected_unless_exact_zero_spec() {
+        // Regression for the TIL width-collapse chain: once a view
+        // genuinely measures wide, a later setMeasuredDimension(0)
+        // from a degenerate re-measure pass must not store — the
+        // EXACTLY/0 passes in the solver re-measure chain otherwise
+        // cement the collapse. An EXACTLY-zero width spec is the one
+        // legitimate path to width zero.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let hv = crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let h = match hv {
+            V::Ref(h) => h,
+            _ => panic!("host view must be a ref"),
+        };
+        let setm = |vm: &mut Vm, w: i32, ht: i32| {
+            let args = [V::Ref(h), V::I32(w), V::I32(ht)];
+            let r = crate::jdk::call(vm, "Landroid/view/View;", "setMeasuredDimension", "(II)V", &args);
+            assert!(matches!(r, Ok(Some(_))), "setMeasuredDimension dispatch");
+        };
+        let width = |vm: &Vm| {
+            crate::jdk::pseudo_get(vm, h, crate::jdk::view::P_MEAS_W)
+                .map(|v| match v {
+                    V::I32(i) => i & 0x00FF_FFFF,
+                    _ => -1,
+                })
+                .unwrap_or(-1)
+        };
+        // Genuine large measurement first.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32 | 360));
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_HSPEC, V::I32(0x4000_0000u32 as i32 | 100));
+        setm(&mut vm, 360, 100);
+        assert_eq!(width(&vm), 360, "initial wide measure stores");
+        // Degenerate zero-width write under a NON-exactly-zero spec:
+        // rejected — width stays 360.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x8000_0000u32 as i32 | 304));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 360, "zero collapse must be rejected");
+        // Severe nonzero shrink also rejected.
+        setm(&mut vm, 12, 100);
+        assert_eq!(width(&vm), 360, "severe shrink must be rejected");
+        // Moderate shrink within the damper tolerance stores.
+        setm(&mut vm, 200, 100);
+        assert_eq!(width(&vm), 200, "moderate shrink stores");
+        // EXACTLY-zero spec: legitimate zero stores.
+        crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_WSPEC, V::I32(0x4000_0000u32 as i32));
+        setm(&mut vm, 0, 100);
+        assert_eq!(width(&vm), 0, "EXACTLY/0 spec zero is legitimate");
+    }
+
+    #[test]
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -14923,6 +15164,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn sparse_switch_large_resource_id_keys() {
+        // fossify Calculator fidelity probe: `when(view.id)` over R.id
+        // constants compiles to a sparse-switch with LARGE positive keys
+        // (0x7f090088..0x7f090091 for btn_0..btn_9). Verify a key in that
+        // range dispatches to its own case body, not the fall-through.
+        let key: i32 = 0x7f09008f;
+        let first: i32 = 0x7f090088;
+        let ncases = 10i32;
+        let mut insns: Vec<u16> = vec![
+            0x0014, // const v0,#+ (patched in units 1-2)
+            (key as u32 & 0xffff) as u16,
+            ((key as u32) >> 16) as u16,
+            0x002c, 0x0000, 0x0000, // sparse-switch v0,+X (patched)
+        ];
+        let switch_pos = 3u16;
+        let cases_start = insns.len();
+        for n in 0..ncases {
+            insns.push(0x0113); // const/16 v1,lit
+            insns.push((n as u16) + 1); // case n returns n+1
+            insns.push(0x010f); // return v1
+        }
+        let payload_pos = insns.len() as u16;
+        let delta = payload_pos - switch_pos;
+        insns[4] = delta;
+        insns[5] = 0;
+        insns.push(0x0200); // sparse-switch-payload ident
+        insns.push(ncases as u16); // size
+        for n in 0..ncases {
+            let k = (first + n) as u32;
+            insns.push((k & 0xffff) as u16);
+            insns.push((k >> 16) as u16);
+        }
+        for n in 0..ncases {
+            let case_unit = cases_start as i32 + (n * 3) - switch_pos as i32;
+            insns.push((case_unit as u32 & 0xffff) as u16);
+            insns.push(((case_unit as u32) >> 16) as u16);
+        }
+        let c = cls("LT;", vec![dir("f", 0, insns)]);
+        let (b, _ix) = build(&[c]);
+        let mut v = vm(b);
+        // key 0x7f09008f is first+7 → case index 7 → returns 8
+        assert_eq!(v.run("LT;", "f", &[]).unwrap(), Some(V::I32(8)));
+    }
+
     // AOT: values and exception behavior must match the interpreter
     // (design: run Android ref → interpreter → AOT, results identical).
 
@@ -15032,6 +15318,114 @@ mod tests {
             Some(V::Ref(0)),
             "null must round-trip"
         );
+    }
+
+    #[test]
+    fn aot_long_shift_arithmetic_matches_interpreter() {
+        // Differential reproducer for the BouncyCastle F2m modMultiply
+        // spin family: shl/shr/ushr-long over edge-case inputs (negative
+        // shift counts, counts >= 64, high-bit-set values) must produce
+        // bit-identical results in the interpreter and the compiled
+        // tier. The F2m inversion loop's termination depends on exact
+        // shift/bit semantics of negative-degree intermediates.
+        macro_rules! shiftm {
+            ($name:literal, $op:expr) => {
+                M {
+                    name: $name,
+                    ret: "J",
+                    params: &["J", "I"],
+                    is_virtual: false,
+                    regs: 6,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![
+                        $op,    // op-long v0, v3, v5
+                        0x0503, // BB=3 CC=5
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                }
+            };
+        }
+        let addm = M {
+            name: "ladd",
+            ret: "J",
+            params: &["J", "J"],
+            is_virtual: false,
+            regs: 6,
+            ins: 4,
+            outs: 0,
+            insns: vec![
+                0x009b, // add-long v0, v2, v4
+                0x0402, // BB=2 CC=4
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls(
+            "LT;",
+            vec![
+                shiftm!("lshl", 0x00a3u16),
+                shiftm!("lshr", 0x00a4u16),
+                shiftm!("lushr", 0x00a5u16),
+                addm,
+            ],
+        )]);
+        let mut v = vm(b);
+        let vals: [i64; 5] = [
+            0x123456789abcdef0u64 as i64,
+            -1,
+            i64::MIN,
+            0x5555555555555555,
+            3,
+        ];
+        let shifts: [i32; 8] = [0, 1, 31, 63, 64, 65, -1, -64];
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let interp = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    assert!(
+                        matches!(interp, Some(V::I64(_))),
+                        "{m} interp failed for {a}/{s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                let r = v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap();
+                assert_eq!(r, Some(V::I64(a.wrapping_add(c))), "interp ladd");
+            }
+        }
+        assert!(v.enable_aot() >= 4, "all four methods must compile");
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let got = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    let want = match m {
+                        "lshl" => a.wrapping_shl((s as u32) & 63),
+                        "lshr" => a.wrapping_shr((s as u32) & 63),
+                        _ => ((a as u64).wrapping_shr((s as u32) & 63)) as i64,
+                    };
+                    assert_eq!(
+                        got,
+                        Some(V::I64(want)),
+                        "aot {m} diverges for a={a:#x} s={s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                assert_eq!(
+                    v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap(),
+                    Some(V::I64(a.wrapping_add(c))),
+                    "aot ladd diverges"
+                );
+            }
+        }
     }
 
     #[test]
