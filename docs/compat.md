@@ -14424,3 +14424,17 @@ selection, notes-typing, notes-persist — 7/7 PASS. dexrt 302/302,
 framework 26/26. Also fixed a pseudo-slot collision on main
 (P_DIALOG_CANCELABLE/P_FRAG_VIEW_READY both MAX-5015 → renumbered
 to MAX-5070) flagged by the pseudo_slot_uniqueness integration test.
+
+## cont.504 — census regeneration on post-leak-fix main: no new units
+
+Regenerated the hot-method census (OVELO_MCOUNT, K-9 boot + onboarding
+nav, 500k invokes) on the leak-fixed HEAD: stub surface in the window
+is EMPTY (no unimplemented hot framework methods — the cont.451 closure
+still holds). Top entries: Object.getClass 57.7k (11.5%, host-fast-pathed),
+compose SlotWriter gapbuffer machinery 5.8k/3.6k/3.1k (guest dex code —
+not acceleratable host surface), the known KClass reflection cluster
+(getJClass 5.1k, isPrimitive 4.6k, getJavaObjectType 4.5k, getFullName
+2.1k) previously classified faithful. CONCLUSION: no new census-driven
+correctness units exist on current main; remaining census opportunity
+is performance-only and items stay as previously classified. Recorded
+per cont.327 procedure without reopening dismissed items.
