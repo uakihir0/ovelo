@@ -5236,3 +5236,19 @@ re-attribution.
 ||||||| a7ebd6c4
 
 cont.560b — THE DECISIVE SYNTHESIS (kp543): 230 call_builtin ENTERs for setVisibility vs only 6 arm hits. BUT arm print requires nv=V::I32 — pseudo_set runs regardless of type — so visibility may be set far more often than 6 (arg-type variance). NEW UNIFYING THEORY: visibility MECHANISM WORKS (P_VIS gets set — mechanism proven by unit test + arm hits) but RENDERING IGNORES P_VIS — remember cont.548: gfx.rs has zero visibility logic and drawing was assumed dex-driven — BUT the actual screen compositing is host-side — the host render traversal that walks the view tree to paint pixels must skip GONE views and probably doesn't. VERIFY NEXT: find the host render/paint traversal (probably in ovelo-cli or ovelo-framework GuestUi — the compositor that walks children and replays CanvasOps) and check whether it consults P_VIS — if not, THAT is the overlay leaf — one-line-family fix with massive payoff (overlays hide, gone views vanish, artifacts clear across all apps). Also still open: why 224/230 entries don't produce arm hits — check whether intermediate retries (receiver-restricted or exact-owner) return early, or whether nv type variance explains it — lower priority now. All merged 303/303.
+
+## cont.564 — 2026-12-07 host visibility convergence + render-path visibility audit
+
+- Render-path audit answering cont.560b's theory: the host compositor DOES
+  respect visibility — widget.rs group draw skips `self.view.visibility != 0`
+  and per-child `ch.visibility() != 0`. The divergence is not render-blindness
+  but STATE divergence: the compositor reads the host visibility FIELD, while
+  VM-internal writers (update_adapter_empty_state, inflation attrs, the
+  view.rs arm for classes outside the bridged ten) write only P_VIS. Fix:
+  per-tick convergence in the pump loop pushes authoritative dex P_VIS into
+  the host tree (c285dacf). Also fixed the short-circuit to require host-side
+  agreement (978d8dfe, review finding).
+- fossify contacts post-vissync: visually UNCHANGED — grey overlap boxes,
+  wrong FAB theming persist. Confirms those artifacts are NOT
+  visibility-divergence — measure-collapse (resolution leaf) remains the
+  attribution, consistent with parallel's prime suspect.
