@@ -23842,4 +23842,21 @@ mod tests {
         assert_eq!(pseudo_get(&vm, rect, P_RECT_R), Some(V::I32(411)));
         assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
+    #[test]
+    fn child_spec_match_parent_injects_exactness_under_at_most() {
+        // Regression pin for the measure-collapse root fix (cont.597):
+        // a match_parent child of an AT_MOST parent measures EXACTLY at
+        // the offered size — the exactness the solver would impose.
+        let at_most_304: i32 = (2 << 30) | 304;
+        let spec = child_measure_spec(at_most_304, 0, -1);
+        assert_eq!(spec as u32 & 0xC000_0000, 0x4000_0000, "mode EXACTLY");
+        assert_eq!(spec & 0x3FFF_FFFF, 304, "size = offer");
+        // wrap_content still measures AT_MOST (content-driven).
+        let wrap = child_measure_spec(at_most_304, 0, -2);
+        assert_eq!(wrap as u32 & 0xC000_0000, 0x8000_0000);
+        // padding reduces the offer.
+        let padded = child_measure_spec(at_most_304, 24, -1);
+        assert_eq!(padded & 0x3FFF_FFFF, 280);
+    }
+
 }
