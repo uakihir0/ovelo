@@ -659,6 +659,9 @@ extern "C" fn sh_pthread_create(
     entry: usize,
     arg: usize,
 ) -> i32 {
+    if crate::dbg_flag("OVELO_NCALL") {
+        eprintln!("[ncall] pthread-create entry={entry:#x} arg={arg:#x}");
+    }
     extern "C" {
         fn pthread_create(
             t: *mut c_void,
