@@ -1829,7 +1829,13 @@ impl GuestUi {
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
         vm.sweep_popup_frames();
         vm.sync_decor_frames(self.root.w, self.root.h);
-        self.pump_gl_frames(vm, activity);
+        // OVELO_NOPUMP — leak-bisect switch (cont.501): skip the per-frame
+        // capture/ops/replay pipeline entirely so the counting-allocator
+        // census can isolate whether the linear b32/b256 pair leak lives
+        // in the draw pipeline or in the surrounding host frame loop.
+        if !dbg_flag("OVELO_NOPUMP") {
+            self.pump_gl_frames(vm, activity);
+        }
         let Some(root) = vm
             .legacy_actionbar_decor(activity)
             .or_else(|| vm.activity_content(activity))
