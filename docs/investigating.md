@@ -4522,3 +4522,32 @@ shifting nothing logically but if schema equality iterates field COUNT
 from the schema and reads by offset, a mismatched offset map breaks
 reads. The objeq-dispatch instrumentation shows wq3 NEVER appears —
 decisive test whether nested invoke even reaches the retry path.
+
+cont.496 (mtrace attribution dead end resolved + refined equality state):
+mtrace prints the METHODREF OWNER not the resolved implementation, so
+"Lde6;.i: 9 / Lve4;.i: 0" does NOT mean schema equality fails to dispatch
+— invoke-interface de6.i would print de6 even when ve4.i executes.
+RSLVDBG shows NO de6 resolution misses, so resolution succeeds and
+ve4.i very likely DOES run. Therefore the keyset inequality is a genuine
+CONTENT comparison failure inside ve4.i, not a dispatch failure.
+Current equality semantics (committed 0f3b670d): same-handle dex
+instances -> identity true; distinct dex instances -> defer to dex
+dispatch. Verified: wrapper double-registration throw GONE; keyset
+equality still fails (3 cannot-encrypt). Next leaves in priority order:
+(a) the keyset key_ repeated field is a protobuf internal list — check
+whether its equality resolves to dex or host AbstractList, and whether
+element comparison reaches kr3 keys' dex equals (eqdbg lines for kr3
+appeared in eq4 — but those may be top-level only); (b) ByteString
+(value_ field) content equality — dex class with equals override —
+verify dex ByteString.equals executes and compares byte content
+correctly in ovelo (UTF-16/surrogate irrelevant here — raw bytes);
+(c) string fields typeUrl — host string equality known-good;
+(d) instrument ve4.i directly: it's dex — add temporary trace prints
+inside the interpreter for ln7.i unsafe reads during ve4.i execution —
+compare the OFFSETS read against the schema's compiled field offsets —
+the unsafe offset keying (canonical field ids) must agree between
+write-time (generated builder) and read-time (schema equality) or
+garbage/default values compare unequal. FASTEST probe: eqdbg already
+dumps both operands — extend it to recurse one level into ref fields
+so the keyData comparison values become visible at the keyset equality
+moment.
