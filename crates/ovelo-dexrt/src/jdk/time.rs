@@ -159,7 +159,17 @@ pub(crate) fn tz_offset_for(vm: &Vm, obj_h: u32, at_ms: i64) -> i64 {
 
 /// Allocate the host-default TimeZone object.
 pub(crate) fn host_zone(vm: &mut Vm) -> V {
-    let id = host_tz_id(now_ms());
+    // Fixed-offset id rather than the IANA/abbreviation name: desugared
+    // java.time (j$) ships without its tzdb in every apk we scanned, so
+    // ZoneId.systemDefault() died with "Unknown time-zone ID" for any
+    // real zone name (wikipedia worker threads). GMT±HH:MM ids parse
+    // without the database, and the java.util side stays DST-correct
+    // because host-zone offsets resolve live through libc regardless
+    // of the label.
+    let off = host_tz_offset_ms(now_ms());
+    let sign = if off < 0 { '-' } else { '+' };
+    let a = off.abs();
+    let id = format!("GMT{}{:02}:{:02}", sign, a / 3_600_000, (a % 3_600_000) / 60_000);
     let z = host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id));
     if let V::Ref(zh) = z {
         pseudo_set(vm, zh, P_TZ_HOST, V::I32(1));
