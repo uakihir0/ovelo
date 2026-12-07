@@ -154,9 +154,15 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
     // Unit-preserving decode: valid surrogate pairs combine into their
     // scalar; ISOLATED surrogates — legal in dex strings, used by
     // protobuf-lite info strings as 0xD800 continuation markers — map to
-    // the private-use area 0xE000..=0xE7FF so the unit survives the
-    // UTF-8 round trip. `from_utf16_lossy` would smash them all to
-    // U+FFFD, silently corrupting the schema decode arithmetic.
+    // the plane-15 private-use area 0xF0000..=0xF07FF so the unit
+    // survives the UTF-8 round trip. `from_utf16_lossy` would smash them
+    // all to U+FFFD, silently corrupting the schema decode arithmetic.
+    // Plane-15 PUA rather than the BMP PUA 0xE000..=0xE7FF: those BMP
+    // code points are expressible as single UTF-16 units, so escaping
+    // there made genuine private-use characters in app strings
+    // indistinguishable from escaped surrogates and corrupted them at
+    // the utf16_units reversal boundary. Nothing in the UTF-16 world can
+    // produce a plane-15 scalar as one unit, so the range never collides.
     let mut out = String::with_capacity(units.len());
     let mut i = 0;
     while i < units.len() {
@@ -173,10 +179,10 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
                 }
             }
             // isolated high surrogate
-            out.push(char::from_u32(0xE000 + (u as u32 - 0xD800)).unwrap());
+            out.push(char::from_u32(0xF0000 + (u as u32 - 0xD800)).unwrap());
         } else if (0xDC00..0xE000).contains(&u) {
             // isolated low surrogate
-            out.push(char::from_u32(0xE000 + (u as u32 - 0xD800)).unwrap());
+            out.push(char::from_u32(0xF0000 + (u as u32 - 0xD800)).unwrap());
         } else if let Some(ch) = char::from_u32(u as u32) {
             out.push(ch);
         }
@@ -193,8 +199,8 @@ pub fn utf16_units(s: &str) -> Vec<u16> {
     let mut out = Vec::new();
     for ch in s.chars() {
         let c = ch as u32;
-        if (0xE000..=0xE7FF).contains(&c) {
-            out.push((c - 0xE000 + 0xD800) as u16);
+        if (0xF0000..=0xF07FF).contains(&c) {
+            out.push((c - 0xF0000 + 0xD800) as u16);
         } else {
             let mut buf = [0u16; 2];
             out.extend_from_slice(ch.encode_utf16(&mut buf));
