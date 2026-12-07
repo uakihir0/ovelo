@@ -16418,3 +16418,25 @@ same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
 performRecompose becomes nonzero under snapfast, the break is confirmed
 in the dex record-chain/merge/read-observation path rather than in
 scheduling machinery, and the root fix belongs there.
+
+### cont.577 — snapfast bisect null result; the missing link is SnapshotStateObserver notification dispatch
+SNAPFAST=1 typing probe (/tmp/k9snapfast.log): identical counts to the
+non-snapfast run — performRecompose still 0. NULL RESULT IS EXPECTED
+and uninformative for this leaf: snapfast only bypasses the READ path
+(it actively starves read-observation per its own design comment), so
+it cannot repair write→recomposer delivery. Abandoned as evidence.
+
+Refined mechanism model for continuation: the piece connecting global
+write notifications to recompose-pending marking in compose is
+`SnapshotStateObserver` (dex has `SnapshotStateObserver$ObservedScopeMap`):
+composition scopes register reads into it via `observeReads` (165 hits —
+active), and when a written state was previously observed it must fire
+the scope invalidation callback which marks the recomposer pending.
+Since `observeReads` runs but `markRecomposePending` never fires, the
+break is inside the write→SnapshotStateObserver notification delivery
+OR inside the observer's dispatch loop. Next experiment: extract the
+observer's dispatch method names from the dex (strings around
+SnapshotStateObserver: notify/clear/send/drain variants) and check
+whether the observer ever RECEIVES a write notification at all — if
+never, the registration of the observer with the snapshot machinery is
+the leaf; if it receives but doesn't dispatch, the loop is the leaf.
