@@ -5350,3 +5350,23 @@ NEXT: diff the kser fastpath string/key consumption against the dex lexer
 state machine for a small reproducible input — entry.json is publicly
 available and tiny; a unit test feeding it through both paths would pin
 the divergence exactly.
+
+## cont.568 — 2026-12-07 kser bisect: lexer attribution established
+
+Traceresults (OVELO_KSER_TRACE — counts key consumption per lexer):
+- StringJsonLexer fastpath: used ONLY for small repo-config jsons (36 invocations,
+  keys like en-US/F-Droid descriptions) — WORKING, not implicated.
+- ReaderJsonLexer fastpath: handles BOTH entry.json AND the 76MB big index
+  (55500+ key invocations in 75s — deep into packages). The deterministic
+  entry.json diff5-sha256 loss lives in the STREAMING lexer fastpath
+  (consume_key_string_fast / indexOf / substring), NOT the string lexer.
+- With full fastpaths the big-index parse ADVANCES deep (55k keys) before
+  failing — errors seen across runs/configs: promoGraphic 'has no size',
+  CategoryV2 'name' missing at $.repo., check-cast Mirror->Map. Variance
+  across configs is explained, but same-config determinism is being tested.
+- NOKEY (dex key consumption) lets entry.json parse correctly — the big
+  index download completes (byte-exact sha256-named cache file) — but the
+  big-index parse still corrupts later — pointing at a SECOND bug in the
+  streaming value-string path (indexOf/substring fastpaths or refill).
+NEXT: same-config determinism test (3 consecutive full-fastpath probes);
+then bisect indexOf/substring fastpaths on the streaming lexer.

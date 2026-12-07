@@ -402,6 +402,13 @@ fn invoke_lexer_exact(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) ->
 /// F-Droid routinely cross chunks, so falling back for them re-scans the
 /// whole string one interpreted character at a time.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 || n % 500 == 0 {
+            eprintln!("ksertrace stream-key n={}", n);
+        }
+    }
     // OVELO_KSER_NOKEY bisects the entry.json corruption: delegates key
     // consumption to the dex implementation while keeping the other fast
     // paths — the failure signature (a lost field mid-document) points at
@@ -734,6 +741,13 @@ fn string_lexer_dex_or_throw(
 }
 
 fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 || n % 500 == 0 {
+            eprintln!("ksertrace string-key n={}", n);
+        }
+    }
     if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
         return None;
     }
@@ -761,6 +775,16 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
             .map(|s| jdynstr(vm, &s))
             .unwrap_or(V::Ref(0))
     };
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        if let V::Ref(r) = out {
+            if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
+                eprintln!(
+                    "ksertrace skey entry={} end_java={} end_byte={} key=<{}>",
+                    entry, scan.end_java, scan.end_byte, t
+                );
+            }
+        }
+    }
     mark_slexer_pos(vm, h, scan.end_java, scan.end_byte);
     Some(out)
 }
