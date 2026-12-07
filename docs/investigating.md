@@ -4726,3 +4726,27 @@ size read as 0 — instrumentation in the Arrays fast path);
 (3) examine whether the generated-side ByteString is a LAZY protobuf
 ByteString subclass whose content lives in a different field — compare
 cb0's class hierarchy for lazy variants in this dex.
+
+cont.505 (SOLVED — keyset equality root cause was byte-array sign
+representation): the equality machinery was correct end-to-end; the
+VALUES differed. Generated-side key material stored bytes sign-extended
+(dex aput-byte semantics: 0xffffffcc) while the parse side stored them
+zero-masked (host stream copies: 0xcc). Protobuf ByteString content
+equality compares elements numerically — every byte >= 0x80 mismatched.
+Fixed by canonicalizing aget-byte reads to signed-byte form (the dex
+contract) plus byte-aware Arrays.equals0. cannot-encrypt dropped to
+zero instantly.
+
+cont.506 (SOLVED — AES/ECB/NoPadding fell through to padded CBC):
+Tink's CMAC subkey derivation encrypts one zero block through ECB —
+the padded-CBC fallback dropped the input (no IV present) and the
+derivation threw "value must be a block". Implemented block-accurate
+ECB/CBC with NoPadding/PKCS7 semantics. Fresh-install chompass now
+completes its ENTIRE crypto initialization chain: keystore round-trip,
+keyset self-test (serialize/encrypt/decrypt/parse/compare), CMAC key
+derivation, AES-GCM master-key operations — zero crypto exceptions.
+(The tag-mismatch seen once was stale pre-fix data; wiping the app
+data and reinstalling confirmed.) Remaining chompass leaf: androidx
+DataStore FileNotFoundException handling on first run (the datastore
+should produce defaults but the background task fails) plus the
+compose draw leaf shared with Wikipedia/NewPipe.
