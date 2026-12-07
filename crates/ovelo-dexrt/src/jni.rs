@@ -44,6 +44,8 @@ extern "C" {
     fn pthread_mutex_unlock(m: *mut c_void) -> i32;
     fn pthread_mutexattr_init(a: *mut c_void) -> i32;
     fn pthread_mutexattr_settype(a: *mut c_void, t: i32) -> i32;
+    #[cfg(target_os = "macos")]
+    fn pthread_mutexattr_setpolicy_np(a: *mut c_void, policy: i32) -> i32;
 }
 
 // pthread_mutex_t is 64 bytes on macOS; 128 leaves room for other Unix.
@@ -72,6 +74,15 @@ fn vm_mtx() -> *mut c_void {
         let a = std::ptr::addr_of_mut!(MUTEX_ATTR_STORAGE) as *mut c_void;
         pthread_mutexattr_init(a);
         pthread_mutexattr_settype(a, MUTEX_TYPE_RECURSIVE);
+        // FIFO ordering is load-bearing once JNI offload is active: the
+        // default FIRSTFIT policy lets the interpreter barge ahead of a
+        // queued waiter on every release, so an env callback from the
+        // offload worker starves forever in __psynch_mutexwait (kp476/477
+        // — worker x0 exactly matched vm_mtx while the interpreter spun
+        // at 100% cpu). FAIRSHARE hands the mutex directly to the first
+        // queued waiter on unlock — the worker is guaranteed its window.
+        #[cfg(target_os = "macos")]
+        pthread_mutexattr_setpolicy_np(a, 1);
         let m = std::ptr::addr_of_mut!(MUTEX_STORAGE) as *mut c_void;
         pthread_mutex_init(m, a);
         VM_MTX.store(m as usize, std::sync::atomic::Ordering::Release);
