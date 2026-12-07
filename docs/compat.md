@@ -15493,6 +15493,30 @@ growth from the cont.492 lane is gone (upstream's CharSequence identity
 fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
 but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
 
+## cont.530 — census stub surface EMPTY across all five store apps; getWindowToken implemented (dexrt 313)
+
+Regenerated the boot census on current main (post cont.524-528 fixes):
+**zero `[stub-shell]` hits in all five apps** (tasks.org, Material Files,
+sudoku, calendar, voicerecorder) — the census-driven defect-mining campaign
+that started at cont.522 has exhausted the boot-visible unimplemented
+surface. The hottest-methods table is now dominated by legitimately-hot
+implemented fast paths (`Object.getClass` ×396k goes through the lib.rs
+accelerated dispatch) and tasks.org's room/cursor boot work — performance
+territory, not correctness defects.
+
+Final census item implemented in this push: `getWindowToken`/
+`getApplicationWindowToken` — pre-fix stub answered a fresh contentless
+shell per call (no identity stability). Now faithful: hierarchy members
+share the window's token, memoized as a host Binder on the root ancestor
+(P_WINDOW_TOKEN = MAX-926, a verified-free pseudo slot — the collision
+class from cont.521 is checked with a repo-wide scan before allocation).
+Regression pin `window_token_is_stable_and_shared_within_a_window` asserts
+non-null + cross-call stability + parent/child sharing (the stub failed
+stability by construction). dexrt **313/313**, framework 26/26.
+
+Behavioral risk noted: non-null tokens activate latent guest paths
+(IME/popup window-identity checks) — gates re-running against this change.
+
 ### Residual seeds closed (cont.544) — catalog 51/55 clean
 
 ParsePosition/FieldPosition accessors (host arms reading the OBJ-layout
@@ -15536,3 +15560,37 @@ type-erased interface boundary) producing null upstream. Next probe:
 bytecode-read FastAdapter.recursive/SelectExtension$5.apply to identify
 the exact variable source — the instrumentation question is now
 narrow enough for static analysis to replace probing.
+
+## cont.531 — media-store scan duration fidelity: m4a/mp4 container parsing in db.rs (dexrt 314)
+
+Static audit follow-up to the recording chain work: db.rs `audio_duration_ms`
+(the MediaStore scan duration column) only parsed WAV inside a 4K header
+window and fell back to a 128kbps bitrate heuristic for everything else —
+the same 13808-byte recording that `MediaMetadataRetriever` correctly read as
+29952ms scanned as ~863ms into media rows. Apps reading durations from the
+media cursor (the common case for players) saw garbage. Fixed: full-file
+container parse first, sharing android.rs's wav/mp4 walkers (now pub(crate));
+the bitrate heuristic survives only as the last-ditch fallback for
+unparseable formats. Failing-first test
+`media_scan_duration_reads_mp4_container_not_bitrate_guess` — pre-fix the
+heuristic answers ~11ms for the synthetic file, post-fix the exact
+mvhd-derived 30037ms. dexrt **314/314**.
+
+## cont.532 — calendar day-view glyph overlap narrowed: advance-width failure hypothesis + empty day-grid observation
+
+Re-inspection of docs/captures/calendar-day-view.png with fresh eyes: the
+title reads "December 9 (?)" where the parenthesized day-of-week span renders
+as 2-3 glyphs **superimposed at one x position** — the signature of a
+glyph-advance failure (every glyph advancing 0px piles them at the same
+origin), not a text-content bug. The rest of the title ("December 9 (") uses
+the default typeface correctly, so the failure is specific to whatever
+typeface span fossify applies to the weekday portion — plausibly a
+`Typeface.create`/font-family resolution gap feeding zeroed advance widths.
+Narrowed hypothesis for whoever picks up the cosmetic pass; not DateFormat-
+or content-related (the parens content IS the weekday abbreviation).
+
+Second observation in the same capture: the day-view body renders empty
+except a small circle at vertical center — real Android shows the hourly
+grid lines even with zero events. Missing-grid is either a custom-view
+canvas fidelity gap or a measure/visibility leaf; uninvestigated, documented
+here so it does not get lost behind the cosmetic title item.

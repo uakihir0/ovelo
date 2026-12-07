@@ -208,6 +208,20 @@ that matter for most investigations:
   then handles the method); the real census signal is `[stub]` lines.
 - `OVELO_TOUCHDBG=1` — touch hit-testing and dispatch; `ote=false` /
   `unhandled` lines on clicks that reach composition are often noise.
+  KEY DIAGNOSTIC: a tap shows `a0 hit <view>` (DOWN lands) but no
+  matching `a1 hit` line and no `onclick invoke` — the gesture was
+  consumed mid-sequence. Check for `outside tap dismiss popup` lines:
+  anything mounted through the popup-root mechanism modally consumes
+  outside touches (the cont.527 notification-hijack class, now fixed
+  for `Landroid/app/Notification;` owners — other popup types still
+  consume by design).
+- `OVELO_METHDBG=<names>` — dex invoke tracer, comma-separated
+  substrings matched against the method NAME only (not the class).
+  `OVELO_METHDBG=MediaRecorder` matches nothing; use
+  `start,stop,prepare` and grep the printed full signature.
+- `OVELO_MEDIADBG=1` — MediaMetadataRetriever/MediaRecorder path
+  resolution and audio-parse results (setDataSource uri→guest-path,
+  extractMetadata key/ms).
 - `OVELO_INVDBG=1` — first-40 method-entry trace at startup.
 - `OVELO_CORDBG` / `OVELO_APPDBG` — coroutine machinery / K-9 app
   navigation tracing.

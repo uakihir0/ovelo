@@ -379,6 +379,10 @@ pub const P_BGRES: u32 = 0xFFFD_FFE0;
 /// Live object passed to `setBackground` — gradient/color drawables
 /// contribute their current color to the host-rendered background.
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
+/// Memoized window token (host Binder) keyed on the window's root view —
+/// every descendant answers the same object, like real Android where the
+/// token identifies the window, not the view.
+pub const P_WINDOW_TOKEN: u32 = u32::MAX - 926;
 /// Fixed geometry for window-like overlays (toasts) — re-applied
 /// per sweep because the hosting parent re-lays the attached root out.
 pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
@@ -6527,6 +6531,30 @@ pub(crate) fn call(
                 });
                 Some(Some(materialized.unwrap_or(V::Ref(0))))
             }
+        }
+        // Window token: null on real Android only when the view is not
+        // attached. Hierarchy members share the window's token — memoize
+        // one Binder on the root ancestor so every descendant answers the
+        // same object (sudoku census hit; guests null-check this before
+        // popup/IME work). The pre-fix shell passed non-null checks with
+        // no identity stability — a fresh object per call.
+        "getWindowToken" | "getApplicationWindowToken" => {
+            let mut root = this;
+            for _ in 0..64 {
+                match pseudo_get(vm, root, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != root => root = p,
+                    _ => break,
+                }
+            }
+            let token = match pseudo_get(vm, root, P_WINDOW_TOKEN) {
+                Some(t @ V::Ref(h)) if h != 0 => t,
+                _ => {
+                    let t = host(vm, "Landroid/os/Binder;", HostState::Empty);
+                    pseudo_set(vm, root, P_WINDOW_TOKEN, t);
+                    t
+                }
+            };
+            Some(Some(token))
         }
         // Views here carry no scroll/scale/rotation transform, so the
         // faithful matrix is identity — which is exactly what a fresh
@@ -22206,6 +22234,33 @@ mod tests {
             matches!(id, Some(Some(V::I32(1)))),
             "an untransformed view's matrix must read as identity, got {id:?}"
         );
+    }
+
+    // Regression pin for the getWindowToken census unit: the window token
+    // must be non-null for hierarchy members, stable across calls, and
+    // SHARED by every view in the same window (real Android semantics —
+    // the token identifies the window). Pre-fix the stub answered a fresh
+    // contentless shell per call, failing every one of these.
+    #[test]
+    fn window_token_is_stable_and_shared_within_a_window() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        let sig = "()Landroid/os/IBinder;";
+        let get = |vm: &mut Vm, v: u32| {
+            let Ok(r) = crate::jdk::call(vm, "Landroid/view/View;", "getWindowToken", sig, &[V::Ref(v)])
+            else {
+                panic!("getWindowToken dispatch failed")
+            };
+            r
+        };
+        let Some(Some(V::Ref(t1))) = get(&mut vm, child) else { panic!("token must be a ref") };
+        assert!(t1 != 0, "attached view must have a non-null window token");
+        let Some(Some(V::Ref(t2))) = get(&mut vm, child) else { panic!("token must be a ref") };
+        assert_eq!(t1, t2, "token must be stable across calls");
+        let Some(Some(V::Ref(tp))) = get(&mut vm, parent) else { panic!("token must be a ref") };
+        assert_eq!(t1, tp, "child and parent in one window must share the token");
     }
 
     // Failing-first regression for cont.525: voicerecorder's

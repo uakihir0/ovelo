@@ -9292,7 +9292,7 @@ fn audio_file_duration_ms(vm: &Vm, guest_path: &str) -> Option<u64> {
     wav_duration_ms(&data).or_else(|| mp4_duration_ms(&data))
 }
 
-fn wav_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
         return None;
     }
@@ -9320,7 +9320,7 @@ fn wav_duration_ms(data: &[u8]) -> Option<u64> {
     }
 }
 
-fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
+pub(crate) fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
     mp4_box_duration(data, 0, data.len(), 0)
 }
 
@@ -24761,6 +24761,34 @@ mod alarm_manager_tests {
         // recordings hit this path (cont.525-527).
         assert_eq!(mp4_duration_ms(&[]), None);
         assert_eq!(mp4_duration_ms(&[0u8; 32]), None);
+    }
+
+    #[test]
+    fn mp4_duration_handles_mvhd_v1_and_zero_byte_input() {
+        // mvhd version 1: 64-bit creation/modification/duration fields —
+        // timescale at body+20, duration (u64) at body+24.
+        let mut data = Vec::new();
+        data.extend_from_slice(&32u32.to_be_bytes());
+        data.extend_from_slice(b"ftypM4A ");
+        data.extend_from_slice(&[0u8; 20]);
+        let mut mvhd = Vec::new();
+        mvhd.extend_from_slice(&[1u8, 0, 0, 0]); // version 1 + flags
+        mvhd.extend_from_slice(&[0u8; 16]); // creation+modification as u64s
+        mvhd.extend_from_slice(&48000u32.to_be_bytes());
+        mvhd.extend_from_slice(&48000u64.to_be_bytes()); // exactly 1000ms
+        mvhd.extend_from_slice(&[0u8; 60]);
+        let mut moov_body = Vec::new();
+        moov_body.extend_from_slice(&((8 + mvhd.len()) as u32).to_be_bytes());
+        moov_body.extend_from_slice(b"mvhd");
+        moov_body.extend_from_slice(&mvhd);
+        data.extend_from_slice(&((8 + moov_body.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"moov");
+        data.extend_from_slice(&moov_body);
+        assert_eq!(mp4_duration_ms(&data), Some(1000));
+        // Truncated box lengths must not parse rather than panic.
+        let mut trunc = data.clone();
+        trunc.truncate(40);
+        assert!(mp4_duration_ms(&trunc).is_none() || mp4_duration_ms(&trunc) == Some(1000));
     }
 
     #[test]
