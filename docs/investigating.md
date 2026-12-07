@@ -5019,3 +5019,13 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
 - Infra note: the sweep crop rectangle (550,60,1050,830 on the 1600x1200
   capture) includes desktop/simulator background — variance numbers are only
   meaningful comparatively; verify borderline cases visually.
+
+## cont.522 — 2026-12-07 F-Droid first-run dialog blocks feed behind it
+
+- Clean-environment probe shows F-Droid rendering its own first-run modal
+  ("New F-Droid changed app hiding … Review settings") over the
+  Discover/Search/My-apps scaffold. This is correct app behavior — on a real
+  device the user taps it away. Any feed-population verification must first
+  dismiss this dialog (click at the scrim or the button), otherwise the
+  app appears "stuck on blank lavender" even when the worker chain is fine.
+  Re-examine earlier fresh-sync conclusions with this in mind.
