@@ -15155,3 +15155,35 @@ lane owns — expect this gate to be suite-flaky until the starvation
 leaf lands, stable after. Detector and script are exonerated: same
 script, same detector, same binary pass standalone. framework 26/26,
 dexrt 303/303 green throughout.
+
+## cont.515 — cross-app boot census: anomaly hypothesis killed with evidence, stub surface dry everywhere
+
+`tools/boot-census.sh 75` across tasks.org / Material Files / opensudoku /
+fossify calendar / voicerecorder (MCOUNT+STUBDBG, no input):
+
+- **Stub surface: empty in all five apps at boot** — zero `[stub]` lines.
+  The implementable-stub census is dry everywhere, not just K-9.
+- fossify calendar/voicerecorder/sudoku never reach even one 500k-invoke
+  MCOUNT dump in 75s — they boot to near-idle quickly. Healthy.
+- tasks.org is cursor-heavy at first glance (getClass 335k,
+  throwIfClosed 150k, getColumnCount 239k cumulative across 75s) which
+  suggested an idle re-query loop. **Hypothesis killed by two
+  experiments**: (1) TRACE_THROW counts are byte-identical across runs
+  (AbortFlowException 172, JobCancellationException 129,
+  LeftCompositionCancellationException 39 in both `REDRIVE=1` and
+  `OVELO_COMPOSE_REDRIVE=0` boots) — deterministic boot-sequence control
+  flow, not a time-dependent loop; (2) all 172 AbortFlowException throws
+  sit in the first half of the log (last at line 554/1120) — boot-phase
+  composition churn (screens initializing, collectors legitimately
+  cancelled and restarted as composables enter/leave during startup),
+  with WorkManager setup still progressing at window end. The cursor
+  work is proportional to rows read (13.7k row-steps × ~16 columns ≈
+  226k column reads) and grows only while boot work continues. The
+  compose re-drive machinery is exonerated (`REDRIVE=0` identical).
+- What remains genuinely anomalous and deferred: K-9's
+  ForgottenCoroutineScopeException (cont.512) — that one fires in a
+  POST-boot user-triggered context (autodiscovery after typing), unlike
+  the boot-phase control flow exonerated here.
+
+No implementable census unit exposed this cycle; the census tooling is
+now automated for future sweeps.
