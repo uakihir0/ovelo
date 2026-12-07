@@ -5029,3 +5029,21 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
   dismiss this dialog (click at the scrim or the button), otherwise the
   app appears "stuck on blank lavender" even when the worker chain is fine.
   Re-examine earlier fresh-sync conclusions with this in mind.
+
+## cont.523 — 2026-12-07 tictactoe null-pc call in native lib; chompass xz is DI-gated
+
+- com.emmanuelmess.tictactoe: reproducible `[segv-null] pc=0x0` — guest
+  native code calls a null function pointer (lr inside the ovelo binary).
+  The mach exception handler catches it so the host survives, but the app
+  dies. This is a native-ABI completeness gap (unresolved import or null
+  vtable), same deferred family as the GL work; recorded, not pursued
+  further this round.
+- chompass ViewModel leaf decoded: `Lxz;` has exactly ONE constructor
+  `(Lqb6;)V` — no no-arg ctor exists even in the real app. `da1.h0` is the
+  reflection fallback factory (getDeclaredConstructor(null) + newInstance)
+  and can NEVER succeed for xz — on a real device a factory that injects
+  qb6 must have run instead. The failure means the real factory chain
+  (probably a kotlin/DI delegate) never produced the view model before the
+  fallback fired. Not a simple reflection bug; the qb6-injecting factory
+  path is the investigation target. Also note h0 passes NULL (const/4 0)
+  as the parameter array — the runtime already treats that as empty.
