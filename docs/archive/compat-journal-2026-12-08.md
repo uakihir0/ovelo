@@ -16098,3 +16098,26 @@ boot-phase flaky per cont.552/553). Remains parallel-lane-owned
 (fragment lifecycle / measure — their cont.619-627 active area).
 Probe artifacts: /tmp/vr-t1.png (Recorder tab selected, content empty),
 /tmp/vr-fresh.png (fresh-state boot, same symptom).
+
+### cont.561 — interaction census unit 5: calendar navigation surface
+
+The calendar date-navigation probe surfaces its own distinct population:
+- `ViewParent.onStartNestedScroll` 8 → 0 (AOSP default: parents don't
+  join nested scroll)
+- `ViewGroup.getLayoutTransition` 8 → 0 (null unless set — real null,
+  not a shell object passing guest null-checks)
+- `getImportantForAutofill` 5 → 0 (AUTO)
+- `MarginLayoutParams.getMarginStart/End` 4+4 → 0 (relative margins
+  unset fall back to absolute left/right, read from the guest lp object)
+- `findOnBackInvokedDispatcher` 2 → 0 (null pre-opt-in)
+
+Regression coverage: `calendar_interaction_census_surface` — null
+transition, autofill auto, no nested scroll, null dispatcher. dexrt
+328/328. Residual surface is one-hit marginals (getOutlineProvider,
+getDisplay). The getInsetsController arm addition rides along from the
+cont.559 tail.
+
+Campaign status: 5 apps probed (K-9/sudoku/notes/vr/calendar), each
+surfaced a disjoint population; the technique is documented in cont.559.
+Remaining un-probed verified flows: Material Files (frozen leaf on
+listing interaction), tasks.org.
