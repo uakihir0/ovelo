@@ -429,6 +429,8 @@ const P_INPUT_TYPE: u32 = u32::MAX - 964;
 const P_SYSUI_VIS: u32 = u32::MAX - 965;
 const P_LONGCLICKABLE: u32 = u32::MAX - 966;
 const P_PAINT_FLAGS: u32 = u32::MAX - 967;
+const P_DISPLAY_REF: u32 = u32::MAX - 983;
+const P_TEXT_COLORSL: u32 = u32::MAX - 984;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -6692,6 +6694,36 @@ pub(crate) fn call(
                 .or_else(|| attr_find(vm, this, "imeOptions").map(i32v))
                 .unwrap_or(0),
         ))),
+        // Census-campaign residual tail (cont.565) — one-hit marginals
+        // with faithful defaults:
+        "getOutlineProvider" => Some(Some(V::Ref(0))), // null unless set
+        "getDisplay" => {
+            // Non-null display shell — guests null-check it; metrics
+            // queries on the shell hit their own faithful paths.
+            let d = match pseudo_get(vm, this, P_DISPLAY_REF) {
+                Some(v) => v,
+                None => {
+                    let d = host(vm, "Landroid/view/Display;", HostState::Empty);
+                    pseudo_set(vm, this, P_DISPLAY_REF, d);
+                    d
+                }
+            };
+            Some(Some(d))
+        }
+        "getTextColors" => {
+            // Default text color as a real ColorStateList-valued host
+            // object — a shell array/object here breaks guests that read
+            // the default color out of it.
+            let csl = match pseudo_get(vm, this, P_TEXT_COLORSL) {
+                Some(v) => v,
+                None => {
+                    let c = host(vm, "Landroid/content/res/ColorStateList;", HostState::Empty);
+                    pseudo_set(vm, this, P_TEXT_COLORSL, c);
+                    c
+                }
+            };
+            Some(Some(csl))
+        }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
