@@ -14746,3 +14746,59 @@ whose receiver chain is now stub-free — next probe: TRACE_THROW around
 the onCreate crash to find which null guest object dereferences. The
 `registerDeviceIdChangeListener`/`RouteDiscoveryPreference` residuals in
 musicplayer are one-off niche APIs.
+||||||| parent of 5e541c8c (docs(compat): cont.512 — SecureRandom census unit verified fixed; autodiscovery's next leaf is ForgottenCoroutineScopeException (deferred with evidence))
+
+## cont.512 — SecureRandom.getInstance census unit fixed (dexrt 303); K-9 autodiscovery's next leaf is compose coroutine abandonment
+
+**Census unit (fixed):** the cont.507-era probe showed K-9's
+"Looking up configuration…" autodiscovery spinner persisting ~135s with
+`STUBDBG` reporting 12 hits of the
+`Ljava/security/SecureRandom;.getInstance(Ljava/lang/String;)` stub.
+`jdk/collect.rs` now implements `getInstance`/`getInstanceStrong` as an
+os-entropy-mixed host object (the algorithm argument is a provider
+selection detail upstream; here every secure random is the same host
+entropy source). Regression test
+`secure_random_get_instance_returns_working_host_object` is failing-first
+valid: pre-fix the dispatch returned a null (`Some(None)`) which fails
+the test's `Some(Some(V::Ref(_)))` pattern. dexrt 302 → **303/303**.
+
+**Verification probe** (script /tmp/k9next.txt = nav + type test@example.com
++ Next tap; `OVELO_KEYDBG=1 OVELO_STUBDBG=1`, capture at +75s):
+
+- the SecureRandom stub hits are **gone** (12 → 0).
+- the spinner still persists; capture /tmp/k9sr.png shows
+  "Looking up configuration…" unchanged.
+- `STUBDBG` still shows one
+  `Thread$UncaughtExceptionHandler.uncaughtException` hit — a worker
+  thread dies.
+
+**The dying exception is now identified** (`OVELO_TRACE_THROW=1` probe,
+/tmp/k9tt.log, 46 recomposition-related throws):
+
+```
+[throw] Lkotlin/ResultKt;.throwOnFailure +0009 -> guest throwable
+  Landroidx/compose/runtime/ForgottenCoroutineScopeException;:
+  "The coroutine scope left the composition"
+[throw] Landroidx/compose/runtime/Recomposer$recompositionRunner$2$2;.invokeSuspend +0642
+[throw] Landroidx/compose/runtime/SnapshotStateKt__ProduceStateKt$produceState$1$1;.invokeSuspend +0069
+[throw] Lkotlinx/coroutines/flow/SafeFlow;.collect — the autodiscovery
+  flow collection dies inside produceState
+```
+
+`ForgottenCoroutineScopeException` is thrown by the recomposer into
+composition-owned coroutines when the composition scope is abandoned;
+on Android it is control flow absorbed by the coroutine machinery. Here
+it propagates through `BaseContinuationImpl.resumeWith` to uncaught,
+killing the worker and with it the entire autodiscovery chain — the
+same composition/coroutine-abandonment family as the cont.507
+composition-starvation leaf (sleepers never re-enter ready;
+recomposition batched 30-80s late). **Deferred to the parallel lane
+with exact evidence**: post-fix acceptance = the flow collection in
+`produceState` either completes (autodiscovery error screen for
+example.com within seconds) or is cancelled with an absorbed
+`CancellationException` — never uncaught. The K-9 probe script
+/tmp/k9next.txt + `OVELO_TRACE_THROW=1` reproduces in ~80s.
+
+**What is NOT the blocker any more**: SecureRandom (fixed above). TLS
+entropy, DNS, and socket paths have not been reached yet — the chain
+dies in coroutine machinery before any network I/O.
