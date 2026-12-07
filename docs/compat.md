@@ -14665,3 +14665,22 @@ path but is deliberately unused here.
 Verification: redreader attachBaseContext failures 2→0 with crashes 0,
 binaryeye crashes 0 (camera chain intact), k9/wikipedia/fossify-notes/
 files/connectbot all crash-free, 302 tests pass.
+
+## cont.536 — launcher/camera onboarding: parseBundleExtra cascade + camera1 surface
+Onboarding round 3 (fr.neamar.kiss launcher, Open Camera) — two new
+subsystem families. KISS booted with 3 crashes/51 stubs rooted in one
+systemic gap: Resources.parseBundleExtra (the `<extra android:name/
+type/value>` xml-config parser) was unimplemented — 39 hits inside the
+inflation chain and the launcher layout died inflating custom views.
+Implemented with the xml-cursor AttributeSet backing (typed value
+conversion per android:type, string default). Cascade effect: crashes
+3→0 AND stubs 51→1 in a single fix — the crash had masked how much of
+the boot path depended on it.
+Open Camera booted crash-free out of the box but with 70 stubs against
+the legacy camera1 API — still the backbone of long-lived camera apps.
+Implemented the surface as one virtual back camera: getNumberOfCameras/
+open/getParameters(+Size 1280x720 through the object-field channel)/
+getCameraInfo/CamcorderProfile.hasProfile and the no-op lifecycle
+family. stubs 70→2 (OrientationEventListener sensor registration and
+KeyguardManager remain — narrow).
+Verification: kiss/opencamera/k9 crash-free, 302 tests pass.

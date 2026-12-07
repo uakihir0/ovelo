@@ -6290,6 +6290,108 @@ pub(crate) fn call(
             }
             _ => Some(Some(V::Ref(0))),
         }
+    } else if class == "Landroid/hardware/Camera;"
+        || class.starts_with("Landroid/hardware/Camera$")
+        || class == "Landroid/media/CamcorderProfile;"
+    {
+        // Legacy camera1 surface — deprecated but still the backbone of
+        // long-lived camera apps (Open Camera). One virtual back camera,
+        // parameters answering plausible desktop-cam values; actual
+        // frame capture is out of scope like camera2.
+        match (class, name) {
+            ("Landroid/hardware/Camera;", "getNumberOfCameras") => Some(Some(V::I32(1))),
+            ("Landroid/hardware/Camera;", "open") | ("Landroid/hardware/Camera;", "openLegacy") => {
+                Some(Some(host(vm, "Landroid/hardware/Camera;", HostState::Empty)))
+            }
+            ("Landroid/hardware/Camera;", "getParameters") => Some(Some(host(
+                vm,
+                "Landroid/hardware/Camera$Parameters;",
+                HostState::Empty,
+            ))),
+            ("Landroid/hardware/Camera;", "setParameters")
+            | ("Landroid/hardware/Camera;", "startPreview")
+            | ("Landroid/hardware/Camera;", "stopPreview")
+            | ("Landroid/hardware/Camera;", "release")
+            | ("Landroid/hardware/Camera;", "lock")
+            | ("Landroid/hardware/Camera;", "unlock")
+            | ("Landroid/hardware/Camera;", "reconnect")
+            | ("Landroid/hardware/Camera;", "setPreviewDisplay")
+            | ("Landroid/hardware/Camera;", "setPreviewTexture")
+            | ("Landroid/hardware/Camera;", "setDisplayOrientation")
+            | ("Landroid/hardware/Camera;", "setErrorCallback")
+            | ("Landroid/hardware/Camera;", "setPreviewCallback")
+            | ("Landroid/hardware/Camera;", "setPreviewCallbackWithBuffer")
+            | ("Landroid/hardware/Camera;", "addCallbackBuffer")
+            | ("Landroid/hardware/Camera;", "autoFocus")
+            | ("Landroid/hardware/Camera;", "cancelAutoFocus")
+            | ("Landroid/hardware/Camera;", "takePicture") => Some(None),
+            ("Landroid/hardware/Camera$Parameters;", "getPreviewSize")
+            | ("Landroid/hardware/Camera$Parameters;", "getPictureSize") => {
+                let sz = host(vm, "Landroid/hardware/Camera$Size;", HostState::Empty);
+                if let V::Ref(sh) = sz {
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "width", V::I32(1280));
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "height", V::I32(720));
+                }
+                Some(Some(sz))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getSupportedPreviewSizes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedPictureSizes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedVideoSizes") => {
+                let sz = host(vm, "Landroid/hardware/Camera$Size;", HostState::Empty);
+                if let V::Ref(sh) = sz {
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "width", V::I32(1280));
+                    vm.set_object_field(sh, "Landroid/hardware/Camera$Size;", "height", V::I32(720));
+                }
+                Some(Some(arr(vm, "Landroid/hardware/Camera$Size;", vec![sz])))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getSupportedFocusModes")
+            | ("Landroid/hardware/Camera$Parameters;", "getSupportedFlashModes") => {
+                let mode = jstr(vm, "auto");
+                Some(Some(arr(vm, "Ljava/lang/String;", vec![mode])))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getFocusMode")
+            | ("Landroid/hardware/Camera$Parameters;", "getFlashMode") => {
+                Some(Some(jstr(vm, "auto")))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "flatten") => {
+                Some(Some(jstr(vm, "preview-width=1280;preview-height=720")))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "getMaxZoom")
+            | ("Landroid/hardware/Camera$Parameters;", "getMaxNumFocusAreas") => {
+                Some(Some(V::I32(1)))
+            }
+            ("Landroid/hardware/Camera$Parameters;", "isZoomSupported")
+            | ("Landroid/hardware/Camera$Parameters;", "isVideoSnapshotSupported")
+            | ("Landroid/hardware/Camera$Parameters;", "isAutoExposureLockSupported") => {
+                Some(Some(V::I32(0)))
+            }
+            ("Landroid/hardware/Camera$Parameters;", _) => Some(Some(V::Ref(0))),
+            ("Landroid/hardware/Camera$Size;", _) => {
+                // width/height field reads land on pseudo slots via the
+                // generic ifield path; anything else is benign.
+                Some(Some(V::I32(0)))
+            }
+            ("Landroid/hardware/Camera;", "getCameraInfo") => {
+                // Fill the caller's CameraInfo: one back-facing virtual
+                // sensor, no shutter-sound control.
+                if let Some(V::Ref(ih)) = args.get(1).copied() {
+                    if ih != 0 {
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "facing", V::I32(0));
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "orientation", V::I32(90));
+                        vm.set_object_field(ih, "Landroid/hardware/Camera$CameraInfo;", "canDisableShutterSound", V::I32(0));
+                    }
+                }
+                Some(None)
+            }
+            ("Landroid/hardware/Camera$CameraInfo;", "<init>") => Some(None),
+            ("Landroid/media/CamcorderProfile;", "hasProfile") => Some(Some(V::I32(1))),
+            ("Landroid/media/CamcorderProfile;", "get") => Some(Some(host(
+                vm,
+                "Landroid/media/CamcorderProfile;",
+                HostState::Empty,
+            ))),
+            _ => None,
+        }
     } else if class == "Landroid/hardware/camera2/CameraManager;"
         || class == "Landroid/hardware/camera2/CameraCharacteristics;"
     {
@@ -15574,6 +15676,84 @@ fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let res_id = || -> u32 { i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32 };
     Ok(match name {
+        // `<extra android:name=.. android:type=.. android:value=.. />`
+        // parsing for xml-driven config (shortcut/widget/preference
+        // declarations). The xml-cursor AttributeSet carries string
+        // values; the type attribute picks the conversion, defaulting
+        // to string like the platform.
+        "parseBundleExtra" => {
+            let attrs_h = match args.get(1).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let out_h = match args.get(2).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            if attrs_h != 0 && out_h != 0 {
+                let count = match xml::pull_call(
+                    vm,
+                    "Landroid/util/AttributeSet;",
+                    "getAttributeCount",
+                    "()I",
+                    &[V::Ref(attrs_h)],
+                )? {
+                    Some(Some(V::I32(n))) => n.max(0),
+                    _ => 0,
+                };
+                let read = |vm: &mut Vm, want: &str| -> Option<String> {
+                    for i in 0..count {
+                        let nm = match xml::pull_call(
+                            vm,
+                            "Landroid/util/AttributeSet;",
+                            "getAttributeName",
+                            "(I)Ljava/lang/String;",
+                            &[V::Ref(attrs_h), V::I32(i)],
+                        ) {
+                            Ok(Some(Some(V::Ref(sh)))) if sh != 0 => {
+                                vm.heap.str_val(sh).map(|t| t.to_string())
+                            }
+                            _ => None,
+                        };
+                        if nm.as_deref() == Some(want) {
+                            if let Ok(Some(Some(V::Ref(vh)))) = xml::pull_call(
+                                vm,
+                                "Landroid/util/AttributeSet;",
+                                "getAttributeValue",
+                                "(I)Ljava/lang/String;",
+                                &[V::Ref(attrs_h), V::I32(i)],
+                            ) {
+                                if vh != 0 {
+                                    return vm.heap.str_val(vh).map(|t| t.to_string());
+                                }
+                            }
+                        }
+                    }
+                    None
+                };
+                let key = read(vm, "name");
+                let ty = read(vm, "type").unwrap_or_else(|| "string".to_string());
+                let raw = read(vm, "value");
+                if let (Some(k), Some(v)) = (key, raw) {
+                    let kv = jstr(vm, &k);
+                    let val = match ty.as_str() {
+                        "integer" | "int" => {
+                            V::I32(v.trim().parse::<i64>().map(|x| x as i32).unwrap_or(0))
+                        }
+                        "boolean" => {
+                            V::I32(matches!(v.trim(), "true" | "1") as i32)
+                        }
+                        "float" => V::F32(v.trim().parse().unwrap_or(0.0)),
+                        "double" => V::F64(v.trim().parse().unwrap_or(0.0)),
+                        "long" => V::I64(v.trim().parse().unwrap_or(0)),
+                        _ => jstr(vm, &v),
+                    };
+                    map_put(vm, out_h, kv, val);
+                }
+            }
+            Some(None)
+        }
+
         "<init>" => {
             // Resources(AssetManager, DisplayMetrics, Configuration):
             // package contexts mint package-aware AssetManagers; keep the
