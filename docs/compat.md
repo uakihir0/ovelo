@@ -14308,3 +14308,37 @@ segment — [memalloc] size-class bins in the OVELO_MEMDBG frame print),
 the sudoku board-preview spinner / long-press coroutine-completion
 leaf family (parallel session's resumption machinery), and the
 selection-handle layout-capture leaf documented cont.464-467.
+
+## cont.500 — leak pinned to size classes + activity-scaling: universal 32+256-byte pair leak per frame, 16× faster in notes than sudoku
+
+First data from the size-class census (cont.493 design, landed this
+segment). sudoku idle, perfectly linear from frame 60 onward:
+- b16 +15/frame, b32 +5/frame, b256 +5/frame — b32 and b256 grow at
+  EXACTLY the same rate: a (32-byte + 256-byte) allocation pair, 5 per
+  frame, never freed; ~3 small <=16-byte allocations per pair on top.
+  b64/b128/b512/big perfectly FLAT (properly recycled). Net ~6.7MB/min.
+- VM tables flat throughout (heap occupied pinned at 15206 across
+  67560 frames) — guest heap exonerated again; framecb=0 — the leak is
+  NOT choreographer-callback-driven; the frame loop itself spins at
+  ~375fps uncapped (67560 frames in ~3min — frame pacing is its own
+  issue, it amplifies the leak rate ~6x over vsynced).
+
+notes idle (text editor, caret blink) — SAME PAIR SIGNATURE but 16x
+faster: b32/b256 +47/frame each, plus b64 +36/frame (flat in sudoku!),
+b16 +105/frame — ~110MB/min. The pair leak is universal and scales
+with per-frame draw/text work; the b64 class joins only in the
+text-heavy app — text layout/measurement allocations are implicated
+for that class.
+
+Elimination-hierarchy next steps: (1) bisect by subsystem — the
+per-frame path is: drain_clicks/poll_long_press/drain_runnables/GC
+check/layout pass/capture/present — flag-gate or comment out the draw
+pass entirely and check whether ALL bins go flat (isolates host-loop
+vs draw-pass); (2) the 32+256 pair ratio is exactly 1:1 — grep for
+per-frame structures of ~256 bytes paired with a 32-byte header —
+prime candidates: per-frame text-shaping results, capture cache
+entries with rotating keys, materialized view snapshots. (3)
+malloc_history is environment-broken (8min+ no output on a 500MB
+process — document and avoid); use the counting allocator + bisection
+instead. Census usage: OVELO_MEMDBG=1 run, read [memalloc] lines —
+live blocks per size bin every 60 frames.
