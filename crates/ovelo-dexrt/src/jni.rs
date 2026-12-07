@@ -96,9 +96,16 @@ fn vm_mtx() -> *mut c_void {
 /// while the interpreter is inside `call_native` — where
 /// `without_vm_lock` releases all levels — or between dispatches.
 pub(crate) struct VmLock;
+/// Mach thread id of the thread that took the mutex at depth 0→1 —
+/// published so the offload watchdog can name the deadlock holder.
+pub(crate) static VM_OWNER: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 impl Drop for VmLock {
     fn drop(&mut self) {
-        VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        let d = VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        if d == 1 {
+            VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
         unsafe {
             pthread_mutex_unlock(vm_mtx());
         }
@@ -124,7 +131,15 @@ pub(crate) fn vm_lock() -> VmLock {
             std::process::abort();
         }
     }
-    VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if d == 0 {
+        extern "C" {
+            fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
+        }
+        let mut id = 0u64;
+        unsafe { pthread_threadid_np(0, &mut id) };
+        VM_OWNER.store(id, std::sync::atomic::Ordering::Relaxed);
+    }
     VmLock
 }
 

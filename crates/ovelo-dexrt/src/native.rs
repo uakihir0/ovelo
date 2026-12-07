@@ -4370,6 +4370,8 @@ pub(crate) fn arm_offload_watchdog(
             // compared: match = vm_lock starvation, mismatch = malloc zone.
             let m = crate::jni::vm_mtx_pub();
             eprintln!("[ncall] watchdog {addr:#x} vm_mtx={m:#x}");
+            let own = crate::jni::VM_OWNER.load(std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[ncall] watchdog {addr:#x} vm_owner_tid={own:#x}");
         }
         loop {
             if shared[2].load(Relaxed) != 0 {
