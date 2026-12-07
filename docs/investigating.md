@@ -5727,3 +5727,4 @@ itself is the corrupting mechanism — stale refs silently reading wrong-type
 objects — and dead slots error differently. Resolve by reading what a dead-slot
 read returns, then design the decisive experiment: keep reuse but make reused
 slots IMPOSSIBLE to confuse — e.g. slot generation counters in handles.
+gen-counter design: handle = slot | gen<<20 or similar; sweep increments gen; stale handle mismatch = null read. sizing: slots reach millions — need wide counters — invasive. cheaper decisive alternative first: sweep-time validation — at sweep, for each object about to be freed, scan ALL roots again specifically for it (slow but diagnostic) — actually simpler: randomize free-list order so reuse is random — if corruption pattern changes, reuse confirmed
