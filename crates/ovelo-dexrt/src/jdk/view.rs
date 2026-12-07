@@ -11603,7 +11603,16 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     // padding-only result (<=24px) under a wider AT_MOST offer is always
     // the circular-collapse artifact.
     let _ = lp_w;
-    if at_most && cur < offer && cur <= 24 {
+    // cur<=24 covers the padding-only collapse; the kp572 evidence
+    // (48/65/89px under a 304px offer — form fields invisible) sits
+    // above that but is still degenerate: a form input measuring under
+    // 100px AND under half the constraint offer is never the intended
+    // wrap result (the hint alone runs wider), it is the circular
+    // chain's intermediate. Floor those too; legitimately narrow wrap
+    // inputs in dialogs measure at hint width or more, which the
+    // offer-half test still respects when the dialog is narrow.
+    let degenerate = cur <= 24 || (cur < 100 && cur < offer / 2);
+    if at_most && cur < offer && degenerate {
         if crate::dbg_flag("OVELO_MEASDBG") {
             eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer} lp_w={lp_w}");
         }
