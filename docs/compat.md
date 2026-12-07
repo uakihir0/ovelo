@@ -15809,3 +15809,30 @@ fails the bit-exactness assertion):
 - `bigdecimal_add_with_decimal128_mathcontext_is_exact` — end-to-end
   through `BigDecimal.add(bd, mc)`: 7+8 under DECIMAL128 stays exactly 15.
 dexrt 322/322, framework 26/26.
+
+### cont.551 — fossify Calculator COMPLETE: `7+8` → exactly `15` end-to-end
+
+The pipeline is fully working: `tapview 7 → + → 8 → =` writes
+`18|7+8|15` to calculator.db — correct formula and the exact integer
+result (cont.550's noise gone in the real app, not just unit tests).
+
+**Self-inflicted regression found and fixed in this segment:** cont.549's
+consolidation moved `Format`-base-class dispatch to text.rs's
+`decfmt_call` — whose `format` arm extracted numeric arguments as
+`_ => 0.0` for any Ref. Real guests pass BigDecimal *objects*, so every
+digit formatted as "0" and the formula corrupted to `0+0` — the exact
+symptom the original fix cured, reintroduced by the consolidation.
+Evidence trail: rows 9-11 (correct, written by the pre-consolidation
+binary) vs rows 12-17 (all `0+0`), tapview landing at correct centers,
+clickview (hit-test-bypassing) equally broken — input dispatch and hit
+frames exonerated; extraction logic convicted. Fixed: `format` now reads
+host slots via `slot_of` for Ref arguments. Regression coverage extended:
+`number_format_dispatches_through_format_base_class` now also formats
+BigDecimal host objects through all three declaring classes
+(failing-first: the `_ => 0.0` extraction produced "0" for these).
+
+**Investigation artifacts of independent value:** the methdbg println
+trace is unreliable under pkill (block-buffered stdout lost) — negative
+method-trace evidence must not be trusted without a clean shutdown;
+the `0+0` rows write *twice* per probe (down+up or double listener —
+uninvestigated, cosmetic).
