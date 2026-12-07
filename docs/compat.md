@@ -15898,3 +15898,18 @@ notes-persist. voicerecorder blocked on the composition-completion
 leaf, parallel-lane-owned (cont.589-597+ active measure/composition
 rewrite chain). dexrt 324/324 (df_format semantics coverage added),
 framework 26/26, workspace 460/460.
+
+### cont.554 — census regeneration: implementable stub surface fully exhausted across 8 apps
+
+boot-census.sh against current main: **zero implementable stubs hit in
+all 8 canonical apps** (K-9, Material Files, calendar, math, notes,
+voicerecorder, sudoku, tasks.org) — the defect-mining campaign has
+cleared the entire boot-visible stub surface; no new census-driven
+units exist to generate. The hottest-methods table is dominated by
+already-fast-pathed machinery (`Object.getClass` 461k hits is the
+lib.rs:7514 intrinsic path, not dispatch; `throwIfClosed`/
+`getColumnCount` are Room's own hot loops). Next census units require
+either new app surfaces (interaction-driven census beyond boot) or
+evidence of new defects. dexrt 324/324, framework 26/26, workspace
+460/460 green; gates 7/8 (voicerecorder blocked on the
+composition-completion leaf per cont.553 evidence).
