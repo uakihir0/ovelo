@@ -2136,7 +2136,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 // IndexOutOfBoundsException where a null would NPE
                 // later (NewPipe Tab.getTabName on the default tab
                 // list).
-                Some(v) => Some(Some(v)),
+                Some(v) => {
+                    if crate::dbg_flag("OVELO_NULLGET") && matches!(v, V::Ref(0)) {
+                        eprintln!("[nullget] list h{h} idx{i} yields stored null");
+                    }
+                    Some(Some(v))
+                }
                 None => {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/IndexOutOfBoundsException;",

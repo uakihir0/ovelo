@@ -15406,6 +15406,34 @@ concurrently. Both the cache-hit probe and the cache-fill store now use
 try_borrow/try_borrow_mut with decode-fresh fallback; the cache is an
 optimization, never semantics. files verified clean across repeat boots.
 
+## cont.529 — recording metadata chain verified end-to-end: correct duration extraction, player rows render formatted dates
+
+Post-cont.527/528 verification with `OVELO_MEDIADBG` (new permanent
+instrumentation on the retriever path). Exact evidence:
+
+```
+[mediadbg] retriever.setDataSource nargs=3 path=Some("/storage/emulated/0/Music/Recordings/20261207_045445.m4a")
+[mediadbg] extractMetadata key=9 guest="...20261207_045445.m4a" ms=Some(29952)
+```
+
+The full chain works: fossify's `setDataSource(Context, Uri)` resolves the
+file uri, the m4a parse reads the afconvert mvhd box, and 29952ms matches the
+30-second scripted session exactly. The persisting `Lnv0;.G` NPEs were all on
+LEGACY zero-byte files from the pre-fix era — null metadata on a corrupt file
+is the faithful answer; the files were test pollution and have been deleted
+(zero-byte files can no longer be produced now that finalize works).
+
+Player tab visual verification (capture
+docs/captures/voicerecorder-player-row-duration.png): the recording row shows
+the filename, **"7 December 2026, 04:55 AM"** correctly formatted through the
+DateFormat chain, the file size, and the bottom player control bar with
+seekbar and time labels — a working media-player UI end-to-end.
+
+Open cosmetic item: a solid accent-red rectangle overlaps the row's trailing
+duration/size text region (zoom inspection shows partially occluded text —
+likely a fastscroller thumb or state-drawable rendering fidelity issue).
+Mechanism unknown, not input-blocking; documented for the next cosmetic pass.
+
 ### keychain fastadapter leaf — evidence chain narrowed (cont.540)
 
 Intermittent (roughly 2-in-3 boots) NPE: null receiver calling
@@ -15430,3 +15458,81 @@ The unbounded-growth pattern from the cont.492 lane appears broken;
 absolute footprint remains extreme. Confirm with a multi-minute run —
 if plateau holds, remaining work is footprint reduction (glyph caches,
 per-frame allocations retained in arenas), not leak-hunting.
+
+## Final census — 55/55 apps, definitive binary (cont.542)
+
+Full-catalog measurement with the post-#680 binary (AnimatorSet,
+StateListDrawable, executor-policy, dex-stringcache fixes all in):
+
+- **46/55 fully clean** (zero crashes, zero stubs)
+- **Crashing: 2** — dev.davidv.translator (JNA/native, structural) and
+  org.sufficientlysecure.keychain (intermittent fastadapter leaf, see
+  cont.540 — iterator null-yield ruled out; null enters as the deselect
+  `item` argument, most plausibly via getAdapterItem)
+- **Structural stub residues**: linphone 34 (native org.linphone.core
+  SDK), libretrack 24 (FlutterJNI)
+- **Harvestable stub residues** (next-loop seeds, all cheap absorbs):
+  - org.wikipedia 7: Thread$UncaughtExceptionHandler.uncaughtException,
+    java.text.ParsePosition getIndex/getErrorIndex (host arms needed —
+    ParsePosition is JDK-side, minted OBJ-layout at mod.rs:5002, field
+    accessors unimplemented)
+  - org.fossify.messages 6: Rect.toShortString (Matrix has one at
+    gfx.rs:3366 — Rect lacks its own)
+  - fr.neamar.kiss 4: ResourcesLoader/ResourcesProvider family —
+    absorb-only is correct; static resource resolution never consults
+    runtime loaders
+  - eu.faircode.netguard 1: SQLiteOpenHelper.onConfigure — host invokes
+    it virtually (db.rs:1256) but the base no-op arm is missing
+  - net.sourceforge.opencamera 1: OrientationEventListener.enable
+
+### Process-death leak: CLOSED (cont.543)
+
+Three-minute measurement on org.tasks: RSS 1587MB (t=60) → 1421MB
+(t=120) → 1157MB (t=180) — monotonically decreasing. The unbounded
+growth from the cont.492 lane is gone (upstream's CharSequence identity
+fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
+but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
+
+### Residual seeds closed (cont.544) — catalog 51/55 clean
+
+ParsePosition/FieldPosition accessors (host arms reading the OBJ-layout
+fields — note: routing needed no central registration; every module
+call sees every invocation and self-selects by class), OrientationEvent
+Listener shell, ResourcesLoader/ResourcesProvider plumbing absorb,
+Thread$UncaughtExceptionHandler default-callback no-op. wikipedia,
+kiss, opencamera all zero-stub. **Key structural fact**: jdk::call
+fans out to every module unconditionally — absorbing a new class is
+always a local module change, never a routing-table change.
+
+### keychain null-item chain — final narrowing (cont.545)
+
+Host List.get verified correct: out-of-range throws IOOBE (never
+null), in-range returns the stored value. Therefore the null item
+passed into SelectExtension.deselect was genuinely STORED in the
+backing list — the defect is upstream at insertion time, not at read
+time. Candidate mechanisms, in plausibility order: (1) an
+Arrays$ArrayList or fixed-size host array backing with trailing null
+slots iterated as items (iterdbg showed Arrays$ArrayList instances in
+the keychain boot), (2) addAll from a collection whose snapshot/length
+mismatch pads nulls, (3) a dex-implemented iterator (invisible to
+ITERDBG, which only instruments HostState::Iter) yielding nulls into a
+copy. Next decisive probe: instrument host list insertion paths
+(add/addAll/set) to log when V::Ref(0) is stored into any list whose
+elements are fastadapter IItems — or simpler, log ALL null insertions
+during keychain boot and correlate with the crash.
+
+### keychain null chain — host layer fully exonerated (cont.546)
+
+Decisive probe (OVELO_NULLGET, kept in-tree as the next loop's tool):
+3-of-4 boots crashed with zero stored-null reads — no host `List.get`
+ever returns null, and ITERDBG already proved host iterators never
+yield null. **Every host-side collection read path is now ruled out.**
+The null is therefore minted dex-side: either (a) items live in a dex
+array or dex object fields and a write/read roundtrip loses them
+(field/array write-read consistency defect in the interpreter itself),
+or (b) the `item` variable in the dex lambda chain is never the adapter
+item at all — a kotlin generics/null-safety roundtrip (elvis, cast,
+type-erased interface boundary) producing null upstream. Next probe:
+bytecode-read FastAdapter.recursive/SelectExtension$5.apply to identify
+the exact variable source — the instrumentation question is now
+narrow enough for static analysis to replace probing.

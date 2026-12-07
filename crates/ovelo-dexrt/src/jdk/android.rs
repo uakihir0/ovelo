@@ -1736,6 +1736,27 @@ pub(crate) fn call(
     ) {
         return Ok(None);
     }
+    // Sensor-less listener shells: orientation detection never fires
+    // without hardware, but enable/disable are unconditional no-ops.
+    if class == "Landroid/view/OrientationEventListener;" {
+        return Ok(Some(match name {
+            "canDetectOrientation" => Some(V::I32(0)),
+            _ => None,
+        }));
+    }
+    // Runtime resource-loader plumbing — ovelo's resources resolve
+    // statically, so loader/provider registration has no observable
+    // effect; loadFromTable answering null means "no table here".
+    if class.starts_with("Landroid/content/res/loader/")
+        || name == "addLoaders" && class == "Landroid/content/res/Resources;"
+    {
+        return Ok(Some(None));
+    }
+    // The runtime's own uncaught-exception reporting handles guest
+    // throwables; a default-handler callback is a no-op here.
+    if class == "Ljava/lang/Thread$UncaughtExceptionHandler;" && name == "uncaughtException" {
+        return Ok(Some(None));
+    }
     if name == "onCreate" {
         if let Some(V::Ref(h)) = args.first().copied() {
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
@@ -8724,6 +8745,9 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .and_then(|uri| media_uri_path(vm, &uri))
             };
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] retriever.setDataSource nargs={} path={path:?}", args.len());
+            }
             if let Some(path) = path {
                 let pv = jstr(vm, &path);
                 pseudo_set(vm, this, P_DATA, pv);
@@ -8740,7 +8764,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let guest = pseudo_get(vm, this, P_DATA)
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
-            let Some(ms) = audio_file_duration_ms(vm, &guest) else {
+            let ms = audio_file_duration_ms(vm, &guest);
+            if crate::dbg_flag("OVELO_MEDIADBG") {
+                eprintln!("[mediadbg] extractMetadata key={key} guest={guest:?} ms={ms:?}");
+            }
+            let Some(ms) = ms else {
                 return Ok(Some(Some(V::Ref(0))));
             };
             Some(Some(jstr(vm, &ms.to_string())))
@@ -18255,7 +18283,7 @@ fn graphics_call(
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"
             | "centerY" | "exactCenterX" | "exactCenterY" | "equals" | "setEmpty" | "<init>"
-            | "intersect" | "intersects" | "inset" | "union",
+            | "intersect" | "intersects" | "inset" | "union" | "toString" | "toShortString",
         ) => {
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -18263,6 +18291,9 @@ fn graphics_call(
             };
             let (l, t, r, b) = rect_edges(vm, h);
             Some(match name {
+                "toString" | "toShortString" => {
+                    Some(jstr(vm, &format!("Rect({l}, {t} - {r}, {b})")))
+                }
                 "set" | "<init>" => {
                     // set(l,t,r,b) / set(Rect) or <init>(l,t,r,b) /
                     // <init>() / <init>(Rect).

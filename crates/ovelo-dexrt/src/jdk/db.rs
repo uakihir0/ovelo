@@ -1417,6 +1417,10 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or(false);
             Some(Some(V::I32(t as i32)))
         }
+        // Base no-op lifecycle hooks — the host open sequence invokes
+        // these virtually (AOSP order); when the guest doesn't override,
+        // the base implementation is empty, not a stub.
+        "onConfigure" | "onOpen" | "onDowngrade" => Some(None),
         "getDatabaseName" => Some(Some(match db_name_of(vm, this) {
             Some(n) => jstr(vm, &n),
             None => V::Ref(0),
