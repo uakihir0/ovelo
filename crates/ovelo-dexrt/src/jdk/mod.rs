@@ -1299,6 +1299,22 @@ pub(crate) fn app_object(vm: &mut Vm) -> V {
 /// object/array types get a typed placeholder (never null, so chained
 /// framework calls keep flowing), String gets "", primitives 0.
 pub(crate) fn stub_ret(vm: &mut Vm, sig: &str) -> V {
+    // Reference-typed shells are user-visible when guests bind them into
+    // UI text (the cont.520 identity-leak class) — surface every
+    // fabrication in the census instead of letting it pass silently.
+    if crate::dbg_flag("OVELO_STUBDBG") {
+        let r = ret(sig);
+        if r.starts_with('L') {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let caller = bt
+                .lines()
+                .filter(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
+                .next()
+                .map(str::trim)
+                .unwrap_or("?");
+            eprintln!("[stub-shell] {sig} <- {caller}");
+        }
+    }
     match ret(sig) {
         "V" => V::I32(0),
         "Ljava/lang/String;" => jstr(vm, ""),
