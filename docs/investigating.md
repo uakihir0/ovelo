@@ -5639,3 +5639,16 @@ invokes, (b) other Rust-heap temporaries. NEXT: (1) confirm parse completion +
 app list render in NOREUSE mode, (2) extend REG_RANGES-style scanning to args
 arrays at invoke sites, (3) iterate until corruption gone in normal mode.
 NOTE: NOREUSE itself is not shippable (unbounded slot growth) — diagnostic only.
+
+## cont.583 — MILESTONE: F-Droid feed rendered end-to-end
+
+NOREUSE probe completed the full 76MB index sync with ZERO errors — 5094 rows
+in AppMetadata, feed rendered with icons (New apps / Recently updated / Most
+downloaded) — evidence docs/app-screenshots/fdroid-feed-b59076fe/. Confirms
+use-after-free as the corruption root. Fixes in place: register backing scan
+(REG_RANGES, word-count corrected), Dom children/parent tracing. Normal-mode
+verification: first attempt did not re-trigger sync (row-delete insufficient —
+sync state persists elsewhere); proper reset = nuke app data dir. NEXT:
+(1) fresh-sync probe in normal mode, (2) if corruption persists, bisect
+remaining scan gaps (args arrays, coroutine stack scan coverage of the running
+coroutine, scan-cache staleness via OVELO_GC_NOSCANCACHE).

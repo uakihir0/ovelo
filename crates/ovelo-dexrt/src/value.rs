@@ -948,6 +948,13 @@ impl Heap {
                                 _ => None,
                             }));
                         }
+                        // DOM nodes reference children/parent by handle —
+                        // without tracing, a node reachable only through the
+                        // tree is swept and its slot reused.
+                        HostState::Dom { children, parent, .. } => {
+                            wl.extend(children.iter().filter_map(handle));
+                            wl.extend(handle(parent));
+                        }
                         _ => {}
                     }
                 }
