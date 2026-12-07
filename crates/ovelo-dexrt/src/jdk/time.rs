@@ -275,7 +275,7 @@ pub(crate) fn parse_date(t: &str) -> i64 {
     days_from_civil(y, mo, d) * 86_400_000 + h * 3_600_000 + mi * 60_000 + s * 1000
 }
 
-fn millis_of(vm: &Vm, v: V) -> i64 {
+pub(crate) fn millis_of(vm: &Vm, v: V) -> i64 {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Host {

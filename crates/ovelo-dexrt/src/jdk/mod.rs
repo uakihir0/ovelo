@@ -1405,6 +1405,13 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                         // reads it; the identity string is the last resort.
                         s(vm, h).unwrap_or_else(|| {
                             let d = desc.trim_start_matches('L').trim_end_matches(';');
+                            if crate::dbg_flag("OVELO_SHALLOWDBG") {
+                                let state = vm.heap.get(h).map(|o| match o {
+                                    Obj::Host { state, .. } => format!("{state:?}").chars().take(80).collect::<String>(),
+                                    _ => "nonhost".into(),
+                                }).unwrap_or_else(|| "gone".into());
+                                eprintln!("[shallowdbg] identity-render h={h} desc={desc} state={state}");
+                            }
                             format!("{d}@{h:x}")
                         })
                     }

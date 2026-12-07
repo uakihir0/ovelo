@@ -6337,6 +6337,11 @@ impl Vm {
     /// Allocate a host-provided object: `class_idx` is `GX_NONE` when no
     /// dex references the type (builtin-created helpers).
     pub(crate) fn alloc_host(&mut self, desc: &str, state: HostState) -> u32 {
+        if desc == "Ljava/lang/CharSequence;" && crate::dbg_flag("OVELO_CHARSEQDBG") {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).take(9).collect();
+            eprintln!("[charseq-alloc] state={:?} frames:{}", matches!(&state, HostState::Empty), frames.join(" | ").chars().take(600).collect::<String>());
+        }
         let class_idx = self.type_index_of(desc).unwrap_or(GX_NONE);
         self.heap.alloc(Obj::Host {
             class_idx,
@@ -12913,6 +12918,42 @@ mod tests {
     }
 
     #[test]
+    // Failing-first regression for cont.520: android.text.format.DateFormat
+    // .format must pattern-format the instant. Pre-fix it fell through to
+    // stub_ret, which fabricates a contentless host shell typed by the
+    // return type — user-visible as "java/lang/CharSequence@hex" identity
+    // text in fossify voicerecorder's recording rows.
+    #[test]
+    fn android_date_format_format_returns_patterned_text_not_shell() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pat = crate::jdk::jstr(&mut vm, "yyyy");
+        let Ok(r) = crate::jdk::call(
+            &mut vm,
+            "Landroid/text/format/DateFormat;",
+            "format",
+            "(Ljava/lang/CharSequence;J)Ljava/lang/CharSequence;",
+            &[pat, V::I64(1_800_000_000_000)],
+        ) else {
+            panic!("format dispatch failed")
+        };
+        let Some(Some(V::Ref(h))) = r else {
+            panic!("format must return a non-null ref, got {r:?}")
+        };
+        let text = crate::jdk::sv(&vm, V::Ref(h))
+            .expect("format result must carry string content — a stub shell has none");
+        assert_eq!(text.len(), 4, "yyyy must render a 4-digit year, got {text:?}");
+        assert!(text.chars().all(|c| c.is_ascii_digit()), "yyyy must be digits, got {text:?}");
+    }
+
     fn secure_random_get_instance_returns_working_host_object() {
         let (bytes, _ix) = build(&[C {
             ext: false,
