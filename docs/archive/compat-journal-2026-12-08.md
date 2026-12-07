@@ -16312,3 +16312,21 @@ and re-probe with corrected matchers, then trace which of them execute
 during a committed keystroke. Also unexplained: composeInitial exists
 but reads zero in the probe window — either boot composition precedes
 AEQDBG method resolution or initial composition is host-driven here.
+
+### cont.572 — real Recomposer method inventory extracted from K-9's dex
+Method-name strings present in classes.dex (for corrected probe
+matchers): `Recomposer$runRecomposeAndApplyChanges$2`,
+`Recomposer$recompositionRunner$2`, `performRecompose`,
+`forceRecompose`, `forceRecomposeScopes`, `markRecomposePending`,
+`isRecomposing$runtime`, `recompose`, `recomposeMovableContent`,
+`getCurrentRecomposeScope$runtime`, `RecomposeScopeImpl`,
+`Recomposer$RecomposerErrorState`. Corrected next-probe plan: add these
+exact names to the AEQDBG cimpl matcher (replacing the stale
+`recordComposerInvalidation`/`dispatchRecomposes`/
+`onValueChangedForScope`/`registerWriteObserver`), then trace a typing
+session — the chain order to verify: keystroke state write →
+notifyWrite → (recomposer invalidation recording — find its actual
+name in RecomposeScopeImpl) → markRecomposePending →
+recompositionRunner scheduling → AndroidUiDispatcher framecb push →
+runRecomposeAndApplyChanges/performRecompose. The first missing link
+in that ordering is the root leaf.
