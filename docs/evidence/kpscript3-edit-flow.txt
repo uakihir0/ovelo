@@ -1,0 +1,11 @@
+150000 clickview nested1
+20000 tap 145 209
+1500 type test1234
+1500 clickview unlock
+60000 clickview Sub
+20000 clickview NestedEntry
+20000 tap 330 630
+15000 tap 180 300
+1500 type EDITED
+3000 key back
+20000 key back
