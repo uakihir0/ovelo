@@ -10987,7 +10987,10 @@ impl Vm {
             eprintln!("[exec] exit {eff} -> {}", match &out {
                 Ok(Some(v)) => format!("ok{v:?}"),
                 Ok(None) => "ok(none)".to_string(),
-                Err(_e) => "ERR".to_string(),
+                Err(e) => match e {
+                    E::Vm(oe) => format!("ERR vm {oe}").chars().take(110).collect(),
+                    E::Throw(h) => format!("ERR throw#{h}"),
+                },
             }.chars().take(80).collect::<String>());
         }
         out
