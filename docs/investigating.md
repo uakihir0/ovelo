@@ -5820,3 +5820,17 @@ cont.617 — partial extraction (kp592): entry TIL/EditText nodes confirmed at c
 cont.618 — kp593 evidence series committed: unlock screen at t240 (keepassdx-unlock-collapse-kp593.png) renders mostly EMPTY pale green with only the Unlock button visible at right — the unlock-screen collapse (kicker item 5) is the dominant remaining visual defect on that screen: the card subtree with the password TIL collapses invisible (h20254 measured 12px — cont.613/596 chain). The unlock still proceeds via input script (functional path works), but the screen is visually broken. THIS IS NOW THE TOP VISUAL LEAF: same circular-collapse family but in the unlock chain — the exactness injection fixed the ENTRY chain (216px frames) yet the unlock card chain still collapses — WHY: the unlock fields sit in the card subtree whose first-pass collapse happens differently (cont.596 — the card wrap_content aggregates collapse bottom-up BEFORE exactness can propagate because match_parent children under wrap_content card content measure first). HYPOTHESIS to test next: the card subtree contains NO match_parent element at the critical level — the collapse is legitimately wrap-content-driven circular: TIL measures hint-width but hint resolution fails or text empty → collapse. Investigate the unlock TIL first-pass measure inputs (hint text resolution) rather than specs.
 
 cont.619 — unlock-vs-entry measure divergence question refined: entry EditTexts measure 216px post-exactness but unlock EditText h20254 still 12px (kp589). Hypotheses: (a) unlock EditText lp is wrap_content (not match_parent) so exactness never applies — its width then depends on content/hint measurement — group_measure_fallback measures empty text with hint fallback (raw_view_hint reads TIL dex `hint` field correctly per code inspection) — 12px means the hint fell back unresolved OR the leaf measure path isn't the fallback at all (dex TIL onMeasure governs — host fallback bypassed); (b) measurement happens before text population and never re-measures. NEXT probe: MEASDBG focused on the unlock chain — capture first-pass specs+results for h20254's chain specifically (tilw-check lines + measure lines) — determine whether lp is wrap vs match and whether hint resolves. cheap parallel check: read the unlock layout xml from the apk res (MainCredentialView/HardwareKeySelectionView layout) — lp widths are static knowledge.
+
+## cont.594 — RESOLVED: ViewModel factory chain — getConstructors stub + P_METH gap
+
+Two-part root cause for `Cannot create an instance of class xz` (affects ALL
+compose apps with SavedStateHandle-injected ViewModels):
+1. Class.getConstructors was a stubbed empty array — androidx
+   SavedStateViewModelFactory iterates it to match constructor signatures,
+   so every lookup fell through to the no-arg reflection fallback.
+2. Constructor mirrors only carried P_CTOR; getParameterTypes resolves
+   through P_METH — constructors reported zero parameters even when found.
+Fixed: real getConstructors/getDeclaredConstructors enumeration via ctor_list
++ P_METH on the mirror. chompass onboarding now renders fully (compass logo,
+typography, feature list, CTA) — evidence docs/app-screenshots/chompass-
+onboarding-*/. Zero "Cannot create an instance" errors.

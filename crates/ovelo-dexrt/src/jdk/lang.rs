@@ -3778,6 +3778,12 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             )
             .unwrap_or_default();
             let ctors = vm.ctor_list(&owner);
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!(
+                    "[refdbg] getConstructors {owner} -> {} ctors",
+                    ctors.len()
+                );
+            }
             let mut items = Vec::new();
             for (midx, _params) in ctors {
                 let cv = jstr(vm, &owner);
@@ -3789,6 +3795,11 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 if let V::Ref(h) = hv {
                     pseudo_set(vm, h, P_COMPONENT, cv);
                     pseudo_set(vm, h, P_CTOR, V::I64(midx as i64));
+                    // getParameterTypes resolves the mirror through P_METH —
+                    // without it the constructor reports zero parameters and
+                    // androidx's SavedStateHandle signature match always
+                    // misses, falling through to the no-arg fallback.
+                    pseudo_set(vm, h, P_METH, V::I64(midx as i64));
                 }
                 items.push(hv);
             }
@@ -5601,12 +5612,13 @@ fn reflect_call(
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
         "getParameterTypes" | "getGenericParameterTypes" => {
-            let items = meth_idx(vm, h)
+            let descs = meth_idx(vm, h)
                 .map(|m| vm.method_param_descs(m))
-                .unwrap_or_default()
-                .into_iter()
-                .map(|d| class_obj(vm, d))
-                .collect();
+                .unwrap_or_default();
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getParameterTypes -> {descs:?}");
+            }
+            let items = descs.into_iter().map(|d| class_obj(vm, d)).collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
         "getExceptionTypes"
