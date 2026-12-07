@@ -14959,3 +14959,15 @@ compose app on the runtime. Regression-gate candidacy: the sequence is
 scriptable but assertions need image analysis beyond simple band
 scans (digit-in-cell verification) — deferred as a gate until a stable
 detector exists; the captures above are the reference evidence.
+
+## cont.517 — composition starvation still present in K-9 on current main (timing re-measurement)
+
+Post-cont.516 probe (script /tmp/k9fast.txt: nav + type test@example.com
+finishing ~30s after launch; captures at 45s and 80s): the field shows
+**zero** bright text pixels in the dual-generation bands at +15s after
+typing finished, and **441** (full text) at +50s. The 30-80s batched
+recomposition of cont.507 is unchanged for the K-9 compose lanes, while
+OpenSudoku's interactions re-render immediately (cont.516) — the
+starvation is lane-specific, not runtime-global, consistent with the
+parallel-owned coroutine-resumption leaf (deferral stands, evidence
+unchanged: sleepers never re-enter ready in the K-9 lane).
