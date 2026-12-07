@@ -3119,7 +3119,7 @@ fn mat_rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
             .map(|g| vm.canon_field(g))?;
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) => {
-                fields.get(&f).map(|v| f64v(*v) as f32)
+                fields.get(&f).map(|v| super::flt_bits(*v))
             }
             _ => None,
         }
