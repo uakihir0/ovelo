@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Bright-column detector for typed text in a K-9 email-field capture.
 
-Counts bright pixels in the typed-text tail region (x195-420, y406-418).
+Counts bright pixels in the typed-text tail region (x195-420, y394-406).
 Threshold 30. Calibrated in cont.299 against ground-truth captures: typed 158,
-welcome-screen furniture 0, get-started 8. v1 was void — see cont.299."""
+welcome-screen furniture 0, get-started 8. v1 was void — see cont.299.
+Recalibrated cont.496 after the measure-correctness fixes (78482bab, c7fdadd4,
+80519ac0) shifted the field layout upward — the old y406-418 window now lands
+on the welcome screen's Get-started button band. v3 calibration: typed 100,
+welcome 8, empty field 0."""
 import sys
 import zlib
 
@@ -60,14 +64,13 @@ def png_rows(path):
 
 
 def bright_columns(path):
-    """v2 (cont.299): bright PIXEL count in x195-420, y406-418 — the typed
-    text tail region. v1 counted columns in x190-420/y390-545 which the
-    welcome screen's sign-in box border saturates (114 = false PASS with
-    zero navigation). Calibrated: typed ground truth 158, welcome 0,
-    get-started 8. Empty field rests its label left of x195."""
+    """v3 (cont.496): bright PIXEL count in x195-420, y394-406 — the typed
+    text tail region after the measure fixes shifted the layout upward.
+    v2 used y406-418, now the welcome Get-started button band (false PASS).
+    Calibrated: typed 100, welcome 8, empty field 0."""
     w, h, ch, rows = png_rows(path)
     n = 0
-    for y in range(406, 418):
+    for y in range(394, 406):
         if y >= h:
             break
         for x in range(195, 420):
@@ -92,9 +95,9 @@ def screen_hint(path):
                     n += 1
         return n
 
-    if px(190, 420, 396, 405) > 60:
+    if px(195, 420, 406, 418) > 60:
         return "welcome-or-addaccount"
-    if px(90, 420, 420, 425) > 60:
+    if px(90, 420, 424, 436) > 60:
         return "getstarted-splash"
     return "other"
 

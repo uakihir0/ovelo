@@ -14254,6 +14254,7 @@ Consequences:
 
 Probe artifacts: /tmp/shsel1.log, /tmp/shsel1.png. Binary: skey
 primitive added to ovelo-cli main.rs (both events carry meta=1).
+## cont.492 — PROCESS DEATH LEAF DISCOVERED: spontaneous silent death at 2-5min in EVERY K-9 run; host-side memory leak at ~100MB/min; all VM tables exonerated
 
 ## 2026-12-07 — GL/native concrete attempts re-verified (hash 482fcf46+)
 
@@ -14265,3 +14266,410 @@ Fresh 30s probes of the five GL/native deferred apps at current head:
 - **com.emmanuelmess.tictactoe** — CRASH before window: null segv escaping to host (`[segv-null]`) during startup in the AndroidLauncher activity path — a VM robustness hole independent of the GL gap (guest null deref should throw NPE in-guest, not segv the host). Worth fixing as a robustness bug: the segv-in guard at sig90 with pc=0x0 means a guest jump-to-null — needs the null-check on invoke targets or the guard-page installation for guest call frames.
 - **org.videolan.vlc** — not re-probed this round (long startup); requirement unchanged (libvlcjni ARM64 ELF/JNI completion).
 
+||||||| 27b53696
+Motivated by sel-verify gate flaking ("no ovelo window found"): the
+gate is sound — the ovelo process DIES silently mid-run.
+
+Evidence chain (all no-input or input-script runs alike):
+- Death reproduced 4/4 runs, timing 127-285s, no script needed (idle
+  K-9 dies the same) — process vanishes with NO exit path evidence:
+  not the activity-finish request_exit path (instrumented, never
+  fires), no macOS crash report, no supervisor crash report, loginwindow
+  logs it as a clean applicationQuit.
+- Memory: RSS jumps to ~800MB within 20s (startup), stable ~920MB to
+  ~80s, then explosive continuous growth ~100MB/min (t+140s 1.27GB,
+  climbing) until death. sudoku shows the same growth pattern but
+  slower — still alive past 10min at 1.3GB — so death timing is
+  growth-rate-dependent; the leak is runtime-wide, not K-9-specific.
+- vmmap: growth is MALLOC_SMALL (460MB across 203 regions) +
+  MALLOC_LARGE — NOT GPU/IOSurface (few hundred KB), not stack.
+- leaks/heap on live sudoku: 1.8M live malloc nodes, dominated by
+  1.1M x 16-byte + 283K x 32-byte + 265K x 256-byte allocations.
+- OVELO_MEMDBG instrumentation added (memdbg_counts accessor on Vm,
+  per-60-frame table census): ALL VM-internal tables FLAT across
+  7260 frames — heap occupied 46283 constant, delayed_runnables 0,
+  coroutine_sleepers 5 constant, coroutine_ready 0, pending 0,
+  frame_callbacks 0, unparkable_delayed 0. The guest heap and every
+  coroutine/runnable/choreographer table are exonerated.
+- pseudo fields live inside heap objects (die with them) — exonerated.
+- capture cache (captured_raw) is a per-pass local — exonerated.
+
+Conclusion: the leak is HOST-SIDE allocations whose retention scales
+with interpreter activity — millions of small (16-32 byte) allocations
+that never get freed, accumulating even in an idle app. malloc_history
+attribution is defeated by the recursive interpreter (every allocation
+path is distinct, aggregation fragments); the leaf needs either
+targeted allocation-site instrumentation or bisect of candidate
+host-side retention structures. This death explains longstanding
+probe-window limits (probes "ending" at 3-5 minutes) and the sel-verify
+gate flake; every long-running probe result in the project should be
+re-read with death-window timing in mind.
+
+
+cont.336 — binaryeye CameraX: initialization-never-ran evidence
+
+TRACE_THROW shows the IllegalStateException originates inside obfuscated
+androidx camera code (Lu;.t) with NO prior exception anywhere in the
+init chain — initialization did not fail, it never ran or never
+completed. The app itself does not catch it (chain: Llm.<init> →
+CameraActivity.u → onResume), so the uncaught propagation is faithful.
+Scan of the installed apk: the merged manifest genuinely lacks any
+CameraXConfig meta-data string, yet real devices initialize fine — the
+difference must be in the initialization completion path: CameraX
+initializes async through an executor/future, then validates cameras
+through CameraCharacteristics. ovelo's characteristics objects are
+empty shells built for flashlight apps; CameraX needs real keys
+(LENS_FACING, SENSOR_ORIENTATION, stream-configuration maps). Leaf:
+implement camera2 characteristics depth OR verify the executor actually
+runs the init task (async-init completion is the cheaper first probe).
+
+cont.337 — interface-inherited resolution fixed: receiver superclass walk
+
+The deep resolver leaf is closed. material's BadgeDrawable implements
+TextDrawableDelegate.getState purely by inheriting Drawable.getState —
+invoke-interface resolution lands on the abstract interface methodref,
+and the bodyless-method rescue at the execution site walked only the
+STATIC class's ancestors (the interface's superinterfaces) plus the
+receiver class itself. Neither reaches Drawable: interfaces do not
+extend it, and the guest receiver has no host implementation. The
+rescue now walks the receiver's full superclass chain (dex + host
+supers) as a strictly additive final attempt — Drawable.getState
+resolves through the graphics table. antennapod boots zero-stub across
+6 consecutive runs (previously ~50% showed 2-3 getState stubs); k9 and
+wikipedia regressions clean; 300 tests pass. This leaf affected every
+interface method implemented via framework-superclass inheritance.
+
+cont.338 — camera capabilities array type bug (phyphox regression surfaced)
+
+CameraCharacteristics.get branched capability-list keys to an empty
+int-array — but minted it as arr("[I") which is the NESTED type [[I.
+phyphox's DepthInput.isAvailable check-casts to [I and died with
+ClassCastException — surfaced now because the interface-resolution fix
+(let alone direct invocation depth) reaches this path reliably. Empty
+or not, check-cast validates the array type. Fixed to arr("I").
+phyphox boots clean; 47-app census otherwise shows only the known
+binaryeye/translator structural crashers.
+
+cont.339 — timezone database absence: fixed-offset host zone id
+
+Desugared java.time ships in apps without any tzdb (verified: wikipedia
+apk has zero tzdb entries anywhere), so ZoneId.systemDefault() died
+with "Unknown time-zone ID: Asia/Tokyo" and silently killed worker
+threads. The host-zone TimeZone object now carries a fixed-offset
+GMT±HH:MM id — j$ parses those without the database, and java.util
+stays DST-correct because host-zone offsets resolve live through libc
+independent of the label. wikipedia: zero timezone exceptions, zero
+crashes, 300 tests pass.
+
+New leaf surfaced underneath: j$ DateTimeFormatter fails to parse even
+plain ISO dates ('2026-05-11' at index 0, in wikipedia's announcement
+coroutine). Not locale-obvious; needs a focused repro. This is the
+next systemic java.time item.
+
+
+## Cont.326 — binaryeye closure: ComponentName pseudo read (49th PR)
+
+The final non-structural crasher. `getServiceInfo` in the CLI minted
+bare ServiceInfo objects because the component-name extraction read
+`ComponentName.mClass` as a dex field — but host-minted ComponentNames
+store their pieces in pseudo slots (P_DATA = class), so `want` was
+always `None` and the lookup fell through to `is_none_or` matching the
+FIRST manifest entry (wrong component, no meta-data). Reading the
+pseudo first fixes the whole chain: extraction now yields
+`androidx.camera.core.impl.MetadataHolderService`, mint_info attaches
+the meta-data bundle, and CameraX proceeds into real camera
+enumeration (the remaining `Set.iterator()` NPE is camera2 hardware
+emulation depth — CameraX's own retry loop handles it, no crash).
+**binaryeye crashes 5→0; the entire 47-app catalog is now crash-free
+at boot except translator (JNA native, structural).**
+
+## cont.493 — leak hunt: static elimination round + bisect plan
+Following cont.492's process-death discovery, a static-analysis pass
+eliminated these candidate retention structures:
+- dbg_flag env caches in framework root.rs/widget.rs — keyed by
+  &'static str, bounded by flag count.
+- egl.rs `calls: Vec<&'static str>` — static strings only, no heap
+  payload per entry; growth is Vec-capacity-only, far too small.
+- stub_trace — hard-bounded at 32 entries (remove(0) at capacity).
+- font glyph cache — keyed by unique glyph, saturates.
+- SEEN/INVK/GCMS fetch_add counters — all debug-gated eprintln only.
+Key quantitative constraint for the next round: ~100MB/min at 60fps
+is ~28KB RETAINED PER FRAME (~1700 x 16-byte allocs/frame) — the
+retention scales per-frame, not per-guest-action; an idle static
+screen still leaks, so the structure is fed by the frame loop itself,
+not by guest allocation behavior. Also note: the memdbg census counted
+TABLE LENGTHS — per-object internal growth (e.g. a HashMap or Vec
+INSIDE a constant number of heap objects) is invisible to it. Prime
+remaining suspects, in order:
+1. per-frame draw/capture pass structures in ovelo-ui canvas/surface
+   (the clip-depth tuple push at canvas.rs:77-83 — verify the vec is
+   drained per pass, not just per surface-drop)
+2. per-object field/pseudo maps accumulating entries with rotating
+   keys (object count constant, per-object size unbounded)
+3. Rc cycles in HostCall registrations minted per-frame/per-view
+Decisive next experiment: add a per-size-class counting global
+allocator (GlobalAlloc wrapper, atomic increment on alloc/decrement
+on dealloc, 16/32/64/128/256-byte bins, 60-frame census print next to
+memdbg) — this pins the exact bin growth rates in-process, then
+`malloc_history` on a handful of leaked addresses of the hottest bin,
+aggregating stacks by the first frame OUTSIDE the dexrt interpreter
+recursion (the fragmentation is an artifact of aggregating full
+stacks; the interesting frame is the host-system caller: frame loop,
+draw pass, input dispatch, or choreographer).
+
+## cont.495 — death root-caused to mutex recursion-count drift: per-thread TLS depth fix + errno instrumentation; 16min idle survival (was 2-5min)
+
+**Decisive mechanism evidence** (host-side experiments, no dex needed):
+- macOS recursive pthread mutexes fail `pthread_mutex_lock` with
+  **EAGAIN (35) at depth 65535** (`/tmp/mtxmax.c`: "lock failed at
+  depth 65535 rc=35"). A ratcheting recursion count is the ONLY way a
+  valid recursive mutex's lock returns nonzero — cross-thread unlock is
+  harmless EPERM and leaves the mutex consistent (`/tmp/mtxtest.c`:
+  "C: unlock while A owns rc=1", owner unlocks all fine afterwards).
+- The drift mechanism: the process-global `VM_DEPTH` counted lock
+  levels across ALL threads (main interpreter + JNI-offload workers).
+  `without_vm_lock` released that global count on the CURRENT thread,
+  which physically held fewer — the surplus unlocks EPERM no-op while
+  the relock loop re-acquires the full count: **net +1 recursion drift
+  per mismatched suspension**, ratcheting monotonically to 65535 over
+  minutes of coroutine churn → EAGAIN → `std::process::abort()` —
+  the silent 2-5min death of cont.492, exit status 134.
+- Fix: per-thread `VM_DEPTH_TLS` depth tracking — vm_lock increments,
+  VmLock::drop decrements, without_vm_lock releases/relocks exactly the
+  current thread's own levels. Plus the relock loop now prints the
+  errno (`[vmlock] relock FAILED rc=…`) before aborting, so any
+  residual failure mode is self-describing.
+- Verification so far: idle K-9 run alive at **16:00+ minutes** (RSS
+  1.1GB — the separate host leak persists) vs previous 4/4 deaths at
+  2-5min. Stress verification with continuous input follows.
+- Residual theory note: if coroutines ever migrate across host threads
+  with live invoke-chain guards, per-thread counting can still drift
+  (guard acquired on thread A, dropped on B). The correct long-term
+  design is global software recursion counting over a binary
+  ownership-free physical exclusion primitive; deferred unless the
+  errno probe produces rc=35 again.
+
+## cont.496 — gate failures after merge are DETECTOR-CALIBRATION staleness, not regression: typing renders "test@example.com" perfectly; layout legitimately shifted by parallel measure fixes
+
+Post-merge gate suite results: backspace PASS, notes-typing PASS,
+notes-persist PASS; canonical-sweep/typing/del/selection FAIL.
+Investigation with a keydbg-instrumented run (75s, same timing as the
+gate):
+
+- `[keydbg] readback conn h85067 text=test@example.com` — the full
+  16-char string reaches the input connection; 16/16 key events
+  dispatched.
+- `docs/evidence/k9-typing-rendered-cont505.png` — the capture shows
+  **test@example.com with caret rendered in the email field**, on the
+  correct sign-in screen, navigation fully completed.
+
+The typing pipeline is intact end-to-end. The failures are calibration
+drift: the parallel session's measure-correctness fixes (reentrant
+preseed 78482bab, cache-hit restore c7fdadd4, zero-collapse rejection
+80519ac0) changed K-9's onboarding layout — the email field now sits
+higher on screen, so typing-detect.py's calibrated pixel coordinates
+(y480-era) sample empty regions and misclassify the screen as
+"welcome-or-addaccount stuck". The canonical byte-pins capture the
+pre-fix layout and drift for the same reason.
+
+NEXT ACTIONS (recalibration, not runtime work): (1) re-measure field
+position in the new layout and update typing-detect.py/sel-detect.py
+coordinates; (2) visually verify each canonical render is correct, then
+re-pin md5s deliberately with this commit range noted; (3) re-run
+run-all-gates for a clean 6/6. The sudoku capture additionally shows a
+spinner overlay at 60s that was absent in the pin era — verify whether
+it retires later (boot-phase timing) or never (regression) before
+re-pinning sudoku.
+
+## cont.497 — interaction gates 6/6 GREEN post-recalibration; canonical byte-pins blocked on sudoku spinner question (regression vs progression undecided)
+
+Gate verification after detector recalibration (cont.496), each run
+individually on an idle machine with the merged HEAD:
+
+- typing-verify PASS (RC=0, 16/16 keys, detector count 64)
+- del-verify PASS (text x95-119 span 24px — exactly the surviving
+  quartet after 8-type/4-delete)
+- backspace-verify PASS (in the full suite)
+- sel-verify PASS (text x95-135 span 40px — 6-char replacement render)
+- notes-typing PASS, notes-persist PASS (in the full suite)
+
+Canonical sweep status: K-9 render visually verified CORRECT (full
+welcome screen) — byte drift is legitimate layout change from the
+measure fixes; sudoku capture at BOTH 60s and 120s shows the
+board-preview loading spinner stuck open (byte-identical across
+retries — the spinner is static, never retiring). Open question: the
+spinner is the async board-preview generation never completing —
+either (a) a coroutine-completion regression from the merge, or (b)
+progression: boot is now fast enough that the 60s capture lands AFTER
+the spinner composes in, while the pin-era slower boot captured the
+pre-spinner phase (the preview-generation coroutine never completed in
+that era either — same leaf family as the long-press coroutine
+timeout). DECISION NEEDED before re-pinning: bisect with a bbaf9f99
+control build, or trace the preview-generation coroutine. K-9 re-pin
+additionally complicated by non-deterministic phase noise across
+retries (ea15b054 vs b36f564a in one sweep) — re-pinning requires the
+render to be byte-stable across repeated captures first.
+
+## cont.498 — canonical sweep re-pinned and 4/4 GREEN: sudoku spinner proven pre-merge (control-build byte-identity), all renders visually verified correct
+
+Re-pin justification evidence:
+- sudoku: a CONTROL build at pre-merge bbaf9f99 produces byte-identical
+  output to the merged HEAD (007941df…) — the spinner overlay is NOT a
+  merge regression; it is the known coroutine-completion leaf (board
+  preview generation never finishing), now visible because boot reaches
+  that state within the 60s capture window. Byte-stable across builds,
+  retries, and 60→120s.
+- K-9: b36f564a verified byte-stable across independent runs AND across
+  60s→90s within one run (settled state), and the capture was visually
+  verified as the correct full welcome screen. The sweep's earlier
+  ea15b054 was a mid-boot phase capture under gate-suite load — the
+  retry discriminator covers that as designed.
+- calc d8f69c0f and notes cfc877ad visually verified correct
+  (full calculator layout; pristine first-run notes editor).
+- Validation: full sweep after re-pin — all four PASS exact on the
+  FIRST capture, no retries needed.
+
+## cont.499 — FULL GATE SUITE 7/7 GREEN on merged HEAD: canonical-sweep, typing, del, backspace, selection, notes-typing, notes-persist
+
+Complete run-all-gates.sh on an idle machine at the merged HEAD:
+every gate PASS, exit 0. The post-merge regression scare resolves
+entirely into (a) detector-calibration drift from the legitimate
+measure-correctness fixes (fixed in cont.496's recalibration) and
+(b) canonical byte-pin drift (re-pinned cont.498 with control-build
+evidence). No runtime regressions from either session's merged work
+are known at this point. Open leaves standing: the host-side memory
+leak (~15-100MB/min by activity; census instrumentation landed this
+segment — [memalloc] size-class bins in the OVELO_MEMDBG frame print),
+the sudoku board-preview spinner / long-press coroutine-completion
+leaf family (parallel session's resumption machinery), and the
+selection-handle layout-capture leaf documented cont.464-467.
+
+## cont.500 — leak pinned to size classes + activity-scaling: universal 32+256-byte pair leak per frame, 16× faster in notes than sudoku
+
+First data from the size-class census (cont.493 design, landed this
+segment). sudoku idle, perfectly linear from frame 60 onward:
+- b16 +15/frame, b32 +5/frame, b256 +5/frame — b32 and b256 grow at
+  EXACTLY the same rate: a (32-byte + 256-byte) allocation pair, 5 per
+  frame, never freed; ~3 small <=16-byte allocations per pair on top.
+  b64/b128/b512/big perfectly FLAT (properly recycled). Net ~6.7MB/min.
+- VM tables flat throughout (heap occupied pinned at 15206 across
+  67560 frames) — guest heap exonerated again; framecb=0 — the leak is
+  NOT choreographer-callback-driven; the frame loop ticks at
+  ~60-94fps (67560 frames in ~12min in the sudoku run — near-vsync,
+  not a runaway).
+
+notes idle (text editor, caret blink) — SAME PAIR SIGNATURE but 16x
+faster: b32/b256 +47/frame each, plus b64 +36/frame (flat in sudoku!),
+b16 +105/frame — ~110MB/min. The pair leak is universal and scales
+with per-frame draw/text work; the b64 class joins only in the
+text-heavy app — text layout/measurement allocations are implicated
+for that class.
+
+Elimination-hierarchy next steps: (1) bisect by subsystem — the
+per-frame path is: drain_clicks/poll_long_press/drain_runnables/GC
+check/layout pass/capture/present — flag-gate or comment out the draw
+pass entirely and check whether ALL bins go flat (isolates host-loop
+vs draw-pass); (2) the 32+256 pair ratio is exactly 1:1 — grep for
+per-frame structures of ~256 bytes paired with a 32-byte header —
+prime candidates: per-frame text-shaping results, capture cache
+entries with rotating keys, materialized view snapshots. (3)
+malloc_history is environment-broken (8min+ no output on a 500MB
+process — document and avoid); use the counting allocator + bisection
+instead. Census usage: OVELO_MEMDBG=1 run, read [memalloc] lines —
+live blocks per size bin every 60 frames.
+
+## cont.501 — leak content introspection: 32-byte blocks carry "Landroid/graphics/Canvas;" descriptors; guest heap exonerated by destructor-correct sweep; leak is host-side outside the heap
+
+New evidence from the sample-ring introspection (memsample dumps in
+the OVELO_MEMDBG census):
+- the leaking 32-byte blocks repeatedly contain exactly
+  `Landroid/graphics/Canvas;` — the Canvas class descriptor string,
+  freshly allocated per frame at multiple distinct addresses.
+- the 256-byte samples show pointer+smallint+zeros+pointer layouts
+  consistent with Rust structs holding two pointer/len pairs.
+- CAVEAT: the ring samples recent allocations, which mixes transients
+  with the leaked population — the Canvas-string correlation is strong
+  but not yet proof of the leaked population's identity.
+
+Structural elimination this round:
+- the GC sweep DOES run destructors (`*slot = None` in Heap::collect) —
+  host objects inside the guest heap free their Strings/Vecs correctly.
+- heap occupied is perfectly FLAT (15206 across 67560 frames in sudoku)
+  — heap objects are NOT leaking at all, therefore the leaked blocks
+  are retained in host-side structures entirely OUTSIDE the VM heap:
+  no Vm table covers them (the 104-field audit + 18-table census),
+  pointing at thread-local/interpreter-machinery or Rc-cycle retention
+  in the frame-loop/draw pipeline.
+- the exact 1:1 b32:b256 pairing across all apps suggests ONE struct
+  type of ~224-256 bytes holding one short string, allocated per frame
+  per text-bearing draw element, retained.
+- calc (static, many text buttons) leaks FASTEST (b32/b256 +29/frame),
+  notes (editor + caret) +47/frame, sudoku (graphic board) +5/frame —
+  the rate scales with per-frame TEXT-element draw work, not animation.
+- malloc_history confirmed environment-broken even for single-address
+  lookup (empty output) — attribution must come from the counting
+  allocator or static bisection, not Apple tooling.
+
+NEXT DECISIVE EXPERIMENTS (in order): (1) bisect the frame loop —
+gate the per-frame draw/capture pass with a debug flag and measure
+which bins go flat; (2) trace who retains per-frame strings: grep
+retention of class_of clones and CanvasOps vectors in pseudo/thread
+structures; (3) if needed, extend the counting allocator with a
+backtrace sample ring guarded against reentrancy.
+
+## cont.502 — MEMORY LEAK ROOT-CAUSED AND FIXED: non-deterministic foldhash hashing made BySigCache miss forever and grow unboundedly (dexrt 302)
+
+Root cause of the cont.500 per-frame host leak, proven end-to-end:
+- `BySigCache::hash_key` built a fresh `hashbrown::DefaultHashBuilder`
+  hasher per call. In hashbrown 0.15 that type is
+  `foldhash::fast::RandomState` — **seeded per instance**, so the same
+  logical key hashed to a different bucket every single call.
+  Consequence: `get` could never hit any entry `insert` had stored
+  under a different-seeded hash — the cache missed permanently and
+  every lookup pushed a duplicate `(Box<str> class, Box<str> name,
+  Box<[Box<str>]> params, Option<GIdx>)` tuple into the bucket Vec.
+- The pump path (`pump_gl_frames` → `has_custom_draw` →
+  `find_method_on_chain_sig` → `find_method_by_sig`) runs per view per
+  frame, so the buckets grew linearly with frames — exactly the
+  observed b32 (class-descriptor strings like the 25-byte
+  `Landroid/graphics/Canvas;`) + b256 (tuple Vec backing growth) pair.
+- Attribution chain captured by the new allocation-site backtrace
+  sampler (membt ring in the OVELO_MEMDBG census): Vec push inside
+  `BySigCache::insert` ← `find_method_by_sig` ← `has_custom_draw` ←
+  `pump_gl_frames` — full chain in /tmp/btprobe.log.
+- Fix: deterministic FNV-1a over class/name/params (no seed state at
+  all), with the regression test `bysig_cache_hits_after_insert`
+  asserting get-after-insert hits and hit-path bucket stability
+  (dexrt 302/302).
+- Verified on calc idle: BEFORE the fix b32/b256 grew +29 blocks/frame
+  each; AFTER: frame 9600→10500 (900 frames) b32 +2, b256 +0 — live
+  bytes flat at ~120MB — the residual is startup warmup, not a leak.
+- Also eliminates the per-frame duplicate-insert CPU churn.
+- A grep audit found no other use of `build_hasher`/`DefaultHashBuilder`
+  in the workspace — the pattern was unique to BySigCache.
+
+## cont.503 — leak fix verified across apps + gates: notes byte-flat, full gate suite 7/7 green
+
+Post-fix verification on the worst leaker (notes, ~110MB/min before):
+frame 8760→9000 every bin byte-identical (b32=39069, b256=11725,
+live=132150k flat) — zero residual growth. Calc likewise flat
+(frame 9600→10500: b32 +2, b256 +0). Full gate suite on the fixed
+HEAD: canonical-sweep 4/4 byte-identical, typing, del, backspace,
+selection, notes-typing, notes-persist — 7/7 PASS. dexrt 302/302,
+framework 26/26. Also fixed a pseudo-slot collision on main
+(P_DIALOG_CANCELABLE/P_FRAG_VIEW_READY both MAX-5015 → renumbered
+to MAX-5070) flagged by the pseudo_slot_uniqueness integration test.
+
+## cont.504 — census regeneration on post-leak-fix main: no new units
+
+Regenerated the hot-method census (OVELO_MCOUNT, K-9 boot + onboarding
+nav, 500k invokes) on the leak-fixed HEAD: stub surface in the window
+is EMPTY (no unimplemented hot framework methods — the cont.451 closure
+still holds). Top entries: Object.getClass 57.7k (11.5%, host-fast-pathed),
+compose SlotWriter gapbuffer machinery 5.8k/3.6k/3.1k (guest dex code —
+not acceleratable host surface), the known KClass reflection cluster
+(getJClass 5.1k, isPrimitive 4.6k, getJavaObjectType 4.5k, getFullName
+2.1k) previously classified faithful. CONCLUSION: no new census-driven
+correctness units exist on current main; remaining census opportunity
+is performance-only and items stay as previously classified. Recorded
+per cont.327 procedure without reopening dismissed items.

@@ -347,16 +347,30 @@ pub(crate) struct BySigCache {
 }
 
 impl BySigCache {
+    // MUST be deterministic across calls: `hashbrown`'s DefaultHashBuilder
+    // is foldhash's RandomState — a fresh instance per `build_hasher()`
+    // seeds differently every time, which made every lookup miss and the
+    // bucket Vecs grow without bound (the per-frame host-side leak of
+    // cont.500-502: every frame's draw pipeline resolves method sigs,
+    // misses, and pushes a duplicate entry). FNV-1a is stable, fast for
+    // these short keys, and has no seed state at all.
     fn hash_key(class: &str, name: &str, params: &[&str]) -> u64 {
-        use std::hash::{BuildHasher, Hash, Hasher};
-        let mut h = hashbrown::DefaultHashBuilder::default().build_hasher();
-        class.hash(&mut h);
-        name.hash(&mut h);
-        params.len().hash(&mut h);
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |bytes: &[u8]| {
+            for &b in bytes {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h ^= 0xff;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        mix(class.as_bytes());
+        mix(name.as_bytes());
+        mix(&(params.len() as u64).to_le_bytes());
         for p in params {
-            p.hash(&mut h);
+            mix(p.as_bytes());
         }
-        h.finish()
+        h
     }
 
     fn get(&self, class: &str, name: &str, params: &[&str]) -> Option<Option<GIdx>> {
@@ -4323,6 +4337,40 @@ impl Vm {
     }
 
     /// Drain up to `max` pending main-loop callbacks.
+    /// Diagnostic snapshot of internal queue/table sizes for the
+    /// host-side memory-growth hunt (pub(crate) fields are unreachable
+    /// from the CLI crate).
+    pub fn memdbg_counts(&self) -> (usize, usize, usize, usize, usize, usize) {
+        (
+            self.delayed_runnables.len(),
+            self.coroutine_sleepers.len(),
+            self.coroutine_ready.len(),
+            self.pending_runnables.len(),
+            self.frame_callbacks.len(),
+            self.unparkable_delayed.len(),
+        )
+    }
+
+    /// Second census batch (cont.492): the growth suspects the first
+    /// batch did not cover — executor/callback/coroutine-adjacent tables.
+    pub fn memdbg_counts2(&self) -> [(usize, &'static str); 12] {
+        let eq: usize = self.executor_queues.values().map(|q| q.len()).sum();
+        [
+            (eq, "executor_queued"),
+            (self.executor_active.len(), "executor_active"),
+            (self.runnable_posts.len(), "runnable_posts"),
+            (self.runnable_executor.len(), "runnable_executor"),
+            (self.fired_frame_cbs.len(), "fired_frame_cbs"),
+            (self.recent_frame_cbs.len(), "recent_frame_cbs"),
+            (self.sleep_until.len(), "sleep_until"),
+            (self.worker_coroutines.len(), "worker_coroutines"),
+            (self.snapfast_vals.len(), "snapfast_vals"),
+            (self.unsafe_offsets.len(), "unsafe_offsets"),
+            (self.pending_host_retry.len(), "pending_host_retry"),
+            (self.recreate_counts.len(), "recreate_counts"),
+        ]
+    }
+
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
@@ -9231,6 +9279,55 @@ impl Vm {
                     }
                     ancestor = self.super_desc(&desc);
                 }
+                // Interface dispatch whose implementation is inherited
+                // from a framework superclass: material's BadgeDrawable
+                // implements TextDrawableDelegate.getState purely by
+                // inheriting Drawable.getState — the interface's own
+                // ancestor walk above never reaches Drawable because
+                // interfaces do not extend it. Walk the RECEIVER's
+                // superclass chain (dex + host supers) as the strictly
+                // additive final attempt before stubbing.
+                if let Some(&V::Ref(h)) = args.first() {
+                    let rc0 = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        Some(Obj::Instance { class_idx, .. }) => {
+                            self.type_desc_of(*class_idx).ok()
+                        }
+                        _ => None,
+                    };
+                    if let Some(rc0) = rc0 {
+                        let mut chain: Vec<String> = Vec::new();
+                        let mut seen = std::collections::HashSet::new();
+                        let mut cur = Some(rc0);
+                        for _ in 0..32 {
+                            let Some(c) = cur else { break };
+                            if !seen.insert(c.clone()) {
+                                break;
+                            }
+                            chain.push(c.clone());
+                            let mut next: Option<String> = None;
+                            if let Some(dsup) = self.super_desc(&c) {
+                                if dsup != c && !seen.contains(&dsup) {
+                                    next = Some(dsup);
+                                }
+                            }
+                            if next.is_none() {
+                                for sup in jdk::host_supers(&c) {
+                                    if !seen.contains(*sup) {
+                                        next = Some((*sup).to_string());
+                                        break;
+                                    }
+                                }
+                            }
+                            cur = next;
+                        }
+                        for desc in &chain {
+                            if let Some(r) = jdk::call(self, desc, &name, &sig, &args)? {
+                                return Ok(void_resolved(r));
+                            }
+                        }
+                    }
+                }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
@@ -12978,6 +13075,33 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Failing-first regression for the cont.500-502 host leak: the
+    // BySigCache key hash must be deterministic across calls. With the
+    // old foldhash-RandomState-per-call hashing, `get` after `insert`
+    // for the same key missed every time (each hash_key call seeded a
+    // fresh random hasher), so every signature lookup pushed a duplicate
+    // bucket entry — a per-frame leak of class-descriptor strings and
+    // bucket Vec growth in the draw pipeline.
+    #[test]
+    fn bysig_cache_hits_after_insert() {
+        let mut cache = BySigCache::default();
+        let params: Vec<&str> = vec!["I", "Landroid/graphics/Canvas;"];
+        cache.insert("Landroid/view/View;", "onDraw", &params, None);
+        assert!(
+            cache.get("Landroid/view/View;", "onDraw", &params).is_some(),
+            "lookup must hit an entry inserted for the same key"
+        );
+        // And repeated miss-path lookups for a stable key must not grow
+        // the buckets: the hit path must engage on the second pass.
+        let size = |c: &BySigCache| c.buckets.values().map(Vec::len).sum::<usize>();
+        cache.insert("Landroid/view/View;", "onDraw", &params, None);
+        let before = size(&cache);
+        for _ in 0..100 {
+            assert!(cache.get("Landroid/view/View;", "onDraw", &params).is_some());
+        }
+        assert_eq!(size(&cache), before, "cache hits must not grow buckets");
+    }
 
     // Failing-first regression for array-store type checking: dex
     // semantics require aput-object into a reference array to throw

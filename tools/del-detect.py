@@ -13,6 +13,7 @@ pixels (channel sum > 400). PASS requires:
 Calibration: abcd(4 chars) spans x105-141; empty/wiped has zero text
 columns in the band (the lone caret contributes <= 2 columns at x104-106,
 excluded by the 15px span rule)."""
+# recalibrated cont.496: measure fixes shifted field up — primary text band now y390-412
 import sys
 
 src = open('tools/typing-detect.py').read().split('if __name__')[0]
@@ -26,7 +27,7 @@ def main(path):
     cols = []
     for x in range(95, 200):
         cnt = 0
-        for y in list(range(405, 430)) + list(range(500, 525)):
+        for y in list(range(390, 412)) + list(range(500, 530)):
             if y >= h:
                 break
             o = x * ch

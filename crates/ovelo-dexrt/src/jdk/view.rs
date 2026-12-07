@@ -105,6 +105,9 @@ const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
+/// Fragment whose onViewCreated completed cleanly at least once —
+/// until then the scan re-fires the view-half callbacks (kp502 ordering).
+const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 /// Synthetic dialog button state: target dialog, button which, and marker.
@@ -136,7 +139,7 @@ const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
 const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
-const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5015;
+const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5070;
 pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 5046;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 5018;
@@ -285,6 +288,12 @@ pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
+// Set only by setMeasuredDimension: distinguishes a genuine dex measurement
+// from the measure-entry raw-spec preseed, so the collapse dampener never
+// treats the preseed as real content evidence (kp485 MaterialToolbar: the
+// AT_MOST-640 preseed blocked the correct 64px measure as a "collapse" and
+// the toolbar ballooned over the whole screen).
+const P_MEAS_REAL: u32 = 0xFFFD_FFAE;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
 const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
@@ -1430,6 +1439,27 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
             }
         }
     }
+}
+
+/// Collapse-dampen decision: reject a severe shrink only when the prior
+/// value came from a genuine dex measurement (never the measure-entry
+/// raw-spec preseed — kp485/kp486 MaterialToolbar 640px balloon).
+fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+    let sp = pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v).unwrap_or(0);
+    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
+}
+
+pub(crate) fn collapse_reject(prev: i32, new: i32, prev_real: bool) -> bool {
+    prev_real && prev >= 100 && new > 0 && new < prev / 2
+}
+
+/// Zero-collapse variant (kp491): a container that genuinely measured large
+/// and then "measures" exactly zero is almost always a collapsed-pass
+/// artifact (entry-form RecyclerViews 197→0 made every field vanish); a
+/// legitimate zero only arises under an EXACTLY-zero spec, which callers
+/// must check separately before applying this rejection.
+pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool {
+    prev_real && prev >= 100 && new == 0
 }
 
 /// Store a view frame; returns whether it changed (View.setFrame's
@@ -6720,8 +6750,30 @@ pub(crate) fn call(
             } else {
                 args
             };
-            pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+            // Reentrant measures must not disturb the in-progress pass:
+            // preseeding the raw spec here IS the raw-spec adoption leaf —
+            // the reentrant skip runs neither dex nor fallback measure, so
+            // the preseeded AT_MOST offer survives as the view's measured
+            // size (kp488: TabLayout 628px / FAB 624px / empty TextView
+            // 640px balloons covering the EntryActivity form). When the
+            // outer measure already owns this view, leave its state (and
+            // the P_MEAS_REAL evidence) untouched — the outer pass will
+            // write the genuine values when it completes.
+            let reentrant = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            // Save the genuine prior measurement: the preseed below must
+            // never clobber it for a cache hit — otherwise every repeat
+            // measure at the same spec serves the raw AT_MOST offer instead
+            // of the measured result (kp489: FAB re-measured at the same
+            // spec read 624 instead of its real 56 and the next layout
+            // ballooned it over the screen).
+            let prior_mw = pseudo_get(vm, this, P_MEAS_W);
+            let prior_mh = pseudo_get(vm, this, P_MEAS_H);
+            let prior_real = pseudo_get(vm, this, P_MEAS_REAL);
+            if !reentrant {
+                pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+                pseudo_set(vm, this, P_MEAS_REAL, V::I32(0));
+            }
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
@@ -6745,6 +6797,17 @@ pub(crate) fn call(
             let cache_hit = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v) == Some(ws_raw)
                 && pseudo_get(vm, this, P_MEAS_HSPEC).map(i32v) == Some(hs_raw)
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
+            if cache_hit && !reentrant {
+                if let Some(v) = prior_mw {
+                    pseudo_set(vm, this, P_MEAS_W, v);
+                }
+                if let Some(v) = prior_mh {
+                    pseudo_set(vm, this, P_MEAS_H, v);
+                }
+                if let Some(v) = prior_real {
+                    pseudo_set(vm, this, P_MEAS_REAL, v);
+                }
+            }
             pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
             pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
             // Spec-keyed memo: cyclic spec sequences (UNSPEC probing then
@@ -6998,7 +7061,11 @@ pub(crate) fn call(
             // tighten) so the frame never sees the collapsed intermediate.
             if std::env::var_os("OVELO_MEAS_DAMPEN_OFF").is_none() {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
-                if prev >= 100 && fh > 0 && fh < prev / 2 {
+                let prev_real = pseudo_get(vm, this, P_MEAS_REAL).map(i32v) == Some(1);
+                let hspec_exact_zero = hs_raw_spec_mode_exact_zero(vm, this);
+                if collapse_reject(prev, fh, prev_real)
+                    || (collapse_reject_zero(prev, fh, prev_real) && !hspec_exact_zero)
+                {
                     // keep prev — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
@@ -7010,15 +7077,17 @@ pub(crate) fn call(
                 // narrow constraints — self-cementing. Apply the same
                 // severe-collapse rejection so width cannot ratchet down.
                 let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                if prevw >= 100 && fw > 0 && fw < prevw / 2 {
+                if collapse_reject(prevw, fw, prev_real) {
                     // keep prev width — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
                 }
+                pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
                 return Ok(Some(None));
             }
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
             pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
+            pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
             Some(None)
         }
         "layout" => {
@@ -8826,8 +8895,17 @@ fn inflate_static_fragment(
         ],
         &[ctx, attrs, V::Ref(0)],
     );
-    let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-    let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    if let V::Ref(acth) = ctx {
+        wire_fragment_host(vm, frag, acth);
+    }
+    let ra = vm.call_virtual(frag, "performAttach", &[]);
+    if ra.is_err() {
+        let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
+    }
+    let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+    if rc.is_err() {
+        let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    }
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
     }
@@ -8855,7 +8933,13 @@ fn inflate_static_fragment(
         if pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
+        // The view lifecycle owner must exist before onViewCreated: collectors
+        // launched inside it bind to getViewLifecycleOwner() immediately.
+        ensure_fragment_view_owner(vm, frag);
         let ovc = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        if ovc.is_ok() {
+            pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
+        }
         if crate::dbg_flag("OVELO_FRAGDBG") {
             match &ovc {
                 Ok(_) => eprintln!("[fragdbg] {class_name} onViewCreated ok"),
@@ -8865,11 +8949,25 @@ fn inflate_static_fragment(
         // Static fragments are materialized outside FragmentManager's
         // state machine. Drive the same resumed lifecycle or
         // repeatOnLifecycle(RESUMED) collectors never start.
-        let _ = vm.call_virtual(frag, "onStart", &[]);
-        let _ = vm.call_virtual(frag, "onResume", &[]);
+        drive_fragment_start_resume(vm, frag);
+        // performStart/performResume can die mid-body in the broken dex
+        // child-FragmentManager machinery before they reach the registry
+        // handleLifecycleEvent calls — drive the registry directly too.
+        // send_lifecycle_events is flap-guarded and ordinal-ascending, so
+        // this is a no-op when the perform* path already advanced it.
+        if let Some(V::Ref(registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry") {
+            if registry != 0 {
+                send_lifecycle_events(vm, registry, frag);
+            }
+        }
         advance_fragment_view_lifecycle(vm, frag);
     }
-    pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+    // Mark driven only when the view-half completed cleanly — an errored
+    // fragment must stay visible to the dynamic scan so the retry path
+    // re-fires onViewCreated once attachment settles (kp503).
+    if pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1) {
+        pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+    }
 }
 
 /// Dynamic fragments added through androidx transactions execute their
@@ -9016,7 +9114,17 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     vm.dbg_class_of(frag)
                 );
             }
-            if !needs_create && view_ok {
+            let view_ready = pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1);
+            if !needs_create && view_ok && view_ready {
+                // Healthy-looking fragments still need their view-lifecycle
+                // advancement re-attempted: the dex FragmentManager drives
+                // fragments to CREATED on its own (kp494 — EntryFragment's
+                // view-lifecycle registry sat at CREATED forever, so its
+                // repeatOnLifecycle(STARTED) collector never launched and
+                // assignEntryInfo never fired). advance is idempotent (the
+                // flap guard only delivers strictly-ascending events), so
+                // re-running it for settled fragments is cheap insurance.
+                advance_fragment_view_lifecycle(vm, frag);
                 continue;
             }
             pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
@@ -9033,6 +9141,84 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
 
 /// Shared lifecycle drive for host-intercepted fragments — the same
 /// sequence the static `<fragment>` inflation performs after wiring.
+/// Wire a fragment's mHost from the activity's FragmentHostCallback
+/// (heap scan first — R8 renames the field chain). Shared by the static
+/// inflation path and the dynamic scan drive (kp496/kp503).
+// performStart/performResume advance the fragment LifecycleRegistry to
+// STARTED/RESUMED (and internally fire onStart/onResume); the bare callbacks
+// do not — repeatOnLifecycle(STARTED) collectors gate forever without them
+// (kp507: EntryFragment collector never collected).
+fn drive_fragment_start_resume(vm: &mut Vm, frag: u32) {
+    for (perf, cb) in [("performStart", "onStart"), ("performResume", "onResume")] {
+        if vm.call_virtual(frag, perf, &[]).is_err() {
+            let _ = vm.call_virtual(frag, cb, &[]);
+        }
+    }
+}
+
+fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let cur_host = vm
+        .get_object_field(frag, fdesc, "mHost")
+        .or_else(|| {
+            vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentHostCallback;", false)
+                .first()
+                .and_then(|f| vm.get_object_field_gidx(frag, *f))
+        });
+    let host_set = matches!(cur_host, Some(V::Ref(h)) if h != 0);
+    if host_set {
+        return;
+    }
+    let mut hosth = 0u32;
+    for h in vm.heap.live_handles() {
+        let d = class_of(vm, V::Ref(h));
+        if !d.contains("FragmentHostCallback") && !d.contains("HostCallbacks") {
+            continue;
+        }
+        if let Ok(Some(V::Ref(a))) = vm.call_virtual(h, "getActivity", &[]) {
+            if a == act {
+                hosth = h;
+                break;
+            }
+        }
+    }
+    if hosth == 0 {
+        let controller = vm
+            .get_object_field(act, "Landroidx/fragment/app/FragmentActivity;", "mFragments")
+            .or_else(|| {
+                vm.find_fields_by_type(
+                    "Landroidx/fragment/app/FragmentActivity;",
+                    "Landroidx/fragment/app/FragmentController;",
+                    false,
+                )
+                .first()
+                .and_then(|f| vm.get_object_field_gidx(act, *f))
+            });
+        if let Some(V::Ref(ctrl)) = controller {
+            if ctrl != 0 {
+                if let Some(V::Ref(hh)) = vm
+                    .find_fields_by_type(
+                        "Landroidx/fragment/app/FragmentController;",
+                        "Landroidx/fragment/app/FragmentHostCallback;",
+                        false,
+                    )
+                    .first()
+                    .and_then(|f| vm.get_object_field_gidx(ctrl, *f))
+                    .or_else(|| vm.get_object_field(ctrl, "Landroidx/fragment/app/FragmentController;", "mHost"))
+                {
+                    hosth = hh;
+                }
+            }
+        }
+    }
+    if hosth != 0 {
+        set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
+        }
+    }
+}
+
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
@@ -9052,18 +9238,40 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         }
         _ => 0,
     };
+    if let V::Ref(act) = ctx {
+        wire_fragment_host(vm, frag, act);
+    }
     if include_create {
-        let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-        let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+        // Use the androidx perform* pipeline, not the bare callbacks:
+        // performAttach wires the child fragment manager's controller
+        // (without it onCreate dies inside dispatchCreate — the child
+        // manager's FragmentManagerViewModel is null, kp498) and
+        // performCreate registers the lifecycle observers the registries
+        // rely on. Fall back to the bare callbacks only if the perform
+        // path itself is missing.
+        let ra = vm.call_virtual(frag, "performAttach", &[]);
+        if ra.is_err() {
+            let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
+        }
+        let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+        if rc.is_err() {
+            let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+        }
         if crate::dbg_flag("OVELO_FRAGDBG") {
             eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
         }
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
-    let performed = vm
-        .call_virtual(frag, "performCreateView", &create_args)
-        .is_ok();
+    // Skip re-inflation when the view already exists: the retry path
+    // re-enters this drive for not-yet-ready fragments and re-inflating
+    // would churn the whole subtree.
+    let have_view = matches!(vm.get_object_field(frag, fdesc, "mView"), Some(V::Ref(v)) if v != 0);
+    let performed = if have_view {
+        true
+    } else {
+        vm.call_virtual(frag, "performCreateView", &create_args).is_ok()
+    };
     let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
         Some(V::Ref(v)) if v != 0 => v,
         _ => 0,
@@ -9078,11 +9286,75 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         if container != 0 && pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
-        let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
-        let _ = vm.call_virtual(frag, "onStart", &[]);
-        let _ = vm.call_virtual(frag, "onResume", &[]);
+        // Retry-until-success (kp502): the first drive can run before the
+        // dex machinery finishes attaching the fragment, so onViewCreated
+        // errors with 'not attached to an activity' — and the collector
+        // launch inside it never happens, permanently blanking the
+        // fragment. Re-fire the view-half callbacks on every scan until
+        // onViewCreated completes cleanly; onStart/onResume only once it
+        // has. P_FRAG_VIEW_READY records the first clean completion.
+        if pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) != Some(1) {
+            let rv = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+            if rv.is_ok() {
+                pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
+                drive_fragment_start_resume(vm, frag);
+            } else if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] frag h{frag} onViewCreated retry pending: {:?}", rv.is_err());
+            }
+        }
         advance_fragment_view_lifecycle(vm, frag);
     }
+}
+
+// Construct the FragmentViewLifecycleOwner host-side when the fragment has
+// a view but no owner — see the call sites for why dex performCreateView
+// leaves it missing. Returns the owner handle or 0.
+fn ensure_fragment_view_owner(vm: &mut Vm, frag: u32) -> u32 {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    if let Some(V::Ref(o)) = vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") {
+        if o != 0 {
+            return o;
+        }
+    }
+    let has_view = matches!(
+        vm.get_object_field(frag, fdesc, "mView"),
+        Some(V::Ref(v)) if v != 0
+    );
+    if !has_view {
+        return 0;
+    }
+    let store = vm
+        .instantiate_with("Landroidx/lifecycle/ViewModelStore;", &[])
+        .unwrap_or(0);
+    if store == 0 {
+        return 0;
+    }
+    let Ok(o) = vm.instantiate_with(
+        "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
+        &[V::Ref(frag), V::Ref(store), V::Ref(0)],
+    ) else {
+        return 0;
+    };
+    if let Ok(reg) = vm.instantiate_with("Landroidx/lifecycle/LifecycleRegistry;", &[V::Ref(o)]) {
+        set_named_field_all(
+            vm,
+            o,
+            "mLifecycleRegistry",
+            "Landroidx/lifecycle/LifecycleRegistry;",
+            V::Ref(reg),
+        );
+    }
+    set_named_field_all(
+        vm,
+        frag,
+        "mViewLifecycleOwner",
+        "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
+        V::Ref(o),
+    );
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] h{frag} host-built view lifecycle owner h{o}");
+    }
+    o
 }
 
 fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
@@ -9094,13 +9366,11 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
             send_lifecycle_events(vm, fragment_registry, frag);
         }
     }
-    let Some(V::Ref(owner)) = vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") else {
+    let owner = ensure_fragment_view_owner(vm, frag);
+    if owner == 0 {
         if crate::dbg_flag("OVELO_FRAGDBG") {
             eprintln!("[fragdbg] h{frag} no view lifecycle owner");
         }
-        return;
-    };
-    if owner == 0 {
         return;
     }
     let _ = vm.call_virtual(owner, "initialize", &[]);
@@ -21673,6 +21943,23 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collapse_dampener_ignores_preseed() {
+        // kp485 regression: the AT_MOST-640 raw-spec preseed must not block
+        // the correct 64px measure — rejection requires a REAL prior measure.
+        assert!(!collapse_reject(640, 64, false));
+        assert!(collapse_reject(640, 64, true));
+        assert!(!collapse_reject(640, 400, true));
+        assert!(!collapse_reject(64, 8, false));
+        assert!(collapse_reject(156, 8, true));
+        assert!(!collapse_reject(156, 0, true));
+        assert!(collapse_reject_zero(197, 0, true));
+        assert!(!collapse_reject_zero(197, 0, false));
+        assert!(!collapse_reject_zero(90, 0, true));
+        assert!(!collapse_reject_zero(197, 5, true));
+    }
+
     use ovelo_dex::testdex::*;
 
     // Regression test for the popup frame sweep gen-signaling fix (#485):

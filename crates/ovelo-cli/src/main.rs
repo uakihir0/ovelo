@@ -230,9 +230,89 @@ mod rustzone {
         ovelo_dexrt::RUST_ZONE.store(zone() as usize, std::sync::atomic::Ordering::Relaxed);
     }
 
+    // Per-size-class live-allocation census for the host-leak hunt
+    // (cont.493 design): ~28KB/frame retained with all VM tables flat —
+    // these bins pin which size classes grow, then malloc_history on a
+    // few survivors attributes the host-system caller. Printed by the
+    // OVELO_MEMDBG frame census. Bins: <=16, <=32, <=64, <=128, <=256,
+    // <=512, larger.
+    pub static ALLOC_BINS: [std::sync::atomic::AtomicUsize; 7] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 7];
+    pub static ALLOC_LIVE_BYTES: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    pub fn bin_of(size: usize) -> usize {
+        match size {
+            0..=16 => 0,
+            17..=32 => 1,
+            33..=64 => 2,
+            65..=128 => 3,
+            129..=256 => 4,
+            257..=512 => 5,
+            _ => 6,
+        }
+    }
+
+    // Sample-pointer rings for content introspection of leaked blocks
+    // (cont.500 pair-hunt): every 997th allocation in the hot bins keeps
+    // its address in a fixed ring; the OVELO_MEMDBG census hex-dumps the
+    // first bytes of the most recent samples — leaked blocks persist, so
+    // their content (text, vtable-ish pointers, length prefixes) is the
+    // attribution evidence malloc_history cannot provide here.
+    pub static SAMPLE32: [std::sync::atomic::AtomicUsize; 8] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 8];
+    pub static SAMPLE256: [std::sync::atomic::AtomicUsize; 8] =
+        [const { std::sync::atomic::AtomicUsize::new(0) }; 8];
+    static SAMPLE_TICK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    // Allocation-site backtrace ring (cont.502): every 4093rd allocation
+    // in the leaking bins captures a backtrace so the census can print
+    // WHERE the per-frame churn blocks are minted. try_lock + a
+    // thread-local guard keep this reentrancy- and deadlock-safe: the
+    // capture/format/push allocations themselves re-enter the allocator
+    // but the guard is already set, so they skip sampling.
+    pub static BT_RING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    static BT_TICK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    thread_local! {
+        static IN_BT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    fn count_alloc_ptr(size: usize, p: *mut u8) {
+        ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
+        let t = SAMPLE_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if t % 997 == 0 {
+            let ring = match size {
+                17..=32 => &SAMPLE32,
+                129..=256 if size > 128 => &SAMPLE256,
+                _ => return,
+            };
+            ring[(t / 997) % 8].store(p as usize, std::sync::atomic::Ordering::Relaxed);
+        }
+        if matches!(size, 17..=32) || matches!(size, 129..=256) {
+            let bt = BT_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if bt % 4093 == 0 && !IN_BT.with(|c| c.replace(true)) {
+                let trace = format!("{:?}", std::backtrace::Backtrace::force_capture());
+                if let Ok(mut g) = BT_RING.try_lock() {
+                    if g.len() >= 4 {
+                        g.remove(0);
+                    }
+                    g.push(format!("size={size}
+{trace}"));
+                }
+                IN_BT.with(|c| c.set(false));
+            }
+        }
+    }
+
+    fn count_dealloc(size: usize) {
+        ALLOC_BINS[bin_of(size)].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        ALLOC_LIVE_BYTES.fetch_sub(size, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub struct ZoneAlloc;
-    unsafe impl GlobalAlloc for ZoneAlloc {
-        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+    impl ZoneAlloc {
+        unsafe fn alloc_inner(&self, l: Layout) -> *mut u8 {
             if nozone() {
                 if l.align() > 16 {
                     let mut p: *mut c_void = std::ptr::null_mut();
@@ -249,6 +329,17 @@ mod rustzone {
                 malloc_zone_malloc(zone(), l.size()) as *mut u8
             }
         }
+    }
+
+    unsafe impl GlobalAlloc for ZoneAlloc {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let p = self.alloc_inner(l);
+            if !p.is_null() {
+                count_alloc_ptr(l.size(), p);
+            }
+            p
+        }
+
         unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
             // Route through `alloc` so >16-byte alignments are honored
             // in every mode (calloc/malloc_zone_calloc cap at 16).
@@ -262,6 +353,7 @@ mod rustzone {
             if leak() {
                 return;
             }
+            count_dealloc(_l.size());
             if nozone() {
                 return free(p as *mut c_void);
             }
@@ -289,9 +381,19 @@ mod rustzone {
                 // realloc (not reallocf): on failure the old block must
                 // stay live — reallocf frees it and Rust would touch or
                 // double-free a dead pointer on the error path.
-                return realloc(p as *mut c_void, n) as *mut u8;
+                let np = realloc(p as *mut c_void, n) as *mut u8;
+                if !np.is_null() {
+                    count_dealloc(l.size());
+                    count_alloc_ptr(n, np);
+                }
+                return np;
             }
-            malloc_zone_realloc(zone(), p as *mut c_void, n) as *mut u8
+            let np = malloc_zone_realloc(zone(), p as *mut c_void, n) as *mut u8;
+            if !np.is_null() {
+                count_dealloc(l.size());
+                count_alloc_ptr(n, np);
+            }
+            np
         }
     }
 
@@ -1292,15 +1394,31 @@ fn register_compat_shims(
             meth,
             ret_desc,
             Rc::new(RefCell::new(move |vm: &mut ovelo_dexrt::Vm, a: &[V]| {
+                // ComponentName stores its pieces in pseudo slots
+                // (P_DATA = class, P_COMPONENT = package) — a field read
+                // finds nothing because host-minted objects have no dex
+                // fields. Read the pseudo first, then the field as a
+                // fallback for dex-defined subclasses.
                 let want = match a.get(1).copied() {
-                    Some(V::Ref(ch)) => vm
-                        .get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
-                        .and_then(|v| match v {
-                            V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
-                            _ => None,
-                        }),
+                    Some(V::Ref(ch)) => {
+                        let pseudo = ovelo_dexrt::pseudo_get(vm, ch, ovelo_dexrt::P_DATA)
+                            .and_then(|v| match v {
+                                V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
+                                _ => None,
+                            });
+                        pseudo.or_else(|| {
+                            vm.get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
+                                .and_then(|v| match v {
+                                    V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
+                                    _ => None,
+                                })
+                        })
+                    }
                     _ => None,
                 };
+                if std::env::var_os("PMDEBUG").is_some() {
+                    eprintln!("[pmdbg] {meth} want={want:?} names={}", names.len());
+                }
                 let hit = names
                     .iter()
                     .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c))
@@ -2965,6 +3083,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // application unless a started/foreground service is
                     // keeping the process alive (music players rely on
                     // exactly that notification-only lifetime).
+                    eprintln!("[exitdbg] root activity finishing with no services — requesting exit");
                     w.request_exit();
                 }
             }
@@ -2994,12 +3113,65 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
                 if cli_dbg_flag("OVELO_MEMDBG") {
-                    eprintln!(
-                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
-                        vm.heap.len(),
-                        vm.heap.occupied(),
-                        vm.gc_mark
-                    );
+                    if dex_frame % 60 == 0 {
+                        let c = vm.memdbg_counts();
+                        let extra: String = vm
+                            .memdbg_counts2()
+                            .iter()
+                            .map(|(n, name)| format!(" {name}={n}"))
+                            .collect();
+                        eprintln!(
+                            "[mem] frame={dex_frame} heap={} occupied={} mark={} delayed={} sleepers={} ready={} pending={} framecb={} unparkd={}{extra}",
+                            vm.heap.len(),
+                            vm.heap.occupied(),
+                            vm.gc_mark,
+                            c.0, c.1, c.2, c.3, c.4, c.5,
+                        );
+                        {
+                            use std::sync::atomic::Ordering::Relaxed;
+                            let b = &rustzone::ALLOC_BINS;
+                            eprintln!(
+                                "[memalloc] frame={dex_frame} live={}k b16={} b32={} b64={} b128={} b256={} b512={} big={}",
+                                rustzone::ALLOC_LIVE_BYTES.load(Relaxed) / 1024,
+                                b[0].load(Relaxed), b[1].load(Relaxed), b[2].load(Relaxed),
+                                b[3].load(Relaxed), b[4].load(Relaxed), b[5].load(Relaxed), b[6].load(Relaxed),
+                            );
+                            // Content introspection of the newest sample in
+                            // the leaking bins: the most recent ring entry is
+                            // seconds old at worst, so the block is almost
+                            // certainly still live (and if it is one of the
+                            // leaked majority it persists forever). Debug-only
+                            // path — never gate correctness on these bytes.
+                            for (ring, tag) in [(&rustzone::SAMPLE32, 32usize), (&rustzone::SAMPLE256, 256usize)] {
+                                for slot in ring.iter().rev().take(2) {
+                                    let p = slot.load(Relaxed);
+                                    if p == 0 { continue; }
+                                    let bytes = unsafe {
+                                        std::slice::from_raw_parts(p as *const u8, 24)
+                                    };
+                                    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                                    let ascii: String = bytes.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }).collect();
+                                    eprintln!("[memsample{tag}] @{p:x} {hex} |{ascii}|");
+                                }
+                            }
+                            // Allocation-site attribution: the newest
+                            // captured backtrace of a bin-1/4 allocation,
+                            // filtered to ovelo frames (cont.502). The
+                            // sample stream mixes transients with the
+                            // leaked population, but the dominant mint
+                            // site is the lead either way.
+                            if let Ok(g) = rustzone::BT_RING.try_lock() {
+                                if let Some(trace) = g.last() {
+                                    let frames: Vec<&str> = trace
+                                        .lines()
+                                        .filter(|l| l.contains("ovelo"))
+                                        .take(10)
+                                        .collect();
+                                    eprintln!("[membt] {}", frames.join(" <= "));
+                                }
+                            }
+                        }
+                    }
                 }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
@@ -3308,7 +3480,37 @@ fn cmd() -> Result<(), OveloError> {
     }
 }
 
+/// Diagnostic SIGABRT trap (cont.492): the spontaneous death is
+/// status-134 SIGABRT with no crash report and no stderr output — so
+/// none of the instrumented abort sites fired. Catch the signal in
+/// process, dump a backtrace of the aborting thread to stderr, then
+/// re-raise the default disposition so the exit status is unchanged.
+#[cfg(target_os = "macos")]
+fn install_abort_tracer() {
+    extern "C" {
+        fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+        fn signal(sig: i32, f: usize) -> usize;
+        fn raise(sig: i32) -> i32;
+    }
+    const SIGABRT: i32 = 6;
+    extern "C" fn on_abrt(_sig: i32) {
+        let bt = std::backtrace::Backtrace::force_capture();
+        // Raw write — stderr may be interlocked at the abort site.
+        let msg = format!("\n[abrt] SIGABRT caught — backtrace:\n{bt}\n");
+        unsafe {
+            write(2, msg.as_ptr() as *const _, msg.len());
+            signal(SIGABRT, 0);
+            raise(SIGABRT);
+        }
+    }
+    unsafe {
+        signal(SIGABRT, on_abrt as usize);
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    install_abort_tracer();
     match cmd() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
