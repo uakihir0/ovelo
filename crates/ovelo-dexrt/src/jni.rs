@@ -2443,11 +2443,16 @@ fn call_native_offloadable(
                 if crate::dbg_flag("OVELO_NCALL") {
                     eprintln!("[ncall] offload {addr:#x} thread-entry");
                 }
+                // No host-side work may run inside the TLS window:
+                // with the guest TCB swapped in, pthread/TSD-dependent
+                // host code (eprintln's stdio lock!) reads garbage and
+                // crashes inside libsystem — the intermittent fixed-pc
+                // segv that killed kp450/452/456/457/462. Print outside.
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
+                }
                 let mut out = [0u64; 2];
                 crate::native::with_guest_tls_at("jni_offload", || unsafe {
-                    if crate::dbg_flag("OVELO_NCALL") {
-                        eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
-                    }
                     ovelo_jni_call(
                         addr,
                         ia.as_ptr(),
@@ -2456,10 +2461,10 @@ fn call_native_offloadable(
                         sa.as_ptr(),
                         sa.len() as u64,
                     );
-                    if crate::dbg_flag("OVELO_NCALL") {
-                        eprintln!("[ncall] offload {addr:#x} post-call");
-                    }
                 });
+                if crate::dbg_flag("OVELO_NCALL") {
+                    eprintln!("[ncall] offload {addr:#x} post-call");
+                }
                 sh[0].store(out[0], std::sync::atomic::Ordering::Relaxed);
                 sh[1].store(out[1], std::sync::atomic::Ordering::Relaxed);
                 sh[2].store(1, std::sync::atomic::Ordering::Release);
