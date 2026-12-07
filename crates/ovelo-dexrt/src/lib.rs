@@ -3037,6 +3037,9 @@ impl Vm {
     /// Mark which activity's code is dispatching — content/decor roots
     /// attached while it runs are recorded under it.
     pub fn set_activity(&mut self, activity: u32) {
+        if activity != 0 && activity != self.cur_activity {
+            jdk::view::dismiss_popups_not_owned_by(self, activity);
+        }
         self.cur_activity = activity;
     }
 

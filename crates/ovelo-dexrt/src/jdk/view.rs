@@ -19904,6 +19904,33 @@ fn innermost_open_menu_popup(vm: &Vm, menu: u32) -> u32 {
     cur
 }
 
+/// Dismiss every open popup root owned by a different activity — Android
+/// popup windows do not survive their owning activity, and ovelo's
+/// menu popups otherwise composite permanently across activity switches
+/// (kp578/kp580: the full-width dark overflow bar persisting into the
+/// entry screen).
+pub(crate) fn dismiss_popups_not_owned_by(vm: &mut Vm, activity: u32) {
+    let roots: Vec<(u32, u32)> = vm
+        .view_roots
+        .iter()
+        .copied()
+        .filter(|h| is_popup_root(vm, *h))
+        .filter_map(|h| match pseudo_get(vm, h, P_POPUP_ROOT) {
+            Some(V::Ref(popup)) if popup != 0 => Some((h, popup)),
+            _ => None,
+        })
+        .collect();
+    for (root, popup) in roots {
+        let root_owner = match pseudo_get(vm, root, P_WIN_OWNER) {
+            Some(V::Ref(o)) => o,
+            _ => 0,
+        };
+        if root_owner != activity {
+            list_popup_dismiss(vm, popup);
+        }
+    }
+}
+
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let Some(V::Ref(root)) = pseudo_get(vm, popup, P_POPUP_ROOT) else {
         if crate::dbg_flag("OVELO_TOUCHDBG") {
