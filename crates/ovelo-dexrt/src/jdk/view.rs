@@ -6464,6 +6464,12 @@ pub(crate) fn call(
         "getBackground" => Some(Some(
             pseudo_get(vm, this, P_BACKGROUND_DRAWABLE).unwrap_or(V::Ref(0)),
         )),
+        // Views here carry no scroll/scale/rotation transform, so the
+        // faithful matrix is identity — which is exactly what a fresh
+        // host Matrix reads as (mat_read defaults, gfx.rs). The shell
+        // this replaces fed contentless Empties into hit-testing math
+        // (calendar interaction census ×20, cont.523).
+        "getMatrix" => Some(Some(host(vm, "Landroid/graphics/Matrix;", HostState::Empty))),
         "setClipChildren" => {
             pseudo_set(
                 vm,
