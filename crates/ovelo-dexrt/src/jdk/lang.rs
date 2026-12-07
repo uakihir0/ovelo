@@ -3043,7 +3043,11 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
         },
         "scalb" => match args[0] {
-            V::F32(f) => V::F32(f * 2f32.powi(i32v(args[1]))),
+            // f64 intermediate: 2f32.powi(n) overflows to infinity for
+            // n > 127 even when the scaled result is finite
+            // (scalb(0.5f, 128) = 2^127 exactly). f32 inputs are exact
+            // in f64, so the single final rounding is correct.
+            V::F32(f) => V::F32((f as f64 * 2f64.powi(i32v(args[1]))) as f32),
             _ => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
         },
         "ulp" => {

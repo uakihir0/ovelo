@@ -1278,7 +1278,23 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     if pos <= 0 {
                         return Some(Some(V::I32(-1)));
                     }
-                    let p = pos - 1;
+                    // Step back over the whole char: when the unit at
+                    // pos-1 is a trail surrogate, the boundary sits two
+                    // units back — stepping one lands mid-pair.
+                    let text = bi_text(vm, this);
+                    let mut widths = std::collections::HashMap::new();
+                    {
+                        let mut u = 0i64;
+                        for ch in text.chars() {
+                            widths.insert(u, ch.len_utf16() as i64);
+                            u += ch.len_utf16() as i64;
+                        }
+                    }
+                    // find the lead-unit position preceding pos
+                    let mut p = pos - 1;
+                    while p > 0 && !widths.contains_key(&p) {
+                        p -= 1;
+                    }
                     pseudo_set(vm, this, P_BIPOS, V::I64(p));
                     Some(Some(V::I32(p as i32)))
                 }

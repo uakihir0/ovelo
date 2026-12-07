@@ -2426,20 +2426,52 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            // Range overloads pass (start,end)/(index,count) as the
+            // leading ints — the measured span AND the return count
+            // cover only that range; the caller's array is sized for
+            // it, so filling past the span throws out-of-bounds in
+            // the guest. Indices are UTF-16 units per Java semantics.
+            let ints: Vec<i32> = args
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .collect();
+            let total_units = text.encode_utf16().count();
+            // char[] overloads take (index,count); String/CharSequence
+            // overloads take (start,end) — distinguishable by the text
+            // argument's shape.
+            let is_array_form = matches!(args.get(1), Some(V::Ref(ah)) if matches!(vm.heap.get(*ah), Some(Obj::Array { .. })));
+            let (lo, hi) = if ints.len() >= 2 {
+                let a = ints[0].max(0) as usize;
+                let b = ints[1].max(0) as usize;
+                let end = if is_array_form { a + b } else { b };
+                (a.min(total_units), end.min(total_units))
+            } else {
+                (0, total_units)
+            };
             // Java semantics: the widths array is indexed by UTF-16
             // code unit — a non-BMP char occupies two entries, its
             // advance on the lead unit and zero on the trail unit.
-            let n = text.encode_utf16().count() as i32;
+            let n = hi.saturating_sub(lo) as i32;
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
+                    let mut units = 0usize;
                     let mut u = 0i32;
                     for ch in text.chars() {
-                        let w = measure_text(&ch.to_string(), size);
-                        let _ = vm.aput(*mh, u, V::F32(w));
-                        if ch.len_utf16() == 2 {
-                            let _ = vm.aput(*mh, u + 1, V::F32(0.0));
+                        if units >= hi {
+                            break;
                         }
-                        u += ch.len_utf16() as i32;
+                        if units >= lo {
+                            let w = measure_text(&ch.to_string(), size);
+                            let _ = vm.aput(*mh, u, V::F32(w));
+                            if ch.len_utf16() == 2 {
+                                let _ = vm.aput(*mh, u + 1, V::F32(0.0));
+                            }
+                            u += ch.len_utf16() as i32;
+                        }
+                        units += ch.len_utf16();
                     }
                 }
             }
