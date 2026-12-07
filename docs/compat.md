@@ -15430,3 +15430,37 @@ The unbounded-growth pattern from the cont.492 lane appears broken;
 absolute footprint remains extreme. Confirm with a multi-minute run —
 if plateau holds, remaining work is footprint reduction (glyph caches,
 per-frame allocations retained in arenas), not leak-hunting.
+
+## Final census — 55/55 apps, definitive binary (cont.542)
+
+Full-catalog measurement with the post-#680 binary (AnimatorSet,
+StateListDrawable, executor-policy, dex-stringcache fixes all in):
+
+- **46/55 fully clean** (zero crashes, zero stubs)
+- **Crashing: 2** — dev.davidv.translator (JNA/native, structural) and
+  org.sufficientlysecure.keychain (intermittent fastadapter leaf, see
+  cont.540 — iterator null-yield ruled out; null enters as the deselect
+  `item` argument, most plausibly via getAdapterItem)
+- **Structural stub residues**: linphone 34 (native org.linphone.core
+  SDK), libretrack 24 (FlutterJNI)
+- **Harvestable stub residues** (next-loop seeds, all cheap absorbs):
+  - org.wikipedia 7: Thread$UncaughtExceptionHandler.uncaughtException,
+    java.text.ParsePosition getIndex/getErrorIndex (host arms needed —
+    ParsePosition is JDK-side, minted OBJ-layout at mod.rs:5002, field
+    accessors unimplemented)
+  - org.fossify.messages 6: Rect.toShortString (Matrix has one at
+    gfx.rs:3366 — Rect lacks its own)
+  - fr.neamar.kiss 4: ResourcesLoader/ResourcesProvider family —
+    absorb-only is correct; static resource resolution never consults
+    runtime loaders
+  - eu.faircode.netguard 1: SQLiteOpenHelper.onConfigure — host invokes
+    it virtually (db.rs:1256) but the base no-op arm is missing
+  - net.sourceforge.opencamera 1: OrientationEventListener.enable
+
+### Process-death leak: CLOSED (cont.543)
+
+Three-minute measurement on org.tasks: RSS 1587MB (t=60) → 1421MB
+(t=120) → 1157MB (t=180) — monotonically decreasing. The unbounded
+growth from the cont.492 lane is gone (upstream's CharSequence identity
+fix plus later work). Remaining footprint (~1.2-1.7GB per app) is high
+but stable/shrinking — footprint reduction is a distinct, non-fatal lane.
