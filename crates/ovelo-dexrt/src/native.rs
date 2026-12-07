@@ -4388,14 +4388,33 @@ pub(crate) fn arm_offload_watchdog(
             let mut nthreads: u32 = 0;
             let tk = unsafe { task_threads(mach_task_self(), &mut list, &mut nthreads) };
             if tk == 0 && !list.is_null() {
+                extern "C" {
+                    fn thread_info(
+                        target_act: u32,
+                        flavor: i32,
+                        info: *mut u32,
+                        count: *mut u32,
+                    ) -> i32;
+                }
                 let mut summary = String::new();
                 for ti in 0..nthreads as usize {
                     let tp = unsafe { *list.add(ti) };
                     let mut tb = [0u64; 36];
                     let mut tc: u32 = 68;
+                    // THREAD_IDENTIFIER_INFO = 4: first u64 is thread_id
+                    let mut idb = [0u64; 8];
+                    let mut idc: u32 = 16;
+                    let tid = if unsafe {
+                        thread_info(tp, 4, idb.as_mut_ptr() as *mut u32, &mut idc)
+                    } == 0
+                    {
+                        idb[0]
+                    } else {
+                        0
+                    };
                     if unsafe { thread_get_state(tp, 6, tb.as_mut_ptr() as *mut u32, &mut tc) } == 0 {
                         let tx = &tb;
-                        summary.push_str(&format!(" t{ti}[port{tp}]pc={:#x}", tx[32]));
+                        summary.push_str(&format!(" t{ti}[port{tp},tid{tid:#x}]pc={:#x}", tx[32]));
                     }
                 }
                 eprintln!("[ncall] watchdog {addr:#x} threads(n={nthreads}):{summary}");

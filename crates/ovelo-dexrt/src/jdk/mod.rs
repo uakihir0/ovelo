@@ -1225,7 +1225,17 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     vm.worker_stack_sp.insert(r, sp);
     vm.sleep_until.insert(r, due);
     let yielder = unsafe { &*(yp as *const crate::WorkerYielder) };
-    let _ = yielder.suspend(());
+    // Release every VM lock level across the suspension: the frozen
+    // coroutine keeps its invoke-chain guards alive, so without this the
+    // recursive mutex stays owned by the interpreter thread forever —
+    // invisible while the interpreter is the only user, but a hard
+    // deadlock for any JNI-offloaded native's env callbacks (kp479 —
+    // the worker blocks in fairshare mutexwait while the interpreter
+    // churns at 100% cpu, re-entering freely because the mutex is
+    // recursive). Releasing here makes the lock exactly reflect the
+    // RUNNING coroutine's levels, which the cooperative discipline
+    // already assumes.
+    let _ = crate::jni::without_vm_lock(|| yielder.suspend(()));
     true
 }
 

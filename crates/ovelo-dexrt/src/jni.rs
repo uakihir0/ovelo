@@ -2429,7 +2429,12 @@ fn call_native_offloadable(
 ) -> (u64, u64) {
     static OFFLOAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let enabled = *OFFLOAD.get_or_init(|| {
-        std::env::var("OVELO_JNI_OFFLOAD").map(|v| v != "0").unwrap_or(false)
+        // Default-on since the suspend-release + fairshare fixes: blocking
+        // the whole cooperative VM inside a seconds-long native (argon2
+        // KDF) is what dropped the StateFlow Finished emission and froze
+        // every concurrent coroutine. OVELO_JNI_OFFLOAD=0 restores the
+        // legacy inline behavior for bisection.
+        std::env::var("OVELO_JNI_OFFLOAD").map(|v| v != "0").unwrap_or(true)
     });
     let r = vm.cur_runnable;
     if !enabled || r == 0 || !vm.worker_yielders.contains_key(&r) {
