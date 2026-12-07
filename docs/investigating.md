@@ -5493,3 +5493,29 @@ non-ASCII/escape-heavy localized content is the stress factor. kotlinx 1.7
 chain: HTTP bytes → CharsetReader (dex, own UTF-8 decode) → ReaderJsonLexer.
 Remaining suspects: dex consumeString/appendRange escape handling on VM,
 surrogate-pair unit arithmetic, or structural token consumption errors.
+
+## cont.574 — 2026-12-07 fastpath surface analysis + nondeterminism reframed
+
+Accidental-experiment insight: indexOf returning 0 (broken instrumentation)
+reproduced the EXACT failure shape — keys consumed but position not advanced
+→ lexer sits mid-key → structure breaks → fields lost. The production
+corruption is the same shape with subtler cause.
+Key architecture facts (dex-verified, kotlinx 1.7):
+- ReaderJsonLexer methods: consumeKeyString always delegates to
+  consumeString after indexOf; consumeString is the escape/refill state
+  machine using appendRange+prefetchOrEof; prefetchOrEof→ensureHaveChars→
+  preload compacts via kotlin copyInto(=System.arraycopy — ovelo staging
+  buffer verified overlap-safe).
+- ArrayAsSequence has buffer/length only; trim(I)V compacts. substring IS
+  fastpatched at both LEXER and SEQ level.
+- NOKEY-all experiment INVALID: Ok(None) means return-null not fallthrough
+  (HostCall=Result<Option<V>>, single-option) — reverted.
+Open nondeterminism question: response bytes are fully-downloaded host
+buffers (no streaming race), so input should be deterministic per content —
+but f-droid timestamps rotate and mirror fallback varies content across
+runs. TRUE same-input nondeterminism still unproven. Suspects if proven:
+lexer pooling across interleaved coroutines (kotlinx pools lexers
+thread-locally; coroutines multiplex), HashMap-seed-dependent reflection
+ordering in serializer resolution (companionOrNull actively exercised).
+RUNNING: 10-min NO_KSER probe — if pure-dex parse completes, fastpath
+surface is guilty collectively and dex-path performance work is the fix.
