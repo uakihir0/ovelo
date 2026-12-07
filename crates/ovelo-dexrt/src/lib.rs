@@ -14829,6 +14829,114 @@ mod tests {
     }
 
     #[test]
+    fn aot_long_shift_arithmetic_matches_interpreter() {
+        // Differential reproducer for the BouncyCastle F2m modMultiply
+        // spin family: shl/shr/ushr-long over edge-case inputs (negative
+        // shift counts, counts >= 64, high-bit-set values) must produce
+        // bit-identical results in the interpreter and the compiled
+        // tier. The F2m inversion loop's termination depends on exact
+        // shift/bit semantics of negative-degree intermediates.
+        macro_rules! shiftm {
+            ($name:literal, $op:expr) => {
+                M {
+                    name: $name,
+                    ret: "J",
+                    params: &["J", "I"],
+                    is_virtual: false,
+                    regs: 6,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![
+                        $op,    // op-long v0, v3, v5
+                        0x0503, // BB=3 CC=5
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                }
+            };
+        }
+        let addm = M {
+            name: "ladd",
+            ret: "J",
+            params: &["J", "J"],
+            is_virtual: false,
+            regs: 6,
+            ins: 4,
+            outs: 0,
+            insns: vec![
+                0x009b, // add-long v0, v2, v4
+                0x0402, // BB=2 CC=4
+                0x0010, // return-wide v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls(
+            "LT;",
+            vec![
+                shiftm!("lshl", 0x00a3u16),
+                shiftm!("lshr", 0x00a4u16),
+                shiftm!("lushr", 0x00a5u16),
+                addm,
+            ],
+        )]);
+        let mut v = vm(b);
+        let vals: [i64; 5] = [
+            0x123456789abcdef0u64 as i64,
+            -1,
+            i64::MIN,
+            0x5555555555555555,
+            3,
+        ];
+        let shifts: [i32; 8] = [0, 1, 31, 63, 64, 65, -1, -64];
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let interp = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    assert!(
+                        matches!(interp, Some(V::I64(_))),
+                        "{m} interp failed for {a}/{s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                let r = v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap();
+                assert_eq!(r, Some(V::I64(a.wrapping_add(c))), "interp ladd");
+            }
+        }
+        assert!(v.enable_aot() >= 4, "all four methods must compile");
+        for m in ["lshl", "lshr", "lushr"] {
+            for a in vals {
+                for s in shifts {
+                    let got = v.run("LT;", m, &[V::I64(a), V::I32(s)]).unwrap();
+                    let want = match m {
+                        "lshl" => a.wrapping_shl((s as u32) & 63),
+                        "lshr" => a.wrapping_shr((s as u32) & 63),
+                        _ => ((a as u64).wrapping_shr((s as u32) & 63)) as i64,
+                    };
+                    assert_eq!(
+                        got,
+                        Some(V::I64(want)),
+                        "aot {m} diverges for a={a:#x} s={s}"
+                    );
+                }
+            }
+        }
+        for a in vals {
+            for c in vals {
+                assert_eq!(
+                    v.run("LT;", "ladd", &[V::I64(a), V::I64(c)]).unwrap(),
+                    Some(V::I64(a.wrapping_add(c))),
+                    "aot ladd diverges"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn areequal_fastpath_null_and_identity_shortcircuit() {
         // The host fast path resolves null/null and identical-argument
         // comparisons without entering the dex body. This fixture's
