@@ -67,8 +67,8 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Silent method-resolution misses are a correctness hazard.**
   `OVELO_RESMISS` evidence correlates misses such as
   `KeyserverSyncManager$1.onPostExecute` and database `onConfigure/onOpen`
-  with intermittent KeePassDX adapter/keychain-list boot crashes; the current
-  fastadapter null-item chain has also been narrowed to dex-side traversal.
+  with intermittent OpenKeychain boot crashes; the OpenKeychain fastadapter
+  null-item chain has also been narrowed to dex-side traversal.
 - **Audio hardware is absent in the current development VM.** AudioRecord
   deliberately falls back to silence; real microphone capture needs a Mac
   with audio hardware.
@@ -90,7 +90,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
-| Fossify Notes | `org.fossify.notes` | 🟢 | Note list/editor render, typed text and deletion are gated, and a note persists across relaunch in the deterministic regression gate. |
+| Fossify Notes | `org.fossify.notes` | 🟢 | Note list/editor render, typed text is regression-gated, and a note persists across relaunch. Deletion was manually verified; deterministic delete/backspace gates currently target K-9 rather than Notes. |
 | Fossify Gallery | `org.fossify.gallery` | 🟢 | Folder grid and real item counts render; Glide fetch/decode/transform/draw works for the verified fixture. |
 | Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Recorder/player UI, SAF listing, recording finalization, durations, seek position, and playback state are verified. Audio content is silence in the current no-audio-hardware VM; gate boots can still hit composition/layout collapse flake. |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | Month grid renders real calendar structure. Day view still has cosmetic text-advance overlap and an empty-hour-grid rendering gap. |
@@ -116,11 +116,12 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry-field geometry and the dark-overlay double-draw are fixed; remaining caveats are absent TIL/text pixels, unlock-card collapse, deterministic white-bar artifacts, slow/intermittent nested-vault behavior, and the dex-side fastadapter null-item chain. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry-field geometry and the dark-overlay double-draw are fixed; remaining caveats are absent TIL/text pixels, unlock-card collapse, deterministic white-bar artifacts, and incomplete vault-confirmation coverage. |
+| OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | Boot reaches a largely stub-free crypto surface in some boots, but intermittent fastadapter/generic-interface resolution misses can crash key-list startup before a dependable UI flow. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |
-| Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots cleanly after the savedstate lifecycle-ordering fix. |
-| AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Boots cleanly after IME-enumeration and gesture-surface fixes; not integrated as a host IME. |
+| Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟡 | Boots cleanly after the savedstate lifecycle-ordering fix, but no concrete UI/data-flow milestone is recorded yet. |
+| AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟡 | Boots cleanly after IME-enumeration and gesture-surface fixes, but no concrete UI/data-flow milestone is recorded and it is not integrated as a host IME. |
 | dev.davidv.translator | `dev.davidv.translator` | 🔴 | Blocked architecturally by uniffi/JNA native interop requirements. |
 | phyphox | `de.rwth_aachen.phyphox` | 🔴 | Blocked by the deep experiment asset/XML parsing failure. |
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Correct initial black display with centered long-press prompt. |
@@ -228,4 +229,5 @@ supervised worker. `ovelo diagnose` records a ledger entry under
 
 When updating this file, keep rows short and outcome-focused. Put long causal
 chains, screenshots, probe commands, and superseded theories in a dated
-investigation note or the archive — not in the table.
+investigation note — not in the table. `docs/archive/` is immutable historical
+evidence, not a destination for new findings.
