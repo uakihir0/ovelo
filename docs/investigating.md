@@ -4947,3 +4947,40 @@ and instance variants must not assume receiver positions.
 ||||||| 285b661b
 
 cont.527 — FIELD VIEWS BUILT + ATTACHED BUT MEASURE-COLLAPSED (kp522): the full construction chain runs (TextFieldView init x11, buildViews, SectionView init) and views attach into containers. The invisibility is the SAME TIL vertical measure collapse as kicker item 5: TextInputLayout measures with height spec 0x0 (UNSPEC zero) and host onMeasure returns garbage values like 4295017628 (0xFFFFD09C — the -205/0x3fffff33 clamp family!). Items 2 and 5 of the kicker list CONVERGE: fixing the TIL/measure collapse fixes both the unlock screen and the entry form fields. Evidence: kp522 log — '[measdbg] measure h19199 TextInputLayout spec=0x80000130,0x0' + 'hdv onMeasure -> Ok(Some(4295017628))'. NEXT: trace the host onMeasure path for garbage value production — view.rs measure handling — where does 4295017628 come from (signed -20400 = 0xFFFFB150ish? compute: 4295017628 = 0xFFFE7B9C? — verify exact hex and find the arithmetic). THE MEASURE LEAF IS THE LINCHPIN — fix it and entry form + unlock screen + TIL all resolve together. kp521/kp522 logs on disk. Tests 302/302 merged. hideSoftInputFromWindow fix landed+validated.
+
+## cont.518 — 2026-12-07 aegis exonerated as coroutine leaf; keychain probe interference
+
+- `com.beemdevelopment.aegis` (WHITE-BLANK in sweep): zero exceptions, app
+  reaches RecyclerViews with "No adapter attached; skipping layout" — the
+  vault-loading coroutine never delivers its result, so no adapter ever
+  attaches. Matches the shared coroutine exception-delivery leaf signature
+  exactly (silent stall, no crash). No aegis-specific work needed; gated on
+  the shared leaf.
+- Probe interference: the macOS keychain dialog "ovelo WebCrypto Master Key"
+  and stray file-chooser windows steal focus and cover app windows during
+  unattended probes. When screenshots show the desktop instead of the app,
+  re-check rather than trusting the frame; sweep classifier already measures
+  the window interior region.
+- The `pm_call` `.skip(1)` sites in jdk/android.rs (~15135-15393) were
+  audited: they are instance-only PackageManager methods where args[0] is
+  always the receiver — NOT the static/instance shared-arm bug class.
+
+## cont.519 — 2026-12-07 chompass datastore bypass reveals next leaf: ViewModel factory
+
+- Experiment: pre-created the empty datastore file at the correct host
+  location (`<appdir>/data/files/data/local/ovelo/files/datastore/
+  fudai_prefs.preferences_pb` — note the guest `/data/local/ovelo/files`
+  maps INSIDE the app's host `data/files/`, not beside it). The fudai_prefs
+  FNFE chain disappeared entirely.
+- New leaf exposed: `RuntimeException: Cannot create an instance of class xz
+  at Lre4;.m` — androidx ViewModel factory cannot instantiate the app's
+  view model. Distinct from the coroutine leaf; investigate whether the
+  factory lookup misses a no-arg constructor or the `by viewModels`
+  delegation factory. This may be a cheap, broad fix (compose apps all use
+  androidx ViewModel).
+- Also surfaced: FudAIWidget FNFE for `GlanceAppWidgetManager.preferences_pb`
+  — same datastore-missing family, non-fatal.
+- Keychain prompt interference: "ovelo WebCrypto Master Key" dialog appears
+  on every fresh build for crypto apps and blocks unattended probes; typing
+  the login password + Always Allow does not reliably stick across rebuilds.
+  Not yet solved; probes of crypto apps may need manual dismissal.
