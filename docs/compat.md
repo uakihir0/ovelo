@@ -15092,3 +15092,13 @@ suite running on the final state.
 canonical-sweep (byte-pins intact — the faithful getter implementations
 do not shift any pinned render), PASS typing/del/backspace/selection/
 notes-typing/notes-persist. dexrt 306/306, framework 26/26.
+
+## cont.524 — interactive-flow census round: getMatrix implemented, sudoku nearly clean
+
+Interactive census (input-scripted flows, not just boot):
+- **calendar day-tap flow**: getMatrix ×20 — a reference shell feeding
+  hit-testing/transform math. Implemented: a fresh host Matrix reads as
+  identity per mat_read defaults, faithful for untransformed views.
+  Post-fix verification: 20 → **0**. Other hits are faithful defaults.
+- **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
+  (opaque IBinder token, low harm).
