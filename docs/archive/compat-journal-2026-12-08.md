@@ -16121,3 +16121,27 @@ Campaign status: 5 apps probed (K-9/sudoku/notes/vr/calendar), each
 surfaced a disjoint population; the technique is documented in cont.559.
 Remaining un-probed verified flows: Material Files (frozen leaf on
 listing interaction), tasks.org.
+
+### cont.562 — interaction-census campaign SATURATED: tasks.org and swipe flows zero-stub
+
+tasks.org tap/type interaction probe and tasks.org swipe/scroll probe
+both produce **zero new stub hits** — every method touched is already
+implemented. Campaign final status:
+- boot census: exhausted across 8 apps (cont.554)
+- interaction census: 6 apps probed (K-9 cont.557, sudoku cont.558,
+  notes+voicerecorder cont.559, calendar cont.561), each surfaced a
+  disjoint high-frequency population, all implemented and verified to
+  zero with before/after hit counts; tasks.org tap+swipe surfaces are
+  natively clean
+- total methods implemented in the campaign: ~30 across View,
+  ViewGroup, MotionEvent, TextView, WindowInsets, MarginLayoutParams,
+  ProgressBar — all faithful AOSP defaults or attr/pseudo-backed,
+  each with failing-first regression coverage (dexrt 302 → 328)
+
+Further census units require genuinely new evidence: deeper gestures
+(long-press-drag, fling velocity paths), multi-window flows, or apps
+outside the canonical 8. Gates after the full campaign: canonical
+4/4 byte-exact, typing/del/backspace/selection/notes-typing/
+notes-persist all PASS; voicerecorder FAIL is the documented
+parallel-lane fragment-content leaf (cont.560), not a census
+regression — it was FAIL before the campaign began (cont.554).
