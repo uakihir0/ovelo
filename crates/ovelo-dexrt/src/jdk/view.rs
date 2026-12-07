@@ -1454,6 +1454,13 @@ fn hs_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
     sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
 }
 
+/// Width-spec twin of `hs_raw_spec_mode_exact_zero` — a legitimate zero
+/// width only arises under an EXACTLY-zero width spec.
+fn ws_raw_spec_mode_exact_zero(vm: &mut Vm, this: u32) -> bool {
+    let sp = pseudo_get(vm, this, P_MEAS_WSPEC).map(i32v).unwrap_or(0);
+    sp as u32 & 0xC000_0000 == 0x4000_0000 && sp & 0x3FFF_FFFF == 0
+}
+
 pub(crate) fn collapse_reject(prev: i32, new: i32, prev_real: bool) -> bool {
     prev_real && prev >= 100 && new > 0 && new < prev / 2
 }
@@ -7206,7 +7213,17 @@ pub(crate) fn call(
                 // narrow constraints — self-cementing. Apply the same
                 // severe-collapse rejection so width cannot ratchet down.
                 let prevw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
-                if collapse_reject(prevw, fw, prev_real) {
+                let wspec_exact_zero = ws_raw_spec_mode_exact_zero(vm, this);
+                // Zero-width writes bypassed the damper entirely
+                // (collapse_reject requires new > 0): the EXACTLY/0
+                // re-measure passes in the TIL chain stored fw=0, and
+                // once width hit zero every later pass re-offered
+                // nothing — the collapse never washed out. Mirror the
+                // height zero-rejection, exempting genuine
+                // EXACTLY-zero-spec measures.
+                if collapse_reject(prevw, fw, prev_real)
+                    || (collapse_reject_zero(prevw, fw, prev_real) && !wspec_exact_zero)
+                {
                     // keep prev width — collapse rejected
                 } else {
                     pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
