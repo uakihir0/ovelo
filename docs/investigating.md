@@ -4750,3 +4750,13 @@ data and reinstalling confirmed.) Remaining chompass leaf: androidx
 DataStore FileNotFoundException handling on first run (the datastore
 should produce defaults but the background task fails) plus the
 compose draw leaf shared with Wikipedia/NewPipe.
+
+cont.507 (chompass datastore leaf narrowed): no typed
+FileNotFoundException catch exists anywhere in the dex — the datastore
+uses okio-style paths (x55.toFile) with existence pre-checks in hm3.c/e.
+The read path hm3.h opens FileInputStream unconditionally, so in correct
+operation the caller never invokes it for a missing file. The FNFE
+escaping means the existence pre-check answered wrong (or the flow
+ordering diverges) — next probe: trace the File/okio exists decision
+for the datastore path before the open. Everything crypto is done;
+this is the final data-layer leaf before the compose draw leaf.
