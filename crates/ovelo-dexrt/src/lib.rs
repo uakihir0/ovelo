@@ -12927,6 +12927,52 @@ mod tests {
     // return type — user-visible as "java/lang/CharSequence@hex" identity
     // text in fossify voicerecorder's recording rows.
     #[test]
+    fn animator_end_task_defers_until_duration_elapsed() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let target = crate::jdk::host(&mut vm, "Landroid/view/View;", crate::value::HostState::Empty);
+        let V::Ref(th) = target else { panic!() };
+        let anim = crate::jdk::host(&mut vm, "Landroid/view/ViewPropertyAnimator;", crate::value::HostState::Empty);
+        let V::Ref(ah) = anim else { panic!() };
+        use crate::jdk::view::{
+            animator_task_run, P_ALPHA, P_ANIM_ALPHA, P_ANIM_DURATION, P_ANIM_LISTENER,
+            P_ANIM_OWNER, P_ANIM_START_TIME, P_ANIM_TARGET, P_ANIM_TASK_MARKER,
+        };
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_TARGET, V::Ref(th));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_ALPHA, V::F32(0.0));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_DURATION, V::I64(10_000));
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms()));
+        let task = crate::jdk::host(&mut vm, "Lovelo/ViewPropertyAnimatorEnd;", crate::value::HostState::Empty);
+        let V::Ref(task_h) = task else { panic!() };
+        for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_LISTENER] {
+            if let Some(v) = crate::jdk::pseudo_get(&vm, ah, key) {
+                crate::jdk::pseudo_set(&mut vm, task_h, key, v);
+            }
+        }
+        crate::jdk::pseudo_set(&mut vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
+        crate::jdk::pseudo_set(&mut vm, task_h, P_ANIM_OWNER, V::Ref(ah));
+        animator_task_run(&mut vm, task_h).expect("run");
+        assert!(
+            !matches!(crate::jdk::pseudo_get(&vm, th, P_ALPHA), Some(V::F32(a)) if a == 0.0),
+            "alpha must not be applied before duration elapses"
+        );
+        crate::jdk::pseudo_set(&mut vm, ah, P_ANIM_START_TIME, V::I64(crate::jdk::now_ms() - 20_000));
+        animator_task_run(&mut vm, task_h).expect("run2");
+        assert!(
+            matches!(crate::jdk::pseudo_get(&vm, th, P_ALPHA), Some(V::F32(a)) if a == 0.0),
+            "alpha must be applied once duration has elapsed"
+        );
+    }
+
+    #[test]
     fn android_date_format_format_returns_patterned_text_not_shell() {
         let (bytes, _ix) = build(&[C {
             ext: false,

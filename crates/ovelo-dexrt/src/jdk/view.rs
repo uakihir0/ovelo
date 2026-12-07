@@ -332,19 +332,19 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
-const P_ALPHA: u32 = u32::MAX - 5037;
+pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
-const P_ANIM_TARGET: u32 = u32::MAX - 604;
-const P_ANIM_ALPHA: u32 = u32::MAX - 605;
+pub(crate) const P_ANIM_TARGET: u32 = u32::MAX - 604;
+pub(crate) const P_ANIM_ALPHA: u32 = u32::MAX - 605;
 const P_ANIM_START: u32 = u32::MAX - 606;
-const P_ANIM_END: u32 = u32::MAX - 607;
-const P_ANIM_DURATION: u32 = u32::MAX - 608;
-const P_ANIM_LISTENER: u32 = u32::MAX - 609;
+pub(crate) const P_ANIM_END: u32 = u32::MAX - 607;
+pub(crate) const P_ANIM_DURATION: u32 = u32::MAX - 608;
+pub(crate) const P_ANIM_LISTENER: u32 = u32::MAX - 609;
 const P_ANIM_END_TASK: u32 = u32::MAX - 610;
-const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
-const P_ANIM_OWNER: u32 = u32::MAX - 612;
-const P_ANIM_START_TIME: u32 = u32::MAX - 619;
+pub(crate) const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
+pub(crate) const P_ANIM_OWNER: u32 = u32::MAX - 612;
+pub(crate) const P_ANIM_START_TIME: u32 = u32::MAX - 619;
 const P_ANIM_START_DELAY: u32 = u32::MAX - 613;
 const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 /// TextWatcher objects registered through `addTextChangedListener`.
