@@ -15877,3 +15877,29 @@ Post-cont.551 gate investigation with exact evidence:
 - Investigation artifact: two captures of the collapsed state are
   byte-similar (87538/85722B) — the collapsed composition is static,
   no further recomposition happens after the initial frame.
+
+### keychain leaf — library-source analysis (cont.551)
+
+Version facts established: keychain declares fastadapter 3.3.0 but
+materialdrawer 6.1.2 transitively pulls fastadapter v5.x — and the
+crash chain's SelectExtension exists only in v5+, so the bundled
+runtime is kotlin v5.x. Reading the v5 source (develop branch):
+`FastAdapter.recursive` null-checks every item before predicate.apply,
+and the apply lambda's item parameter is kotlin-non-null (intrinsic
+checked). `deselect(item, position, entries)` body is trivial —
+`item.isSelected = false` (older minors call item.withSetSelected
+directly, matching the crash). The library logic therefore cannot pass
+null through the documented path — which localizes the defect to one
+of: (a) keychain's bundled v5 minor differs from develop — its
+recursive may lack the null check, letting a null from getRelativeInfo
+through (the decisive artifact is the exact bundled bytecode — extract
+classes*.dex from the stored apk and disassemble recursive); (b)
+getRelativeInfo/adapter item retrieval itself misreads through
+fastadapter's DefaultItemList — a dex-IMPLEMENTED list wrapper, whose
+reads are invisible to every host-side instrumentation built so far;
+(c) expandable sub-items iteration inside deselect (materialdrawer
+items are IExpandable) reading dex-side subitem lists. All three
+remaining candidates are dex-side — consistent with the host-layer
+exoneration. The cheapest next decisive step is (a): a dex disassembly
+of exactly two methods (recursive, deselect) — write a small rust bin
+using the existing ovelo-dex crate rather than a python parser.
