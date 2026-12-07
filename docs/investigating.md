@@ -5166,3 +5166,17 @@ grey overlap boxes, wrong FAB theming — unchanged, parallel-owned).
 F-Droid still stuck at "Fetching app repositories…" — correct initial
 state; the feed absence is the data-sync chain (coroutine completion leaf),
 not visibility.
+||||||| 96e3a151
+
+cont.560 — CLI shadowing EXONERATED (only TintTypedArray drawable + MainDispatcherLoader registrations — nothing visibility). Added call_builtin ENTRY print for setVisibility under VISDBG (committed) — next probe distinguishes definitively: entry-print never fires → invoke-miss→call_builtin linkage broken upstream; entry fires but no arm print → early return inside call_builtin before line 7593 (inspect the re-entrancy/pending_host_retry block 7390-7415 and JSON/z_params logic). Probe: build+cp then OVELO_VISDBG=1 with kpscript2 full chain, grep visdbg. Tests 303/303 merged.
+
+## cont.561 — NOTE TO PARALLEL SESSIONS: visibility leaf already fixed in cont.559
+
+The ancestor-walk fix landed BEFORE cont.560's probe plan: call_builtin's
+ancestor walk now falls back to host_supers where the dex chain runs out
+(commit "continue ancestor dispatch walks through the host super table").
+Root cause was NOT the entry linkage: exact-owner retry existed, ancestor
+walk died at skeleton framework classes (super_desc miss), receiver-chain
+fallback skipped when rc == class. Skip the entry-print probe for the
+ancestor-walk question; the open question is now whether dex-originated
+setVisibility REACHES the arm post-fix (visdbg arm print should fire now).
