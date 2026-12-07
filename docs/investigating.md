@@ -239,8 +239,6 @@ take tens of seconds to recompute mergeability; poll before merging.
   true for `<A></A>` paired form (real KXmlParser: true only for `<A/>`);
   switchContext consumes an extra token when true — desync risk IF kdbx xml
   uses paired-empty form for container elements (unverified either way).
-||||||| 8e7c7e1d
-||||||| parent of 81461930 (docs: collector resumption refuted — setValue fires post-nav, leaf is scope/identity (cont.389))
 
 ## cont.389 — collector-resumption theory REFUTED: produceState setValue fires post-pill-nav from FlowCollector.emit; leaf is scope/identity downstream (k9coll1)
 
@@ -1270,7 +1268,6 @@ The obfuscated Tink flow in `Lfm.e()Lnq3;` (classes.dex):
 6. only then: wrap ciphertext in EncryptedKeyset (Lsw1) protobuf via Lfb0.m byte-string copy, serialize, hex-encode with Ltc1.U, putString+commit to SharedPreferences
 
 "cannot encrypt keyset" throws when any of steps 1-5 throws or the equals fails. Since the cipher round trip itself is verified working (5-arg doFinal streams correctly), the remaining suspects are the protobuf-lite encode/decode machinery of generated message classes (Llr3/Lir3/Lkr3/Lsw1, runtime base Lxm2/Lkm2, byte-string Lfb0/Lcb0): field write/read, varint, tag packing, or the generated equals. NOTE cont.445's wire-assembly mystery is SOLVED (5-arg doFinal). Next probe: trace the serialized byte length/content of step 1 vs the parse position where the invalid-tag read happens (throw inside Llr3.E or its nested readers).
-||||||| 6beeb3ff
 
 cont.469 — pthread interposition reviewed (native.rs sh_pthread_create/tramp): design is thread-agnostic — the tramp installs its own guest TCB + sigaltstack, should work regardless of parent thread. So the stall is either (a) inside the shim itself — the Box::from_raw handoff is fine, but the spawned parent thread calling pthread_create from libsystem — WAIT — the parent thread was spawned by std::thread::spawn — it IS a real pthread — pthread_create should work — hmm; (b) argon2's pthread JOIN or the synchronization primitives (condvars/barriers) — the workers never even START per the missing prints, so the create itself never happens or never returns — the KDF entry may stall BEFORE pthread_create: argon2's threaded fill first allocates/blots memory segments — huge allocations (the vault's memory-hardness parameter — often 64-256MiB) through the guest malloc zone — CHECK whether guest malloc is thread-safe/offload-thread-safe — the zone machinery may assume interpreter-thread allocation or the zone lock may be held by the suspended interpreter invoke chain — THAT is the strongest remaining suspect: guest malloc/free inside the .so resolve to the ovelo zone allocator, whose lock/state may be held or aliased while the interpreter concurrently allocates. NEXT: find the zone allocator lock model (grep malloc zone in native.rs) — if it's a plain mutex, a deadlock is impossible, but if allocation routes back into VM-owned state (it does — the zone is VM memory), concurrent access from the offload thread + interpreter is a real data race even when no deadlock — this may be a fundamental constraint requiring either a lock around guest memory or accepting the race. Document before next probe.
 
@@ -1293,7 +1290,6 @@ gap would empty the registry; if constructed statically, a clinit failure in one
 factory class (silent swallow) would do the same; (3) verify whether protobuf-lite
 expects schema generation via methodhandle-free GeneratedMessageLite machinery
 that ovelo's invoke machinery partially implements.
-||||||| 403c1cf9
 
 
 cont.471 — ensure_sigaltstack factored out of the pthread tramp into native.rs (module level — first insert accidentally nested inside tramp) and called at the top of the JNI offload closure. Builds clean. UNTESTED against the stall — the offload-stall probe with sigaltstack is the FIRST next-window probe (OVELO_JNI_OFFLOAD=1 OVELO_NCALL=1 OVELO_TLSSTEP=1, 150s). If the stall persists, implement the trivial-native discriminator test (cont.470 step 1). Tests not re-run since this change — run cargo test -p ovelo-dexrt --lib.
@@ -1373,7 +1369,6 @@ time; check for cache file regrowth and AppMetadata row count).
 Fresh-sync probe with OVELO_JNI_OFFLOAD=1: onStartJob fires but no download
 activity follows, DB static — same signature as without offload. The worker
 construction/coroutine-start leaf is independent of the JNI-freeze starvation.
-||||||| d6fa6be1
 
 cont.473 — VM-LOCK DEADLOCK ROOT CAUSE + FIX: reading jni.rs vm_lock/without_vm_lock confirmed the mechanism — the interpreter's recursive VM mutex levels are held by guards on the SUSPENDED coroutine stack, so during an offload wait the mutex never becomes unowned; any JNI env callback from the native (argon2 does them even in init) blocks forever acquiring vm_lock — the exact stall observed. FIX: wrap the offload wait loop in without_vm_lock (the same release/re-acquire machinery call_native uses) — releases all levels for the suspension window, re-acquires on completion. Built clean. kp449 post-restart probe inconclusive (startup scan phase burned 150s without reaching the first offload — /tmp was wiped by the restart, input script recreated, kp450 launched with 280s budget). Watch: if kp450 still stalls in the scan phase, the scan itself may be a NEW regression or just slow-start variance — compare against kp446 timings.
 
@@ -1502,7 +1497,6 @@ instances (3383 calls traced, zero Object results); the class object enters the
 schema lookup through the objects-array read in ve4.p (aget-object path, no
 getClass involved) — array slot corruption or wrong-index computation confirmed
 as the remaining suspect space.
-||||||| 47d6d4aa
 
 cont.474 — VM-LOCK STARVATION EVIDENCE + FAIRNESS FIX: kp451 sample showed the offload thread permanently blocked in get_array_length→arr_data→vm→vm_lock (mutex-wait 680/680 samples) while the interpreter stays busy in continuous dex invokes — the recursive mutex is never unowned long enough for the env waiter to win (starvation, not deadlock). FIX: OFFLOAD_ACTIVE atomic — while an offload is in flight, vm_lock sleeps 1ms before fresh (depth==0) acquisitions, giving the env waiter real windows. ALSO OUTSTANDING: intermittent segv at fixed host pc 0x185650f94 (libsystem, faulting instr ldr x9,[x3]) firing right after offload thread-entry BEFORE tls-ok pre-call — nondeterministic (kp450 crash, kp451 no crash, kp452 crash) — pre-dates the fairness change — suspect a race in early TLS/thread setup. kp453 probing with the fairness fix. NOTE the cpu-time burn pattern: even when the env call starves, the process burns 2 CPU-minutes — the interpreter measure-flood continues — consistent with starvation.
 
@@ -1543,7 +1537,6 @@ Keyset) — if the source array itself shows Object.class/null where Key.class
 should be, the corruption is in array CONSTRUCTION (filled-new-array element
 ordering or const-class mirroring for nested classes like Lkr3); if the source
 is correct, the copy arithmetic in schema construction is the leaf.
-||||||| 94ea577a
 
 cont.486 — FINISHED-DROP CURED END-TO-END (kp480): the suspend-release fix works completely. Evidence: 112 pthread-create shim entries (argon2 lane threading fully active — previously ZERO), the offloaded nTransformKey reached native-complete, cpu dropped from 100% deadlock spin to a normal 21%, and — the end-to-end goal — `activity Lcom/kunzisoft/keepass/activities/GroupActivity; (started)` appears, followed by normal vault operation ("Database file saved"). The multi-week Finished-drop leaf is cured at the root: with env callbacks no longer deadlocked, the KDF completes off-thread in native time, the VM stays responsive during crypto, the collector processes the Finished emission, and navigation fires. Fix chain recap: (1) dedicated pre-warmed offload worker, (2) wait loop inside without_vm_lock, (3) FAIRSHARE FIFO policy on the recursive mutex, (4) THE decisive one — releasing VM lock levels across every coroutine suspension since frozen guards permanently owned the recursive mutex. Remaining verification in flight: row tap → EntryActivity in the same probe; then onActionStopped/dismiss chain re-check (item 2 — with the VM now responsive during natives the whole dismissal chain may heal too).
 
@@ -2040,7 +2033,6 @@ escaping means the existence pre-check answered wrong (or the flow
 ordering diverges) — next probe: trace the File/okio exists decision
 for the datastore path before the open. Everything crypto is done;
 this is the final data-layer leaf before the compose draw leaf.
-||||||| 27b53696
 
 cont.489 — ROWS REDEFINED AGAIN (kp482 FRAMEDBG): GroupActivity launches + RecyclerView IS laid out (5 frame-sets) but ZERO row item views ever enter the frame tree — rows never materialize at all (not a paint/capture leaf — an adapter/data leaf). Epilogue completes repeatedly (6x saveDatabaseInfo — dismiss chain fix holding). Probe parked at 11% cpu (NOT the BC spin). New leaf: group data never reaches the RecyclerView adapter — either parse output empty (nested-group parse stall suspect — vault IS nested1) or the load coroutine/LiveData chain into the fragment never fires. Next: (a) test flat7 vault to discriminate parse-vs-adapter, (b) EXDBG targeted trace of Kdbx parse methods.
 
@@ -2128,7 +2120,6 @@ matching the shared coroutine exception-delivery leaf (cont.509). The
 leaf now gates: chompass datastore, felicity, jotdown, Wikipedia,
 NewPipe, F-Droid worker output — the single highest-value fix in the
 project.
-||||||| 3da366f6
 
 cont.516 — ASSIGNENTRYINFO FIRES (kp514 — MULTI-WEEK LEAF CLEARED): chain fully connected end-to-end: unlock→EntryActivity→onViewCreated→collector launch→getViewLifecycleOwner (host-built owner, 0 throws)→collect→emission→assignEntryInfo count 2. Fixes landed this window: (1) performStart/performResume drive (288a052d), (2) flap-guarded registry-direct drive in static path, (3) host-built FragmentViewLifecycleOwner via ensure_fragment_view_owner with pre-seeded registry so initialize() is no-op, (4) ordering fix — owner constructed BEFORE onViewCreated. Evidence screenshot docs/evidence/keepassdx-assignentryinfo-fires-kp514.png. REMAINING VISUAL: form fields still not visibly populated — assignEntryInfo fires but its view-binding writes don't land visibly (measure/render leaf — fields are white boxes top+bottom, dark panel remnant = GroupActivity window never retiring = backlog #296 multi-activity window management, 'Save data' title suggests EditActivity confusion or merged windows). NEXT CHAIN: assignEntryInfo internals — TemplateView.populateEntries — does the data land in views and do the views measure/place. ALSO NOTE: EntryFragment frag attach=Err persists (performAttach NPE mNonConfig) — mostly compensated but child-FM machinery still broken; EntryHistoryFragment onViewCreated err — separate. kp514 log on disk. Tests 302/302 all merged.
 
@@ -2154,7 +2145,6 @@ equality fixed (builtin Obj::Str elements compare by content). Chompass
 crypto chain verified clean after all changes (cannot/block/wire/tag
 all zero). F-Droid render timing is HIGH VARIANCE (blank at 25s,
 scaffold at 40s) — probe conclusions need >=40s windows.
-||||||| b5c27e1f
 
 cont.520 — FILTER BLINDSPOT FOUND: setTemplate is declared in TemplateAbstractView (parent of TemplateView, jadx line 271) — kp517 filter 'TemplateView' could NEVER see the dispatch — the death may be deep inside the setTemplate chain with all evidence invisible. NEXT PROBE kp518 RUNNING: EXDBG='EntryFragment,EntryInfo,Template' (substring Template covers TemplateView+TemplateAbstractView+TextFieldView) THROWDBG — decisive. Watch: first traced method after checkNotNullParameter exit = the true death site.
 
@@ -2202,7 +2192,6 @@ cropped window-region jpgs in /Users/devin/sweep-evidence/ (persistent,
 adjusted for the pre-cropped evidence. NOTE: var=0 exc=5940 on
 org.billthefarmer.buses — the exception-storm apps are the disk-fill
 risk (7.5MB logs each); consider capping probe stderr.
-||||||| b71e66ef
 
 cont.526 — TEMPLATE BUILD COMPLETES (kp521 — kicker item 1 core): ROOT CAUSE of the multi-week assignEntryInfo death chain: host hideSoftInputFromWindow returned void but framework declares boolean — every dex move-result raised dexrt.result.void, error propagated up killing whole chains. Fixed to return I32(1). VALIDATED: setTemplate exits ok, buildLinearTextView 30 hits (fields CONSTRUCTED), assignEntryInfo exits ok(none). EXEXIT now prints error detail (ERR vm <display>) — the diagnostic gap that hid this for weeks is closed. Evidence docs/evidence/keepassdx-template-builds-kp521.png: NestedEntry title correct, edit FAB correct — BUT template fields still not visibly drawn in the green content area (white boxes top/bottom in earlier shots are sections). REMAINING VISUAL LEAF: field views constructed but not visible — measure/layout/visibility chain. The template container views may be measured zero-height or the views never attach host-side. ALSO the kp521 probe had full chain. NEXT: probe the view hierarchy — check whether TextFieldView instances get P_PARENT/attach + measure — the buildLinearTextView constructs views in dex then addView into SectionView containers — verify attachment. THEN kicker items 2-8. Tests 302/302 merged.
 
@@ -2227,7 +2216,6 @@ the bare databases/ directory. Scanning all args for the first string
 0→1161 RENDERED. Remaining 4 are NPE List.iterator in osmdroid tile
 provider chain — next leaf. LESSON: shared arms covering both static
 and instance variants must not assume receiver positions.
-||||||| 285b661b
 
 cont.527 — FIELD VIEWS BUILT + ATTACHED BUT MEASURE-COLLAPSED (kp522): the full construction chain runs (TextFieldView init x11, buildViews, SectionView init) and views attach into containers. The invisibility is the SAME TIL vertical measure collapse as kicker item 5: TextInputLayout measures with height spec 0x0 (UNSPEC zero) and host onMeasure returns garbage values like 4295017628 (0xFFFFD09C — the -205/0x3fffff33 clamp family!). Items 2 and 5 of the kicker list CONVERGE: fixing the TIL/measure collapse fixes both the unlock screen and the entry form fields. Evidence: kp522 log — '[measdbg] measure h19199 TextInputLayout spec=0x80000130,0x0' + 'hdv onMeasure -> Ok(Some(4295017628))'. NEXT: trace the host onMeasure path for garbage value production — view.rs measure handling — where does 4295017628 come from (signed -20400 = 0xFFFFB150ish? compute: 4295017628 = 0xFFFE7B9C? — verify exact hex and find the arithmetic). THE MEASURE LEAF IS THE LINCHPIN — fix it and entry form + unlock screen + TIL all resolve together. kp521/kp522 logs on disk. Tests 302/302 merged. hideSoftInputFromWindow fix landed+validated.
 
@@ -2267,7 +2255,6 @@ cont.527 — FIELD VIEWS BUILT + ATTACHED BUT MEASURE-COLLAPSED (kp522): the ful
   on every fresh build for crypto apps and blocks unattended probes; typing
   the login password + Always Allow does not reliably stick across rebuilds.
   Not yet solved; probes of crypto apps may need manual dismissal.
-||||||| dd6e455f
 
 cont.528 — VISUAL LEAF REFRAMED: kids=0 in node printout was a TIMING artifact — the CollapsingToolbar green background DOES render so children do attach. Real state: entry fields partially visible as white boxes at top/bottom edges — content is UNDER the expanded-full-height green CollapsingToolbarLayout. The layout never collapses the appbar because the scroll/behavior machinery (CoordinatorLayout+AppBarLayout$BaseBehavior dex) doesn't run — deep dex behavior chain. UNDEAD_SPEC experiment (kp523): NO visual change — dead-offer rewrite is not the leaf. Interim: pivoting to regression tests + test-driven items while measure/layout chain stays banked. kp522/kp523 logs on disk.
 
@@ -2354,7 +2341,6 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
   osmdroid itself ("error dispatchDraw, probably in edit mode") — the same
   noise occurs on real Android when the text is unset. The map renders
   correctly; buses is functionally complete. No fix needed.
-||||||| af064492
 
 cont.533 — ROW CHAIN FULLY TRACED (kp527 parent-aware FRAMEDBG — parent class now printed, committed): unlock screen rows = RecyclerView (h2674) items! Chain: RecyclerView → item LinearLayout (360 wide) → ViewSwitcher → MaterialCardView → ConstraintLayout → checkbox. EARLIER OVERLAP ANALYSIS WAS MEANINGLESS — frames are parent-relative and rows live in DIFFERENT parents. TRUE FINDINGS: (1) item LinearLayouts at y 0/204/440/676 — stacked correctly BUT heights 204/236/236 while their card content is only 48-80px — ITEM HEIGHT INFLATED ~3-4x beyond content (the whitespace/overlap visual); (2) one item h13095 at y232-468 overlaps h7748's 204-440 — possibly transient RV recycling frame, needs verification; (3) content extends to y676+ beyond 640 screen. LEAF IS NOW: why does the item LinearLayout measure 204-236 high when children total ~80? The item measured under UNSPEC height (kp525: h5610 spec ...0x0). Suspects: (a) ViewSwitcher/frame-layout max-child semantics adding phantom height — ViewSwitcher measured height 80 but LL height 204 = something else inside the item contributes (hidden label? TIL? second switcher child?) — item likely contains MORE children than the visible card: TIL wrapper or error text measured at full height despite GONE/invisible state — check view_is_gone handling in group_measure_fallback for ViewSwitcher children (ViewSwitcher shows only ONE child — the other should measure as gone but may not be marked GONE since visibility is a dex-level field ViewSwitcher manages itself!). NEXT: dump ALL children frames of h5610 in kp527 (every framedbg line with parent=h5610) — see what else is inside and its height. Then check whether ViewSwitcher host/dex code sets the hidden child GONE (AOSP ViewSwitcher doesn't — it relies on child visibility set by app via showNext or the factory default; measureChild in FrameLayout measures all non-GONE children and takes MAX — if both children measure, height is max — fine — but if the hidden child is TALLER, height inflates!). The inflation source is probably the hidden switcher page being measured because it's not GONE.
 
@@ -2427,7 +2413,6 @@ cont.557 — MAJOR INVERSION: unit test `view_setvisibility_routes_through_jdk_c
   coroutine exception propagation). Evidence for the parallel leaf owners.
 - chompass xz ViewModel factory failure persists (xz:1) after all UTF-16 +
   equals fixes — the DI-injecting factory chain remains the leaf.
-||||||| 92a83ffc
 
 cont.558 — EXACT-OWNER RETRY EXISTS (lib.rs:7593 `jdk::call(self,&class,...)` after receiver try at 7588) — chain theoretically complete end-to-end AND unit test passes. kp540 zero-visdbg result now suspect: probe had 2 segvs and may have died before meaningful visibility activity — INVALID EVIDENCE. Also note: most visibility in practice comes from XML inflation attrs (not setVisibility calls) — runtime setVisibility may be rarer than assumed. RE-PROBE REQUIRED (kp542+): VISDBG full chain — if hits appear, the entire visibility-mechanics theory collapses and the overlay leaf becomes the app's visibility LOGIC not executing (loading-hide chain death — back to coroutine/livedata family) or the overlay never being told to hide because the load-complete event chain dies. If zero hits again despite reaching entry — the path discrepancy is real and needs the call_builtin direct test. All merged 303/303.
 
@@ -2449,7 +2434,6 @@ grey overlap boxes, wrong FAB theming — unchanged, parallel-owned).
 F-Droid still stuck at "Fetching app repositories…" — correct initial
 state; the feed absence is the data-sync chain (coroutine completion leaf),
 not visibility.
-||||||| 96e3a151
 
 cont.560 — CLI shadowing EXONERATED (only TintTypedArray drawable + MainDispatcherLoader registrations — nothing visibility). Added call_builtin ENTRY print for setVisibility under VISDBG (committed) — next probe distinguishes definitively: entry-print never fires → invoke-miss→call_builtin linkage broken upstream; entry fires but no arm print → early return inside call_builtin before line 7593 (inspect the re-entrancy/pending_host_retry block 7390-7415 and JSON/z_params logic). Probe: build+cp then OVELO_VISDBG=1 with kpscript2 full chain, grep visdbg. Tests 303/303 merged.
 
@@ -2516,7 +2500,6 @@ visibility was never broken for these classes. IMPLICATIONS:
 RECOMMEND parallel STOP the visibility line and refocus on the
 measure-collapse resolution leaf; the unlock-screen artifacts need
 re-attribution.
-||||||| a7ebd6c4
 
 cont.560b — THE DECISIVE SYNTHESIS (kp543): 230 call_builtin ENTERs for setVisibility vs only 6 arm hits. BUT arm print requires nv=V::I32 — pseudo_set runs regardless of type — so visibility may be set far more often than 6 (arg-type variance). NEW UNIFYING THEORY: visibility MECHANISM WORKS (P_VIS gets set — mechanism proven by unit test + arm hits) but RENDERING IGNORES P_VIS — remember cont.548: gfx.rs has zero visibility logic and drawing was assumed dex-driven — BUT the actual screen compositing is host-side — the host render traversal that walks the view tree to paint pixels must skip GONE views and probably doesn't. VERIFY NEXT: find the host render/paint traversal (probably in ovelo-cli or ovelo-framework GuestUi — the compositor that walks children and replays CanvasOps) and check whether it consults P_VIS — if not, THAT is the overlay leaf — one-line-family fix with massive payoff (overlays hide, gone views vanish, artifacts clear across all apps). Also still open: why 224/230 entries don't produce arm hits — check whether intermediate retries (receiver-restricted or exact-owner) return early, or whether nv type variance explains it — lower priority now. All merged 303/303.
 
@@ -2558,7 +2541,6 @@ SupervisorJob cancels. ALSO: sqlite writes/reads are clearly working end to
 end (schema correct, seed data present, error persisted) — the whole
 Room/sqlite layer is exonerated for F-Droid. AppMetadata empty = index
 never parsed into db because the update chain dies at the coroutine leaf.
-||||||| f4198e80
 
 cont.561 — THE COMPLETE MECHANISM FOUND (THE leaf): framework guest.rs:1447 registers a HOST OVERRIDE `Self::on(ui, vm, cls, "setVisibility", "(I)V")` that sets P_VIS AND syncs framework widget visibility + invalidates. The view.rs:6429 builtin arm sets P_VIS but does NOT sync the framework. Registered overrides dispatch through `self.hosts.get(&loc.midx)` — keyed on the RESOLVED method index — but for skeleton View methods resolution always MISSES (no loc!), so the override NEVER fires through that path; the call falls to call_builtin → view.rs arm → P_VIS set in dexrt but FRAMEWORK WIDGET visibility never updates → render keeps drawing the overlay!!! FRAMEWORK DRAW VERIFIED CORRECT (widget.rs skips children visibility!=0 — mechanism fine — it just never learns the truth). THE FIX OPTIONS: (a) in invoke_inner miss path, look up hosts by DECLARED midx (the bytecode operand midx) before falling to builtin — overrides keyed on registration midx would then fire — need to check what register_host keys on (probably a synthesized midx for class+name+sig); (b) simpler robust: in the view.rs setVisibility arm, after pseudo_set, ALSO emit the framework sync — layering problem (dexrt can't see framework) — BUT the framework polls/re-syncs somehow? — check how other view properties (frames, backgrounds) propagate — frames sync through layout passes that read pseudo — CHECK whether framework re-reads P_VIS during any regular pass — if not, add it: the framework's view-sync/invalidate walk could re-read P_VIS for all tracked views each frame — simplest robust fix independent of dispatch paths!!; (c) make resolution-miss fallthrough prefer registered overrides keyed differently. RECOMMENDED: (b)-variant — in the framework per-frame sync (wherever frames/visibility-adjacent state is pulled), also pull P_VIS — one small patch in ovelo-framework, decoupled from all the dispatch complexity. THEN VERIFY: full-chain probe — overlay should vanish, entry form visible!! Also the XML initial visibility (gone in layout XML) — verify inflation applies it to P_VIS — if inflation uses a different path, gone-by-default views may also misrender — check xml.rs inflation visibility handling. All merged 303/303.
 
@@ -3079,9 +3061,7 @@ zb6 — the app's manual-DI factory wrapper) creates xz with qb6 injected. LEAF:
 either zb6's creation path throws silently in ovelo (deeper dex/vm bug) or it
 depends on machinery that never ran. NEXT: read zb6.b/c bytecode. Cost-benefit:
 deep per-app analysis; pause unless broader compose-app evidence accrues.
-||||||| f42eae8d
  origin/main
-||||||| 44c4853f
 cont.617 — partial extraction (kp592): entry TIL/EditText nodes confirmed at correct 216px frames with empty text in late era. The bg= field truncation hid the bg value — NEXT EXTRACTION must capture full lines (use cut -c1-200). White-bar node correlation failed because node frames are PARENT-RELATIVE not absolute — bar identification needs abs-origin accumulation. Alternative cheap decisive experiment for next window: capture the entry screen with OVELO_ALPHA1=1 or with TIL-edit fallback forced visible (bright color experiment) — if bright boxes appear at the bars locations, the bars ARE the fields. ALSO worth checking: does the vault seed populate NestedEntry fields (grep seeding in cli/testdata) — determines whether empty text is correct. Practical alternative given probe cost: move to kicker items 4-8 (BC F2m reproducer, CollapsingToolbarLayout, kp239+248 evidence, vault confirms, backlog) and let the render leaf wait — the entry form IS structurally present now.
 
 cont.617 — partial extraction (kp592): entry TIL/EditText nodes confirmed at correct 216px frames with empty text in late era. The bg= field truncation hid the bg value — NEXT EXTRACTION must capture full lines (use cut -c1-200). White-bar node correlation failed because node frames are PARENT-RELATIVE not absolute — bar identification needs abs-origin accumulation. Alternative cheap decisive experiment for next window: capture the entry screen with OVELO_ALPHA1=1 or with TIL-edit fallback forced visible (bright color experiment) — if bright boxes appear at the bars locations, the bars ARE the fields. ALSO worth checking: does the vault seed populate NestedEntry fields (grep seeding in cli/testdata) — determines whether empty text is correct. Practical alternative given probe cost: move to kicker items 4-8 (BC F2m reproducer, CollapsingToolbarLayout, kp239+248 evidence, vault confirms, backlog) and let the render leaf wait — the entry form IS structurally present now.
@@ -3115,7 +3095,6 @@ generational handles fixed its corruption or the reflection fixes unblocked
 its ViewModel chain — or both. felicity/jotdown remain white (true coroutine-
 leaf members). chompass onboarding also renders (cont.594). Net newly-working
 apps this round: chompass + aegis.
-||||||| f6566d3e
 
 
 cont.620 — kp594 MEASDBG probe launched (running across boundary): extraction plan — grep tilw-check and measure lines for the UNLOCK chain (HardwareKeySelectionView subtree — handles differ per run; identify via 'MeasurePass' or the card chain MaterialCardView specs 0x80000148-ish). Questions to answer: (1) unlock EditText lp wrap vs match (tilw-check lp= field); (2) does the first-pass offer reach 304 like the entry chain; (3) where EXACTLY forging still appears post-fix. DELETE log immediately after extraction (grows 250MB+).
@@ -3136,12 +3115,10 @@ Post-reflection-fix verification: `value must be a block` occurrences = 0, `Cann
 in a 20s chompass run. The ViewModel factory chain fix (cont.594) also unblocked the
 keystore/block-parsing path — the error was a downstream symptom of the failed ViewModel
 creation, not an independent keystore parsing bug. Queue item closed.
-||||||| 19378241
 
 cont.626 — kp597 edit-flow first run: t350 still shows view-mode (edit FAB visible, no edit engagement) — the FAB tap at (330,630) missed; actual FAB center from the capture ~(320,595). Script adjusted. Relaunch kp598 with fixed coords; if edit mode still doesn't engage the tap-hit machinery on the FAB itself needs a look (FAB click listeners route through dex — verify with TOUCHDBG whether the tap lands on the FAB node).
 
 cont.627 — kp598 edit-flow v2 negative: t350 STILL view-mode — tap at corrected (320,595) did not engage edit mode. The FAB hit-test or its click dispatch is the suspect (not coordinates): either (a) the FAB's host rect doesn't match its visual position (mirror-geometry divergence — same family as the white-bar artifacts), or (b) the tap lands but the dex click listener doesn't fire (touch dispatch leaf), or (c) edit mode engages but renders identically (unlikely — real edit mode shows different chrome). NEXT for this thread: TOUCHDBG probe logging the hit node for a tap at (320,595) in entry state — names whether hit-testing diverges from visuals. This thread is DEPRIORITIZED behind kicker items 4-5 — edit/save verification is blocked on hit-test fidelity, not on the app chain. Note: unlock flow taps DO land correctly (145,209 hits password field) so the hit machinery fundamentally works — the divergence may be specific to elements whose mirror positions are corrupted.
-||||||| 2503d760
 - readDocumentStreamed loop (jadx): `while(true){ if(readNextNode){ if(xpp.next()==1) break } else readNextNode=true; eventType=xpp.getEventType(); if 2→readXmlElement, if 3→endXmlElement }`. Sub-readers consume child tokens internally and set readNextNode=false to signal position already advanced.
 - kp320 at stall: process at 99.9% CPU = BUSY LOOP in dex code, not suspension — distinct from the kotlinx resumption leaf (or a spin-masked version of it).
 - Log pattern at stall: `readDocumentStreamed readNextNode=true` ×13980 then repeating `EVENT CODE : 3` + `Token unknown type0`. The loop keeps iterating with readNextNode=true yet RAF shows NO next#65 print — either (a) next() is entered but never returns/never prints (host advance stuck despite pre-materialized array — impossible unless the print precedes the advance and the array walk loops), or (b) next() IS returning but the RAF print is conditional on pos advancing and pos is stuck at 154 — i.e. **text_advance failing to advance past the first Group event**, returning the same event forever. If next() keeps returning END_TAG(3) for the same position, the dex loop spins exactly as observed. LEAF: the host parser's position advancement after the Group start token — check TextXml next/advance implementation for a pos-update bug (e.g. events vec index vs pos mismatch, or next() returning getEventType() of the OLD pos without incrementing when the event is a Start with children).
@@ -3171,8 +3148,6 @@ cont.627 — kp598 edit-flow v2 negative: t350 STILL view-mode — tap at correc
   true for `<A></A>` paired form (real KXmlParser: true only for `<A/>`);
   switchContext consumes an extra token when true — desync risk IF kdbx xml
   uses paired-empty form for container elements (unverified either way).
-||||||| 8e7c7e1d
-||||||| parent of 81461930 (docs: collector resumption refuted — setValue fires post-nav, leaf is scope/identity (cont.389))
 
 ## cont.389 — collector-resumption theory REFUTED: produceState setValue fires post-pill-nav from FlowCollector.emit; leaf is scope/identity downstream (k9coll1)
 
@@ -4607,7 +4582,6 @@ mat_farr (canvas/matrix float[] args), canvas_mat_pop, getRotationMatrixFromVect
 328 tests green. Matrix transforms built from const float arrays (the common case
 in XML-free drawing code) previously collapsed to garbage — expect broad rendering
 improvements in custom-drawn content.
-||||||| 3ad5ea91
 
 cont.635 — thunk asm audit (native.rs:920-990, the JNI import thunk):
 
