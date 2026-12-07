@@ -55,7 +55,7 @@ Legend:
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Real UI visually verified — main menu renders completely: game-board tile preview with correct numbered tiles and colors in the ViewPager, difficulty label, page indicator dots, Start New Game / Continue Game buttons. Root cause of the long-standing blank was the ViewPropertyAnimator auto-start defect fixed in #382 (fade-in alpha never restored); resource chain fixed earlier in #376. In-game board unverified (requires interaction) |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Real UI visually verified with onboarding bypassed — main menu renders fully: themed background, Single Player heading, player avatar icon, difficulty selector, New Game button; zero exceptions |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified with onboarding bypassed (`org.secuso.privacyfriendlytodolist_preferences.xml` + lowercase `isFirstTimeLaunch`) — main screen renders fully: All tasks title, Search/New To-Do list menu, CLICK + FOR NEW LIST hint, centered No tasks available empty state, ADD NEW TASK with correctly-placed + FAB; minor icon-render imperfections (grey placeholder boxes) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaves: vaults with NESTED groups never finish parsing (flat vaults complete in ~8-9min under layout churn — finite but huge); entry-list input is blocked by three ProgressTaskDialogFragment modals (cancelable=0) that never dismiss — traced end-to-end: saveDatabaseInfo actions complete in DatabaseTaskNotificationService but the completion continuation's `withContext(Dispatchers.Main)` never resumes, so OnDatabaseActionStopped never emits, hide() never runs, dismiss is never invoked (methdbg-verified). Same main-dispatch resumption family as Tasks.org/Material Files.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaves: vaults with NESTED groups never finish parsing (flat vaults complete in ~8-9min under layout churn — finite but huge); entry-list input is blocked by three ProgressTaskDialogFragment modals (cancelable=0) that never dismiss — traced end-to-end: saveDatabaseInfo actions complete in DatabaseTaskNotificationService but the completion continuation's `withContext(Dispatchers.Main)` never resumes, so OnDatabaseActionStopped never emits, hide() never runs, dismiss is never invoked (methdbg-verified). Same main-dispatch resumption family as Tasks.org/Material Files.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** | **Update (exactness-fix era, kp581/kp588 screenshot-verified): full chain unlock→decrypt→parse→GroupActivity→row-tap→EntryActivity runs end-to-end; file-select screen renders correctly (rows/checkboxes/buttons); entry screen lays out full-width with correct FAB — remaining visual defects: form field boxes/text sparse, unlock-screen card narrow.**
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
 | Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟢 | Boots clean — zero stubs/crashes. Was the savedstate initialization-ordering crash: legacy (pre-2.2) androidx ReportFragment dispatches owner lifecycle events from its own fragment callbacks with no SDK_INT gate, and ovelo drove fragment onStart/onResume synchronously inside executePendingTransactions — the activity registry hit RESUMED before performRestore ran. Fixed by deferring the fragment lifecycle tail to the frame loop, matching the platform's activity-state capping |
@@ -15903,3 +15903,87 @@ remaining candidates are dex-side — consistent with the host-layer
 exoneration. The cheapest next decisive step is (a): a dex disassembly
 of exactly two methods (recursive, deselect) — write a small rust bin
 using the existing ovelo-dex crate rather than a python parser.
+
+### keychain leaf CLOSED — SparseArray indexOfKey/key-order semantics (cont.552)
+
+The last nonstructural crasher in the catalog, root-caused end-to-end
+via bundled-dex disassembly (ovelo-dex examples/disasmq):
+
+1. fastadapter v5 `getRelativeInfo` resolves positions through
+   `floorIndex(mAdapterSizes, position)` — and floorIndex is
+   `indexOfKey`-based: `idx<0 ? ~idx-1 : idx`. It decodes the floor
+   entry from Android's bitwise-complement insertion-point encoding.
+2. ovelo's host `indexOfKey` returned plain -1 on miss — so EVERY
+   non-exact position misresolved to floor index -1 — RelativeInfo
+   returned with a null item. Additionally keyAt/valueAt exposed
+   insertion order while real SparseArray guarantees ascending keys.
+3. The bundled fastadapter's `recursive` (older minor than develop)
+   passes `relativeInfo.item` into the predicate UNCHECKED — no null
+   guard exists in the bytecode.
+4. `SelectExtension.deselect` then NPEs on `item.withSetSelected`.
+
+Fix: keys insert in ascending order (replace-in-place), and indexOfKey
+returns `~insertionPoint` on miss; indexOfValue keeps linear -1
+semantics (split arms — they were incorrectly shared). Verification:
+keychain 0/6 crashes (was ~5/6), 324 tests pass, tasks/wikipedia/kiss/
+opencamera regression-clean, translator unchanged (structural canary).
+Intermittency explained: position-key alignment and drawer build
+ordering varied with keyring-load timing.
+### cont.553 — voicerecorder gate failure ROOT-CONFIRMED: pre-tap boot composition collapse (deferred to composition lane)
+
+Decisive before/after evidence: a boot with the mic tap delayed to 40s
+shows the collapsed layout (no mic FAB, tab bar pulled up, empty
+content) **already at 35s — before any tap** (/tmp/vr-pretap.png). The
+collapse is a boot-time composition failure of the recorder fragment,
+not input-dispatch, not the measure-exactness change (bisect-negative),
+not the format consolidation (post-fix persistence). The mic button
+never exists in collapsed boots, so no tap can start a session — the
+gate cannot pass until composition completes reliably. Same-boot
+variance confirmed: a no-input boot of the same binary composed the
+correct idle layout (mic FAB present) at 30s.
+
+Gate status with this evidence: **7/8 green** — canonical-sweep 4/4,
+typing, del, backspace, selection (retry discriminator working as
+designed: first-run timing flake FAIL, retry PASS), notes-typing,
+notes-persist. voicerecorder blocked on the composition-completion
+leaf, parallel-lane-owned (cont.589-597+ active measure/composition
+rewrite chain). dexrt 324/324 (df_format semantics coverage added),
+framework 26/26, workspace 460/460.
+
+### cont.554 — census regeneration: implementable stub surface fully exhausted across 8 apps
+
+boot-census.sh against current main: **zero implementable stubs hit in
+all 8 canonical apps** (K-9, Material Files, calendar, math, notes,
+voicerecorder, sudoku, tasks.org) — the defect-mining campaign has
+cleared the entire boot-visible stub surface; no new census-driven
+units exist to generate. The hottest-methods table is dominated by
+already-fast-pathed machinery (`Object.getClass` 461k hits is the
+lib.rs:7514 intrinsic path, not dispatch; `throwIfClosed`/
+`getColumnCount` are Room's own hot loops). Next census units require
+either new app surfaces (interaction-driven census beyond boot) or
+evidence of new defects. dexrt 324/324, framework 26/26, workspace
+460/460 green; gates 7/8 (voicerecorder blocked on the
+composition-completion leaf per cont.553 evidence).
+
+### cont.555 — interaction-driven census proof-of-concept + division verified exact
+
+Extended census beyond boot: calc interaction probe (digits, +, ÷, =)
+with STUBDBG — **zero stub hits on the interaction surface either**;
+the implementable surface is genuinely exhausted for this app. The probe
+incidentally verifies division end-to-end: `159÷2` → exactly `79.5` in
+the history db (evalex division through the decimal-string rounding
+path). Input quirks noted (probe artifacts, not app bugs): after `=`
+the display retains the result and subsequent digits append (real
+calculators clear on digit — uninvestigated whether fossify intends
+this); tapview "C" is a single-letter needle and likely matches a wrong
+substring target — use longer needles or clickview for single letters.
+
+### cont.556 — digit-append-after-equals confirmed FAITHFUL fossify behavior (not a bug)
+
+Source-verified against FossifyOrg/Calculator `CalculatorImpl.kt`:
+`numpadClicked` after EQUALS only re-marks `lastOperation` and proceeds
+to `addDigit`, which appends to the result-valued formula (the only
+clearing is `formula == "0"`). Typing 9 after `7+8=` genuinely produces
+`159` on a real device — ovelo's behavior matches exactly. The cont.555
+"uninvestigated" note is resolved: rows `159+0`/`159÷2` were correct
+end-to-end behavior including the append semantics.

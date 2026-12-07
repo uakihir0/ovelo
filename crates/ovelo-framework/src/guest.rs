@@ -657,7 +657,15 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             changed = true;
         }
         let mut border = info.bg_stroke.map(|(c, w)| (argb(c), w));
-        if border.is_none() && bg.is_none() && info.desc.contains("EditText") {
+        // A fully transparent captured background paints nothing — treat
+        // it as absent so the platform-frame fallback still fires. TIL
+        // edit fields carry exactly such a transparent bg: the box is
+        // drawn by the TextInputLayout's custom drawable, which the
+        // materialize pipeline does not capture (cont.615), leaving the
+        // field invisible without the fallback.
+        let bg_transparent = matches!(info.bg_color, Some(c) if c as u32 >> 24 == 0);
+        let bg_eff = if bg_transparent { None } else { bg };
+        if border.is_none() && bg_eff.is_none() && info.desc.contains("EditText") {
             // Platform themes give EditText a visible frame/underline
             // even with no explicit background; without a default the
             // input is invisible when empty (legacy holo apps like
