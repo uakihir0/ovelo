@@ -3963,6 +3963,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 pseudo_set(vm, h, P_COMPONENT, cv);
                 if let Some(m) = midx {
                     pseudo_set(vm, h, P_CTOR, V::I64(m as i64));
+                    // Same mirror-contract as the plural path: parameter
+                    // queries resolve through P_METH.
+                    pseudo_set(vm, h, P_METH, V::I64(m as i64));
                 }
             }
             Some(Some(hv))
