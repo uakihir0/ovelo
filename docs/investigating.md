@@ -4934,3 +4934,13 @@ resolves its path argument in db.rs — either osmdroid passes a bare
 directory (app-level bug we must tolerate) or the name resolution drops
 the file component. Also: cap repeated identical exceptions in logging
 to protect disk.
+
+cont.517 (buses FIXED — black-surface to rendered): the exception storm
+(7183 SQLiteException/15s) root cause was arg-position confusion in the
+unified openOrCreateDatabase/openDatabase arm — static openDatabase has
+no receiver, skip(1) dropped the path itself, empty name resolved to
+the bare databases/ directory. Scanning all args for the first string
+(receiver is never a string) fixed it: exceptions 7183→4, window var
+0→1161 RENDERED. Remaining 4 are NPE List.iterator in osmdroid tile
+provider chain — next leaf. LESSON: shared arms covering both static
+and instance variants must not assume receiver positions.
