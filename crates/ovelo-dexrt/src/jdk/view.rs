@@ -9021,7 +9021,24 @@ fn inflate_static_fragment(
     if ra.is_err() {
         let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
     }
-    let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+    // Resolution misses return Ok(None) from call_virtual — a silent
+    // no-op that looks exactly like a successful void call. Verify the
+    // method actually resolves before trusting it, or the fragment's
+    // overridden onCreate never runs (aegis EntryListView._adapter was
+    // never assigned: the androidx version in aegis has no performCreate
+    // visible to this resolution path, the miss reported success, and
+    // the onCreate fallback never fired because nothing errored).
+    let perform_resolves = vm
+        .heap
+        .class_of(frag)
+        .and_then(|ci| vm.resolve_call_args(ci, "performCreate", &[V::Ref(0)]).ok())
+        .and_then(|(m, _)| m)
+        .is_some();
+    let rc = if perform_resolves {
+        vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
+    } else {
+        vm.call_virtual(frag, "onCreate", &[V::Ref(0)])
+    };
     if rc.is_err() {
         let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
     }

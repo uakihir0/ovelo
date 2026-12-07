@@ -15268,3 +15268,18 @@ in inflate_static_fragment (the fallback re-calls plain onCreate — a
 double-invocation smell in its own right). Probe order: METHDBG on
 EntryListView.onCreate itself, then TRACE_THROW filtered to the
 fragment lifecycle window.
+
+### Resolution-miss silent-Ok — fragment onCreate never ran (cont.536 closed)
+
+The aegis EntryAdapter leaf closed with a systemic runtime fix.
+call_virtual returns Ok(None) when method resolution misses —
+indistinguishable from a successful void call. inflate_static_fragment
+trusted that result for performCreate: the method does not resolve for
+the androidx version aegis ships, the miss reported success, the
+onCreate fallback never fired (nothing errored), and the fragment's
+overridden onCreate — where EntryAdapter is constructed — silently never
+executed. The fragment then looked fully lifecycled (onViewCreated even
+ran) while its adapter field stayed null. Fixed by verifying resolution
+before trusting the call. aegis boots crash-free; the same trap applied
+to every statically-inflated fragment whose androidx version lacks a
+resolvable performCreate.
