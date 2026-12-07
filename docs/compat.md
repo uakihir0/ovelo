@@ -15154,3 +15154,24 @@ suspects are findViewById returning null for an inflated-but-unmapped id or a
 `getXxx()` stub returning null where the app expects non-null. Once fixed, the
 zero-byte recording question can be re-probed end-to-end (the finalize path is
 already implemented and ready).
+### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
+
+Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
+setup surface — KeyGenParameterSpec/Builder is now a name-keyed parcel
+with builder accumulation, build-freeze, and defaulted getters. Telecom
+registration parcels (PhoneAccount$Builder) got the same shell. linphone
+framework stubs 50 → 3 (the remainder is the linphone-core native SDK,
+structural like every JNI family).
+
+The ContextThemeWrapper (Context, int) host constructor never recorded
+its base context — super(base) vanishes when the host replaces the whole
+constructor chain — so getBaseContext() walked to null and androidx
+fragment inflation threw "must be within a FragmentActivity". Fixed by
+recording the base in P_CONTEXT alongside the theme id. Deeper aegis
+leaf documented: some appcompat inflation wrappers are rooted at the
+Application rather than the dispatching activity (basedbg evidence:
+handles 1162/3631 chain to AegisApplication while later ones correctly
+reach IntroActivity) — the application-rooted chain can never satisfy
+the FragmentActivity walk. Next probe: who mints application-rooted
+appcompat wrappers during startup (creation-site trace). The env-gated
+OVELO_BASEDBG trace flag ships in this commit for that.
