@@ -9021,7 +9021,24 @@ fn inflate_static_fragment(
     if ra.is_err() {
         let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
     }
-    let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+    // Resolution misses return Ok(None) from call_virtual — a silent
+    // no-op that looks exactly like a successful void call. Verify the
+    // method actually resolves before trusting it, or the fragment's
+    // overridden onCreate never runs (aegis EntryListView._adapter was
+    // never assigned: the androidx version in aegis has no performCreate
+    // visible to this resolution path, the miss reported success, and
+    // the onCreate fallback never fired because nothing errored).
+    let perform_resolves = vm
+        .heap
+        .class_of(frag)
+        .and_then(|ci| vm.resolve_call_args(ci, "performCreate", &[V::Ref(0)]).ok())
+        .and_then(|(m, _)| m)
+        .is_some();
+    let rc = if perform_resolves {
+        vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
+    } else {
+        vm.call_virtual(frag, "onCreate", &[V::Ref(0)])
+    };
     if rc.is_err() {
         let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
     }
@@ -15323,12 +15340,31 @@ fn dispatch_touch_inner(
             })
             .collect();
         let mut consumed = false;
+        // Notifications are non-interactive overlays on real Android —
+        // they live in SystemUI, outside the app's input path. ovelo mounts
+        // them through the popup mechanism so they render at all, but they
+        // must neither modally consume outside touches nor be dismissed by
+        // them: a foreground-service notification would otherwise hijack
+        // every tap in the app for as long as it is posted (voicerecorder
+        // recording controls dead mid-session, cont.526/527).
+        let notif_flags: Vec<bool> = popups
+            .iter()
+            .map(|(popup, _)| {
+                let pc = class_of(vm, V::Ref(*popup));
+                pc == "Landroid/app/Notification;" || desc_is_a(&pc, "Landroid/app/Notification;")
+            })
+            .collect();
         let inside_overlay = popups
             .iter()
-            .any(|(_, proot)| view_or_descendant(vm, *proot, target));
-        for (popup, proot) in popups {
+            .zip(notif_flags.iter())
+            .filter(|(_, notif)| !**notif)
+            .any(|((_, proot), _)| view_or_descendant(vm, *proot, target));
+        for ((popup, proot), notif) in popups.into_iter().zip(notif_flags.iter()) {
             if inside_overlay {
                 break;
+            }
+            if *notif {
+                continue;
             }
             // Background-activity popups neither receive nor modally
             // consume foreground input (Android per-window scoping).

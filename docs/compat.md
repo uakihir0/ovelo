@@ -15248,6 +15248,54 @@ METHDBG on EntryAdapter.<init> to confirm the ctor runs and returns.
 Shipped debug flags: OVELO_BASEDBG (getBaseContext chain), OVELO_INFLDBG
 (inflation ctx class).
 
+## cont.527 — notification modal-popup input hijack root-caused and fixed: recording finalize end-to-end works (real non-zero .m4a written)
+
+The zero-byte recording leaf fully closed. After the cont.526 getBackground
+fix, recording sessions started (MediaRecorder.setOutputFile/prepare/start all
+invoked — verified via `OVELO_METHDBG=start,stop,prepare,setOutputFile`) but
+`stop` never fired: confirm AND cancel taps both dead mid-session while the
+initial mic tap worked. TOUCHDBG evidence chain:
+
+```
+183,528 a0 hit h4141 AppCompatImageView   <- mic tap DOWN hits
+183,528 a1 hit h4141 AppCompatImageView   <- mic tap UP hits
+onclick invoke h10048 result=ok           <- click completes: recording starts
+74,530 a0 hit h4109 AppCompatImageView    <- cancel tap DOWN hits correct button
+outside tap dismiss popup h27134 root h27139 class=Landroid/app/Notification; cancelable=1
+popup_dismiss ... detached                <- NO a1 line ever: gesture consumed
+```
+
+Mechanism: fossify's foreground RecorderService posts a persistent
+notification the moment recording starts. `notification_show` mounts
+notification panels through the popup-root mechanism (`P_POPUP_ROOT`), and the
+touch dispatch treats every popup root as a MODAL overlay: ACTION_DOWN outside
+it consumes the gesture (`touch_gesture_target = u32::MAX`), so the UP never
+reaches the button and the click never completes. Every tap in the app was
+hijacked for as long as the notification was posted — which is exactly the
+recording session, explaining why the first tap (mic, pre-notification) worked
+and everything after was dead.
+
+Fix (view.rs touch dispatch): notifications are non-interactive overlays on
+real Android (they live in SystemUI, outside the app input path) — popup roots
+whose owner object is a `Landroid/app/Notification;` (or dex subclass) now
+neither consume outside touches nor get dismissed by them, and are excluded
+from the inside-overlay computation. Rendering path untouched.
+
+End-to-end verification (scripted: mic tap → 30s → confirm tap):
+- `294,527 a1 hit h4171 AppCompatImageView` + `onclick invoke result=ok` —
+  the confirm click cycle now completes mid-session.
+- `Music/Recordings/20261207_045445.m4a` size **13808** — first real non-zero
+  recording (silent WAV duration-matched to the session, transcoded to
+  AAC-in-m4a by host afconvert through the pre-existing finalize path).
+- Post-confirm capture: recorder back to idle mic state, the foreground
+  "Recording" notification visibly rendered as a top overlay panel.
+- dexrt 308/308, framework 26/26 green.
+
+This defect class likely explains dead-interaction reports in ANY app flow
+that posts notifications mid-session (music players, download progress,
+messaging sync) — the canonical-sweep interaction sanity gates all pass
+pre-fix only because those flows never post notifications during the probe.
+
 ### aegis EntryAdapter leaf — field-trace evidence (cont.536 narrowed)
 
 TRACE_FIELD=_adapter is decisive: EntryListView._adapter on the inflated
@@ -15268,3 +15316,18 @@ in inflate_static_fragment (the fallback re-calls plain onCreate — a
 double-invocation smell in its own right). Probe order: METHDBG on
 EntryListView.onCreate itself, then TRACE_THROW filtered to the
 fragment lifecycle window.
+
+### Resolution-miss silent-Ok — fragment onCreate never ran (cont.536 closed)
+
+The aegis EntryAdapter leaf closed with a systemic runtime fix.
+call_virtual returns Ok(None) when method resolution misses —
+indistinguishable from a successful void call. inflate_static_fragment
+trusted that result for performCreate: the method does not resolve for
+the androidx version aegis ships, the miss reported success, the
+onCreate fallback never fired (nothing errored), and the fragment's
+overridden onCreate — where EntryAdapter is constructed — silently never
+executed. The fragment then looked fully lifecycled (onViewCreated even
+ran) while its adapter field stayed null. Fixed by verifying resolution
+before trusting the call. aegis boots crash-free; the same trap applied
+to every statically-inflated fragment whose androidx version lacks a
+resolvable performCreate.
