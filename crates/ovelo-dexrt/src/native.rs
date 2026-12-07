@@ -1595,7 +1595,8 @@ pub fn install_crash_dump() {
                 let s = b"[segv] pc=";
                 msg[..s.len()].copy_from_slice(s);
                 let mut n = s.len();
-                for v in [pc, si, sp, x0, x8, x20, x30, insn as usize, inlib as usize] {
+                let tid = mach_thread_id() as usize;
+                for v in [pc, si, sp, x0, x8, x20, x30, insn as usize, inlib as usize, tid] {
                     for i in (0..16).rev() {
                         msg[n] = b"0123456789abcdef"[(v >> (i * 4)) & 0xf];
                         n += 1;

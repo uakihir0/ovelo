@@ -16018,3 +16018,63 @@ probe after the fix shows **zero hits for all five methods** (before:
 1589/248/62/46/10). dexrt 325/325, pseudo-slot uniqueness green
 (P_ME_SOURCE at MAX-927 — the cont.502 hole list is stale: 926 is
 P_WINDOW_TOKEN now; free holes confirmed 927-929, 963-967).
+
+### cont.558 — interaction census unit 2: sudoku gameplay surface (6 methods)
+
+The sudoku gameplay interaction probe (tap cells, type digits) surfaces
+yet another distinct stub population — every app's interaction surface
+differs from boot and from each other:
+- `ViewGroup.drawChild` — 4 hits → implemented: invokes the child's
+  chain `draw(Canvas)` method, returns whether it drew. The shell answer
+  (false) dropped the child entirely; custom ViewGroup subclasses call
+  this directly from dispatchDraw overrides
+- `View.getDrawingTime` — 4 hits → 0 outside a draw pass
+- `View.isInTouchMode` — 2 hits → touchscreen in touch mode
+- `View.getAutofillId` — 2 hits → memoized non-null per-view id
+- `WindowInsets.consumeSystemWindowInsets`/`consumeStableInsets` — 2 hits
+  → return the receiver, keeping chained insets flows alive
+
+Regression coverage: `sudoku_interaction_census_surface` (failing-first:
+memoized autofill identity, consume-returns-receiver, drawChild graceful
+degradation). Implementation verification: same probe after the fix —
+**zero hits for all six methods** (before: 14 total). dexrt 326/326,
+pseudo-slot uniqueness green (P_AUTOFILL_ID at MAX-928; free holes now
+929, 963-967). Residual surface: `WindowInsets$Type.systemOverlays`,
+`getRootWindowInsets`, `getImportantForAccessibility` — 1 hit each,
+marginal.
+
+### cont.559 — interaction census units 3+4: notes typing + voicerecorder recording surfaces
+
+Two more apps, two more distinct interaction surfaces — the census
+technique keeps finding disjoint stub populations per app/flow:
+
+**notes typing interaction** (before → after verification, same probe):
+- `getLayoutDirection` 70 → 0 (LTR)
+- `TextView.getFilters` 61 → 0 (real empty array — a shell object would
+  fail guest array iteration)
+- `getOverScrollMode` 36 → 0, `getMeasuredState` 20 → 0,
+  `getFitsSystemWindows` 12 → 0 (attr-backed), `getElevation` 12 → 0
+  (attr-backed), `getForeground` 7 → 0 (null default)
+- residual tail implemented in the same unit: `getInputType`/
+  `getSystemUiVisibility` (pseudo/attr-backed), `getKeyListener` (null)
+
+**voicerecorder recording-start surface**:
+- `hasTransientState` 282 hits → false default
+- `ProgressBar.isIndeterminate` 234 hits → attr-backed
+- `TextView.getMaxLines`/`getLineCount` 12+12 → maxLines-aware/1
+- `getOnBackInvokedDispatcher`/`getWindowInsetsController` → non-null
+  controller shells (no-op until modeled)
+
+Regression coverage: `notes_interaction_census_surface` — real empty
+filters array (not a shell), memoized root insets identity,
+systemOverlays type mask constant, null delegate/foreground defaults.
+dexrt 327/327, pseudo-slot uniqueness green (P_INPUT_TYPE MAX-964,
+P_SYSUI_VIS MAX-965 — remaining free holes 966-967).
+
+The interaction-census campaign so far: 4 apps probed, every one
+surfaced a disjoint high-frequency stub population (K-9 cont.557,
+sudoku cont.558, notes+voicerecorder cont.559). Technique: drive a
+verified interaction flow with OVELO_INPUT_SCRIPT under OVELO_STUBDBG,
+diff the stub population against the boot census, implement the
+faithful-default batch, verify hit counts drop to zero with the same
+probe.

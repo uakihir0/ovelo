@@ -69,9 +69,9 @@ as pre-tap composition collapse in a 7/8-green gate run.
   crash initially correlated with misses was ultimately root-caused to host
   SparseArray ordering/`indexOfKey` complement semantics and fixed. Treat
   correlation evidence as a hypothesis, not proof.
-- **Audio hardware is absent in the current development VM.** AudioRecord
-  deliberately falls back to silence; real microphone capture needs a Mac
-  with audio hardware.
+- **AudioRecord capture is unimplemented.** The runtime deliberately returns
+  valid silent input even when the host has audio hardware, so waveform or
+  microphone-driven app behavior is absent.
 - **Idle CPU is still nonzero.** A settled Fossify Notes window was measured
   around 10–14% of one core; damage-driven frame scheduling is deliberately
   deferred because it interacts with timing-sensitive probes.
@@ -152,7 +152,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Word-search grid, highlights, score, and toolbar render correctly. |
 | Specie (billthefarmer) | `org.billthefarmer.specie` | 🟢 | Currency list, flags, rates, and timestamp render correctly. |
 | Buses (billthefarmer) | `org.billthefarmer.buses` | 🟢 | Live OpenStreetMap tiles and map chrome render correctly. |
-| Scope (billthefarmer) | `org.billthefarmer.scope` | 🟢 | Oscilloscope graticule and controls render; waveform input is unavailable without audio hardware. |
+| Scope (billthefarmer) | `org.billthefarmer.scope` | 🟢 | Oscilloscope graticule and controls render; waveform input is silent because AudioRecord capture is unimplemented. |
 | Print (billthefarmer) | `org.billthefarmer.print` | 🟢 | Formatted help text renders correctly. |
 | RPN Calculator | `com.ath0.rpn` | 🟢 | RPN keypad and display render; edge columns clip at the narrow window width. |
 | Signal Generator | `org.billthefarmer.siggen` | 🟡 | Controls draw, but proportions remain wrong with oversized knob and overlapping labels. |
