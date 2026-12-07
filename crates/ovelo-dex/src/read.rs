@@ -172,7 +172,16 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
                 if (0xDC00..0xE000).contains(&lo) {
                     let c = 0x10000 + (((u as u32 - 0xD800) << 10) | (lo as u32 - 0xDC00));
                     if let Some(ch) = char::from_u32(c) {
-                        out.push(ch);
+                        // A genuine plane-15 PUA scalar inside the escape
+                        // window would be indistinguishable from an escaped
+                        // isolated surrogate at the utf16_units reversal —
+                        // re-escape it one plane up (0x100000..=0x1007FF),
+                        // which reverses to the original surrogate PAIR.
+                        if (0xF0000..=0xF07FF).contains(&c) {
+                            out.push(char::from_u32(c + 0x10000).unwrap());
+                        } else {
+                            out.push(ch);
+                        }
                         i += 2;
                         continue;
                     }
@@ -201,6 +210,14 @@ pub fn utf16_units(s: &str) -> Vec<u16> {
         let c = ch as u32;
         if (0xF0000..=0xF07FF).contains(&c) {
             out.push((c - 0xF0000 + 0xD800) as u16);
+        } else if (0x100000..=0x1007FF).contains(&c) {
+            // Re-escaped genuine plane-15 char — reverse to the original
+            // surrogate PAIR so UTF-16 length arithmetic stays correct.
+            let orig = c - 0x10000;
+            let hi = 0xD800 + ((orig - 0x10000) >> 10) as u16;
+            let lo = 0xDC00 + ((orig - 0x10000) & 0x3FF) as u16;
+            out.push(hi);
+            out.push(lo);
         } else {
             let mut buf = [0u16; 2];
             out.extend_from_slice(ch.encode_utf16(&mut buf));

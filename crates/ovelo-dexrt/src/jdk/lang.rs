@@ -863,7 +863,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // Non-ASCII falls back to counting UTF-16 code units.
             t.len() as i32
         } else {
-            t.encode_utf16().count() as i32
+            ovelo_dex::read::utf16_units(&t).len() as i32
         })),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => {
