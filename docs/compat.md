@@ -15102,6 +15102,58 @@ Interactive census (input-scripted flows, not just boot):
   Post-fix verification: 20 → **0**. Other hits are faithful defaults.
 - **sudoku gameplay flow**: nearly clean — a single getWindowToken hit
   (opaque IBinder token, low harm).
+
+## cont.525 — voicerecorder zero-byte recordings root-caused upstream of MediaRecorder: the recording flow dies in RecorderFragment NPEs before any audio API is reached
+
+Follow-up on the zero-length recording rows (cont.519/520). Static read of the
+MediaRecorder host implementation showed `stop`/`release` DO finalize through
+`finish_media_recording` (android.rs:9213) — writes a silent WAV of the correct
+recorded duration, transcoding to AAC-in-m4a via host `afconvert` with a raw-WAV
+fallback, so a completed recording can never be zero bytes. Yet every file in
+`Music/Recordings/` IS zero bytes (verified on disk:
+`ls -la ~/.ovelo/store/shared-storage/emulated/0/Music/Recordings/*.m4a` → all
+size 0 across many runs). Resolution: the recording flow never reaches
+MediaRecorder at all.
+
+Evidence (`OVELO_TRACE_THROW=1 ./target/debug/ovelo run org.fossify.voicerecorder`):
+
+```
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.v()V +002c ->
+  Ljava/lang/NullPointerException;: null receiver calling Ljava/lang/Object;.getClass
+[throw] Lorg/fossify/voicerecorder/fragments/RecorderFragment;.s()V +0000 -> NPE (same)
+[throw] Lorg/fossify/voicerecorder/activities/MainActivity;.onResume()V +016f -> NPE (same)
+callback onResume crashed: DEX_UNSUPPORTED [dex_exec] dexrt.exception.uncaught:
+  Ljava/lang/NullPointerException;
+[throw] RecorderFragment;.onAttachedToWindow()V +0003 -> NPE (same)
+[throw] PlayerFragment;.A()V +006e / .onAttachedToWindow()V +000c -> NPE (same)
+```
+
+The `MainActivity.onResume` crash is fatal to the whole flow: fragments attach
+but their setup methods throw on a virtual call against a null receiver —
+consistent with a view/binding lookup returning null (findViewById miss or a
+stub-typed object failing an instanceof/null check upstream). Both visible
+fragments (Recorder AND Player) hit the same null-receiver family, suggesting
+one shared missing prerequisite rather than fragment-specific bugs.
+
+Additional boot-surface throws observed (all app-tolerated):
+- `PackageManager$NameNotFoundException: org.fossify.thankyou` ×2 — correct
+  faithful behavior (the thank-you app genuinely is not installed).
+- `ClassNotFoundException: Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl;`
+  in `Lv22;.<clinit>` — kotlin-reflect is not bundled; the kotlinx reflection
+  fallback path. Tolerated by the app but worth a census note.
+- `RuntimeException: EmojiCompat font provider not available on this device`
+  in `Lbj0;.run` — known font-provider gap, tolerated.
+
+Also corrected an earlier misread: input-script taps DID fire in earlier probes
+but `[keydbg] script` lines only print for key events, not taps — the "no input
+lines" reading was an instrumentation-coverage artifact, not missing input.
+
+**Open leaf** (next unit candidate): identify the null receiver in
+`RecorderFragment.v()+002c` — needs dex disassembly at those offsets; the prime
+suspects are findViewById returning null for an inflated-but-unmapped id or a
+`getXxx()` stub returning null where the app expects non-null. Once fixed, the
+zero-byte recording question can be re-probed end-to-end (the finalize path is
+already implemented and ready).
 ### Keystore parameter parcel + telecom shells + ContextThemeWrapper base chain (cont.533)
 
 Census-driven round: linphone (VoIP family) exposed the AndroidKeyStore
