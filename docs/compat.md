@@ -15632,3 +15632,21 @@ fastscroller thumb rendered oversized/mispositioned (fossify commons
 fastscroller thumb is a small accent rounded-rect at the list edge; here it
 covers the row's trailing duration text). Second row renders perfectly,
 confirming row-layout fidelity. Still cosmetic, still uninvestigated.
+### keychain leaf — leading hypothesis: interface resolution silent-null (cont.547)
+
+Pure-reasoning synthesis of all eliminated paths: host List.get never
+yields null (NULLGET), host iterators never yield null (ITERDBG), no
+stored nulls exist. Yet recursive's item is null. The overlooked
+systemic candidate: `IAdapter.getAdapterItem` is an INTERFACE method —
+if virtual resolution from the interface-typed invocation site misses
+the implementation (fastadapter's deep generics hierarchy:
+IAdapter→AbstractAdapter→ItemAdapter, with type-erased bridges), the
+call silently returns Ok(None) — the exact defect class fixed for
+fragments in #676 but still live for general call_virtual sites. The
+intermittency fits: resolution paths differ by which concrete item
+types/adapters the keyring state instantiates. Next loop's decisive
+test: probe whether ANY invocation of getAdapterItem resolves (methdbg
+or a targeted resolution-failure counter in call_virtual), and consider
+making resolution misses loud (throw IncompatibleClassChangeError or at
+least count them) instead of silent-null — the silent-Ok(None) semantic
+remains the single most defect-hiding behavior in the runtime.
