@@ -8171,6 +8171,13 @@ impl Vm {
                                 } else if let Some(Obj::Instance { class_idx, .. }) = vm.heap.get(*rh) {
                                     let cd = vm.type_desc_of(*class_idx).unwrap_or_default();
                                     format!("h{rh}<{cd}>")
+                                } else if let Some(Obj::Array { data, .. }) = vm.heap.get(*rh) {
+                                    let bytes: Vec<String> = data.iter().take(40).map(|v| match v {
+                                        V::I32(x) => format!("{x:02x}"),
+                                        V::I64(x) => format!("{x:02x}"),
+                                        _ => "?".into(),
+                                    }).collect();
+                                    format!("h{rh}<arr[{}]{}>", data.len(), bytes.join(""))
                                 } else if let Some(Obj::Host { desc, state, .. }) = vm.heap.get(*rh) {
                                     let st = match state {
                                         crate::value::HostState::StrBuf(s) => format!("StrBuf{:?}", s.chars().take(50).collect::<String>()),
