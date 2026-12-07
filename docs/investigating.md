@@ -5519,3 +5519,27 @@ thread-locally; coroutines multiplex), HashMap-seed-dependent reflection
 ordering in serializer resolution (companionOrNull actively exercised).
 RUNNING: 10-min NO_KSER probe — if pure-dex parse completes, fastpath
 surface is guilty collectively and dex-path performance work is the fix.
+
+## cont.575 — 2026-12-07 TRUE NONDETERMINISM PROVEN with byte-identical input
+
+FNV-1a body hashing instrumentation (http.rs response_body): two consecutive
+probes consumed BYTE-IDENTICAL index input (len=76521253, fnv=61f033c28239369a
+both runs — same content, same mirror) yet failed DIFFERENTLY:
+- run1: FileV2 'name' missing
+- run2: PackageVersionV2 'manifest' missing
+TRUE nondeterminism confirmed — not input variance, not mirror rotation.
+The response body is fully buffered before parsing (8192-chunk writes into a
+complete okio Buffer), so refill positions are input-deterministic — the
+nondeterminism is in VM EXECUTION itself. Remaining candidate mechanisms:
+1. Green-thread interleaving: concurrent parses (coil image fetcher ALSO
+   parses json — the fdroid coil fetch registration exists) sharing the
+   CharArrayPool/lexer pools — kotlinx pooling assumes real-thread
+   confinement; green-thread interleaving breaks it. PRIME SUSPECT.
+2. Rust HashMap seed ordering leaking into order-sensitive logic.
+3. Identity-hash (=handle) ordering effects in host collections.
+NEXT: (a) test interleaving theory — disable concurrent parses (coil) or
+serialize; (b) trace lexer pool hits across threads; (c) check whether
+CharsetReader/lexer instances are shared across coroutine boundaries.
+ALSO NOTED: check-cast X->Map errors with garbage source descriptors ('?',
+Mirror, MeasuredPolygon, WeakReference->Activity) — same nondeterministic
+family — type confusion from corrupted object references.
