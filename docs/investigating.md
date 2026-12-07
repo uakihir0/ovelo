@@ -5677,3 +5677,19 @@ structure. KEY FACTS: use-after-free confirmed (NOREUSE probe: zero errors,
 full sync, feed rendered, 5094 apps). MissingField positions still vary run to
 run. Parse errors dominate now (not check-cast) — corruption strikes DURING the
 parse, objects referenced only from the parse coroutine's frames.
+
+## cont.586 — full-stack scan also corrupts; gap is Rust-heap refs
+
+FULLSTACK (scan entire coroutine stacks, no SP narrowing) probe corrupts too
+(MissingField 'versionCode'). ELIMINATED: scan cache, SP narrowing, coroutine
+stack coverage entirely. Register backings are scanned. REMAINING: refs held
+only in Rust-HEAP structures invisible to both scans — primarily in-flight args
+Vec<V> backings during nested invokes (the interpreter builds args in a Rust-
+heap Vec; if the callee suspends with the args Vec still alive in the frozen
+caller frame — wait, no: copied to callee regs. BUT host-call paths and host
+method internals build temporary Vec<V>/extract refs into Rust-heap containers
+that are neither on the coroutine stack nor in any register backing). NEXT:
+(a) register args backings at invoke sites in the interpreter loop (same
+REG_RANGES mechanism), (b) audit host method internals for V-holding Rust
+containers alive across suspension points — the lexer/kser fastpath state
+machine is a prime suspect since the corruption strikes mid-parse.
