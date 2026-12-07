@@ -1368,24 +1368,27 @@ fn register_compat_shims(
     }
     // getServiceInfo/getReceiverInfo/getActivityInfo → the declared
     // info object, or NameNotFoundException like a real PackageManager.
-    for (info_desc, meth, ret_desc, names) in [
+    for (info_desc, meth, ret_desc, names, enabled) in [
         (
             "Landroid/content/pm/ServiceInfo;",
             "getServiceInfo",
             "(Landroid/content/ComponentName;I)Landroid/content/pm/ServiceInfo;",
             manifest.services.clone(),
+            Some(manifest.service_enabled.clone()),
         ),
         (
             "Landroid/content/pm/ActivityInfo;",
             "getReceiverInfo",
             "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
             manifest.receivers.clone(),
+            None,
         ),
         (
             "Landroid/content/pm/ActivityInfo;",
             "getActivityInfo",
             "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
             manifest.activities.clone(),
+            None,
         ),
     ] {
         let pkg = manifest.package.clone();
@@ -1419,25 +1422,39 @@ fn register_compat_shims(
                 if std::env::var_os("PMDEBUG").is_some() {
                     eprintln!("[pmdbg] {meth} want={want:?} names={}", names.len());
                 }
+                // Direct component-name lookups resolve even for
+                // enabled=false components on a real PackageManager —
+                // the MATCH_DISABLED filtering only applies to intent
+                // resolution. camera-core's MetadataHolderService is the
+                // proof case: declared enabled=false in every camera app,
+                // and CameraX initialization depends on the lookup
+                // succeeding anyway. (enabled flags stay parsed for the
+                // future intent-resolution path.)
+                let _ = &enabled;
                 let hit = names
                     .iter()
-                    .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c))
-                    .map(|n| mint_info(vm, info_desc, n, &pkg))
-                    .unwrap_or_else(|| {
-                        // Undeclared component — keep the builtin's
-                        // empty-info answer (a guest catchable throw
-                        // isn't expressible through HostCall).
-                        V::Ref(vm.heap.alloc(Obj::Host {
-                            class_idx: u64::MAX,
-                            desc: info_desc.to_string(),
-                            fields: HashMap::new(),
-                            state: HostState::Empty,
-                        }))
-                    });
+                    .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || **n == c))
+                    .map(|n| mint_info(vm, info_desc, n, &pkg));
                 if std::env::var_os("PMDEBUG").is_some() {
                     eprintln!("[pmdbg] {meth} want={want:?} -> {hit:?}");
                 }
-                Ok(Some(hit))
+                match hit {
+                    Some(h) => Ok(Some(h)),
+                    None => {
+                        // Absent component — a real PackageManager throws
+                        // NameNotFoundException and guests DO catch it
+                        // (appcompat's isAutoStorageOptedIn probes exactly
+                        // this way). The host_throw side-channel makes the
+                        // throw guest-catchable; the return value is
+                        // discarded by the dispatcher.
+                        let detail = want.clone().unwrap_or_else(|| meth.to_string());
+                        vm.host_throw_builtin(
+                            "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                            &detail,
+                        );
+                        Ok(Some(V::Ref(0)))
+                    }
+                }
             })) as ovelo_dexrt::HostCall,
         );
     }
