@@ -7626,7 +7626,16 @@ impl Vm {
                 // the exact-owner and runtime retries above still miss the
                 // framework builtin. Walk the declared superclass chain and
                 // retry with each ancestor descriptor before stubbing.
-                let mut ancestor = self.super_desc(&class);
+                // The dex superclass chain ends at the first framework
+                // class — skeletons carry no dex defs, so super_desc
+                // misses there and the walk would die before reaching
+                // View/ViewGroup where the host implementation is keyed
+                // (OverflowMenuButton.setVisibility never reached the
+                // host: cont.553-557). Continue through the host super
+                // table whenever the dex chain runs out.
+                let mut ancestor = self
+                    .super_desc(&class)
+                    .or_else(|| jdk::host_supers(&class).first().map(|s| s.to_string()));
                 for _ in 0..32 {
                     let Some(desc) = ancestor else { break };
                     if desc == class {
@@ -7635,7 +7644,9 @@ impl Vm {
                     if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
                         return Ok(r);
                     }
-                    ancestor = self.super_desc(&desc);
+                    ancestor = self
+                        .super_desc(&desc)
+                        .or_else(|| jdk::host_supers(&desc).first().map(|s| s.to_string()));
                 }
                 // Declaring-class keyed dispatch misses interface and
                 // base-class virtuals whose host implementation is keyed
