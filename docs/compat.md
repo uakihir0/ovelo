@@ -14412,3 +14412,29 @@ Root cause of the cont.500 per-frame host leak, proven end-to-end:
 - Also eliminates the per-frame duplicate-insert CPU churn.
 - A grep audit found no other use of `build_hasher`/`DefaultHashBuilder`
   in the workspace — the pattern was unique to BySigCache.
+
+## cont.503 — leak fix verified across apps + gates: notes byte-flat, full gate suite 7/7 green
+
+Post-fix verification on the worst leaker (notes, ~110MB/min before):
+frame 8760→9000 every bin byte-identical (b32=39069, b256=11725,
+live=132150k flat) — zero residual growth. Calc likewise flat
+(frame 9600→10500: b32 +2, b256 +0). Full gate suite on the fixed
+HEAD: canonical-sweep 4/4 byte-identical, typing, del, backspace,
+selection, notes-typing, notes-persist — 7/7 PASS. dexrt 302/302,
+framework 26/26. Also fixed a pseudo-slot collision on main
+(P_DIALOG_CANCELABLE/P_FRAG_VIEW_READY both MAX-5015 → renumbered
+to MAX-5070) flagged by the pseudo_slot_uniqueness integration test.
+
+## cont.504 — census regeneration on post-leak-fix main: no new units
+
+Regenerated the hot-method census (OVELO_MCOUNT, K-9 boot + onboarding
+nav, 500k invokes) on the leak-fixed HEAD: stub surface in the window
+is EMPTY (no unimplemented hot framework methods — the cont.451 closure
+still holds). Top entries: Object.getClass 57.7k (11.5%, host-fast-pathed),
+compose SlotWriter gapbuffer machinery 5.8k/3.6k/3.1k (guest dex code —
+not acceleratable host surface), the known KClass reflection cluster
+(getJClass 5.1k, isPrimitive 4.6k, getJavaObjectType 4.5k, getFullName
+2.1k) previously classified faithful. CONCLUSION: no new census-driven
+correctness units exist on current main; remaining census opportunity
+is performance-only and items stay as previously classified. Recorded
+per cont.327 procedure without reopening dismissed items.
