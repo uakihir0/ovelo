@@ -89,7 +89,20 @@ impl Drop for VmLock {
         }
     }
 }
+/// Set while a JNI offload is in flight: `vm_lock` inserts a short
+/// sleep before fresh acquisitions so the offloaded native's JNI env
+/// callbacks can win the mutex — otherwise the interpreter's
+/// continuous invoke stream re-locks within nanoseconds of every
+/// release and the env thread starves forever (kp451 evidence).
+pub(crate) static OFFLOAD_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn vm_lock() -> VmLock {
+    if OFFLOAD_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+        && VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed) == 0
+    {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     unsafe {
         if pthread_mutex_lock(vm_mtx()) != 0 {
             // Continuing without the lock is UB; aborting is safer.
@@ -2431,6 +2444,7 @@ fn call_native_offloadable(
             eprintln!("[ncall] offload {addr:#x} native-complete");
         }
     });
+    OFFLOAD_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     if crate::dbg_flag("OVELO_NCALL") {
         eprintln!("[ncall] offload {addr:#x} spawned");
     }
@@ -2462,6 +2476,7 @@ fn call_native_offloadable(
             }
         }
     });
+    OFFLOAD_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
     (
         shared[0].load(std::sync::atomic::Ordering::Relaxed),
         shared[1].load(std::sync::atomic::Ordering::Relaxed),
