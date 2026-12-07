@@ -2764,6 +2764,26 @@ pub(crate) fn call(
     Ok(None)
 }
 
+/// Should `equals` on this receiver defer to dex dispatch?
+/// Semantics collapse cleanly for dex-instance receivers:
+/// - same handle -> identity true is correct regardless of any override
+///   (Java reflexivity), so the universal fallback may answer it;
+/// - distinct handles -> defer to dex: an override performs the content
+///   comparison, and when no override exists resolution fails and the
+///   unhandled stub yields false — which IS the correct identity answer.
+/// This keeps Tink wrapper identity (same singleton registered twice)
+/// working while letting protobuf schema equality reach xm2.equals.
+fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
+    let (a, b) = match (args.first(), args.get(1)) {
+        (Some(V::Ref(a)), Some(V::Ref(b))) => (*a, *b),
+        _ => return false,
+    };
+    if a == b || a == 0 {
+        return false;
+    }
+    matches!(vm.heap.get(a), Some(Obj::Instance { .. }))
+}
+
 /// Does the receiver's runtime class hierarchy override `equals` in dex?
 /// protobuf/generated-message equality is dex code that must run — the
 /// universal identity fallback otherwise intercepts every
@@ -2807,16 +2827,8 @@ fn receiver_has_dex_equals(vm: &mut Vm, args: &[V]) -> bool {
                     if let Ok(om) = dex.method(m.method_idx) {
                         let n = dex.string(om.name_idx).unwrap_or_default();
                         if n == "equals" {
-                            let sig_matches = dex
-                                .proto(om.proto_idx as u32)
-                                .ok()
-                                .and_then(|p| dex.type_descriptor(p.return_type_idx).ok())
-                                .map(|r| r == "Z")
-                                .unwrap_or(false);
-                            if sig_matches {
-                                hit_here = true;
-                                break;
-                            }
+                            hit_here = true;
+                            break;
                         }
                     }
                 }
@@ -2929,8 +2941,7 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             && class != "Ljava/util/UUID;"
             && !desc_is_a(class, "Landroid/net/Uri;")
             && !lang::primitive_type(class)
-            && !matches!(args.first(), Some(V::Ref(h)) if matches!(vm.heap.get(*h), Some(Obj::Instance { .. })))
-            && !receiver_has_dex_equals(vm, args) =>
+            && !dex_instance_equals_defers(vm, args) =>
         {
             if crate::dbg_flag("OVELO_EQDBG") {
                 eprintln!("[eqdbg] universal-identity-equals {class}");

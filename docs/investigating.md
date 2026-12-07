@@ -4493,3 +4493,32 @@ eqdbg hook moved outside the mtrace nest (prints both operands' field-key
 spaces); objeq-dispatch lines print rc/declared/hit for equals invokes;
 dex-override-walk prints per-class resolution (currently dead for
 instances since the instance check short-circuits first).
+
+cont.495 (equals saga — chomp5 cannot-encrypt=0 was an ABORTION ARTIFACT):
+the blanket-defer experiment's zero cannot-encrypt count is now believed
+to be caused by the wrapper throw aborting initialization BEFORE the
+keyset self-test ran — not by fixed nested equality. Evidence chain:
+eq8 (walk-gate): 2 cannot-encrypt, 0 wrapper throws. chomp6 (reflexivity
+rule: same-handle -> identity true, distinct -> defer to dex): 3
+cannot-encrypt, 0 wrapper throws — the wrapper double-registration throw
+is GONE under correct same-handle identity, proving h4121-same-instance
+hypothesis right, BUT keyset equality STILL fails even though distinct
+keyData handles now defer to dex resolution. KEY OPEN QUESTION: does
+xm2.equals actually execute for the nested keyData compare, and if yes
+what does schema equality (ve4.i) actually mismatch on? Earlier field
+dump (eq4) showed all proto scalar fields identical; only divergence was
+memoizedSerializedSize (MAX vs computed) and unknown-fields object
+handle h4130 shared. Next probes: (a) verify whether nested keyData
+equals frames appear in mtrace under chomp6 rules — grep Lwq3 in
+MTRACE=equals output; (b) if they execute and return false, instrument
+ve4.i field iteration — the schema unsafe reads (ln7.i at compiled
+offsets) may read WRONG fields in ovelo if objectFieldOffset canonical
+ids don't match protobuf's compile-time offset assumptions — ve4.i
+reads via long offsets from the schema int array, not field names —
+verify offset resolution for proto fields matches what generation
+wrote; (c) the memoizedSerializedSize divergence suggests ovelo field
+key allocation may interleave memoized fields BETWEEN proto fields,
+shifting nothing logically but if schema equality iterates field COUNT
+from the schema and reads by offset, a mismatched offset map breaks
+reads. The objeq-dispatch instrumentation shows wq3 NEVER appears —
+decisive test whether nested invoke even reaches the retry path.
