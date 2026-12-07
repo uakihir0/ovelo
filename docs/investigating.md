@@ -4835,3 +4835,13 @@ Wikipedia/NewPipe compose content, and felicity rendering. All
 app-specific layers of chompass are now exonerated: crypto (done),
 protobuf equality (done), datastore (this — coroutine leaf). Chompass
 will render once the shared coroutine exception-delivery leaf is fixed.
+
+cont.510 (jotdown + felicity both blank/zero-exception — coroutine leaf
+family): br.com.jotdown renders an entirely blank window with zero
+exceptions, same signature as felicity. The jotdown popup x/y kicker
+item is blocked upstream — the app must render before popup geometry is
+reachable. Both are compose/molecule apps whose content never lands,
+matching the shared coroutine exception-delivery leaf (cont.509). The
+leaf now gates: chompass datastore, felicity, jotdown, Wikipedia,
+NewPipe, F-Droid worker output — the single highest-value fix in the
+project.
