@@ -5009,3 +5009,13 @@ cont.532 — compat.md deduped (HashDroid + applicationsinfo x3 removed, merged)
   because the dialog belongs to SecurityAgent, not the ovelo process.
 - jotdown after cleanup: pure white window, zero exceptions — confirmed
   coroutine-leaf member, no per-app work.
+
+## cont.521 — 2026-12-07 WHITE-BLANK trio confirmed with clean environment
+
+- anupam.acrylic, com.gt610.lunadial, com.github.yeriomin.smsscheduler:
+  re-probed after zombie-panel cleanup — all pure white windows. Consistent
+  with the sweep classification; presumed coroutine-leaf family pending
+  per-app exception checks. No individual work allocated.
+- Infra note: the sweep crop rectangle (550,60,1050,830 on the 1600x1200
+  capture) includes desktop/simulator background — variance numbers are only
+  meaningful comparatively; verify borderline cases visually.
