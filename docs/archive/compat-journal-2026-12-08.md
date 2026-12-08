@@ -19099,3 +19099,30 @@ update failing silently (would not explain the subsequent-press
 routing). Next probe: read compose foundation SelectionGestures.kt
 touchSelection first/subsequent discrimination logic and trace the
 discriminating inputs across down events.
+
+cont.725 — correction to cont.724: the first/subsequent routing is
+NOT the leaf. Reading compose foundation SelectionGestures.kt: the
+subsequent-press path ALSO calls observer.onStart(firstDown.position)
+for any non-cancel resolution, and on Timeout (long-press without
+movement) it proceeds to wait for drags with the selection initiated
+at onStart — selection semantics are preserved on this path. The
+trace confirms onStart ran and inside it the manager read the text
+value (getValue$foundation) — then NO selection-mutating method ever
+fired. The leaf is inside the manager's onStart logic, between
+reading the text value and computing the word selection: the
+position-to-text-offset mapping (TextLayoutResult.getOffsetForPosition
+family) or the word-boundary computation silently fails. Note the
+position fed here is the raw firstDown position in the selection
+node's local coordinates — if the coordinate transform into the text
+layout is wrong (cf. cont.714 transform degeneracy), the offset
+mapping lands outside the text and selection aborts without error.
+Next probe: trace TextLayoutResult.getOffsetForPosition /
+getWordBoundary / getLineForOffset / selection-update methods during
+the hold; if getOffsetForPosition never fires, the layout state
+snapshot the manager captures is missing/null; if it fires and
+returns wrong offsets, the transform is the leaf. ALSO noted for the
+record: PointerEvent uptimeMillis comes from the injected
+MotionEvent's event time, which the injection path mints from
+now_ms (view.rs:16106) — timestamps are plausibly correct; the
+clicks-counter routing may still be broken if positions compare
+degenerate (cont.714) but that is now a secondary cosmetic concern.
