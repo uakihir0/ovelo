@@ -5567,3 +5567,15 @@ appear, and what are their frames/vis? grep the log for
 'ProtectedTextFieldView\|TextFieldView' in treedbg lines. ALSO:
 apkrun PR #227 all required checks GREEN but gh unauthenticated in
 this session — merge blocked, needs the other lane or user.
+
+## cont.614 — validation campaign verdicts roundup
+
+roam — WORKING as designed: GPS speedo renders "0 / searching for GPS"
+(no GPS on macOS — correct graceful degradation). karui — blocked at
+"INITIALIZING RONYNN OS" (init never completes — coroutine/init leaf).
+tasks.org still WHITE-BLANK. Campaign coverage ~150 apps; showcase-tier:
+noirgym, lanternsudoku, countaway, opensudoku, boxbreathing,
+zakharenka-sudoku. Regression check after scroll-axis-revert merge:
+countaway/calendar/lanternsudoku byte-identical, noirgym same-content.
+kingpong landscape defect = GL surface positioned right-half only +
+content black — two separate GL-arc issues, documented not fixed.
