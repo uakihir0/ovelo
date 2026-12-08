@@ -19032,3 +19032,23 @@ chain's per-child measure outputs across the typing boundary —
 measurePassDelegate remeasure results with receiver attribution,
 comparing each child's measured height pre/post; the child whose
 height change drives the redistribution is the leaf.
+
+cont.722 — long-press gate now VALIDLY failing-first; caret
+placement confirmed working; selection leaf isolated for real. The
+corrected-coordinate gate run (hold 105 340, post-relayout position)
+produced "hello woXrld" in the capture: the tap hit the moved field,
+the caret moved mid-word, X inserted at caret — but no word
+selection despite a 1400ms hold (Android long-press timeout 500ms).
+So: (a) caret placement/movement input path is healthy post-relayout;
+(b) long-press word selection genuinely does not trigger — the
+coroutine-delay starvation hypothesis can now be tested validly for
+the first time, with harness position exonerated as a cause;
+(c) the pump structure review notes: delayed-runnable and
+coroutine-sleeper promotion only happens inside park_drain_within —
+if the main thread idles in a host event wait that never enters the
+drain during a hold, any coroutine timeout starves regardless of
+dispatcher correctness; next probe must establish whether the drain
+runs during holds (PARKDBG capture or a drain heartbeat trace).
+Also this segment: fixed a real race in the dbg_flag registry
+(claim-first slot publication; the aliasing pollution was caught by
+the existing failing-first unit test) — dexrt 350/350 green.
