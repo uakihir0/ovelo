@@ -2882,57 +2882,6 @@ fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
     !dex_instance_extends_abstract_coll(vm, a)
 }
 
-/// Does the instance's class implement java/util/List anywhere in its
-/// hierarchy? Cached — equality checks are hot.
-fn dex_instance_is_listish(vm: &mut Vm, h: u32) -> bool {
-    let ci = match vm.heap.get(h) {
-        Some(Obj::Instance { class_idx, .. }) => *class_idx,
-        _ => return false,
-    };
-    let desc = match vm.type_desc_of(ci) {
-        Ok(d) => d,
-        Err(_) => return false,
-    };
-    thread_local! {
-        static LISH: std::cell::RefCell<std::collections::HashMap<String, bool>> =
-            std::cell::RefCell::new(std::collections::HashMap::new());
-    }
-    if let Some(hit) = LISH.with(|c| c.borrow().get(&desc).copied()) {
-        return hit;
-    }
-    let mut found = false;
-    let mut cur = Some(desc.clone());
-    for _ in 0..40 {
-        let Some(d) = cur else { break };
-        if d == "Ljava/lang/Object;" {
-            break;
-        }
-        if d == "Ljava/util/AbstractList;" || d == "Ljava/util/List;" {
-            found = true;
-            break;
-        }
-        let Some(ti) = vm.type_index_of(&d) else { break };
-        let Some((cg, def)) = vm.def_loc_of(ti) else { break };
-        if let Some(dex) = vm.dex_of(cg) {
-            if let Ok(types) = dex.type_list(def.interfaces_off) {
-                for t in types {
-                    if let Ok(td) = dex.type_descriptor(t as u32) {
-                        if td == "Ljava/util/List;" || td == "Ljava/util/Collection;" {
-                            found = true;
-                        }
-                    }
-                }
-            }
-        }
-        if found {
-            break;
-        }
-        cur = vm.super_desc(&d);
-    }
-    LISH.with(|c| c.borrow_mut().insert(desc, found));
-    found
-}
-
 /// Does the instance's superclass chain pass through a java.util abstract
 /// collection skeleton (AbstractList/AbstractSet/AbstractCollection)? Those
 /// classes carry the content-comparing `equals` override in real Java, so
