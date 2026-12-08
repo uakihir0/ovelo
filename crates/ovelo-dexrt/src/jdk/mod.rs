@@ -1131,10 +1131,37 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     } else {
         0
     };
-    match vm.instantiate_with(
-        "Lkotlinx/coroutines/android/HandlerContext;",
-        &[V::Ref(hh), V::Ref(0), V::I32(immediate)],
-    ) {
+    // kotlinx-coroutines-android changed the public constructor across
+    // versions: older releases expose (Handler, String, boolean) while
+    // newer ones (R8-merged, coroutines 1.7+) only keep (Handler,
+    // boolean). instantiate_with silently skips construction when no
+    // overload matches the argument slot count — it still returns the
+    // uninitialized object — so passing the wrong arity yields a
+    // HandlerContext whose `immediate` field is null, and the first
+    // `Dispatchers.Main.immediate + ctx` in app code NPEs inside the
+    // Kotlin null-check intrinsic (felicity/jotdown white screens).
+    // Pick the arity from the constructors the dex actually declares.
+    let nparams = vm
+        .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+        .iter()
+        .map(|(_, p)| p.len())
+        .max()
+        .unwrap_or(0);
+    let attempt = if nparams >= 3 {
+        vm.instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::Ref(0), V::I32(immediate)],
+        )
+    } else {
+        vm.instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::I32(immediate)],
+        )
+    };
+    if crate::dbg_flag("OVELO_MAINDBG") {
+        eprintln!("[maindbg] nparams={nparams} attempt={}", match &attempt { Ok(h) => format!("ok h={h}"), Err(e) => format!("err {e}") });
+    }
+    match attempt {
         Ok(h) => {
             vm.main_dispatcher_h = h;
             return V::Ref(h);

@@ -14480,7 +14480,13 @@ fn context_call(
                     send_action_broadcast(vm, &action, intent);
                 }
                 Some(None)
-            } else if name.starts_with("create") || name == "getDisplay" {
+            } else if name == "getDisplay" {
+                // API 30+ Context.getDisplay — compose's frame clock
+                // (x1/b) reads it and immediately dereferences
+                // Display.getSupportedModes(); null NPEs the whole
+                // composition before the first frame.
+                Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+            } else if name.starts_with("create") {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(None)

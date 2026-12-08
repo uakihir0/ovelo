@@ -1753,3 +1753,26 @@ cont.716 (2026-12-08): composition investigation narrowed — kp720 NEVER unlock
 cont.717 (2026-12-08): ROOT CAUSE FIXED — composition staleness. frame_set never bumped any generation, so pure layout corrections (no structural change) never re-materialized the host mirror: trees measured wrong at attach time kept collapsed attach-time frames in the mirror forever, even after later measure passes corrected the dex side. Fix: frame_set now bumps draw_gen on any frame change (draw_gen not view_gen — view_gen would retrigger the measure pass itself). 338/338 tests pass. First verification (kp721): the KeePassDX welcome screen renders correctly — logo, Settings, Create/Open vault buttons all visible at proper positions — previously this class of screen rendered collapsed or empty. Evidence: docs/evidence/keepassdx-welcome-rendered-framegen-kp721.png. This mechanism is the likely root of the unlock-screen collapse, entry-row collapse remnants, and broad cross-app visual staleness — watch for regression in apps that depended on frozen frames, and re-verify entry values population now that mirrors track corrected frames.
 
 cont.718 (2026-12-08): [icon] artifact SOLVED — KeePassDX PasswordTextFieldView builds the label as SpannableString("$label[icon]  ") with an ImageSpan replacing the literal "[icon]" placeholder; ovelo does not render ImageSpan so the placeholder text shows raw. Cosmetic span-rendering gap, low priority. Also from source: password value population may go through PasswordGenerator.getColorizedPassword (spannable) rather than setCharArray when colorize is enabled — username/URL still use setCharArray. kp722 probe with welcome-aware script (clickview Open prepended): welcome screen renders CORRECTLY with the frame fix but the Open click did not land by 4min (input timing/matching issue — investigation incomplete; the UriUtil file-permission lines suggest partial file-flow activity). Regression test frame_set_bumps_draw_gen_on_change added — 339 tests passing. NEXT WINDOW: (1) verify unlock flow end-to-end with the frame fix — consider that clickview text matching may need exact-button-text review; check input harness matching semantics in tools/input-harness/README.md; (2) entry values population re-verification — with correct frame propagation the mirror now tracks corrections, so re-check whether values appear (the blank-value state may partly have been mirror staleness); (3) AlertDialog installContent/setupView NPE; (4) unlock-collapse verification — should be fixed by the frame-gen fix.
+## cont.720 — compose white screens: two independent runtime defects fixed
+
+(1) HandlerContext constructor arity: main_dispatcher() passed 3 args
+(Handler, name, boolean) but coroutines 1.7+ ships only the 2-arg
+(Handler, boolean) constructor. instantiate_with silently skips
+construction when no overload matches the slot count and still returns
+the uninitialized object, so `immediate` stayed null and the first
+`Dispatchers.Main.immediate + ctx` NPE'd inside the Kotlin null-check
+intrinsic in TextStreamsKt.plus — felicity's onCreate never completed.
+Fixed by picking the arity from the dex's declared ctor_list. Verified:
+felicity's coroutine NPE gone (0 TextStreamsKt crashes); the app now
+crashes later in its own theme-color extraction, a separate layer.
+
+(2) Compose frame clock display chain: x1/b.<init> (compose frame
+clock) reads Context.getDisplay() (API 30+) then unconditionally calls
+Display.getSupportedModes()[0].getRefreshRate(). Context.getDisplay
+returned null in the runtime (NPE before the first frame — jotdown,
+and plausibly the whole compose white-screen family). Fixed:
+Context.getDisplay returns the host display; Display.getSupportedModes
+returns a one-element Mode array carrying window size; Mode.getRefreshRate
+answers 60. Verified: jotdown onCreate crash-free (22 crashes -> 0),
+content variance appears (colors 2 -> 14) though visual composition is
+still the parallel-owned frame leaf.

@@ -4340,6 +4340,19 @@ pub(crate) fn call(
                 _ => V::I32(0),
             }))
         }
+        "getSupportedModes" if class == "Landroid/view/Display;" => {
+            // Compose's frame clock indexes modes[0] unconditionally —
+            // the array must be non-empty and carry a refresh rate.
+            let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
+            if let V::Ref(h) = mode {
+                pseudo_set(vm, h, DISPLAY_MODE_WIDTH, V::I32(vm.window_size.0));
+                pseudo_set(vm, h, DISPLAY_MODE_HEIGHT, V::I32(vm.window_size.1));
+            }
+            Some(Some(arr(vm, "Landroid/view/Display$Mode;", vec![mode])))
+        }
+        "getRefreshRate" if class == "Landroid/view/Display$Mode;" => {
+            Some(Some(V::F32(60.0)))
+        }
         "getMode" if class == "Landroid/view/Display;" => {
             let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
             if let V::Ref(h) = mode {
