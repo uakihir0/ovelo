@@ -17598,3 +17598,31 @@ layout NEEDS the footer to exist); (b) check whether the footer view
 inflates at all — if it fails to inflate, THAT is the leaf (inflation
 leaf, not measure!); (c) the AT_MOST-zero spec is a separate real
 defect worth a failing-first test regardless.
+
+### cont.607 — the collapse mechanism fully decoded: inflated measurement drives misplacement (not vice versa)
+The "footer" anchor 0x7f0901d9 IS the TabLayout itself (h2408) with
+rule layout_alignParentBottom — it exists as a sibling and its rule is
+readable. Yet it lands at 0,0: the (None, Some(trail)) arm computes
+top = trail - size = 576 - 576 = 0 BECAUSE its measured height is
+already inflated to 576. With a correct 48 height it would place at
+(528, 576) correctly. THE INFLATED MEASUREMENT IS THE PRIME DEFECT —
+positions are downstream. The inflation is the EXACTLY-spec forcing
+captured in cont.606 (`48 -> 576 spec 0x40000240`): SOMEONE calls
+measure() on these children with EXACTLY full-height specs. Candidates
+in order: (a) the re-measure block in relative_layout_fallback — note
+it uses `EXACTLY | rw` for the UNCHANGED axis too, so any trigger
+bakes both axes — but it only fires when resolved != measured, so it
+can't be the first cause; (b) the host measure_child spec computation
+for match_parent-height children — correct per AOSP but only for
+match_parent — CHECK whether the TabLayout lp height is being READ as
+match_parent (-1) when it should be wrap_content (-2) — a sign
+confusion in lp_dim/lp_px reading would produce EXACTLY-full specs on
+first measure and explains EVERYTHING (inflation at first measure, no
+chicken-and-egg); (c) generic group_measure_fallback measuring all
+children EXACTLY regardless of lp. NEXT probe (designed): instrument
+the measure entry for classes TabLayout/CircularProgress printing the
+lp height value read + the incoming spec — one probe decides which of
+(a)/(b)/(c). NOTE the lp field read path: lp_dim reads lp width/height
+fields — R8 field-name keys canon issue possible — if the lp fields
+never materialize, unwrap_or(-2) defaults to WRAP (safe direction) so
+(b) would need a wrong positive or -1 value specifically.
