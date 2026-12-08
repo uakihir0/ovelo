@@ -1,0 +1,6 @@
+# validation at 5c3f6d87
+
+- countaway.png — near-perfect: logo art, empty-state card, buttons, flag icon all correct
+- littlemusicplayer.png — full layout correct: headers, buttons, sections (button bg styling slightly flat)
+- phonefonefun.png — see capture
+- neumorphic.png / roam.png / bizzle.png / hayago.png — see captures
