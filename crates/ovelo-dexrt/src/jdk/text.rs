@@ -1200,8 +1200,9 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // (CharSequence, int start, int end, TextPaint, int width)
             let text = cs_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
             if crate::dbg_flag("OVELO_TEXTMEAS") {
+                let epoch_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
                 eprintln!(
-                    "[textmeas] SL.obtain len={} w={} t={:?}",
+                    "[textmeas] SL.obtain@{epoch_ms} len={} w={} t={:?}",
                     text.chars().count(),
                     args.get(4).copied().map(i64v).unwrap_or(-1),
                     text.chars().take(16).collect::<String>()
