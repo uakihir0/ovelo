@@ -19052,3 +19052,23 @@ runs during holds (PARKDBG capture or a drain heartbeat trace).
 Also this segment: fixed a real race in the dbg_flag registry
 (claim-first slot publication; the aliasing pollution was caught by
 the existing failing-first unit test) — dexrt 350/350 green.
+
+cont.723 — selection gesture handler never arms on the hold
+(k9-lp2.log, corrected-position hold probe with METHDBG filter):
+post-hold-down the only hits are ViewConfiguration.getLongPressTimeoutMillis
+and PressGestureScopeImpl.tryAwaitRelease (the tap/press-indication
+path); `awaitLongPressOrCancellation` — the compose drag/selection
+long-press detection — NEVER fires, and no waitForLongPress either.
+The press/tap machinery engages on the held pointer but the text
+selection gesture detector is never even started. The leaf moves
+upstream of coroutine delays entirely: either the selection
+pointer-input handler is not in the hit chain for the field's text
+area (handler attachment/layout structure defect), or it receives
+the down but its long-press arming path never runs. Note the probe
+log is thin (9 hits total) — negative evidence is strong here only
+because METHDBG is eprintln-based and survives pkill, and the tap
+path methods DO appear, proving the filter matches and events flow.
+Next probe: trace the selection handler attachment —
+TextFieldSelectionManager/selection-registrar methods during field
+composition — or compare against the tap path: does the hit chain
+for the text area include the selection input node at all.
