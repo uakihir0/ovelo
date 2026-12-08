@@ -2016,3 +2016,14 @@ ReplacementSpan implementation at all (zero hits in dexrt). Full fix =
 span-aware text layout rendering a drawable inline — deferred (minor
 visual defect, significant machinery). Everything else about the title
 text is correct.
+
+### cont.741 — waitidle cap coupling traps brute-force scripts
+kpscript9's widely-spaced retries never fired: `waitidle` caps at
+a1×10+5000ms where a1 is the event's own spacing, so a 25s-spaced
+waitidle can hold for 255s while the draw_gen keeps churning through
+the unlock-screen construction marathon — the script clock stalls
+behind the very grind it was trying to span. Fix for probe scripts:
+use waitidle ONCE for boot sync, then plain fixed-time events (they
+fire regardless of frame churn). kpscript10 embodies this. This likely
+explains a share of historical probe flakiness attributed to "boot
+variance".
