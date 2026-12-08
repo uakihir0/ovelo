@@ -1286,6 +1286,19 @@ fn float_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
     }
 }
 
+/// Read a guest int[] array as numeric values — ofInt/setIntValues/
+/// ofArgb arrays carry logical INTEGERS, so the flt_bits reinterpretation
+/// used for float[] would collapse them (100 reads as ~1e-43).
+fn int_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
+    match vm.heap.get(h) {
+        Some(Obj::Array { data, .. }) => {
+            let out: Vec<f32> = data.iter().map(|v| i32v(*v) as f32).collect();
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
 /// Drive an animator straight to its end state: ObjectAnimator applies
 /// the final property value on the target, update listeners receive the
 /// end fraction value, and end listeners fire. Instant completion —
@@ -7075,10 +7088,16 @@ pub(crate) fn call(
                     started_at: 0,
                     duration: 300,
                 };
+                let int_vals = matches!(name, "ofInt" | "ofArgb");
                 for a in args {
                     match a {
                         V::Ref(r) if *r != 0 => {
-                            if let Some(f) = float_array_values(vm, *r) {
+                            let arr = if int_vals {
+                                int_array_values(vm, *r)
+                            } else {
+                                float_array_values(vm, *r)
+                            };
+                            if let Some(f) = arr {
                                 if !f.is_empty() {
                                     st.values = f;
                                     continue;
@@ -7128,7 +7147,11 @@ pub(crate) fn call(
                     };
                     let vals_v = if matches!(name, "setFloatValues" | "setIntValues") {
                         match args.get(1) {
-                            Some(V::Ref(a)) => float_array_values(vm, *a),
+                            Some(V::Ref(a)) => if name == "setIntValues" {
+                                int_array_values(vm, *a)
+                            } else {
+                                float_array_values(vm, *a)
+                            },
                             _ => None,
                         }
                     } else {
