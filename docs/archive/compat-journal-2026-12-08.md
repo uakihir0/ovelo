@@ -17400,3 +17400,119 @@ the same shape as the measure arm's (P_LAYOUT_REQ flag never set for
 the pager? the layout pass only walks children flagged requested? —
 check how P_LAYOUT_REQ is set during inflation/measure and whether the
 pager ever gets it).
+
+### cont.599 — MAJOR CORRECTION CASCADE: measure AND layout both fine on the pager (onLayout r23.x 117 hits); the suspicious fact is pages added as FRAGMENT-class objects
+cont.596's "onLayout never runs" leaf was a second instrumentation
+artifact — that probe's filter didn't include 'onLayout'. Corrected
+evidence (per-boot receiver analysis): `r23.onLayout` executes on the
+pager 117 times. EVERYTHING in the measure/layout cascade runs. mcdbg
+child-of-pager emptiness is also a trap: dex containers measure children
+through dex bytecode hitting the host measure ARM, never host
+measure_child — mcdbg only sees host-fallback passes.
+THE SUSPICIOUS FACT needing explanation next: the addView traces show
+children of class `Lorg/fossify/voicerecorder/fragments/RecorderFragment;`
+etc being added into the pager — REAL Android cannot addView a non-View.
+Either (a) the pager adapter's fragment→view resolution returns the
+fragment object itself in this runtime (field-read resolution leaf —
+mView read returns wrong object), or (b) dbg_class_of misreports, or
+(c) fossify's pager genuinely adds fragment views and these objects ARE
+views whose class happens to be misreported. DECISIVE next probe: in
+the addView arm (or methdbg), verify the added object's class hierarchy
+— is it assignable to android.view.View? One-line check via
+vm.assignable_desc. If the added child is genuinely a Fragment (not a
+View), THE LEAF is in Fragment.getView/mView field resolution — the
+pager then holds non-view objects that can't layout or draw, exactly
+matching the empty content with everything-else-working. Also note the
+weird relLayout positions (pager at 0,0 overlapping the toolbar area;
+tab icons rendering mid-screen) — layout positions may be broadly
+displaced in this app, a second cosmetic leaf.
+
+### cont.600 — architecture decode: fossify "fragments" ARE views (custom lightweight fragment system); everything structural works — leaf re-scoped to draw/final-positioning
+Decisive isview evidence: `addView h3853 <- h3940 AudioRecordView;
+isview=true` invoked with owner RecorderFragment — the fossify
+RecorderFragment class ITSELF hosts addView and receives real view
+children (the AudioRecordView visualizer is inside the recorder page!).
+CONCLUSION: fossify commons uses its own lightweight fragment system
+where fragments extend a View class — explains zero androidx pager/frag
+usage. The ENTIRE structural chain is sound: pages inflate, contain
+real content views, are added into the pager, the pager measures with
+valid 360x576 dims AND lays out with onLayout running 117x. The leaf
+therefore is NOT structural at all. Remaining candidates in order:
+(1) **draw never walks the pager subtree** — the host draw traversal
+may skip the pager or clip it (zero-size clip, visibility propagation,
+alpha) — probe: OVELO_DRAWDBG=1 and check whether AudioRecordView/
+pager descendants emit draw ops;
+(2) positions are wrong but nonzero — the relLayout placed the pager
+at 0,0 overlapping everything AND the tab icons render mid-screen —
+the whole layout may be vertically displaced/garbled in a way that
+leaves the pager visually empty in the captured region — compare a
+capture against the frame data (pager frame vs window).
+(3) the pages position OUTSIDE the pager's visible page window (the
+pager scroll-offset logic pages everything offscreen — fossify pager
+positions pages by current-item translation).
+Fastest discriminator: DRAWDBG first — if draw ops exist for the
+recorder page content, the leaf is positioning, not drawing.
+
+### cont.601 — draw analysis: tree walk complete, but leaf content emits nothing; CircularProgressIndicator (loading spinner!) is the only content-area view with ops
+Per-class draw ops over boot (/tmp/vr-draw.log): only MySearchMenu
+(66 ops) and MaterialToolbar (66 ops) — the visible chrome — produce
+ops. The entire pager subtree walks onDraw (pager/fragments/
+AudioRecordView all hit 66x) but every one emits 0 ops. NOTABLE:
+CircularProgressIndicator draws with 10 ops — a LOADING SPINNER is
+rendering in the content area. Hypothesis reframe candidate: fossify vr
+shows a progress loader while recordings load at startup, and content
+visibility is gated on load completion — if the load callback never
+completes (coroutine/db leaf), the content stays hidden FOREVER — the
+"empty content" would then be the app faithfully showing its loading
+state, not a rendering leaf at all! Check next: (a) do leaf TextView/
+ImageView views ANYWHERE in the pager subtree even receive onDraw
+(absent from trace entirely?) — if absent, child-draw recursion into
+the fragment children is the leaf; if present-with-zero-ops, the
+visibility-gating/loading-state hypothesis strengthens; (b) grep the
+boot log for the recordings-load callback path (fossify uses a simple
+background loader, not room) — if the load never finishes, fixing the
+load completion fixes the gate. CAREFUL methodology lessons learned
+this segment: methdbg cap artifact, filter-mismatch artifact (x2),
+mcdbg host-only visibility, cross-boot handle confusion — always
+validate tracer coverage before concluding absence.
+
+### cont.602 — trace-coverage caveat: leaf widgets absent from onDraw trace EVERYWHERE (even visibly-rendering chrome), so zero-op container evidence is inconclusive — need ops-semantics understanding before further probing
+The onDraw trace shows only 16 container-ish classes; no TextView/
+ImageView/Button anywhere — yet chrome text visibly renders. Either
+leaf rendering is recorded through a different (untraced) path or the
+ops attribution differs per view type. BEFORE the next probe: read how
+drawdbg ops are counted/attributed (guest.rs draw recording) so the
+next measurement is interpretable — this segment burned three probes
+on tracer-coverage artifacts. Alternative cheap discriminator that
+avoids the tracing question entirely: capture the window and compare
+pixel content inside the pager frame region vs outside — if the
+CircularProgressIndicator pixels are actually visible in the capture
+center, the app is in a perpetual loading state (app-logic leaf —
+recordings load never completes — a coroutine/db leaf, NOT rendering);
+if no spinner pixels are visible either, content genuinely never
+rasterizes (rendering leaf). Look at /tmp/vr-fresh2.png first — is
+there a spinner visible? (earlier capture showed nothing in the content
+area — leaning rendering-leaf, but verify pixel-level).
+
+### cont.603 — pixel discriminator: no spinner pixels in the capture — mixed evidence, two live hypotheses with exact next steps
+Pixel sampling of /tmp/vr-fresh2.png content area: 3997/4092 samples
+uniform lavender background (238,240,255), black clusters only at the
+tab-label band. NO spinner-colored pixels anywhere — the
+CircularProgressIndicator's 10 draw ops never become visible pixels.
+Combined model: (a) most pager content emits zero ops AND (b) the few
+ops that exist don't rasterize. Two live hypotheses:
+A) visibility-gating: fossify hides content until load completion; the
+   leaf widgets are INVISIBLE (correctly zero-op) and only the spinner
+   should be visible — but the spinner itself doesn't rasterize
+   (position/clip or animation-state leaf). NEXT: read pager-subtree
+   visibility pseudos and the spinner's frame/clip; test whether the
+   recordings-load completion callback ever fires (fossify vr uses a
+   simple background scan — check for its executor completion).
+B) positioning/clip: ops exist but land offscreen or under a zero-clip.
+   NEXT: the draw-op recording path — read guest.rs op recording to
+   interpret ops semantics correctly BEFORE further probes (per
+   cont.602 methodology note), then trace the spinner op coordinates.
+Note the Recorder page in real fossify vr shows content unconditionally
+(mic button etc) — if its leaf widgets are visibility-gated at all that
+itself is runtime-broken behavior, supporting (A)-as-bug rather than
+(A)-as-faithful.
