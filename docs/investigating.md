@@ -2361,3 +2361,18 @@ Title row above it). So the title overlap = the title row drawing in the
 toolbar region because the NestedScrollView content is mispositioned/
 collapsed upward — CTL measure family confirmed as the leaf. Resume:
 measure audit of the entry content column top offsets.
+
+### cont.763 — title overlap geometry SOLVED (no rendering bug)
+Dump frames: AppBarLayout (0,0,360,64) COLLAPSED to 64px; NestedScrollView
+correctly starts at y=64 — no overlap there. But the toolbar title view
+frame (159,22,519,86) extends to y=86 — 22px BELOW the 64px toolbar into
+the content region, where the content's own title row value (starting at
+the content top y=64) also draws. Both carry "NestedEntry" → the overlap
+is two correct draws colliding because the CTL is COLLAPSED (64px) while
+its title view retains EXPANDED-mode geometry (the big-title position).
+THE LEAF = CTL expansion-state machinery: on entry open the appbar should
+be expanded (~200px, big title bottom-left, NO overlapping content) — the
+expansion never happens in ovelo. Same family as the unlock TIL collapse.
+FIX DIRECTION: audit CollapsingToolbarLayout/AppBarLayout measure+layout —
+the expanded height computation and the expanded-title positioning both
+depend on CTL scroll/state the host side doesn't model.
