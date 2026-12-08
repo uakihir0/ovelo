@@ -19647,3 +19647,16 @@ and count which entry fires per keystroke. Density/viewConfiguration are
 host-fed — if either fires per keystroke, the owner recomposition is
 reporting spurious config changes; if only update() fires, the key
 comparison is the defect (referential inequality of re-minted keys).
+
+## cont.803 — execution short-circuit evidence
+
+Decisive negative: only 2 UPDATE-state writes per 45s window while
+onExecuted fires ~300 times — real worker executions would transition
+state RUNNING→terminal per run. The executions are short-circuited:
+Processor.startWork reports "Didn't find WorkSpec for id <id>" for specs
+that verifiably exist in the workdb (01623ee0 et al), so getWorkSpec's
+`SELECT * FROM workspec WHERE id=?` is answering null for present rows —
+either the read lands on a different connection/database than the writes
+or the parameterized SELECT path diverges from the verified-working UPDATE
+bind path. That is now THE sharpest leaf in the WorkManager unit: one
+probe with sqldbg on the SELECT-by-id path, checking row counts returned.
