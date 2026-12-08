@@ -14,8 +14,23 @@ check() {
     ./target/debug/ovelo run "$pkg" > /tmp/ovelo-sweep.log 2>&1 &
     PID=$!
     sleep "$delay"
-    WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
-    [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png
+    # Stability-gated capture (cont.797): the wall-clock boot phase shifts
+    # under load — instead of trusting the fixed delay, capture pairs 3s
+    # apart until two consecutive frames are byte-identical (the boot
+    # animation/recomposition has settled), then compare to canonical.
+    stable=""
+    for i in 1 2 3 4 5; do
+        WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
+        [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep-a.png 2>/dev/null
+        sleep 3
+        WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
+        [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png 2>/dev/null
+        if [ -f /tmp/ovelo-sweep-a.png ] && [ -f /tmp/ovelo-sweep.png ]; then
+            if [ "$(md5 -q /tmp/ovelo-sweep-a.png)" = "$(md5 -q /tmp/ovelo-sweep.png)" ]; then
+                stable=1; break
+            fi
+        fi
+    done
     kill "$PID" 2>/dev/null || true
     pkill -f "ovelo run" 2>/dev/null || true
     if [ ! -f /tmp/ovelo-sweep.png ]; then
