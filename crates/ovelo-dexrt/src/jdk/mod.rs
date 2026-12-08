@@ -2656,6 +2656,14 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
         }
     }
     let pos = map_key_pos(vm, h, k);
+    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            let cn = class_of(vm, V::Ref(kh9));
+            if cn.contains("ParserIndex") {
+                eprintln!("[keyput] insert={} class={cn}", pos.is_none());
+            }
+        }
+    }
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
         return Some(std::mem::replace(&mut m[i].1, v));

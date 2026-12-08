@@ -2340,3 +2340,15 @@ HashMap entrySet/keySet iteration or putAll over host-backed maps drops
 entries — a unit repro is trivial (put N entries, copy via putAll or
 entry iteration, count). If confirmed this is a small high-value host
 collections fix unblocking every copy-on-write registry in existence.
+
+UPDATE 2: unit repro added (hashmap_copy_ctor_preserves_entries) — copy
+constructor AND putAll over host-backed maps are BOTH faithful. The
+generation-loss-via-bad-copy theory is dead for the direct host path.
+Residual possibilities, in order: (a) the dex-side builder constructor
+does not route through the host copy ctor at all (dispatch-level miss —
+untested by the direct call), (b) the Bytes objectIdentifier content
+differs between registration and lookup generations (proto parse
+asymmetry), (c) hits observed are self-hits during re-registration puts,
+never true lookups. The tink investigation is banked here pending a
+fresh angle; the machinery exoneration (hashing, equals, interning,
+copy fidelity) is solid and documented.

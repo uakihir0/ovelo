@@ -9190,6 +9190,43 @@ mod tests {
     }
 
     #[test]
+    fn hashmap_copy_ctor_preserves_entries() {
+        // The tink SerializationRegistry rebuild pattern: copy-construct
+        // a fresh map from a populated one — every generation must carry
+        // all previously registered entries forward.
+        let mut vm = mkvm();
+        let src = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let V::Ref(sh) = src else { panic!() };
+        for i in 0..8 {
+            let k = jstr(&mut vm, &format!("k{i}"));
+            let v = jstr(&mut vm, &format!("v{i}"));
+            map_put(&mut vm, sh, k, v);
+        }
+        let dst = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let V::Ref(dh) = dst else { panic!() };
+        let r = map_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Map;)V",
+            &[V::Ref(dh), V::Ref(sh)],
+        );
+        assert!(matches!(r, Ok(Some(_))), "copy ctor dispatch failed");
+        assert_eq!(map_len(&vm, dh), 8, "copy must carry all entries");
+        for i in 0..8 {
+            let k = jstr(&mut vm, &format!("k{i}"));
+            assert!(
+                map_get(&mut vm, dh, k).is_some(),
+                "key k{i} missing after copy"
+            );
+        }
+        // putAll path likewise
+        let dst2 = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let V::Ref(d2h) = dst2 else { panic!() };
+        let _ = map_call(&mut vm, "putAll", "(Ljava/util/Map;)V", &[V::Ref(d2h), V::Ref(sh)]);
+        assert_eq!(map_len(&vm, d2h), 8, "putAll must carry all entries");
+    }
+
+    #[test]
     fn uuid_content_equality_through_full_dispatch() {
         let mut vm = mkvm();
         let a = uuid_obj(&mut vm, 0x31c1f2e6bf714350u64 as i64, 0xbe5805216afc5affu64 as i64);
