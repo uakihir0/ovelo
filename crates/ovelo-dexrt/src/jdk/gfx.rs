@@ -5164,8 +5164,12 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     };
     if crate::dbg_flag("OVELO_DRAWDBG") {
         let d = crate::jdk::class_of(vm, V::Ref(view));
+        let (fl, ft) = (
+            pseudo_get(vm, view, crate::jdk::view::P_LEFT),
+            pseudo_get(vm, view, crate::jdk::view::P_TOP),
+        );
         eprintln!(
-            "[drawdbg] onDraw h{view} {d} {w}x{h} -> {n} ops err={:?}",
+            "[drawdbg] onDraw h{view} {d} {w}x{h} at {fl:?},{ft:?} -> {n} ops err={:?}",
             r.is_err()
         );
         if crate::dbg_flag("OVELO_DRAWDBG_DUMP") {
