@@ -2662,3 +2662,9 @@ frames with correct inputs. Final leaf: inside dex Toolbar logic — the
 title width subtraction depends on dex-computed content insets / RTL
 layout direction / minimum widths. Diminishing returns confirmed —
 deprioritized per cont.780 in favor of higher-value items.
+
+### cont.793 — PasswordTransformationMethod implemented (392/392)
+Masking is display-time only per Android semantics; pseudo-backed
+set/getTransformationMethod. kp765 verification probe running — expect
+bullets instead of plaintext "p" in the entry capture. Continue queue:
+AlertDialog NPE (cont.783 reframe), remaining visuals, kp239/248 formal.
