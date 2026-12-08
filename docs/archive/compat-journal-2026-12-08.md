@@ -18852,3 +18852,21 @@ placement positions directly — trace NodeCoordinator position reads
 (getX/getY or positionInParent) for the field-chain coordinators pre
 vs post typing, and check whether the host window/content frame or
 insets change at first keystroke.
+
+cont.713 — shift confirmed as typing-INDUCED, measured ~85-90px in y
+(k9-pre.log vs k9-sweep.log). Pre-typing sweep at x=130: hits ONLY at
+y=420/447 (the visual field position); post-typing sweep: hits ONLY
+at y=330/360. The same field evaluates ~85-90px higher in hit space
+after typing begins. Since host drawing is unchanged, the divergence
+is introduced into the dex-side layout coordinate chain by the
+typing/input-session transition. Prime suspect now narrow and
+checkable: an IME/inset-driven shift applied inside the dex layout
+(some ancestor's placement or padding consuming the IME inset) that
+the host compositor does not mirror — or a recomposition-triggered
+re-placement of an ancestor (appbar/content frame) that moves the
+dex positions while the host frame pins the drawing. The shift is
+in the ANCESTOR chain, not the field node itself (the whole subtree
+moves uniformly). Next: binary-search the chain — trace placement
+positions (positionInParent/place calls) of the coordinator chain
+from root down to the field across the typing boundary and find the
+first ancestor whose y position diverges by ~85.
