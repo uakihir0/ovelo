@@ -1863,6 +1863,12 @@ impl GuestUi {
             }
             return false;
         };
+        if std::env::var_os("OVELO_TREEDBG").is_some() {
+            let keys: Vec<u32> = vm.content_view_keys();
+            eprintln!(
+                "[treedbg] content-resolve activity={activity} root=h{root} keys={keys:?}"
+            );
+        }
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
         let mounted = self.guest_content_set || self.dex_mounted.is_some();

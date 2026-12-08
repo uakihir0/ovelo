@@ -5320,6 +5320,11 @@ impl Vm {
         }
     }
 
+    /// Content-registration keys (activity/owner handles) — debug tracing.
+    pub fn content_view_keys(&self) -> Vec<u32> {
+        self.content_views.keys().copied().collect()
+    }
+
     /// Handles of the popup/overlay view roots (notification panels,
     /// dialog content) that draw outside the main window hierarchy.
     pub fn popup_view_roots(&self) -> Vec<u32> {
