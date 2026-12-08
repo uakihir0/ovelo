@@ -18903,3 +18903,22 @@ Next probe must attribute by receiver (METHDBG form) or isolate the
 pointer-input hit-test path from the semantics path before further
 conclusions — planned filter: layoutNode-tagged hitTest entry +
 coordinator position reads.
+
+cont.716 — hit-test descent byte-identical between working and
+failing taps (k9-htrecv.log, METHDBG hitTest receiver attribution):
+the pre-typing tap (181,447) that WORKS and the post-typing tap
+(115,430) that FAILS descend through the identical ordered handle
+sequence — 24695 25554 24982 35537 35757 35754 35546 35562 35764
+35571 62918 63081 63078 63075 62927 62942 63087 62951 62966 63105
+63102 63099 62975 62990 63118 62999 63014 63023 64984 64993... —
+including the deepest field-chain nodes (129 unique pre-typing, 151
+post-typing — the post-typing tree is LARGER). Child enumeration and
+descent are fully intact post-typing; the failure is isolated to
+hit acceptance (isPointerInBounds against per-node bounds in the
+degenerate raw-coordinate model — cont.711 measured +inf touch-target
+distance post-typing vs finite pre-typing). Since descent is identical
+but acceptance flips, and cont.715 found no zero-size collapse in
+the un-attributed inventory, the next probe must attribute
+measuredWidth/Height reads to the specific field-chain handles
+(63081/63078/63075/62927/63087) across the typing boundary — one of
+these nodes' bounds inputs must change at typing time.
