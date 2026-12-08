@@ -10,7 +10,7 @@ set -e
 fail=0
 check() {
     pkg="$1"; expect="$2"; delay="$3"
-    rm -f /tmp/ovelo-sweep.png
+    rm -f /tmp/ovelo-sweep.png /tmp/ovelo-sweep-a.png
     ./target/debug/ovelo run "$pkg" > /tmp/ovelo-sweep.log 2>&1 &
     PID=$!
     sleep "$delay"
@@ -20,9 +20,11 @@ check() {
     # animation/recomposition has settled), then compare to canonical.
     stable=""
     for i in 1 2 3 4 5; do
+        rm -f /tmp/ovelo-sweep-a.png
         WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
         [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep-a.png 2>/dev/null
         sleep 3
+        rm -f /tmp/ovelo-sweep.png
         WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
         [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png 2>/dev/null
         if [ -f /tmp/ovelo-sweep-a.png ] && [ -f /tmp/ovelo-sweep.png ]; then
