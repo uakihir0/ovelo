@@ -10242,6 +10242,7 @@ impl Vm {
             .map(|items| {
                 let mirrors: Vec<V> = items
                     .iter()
+                    .filter(|it| it.visibility == 1) // VISIBILITY_RUNTIME
                     .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
                     .collect();
                 jdk::arr(self, "Ljava/lang/annotation/Annotation;", mirrors)

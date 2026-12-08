@@ -128,6 +128,80 @@ fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
     signature_text(vm, cg, &items)
 }
 
+fn parameterized_type_mirror(vm: &mut Vm, raw: V, args: Vec<V>, owner: Option<V>) -> V {
+    let args_arr = arr(vm, "Ljava/lang/reflect/Type;", args);
+    let h = vm.alloc_host("Ljava/lang/reflect/ParameterizedType;", HostState::Empty);
+    pseudo_set(vm, h, P_TARGET, raw);
+    pseudo_set(vm, h, P_DATA, args_arr);
+    pseudo_set(vm, h, P_COMPONENT, owner.unwrap_or(V::Ref(0)));
+    V::Ref(h)
+}
+
+fn class_or_parameterized(
+    vm: &mut Vm,
+    raw_desc: String,
+    args: Vec<V>,
+    owner: Option<V>,
+) -> V {
+    let raw = class_obj(vm, raw_desc);
+    if args.is_empty() && owner.is_none() {
+        raw
+    } else {
+        parameterized_type_mirror(vm, raw, args, owner)
+    }
+}
+
+fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize) -> Vec<V> {
+    let b = sig.as_bytes();
+    if *pos >= b.len() || b[*pos] != b'<' {
+        return Vec::new();
+    }
+    *pos += 1;
+    let mut args = Vec::new();
+    while *pos < b.len() && b[*pos] != b'>' {
+        let before = *pos;
+        args.push(generic_type_value(vm, sig, pos));
+        if *pos == before {
+            break;
+        }
+    }
+    if *pos < b.len() && b[*pos] == b'>' {
+        *pos += 1;
+    }
+    args
+}
+
+/// Whether the component beginning at `pos` makes an array type generic.
+/// Plain primitive/class arrays remain `Class` objects in reflection even
+/// when the method carries a Signature for another parameter or return.
+fn generic_array_component(sig: &str, pos: usize) -> bool {
+    let b = sig.as_bytes();
+    match b.get(pos).copied().unwrap_or_default() {
+        b'T' | b'+' | b'-' | b'*' => true,
+        b'[' => generic_array_component(sig, pos + 1),
+        b'L' => {
+            let mut i = pos + 1;
+            let mut depth = 0i32;
+            while i < b.len() {
+                match b[i] {
+                    b'<' => {
+                        if depth == 0 {
+                            return true;
+                        }
+                        depth += 1;
+                    }
+                    b'>' if depth > 0 => depth -= 1,
+                    b';' if depth == 0 => return false,
+                    _ => {}
+                }
+                i += 1;
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 /// Parse one type-use from a dex generic signature. This intentionally
 /// covers the concrete class/parameterized forms reflection users need;
 /// type variables degrade to Object; wildcards preserve their bounds.
@@ -139,48 +213,52 @@ fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
     match b[*pos] {
         b'L' => {
             *pos += 1;
-            let start = *pos;
-            while *pos < b.len() && b[*pos] != b';' && b[*pos] != b'<' {
-                *pos += 1;
-            }
-            let raw_desc = format!("L{};", &sig[start..*pos]);
-            // Types mentioned only inside a Signature string need not be
-            // present in the dex type table; class_obj retains a descriptor-
-            // backed Class mirror there instead of minting a GX_NONE class.
-            let raw = class_obj(vm, raw_desc);
-            if *pos < b.len() && b[*pos] == b'<' {
-                *pos += 1;
-                let mut args = Vec::new();
-                while *pos < b.len() && b[*pos] != b'>' {
-                    args.push(generic_type_value(vm, sig, pos));
-                    if *pos < b.len() && b[*pos] == b';' {
-                        *pos += 1;
-                    }
-                }
-                if *pos < b.len() && b[*pos] == b'>' {
+            // Class type signatures may carry nested generic segments:
+            // `LOuter<T;>.Inner<U;>;`. Reflection exposes the innermost raw
+            // class, only the innermost segment's type arguments, and the
+            // enclosing parameterized type as owner. Dots in the signature
+            // are binary `$` separators in the raw dex descriptor.
+            let mut raw_path = String::new();
+            let mut owner: Option<V> = None;
+            let mut first_segment = true;
+            let final_args;
+            loop {
+                let start = *pos;
+                while *pos < b.len() && !matches!(b[*pos], b';' | b'<' | b'.') {
                     *pos += 1;
                 }
+                if !first_segment {
+                    raw_path.push('$');
+                }
+                raw_path.push_str(&sig[start..*pos]);
+                first_segment = false;
+                let args = parse_type_arguments(vm, sig, pos);
+                if *pos < b.len() && b[*pos] == b'.' {
+                    let raw_desc = format!("L{raw_path};");
+                    owner = Some(class_or_parameterized(vm, raw_desc, args, owner));
+                    *pos += 1;
+                    continue;
+                }
+                final_args = args;
                 if *pos < b.len() && b[*pos] == b';' {
                     *pos += 1;
                 }
-                let args_arr = arr(vm, "Ljava/lang/reflect/Type;", args);
-                let h = vm.alloc_host("Ljava/lang/reflect/ParameterizedType;", HostState::Empty);
-                pseudo_set(vm, h, P_TARGET, raw);
-                pseudo_set(vm, h, P_DATA, args_arr);
-                V::Ref(h)
-            } else {
-                if *pos < b.len() && b[*pos] == b';' {
-                    *pos += 1;
-                }
-                raw
+                break;
             }
+            class_or_parameterized(vm, format!("L{raw_path};"), final_args, owner)
         }
         b'[' => {
+            let array_start = *pos;
             *pos += 1;
+            let generic_component = generic_array_component(sig, *pos);
             let inner = generic_type_value(vm, sig, pos);
-            let h = vm.alloc_host("Ljava/lang/reflect/GenericArrayType;", HostState::Empty);
-            pseudo_set(vm, h, P_TARGET, inner);
-            V::Ref(h)
+            if generic_component {
+                let h = vm.alloc_host("Ljava/lang/reflect/GenericArrayType;", HostState::Empty);
+                pseudo_set(vm, h, P_TARGET, inner);
+                V::Ref(h)
+            } else {
+                class_obj(vm, sig[array_start..*pos].to_string())
+            }
         }
         b'Z' | b'B' | b'C' | b'S' | b'I' | b'J' | b'F' | b'D' | b'V' => {
             let desc = (b[*pos] as char).to_string();
@@ -5751,7 +5829,7 @@ fn reflect_call(
                 Some(pseudo_get(vm, h, P_DATA).or(Some(arr(vm, OBJ, vec![]))))
             }
             "getRawType" => Some(pseudo_get(vm, h, P_TARGET).or(Some(V::Ref(0)))),
-            "getOwnerType" => Some(Some(V::Ref(0))),
+            "getOwnerType" => Some(pseudo_get(vm, h, P_COMPONENT).or(Some(V::Ref(0)))),
             _ => None,
         },
         _ if class == "Ljava/lang/reflect/Modifier;" => {
@@ -7593,6 +7671,153 @@ mod strbuf_utf16_tests {
         };
         assert_eq!(rows.len(), 1);
         assert_eq!(arr_values(&vm, rows[0]).len(), 0);
+    }
+
+    #[test]
+    fn method_generic_signatures_preserve_nested_owners_and_raw_arrays() {
+        use ovelo_dex::testdex::{method_signature, M};
+
+        method_signature(
+            "Ltest/Api;",
+            "nested",
+            &["()Ltest/Outer<Ljava/lang/String;>.Inner<Ljava/lang/Integer;>;"],
+        );
+        method_signature(
+            "Ltest/Api;",
+            "encode",
+            &["(Ljava/util/List<Ljava/lang/String;>;)[B"],
+        );
+        let method = |name: &'static str,
+                      ret: &'static str,
+                      params: &'static [&'static str]| M {
+            name,
+            lits: &[],
+            ret,
+            params,
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        };
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Api;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                method("nested", "Ltest/Outer$Inner;", &[]),
+                method("encode", "[B", &["Ljava/util/List;"]),
+            ],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr_values = |vm: &crate::Vm, v: V| -> Vec<V> {
+            let V::Ref(ah) = v else { return Vec::new() };
+            match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.clone(),
+                _ => Vec::new(),
+            }
+        };
+        let cls = class_obj(&mut vm, "Ltest/Api;".to_string());
+        let methods = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getDeclaredMethods",
+            "()[Ljava/lang/reflect/Method;",
+            &[cls],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("getDeclaredMethods unresolved"),
+        };
+        let mirror = |name: &str| {
+            methods
+                .iter()
+                .copied()
+                .find(|v| {
+                    let V::Ref(h) = v else { return false };
+                    s(&vm, *h).as_deref() == Some(name)
+                })
+                .expect("method mirror")
+        };
+        let nested = mirror("nested");
+        let encode = mirror("encode");
+        let nested_ret = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getGenericReturnType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("nested generic return unresolved"),
+        };
+        let raw = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getRawType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) => class_desc_of(&vm, h),
+            _ => panic!("nested raw type unresolved"),
+        };
+        assert_eq!(raw.as_deref(), Some("Ltest/Outer$Inner;"));
+        let args = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getActualTypeArguments",
+            "()[Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("nested type arguments unresolved"),
+        };
+        assert_eq!(args.len(), 1);
+        let V::Ref(arg) = args[0] else { panic!("argument ref") };
+        assert_eq!(class_desc_of(&vm, arg).as_deref(), Some("Ljava/lang/Integer;"));
+        let owner = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getOwnerType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("nested owner type unresolved"),
+        };
+        let owner_args = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getActualTypeArguments",
+            "()[Ljava/lang/reflect/Type;",
+            &[owner],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("nested owner arguments unresolved"),
+        };
+        assert_eq!(owner_args.len(), 1);
+        let V::Ref(arg) = owner_args[0] else { panic!("owner argument ref") };
+        assert_eq!(class_desc_of(&vm, arg).as_deref(), Some("Ljava/lang/String;"));
+
+        // A plain byte-array return is reifiable and therefore remains a
+        // Class even when another part of the method signature is generic.
+        let encode_ret = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getGenericReturnType",
+            "()Ljava/lang/reflect/Type;",
+            &[encode],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("encode generic return unresolved"),
+        };
+        let V::Ref(encode_ret_h) = encode_ret else {
+            panic!("encode return ref")
+        };
+        assert_eq!(class_desc_of(&vm, encode_ret_h).as_deref(), Some("[B"));
     }
 
 // Regression for the reflect.Array receiverless-static off-by-one:
