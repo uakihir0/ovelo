@@ -18,6 +18,12 @@ const P_LSIZE: u64 = 0xFFFD_FEF6;
 const P_LMAXL: u64 = 0xFFFD_FEF7;
 const P_LPAINT: u64 = 0xFFFD_FEF8;
 
+/// ParsePosition index/error state. These are pseudo keys rather than
+/// dex field ids because framework method handles (not direct field
+/// references) are what desugared java.time bytecode uses.
+const P_PARSE_INDEX: u32 = u32::MAX - 1076;
+const P_PARSE_ERROR: u32 = u32::MAX - 1077;
+
 fn bi_len(vm: &Vm, this: u32) -> i64 {
     // BreakIterator positions are UTF-16 code units per the Java
     // contract — scalar counting desyncs every boundary past a non-BMP
@@ -285,30 +291,24 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
-        let pp = "Ljava/text/ParsePosition;";
-        let get = |n: &str| match vm.get_object_field(this, pp, n) {
+        let get = |key: u32| match pseudo_get(vm, this, key) {
             Some(V::I32(i)) => i,
             _ => 0,
         };
         return Ok(Some(match name {
-            "getIndex" => Some(V::I32(get("index"))),
-            "getErrorIndex" => Some(V::I32(get("errorIndex"))),
+            "getIndex" => Some(V::I32(get(P_PARSE_INDEX))),
+            "getErrorIndex" => Some(V::I32(get(P_PARSE_ERROR))),
             "setIndex" => {
-                if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "index", v);
-                }
+                pseudo_set(vm, this, P_PARSE_INDEX, args.get(1).copied().unwrap_or(V::I32(0)));
                 None
             }
             "setErrorIndex" => {
-                if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "errorIndex", v);
-                }
+                pseudo_set(vm, this, P_PARSE_ERROR, args.get(1).copied().unwrap_or(V::I32(0)));
                 None
             }
             "<init>" => {
-                if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "index", v);
-                }
+                pseudo_set(vm, this, P_PARSE_INDEX, args.get(1).copied().unwrap_or(V::I32(0)));
+                pseudo_set(vm, this, P_PARSE_ERROR, V::I32(-1));
                 None
             }
             _ => return Ok(None),
@@ -1608,6 +1608,24 @@ mod tests {
         let V::Ref(h) = fmt else { panic!() };
         let _ = call(vm, "Ljava/text/DecimalFormat;", "<init>", "()V", &[V::Ref(h)]);
         h
+    }
+
+    #[test]
+    fn parse_position_constructor_clears_error_index() {
+        let mut vm = df_vm();
+        // Framework carrier objects are guest instances in the real
+        // runtime; pseudo-keyed state must work without a dex field id.
+        let h = vm.alloc_instance_raw("LT;").unwrap();
+        let _ = call(&mut vm, "Ljava/text/ParsePosition;", "<init>", "(I)V", &[V::Ref(h), V::I32(0)]);
+        match call(&mut vm, "Ljava/text/ParsePosition;", "getErrorIndex", "()I", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(-1)))) => {}
+            _ => panic!("new ParsePosition error index must be -1"),
+        }
+        let _ = call(&mut vm, "Ljava/text/ParsePosition;", "setErrorIndex", "(I)V", &[V::Ref(h), V::I32(7)]);
+        match call(&mut vm, "Ljava/text/ParsePosition;", "getErrorIndex", "()I", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(7)))) => {}
+            _ => panic!("setErrorIndex must round-trip"),
+        }
     }
 
     // df_format semantics — the canonical number-format implementation.
