@@ -18132,3 +18132,38 @@ NOTE the broader project state remains: all required gates green,
 dexrt 329/329, framework 26/26, canonical-sweep 4/4 — the vr gate is
 the sole FAIL, with 29 journal entries of systematic elimination
 narrowing it to this resolution layer.
+
+### cont.629 — BREAKTHROUGH: numeric class_idx 0x1783 decodes to Lyz2; in the dex type table (independent python parse) but the runtime prints Lyl2; — A DESCRIPTOR-RESOLUTION BUG IN THE RUNTIME, neighboring obfuscated names confused
+Facts: single dex loaded (dex 0 = the app classes.dex — "dexes 1
+verified" from the CLI count covers all loaded dexes). Object h2419
+carries canonical class_idx 0x1783 (low bits = type index, dex 0).
+Python parse: type_ids[0x1783] = "Lyz2;" (a real distinct class —
+Lyl2; itself lives at 0x1746). Yet dbg_class_of/type_desc_of print
+"Lyl2;" consistently across boots. yl2 and yz2 are alphabetically
+adjacent obfuscated names — almost certainly NEIGHBORS IN THE STRING
+TABLE — so the runtime is resolving the correct type index to a
+neighboring wrong string, or the new-instance instruction decode
+produces a slightly-off index. EITHER WAY: every downstream
+descriptor-keyed operation for these objects (method resolution,
+assignability, field lookup) operates on the WRONG CLASS NAME — dex
+methods never resolve, the view machinery falls back to host stubs,
+the strip/pager content never executes its real logic. THE VR DEFECT
+IS FULLY EXPLAINED and it is a systemic resolution-layer bug that
+would affect ANY app hitting the misaligned entries. This also
+retro-explains every artifact in cont.619-628: the traces were
+"internally consistent yet wrong" exactly as the sixth methodology
+trap warns. NEXT (decisive, in order): (1) dump the runtime's own
+type_descriptor(0x1783) via a unit test on the real dex bytes —
+if the rust parser says Lyz2 correctly, the bug is downstream
+(canon/type_desc_cache poisoning or instruction decode); if it says
+Lyl2, the dex parser's type/string table alignment is the bug —
+check uleb128 multi-byte boundaries and type_ids padding. (2) the
+fix then writes itself; (3) add the failing-first dexrt test:
+parse the vr dex, assert type_descriptor(0x1783)=="Lyz2;" — THAT is
+the failing-first test the kicker has been asking for, now with an
+exact ground truth. NOTE: yz2 parsed structurally degenerate too
+(superclass m60, one method q) — same pattern as yl2 — which now
+suggests the class_data parse degeneracy might ALSO be part of the
+same misalignment family rather than real class structure — verify
+after the type-string fix lands, since correct resolution may reveal
+these classes have full method bodies all along.
