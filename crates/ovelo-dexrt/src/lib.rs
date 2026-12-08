@@ -6126,6 +6126,16 @@ impl Vm {
     /// through the complete class/interface hierarchy. Reflection must
     /// see inherited interface methods even when the child interface or
     /// implementor does not redeclare them.
+    fn interface_method_info(&self, midx: GIdx) -> Option<(u32, String, String)> {
+        let loc = self.resolve_defined(midx).ok()?;
+        let owner = self.type_desc_of(loc.class_idx).ok()?;
+        let ret = self.method_return_desc(loc.midx)?;
+        Some((loc.em.access_flags, owner, ret))
+    }
+
+    /// Public interface methods matching `name(params)` reachable through
+    /// the complete hierarchy, reduced to the most specific declaration.
+    /// Interface static/private methods are not inherited by `getMethod`.
     fn find_interface_decl_sig(
         &self,
         start: GIdx,
@@ -6134,6 +6144,7 @@ impl Vm {
     ) -> Result<Option<GIdx>> {
         let mut seen = hashbrown::HashSet::new();
         let mut stack = vec![start];
+        let mut candidates = Vec::new();
         while let Some(ci) = stack.pop() {
             if !seen.insert(ci) {
                 continue;
@@ -6157,22 +6168,55 @@ impl Vm {
             }
             let desc = self.type_desc_of(cg)?;
             if let Some(hit) = self.find_method_by_sig(&desc, name, params)? {
-                return Ok(Some(hit));
+                if let Some((flags, owner, ret)) = self.interface_method_info(hit) {
+                    if flags & 0x1 != 0 && flags & 0x8 == 0 {
+                        candidates.push((hit, owner, ret));
+                    }
+                }
             }
         }
-        Ok(None)
+        let mut best: Option<(GIdx, String, String)> = None;
+        for cand in candidates {
+            let Some(cur) = best.clone() else {
+                best = Some(cand);
+                continue;
+            };
+            let (_, cowner, cret) = &cand;
+            let (_, bowner, bret) = &cur;
+            let cand_owner_more = self.assignable_desc(cowner, bowner)
+                && !self.assignable_desc(bowner, cowner);
+            let cand_ret_more =
+                self.assignable_desc(cret, bret) && !self.assignable_desc(bret, cret);
+            if cand_owner_more || (cowner == bowner && cand_ret_more) || cand_ret_more {
+                best = Some(cand);
+            }
+        }
+        Ok(best.map(|(m, _, _)| m))
     }
 
     /// Java `Class.getMethod` resolution over the superclass chain and
-    /// inherited interface hierarchy for a signature-exact method.
+    /// inherited interface hierarchy for a signature-exact public method.
     pub(crate) fn find_method_in_hierarchy_sig(
         &self,
         class_idx: GIdx,
         name: &str,
         params: &[&str],
     ) -> Result<Option<GIdx>> {
-        if let Some(hit) = self.find_method_on_chain_sig(class_idx, name, params)? {
-            return Ok(Some(hit));
+        let mut cur = Some(class_idx);
+        for _ in 0..64 {
+            let Some(ci) = cur else { break };
+            let desc = self.type_desc_of(ci)?;
+            if let Some(hit) = self.find_method_by_sig(&desc, name, params)? {
+                if let Some((flags, _, _)) = self.interface_method_info(hit) {
+                    if flags & 0x1 != 0 {
+                        return Ok(Some(hit));
+                    }
+                }
+            }
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                break;
+            };
+            cur = (def.superclass_idx != u32::MAX).then(|| gx(gd(cg), def.superclass_idx));
         }
         self.find_interface_decl_sig(class_idx, name, params)
     }
@@ -7369,6 +7413,51 @@ impl Vm {
                 if d.string(om.name_idx).unwrap_or_default() == name
                     && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig
                     && m.code_off != 0
+                {
+                    return Some(Loc {
+                        class_idx: cg,
+                        midx: gx(gd(cg), m.method_idx),
+                        em: *m,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Nearest interface-tree declaration matching a full dex proto
+    /// signature, regardless of whether it carries a body. Reflection uses
+    /// this to distinguish a reabstracted override from an inherited default.
+    fn find_interface_method_decl(&self, start: GIdx, name: &str, sig: &str) -> Option<Loc> {
+        let mut seen = hashbrown::HashSet::new();
+        let mut stack = vec![start];
+        while let Some(ci) = stack.pop() {
+            if !seen.insert(ci) {
+                continue;
+            }
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                continue;
+            };
+            let Some(d) = self.dex_of(cg) else {
+                continue;
+            };
+            if let Ok(types) = d.type_list(def.interfaces_off) {
+                for &t in &types {
+                    stack.push(gx(gd(cg), t as u32));
+                }
+            }
+            if def.superclass_idx != u32::MAX {
+                stack.push(gx(gd(cg), def.superclass_idx));
+            }
+            let Ok(cd) = d.class_data_rc(def) else {
+                continue;
+            };
+            for m in cd.virtual_methods.iter().chain(cd.direct_methods.iter()) {
+                let Ok(om) = d.method(m.method_idx) else {
+                    continue;
+                };
+                if d.string(om.name_idx).unwrap_or_default() == name
+                    && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig
                 {
                     return Some(Loc {
                         class_idx: cg,
@@ -10169,7 +10258,7 @@ impl Vm {
                 let Some(owner) = self.type_index_of(&ms.0) else {
                     return false;
                 };
-                let Some(loc) = self.find_interface_method(owner, &ms.1, &ms.2) else {
+                let Some(loc) = self.find_interface_method_decl(owner, &ms.1, &ms.2) else {
                     return false;
                 };
                 loc
