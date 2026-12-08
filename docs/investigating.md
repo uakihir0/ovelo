@@ -2261,3 +2261,28 @@ kp759 verification capture (docs/evidence/keepassdx-entry-values-populated-kp759
   only the list-row h1007xxxxx ever received it).
 - Remaining visuals: title duplicate draw, white bars, [icon] literal, copy
   squares, password shown in plaintext (masking is a separate display leaf).
+
+### cont.755 — session state bank (2026-12-09)
+CLOSED THIS SESSION (all merged):
+- strbuf P_DATA lane for dex-instance builders (366+ tests)
+- treedbg/textdbg multibyte panic fix
+- EXDBG char-array content printing (decisive instrumentation)
+- **findViewWithTag implemented — the empty-field final leaf CLOSED**,
+  verified end-to-end: "u"/"p" render in the entry screen
+  (docs/evidence/keepassdx-entry-values-populated-kp759.png), empty rows
+  correctly hide, compat.md updated. Tests 384/384.
+OPEN QUEUE (priority order):
+1. Title duplicate draw — mechanism banked at cont.749 (CTL canvas
+   drawText replay + toolbar title child both render; fix = suppress one).
+2. White vertical bars at entry bottom + white copy-button squares
+   (icon/vector drawables don't render — deep graphics).
+3. `[icon]` ImageSpan literal — span machinery untracked in StrBuf.
+4. Password renders in plaintext — KeePassDX masking path uninvestigated.
+5. AlertDialog installContent/setupView NPE + async dismiss-chain test
+   (expensive: synthesize appcompat panel hierarchy).
+6. TIL/CollapsingToolbarLayout measure collapse on unlock screen.
+7. kp239+kp248 formal re-run — effectively covered by kp759 lineage.
+8. apkrun PR #227 deferred (needs authenticated gh merge); #91/#92 closure
+   after consecutive green fuzz-nights.
+PROBE HYGIENE: kpscript12.txt + TEXTDBG/EXDBG quoted env; machine clock
+~8h behind JST; probes take ~15min to entry screen post-marathon-fix.
