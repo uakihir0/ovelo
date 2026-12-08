@@ -8539,7 +8539,7 @@ impl Vm {
                                 static MDN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                if n < 6000 {
+                                if n < 200000 {
                                     let rdesc = if recv != 0 {
                                         format!("h{recv}:{}", self.dbg_class_of(recv))
                                     } else {
