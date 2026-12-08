@@ -9530,7 +9530,7 @@ impl Vm {
                     .iter()
                     .skip(1)
                     .take(3)
-                    .map(|v| tfv(v))
+                    .map(tfv)
                     .collect::<Vec<_>>()
                     .join(",");
                 eprintln!("[exec>] {eff} recv={recv} args={av}");
