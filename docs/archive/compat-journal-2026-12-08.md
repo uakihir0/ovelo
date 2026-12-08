@@ -18634,3 +18634,49 @@ Source-level facts (foundation-1.7.5-sources.jar, matches K-9's compose):
   post-recomposition (zero or stale), making isOutOfBounds always true.
   Candidate (b) is directly checkable at runtime: the node size after
   recomposition vs the tap position (115,430 inner ~(67,5)).
+
+cont.704 — caret leaf: post-typing hit-path truncation localized
+(toothbrush probe series, k9-ret*.log + k9-hit.log + k9-grid.log).
+MTRACERET return-value tracing (post-invocation) discriminates the
+two leaf candidates decisively:
+
+* Healthy pre-typing taps (181,447): `awaitFirstDown` returns the down
+  change (h81598 etc), `PointerInputChange.consume` fires,
+  `waitForUpOrCancellation` suspends (-> h10) and returns non-null
+  on the up. The onTap path is synchronous after that — caret chain
+  completes.
+* Post-typing mid-tap (115,430): `awaitFirstDown` STILL returns the
+  down change (h16824067/h33638296/h33638729 across runs — remarkably
+  consistent handle ordering) but then NOTHING: zero consume, zero
+  waitForUpOrCancellation, zero exceptions (TRACE_THROW clean in the
+  window). Control never reaches the bytecode immediately following
+  the awaitFirstDown call site inside detectTapAndPress$2$1.
+* OVELO_SCOPE_NOCANCEL=1 (skips RememberedCoroutineScope.cancelIfCreated)
+  does NOT change the behavior — that cancellation path is exonerated.
+* Hit-dispatch inventory (onPointerEvent owner counts per tap):
+  healthy field tap = 36x PointerInputModifierNode + 6x DragGestureNode
+  + 3x SuspendingPointerInputModifierNodeImpl; post-typing mid-tap =
+  only 12x + 3x + ZERO SuspendingPointerInputModifierNodeImpl. The
+  hit path post-typing is truncated — the tap-detector node never
+  receives the event at all. The detector coroutine never engaging
+  explains the absent consume/waitForUpOrCancellation (they were red
+  herrings — the machine never even resumes because no event reaches
+  its node).
+* Grid test refutes pure positional miss: post-typing taps at five
+  field-covering positions (130,415) (130,430) (130,447) (115,415)
+  (160,430) ALL fail to engage waitForUpOrCancellation.
+* Screenshot at mid-tap+14s: 'hello world' rendered with caret at end,
+  no cursor/selection handles or overlay visible; the tap coordinates
+  sit on the text glyphs. No overlay-swallow evidence.
+
+Synthesis: the leaf is NOT inside the tap state machine — it is that
+post-typing recomposition drops the text field's pointer-input nodes
+out of hit dispatch entirely (or the field subtree falls out of the
+hit-test tree while remaining drawable — the caret still renders).
+Events still enter the compose tree (12+3 shallow node hits, probably
+the scroll container's drag detection). Next discriminating probe:
+trace hit-test/registration linkage — LayoutNode hitTestChild /
+HitPathTracker / pointer-input node attach state across the typing-
+driven recomposition; specifically whether the post-typing composed
+field subtree is the SAME layout-node instance as pre-typing or a
+re-created subtree whose pointer-input nodes never attach.
