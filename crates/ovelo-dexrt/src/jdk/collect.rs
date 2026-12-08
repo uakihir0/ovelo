@@ -1683,8 +1683,11 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
                 V::I32(4) => i32v(ka).cmp(&i32v(kb)) as i32,
                 V::I32(5) => i64v(ka).cmp(&i64v(kb)) as i32,
                 _ => {
-                    let x = f64v(ka);
-                    let y = f64v(kb);
+                    // Dalvik return-wide carries raw double bits in I64;
+                    // interpreting them as an integer-valued f64 reverses
+                    // negative key ordering.
+                    let x = match ka { V::I64(bits) => f64::from_bits(bits as u64), v => f64v(v) };
+                    let y = match kb { V::I64(bits) => f64::from_bits(bits as u64), v => f64v(v) };
                     if x.is_nan() || y.is_nan() {
                         (x.is_nan() as i32) - (y.is_nan() as i32)
                     } else if x < y {
@@ -1723,9 +1726,17 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
     Ok(Some(primary))
 }
 
-fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
+pub(crate) fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
     if let Some(out) = host_comparator_cmp(vm, cmp, a, b)? {
         return Ok(out);
+    }
+    // Host Collators implement compare in the jdk text surface rather
+    // than through a dex virtual method or a comparator slot.
+    let cls = class_of(vm, V::Ref(cmp));
+    if cls == "Ljava/text/Collator;" || cls == "Ljava/text/RuleBasedCollator;" {
+        if let Ok(Some(Some(v))) = crate::jdk::call(vm, &cls, "compare", "", &[V::Ref(cmp), a, b]) {
+            return Ok(i32v(v));
+        }
     }
     match vm.call_virtual_rt(cmp, "compare", &[a, b])? {
         Some(v) => Ok(i32v(v)),
@@ -4604,14 +4615,12 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                         for i in 1..slice.len() {
                             let mut j = i;
                             while j > 0 {
-                                let ord = vm
-                                    .call_virtual_rt(
-                                        comparator,
-                                        "compare",
-                                        &[slice[j - 1], slice[j]],
-                                    )?
-                                    .map(i32v)
-                                    .unwrap_or(0);
+                                let ord = comparator_dispatch(
+                                    vm,
+                                    comparator,
+                                    slice[j - 1],
+                                    slice[j],
+                                )?;
                                 if ord <= 0 {
                                     break;
                                 }

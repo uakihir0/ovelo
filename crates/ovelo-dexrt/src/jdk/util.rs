@@ -911,9 +911,9 @@ pub(crate) fn call(
                                         if err.is_some() {
                                             return std::cmp::Ordering::Equal;
                                         }
-                                        match vm.call_virtual_rt(ch, "compare", &[*x, *y]) {
-                                            Ok(Some(v)) => {
-                                                let s = i64num(v).signum();
+                                        match collect::comparator_dispatch(vm, ch, *x, *y) {
+                                            Ok(v) => {
+                                                let s = v.signum();
                                                 match s.cmp(&0) {
                                                     std::cmp::Ordering::Less => std::cmp::Ordering::Less,
                                                     std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
@@ -974,10 +974,7 @@ pub(crate) fn call(
                                         Some(cur) => {
                                             let c = match cmp {
                                                 Some(V::Ref(ch)) if ch != 0 => {
-                                                    match vm.call_virtual_rt(ch, "compare", &[cur, item])? {
-                                                        Some(v) => i64num(v).signum() as i32,
-                                                        None => 0,
-                                                    }
+                                                    collect::comparator_dispatch(vm, ch, cur, item)?.signum()
                                                 }
                                                 _ => collect::natural_cmp(vm, cur, item),
                                             };
