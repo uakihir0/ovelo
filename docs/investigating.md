@@ -1522,3 +1522,24 @@ marathon-end signal. NOTE: identical captures could also mean a livelock
 (re-measure ping-pong risk: wrap now measures smaller, frames change,
 re-drive). Distinguisher: if the marathon is finite construction, the
 dump eventually consumes; if livelock, never.
+
+## cont.708 — mNonConfig NPE confirmed present post-opt2/post-wrap-fix; fragments attach anyway
+
+kp711: `callback onStart/onResume crashed: NPE null receiver calling
+FragmentManagerViewModel.setIsStateSaved` STILL occurs post-opt2 — the
+timing-change-doesn't-fix-it answer. Yet the entry screen renders
+structurally correct anyway, so fragments DO attach despite the crashed
+lifecycle callback (the crash is in noteStateNotSaved during onStart —
+after the fragment commits have already run, or the commit path is
+independent). Open questions for the next window, in order:
+(1) does value population depend on the crashed lifecycle completing —
+i.e. is the blank-values leaf DOWNSTREAM of this NPE? (population
+coroutine may be launched from onResume which crashed), (2) the
+ViewModelStore chain root cause (mViewModel null in the FragmentManager)
+per cont.693-694: getInstance completes but mNonConfig never assigned —
+dex HashMap interception suspect, key equality already exonerated —
+cheapest next probe: a unit test driving the host-intercepted HashMap
+put/get roundtrip through the dex path with string keys, then the exact
+androidx ViewModelStore sequence. NOTE: EntryActivity does NOT crash —
+the NPE hits MainCredentialActivity/group activity callbacks (check
+which), so population impact is uncertain.
