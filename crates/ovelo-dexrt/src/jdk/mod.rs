@@ -2753,7 +2753,14 @@ pub(crate) fn call(
     // of the return type, which matches the dominant annotation
     // defaults (priority=0, sticky=false). Platform and java.util
     // classes are excluded so Map-state host collections never match.
-    if !class.starts_with("Ljava/") && !class.starts_with("Landroid/") {
+    // org.json objects are also Host::Map-shaped but have REAL host
+    // implementations in io.rs — the mirror fallback stubbed every no-arg
+    // method on them (length()=0, toString()=null), which is what produced
+    // countaway's empty backup writes. Exclude the org.json family.
+    if !class.starts_with("Ljava/")
+        && !class.starts_with("Landroid/")
+        && !class.starts_with("Lorg/json/")
+    {
         if let Some(V::Ref(h)) = args.first().copied() {
             let hit = match vm.heap.get(h) {
                 Some(Obj::Host {

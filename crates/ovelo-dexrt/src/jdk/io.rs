@@ -6296,7 +6296,12 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             if let Some((desc, inner)) = boxed {
                 v = host(vm, desc, HostState::Slot(inner));
             }
+            let before = map_len(vm, h);
             map_put(vm, h, args[1], v);
+            let after = map_len(vm, h);
+            if std::env::var("OVELO_JSONDBG").is_ok() {
+                eprintln!("[jsondbg] put h={h} len {before}->{after}");
+            }
             Some(V::Ref(h))
         }
         "get" | "opt" => match map_get(vm, h, args[1]) {
@@ -6378,7 +6383,12 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             ))
         }
         "remove" => Some(map_remove(vm, h, args[1]).unwrap_or(V::Ref(0))),
-        "length" => Some(V::I32(map_len(vm, h) as i32)),
+        "length" => {
+            if std::env::var("OVELO_JSONDBG").is_ok() {
+                eprintln!("[jsondbg] length arm reached h={h} maplen={}", map_len(vm, h));
+            }
+            Some(V::I32(map_len(vm, h) as i32))
+        }
         "keys" => {
             let ks: Vec<V> = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -15556,6 +15566,67 @@ mod json_escape_tests {
             .expect("getString");
         let text = sv(&vm, v).unwrap_or_default();
         assert_eq!(text, "Aé\u{1F600}\u{8}\u{c}");
+    }
+
+    #[test]
+    fn json_put_tostring_roundtrip_nested() {
+        // countaway's backup-config write produced an empty string in the
+        // app — pin the host-side contract: primitive puts, nested objects
+        // and arrays must serialize back out through toString.
+        let mut vm = test_vm();
+        let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let kver = jstr(&mut vm, "version");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "put",
+            "(Ljava/lang/String;I)Lorg/json/JSONObject;",
+            &[obj, kver, V::I32(1)],
+        );
+        let kname = jstr(&mut vm, "name");
+        let vname = jstr(&mut vm, "backup");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "put",
+            "(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;",
+            &[obj, kname, vname],
+        );
+        let nested = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let kk = jstr(&mut vm, "enabled");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "put",
+            "(Ljava/lang/String;Z)Lorg/json/JSONObject;",
+            &[nested, kk, V::I32(1)],
+        );
+        let knest = jstr(&mut vm, "config");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "put",
+            "(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;",
+            &[obj, knest, nested],
+        );
+        let out = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "toString", "", &[obj])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("toString");
+        let text = sv(&vm, out).unwrap_or_default();
+        assert!(
+            text.contains("\"version\":1"),
+            "missing version in {text}"
+        );
+        assert!(
+            text.contains("\"name\":\"backup\""),
+            "missing name in {text}"
+        );
+        assert!(
+            text.contains("\"enabled\":true"),
+            "missing nested boolean in {text}"
+        );
     }
 }
 

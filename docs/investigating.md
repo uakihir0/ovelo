@@ -1701,3 +1701,21 @@ a kotlin object instance whose init silently failed earlier, or a runtime
 bug in static/instance field init order. Repro: fresh-boot countaway, real
 clicks Add event (x+90,y+625) -> title field (x+180,y+290), type, Save
 (x+180,y+665); countaways.json stays 0 bytes.
+
+## cont.717 — org.json mirror-shadowing ROOT CAUSE fixed: countaway saves and persists
+
+The countaway 0-byte save was NOT a coroutine leaf: the annotation-mirror
+pre-fanout fallback in jdk/mod.rs (`!class.starts_with("Ljava/") &&
+!class.starts_with("Landroid/")` + receiver Host::Map-shaped + no-arg
+method) returned stub_ret for EVERY parameterless method on org.json
+objects — length()=0, toString()=null, keys()=null — because JSONObject
+and JSONArray are exactly Host::Map-shaped. The dispatch never reached
+io.rs's json_obj at all (proven by instrumentation: put landed entries in
+the map but length read 0 through the mirror trap). Any app serializing
+through org.json wrote empty strings. Fixed by excluding Lorg/json/ from
+the mirror gate; regression test json_put_tostring_roundtrip_nested pins
+the roundtrip including nested objects and boolean boxing. End-to-end
+proof: real-click chain (Add event -> type TestEvent -> Save) writes 255
+bytes of valid JSON to countaways.json, and a cold restart renders the
+TestEvent card with countdown badge. Impact: every org.json user —
+backup/config/sync code in a large fraction of the store.
