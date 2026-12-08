@@ -264,6 +264,32 @@ const P_LP: u32 = 0xFFFD_FFF9;
 /// AOSP RelativeLayout). Programmatic rules never become XML attrs —
 /// without storing them the resolver sees only inflated rules.
 const P_RULE_BASE: u32 = 0xFFFD_F000;
+
+// OVELO_GENDBG: per-callsite view_gen bump counters — the perf audit
+// (cont.673) needs to know which mutation path storms the generation
+// counter and forces re-materialize/re-layout churn.
+pub static GEN_BUMPS: [std::sync::atomic::AtomicU32; 16] =
+    [const { std::sync::atomic::AtomicU32::new(0) }; 16];
+
+#[inline]
+pub fn gen_bump(vm: &mut Vm, site: usize) {
+    vm.view_gen = vm.view_gen.wrapping_add(1);
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("OVELO_GENDBG").is_some()) {
+        GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut counts = [0u32; 16];
+        let mut total = 0u32;
+        for (i, c) in GEN_BUMPS.iter().enumerate() {
+            counts[i] = c.load(std::sync::atomic::Ordering::Relaxed);
+            total += counts[i];
+        }
+        if total % 2000 < 12 {
+            // Bumps spread across sites would never trip a per-site
+            // threshold, so report on the aggregate crossing instead.
+            eprintln!("[gendbg] total~{total} view_gen={} totals={counts:?}", vm.view_gen);
+        }
+    }
+}
 /// AOSP verb index for each XML rule attr name.
 fn rel_rule_verb(name: &str) -> Option<u32> {
     Some(match name {
@@ -368,6 +394,7 @@ pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
+const P_MEAS_SETDIM: u32 = 0xFFFD_FFE8;
 // Set only by setMeasuredDimension: distinguishes a genuine dex measurement
 // from the measure-entry raw-spec preseed, so the collapse dampener never
 // treats the preseed as real content evidence (kp485 MaterialToolbar: the
@@ -1419,7 +1446,7 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
         // Layout passes are gated on view_gen; without this a dex-side
         // requestLayout (e.g. RecyclerView adapter data change) would only
         // be picked up by the slow periodic pass, leaving stale content.
-        vm.view_gen = vm.view_gen.wrapping_add(1);
+        gen_bump(vm, 1);
     }
 }
 
@@ -3186,7 +3213,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     if is_expandable_list_view(vm, view) {
         refresh_expandable_adapter_view(vm, view, adapter, row_list);
         mark_layout_requested(vm, view);
-        vm.view_gen = vm.view_gen.wrapping_add(1);
+        gen_bump(vm, 2);
         update_adapter_empty_state(vm, view);
         return;
     }
@@ -3349,7 +3376,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         }
     }
     mark_layout_requested(vm, view);
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 3);
     update_adapter_empty_state(vm, view);
 }
 
@@ -3398,6 +3425,35 @@ fn new_window_attributes(vm: &mut Vm) -> V {
     attrs
 }
 
+// OVELO_BUILTINDBG: per-name call frequency histogram — cont.676 showed
+// ~40% of hot-thread time inside host view methods; this names them.
+static BUILTIN_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub(crate) fn builtin_histogram_tick(class: &str, name: &str) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("OVELO_BUILTINDBG").is_some()) {
+        return;
+    }
+    use std::sync::{Mutex, OnceLock};
+    static MAP: OnceLock<Mutex<hashbrown::HashMap<(String, String), u32>>> = OnceLock::new();
+    let map = MAP.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
+    let total = BUILTIN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if let Ok(mut m) = map.try_lock() {
+        *m.entry((class.to_string(), name.to_string())).or_insert(0) += 1;
+        if total % 20000 == 0 {
+            let mut v: Vec<_> = m.iter().map(|(k, n)| (*n, k.clone())).collect();
+            v.sort();
+            v.reverse();
+            let top: Vec<String> = v
+                .iter()
+                .take(10)
+                .map(|(n, (c, nm))| format!("{c}::{nm}x{n}"))
+                .collect();
+            eprintln!("[builtindbg] total={total} top: {}", top.join(" "));
+        }
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -3405,6 +3461,7 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    builtin_histogram_tick(class, name);
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -3967,7 +4024,7 @@ pub(crate) fn call(
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
                     mark_layout_requested(vm, this);
-                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                    gen_bump(vm, 4);
                 }
             }
             Some(None)
@@ -4019,7 +4076,7 @@ pub(crate) fn call(
             // Adapter data mutation is a view-tree mutation. Without a
             // generation bump the CLI cannot tell it apart from an idle
             // frame and a refreshed list waits for the slow catch-all.
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 5);
             if crate::dbg_flag("OVELO_ADAPTERDBG") {
                 eprintln!("[adapterdbg] h{this} {class} {name} tracked={tracked}");
             }
@@ -7369,6 +7426,7 @@ pub(crate) fn call(
             }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
+                pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
                 dex_ran = true;
                 let r = vm.call_virtual_rt(
                     this,
@@ -7379,6 +7437,21 @@ pub(crate) fn call(
                     ],
                 );
                 pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                // Silent-corruption detector: a dex measure that returns
+                // cleanly but NEVER called setMeasuredDimension leaves the
+                // raw-spec preseed standing as the measured dim — full-height
+                // inflation of every wrap_content container (fossify vr
+                // cont.613). AOSP throws IllegalStateException here; surfacing
+                // it beats silent corruption, and the offending class name is
+                // the exact divergence site.
+                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1) {
+                    if crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some() {
+                        eprintln!(
+                            "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
+                            class_of(vm, V::Ref(this))
+                        );
+                    }
+                }
                 // A dex measure that aborts mid-way (unsupported text/span
                 // call inside TextView.onMeasure) never reaches
                 // setMeasuredDimension — the height stays zero and the
@@ -7529,6 +7602,7 @@ pub(crate) fn call(
             Some(None)
         }
         "setMeasuredDimension" => {
+            pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
             // AOSP masks the stored dims to MEASURED_SIZE_MASK
             // (0x00FF_FFFF); the state bits ride the AndState variant.
             if crate::dbg_flag("OVELO_MEASDBG") {
@@ -7712,6 +7786,7 @@ pub(crate) fn call(
                 let h = resolve_size(0, vint(args.get(2)), false) & 0x00FF_FFFF;
                 pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                 pseudo_set(vm, this, P_MEAS_H, V::I32(h));
+                pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
             } else {
                 group_measure_fallback(vm, this, vint(args.get(1)), vint(args.get(2)));
             }
@@ -12462,7 +12537,25 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         } else {
             (0, 0)
         };
-        measure_child(vm, this, ch, pw, w_used, ph, h_used, true);
+        // AOSP scrolling containers measure the child with UNSPECIFIED
+        // on the scroll axis so content can exceed the viewport —
+        // feeding the bounded parent spec instead squeezes the child to
+        // the viewport and breaks the wrap-content accounting of the
+        // whole chain (fossify vr TabLayout -> HorizontalScrollView
+        // super-chain leaf, cont.619).
+        let scroll_h = vm.extends_named(&class_of(vm, V::Ref(this)), "HorizontalScrollView")
+            || class_of(vm, V::Ref(this)).contains("HorizontalScrollView");
+        let scroll_v = vm.extends_named(&class_of(vm, V::Ref(this)), "ScrollView")
+            && !scroll_h
+            || class_of(vm, V::Ref(this)).contains("ScrollView") && !scroll_h;
+        let (cpw, cph) = if scroll_h {
+            (0, ph) // width UNSPECIFIED (mode 0)
+        } else if scroll_v {
+            (pw, 0) // height UNSPECIFIED
+        } else {
+            (pw, ph)
+        };
+        measure_child(vm, this, ch, cpw, w_used, cph, h_used, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the
@@ -12725,6 +12818,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // negative would read back as ~16M px.
     pseudo_set(vm, this, P_MEAS_W, V::I32(self_w));
     pseudo_set(vm, this, P_MEAS_H, V::I32(self_h));
+    pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
     // AOSP ViewGroup#measureMatchParentChildren: under a non-EXACTLY
     // parent spec a match_parent child measures UNSPEC/0 first, then
     // gets a second pass at EXACTLY(resolved - padding - margins).
@@ -13477,7 +13571,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         // the viewport and the list looks empty.
         let old = if old > max_y {
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(max_y));
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 6);
             max_y
         } else {
             old
@@ -13505,7 +13599,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 };
                 if new != old {
                     pseudo_set(vm, this, P_SCROLL_Y, V::I32(new));
-                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                    gen_bump(vm, 7);
                 }
             }
         }
@@ -17491,7 +17585,7 @@ fn view_animator_sync(vm: &mut Vm, h: u32) {
         mark_layout_requested(vm, ch);
     }
     mark_layout_requested(vm, h);
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 8);
 }
 
 fn remove_adopted_roots(vm: &mut Vm, h: u32, depth: u32) {
@@ -17577,7 +17671,7 @@ pub(crate) fn attach_at(
     // later child attach went unnoticed and the container was never
     // re-measured — flashlight's root container measured before its
     // children inflated and stayed empty forever.
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 9);
     if let V::Ref(ch) = child {
         // inflate_res registers every inflated root in view_roots so
         // findViewById can reach unattached trees. Once the view gains a
@@ -17597,6 +17691,7 @@ pub(crate) fn attach_at(
             Some(Obj::Array { data, .. }) => data.iter().position(|&c| value_eq(vm, c, child)),
             _ => None,
         };
+        gen_bump(vm, 10);
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
             if let Some(old) = old {
                 data.remove(old);
@@ -17608,7 +17703,6 @@ pub(crate) fn attach_at(
             // The child list lives in a backing array, not in a pseudo
             // field on the view, so this structural mutation otherwise
             // escapes view_gen when layout-request bits were already set.
-            vm.view_gen = vm.view_gen.wrapping_add(1);
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 let dump: Vec<String> = data
                     .iter()
@@ -17829,7 +17923,7 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
     if let Some(i) = pos {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
             data.remove(i);
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 11);
         }
         mark_layout_requested(vm, parent);
         if is_view_animator(vm, parent) {

@@ -17822,3 +17822,263 @@ continue — matching everything observed: no error, no measure, garbage
 reads, early completion). VERIFY: does a yl2 instance ever appear as
 measure receiver or in measureChild lines? If never — invoke-resolution
 leaf confirmed, target the resolver for obfuscated override chains.
+
+### cont.617 — silent-divergence detector built (P_MEAS_SETDIM tracking, committed); after legitimizing the host leaf the detector reads ZERO — measure chains formally complete, so the corruption happens INSIDE the dex interior and is swallowed
+Infrastructure added: per-measure tracking flag — dex measure entries
+clear it, every legitimate dim-write path (setMeasuredDimension arm,
+host View.onMeasure leaf, group_measure_fallback) sets it; a completing
+measure that never sets it logs NO-SETDIM with the class. First run
+showed ContentFrameLayout 46x/cm2/yl2/TabLayout/MySearchMenu — but after
+teaching the host leaf+fallback to set the flag, ZERO hits remain: the
+chains all formally complete through legitimate paths. YET the heights
+stay inflated. Combined with cont.616 (the interior ran getChildAt but
+never measured children) the refined conclusion: the dex interior
+either (a) takes a wrong branch because the values it reads are wrong
+(getChildCount/lp/state reads returning garbage — NOT an exception, a
+wrong data leaf — consistent with everything, including zero detector
+hits), or (b) hits an exception that the VM machinery swallows so
+completely the method appears to return normally — test with
+OVELO_TRACE_THROW next boot grepping for throws whose frames include
+onMeasure. Data-leaf candidates to verify first (cheapest): the
+measureChildWithMargins dispatch evidence exists (vr-err.log) — so
+SOME containers do measure children — compare which: ContentFrameLayout
+works (35 dex-chain invocations!), so the machinery is fine in general
+— the leaf is specific to the fossify/material class families. The
+discriminating experiment for (a): instrument what getChildCount
+RETURNS inside these measure passes (host arm print) — if the count is
+0 or 1 where tabs exist, the measure loop legitimately-but-wrongly
+skips measuring — a CHILD-REGISTRATION leaf (children never registered
+into the dex-side child list even though host-side attach happened —
+THE bridge leaf: host attach and dex child-list desync).
+
+### cont.618 — data/bridge leaf EXCLUDED: child lists correct (yl2 strip getChildCount -> 3 consistently, 252 hits; TabLayout -> 1 correct) yet measure loop never consumes them
+Counts are right, children registered — the loop should iterate but
+never measures any child. Since the interior never even CALLS
+getChildCount during the measure pass, the dex measure logic diverges
+before its child loop — the measure pass takes a different branch than
+real AOSP. Reframed leaf candidates: (1) the dex measure reads some
+state field (mMeasureSpec-cache/force-layout flags/lp object) whose
+wrong value reroutes it around the measure loop — a FIELD-VALUE leaf,
+visible only by tracing the branch inputs inside that exact method;
+(2) silent mid-method abort after all — the getChildAt calls happen
+inside a different frame than the measure loop (e.g. they belong to
+the super chain and the actual measure loop never entered). Decisive
+cheap discriminator: correlate the timing — the interior trace's
+getChildAt calls both read index 0 with NO count call in between — in
+real measure logic the strip measure comes first — so these reads may
+not even be part of the child loop. TRUE NEXT STEP (different in kind,
+not more probing): disassemble the actual dex bytecode of the
+obfuscated TabLayout measure chain (yl2/cm2/a72 and the material
+TabLayout) — dex bytecode is available in the apk — read exactly which
+fields/methods the loop consumes. Static bytecode reading beats
+another probe round; the loop inputs become visible without tracer
+artifacts. tools/dexdump-ish infrastructure may already exist
+(check tools/).
+
+### cont.619 — BYTECODE-LEVEL DECODE: TabLayout.onMeasure interior is FAITHFUL — the divergence is the super chain resolving to the HOST fallback because HorizontalScrollView is a platform class
+disasmq on the real dex (/tmp/vrdex/classes.dex — extraction tooling
+noted: python zipfile scan of ~/.ovelo/store/apks for the marker
+bytes): the two getChildAt(0) calls match bytecode offsets 003a/0068
+EXACTLY — the method executes faithfully through invoke-super
+HorizontalScrollView.onMeasure (005f) and beyond. NO interior abort —
+the silent-divergence hypothesis family is dead. THE LEAF REFRAMED,
+final form: HorizontalScrollView is a PLATFORM class (no dex) — the
+super call resolves to the host group_measure_fallback instead of real
+HorizontalScrollView measure logic. AOSP HorizontalScrollView measure
+has specific child-measurement semantics (measure child with
+widthUNSPECIFIED/height-AT_MOST-first passes, exact accounting) that
+the generic host fallback does not implement — the strip (yl2) gets
+generically measured with wrong specs, its own dex measure computes
+from wrong inputs, and the height distribution collapses upward. The
+host leaf then fills remaining offers. FIX DIRECTION (concrete,
+host-side, testable): implement HorizontalScrollView/FrameLayout
+measure semantics in the host fallback per AOSP: for a
+HorizontalScrollView-chain class, measure the child with
+MeasureSpec.UNSPECIFIED width when filling viewport is off and height
+per the scrollview rules, then take max(content, spec) per
+resolveSize. Failing-first dexrt test: a HorizontalScrollView subclass
+chain measure with wrap_content child under AT_MOST — assert child
+measured at content height and parent at content not full-offer.
+Verify the same leaf family for vertical LinearLayout chains —
+explains why only SOME app layouts collapse (those whose containers
+bottom out at platform scrolling/layout classes with specific measure
+logic the fallback approximates).
+
+### cont.620 — scroll-aware measure fix landed (AOSP-faithful regardless) but capture pixel-identical — fourth mechanism experiment excluded; the failing chain does not flow through group_measure_fallback for these classes
+AOSP UNSPECIFIED scroll-axis child measurement implemented in the
+fallback (correct on its own merits, kept). No visual change — the
+affected measure chains must reach their dims through a different path
+(dex-side measure machinery or the preseed/direct-write path), not the
+host fallback. FOUR mechanism-level fixes now excluded by experiment.
+Honest reassessment: the remaining unexplored concrete lead is the
+resolveSize semantics at the END of dex measure chains — the bytecode
+post-super logic (cont.619 offsets 0062+) adjusts dims from the
+STRIP's measured height — if the strip measures full-height through
+any path, inflation propagates regardless of everything upstream. The
+strip (yl2) measure chain is the next bytecode read — same tooling
+(disasmq /tmp/vrdex/classes.dex Lyl2 onMeasure). Pattern note for the
+methodology: four consecutive no-op experiments mean the model is
+wrong at a deeper level than any single mechanism — the bytecode-first
+approach (reading exactly what the dex computes) is the only reliable
+path forward, probes have hit their information limit.
+
+### cont.621 — MAJOR PIVOT: yl2/cm2 are NOT views at all — plain Kotlin data classes extending Object — yet the runtime drives View/ViewGroup methods on their instances. Dex verification makes this impossible in valid bytecode: the objects receiving view calls are the WRONG OBJECTS
+Bytecode facts: Lyl2 extends Lk5 extends Object; k5 is a data class
+(equals/hashCode/toString only). cm2 extends ee2 extends Object
+similarly. Dex type verification guarantees an invoke-virtual on
+ViewGroup methods can only target ViewGroup subtypes — so when the
+runtime's traces show getChildCount/getMeasuredWidth/onDraw on yl2
+receivers, the register must hold an object the dex never intended:
+a field-read or method-return resolution upstream put the WRONG object
+there. THE LEAF FAMILY REFRAMES AGAIN, final form: object-identity
+confusion in dex field/method resolution — not measure logic at all.
+The entire measure-inflation evidence chain re-reads consistently:
+the "measure interior" traced on these receivers was never real measure
+logic — it was view machinery accidentally operating on data objects.
+NEXT (concrete): pick one concrete yl2 instance in a boot, find the
+first invoke that produced it (methdbg addView/getChildAt traces show
+where it surfaced), and audit the field/return resolution at that exact
+site. A cheap high-signal check: does dbg_class_of report match the
+object's allocation class — instrument one allocation site. NOTE: this
+also explains why tracer analysis kept contradicting itself — the
+objects being traced are not the objects the logic intended; EVERY
+measure-focused hypothesis was downstream noise of identity confusion.
+The methodology lesson (fifth): verify object-identity sanity before
+analyzing behavior on the object.
+
+### cont.622 — yl2 IS COMPOSE MACHINERY (FocusRequesterElement disassembly) — the object-identity confusion is compose objects being driven through classic-view machinery
+yl2.i disassembles to compose internals
+(androidx/compose/ui/focus/FocusRequesterElement, tv1/td3). cm2/ee2
+likely similar. Modern fossify apps are Compose-based — the entire
+"fossify vr is a classic-view pager app" framing needs revision: the
+app is hybrid/compose. THE KEY QUESTION reframed: how do compose
+objects end up receiving ViewGroup.addView/getChildCount/onMeasure
+calls in the runtime traces? In valid dex that's type-impossible, so
+the runtime must be misrouting: candidate mechanisms (a) name-based
+duck-typed invoke fallback — a missing exact-descriptor resolution
+falling back to same-name methods on unrelated classes; (b) host
+materialization assigning view pseudos/roles to compose objects that
+land in the interop path (compose delegate-holders bridging into
+classic containers — the ViewFactoryHolder/viewinterop comments in
+guest.rs show this bridge exists); (c) correct-by-design interop: the
+compose hierarchy DOES bridge into the classic tree through holders,
+and the yl2/cm2 appearances are the interop layer working as intended
+— in which case the empty content is COMPOSE-NOT-COMPOSING (the
+composition leaf family — same root as the K-9/coroutine issues!) and
+the entire measure investigation was chasing the interop's correct
+behavior. DISCRIMINATOR: check whether the ACTUAL content is compose —
+dump the apk for AndroidComposeView/compose-ui usage in the vr layout
+path and check whether a Composition ever runs in the vr boot (cimpl
+traces / GapComposer matchers exist). If compose never composes, THIS
+IS THE SAME ROOT LEAF as the coroutine-resume starvation — unifying
+the vr gate failure with item (2) of the kicker list into ONE fix.
+
+### cont.623 — identity confusion PROVEN REAL inside the runtime: `yl2.onMeasure` executes in traces yet the unique Lyl2; dex class declares only method `i` — no onMeasure exists
+Verified: exactly ONE yl2 descriptor in the dex (the compose data
+class), yet the runtime traces `yl2;.onMeasure recv=h2419` twice plus
+hundreds of View/ViewGroup method invocations on the same receiver.
+Since dex verification makes cross-type invokes impossible, the
+runtime itself must be either (a) mis-attributing the receiver class
+(dbg_class_of reading the wrong class_idx — a host/dex object model
+confusion), or (b) mis-resolving invoke owners (the printed owner
+class is the static resolution class, not the receiver's). reread of
+the methdbg format: `[methdbg] {class}.{method} recv=h{N}:{class}` —
+the first class is the method-owner from the dex instruction, the
+recv class from dbg_class_of. `yl2;.onMeasure recv=h2419:Lyl2` — hmm —
+if BOTH are yl2 consistently, the dispatch genuinely resolved a
+nonexistent method — evidence of the resolver inventing methods on
+wrong receivers, OR the dex instruction's owner index decoding is
+misaligned (wrong method_idx resolution — string-dex pool confusion).
+NEXT (concrete, cheap): instrument the invoke resolution to print the
+resolved method's declaring class vs the instruction owner when they
+disagree for these receivers; and sanity-dump what method index the
+`yl2.onMeasure` call site actually references (findcallers example
+tool exists). ALSO testable hypothesis: method_idx pools across
+multi-dex... single dex here — but string/type/method index alignment
+bugs in the parser would produce exactly this shape of confusion
+(wrong names on everything, seemingly impossible dispatches) — verify
+by comparing the runtime's decoded method owner for a known call site
+against the disasmq read of the same bytecode offset.
+
+### cont.624 — tracer-artifact triage (kicker critique): methdbg prints the STATIC method-reference owner+name from the instruction's method_idx (method_sig(midx)), NOT the resolved implementation — so `yl2;.onMeasure` means the dex literally contains a method reference Lyl2;.onMeasure
+Only ONE dex loads for the vr boot ("dexes 1 verified") — cross-dex
+name collision impossible. Dex magic is standard 038 (not cdex). The
+valid-dex argument: ART verification requires the receiver of
+invoke-virtual Lyl2;.onMeasure to be yl2-assignable and resolution to
+succeed — yet the parsed class data for Lyl2; shows a single method
+`i` and NO constructor (impossible for an instantiable class) — so
+EITHER the dex parser's class_data decoding is misaligned for these
+classes (making ALL my bytecode-level conclusions about yl2/cm2
+suspect — including the "compose data class" identification itself),
+or the runtime's method_idx decoding mislabels. CRITICAL CORRECTION:
+the cont.621-623 "identity confusion" chain rests on trusting the
+parse for class structure while distrusting it for method references
+— inconsistent. Both reads come from the same parser; either both are
+right (impossible — they contradict) or the parser has a systematic
+misalignment for some class-data entries. NEXT (decisive, cheap):
+independent python re-parse of the Lyl2; class_def (uleb128
+class_data_off walk) — if python agrees with the rust parse, the dex
+genuinely has a degenerate yl2 and the runtime method_idx decode is
+the artifact; if python disagrees (yl2 has constructors and a view
+superclass), the rust dex parser has a class_data misalignment bug —
+which would ALSO explain years of subtle misbehavior and would be a
+far bigger find than the vr layout issue. This check is the first
+thing next segment — everything else is downstream noise until the
+parser is validated.
+
+### cont.625 — TRACER ARTIFACT CONFIRMED by independent python re-parse: the dex contains NO method reference Lyl2;.onMeasure (python and rust parses AGREE: yl2 has only virtual method `i`, no constructor) — yet methdbg prints `yl2;.onMeasure recv=h2419` with the measure-spec constant as a1
+The kicker critique was correct: the identity-confusion branch
+(cont.621-623) is an artifact and is CLOSED. The mislabel mechanism:
+methdbg lives in the invoke path which includes HOST-DRIVEN synthetic
+virtual calls — when the host measure driver invokes onMeasure BY NAME
+on an object it believes is a view, the synthesized midx resolves the
+owner as the receiver's own class, printing a method reference that
+does not exist in the dex. What this ESTABLISHES positively: (1) the
+host genuinely treats h2419 (a yl2 instance) as a view in the measure
+tree — the object IS in the view hierarchy regardless of labeling;
+(2) so the question reverts to how a yl2 instance entered the view
+tree — the addView lines may be genuine dex invokes or the same
+artifact class, undetermined; (3) the yl2=compose-data-class reading
+is now parse-confirmed (both parsers agree on structure; the `.i`
+disassembly content showed compose FocusRequesterElement internals).
+OPEN decisive question: is dbg_class_of attribution correct for these
+handles — if h2419 is actually a host-materialized VIEW mis-attributed
+to a dex class, the whole mystery dissolves into a labeling bug in
+dbg_class_of with zero behavioral consequence, and the real vr defect
+is elsewhere entirely (back to plain measure/layout of genuinely
+classic views). Verify dbg_class_of's handling of Host vs Instance
+objects FIRST next segment before any further hypothesis work. ALSO:
+the negative results in this investigation that depended on methdbg
+absence/presence evidence may need re-examination if the tracer
+mislabels — though presence/absence of lines is unaffected by owner
+mislabeling (the filter matches method NAME which comes from the same
+possibly-wrong decode — names could be wrong too). LESSON (sixth
+methodology trap): tracer evidence can be internally consistent yet
+systematically wrong when the decoding layer is broken — validate the
+decoder against ground truth before building hypothesis chains on it.
+
+### cont.626 — class_of attribution is allocation-grounded (Instance reads class_idx, Host reads stored desc) — so h2419 classed Lyl2 means the heap object genuinely carries the yl2 class. But the parse-confirmed yl2 has NO constructor and zero direct methods — it cannot be instantiated in valid dex — therefore either the Instance class_idx resolution at allocation is misaligned, or the object is Host with a wrong desc
+DECISIVE CHECKLIST for next segment (in order, each cheap):
+1. one probe printing for h2419 whether the heap object is
+   Obj::Instance or Obj::Host (and if Instance, the raw class_idx +
+   what type_desc_of resolves). If Host — find which host
+   materialization path mints views with desc Lyl2 (grep alloc_host
+   callers passing a dex-derived desc — the measure/layout host
+   fallback materialization is the prime suspect: host code creating
+   placeholder view objects for dex classes it cannot instantiate may
+   label them with the dex class desc, making a HOST object wear a dex
+   class name — consistent with everything: view behavior works (host
+   machinery), dex identity is costume).
+2. If Instance — the allocation site is broken: trace which
+   new-instance produced it (the class resolution at new-instance time
+   may map through the merged index space incorrectly for this class).
+EITHER WAY the behavioral core defect for the vr gate is UNCHANGED and
+independent: the fossil classic-view layout positions everything at
+top=0/full-height — cont.605-620 measure evidence stands on host-side
+frame data (not methdbg), and the AOSP-conformant fixes landed are
+correct regardless. The identity question only determines WHETHER the
+strip/pager content objects can execute their dex measure logic at all
+— if they are host-materialized placeholders, their dex measure NEVER
+runs by construction and the empty content is fully explained without
+any further mystery: the fix would be making materialization create
+real dex-backed instances (or proper interop) instead of placeholders.
