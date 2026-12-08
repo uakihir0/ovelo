@@ -1,0 +1,1 @@
+com.bobek.compass at d3405118942cb8a66a527aa7cf92eb70a60d40bb — Compass — full degree ring with tick marks, cardinal letters, 0deg North (no sensor = correct degenerate), blue pointer, Magnetic North label — pixel-perfect custom canvas
