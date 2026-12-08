@@ -11408,6 +11408,22 @@ pub fn set_hint_text(vm: &mut Vm, view: u32, value: V) {
     pseudo_set(vm, view, P_HINT, value);
 }
 
+/// LayoutParams width/height in px-or-sentinel (-1 match, -2 wrap),
+/// for host measure drivers that must respect wrap semantics.
+pub fn view_lp_dims(vm: &Vm, view: u32) -> (i32, i32) {
+    let lp = match pseudo_get(vm, view, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => lp,
+        _ => 0,
+    };
+    let dim = |field: &str, xml: &str| -> i32 {
+        lp_field(vm, lp, field)
+            .and_then(|v| lp_px(vm, v))
+            .or_else(|| attr_find(vm, view, xml).map(|v| len_v(vm, v)))
+            .unwrap_or(-2)
+    };
+    (dim("width", "layout_width"), dim("height", "layout_height"))
+}
+
 /// LayoutParams object currently attached to a view.
 pub fn view_layout_params(vm: &Vm, view: u32) -> Option<u32> {
     match pseudo_get(vm, view, P_LP) {

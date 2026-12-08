@@ -1401,3 +1401,27 @@ MC-EXACT tags any measure_child EXACTLY issue with the lp dims it read,
 RELREM tags the relative_layout_fallback remeasure with rw/rh/kw/dw —
 will pin the exact issuer. Buttons WITH alignParentRight measured
 correctly 24x24 and never got EXACTLY specs in the generic pass.
+
+## cont.705 — ROOT CAUSE FOUND AND FIXED: drive_dex_layout_pass forced EXACTLY on wrap children
+
+EXACTWRAP backtrace tracer caught the issuer red-handed:
+`ovelo_framework::guest::drive_dex_layout_pass::walk` — the host layout
+pass driver recursively walks the view tree and calls `measure` on each
+view DIRECTLY with `MS_EXACTLY | extent` specs for BOTH axes, regardless
+of LayoutParams. The extent derives from the view's own frame. This is
+the entire corruption chain: (1) a wrap_content child gets EXACTLY
+parent-ish extent, (2) the measure preseed+EXACTLY spec means even a
+correct fallback measurement returns the full extent, (3) the inflated
+frame is then fed back as the next pass's drive extent — self-cementing.
+For KeePassDX entry rows the empty spacer container inflated to full row
+width, and the value TextView (anchored RIGHT_OF it by design) was pushed
+off-screen — the weeks-long "field values don't render" defect. FIX:
+walk now selects the spec per axis from the view's lp via the new
+`view_lp_dims` helper — wrap → AT_MOST of the drive extent, match →
+EXACTLY of the extent (preserving the match_parent exactness injection
+that fixed the measure-collapse family), exact px dim → EXACTLY of the
+dim. 331/331 tests pass. kp709 verification probe running with capture.
+NOTE the same walk-driven inflation explains multiple historical
+inflated-measure artifacts (fossify TabLayout 576px, siggen knobs) — the
+fix should generalize; watch for regressions in layouts that depended on
+the over-measurement.

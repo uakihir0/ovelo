@@ -3159,10 +3159,33 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     }
                 }
             }
+            // Respect wrap_content semantics: forcing EXACTLY on a wrap
+            // axis inflates the view to the drive extent and — through the
+            // measure preseed — cements it permanently (KeePassDX entry
+            // rows: the empty wrap spacer container measured full row
+            // width, pushing every field value off-screen right, cont.705).
+            // AOSP only ever hands EXACTLY to match_parent/exact-dim
+            // children; wrap children get AT_MOST of the offer.
+            const MS_AT_MOST: i32 = 2 << 30;
+            let (lpw, lph) = ovelo_dexrt::view_lp_dims(vm, h);
+            let spec_w = if lpw == -2 {
+                MS_AT_MOST | w
+            } else if lpw >= 0 {
+                MS_EXACTLY | lpw
+            } else {
+                MS_EXACTLY | w
+            };
+            let spec_h = if lph == -2 {
+                MS_AT_MOST | hgt
+            } else if lph >= 0 {
+                MS_EXACTLY | lph
+            } else {
+                MS_EXACTLY | hgt
+            };
             if let Err(e) = vm.call_virtual(
                 h,
                 "measure",
-                &[V::I32(MS_EXACTLY | w), V::I32(MS_EXACTLY | hgt)],
+                &[V::I32(spec_w), V::I32(spec_h)],
             ) {
                 if viewdbg() {
                     eprintln!("[viewdbg] measure {} err {e}", info.desc);
