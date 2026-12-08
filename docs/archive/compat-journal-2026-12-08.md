@@ -19099,3 +19099,119 @@ update failing silently (would not explain the subsequent-press
 routing). Next probe: read compose foundation SelectionGestures.kt
 touchSelection first/subsequent discrimination logic and trace the
 discriminating inputs across down events.
+
+cont.725 — correction to cont.724: the first/subsequent routing is
+NOT the leaf. Reading compose foundation SelectionGestures.kt: the
+subsequent-press path ALSO calls observer.onStart(firstDown.position)
+for any non-cancel resolution, and on Timeout (long-press without
+movement) it proceeds to wait for drags with the selection initiated
+at onStart — selection semantics are preserved on this path. The
+trace confirms onStart ran and inside it the manager read the text
+value (getValue$foundation) — then NO selection-mutating method ever
+fired. The leaf is inside the manager's onStart logic, between
+reading the text value and computing the word selection: the
+position-to-text-offset mapping (TextLayoutResult.getOffsetForPosition
+family) or the word-boundary computation silently fails. Note the
+position fed here is the raw firstDown position in the selection
+node's local coordinates — if the coordinate transform into the text
+layout is wrong (cf. cont.714 transform degeneracy), the offset
+mapping lands outside the text and selection aborts without error.
+Next probe: trace TextLayoutResult.getOffsetForPosition /
+getWordBoundary / getLineForOffset / selection-update methods during
+the hold; if getOffsetForPosition never fires, the layout state
+snapshot the manager captures is missing/null; if it fires and
+returns wrong offsets, the transform is the leaf. ALSO noted for the
+record: PointerEvent uptimeMillis comes from the injected
+MotionEvent's event time, which the injection path mints from
+now_ms (view.rs:16106) — timestamps are plausibly correct; the
+clicks-counter routing may still be broken if positions compare
+degenerate (cont.714) but that is now a secondary cosmetic concern.
+
+cont.726 — position-to-offset mapping RUNS during the hold
+(k9-sel5.log): TextLayoutResultProxy.getOffsetForPosition-3MmeM6k
+and MultiParagraph.getOffsetForPosition-k-4lQ0M each fire once,
+plus a healthy surrounding layout-read volume (getLineForOffset
+272+179, getBoundingBox 13, getPathForRange 5 — the latter is
+selection-rendering-adjacent). The mapping chain is not missing.
+The failure is downstream of the offset computation: either the
+mapped offset is wrong (transform still degenerate inside the
+selection node's local frame — cont.714) so the word-boundary
+selection selects nothing or aborts, or the selection commit write
+(the TextFieldValue state update carrying the new selection range)
+never happens or is overwritten. Note getPathForRange firing 5x is
+suggestive — something selection-adjacent renders — yet the capture
+shows no selection highlight. Next probes in order: (a) MTRACERET
+capture of getOffsetForPosition's return value during the hold —
+compare against the expected offset inside "world" (~8-9 for a press
+at x105 in "hello world"); wrong-offset confirms the transform leaf,
+right-offset exonerates mapping entirely and moves the leaf to the
+selection commit path; (b) trace the value-write callback chain
+(TextFieldValue mutation, onValueChange) in the same window.
+
+cont.727 — DECISIVE: position-to-offset mapping is CORRECT —
+getOffsetForPosition returns I32(8) post-hold (k9-sel6.log MTRACERET):
+offset 8 in "hello world" is inside "world" (before 'r'), matching the
+press position exactly — and matching where the caret actually landed
+in the insertion test ("hello woXrld" — X at index 8). Transforms,
+hit-testing, and text-layout mapping are all exonerated end-to-end.
+The selection leaf is now purely in the COMMIT path: the correct
+offset 8 is computed, the word-boundary selection (6-11) should be
+written into the field state, but typing X inserts at the caret
+instead of replacing a selection — the selection state is never
+committed, or is collapsed before the edit. Remaining suspects in
+order: (a) word-boundary computation failing (getWordBoundary
+returning the collapsed offset — the manager then sets an empty
+selection, indistinguishable from no selection); (b) the selection
+state write not reaching composition state (cf. the historic
+write-path defects — but typing writes work, so a selection-specific
+break would be in the manager's update path); (c) the selection
+being set and immediately cleared by the tap/caret-placement logic
+that also processes the same down event (event-sharing ordering
+defect — caret placement overwriting the selection the selection
+observer just set). Next: MTRACE the word-boundary and selection
+mutation chain (getWordBoundary, TextRange, selection update calls
+inside TextFieldSelectionManager) in the hold window.
+
+cont.728 — static read of the manager onStart branch logic narrows
+the leaf to a binary decision (foundation sources): onStart branches
+on `state?.layoutResult?.isPositionOnText(startPoint)` — FALSE takes
+the blank-area path (collapsed caret at the press point, NO word
+selection — exactly the observed behavior); TRUE takes the
+word-selection path via updateSelection(adjustment=Word). The
+isPositionOnText implementation checks x within [getLineLeft,
+getLineRight] of the line for the y — and ovelo's getLineRight
+returns the full layout width (generous), so the x-check should
+pass trivially. Remaining false-producing inputs: (a) the y-to-line
+mapping landing on a phantom line whose x-extent is degenerate;
+(b) translateDecorationToInnerCoordinates returning the position
+untransformed because innerTextFieldCoordinates/decorationBoxCoordinates
+fails its isAttached check — the layout-coordinates graph nodes are
+compose LayoutCoordinates tracked in dex objects; if isAttached is
+false in ovelo's object model the translation silently no-ops and
+all downstream geometry is wrong by the decoration offsets;
+(c) isPositionOnText actually true and the failure inside
+updateSelection's word-boundary logic instead. Also noted:
+getPathForRange fired 5x in the sel5 window — selection-render-
+adjacent calls happen, consistent with a selection being set and
+then cleared/collapsed before the X edit (suspect (c) from cont.727:
+the caret-placement tap logic overwriting the selection).
+
+cont.729 — updateSelection static read: the silent-degradation
+surface is now fully mapped. Two null-collapse points produce
+caret-only behavior with no error: (a) onStart's branch condition
+`state?.layoutResult?.isPositionOnText(startPoint) != true` is true
+whenever state OR layoutResult is null (null != true), forcing the
+blank-area collapsed-caret path; (b) updateSelection itself returns
+TextRange.Zero silently when state?.layoutResult is null. Since the
+sel5 trace showed TextLayoutResultProxy methods firing, a layout
+proxy exists somewhere — but the probe could not attribute whether
+the MANAGER's own state.layoutResult is populated vs some other
+consumer's. The decisive probe (queued behind the running gate
+suite — no concurrent window probes): MTRACERET on isPositionOnText
+plus MTRACE on getTextFieldSelectionLayout/updateSelection during
+the hold — three outcomes discriminate everything: (1) isPositionOnText
+never fires or returns false with correct x-bounds → coordinates
+attachment/translation leaf; (2) returns true but updateSelection
+never fires → state.layoutResult null in the manager; (3) both fire
+but no onValueChange with a non-collapsed selection → word-boundary
+adjustment returns collapsed (selection-layout computation leaf).
