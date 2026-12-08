@@ -1343,6 +1343,27 @@ RelativeLayout containers (cheap, permanent diagnostic value), then
 read the exact resolution path in relative_positions for whichever
 rule combination appears.
 
+## cont.702 — entry values off-screen: ground truth established, measure exonerated in isolation
+
+KeePassDX TextFieldView source (github Kunzisoft/KeePassDX): valueView
+rules are INTENTIONALLY `RIGHT_OF containerView + LEFT_OF showButton +
+BELOW label` where containerView is an EMPTY wrap_content RelativeLayout
+(width ~0 in real Android, so the value effectively starts at parent
+left). kp703 RULEDBG dump confirms ovelo stores exactly these rules
+correctly. The container (e.g. h43766) frames at full row width 312
+instead of ~0 — THAT inflation is the entire bug: value anchored
+RIGHT_OF it lands at x=320, off-screen. ALSO frames are parent-relative
+coordinates (label x=4 inside container x=8). Unit test
+`empty_wrap_relative_layout_measures_small_not_spec_width` PASSES — a
+lone empty wrap RelativeLayout measures correctly small, so the simple
+measure path is exonerated; production divergence must come from context
+(margins, measure ordering, memo, or lp field storage). KEY structural
+find: the `relative` branch of group_measure_fallback contains NO
+measure_child calls — relative_positions reads whatever P_MEAS_W children
+already have. kp705 probe (dump at +400s) prints id/meas/lp per child —
+will pin whether the container's meas width is wrong (measure-in-context
+bug), or meas is small but frame wrong (layout bug), or lp wrong.
+
 ## cont.703 — accordion touch leaf: dex onTouch FIRES, false comes from native midi
 
 Input pipeline fully exonerated for classic custom-view audio apps:

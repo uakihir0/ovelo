@@ -353,9 +353,17 @@ fn rel_verb_attr(verb: u32) -> Option<&'static str> {
 pub fn dump_rel_rules(vm: &Vm, ch: u32) -> String {
     let lp = match pseudo_get(vm, ch, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => lp,
-        _ => return String::new(),
+        _ => 0,
     };
-    let mut out = Vec::new();
+    let id = pint(vm, ch, P_VIEW_ID);
+    let mw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+    let mh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+    let lpw = if lp != 0 { lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)).unwrap_or(-9) } else { -9 };
+    let lph = if lp != 0 { lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)).unwrap_or(-9) } else { -9 };
+    let mut out = vec![format!("id={id} meas={mw}x{mh} lp={lpw}x{lph}")];
+    if lp == 0 {
+        return out.join(" ");
+    }
     for verb in 0..22u32 {
         if let Some(name) = rel_verb_attr(verb) {
             if let Some(v) = pseudo_get(vm, lp, P_RULE_BASE + verb) {
@@ -22780,6 +22788,35 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Regression: an EMPTY wrap_content RelativeLayout inside a
+    // RelativeLayout row must measure to ~padding width, never the full
+    // AT_MOST spec. KeePassDX entry rows anchor the value TextView
+    // RIGHT_OF this empty container — when it inflated to the full row
+    // width, every field value was pushed off-screen right (x=320 in a
+    // 312px row), which is why entry field values never rendered.
+    #[test]
+    fn empty_wrap_relative_layout_measures_small_not_spec_width() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/RelativeLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        let child = vm.alloc_host("Landroid/widget/RelativeLayout;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_IS_GROUP, V::I32(1));
+        let lp = vm.alloc_host("Landroid/widget/RelativeLayout$LayoutParams;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-2));
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-2));
+        crate::jdk::pseudo_set(&mut vm, child, P_LP, V::Ref(lp));
+        attach(&mut vm, parent, V::Ref(child));
+        const EXACTLY: i32 = 1 << 30;
+        measure_child(&mut vm, parent, child, EXACTLY | 312, 0, EXACTLY | 44, 0, true);
+        let mw = pint(&vm, child, P_MEAS_W) & 0x00FF_FFFF;
+        assert!(
+            mw <= 8,
+            "empty wrap container must measure near-zero width, got {mw} (full spec = 312)"
+        );
+    }
 
     // Failing-first regression for the cont.522-524 census fixes:
     // pre-fix each of these fell to the fallthrough — isLaidOut answered
