@@ -2539,3 +2539,18 @@ ReplacementSpan implementation at all (zero hits in dexrt). Full fix =
 span-aware text layout rendering a drawable inline — deferred (minor
 visual defect, significant machinery). Everything else about the title
 text is correct.
+
+## cont.740 — j$.time narrowing update: formatter is NOT empty, digit matching itself fails
+
+TRACE_CALL census (args captured) over wikipedia: the parse machinery
+runs DEEP — 195 hits in format/d.u, 145 format/e.u, temporal/q.b range
+checks (-999999999 year bounds visible) — the formatter chain is
+populated and executes dozens of correct-looking calls per parse. The
+empty-formatter theory is dead; what remains is digit/character matching
+or arithmetic inside the obfuscated parse loop (format/j.c, format/w.g).
+Note Lj$/time/temporal objects allocate as dex objects (only Lj$/util/
+canonicalizes to host). Tracer repro: OVELO_TRACE_CALL='Lj$/time/' — the
+arg capture now shows receiver+args per call. This is interpreter
+opcode-semantics territory — the parse loop is deterministic dex logic
+that computes correctly on real JVMs, so a faithful interpreter executes
+it correctly; any divergence is a runtime bug by construction.
