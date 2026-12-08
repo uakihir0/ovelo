@@ -5822,3 +5822,49 @@ even if onCreate threw mid-way, depending on how the host activity
 machinery handles the exception). If setContentView DOES run, the leaf
 is composition switching (#296 family). This is the closest we have
 ever been to the true root of the entry screen.
+
+## cont.691 — ROOT CAUSE FOUND: FragmentManagerViewModel null — ViewModelStore unimplemented
+
+kp696 smoking gun: EntryActivity's onStart AND onResume crash with
+NPE: "null receiver calling
+Landroidx/fragment/app/FragmentManagerViewModel;.setIsStateSaved(Z)V"
+in chain FragmentManager.noteStateNotSaved → Fragment.noteStateNotSaved.
+In androidx.fragment, noteStateNotSaved calls mViewModel.setIsStateSaved
+— mViewModel is NULL because the per-activity FragmentManagerViewModel
+was never created: it is obtained through the activity's
+ViewModelStore/ViewModelProvider machinery. OVELO'S HOST ACTIVITY
+APPARENTLY LACKS ViewModelStore SUPPORT (getViewModelStore /
+mViewModelStore ifield / ViewModelProvider host plumbing). Every
+fragment-transaction state check NPEs → lifecycle callbacks crash →
+fragments never commit → EMPTY ENTRY SCREEN despite a live activity.
+THE FIX (bounded, concrete): implement ViewModelStore host support —
+(1) audit how getViewModelStore resolves for dex activities
+(jdk/android.rs activity arm + ifield), (2) provide a real per-activity
+ViewModelStore object (host-side map) so ViewModelProvider.get returns
+a real FragmentManagerViewModel instance, (3) the androidx
+ViewModelProvider constructor chain may itself need the
+ViewModelStoreOwner interface satisfied. ALSO note: this same root
+likely explains OTHER fragment-based screens' emptiness — possibly
+including parts of the group screen oddities. HIGH VALUE FIX.
+Regression test: host test that a dex activity's getViewModelStore
+returns non-null and ViewModelProvider can store/retrieve.
+
+## cont.692 — refined: ViewModelStore is pure-dex capable; failure is deeper in the factory/reflection chain
+
+Audit correction to cont.691: there is NO host getViewModelStore
+interception — the androidx ComponentActivity.getViewModelStore runs
+dex-side, lazily creating `new ViewModelStore()` (view.rs:9950 shows
+instantiate_with for ViewModelStore exists). So the store itself
+should work. The null mViewModel must come from the
+ViewModelProvider.get chain: store.get(key) miss → factory.create →
+FragmentManagerViewModel instantiation. androidx FragmentManager uses
+a static FACTORY whose create() typically calls
+`Class.getDeclaredConstructor().newInstance()` — REFLECTION. If host
+reflection (Constructor.newInstance) returns null or throws a
+swallowed exception, mViewModel is never created → the observed NPE.
+NEXT concrete step: probe with OVELO_TRACE_THROW + EXDBG=ViewModelProvider
+or EXDBG=FragmentManagerViewModel to see whether FragmentManagerViewModel.<init>
+EVER runs and whether reflection exceptions are thrown in the factory.
+Then implement whatever reflection surface is missing
+(Constructor.newInstance for dex classes) — check existing support in
+jdk reflection arms first.
