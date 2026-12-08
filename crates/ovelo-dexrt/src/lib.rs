@@ -9067,7 +9067,74 @@ impl Vm {
                                         "?".to_string()
                                     };
                                     let cdesc = args.get(1).map(|v| match v {
-                                        V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
+                                        V::Ref(ch) if *ch != 0 => {
+                                            let cls = self.dbg_class_of(*ch);
+                                            // TextFieldValue args decode packed
+                                            // selection longs inline — write-side
+                                            // vs read-side content discriminates
+                                            // the cont.754 theories.
+                                            if cls.contains("TextFieldValue") {
+                                                if let Some(Obj::Instance { fields, .. }) = self.heap.get(*ch) {
+                                                    let mut longs: Vec<i64> = fields
+                                                        .values()
+                                                        .filter_map(|fv| match fv {
+                                                            V::I64(x) => Some(*x),
+                                                            _ => None,
+                                                        })
+                                                        .collect();
+                                                    longs.sort();
+                                                    let decoded: Vec<String> = longs
+                                                        .iter()
+                                                        .map(|x| {
+                                                            let lo = *x as i32;
+                                                            let hi = (*x >> 32) as i32;
+                                                            format!("{x:#x}=({lo},{hi})")
+                                                        })
+                                                        .collect();
+                                                    // cont.755-756: a write carrying
+                                                    // selection (0,0) into a field state
+                                                    // is the corruption write — capture
+                                                    // the guest frames driving it once.
+                                                    {
+                                                        use std::sync::atomic::{AtomicU32, Ordering};
+                                                        // Arm only after a real RANGE
+                                                        // selection (lo != hi, non-zero)
+                                                        // lands — initial caret writes
+                                                        // are (0,0) noise (cont.756).
+                                                        static ARMED: AtomicU32 = AtomicU32::new(0);
+                                                        let is_range = longs.iter().any(|x| {
+                                                            let lo = *x as i32;
+                                                            let hi = (*x >> 32) as i32;
+                                                            lo != hi && (lo != 0 || hi != 0)
+                                                        });
+                                                        if is_range {
+                                                            ARMED.store(1, Ordering::Relaxed);
+                                                        }
+                                                        if decoded.iter().any(|d| d.starts_with("0x0="))
+                                                            && ARMED.load(Ordering::Relaxed) == 1
+                                                        {
+                                                            static CW: AtomicU32 = AtomicU32::new(0);
+                                                            if CW.fetch_add(1, Ordering::Relaxed) < 2 {
+                                                                let frames: Vec<String> = self
+                                                                    .describe_stack()
+                                                                    .into_iter()
+                                                                    .take(24)
+                                                                    .collect();
+                                                                eprintln!(
+                                                                    "[methdbg] corruptwrite-stack recv=h{recv} {}",
+                                                                    frames.join(" <- ")
+                                                                );
+                                                            }
+                                                        }
+                                                    }
+                                                    format!("h{ch}:TextFieldValue[{}]", decoded.join(","))
+                                                } else {
+                                                    format!("h{ch}:{cls}")
+                                                }
+                                            } else {
+                                                format!("h{ch}:{cls}")
+                                            }
+                                        }
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
                                     // a2/a3 printed for the same filter —
@@ -9536,6 +9603,10 @@ impl Vm {
                 eprintln!("[exec>] {eff} recv={recv} args={av}");
             }
         }
+        let methdbg_ret_recv = match args.first() {
+            Some(V::Ref(rh)) if *rh != 0 => *rh,
+            _ => 0,
+        };
         let invoke_out = (|| {
             // OVELO_SNAPFAST (diagnostic): host-accelerate snapshot-state
             // getValue/setValue with direct-value semantics — bisects whether
@@ -10017,6 +10088,51 @@ impl Vm {
         if let Some(key) = compose_key {
             if let Some(pos) = self.compose_measure_active.iter().rposition(|k| *k == key) {
                 self.compose_measure_active.remove(pos);
+            }
+        }
+        // METHDBG return-value tracer: getValue on snapshot-state receivers
+        // prints the decoded TextFieldValue the read RESOLVED to — the
+        // read-side counterpart of the cont.755 write decode, settling
+        // whether the collapse recomposition's read falls through.
+        if std::env::var("OVELO_METHDBG").is_ok_and(|f| f.split(',').any(|t| t == "getValue")) {
+            if let Ok(ms) = self.method_sig(loc.midx) {
+                if ms.1 == "getValue" {
+                    if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().map(|o| o.clone()) {
+                        if h != 0 && self.dbg_class_of(h).contains("TextFieldValue") {
+                            if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
+                                let mut longs: Vec<i64> = fields
+                                    .values()
+                                    .filter_map(|fv| match fv {
+                                        V::I64(x) => Some(*x),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                longs.sort();
+                                let decoded: Vec<String> = longs
+                                    .iter()
+                                    .map(|x| {
+                                        let lo = *x as i32;
+                                        let hi = (*x >> 32) as i32;
+                                        format!("{x:#x}=({lo},{hi})")
+                                    })
+                                    .collect();
+                                let recv_desc = if methdbg_ret_recv != 0 {
+                                    format!("h{methdbg_ret_recv}")
+                                } else {
+                                    "?".to_string()
+                                };
+                                eprintln!(
+                                    "[methdbg-ret] {}.{} recv={} -> h{}:TextFieldValue[{}]",
+                                    &ms.0[1..ms.0.len().min(90)],
+                                    ms.1,
+                                    recv_desc,
+                                    h,
+                                    decoded.join(",")
+                                );
+                            }
+                        }
+                    }
+                }
             }
         }
         // OVELO_SNAPFAST: substitute the host-tracked latest value for the

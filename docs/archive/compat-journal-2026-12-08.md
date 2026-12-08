@@ -19372,3 +19372,81 @@ Banked probe designs (next segment, in order):
 3. R8-minified dex means name-based static analysis is dead — dynamic only.
 NOTE parallel sessions own KeePassDX (cont.747-753 are all kp-series) — the K-9
 selection collapse leaf is exclusively this session's; no duplication.
+
+## cont.755 — DECISIVE write-side decode: the (0,0) is written, not mis-stored; read-fall-through is the collapse mechanism
+
+methdbg TextFieldValue packed-selection decode (the cont.754 probe 1 instrumentation):
+- TextRange packing confirmed: start in high 32 bits, end in low 32 — the commit
+  write carries 0x60000000b = start 6, end 11 — CORRECT.
+- TWO state objects receive paired writes per keystroke (h72589 first, h72783 second)
+  throughout typing — the wrapper/manager state pair.
+- THE SMOKING GUN: between the (6,11) commit and the collapse IME write, a TextFieldValue
+  carrying sel=(0,0) is WRITTEN to h72589 (then h72783 in the same pairing order).
+  The write itself is corrupt — nothing is mis-stored in the heap.
+- Theory refinement: the corrupt write is the recomposition merge write-back. The
+  recomposition reads the wrapper state, merges copy(text=value), and the wrapper's
+  divergence re-sync writes the merged value back. For the merged selection to be
+  (0,0), the recomposition's READ of the state must have resolved to the initial
+  record (created with default TextRange.Zero) — the snapshot record-chain
+  read fall-through (theory A) is the mechanism; value-class corruption (theory B)
+  is dead — the write-side packing is correct end-to-end during typing AND the commit.
+- The chain is now fully closed: gesture write correct (6,11) → invalidation →
+  recomposition read falls through to initial record (0,0) → merge copy carries (0,0)
+  → reset() reports it to the IME (the visible collapse) → divergence re-sync writes
+  (0,0) back into both states → handles hide, popups tear down (the downstream flood).
+- Remaining leaf: WHY the recomposition read falls through — the dex record-chain
+  resolution (compose snapshots) — same root family as cont.294-295, supposedly
+  fixed for the typing shape but still broken for the post-gesture recomposition shape.
+  NEXT PROBE: return-value tracer for getValue on the two state handles — capture the
+  read result during the collapse recomposition directly; alternatively diff the
+  snapshot shape (nested vs global) of the typing recompose vs the gesture recompose.
+
+## cont.756 — DECISIVE: corruption origin is a gesture-coroutine write, not the recomposition; read-side fully exonerated
+
+Return-value tracer (methdbg-ret on getValue, cont.754 probe 2) — the collapse window:
+- Reads of the wrapper state h72784 resolve CORRECTLY (11,6) dozens of times through
+  the whole post-commit recomposition window, right up to 4 lines before the first
+  corrupt write. The dex snapshot record-chain resolution is HEALTHY — theory A
+  (read fall-through) is DEAD. cont.294-295's defect stays fixed.
+- The first corruption is a genuine WRITE: setValue of a TextFieldValue carrying
+  selection (0,0) into h72590/h72594 (the first-touched state of the typing pair),
+  AFTER which h72784 is corrupted in the same pairing order and the IME collapse
+  write follows.
+- corruptwrite-stack capture (armed only after a real range selection lands, killing
+  the initial-state noise): the ORIGIN write runs inside a coroutine resumption —
+  `BaseContinuationImpl.resumeWith <- CoreTextFieldKt$$ExternalSyntheticLambda1.invoke`
+  on the AndroidUiDispatcher trampoline — BEFORE any recomposition. The second write
+  (into the paired state) is the recomposition merge write-back — downstream, as predicted.
+- compose source cross-reference (TextFieldSelectionManager.kt): the only in-gesture
+  constructions of a zero-selection value are (a) line 231 `value.copy(selection =
+  TextRange.Zero)` — the selection-reset idiom passed as INPUT to updateSelection in
+  onStart, never written back in correct flow; (b) `deselect()` line 576-589 —
+  `value.copy(selection = TextRange(newCursorOffset))` on focus loss / exit paths.
+  The (0,0) write is consistent with EITHER the reset-idiom value escaping into
+  onValueChange through a broken internal path OR deselect/exitSelectionMode firing
+  spuriously mid-gesture (cont.706's PointerInputResetException churn is the prime
+  environmental suspect — a reset gesture coroutine restart would re-run gesture
+  machinery against state snapshots in incoherent order).
+- NEXT LEAF (surgical): trace updateSelection/deselect/exitSelectionMode entry in the
+  collapse window (methdbg filter on those names) — whichever fires first after the
+  commit is the corruption writer; then examine why. dexrt 384/384 green throughout.
+
+## cont.757 — deselect/exitSelectionMode exonerated; zero drag-observer events in the collapse window
+
+Path tracing in the collapse window (methdbg on deselect/exitSelectionMode/updateSelection/
+enterSelectionMode/onStart/onUp and separately onDrag/onDown/createTextFieldValue/drag):
+- enterSelectionMode and TextDragObserver.onStart fire at gesture start — correct.
+- deselect and exitSelectionMode NEVER fire in the collapse window — dead as corruption paths.
+- ZERO drag-observer events (onDrag/onDown/createTextFieldValue) in the window — the
+  cursorDragObserver collapsed-write theory (TextRange(offset,offset) with offset→0) has
+  no supporting events; either the write path is not drag-mediated or the observer method
+  names are R8-renamed beyond recognition (the cursor/handle observers are anonymous
+  objects whose methods may survive only as invoke-special targets).
+- Synthetic lambda identity: the corruption writer `CoreTextFieldKt$$ExternalSyntheticLambda1`
+  is a method-reference instantiated in CoreTextFieldKt — the strongest remaining candidate
+  family is the pointer-input coroutine body itself (the suspending gesture detector lambda
+  reference passed into pointerInput {}), i.e. the write happens inside the gesture
+  detector's own state machine rather than a manager callback. Compose-source cross-ref
+  needed: CoreTextField's pointer-input coroutine writes value state directly on some
+  paths (e.g. the tap-collapse in the gestured text field delegate).
+- dexrt 384/384, framework 26/26, all gates green except voicerecorder (deferred cont.632).
