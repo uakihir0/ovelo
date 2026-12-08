@@ -19645,7 +19645,8 @@ fn graphics_call(
             // Resource sources retain the Resources receiver because its
             // package tag selects the resource table at decode time. Byte
             // arrays stay live because AOSP reads them when decode happens,
-            // and File sources retain the File object for a decode-time open.
+            // while File and content-uri sources retain their receiver for a
+            // decode-time open.
             if matches!(args.first(), None | Some(V::Ref(0))) {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/NullPointerException;",
@@ -19657,6 +19658,13 @@ fn graphics_call(
                     if !matches!(vm.heap.get(rh), Some(Obj::Array { .. })) =>
                 {
                     HostState::List(vec![V::I32(IMGDEC_SOURCE_RESOURCE), res, id])
+                }
+                (Some(resolver @ V::Ref(rh)), Some(uri @ V::Ref(uh)))
+                    if desc_is_a(&class_of(vm, V::Ref(rh)), "Landroid/content/ContentResolver;")
+                        && (uh == 0
+                            || desc_is_a(&class_of(vm, V::Ref(uh)), "Landroid/net/Uri;")) =>
+                {
+                    HostState::List(vec![V::I32(IMGDEC_SOURCE_CONTENT_URI), resolver, uri])
                 }
                 (Some(V::Ref(ah)), second)
                     if matches!(vm.heap.get(ah), Some(Obj::Array { .. })) =>
@@ -19715,7 +19723,7 @@ fn graphics_call(
                 ));
             }
             let decoded =
-                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)))?;
             // ImageDecoder reports unreadable/undecodable input through
             // DecodeException (an IOException), unlike BitmapFactory's
             // nullable result. Guests rely on that checked-exception path
@@ -19739,7 +19747,7 @@ fn graphics_call(
                 ));
             }
             let decoded =
-                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)))?;
             let Some(V::Ref(bh)) = decoded else {
                 return Err(vm.throw_builtin(
                     "Landroid/graphics/ImageDecoder$DecodeException;",
@@ -20690,21 +20698,54 @@ fn stream_bytes(vm: &mut Vm, h: u32) -> Vec<u8> {
 const IMGDEC_SOURCE_RESOURCE: i32 = 1;
 const IMGDEC_SOURCE_BYTE_ARRAY: i32 = 2;
 const IMGDEC_SOURCE_FILE: i32 = 3;
+const IMGDEC_SOURCE_CONTENT_URI: i32 = 4;
+
+/// Decode an `android.resource://package/id` or
+/// `android.resource://package/type/name` URI through the owning package's
+/// resource table. ImageDecoder documents this scheme alongside content and
+/// file; ContentResolver cannot resolve it through the filesystem paths used
+/// for ordinary URIs.
+fn imagedecoder_decode_android_resource(vm: &mut Vm, uri: &str) -> Option<V> {
+    let rest = uri.strip_prefix("android.resource://")?;
+    let (pkg, path) = rest.split_once('/')?;
+    if pkg.is_empty() || path.is_empty() {
+        return None;
+    }
+    let id = if path.bytes().all(|b| b.is_ascii_digit()) {
+        path.parse::<u32>().ok()?
+    } else {
+        let mut parts = path.split('/');
+        let ty = db::pct_dec(parts.next()?);
+        let name = db::pct_dec(parts.next()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        resources_for_package(vm, pkg)?.typed_id_named(&name, &ty)?
+    };
+    let resources = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
+    if let V::Ref(rh) = resources {
+        let pkg_v = jstr(vm, pkg);
+        pseudo_set(vm, rh, P_PACKAGE, pkg_v);
+    }
+    bitmap_decode_resource(vm, resources, id, true)
+}
 
 /// Decode the current ImageDecoder source representation. Sources are
-/// tagged lists so resource ids, live byte arrays, and File objects keep
-/// their distinct Android semantics; byte arrays deliberately remain live
-/// because AOSP reads them when decode happens rather than snapshotting at
-/// createSource time. Unsupported Source subclasses produce null here and
-/// become DecodeException at the public entry point.
-fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
+/// tagged lists so resource ids, live byte arrays, File objects, and
+/// content-uri receivers keep their distinct Android semantics; byte arrays
+/// deliberately remain live because AOSP reads them when decode happens
+/// rather than snapshotting at createSource time. Unsupported Source
+/// subclasses produce null here and become DecodeException at the public
+/// entry point.
+fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Result<Option<V>, E> {
     let V::Ref(src) = source else {
-        return Some(V::Ref(0));
+        return Ok(Some(V::Ref(0)));
     };
     enum SourceData {
         Resource(V, u32),
         ByteArray(u32, usize, usize),
         File(u32),
+        ContentUri(V, V),
         Bad,
     }
     let data = match vm.heap.get(src) {
@@ -20717,7 +20758,7 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
             }
             IMGDEC_SOURCE_BYTE_ARRAY if parts.len() >= 4 => {
                 let V::Ref(ah) = parts[1] else {
-                    return Some(V::Ref(0));
+                    return Ok(Some(V::Ref(0)));
                 };
                 SourceData::ByteArray(
                     ah,
@@ -20727,15 +20768,18 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
             }
             IMGDEC_SOURCE_FILE => {
                 let V::Ref(fh) = parts[1] else {
-                    return Some(V::Ref(0));
+                    return Ok(Some(V::Ref(0)));
                 };
                 SourceData::File(fh)
+            }
+            IMGDEC_SOURCE_CONTENT_URI if parts.len() >= 3 => {
+                SourceData::ContentUri(parts[1], parts[2])
             }
             _ => SourceData::Bad,
         },
         _ => SourceData::Bad,
     };
-    match data {
+    Ok(match data {
         SourceData::Resource(res, id) => bitmap_decode_resource(vm, res, id, true),
         SourceData::ByteArray(ah, off, len) => {
             let bytes: Vec<u8> = match vm.heap.get(ah) {
@@ -20760,8 +20804,76 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
                 .unwrap_or_default();
             bitmap_decode_oriented(vm, &bytes)
         }
+        SourceData::ContentUri(resolver, uri) => {
+            // AOSP opens the URI when decoding, not when the Source is
+            // created. Asset-file resolution is tried first (typed as an
+            // image for content:// URIs); FileNotFound/null fall through to
+            // openInputStream, whose IOException contract then propagates.
+            if matches!(uri, V::Ref(0)) {
+                // ContentResolverSource does not validate constructor inputs;
+                // the null Uri first faults when createImageDecoder asks for
+                // its scheme at decode time.
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null uri"));
+            }
+            let uri_text = sv(vm, uri).unwrap_or_default();
+            if uri_text.starts_with("android.resource://") {
+                if let decoded @ Some(V::Ref(_)) = imagedecoder_decode_android_resource(vm, &uri_text) {
+                    return Ok(decoded);
+                }
+            }
+            let (asset_method, asset_sig, asset_args): (&str, &str, Vec<V>) = if uri_text.starts_with("content://") {
+                (
+                    "openTypedAssetFileDescriptor",
+                    "(Landroid/net/Uri;Ljava/lang/String;Landroid/os/Bundle;)Landroid/content/res/AssetFileDescriptor;",
+                    vec![resolver, uri, jstr(vm, "image/*"), V::Ref(0)],
+                )
+            } else {
+                (
+                    "openAssetFileDescriptor",
+                    "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;",
+                    vec![resolver, uri, jstr(vm, "r")],
+                )
+            };
+            let asset = crate::jdk::call(
+                vm,
+                "Landroid/content/ContentResolver;",
+                asset_method,
+                asset_sig,
+                &asset_args,
+            );
+            let asset = match asset {
+                Ok(v) => v.flatten(),
+                Err(E::Throw(h))
+                    if matches!(
+                        vm.heap.get(h),
+                        Some(Obj::Throwable { descriptor, .. })
+                            if descriptor == "Ljava/io/FileNotFoundException;"
+                    ) =>
+                {
+                    None
+                }
+                Err(e) => return Err(e),
+            };
+            let bytes = match asset {
+                Some(V::Ref(h)) if h != 0 => stream_bytes(vm, h),
+                _ => {
+                    let stream = crate::jdk::call(
+                        vm,
+                        "Landroid/content/ContentResolver;",
+                        "openInputStream",
+                        "(Landroid/net/Uri;)Ljava/io/InputStream;",
+                        &[resolver, uri],
+                    )?;
+                    match stream.flatten() {
+                        Some(V::Ref(h)) if h != 0 => stream_bytes(vm, h),
+                        _ => Vec::new(),
+                    }
+                }
+            };
+            bitmap_decode_oriented(vm, &bytes)
+        }
         SourceData::Bad => Some(V::Ref(0)),
-    }
+    })
 }
 
 /// Decode a `(Resources, resId)` bitmap source. Vector drawables
@@ -25688,6 +25800,149 @@ mod image_decoder_tests {
         assert!(
             matches!(factory, V::Ref(fh) if bitmap_dims(&vm, V::Ref(fh)) == (4, 2)),
             "BitmapFactory deliberately preserves the encoded JPEG orientation"
+        );
+    }
+
+    #[test]
+    fn content_uri_source_opens_at_decode_time() {
+        let mut vm = test_vm();
+        let png = png1x1([255, 0, 255, 255]);
+        let guest_path = "/sdcard/imagedecoder-content-uri-deferred.png";
+        let host_path = io::fspath(&vm, guest_path);
+        if let Some(parent) = host_path.parent() {
+            std::fs::create_dir_all(parent).expect("external parent");
+        }
+        let _ = std::fs::remove_file(&host_path);
+        let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = host(
+            &mut vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("file://{guest_path}")),
+        );
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "(Landroid/content/ContentResolver;Landroid/net/Uri;)Landroid/graphics/ImageDecoder$Source;",
+            &[resolver, uri],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        // Source construction must not snapshot or even require the bytes:
+        // Android opens content URIs when decode is requested.
+        std::fs::write(&host_path, &png).expect("write fixture image after createSource");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "content URI PNG source decodes to a 1x1 bitmap"
+        );
+    }
+
+    #[test]
+    fn android_resource_uri_source_decodes_package_resource() {
+        let mut vm = test_vm();
+        vm.guest_package = Some("com.test.app".into());
+        let png = png1x1([0, 255, 255, 255]);
+        const RES_ID: u32 = 0x7f0f_0002;
+        vm.apk_res = Some(Box::new(crate::res::ApkResources::test_with_file(
+            RES_ID,
+            "res/drawable/resource-uri.png",
+            &png,
+        )));
+        let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = host(
+            &mut vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("android.resource://com.test.app/{RES_ID}")),
+        );
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[resolver, uri],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "android.resource numeric URI decodes through the package resource table"
+        );
+    }
+
+    #[test]
+    fn content_uri_source_missing_file_surfaces_io_failure() {
+        let mut vm = test_vm();
+        let guest_path = "/sdcard/imagedecoder-content-uri-missing.png";
+        let _ = std::fs::remove_file(io::fspath(&vm, guest_path));
+        let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = host(
+            &mut vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("file://{guest_path}")),
+        );
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[resolver, uri],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let err = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let Err(crate::E::Throw(h)) = err else {
+            panic!("missing content URI input must throw")
+        };
+        assert!(
+            matches!(vm.heap.get(h), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/io/FileNotFoundException;"),
+            "content resolver open failures preserve their IOException instead of becoming a bitmap-null"
+        );
+    }
+
+    #[test]
+    fn content_uri_source_null_uri_throws_at_decode_time() {
+        let mut vm = test_vm();
+        let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[resolver, V::Ref(0)],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource accepts the null Uri object slot");
+        let err = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let Err(crate::E::Throw(h)) = err else {
+            panic!("null URI must throw during decode")
+        };
+        assert!(
+            matches!(vm.heap.get(h), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/NullPointerException;"),
+            "null URI faults when decode asks the Uri for its scheme"
         );
     }
 
