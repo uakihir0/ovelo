@@ -5784,3 +5784,13 @@ across the startActivities/copy-constructor changes. countaway now
 persistently shows the data-attention screen (90069) — expected: the
 interaction testing wrote the empty countaways.json; reset the file so
 future sweeps start clean.
+
+## cont.628 — SharedPreferences boolean serialized as int — type-confusion fix
+
+signboard wrote inverted=1 as <int> — the save path unwrapped boxed
+values by SLOT type, collapsing Boolean into int. On read-back the
+entry is an Integer not a Boolean — getBoolean type-contract breaks
+(wrong defaults / inverted rendering misapplied — the dark-on-dark
+text). Fix: the box class is the type witness at save time; Boolean
+boxes serialize as <boolean value="true|false"/>. Long/Float boxes
+were unaffected (distinct slot types). Tests 330/330.

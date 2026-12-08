@@ -20375,12 +20375,30 @@ fn save_prefs(vm: &mut Vm, file: &str, h: u32) {
     for (k, v) in m.clone() {
         let Some(key) = sv(vm, k) else { continue };
         let key = xml_escape(&key);
-        // Values are boxed in the map (getAll type-check contract) —
-        // unwrap slot-backed Integer/Long/Float/Boolean for serialization.
+        // Values are boxed in the map (getAll type-check contract) — the
+        // box CLASS is the type witness: Boolean must serialize as
+        // <boolean>, not the int its slot unwraps to, or the preference
+        // reads back with the wrong type (signboard inverted flag).
+        let box_class = match v {
+            V::Ref(rh) if rh != 0 => match vm.heap.get(rh) {
+                Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
         let v = match v {
             V::Ref(rh) if rh != 0 => slot_of(vm, rh).unwrap_or(v),
             _ => v,
         };
+        if box_class.as_deref() == Some("Ljava/lang/Boolean;") {
+            if let V::I32(x) = v {
+                out.push_str(&format!(
+                    "<boolean name=\"{key}\" value=\"{}\" />\n",
+                    if x != 0 { "true" } else { "false" }
+                ));
+                continue;
+            }
+        }
         match v {
             V::I32(x) => out.push_str(&format!("<int name=\"{key}\" value=\"{x}\" />\n")),
             V::I64(x) => out.push_str(&format!("<long name=\"{key}\" value=\"{x}\" />\n")),
