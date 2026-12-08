@@ -18791,3 +18791,19 @@ cont.708 — measure-pass refutation + hit descent activity
   window). Candidate (iii) is the current prime suspect: resets may
   leave the node placed/drawable but its pointer-input entity
   detached from the hit walk.
+
+cont.709 — hit-test descent is NOT truncated (k9-htc.log, METHDBG
+receiver-tagged hitTestChild trace): the post-typing mid-tap descent
+sequence is handle-for-handle IDENTICAL to the pre-typing one — same
+nodes, same order, same depth through the whole field chain. The
+walk reaches the field nodes; the per-node hit ACCEPTANCE is what
+fails post-typing. Combined with cont.707 (nodes absent from
+onPointerEvent dispatch) this pins the leaf exactly: the pointer
+position bounds check at the field's pointer-input entities rejects
+the event. Prime suspect: entity/node measured SIZE or minimum
+touch target inflation state is broken post-recomposition (zero or
+stale), consistent with the measure fragility theme — drawing is
+unaffected because ovelo composites host-side. Next: read back the
+acceptance predicate directly — trace hitInMinimumTouchTarget /
+withinLayerBounds returns per receiver, and the entity sizes
+(width/height ints feeding the bounds check) pre vs post typing.
