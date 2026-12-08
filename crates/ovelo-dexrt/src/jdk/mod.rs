@@ -4724,8 +4724,13 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         }
         // `getConfiguration` stores uiMode in P_META (the class has no
         // dex field index to mint); `isSystemInDarkMode` reads it here.
+        // Freshly-constructed Configuration objects carry no P_META —
+        // the fallback must still honor the host appearance instead of
+        // always reporting NIGHT_YES (0x21 = TYPE_NORMAL|NIGHT_YES,
+        // 0x11 = TYPE_NORMAL|NIGHT_NO).
         ("Landroid/content/res/Configuration;", "uiMode") => {
-            Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(0x21)))
+            let fallback = if crate::day_mode() { 0x11 } else { 0x21 };
+            Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(fallback)))
         }
         ("Landroid/content/res/Configuration;", "screenWidthDp") => Some(V::I32(vm.window_size.0)),
         ("Landroid/content/res/Configuration;", "screenHeightDp") => Some(V::I32(vm.window_size.1)),
