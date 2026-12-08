@@ -1558,3 +1558,20 @@ attachController itself must fail before/within the getInstance call, or
 never run. Next probe: EXDBG filtered on attachController/getInstance +
 TRACE_THROW for the exact silent throw in the chain. kp711 capture
 series continues for the population-timing question in parallel.
+
+## cont.710 — attachController ENTERS cleanly (11x in kp712); mViewModel null despite getInstance completing — instance confusion or field-write loss
+
+kp712 EXDBG: FragmentManager.attachController is entered repeatedly and
+the first entry is followed by clean activity startup — no crash inside.
+Since cont.693 established getInstance completes without throwing, the
+mViewModel-null-at-noteStateNotSaved failure narrows to two live
+suspects: (1) MULTIPLE FragmentManager instances — attachController
+assigns mViewModel on instance A, but noteStateNotSaved runs on instance
+B whose mViewModel was never set (11 attach entries in one probe — many
+managers: per-activity plus perhaps per-retained/instance-state copies);
+(2) dex iput/iget field-write loss — the mViewModel assignment doesn't
+stick on the same object (field-key aliasing family — same failure shape
+as the lp width aliasing the lp_field comment warns about).
+Discriminator for next window: EXDBG or field-trace on noteStateNotSaved
+vs attachController — compare the FM object handle ids; if they differ
+it's (1), if same it's (2). OVELO_TRACE_FIELD exists per AGENTS.md.
