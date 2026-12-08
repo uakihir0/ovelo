@@ -6034,3 +6034,9 @@ Two corrections to cont.696's hypothesis space:
    ConstraintLayout, the failure is real and steady-state; if frames
    appear, the whole "broken entry" saga was measurement-of-a-transient
    and the only real problem is the marathon's duration.
+
+## cont.698 F-Droid chrome latency — probe timing pitfall
+At c35b055f: F-Droid white-at-13s/chrome-at-35s is deterministic startup
+latency, NOT a regression (verified by running the pre-merge binary:
+identical white at 13s). Any F-Droid probe with <30s wait is invalid.
+Also countaway renders pixel-perfect post-merge — compose not regressed.
