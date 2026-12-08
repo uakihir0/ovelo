@@ -2390,3 +2390,15 @@ which is consistent with the white screen despite a healthy compose
 runtime. Repro: `OVELO_TRACE_THROW=1 ovelo run app.simple.felicity`.
 Also present: `FileNotFoundException entitlement.json` — app-handled,
 benign.
+
+## cont.734 — devinettes real-click: hit-acceptance leaf still active
+
+com.workingagenda.devinettes renders its riddle list showcase-quality
+(dark theme, orange selection highlight on item 0, full list). Real-click
+harness (cliclick at window-pos+capture coords, item-center verified
+against the capture) on two different list items: no selection change,
+no navigation — consistent with the parallel-owned classic-view hit
+acceptance leaf (cont.725-727 selection chain) still being unfixed at
+this hash. Re-verify when the selection leaf lands; the app is otherwise
+visually correct and its click surface is a plain ListView, an ideal
+acceptance test.
