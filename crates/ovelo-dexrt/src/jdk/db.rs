@@ -304,6 +304,7 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
 /// Run `sql` with `binds`, materializing every row into a Cursor.
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     let params = binds_of(vm, binds);
+    let nparams = params.len();
     let db = conn_of(vm, h)?;
     let (cols, cells): (Vec<String>, Vec<Vec<SV>>) = {
         let d = db.borrow();
@@ -326,7 +327,7 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     if crate::dbg_flag("OVELO_DBDBG") {
         let short: String = sql.chars().take(180).collect();
         eprintln!(
-            "[db] query rows={} cols={} sql={short} first={:?}",
+            "[db] query rows={} cols={} nparams={nparams} sql={short} first={:?}",
             cells.len(),
             cols.len(),
             cells.first()
@@ -1771,6 +1772,12 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     };
     if name.starts_with("bind") || name == "clearBindings" {
         // Binds live in the statement's HostState::List.
+        if crate::dbg_flag("OVELO_DBDBG") && name != "clearBindings" {
+            let v = args.get(2).copied().unwrap_or(V::Ref(0));
+            let shown = sv(vm, v).unwrap_or_else(|| format!("{v:?}"));
+            let shown: String = shown.chars().take(50).collect();
+            eprintln!("[db] {name} h={h} idx={} v={shown}", i32v(*args.get(1).unwrap_or(&V::I32(0))));
+        }
         if let Some(Obj::Host {
             state: HostState::List(l),
             ..
@@ -2760,6 +2767,63 @@ mod tests {
         match cursor_call(&mut vm, "getInt", &[V::Ref(cur), V::I32(0)]) {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("trigger did not stamp invalidated=1"),
+        }
+    }
+
+    // The rawQueryWithFactory dance captures binds into a host
+    // SQLiteQuery program's HostState::List — run_query must read them
+    // back out of exactly that shape. If this round trip breaks,
+    // every parameterized Room query matches zero rows (the
+    // tasks.org `SELECT * FROM workspec WHERE id=?` rows=0 defect).
+    #[test]
+    fn parameter_bound_in_host_program_list_matches_rows() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let db = match open_or_create(&mut vm, ":memory:") {
+            Ok(d) => d,
+            Err(_) => panic!("open failed"),
+        };
+        let exec = |vm: &mut Vm, sql: &str| {
+            let sv_ = jstr(vm, sql);
+            sqlite_call(vm, "execSQL", &[db, sv_]).ok();
+        };
+        exec(&mut vm, "CREATE TABLE t(id TEXT PRIMARY KEY)");
+        exec(&mut vm, "INSERT INTO t VALUES('abc')");
+        // The factory-dance shape: a host program whose List carries
+        // the bound string at index 0 (sqlite param 1).
+        let V::Ref(prog) = host(
+            &mut vm,
+            "Landroid/database/sqlite/SQLiteQuery;",
+            HostState::List(Vec::new()),
+        ) else {
+            unreachable!()
+        };
+        let idv = jstr(&mut vm, "abc");
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(prog)
+        {
+            l.push(idv);
+        }
+        // Drive the exact production path: run_query with the host
+        // program as the binds carrier, as the factory dance leaves it.
+        let V::Ref(dbh) = db else { panic!("not a ref") };
+        let cur = match run_query(&mut vm, dbh, "SELECT * FROM t WHERE id=?", V::Ref(prog)) {
+            Ok(V::Ref(ch)) => ch,
+            _ => panic!("no cursor"),
+        };
+        match cursor_call(&mut vm, "moveToNext", &[V::Ref(cur)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("parameterized select must match the row"),
         }
     }
 
