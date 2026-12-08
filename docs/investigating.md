@@ -1029,3 +1029,29 @@ ruled OUT as mechanism — passes still run via the every-600-frames
 fallback regardless of the gate, so layout passes cannot be starved;
 if regression confirmed, look instead at pass TIMING interacting with
 composition/invalidation scheduling, not pass count.
+
+## cont.688 — PARADOX RESOLVED: no regression; debounce is a massive win
+
+kp694 (OVELO_NO_DEBOUNCE=1, kpscript5, 900s timeout): the probe NEVER
+got past the FIRST clickview "nested1" in 15 minutes — pre-debounce
+behavior with the waitidle script is total starvation (parse-storm
+measure passes consume everything, unlock never even types). Compare
+post-debounce: full script completes in 5-6 minutes. CONCLUSIONS:
+1. The debounce is NOT a regression — it is the difference between
+   total starvation and a completable pipeline.
+2. kp686's pre-debounce entry-screen evidence used a DIFFERENT script
+   (kpscript3 stretched timing, not waitidle) — the comparison was
+   never apples-to-apples. The empty-green post-tap frame is the
+   genuine deterministic entry-construction behavior, pre-dating the
+   debounce.
+3. THE remaining open leaf: why does the entry screen never compose
+   even minutes after NestedEntry fires, when kp686 once showed it?
+   Possibilities: (a) kp686's capture was pre-tap or mid-transition
+   and misread; (b) entry composition genuinely takes >10 minutes and
+   every probe since has captured too early; (c) entry composition
+   deadlocks/silently fails post-construction. NEXT: a probe that
+   waits 15+ minutes AFTER NestedEntry fires with zero TREEDBG/EXDBG
+   overhead, capturing at minutes 10/13/16 — if still empty, entry
+   composition is broken (not just slow) and the leaf shifts to the
+   entry activity's construction path (the AlertDialog NPE leaf from
+   cont.675 or fragment transaction issues).
