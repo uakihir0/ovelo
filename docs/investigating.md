@@ -1543,3 +1543,18 @@ put/get roundtrip through the dex path with string keys, then the exact
 androidx ViewModelStore sequence. NOTE: EntryActivity does NOT crash —
 the NPE hits MainCredentialActivity/group activity callbacks (check
 which), so population impact is uncertain.
+
+## cont.709 — HashMap key equality DEFINITIVELY exonerated (regression pin); mNonConfig suspects refined
+
+hashmap_string_key_roundtrip_through_full_dispatch PASSES — a
+content-equal-but-distinct string key retrieves the stored value through
+the full host-intercepted HashMap dispatch. (First-pass failure was a
+test artifact: constructing with HostState::Empty instead of Map —
+map_mut legitimately requires the Map state.) The mNonConfig failure is
+therefore NOT key equality. Refined chain analysis: even a broken
+store.get would still yield a CONSTRUCTED viewmodel in mViewModel (the
+provider creates fresh on miss) — for mViewModel to be null,
+attachController itself must fail before/within the getInstance call, or
+never run. Next probe: EXDBG filtered on attachController/getInstance +
+TRACE_THROW for the exact silent throw in the chain. kp711 capture
+series continues for the population-timing question in parallel.
