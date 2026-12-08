@@ -2043,3 +2043,25 @@ died at its 19min timeout. kp750 (37min window, wider filter incl.
 decodeRefKey/getUsername, trailing hold-open taps) is running to
 separate those. NOTE for probe design: unlock→entry-screen pipeline is
 ~20+ minutes of interpreter grind; probes need 35min+ budgets.
+
+### cont.743 — ARCHAEOLOGY CORRECTION: blank-values leaf was misframed this window
+Re-reading cont.642-651: the data chain was ALREADY fixed and verified
+at cont.647 (kp614: `setText h58396 AppCompatTextView = "u"` reaches the
+widget model end-to-end; append-mutation fix + regression test in-tree).
+The TRUE surviving leaf per cont.647/651 is VERTICAL GEOMETRY: entry
+field rows measure 332x24 instead of ~48-64px — values are present but
+the rows crush to single-line strips. Prime suspect per cont.651:
+KeePassDX TextFieldView builds layout programmatically in dex
+(buildViews with RelativeLayout rules) and custom dex onMeasure
+overrides may never be dispatched by host measure. ALSO: the
+decodeUsernameKey=0 observation in kp749 is consistent with
+cont.642-646 — populate arrives via populateEntryFieldView args, not
+the username getter. The putField exoneration this window still adds
+confidence (parse commit verified directly for the first time) but was
+not the leaf. kp750 (running) is now primarily a CURRENT-STATE
+verification: with enum-equals + frame_gen + lp-aware measure fixes all
+landed since, does the entry screen finally render populated,
+correctly-sized rows? NEXT: when NestedEntry fires in kp750, wait ~5min
+then /tmp/ovelo-dump-now + window capture; compare row heights against
+the 24px collapse signature; if still crushed, instrument TextFieldView
+onMeasure dispatch per cont.651's plan.
