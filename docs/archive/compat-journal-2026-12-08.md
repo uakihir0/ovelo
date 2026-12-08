@@ -17570,3 +17570,31 @@ setMeasuredDimension) vs throws mid-way. If dex onMeasure throws inside
 (e.g. on a text/span call — the text_height_floor comment hints this
 exact failure), the fix is in whatever it throws on, and the measure
 height adoption is correct fallback behavior.
+
+### cont.606 — SMOKING GUN: spec-clamp inflates correctly-measured children — `48 -> 576 (spec EXACTLY)` and `48 -> 0 (spec AT_MOST 0)`
+Direct evidence from measdbg: children that measured their CORRECT
+content height (48) get forcibly re-sized by the spec-contract clamp:
+`spec-clamp h5220 48 -> 576 (spec 0x40000240)` (EXACTLY 576),
+`spec-clamp h4602 48 -> 640`, and worse `48 -> 0 (spec 0x80000000)`
+(AT_MOST zero!). The clamp is behaving per-AOSP for its inputs — the
+INPUT SPECS are the defect: children receive EXACTLY full-height or
+AT_MOST-zero specs. Prime suspect: the re-measure pass inside
+relative_layout_fallback — it re-measures children whose rule-resolved
+size differs from first-pass using `EXACTLY | resolved` specs; since
+the vertical rule resolution collapses everything to top-0/full-height
+(the footer anchor id never resolving), the re-measure then BAKES the
+wrong heights in through the EXACTLY clamp. Chain: rules unresolvable
+-> resolved rects wrong/full -> re-measure EXACTLY-forces wrong heights
+-> everything stacks full-height at top 0. The upstream root is WHY the
+rule anchors don't resolve: the pager's layout_above target id
+(2131296729) presumably never exists as a sibling — verify whether the
+footer/bottom view inflates into the same RelativeLayout, or whether
+fossify vr's layout structure differs from the assumption (the search
+bar etc may live in a different container, leaving rules dangling).
+FIX DIRECTION (not yet applied): (a) rule targets that don't resolve
+to a sibling should be IGNORED per AOSP (they are — but then positions
+default to top-0 and match_parent children still fill — the fossil
+layout NEEDS the footer to exist); (b) check whether the footer view
+inflates at all — if it fails to inflate, THAT is the leaf (inflation
+leaf, not measure!); (c) the AT_MOST-zero spec is a separate real
+defect worth a failing-first test regardless.
