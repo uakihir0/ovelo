@@ -1441,3 +1441,20 @@ persisting, (d) white vertical bars flanking the FABs. Next: re-probe
 with longer timeout for the completed-construction capture + RULEDBG
 verification that containers now measure small, then the remaining
 visual defects.
+
+## cont.707 — verification logistics: marathon outlives probe windows; values blank pending construction completion
+
+kp709/kp710: post-fix captures at +400s/+530s are byte-identical — the
+rendered state stabilizes with correct structure but Username/Password/
+URL values still blank while Expires="Never" (a STATIC initial value)
+renders. Hypothesis: dynamic values populate at the END of the
+construction marathon (coroutine completion), and the marathon outlives
+the 15-minute probe windows — the tree dump never fires because the main
+loop never exits the dex grind. Expires renders because it's set at
+construction time, not loaded async. Verification path: long-timeout
+(1800s) probe + capture series; the dump-now consumption remains the
+marathon-end signal. NOTE: identical captures could also mean a livelock
+— watch for whether measure/layout work terminates at all post-fix
+(re-measure ping-pong risk: wrap now measures smaller, frames change,
+re-drive). Distinguisher: if the marathon is finite construction, the
+dump eventually consumes; if livelock, never.
