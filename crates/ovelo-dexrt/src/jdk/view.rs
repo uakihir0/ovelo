@@ -255,8 +255,8 @@ pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
 pub const P_THEME_ID: u32 = u32::MAX - 5049;
 /// Pseudo keys: constructor defStyleAttr/defStyleRes inputs.
-const P_CTOR_DEF_ATTR: u32 = u32::MAX - 5052;
-const P_CTOR_DEF_RES: u32 = u32::MAX - 5053;
+const P_CTOR_DEF_ATTR: u32 = u32::MAX - 5087;
+const P_CTOR_DEF_RES: u32 = u32::MAX - 5088;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -9177,7 +9177,7 @@ pub(crate) fn call(
         | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(host(vm, "Landroid/graphics/Insets;", HostState::Empty)))
+            Some(Some(super::android::insets_none(vm)))
         }
         "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
         | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
@@ -9220,7 +9220,7 @@ pub(crate) fn call(
             Some(Some(match ret(sig) {
                 "Z" => V::I32(0),
                 "Landroid/graphics/Insets;" => {
-                    host(vm, "Landroid/graphics/Insets;", HostState::Empty)
+                    super::android::insets_none(vm)
                 }
                 _ => V::I32(0),
             }))

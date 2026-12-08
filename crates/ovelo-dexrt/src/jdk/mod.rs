@@ -3476,6 +3476,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         "Ljava/util/UUID;"
             | "Ljava/math/BigDecimal;"
             | "Landroid/graphics/Point;"
+            | "Landroid/graphics/Insets;"
             | "Landroid/net/Uri;"
     ) && matches!(name, "toString" | "hashCode" | "equals")
     {
@@ -4079,6 +4080,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "Landroid/net/Uri;",
             HostState::StrBuf(format!("content://settings/system/{path}")),
         ));
+    }
+    if owner == "Landroid/graphics/Insets;" && name == "NONE" && ftype == "Landroid/graphics/Insets;" {
+        return Some(android::insets_none(vm));
     }
     if owner == UNICODE_BLOCK_CLASS && ftype == UNICODE_BLOCK_CLASS {
         return Some(unicode_block_obj(vm, name));
