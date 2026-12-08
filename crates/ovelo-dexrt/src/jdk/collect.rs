@@ -8519,6 +8519,63 @@ mod park_drain_tests {
     }
 
     #[test]
+    fn sorted_stream_order_survives_iterator_concat_and_close_is_inert() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, words: &[&str]| {
+            let items: Vec<V> = words.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        let input = mk(&mut vm, &["b", "a"]);
+        let sorted = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[input]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "iterator", "", &[sorted]) {
+            Ok(Some(Some(V::Ref(ih)))) => ih,
+            _ => panic!("iterator unresolved"),
+        };
+        match vm.heap.get(it) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Iter(items, _), .. }) => {
+                assert_eq!(items.first().and_then(|v| crate::jdk::sv(&vm, *v)).as_deref(), Some("a"));
+            }
+            _ => panic!("iterator state missing"),
+        }
+
+        let input2 = mk(&mut vm, &["d", "c"]);
+        let sorted2 = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[input2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        let empty = mk(&mut vm, &[]);
+        let cat = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "concat", "", &[sorted2, empty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("concat unresolved"),
+        };
+        let listed = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "toList", "", &[cat]);
+        let Ok(Some(Some(V::Ref(lh)))) = listed else { panic!("toList unresolved") };
+        match vm.heap.get(lh) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::List(items), .. }) => {
+                let got: Vec<String> = items.iter().filter_map(|v| crate::jdk::sv(&vm, *v)).collect();
+                assert_eq!(got, vec!["c", "d"]);
+            }
+            _ => panic!("list state missing"),
+        }
+
+        let a = crate::jdk::jstr(&mut vm, "a");
+        let bad = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(vec![a, V::Ref(0)]));
+        let collator = crate::jdk::host(&mut vm, "Ljava/text/Collator;", crate::value::HostState::Empty);
+        let sorted_bad = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[bad, collator]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        assert!(crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "close", "", &[sorted_bad]).is_ok());
+    }
+
+    #[test]
     fn stream_sorted_defers_comparator_failure_until_consumption() {
         let (bytes, _ix) = build(&[C {
             ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[],

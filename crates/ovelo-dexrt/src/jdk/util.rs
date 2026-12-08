@@ -681,7 +681,9 @@ pub(crate) fn call(
         {
             match name {
                 "iterator" => {
-                    let items = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let source = args.first().copied().unwrap_or(V::Ref(0));
+                    force_stream_sort(vm, source)?;
+                    let items = stream_items(vm, source);
                     Some(Some(host(
                         vm,
                         "Ljava/util/Iterator;",
@@ -791,7 +793,9 @@ pub(crate) fn call(
                 | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
-                    force_stream_sort(vm, this)?;
+                    if !matches!(name, "close" | "onClose" | "isParallel" | "sequential" | "parallel" | "unordered") {
+                        force_stream_sort(vm, this)?;
+                    }
                     let items = stream_items(vm, this);
                     match name {
                         "forEach" | "forEachOrdered" | "peek" => {
@@ -827,6 +831,7 @@ pub(crate) fn call(
                                 for item in items {
                                     if let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? {
                                         if name == "flatMap" {
+                                            force_stream_sort(vm, mapped)?;
                                             out.extend(stream_items(vm, mapped));
                                         } else {
                                             out.push(mapped);
@@ -1416,8 +1421,12 @@ pub(crate) fn call(
                             }
                         }
                         "concat" => {
-                            let mut out = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
-                            out.extend(stream_items(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+                            let first = args.first().copied().unwrap_or(V::Ref(0));
+                            let second = args.get(1).copied().unwrap_or(V::Ref(0));
+                            force_stream_sort(vm, first)?;
+                            force_stream_sort(vm, second)?;
+                            let mut out = stream_items(vm, first);
+                            out.extend(stream_items(vm, second));
                             out
                         }
                         _ => {
