@@ -2210,3 +2210,26 @@ confirmation of populated entry fields.
   the fixed binary — decisive for whether the protected overload fires in
   EntryActivity and what the builder extraction yields.
 - ALSO FIXED THIS WINDOW: treedbg/textdbg byte-slice panic on multibyte text.
+
+### cont.752 — kp757 decisive evidence: populate carries "u" into EntryActivity, write never lands (2026-12-09)
+- EXDBG on the fixed binary: BOTH populateEntryFieldView overloads fire in
+  EntryActivity on TemplateView#134266555. FIELD_USERNAME_TAG String overload
+  carries **String#83927811="u"** — the correct value reaches the entry
+  fragment end-to-end. Data chain fully exonerated IN THE ENTRY CONTEXT.
+- Yet no setText "u" lands on any entry-generation view (671xxxxx/134xxxxxx);
+  the only "u" remains h100710847 — the LIST row.
+- Fields that DO land in the entry generation: "Never", ISO dates, "Inherit",
+  UUID hex — all plain-string fields on h671xxxxx views.
+- setCharArray fires on entry receivers (h67148656/h67148033) yet their
+  setText is still "" — but note the username STRING overload exists, so the
+  char-array path is for PASSWORD-style protected fields; the missing "u" is
+  the STRING path, meaning the leaf is NOT the builder extraction anymore.
+- The regression pins pass: direct-call AND production-shaped call_virtual +
+  cs_arg extraction both retain "u" on dex-instance builders — the strbuf fix
+  is mechanically correct; production's remaining leaf is downstream.
+- LEAF NOW: inside the String populate overload — either findViewWithTag
+  returns null on the entry-generation rows (the `?.` silent no-op — no
+  exception possible) OR TextFieldView's value setter short-circuits for
+  protected/template field types. NEXT PROBE: EXDBG findViewWithTag +
+  setValue + TextFieldView methods, or read KeePassDX TemplateAbstractView
+  source for the exact value-write chain and instrument each step.
