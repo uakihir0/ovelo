@@ -5468,3 +5468,12 @@ Evidence: docs/app-screenshots/validation*/validation7-*. neumorphic
 calculator still WHITE-BLANK (coroutine leaf). Batch sweep scripts
 /tmp/spot*.sh — recreate after /tmp wipe. NEXT: rebuild with perf
 debounce merge in progress, then fdroid feed re-verify.
+
+## cont.611 — fdroid solid-gray after perf-debounce merge
+
+Post-merge (60c92dfb perf debounce layout passes): fdroid renders ONLY
+solid gray at 75s (cap 53870, deterministic across 2 boots) — worse than
+pre-merge state (chrome+empty feed). countaway renders byte-identical to
+pre-merge (85928) — NOT a global regression, fdroid-startup-specific.
+Suspect: debounce drops or indefinitely delays layout passes during
+fdroid's mutation-stormy startup. Parallel perf-arc repro data point.
