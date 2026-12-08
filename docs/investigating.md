@@ -2809,3 +2809,18 @@ asymmetry), (c) hits observed are self-hits during re-registration puts,
 never true lookups. The tink investigation is banked here pending a
 fresh angle; the machinery exoneration (hashing, equals, interning,
 copy fidelity) is solid and documented.
+
+## cont.799 thunderbird/k9: XML namespace unimplementation masked deeper leaf
+
+Thunderbird (K-9 rebrand, same codebase) booted to the "Upgrading
+databases..." splash because `org.w3c.dom.Node.getNamespaceURI` was
+unimplemented and the exception aborted XML processing early. Implementing
+proper xmlns-scope resolution (cont.799 commit) lets XML parsing complete —
+execution then advances into androidx datastore serialization, where a NEW
+defect surfaces: `null receiver calling Object.getClass()` inside
+kotlinx-serialization/compose internals (FileWriteScope.writeData path),
+captured in composition, yielding a blank window. The splash was therefore
+a symptom of EARLIER failure, not progress. The serialization NPE is a
+core-runtime leaf: something that should be non-null (a reified type token
+or deserialized instance) is null. Banked here; reproducible with
+`ovelo run net.thunderbird.android` at any time.
