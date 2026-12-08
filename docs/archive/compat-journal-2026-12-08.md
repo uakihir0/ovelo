@@ -18940,3 +18940,27 @@ placement position shifts by ~85px at typing time (drawing is
 host-side and immune). Probe design must capture the REAL hitTest
 path's transform values, attributed by receiver handle, at the
 pointer-input dispatch level only — filtering out semantics noise.
+
+cont.718 — SMOKING GUN: the field's dex-side placement genuinely
+moves -91px when typing starts (k9-place.log, placeAt receiver
+attribution across the typing boundary): h76136 InnerNodeCoordinator
+and h76143 MeasurePassDelegate (the field container chain) place at
+y=495 pre-typing and y=404 during typing — dy=-91, matching the
+~85-90px hit-shift measured in cont.712 EXACTLY. Two other chain
+nodes move +92 (h75351/h76470, y 184->276) and one -175 (h75440).
+The dex layout itself re-layouts and REPOSITIONS the field when
+typing starts; hit-testing is then correct for the dex layout, and
+the divergence is that the dex re-layout is wrong — on real Android
+the floating-label animation does not translate the field. Open
+questions for next probe: (a) what triggers the re-layout — text
+content measure changing the field height, scroll container
+redistribution, or a spurious remeasure with wrong constraints;
+(b) whether the host draw positions are stale-vs-correct — the host
+draws the field at the pre-typing position, so either the host
+ignores the dex re-layout (drawing correct on real Android) or the
+dex re-layout itself computes wrong positions (a measure/place
+defect to fix at source). The +92/-175 redistribution of sibling
+nodes suggests a full parent-chain remeasure with different input
+constraints at typing time — prime suspect: the recomposition-driven
+remeasure runs with wrong or stale constraints (cf. the
+measure-pass defects in the census), cascading wrong placements.
