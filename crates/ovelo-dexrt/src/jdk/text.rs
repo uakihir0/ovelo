@@ -1670,15 +1670,13 @@ mod tests {
             .unwrap();
         let cls = "Landroid/text/SpannableStringBuilder;";
         let _ = call(&mut vm, cls, "<init>", "()V", &[V::Ref(h)]);
-        for c in ['u'] {
-            let _ = call(
-                &mut vm,
-                cls,
-                "append",
-                "(C)Landroid/text/Editable;",
-                &[V::Ref(h), V::I32(c as i32)],
-            );
-        }
+        let _ = call(
+            &mut vm,
+            cls,
+            "append",
+            "(C)Landroid/text/Editable;",
+            &[V::Ref(h), V::I32('u' as i32)],
+        );
         assert_eq!(cs_text(&vm, h), "u", "dex-instance builder must retain appended chars");
         let _ = call(&mut vm, cls, "clear", "()V", &[V::Ref(h)]);
         assert_eq!(cs_text(&vm, h), "");
