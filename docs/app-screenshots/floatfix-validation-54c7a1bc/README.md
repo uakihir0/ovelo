@@ -1,3 +1,4 @@
 - worldcup2026.png — fixture list with real match data, tabs, timestamps fully rendered.
 - solyto.png — compose login screen essentially pixel-correct: gradient logo, styled fields, passkey — evidence compose rendering is faithful when data doesn't depend on the coroutine-completion leaf.
 - alarmclock.png — empty state correct (title, No Alarms, FAB). dodge.png — game menu + canvas visible.
+- compass.png — custom-canvas compass dial pixel-faithful: degree ticks, cardinal letters, needle, center readout — showcase evidence owner-drawn canvas correctness.
