@@ -1376,3 +1376,12 @@ midi synthesizer method that cannot run, so the note never plays and
 the gesture reports unconsumed. Leaf = native midi (JNI leaf, parallel
 owned). Debuggability added: setOnTouchListener registration trace and
 per-view P_TOUCH_L resolution trace behind OVELO_TOUCHDBG.
+
+## cont.704 — post-shadowing-repair re-verification
+
+37fcba7a (dispatch shadowing repair + restored regression tests, 334
+green) re-verified: fossify filemanager/clock bottom tab bars now render
+with correct icons (content area still empty — composition leaf);
+uturn/rpn/chessclock/bouncy unchanged (no regressions); F-Droid feed
+area still solid at 38s+ wait — composition leaf unaffected by the
+shadowing repair.
