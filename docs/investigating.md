@@ -901,3 +901,24 @@ script reaches entry within the 700s window with time to spare.
 NOTE: layout_gen_done update path audited — do_layout is hardcoded
 true so the gen always marks when passes complete; the storm was never
 a gate bug, it is genuine continuous-mutation pressure.
+
+## cont.682 — debounce verdict: input pipeline accelerated 2x+, entry construction still stalls
+
+kp690 (post-debounce, kpscript5): the ENTIRE input script completed —
+vault tap, unlock type+click, Sub, NestedEntry all fired within ~5-6
+minutes wall (pre-debounce probes stalled at the unlock screen for 9+
+minutes without even typing). The measure-storm debounce is a real win
+for the pipeline's early stages. HOWEVER the final composition stalls
+again AFTER the entry tap: log output goes silent (size static 3+
+minutes) and the window shows an empty green frame — the entry screen's
+own construction/layout churns in the interpreter with no host logging.
+Diagnosis: entry-screen construction (30 template fields, each custom
+dex views) is itself the multi-minute interpreter grind now; the stall
+moved downstream. NOTE kp690 lacked EXDBG — the TextFieldView onMeasure
+question is still open. Next probe must batch: EXDBG=TextFieldView +
+longer post-entry budget (script done by 6min, need 4+ min of entry
+composition) — timeout 900 with capture at end. ALSO consider: profile
+the entry-construction phase directly (sample during minutes 6-10) to
+see if time is inflation or measure-pass churn despite the debounce —
+if measure passes still dominate, the storming force-every-1s is too
+generous during construction.
