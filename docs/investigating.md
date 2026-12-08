@@ -2842,3 +2842,15 @@ or remove at implementer's discretion (it is test-only, harmless).
 Also note kp768/769 BGDBG probes: kp768 was ANOTHER stale-binary loss
 (cargo build -p ovelo-dexrt does NOT relink the ovelo binary — must use
 full `cargo build` and check the timestamp, per AGENTS.md).
+
+### cont.799 — white squares CLEARED, per-context theme verified (kp771)
+The copy/visibility buttons now render as bare icons without the opaque
+white square backgrounds — view_theme/ContextThemeWrapper fix verified
+end-to-end. Evidence: docs/evidence/keepassdx-borderless-buttons-kp771.png.
+Resolution chain recap: programmatic AppCompatImageButton construction
+(TextFieldView.kt builds children in code, NO xml) → constructor defStyle
+imageButtonStyle → wrapper theme KeepassDXStyle_ImageButton_Simple makes
+it borderless. Static analysis keys: chain_probe test in res.rs +
+KeePassDX GitHub master TextFieldView.kt source.
+Remaining visuals: title duplicate draw (deprioritized), two white
+vertical bars at entry bottom edge, top-corner white blocks.
