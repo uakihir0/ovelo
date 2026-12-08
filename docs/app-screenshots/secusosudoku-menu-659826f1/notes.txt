@@ -1,0 +1,1 @@
+org.secuso.privacyfriendlysudoku at 659826f197d0ff3e889890777bd5422b24d3dff9 — sudoku menu — difficulty carousel (9x9 Easy, 3 levels), New/Continue Game on brand blue
