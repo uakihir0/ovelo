@@ -18466,3 +18466,22 @@ throughput (AOT/host-acceleration territory).
 Artifacts added: tools/check-analysis-artifact.sh (artifact-version guard,
 cont.630 lesson — PASS verified for k9 classes.dex); epoch-ms timestamps on
 textmeas/keydbg lines.
+
+## cont.697 — THROUGHPUT BREAKTHROUGH: shape-cache — rebuild latency 865ms → ~200ms
+
+macOS `sample` of the typing hot loop exposed the top non-interpreter hot
+spot: `ttf_parser`/`rustybuzz` face parsing matched the interpreter core in
+samples. Root cause in ovelo-ui font.rs: every `shape()`/`shaped_glyphs()`
+call re-parsed the font face from bytes AND rebuilt the rustybuzz face —
+per text draw, per frame, across the whole screen.
+
+Fix: deterministic shaping results cached per (text,size[,rtl]) with
+cap-bounded clear-when-full maps (ShapeCache/ShapedGlyphsCache). TtfFont
+gains Clone derives on ShapedGlyph. ovelo-ui tests 35/35.
+
+MEASURED IMPACT (k9-lat probes, same single-char script): rebuild latency
+keydown → SL.obtain was 863ms/686ms pre-fix, now 220ms/170ms — a 4-5x
+throughput win on the recomposition critical path. At ~170ms per rebuild the
+compose pipeline nearly tracks the 160ms/char typing cadence — the stale-
+layout class of caret/hit-test defects should largely dissolve. The full
+end-to-end caret verification follows in cont.698.
