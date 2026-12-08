@@ -2944,3 +2944,21 @@ deeper. THEN: the fix design — drawable backgrounds that are ripples or
 selectors should not flatten to their representative fill for widget
 backgrounds; Android renders them transparent at rest in the dominant
 borderless case.
+
+### cont.805 — STATIC VERDICT: ctor chain resolves TRANSPARENT correctly
+style_item parent-walk on toolbarNavigationButtonStyle styles
+0x7f1203b9/0x7f12044c: NO background item at all — the ctor resolution
+correctly yields transparent. Since white blocks persist visually in
+kp773 (which included the termination fix), the white is NOT from the
+bg_color extraction path — prime suspect: the bg_IMAGE path
+(P_BACKGROUND_DRAWABLE/P_BGRES rasterization) paints the ripple/
+drawable content itself — res/9I.xml (the imageButtonStyle ripple)
+contains shape+solid WHITE oval; if dex code sets the nav-button
+background drawable programmatically and image_pixels rasterizes it,
+the white paints regardless of bg_color transparency. ALSO possible:
+the white is drawn by canvas ops or is mismeasured geometry of another
+white view behind. kp775 (running) prints ctor outcome + attrs for the
+entry-screen buttons — read: does bgdbg resolution output show the ctor
+branch firing, and what does bg_image extraction yield. THEN: the fix
+may belong in ripple rasterization rest-state semantics rather than
+color resolution at all.

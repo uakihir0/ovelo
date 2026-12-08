@@ -1232,6 +1232,20 @@ mod chain_probe {
                     }
                 }
             }
+            // full resolution as ctor_style_entry_themed would do: style_item parent-walk
+            for st in [0x7f1203b9u32, 0x7f12044c] {
+                if let Some(ev) = res.style_item(st, 0x0101_00d4) {
+                    eprintln!("style_item bg {st:#x}: dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    if ev.data_type == 0x01 {
+                        match res.document(ev.data) {
+                            Some(d) => eprintln!("  bg xml root: {}", d.first().map(|e| e.name.as_str()).unwrap_or("?")),
+                            None => eprintln!("  bg entry: {:?}", res.entry_value(ev.data).map(|e| (e.data_type, format!("{:#x}", e.data), e.string.clone()))),
+                        }
+                    }
+                } else {
+                    eprintln!("style_item bg {st:#x}: NONE (transparent)");
+                }
+            }
         } else {
             eprintln!("toolbarNavigationButtonStyle attr NOT FOUND by name");
         }
