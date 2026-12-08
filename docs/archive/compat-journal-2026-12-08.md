@@ -18528,3 +18528,46 @@ after the input event is offered, or the offer never reaches it once the
 input session is established. A focused MTRACE probe (TextFieldSelectionManager/
 awaitPointerEvent/detectTapGestures/PointerInputHandler) is the next
 discriminator.
+
+### cont.700 mid-text tap caret leaf — precise divergence isolation (diff probe)
+
+Failing-first gate `tools/longpress-verify.sh` still FAIL; the caret leaf is now
+isolated to the tap-callback interior with method-level diff evidence
+(probe: OVELO_MTRACE="foundation/text", k9-diff.log; INPUTDBG-correlated).
+
+Facts established this round:
+- The gesture machinery processes the post-input-session mid-text tap
+  (115,430) IDENTICALLY to the pre-typing field taps: full
+  awaitFirstDown/isChangedToDown/detectTapAndPress/waitForUpOrCancellation/
+  processTapGesture$3 sequence fires in both cases (k9-gest.log lines 53-147
+  vs 149-187 — structurally indistinguishable). Gesture recognition is NOT
+  the leaf.
+- Method-level diff of the post-up windows (k9-diff.log): the pre-typing
+  window contains a chain the mid-tap window completely lacks —
+  startInputSession/startInput, notifyFocusedRect(+getLayoutResult/
+  getLayoutCoordinates as its callers), computeSizeForDefaultText,
+  getHandleState, getOffsetForPosition-3MmeM6k,
+  coercedInVisibleBoundsOfInputText, translateDecorationToInnerCoordinates,
+  validateTransformedToOriginal, setSelectionPreview/DeletionPreviewHighlightRange.
+  The mid-tap window has NOTHING exclusive — only caret-rendering noise
+  (getLayoutResult 152x, validateOriginalToTransformed 51x from draw paths).
+- CRITICAL reinterpretation: the pre-typing hit-test chain is interleaved
+  with the FOCUS-CHANGE/session-start path (notifyFocusedRect,
+  startInputSession). The second pre-typing tap (already focused, same
+  position, within double-tap window) did NOT hit-test either. It is not
+  yet proven that tap-driven repositioning EVER works in this runtime —
+  the observed pre-typing hit-test may belong to the focus/session-start
+  flow rather than the tap callback.
+- Therefore the leaf is one of: (a) the tap callback reads state.layoutResult
+  through a null-safe/stale reference and skips the hit-test when an input
+  session is active; (b) the onTap invocation inside processTapGesture$3 is
+  conditional on state the input session changes (editable/enabled/focus
+  checks — TFSM getEnabled/getEditable DO fire post-midtap per k9-ptrace);
+  (c) tap positioning never works and the pre-typing hit-test is
+  focus-flow-only.
+
+Next probe (designed, not run): trace the anonymous lambda inside
+processTapGesture$3 — widen filter to "getOffsetForPosition,onTap,
+PressGestureScope,notifyFocusedRect,handleTap" and compare; OR read the
+compose foundation version in the dex and follow the onTap bytecode of the
+legacy CoreTextField tap handler to identify the exact branch condition.
