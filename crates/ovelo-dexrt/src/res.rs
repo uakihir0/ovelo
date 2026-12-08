@@ -1221,7 +1221,7 @@ mod chain_probe {
                 eprintln!("  theme item dtype={:#x} data={:#x}", theme_hit.1.data_type, theme_hit.1.data);
                 let st = theme_hit.1.data;
                 if let Some(sd) = res.styles.get(&st) {
-                    for (a, ev) in sd.items.iter().filter(|(a, _)| *a == 0x0101_00d4) {
+                    for (_a, ev) in sd.items.iter().filter(|(a, _)| *a == 0x0101_00d4) {
                         eprintln!("    style {st:#x} background dtype={:#x} data={:#x}", ev.data_type, ev.data);
                         if ev.data_type == 0x01 {
                             match res.document(ev.data) {
