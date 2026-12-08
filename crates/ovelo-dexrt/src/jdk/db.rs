@@ -103,10 +103,16 @@ fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 /// authorizer as the pooled path, but not shared with `vm.dbs`.
 fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     let conn = if name == ":memory:" {
+        if crate::dbg_flag("OVELO_DBDBG") {
+            eprintln!("[db] open_raw :memory:");
+        }
         Connection::open_in_memory()
     } else {
         let logical = db_logical(name);
         let host_path = fspath(vm, &logical);
+        if crate::dbg_flag("OVELO_DBDBG") {
+            eprintln!("[db] open_raw name={name} logical={logical} host={host_path:?}");
+        }
         if let Some(parent) = host_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -1665,7 +1671,18 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "getPath" => {
             let n = db_name_of(vm, this).unwrap_or_default();
-            Some(Some(jstr(vm, &format!("/data/local/ovelo/databases/{n}"))))
+            // AOSP answers the path the database was opened with — a
+            // guest that already opened by absolute logical path (Room
+            // resolves getDatabasePath itself) must not be re-prefixed:
+            // the doubled path would re-open as a different host file
+            // in the bundled driver's nativeOpen, splitting the
+            // database into two divergent copies.
+            let p = if n.contains('/') {
+                n
+            } else {
+                format!("/data/local/ovelo/databases/{n}")
+            };
+            Some(Some(jstr(vm, &p)))
         }
         // Capacity/WAL state round-trips: guests (Room especially) read
         // back what they configured; the rollback-journal execution
@@ -1789,7 +1806,7 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     };
     let db = conn_of(vm, h)?;
     if crate::dbg_flag("OVELO_SQLDBG") {
-        eprintln!("[sqldbg] stmt.{name} {} thread={}", &sql[..sql.len().min(90)], vm.cur_thread);
+        eprintln!("[sqldbg] stmt.{name} h={h} {} thread={} params={:?}", &sql[..sql.len().min(90)], vm.cur_thread, params);
     }
     Ok(match name {
         "execute" => {
@@ -2180,7 +2197,7 @@ impl BundledStmt {
         let d = self.conn.borrow();
         if crate::dbg_flag("OVELO_DBDBG") {
             let sql: String = self.sql.chars().take(400).collect();
-            eprintln!("[bundled] exec: {sql} | params={:?}", self.params);
+            eprintln!("[bundled] exec conn={:p}: {sql} | params={:?}", std::rc::Rc::as_ptr(&self.conn), self.params);
         }
         let mut st = d.conn.prepare(&self.sql)?;
         if st.column_count() > 0 {
@@ -2294,6 +2311,9 @@ pub(crate) fn bundled_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
                 // `PRAGMA query_only = 1`, which would turn the shared
                 // handle readonly for the writer too.
                 let d = open_raw(vm, &dbname)?;
+                if crate::dbg_flag("OVELO_DBDBG") {
+                    eprintln!("[bundled] open conn={:p} name={dbname}", std::rc::Rc::as_ptr(&d));
+                }
                 let h = next_bundled_h(vm);
                 vm.bundled_conns.insert(h as u64, d);
                 Some(V::I64(h))
@@ -2691,5 +2711,102 @@ mod tests {
         let ms = audio_duration_ms(&path, data.len() as i64);
         let _ = std::fs::remove_file(&path);
         assert_eq!(ms, 30037, "m4a duration must come from mvhd, got {ms}");
+    }
+
+    // Room's InvalidationTracker depends on sqlite TEMP TRIGGERs that
+    // stamp room_table_modification_log on every write — the tracker
+    // then reads the log back to notify observers. If this round trip
+    // breaks, table writes never invalidate and dependent machinery
+    // (e.g. WorkManager's eligible-specs observer loop) degenerates.
+    // Lock in the invariant: the trigger must fire and the stamped row
+    // must read back through rawQuery.
+    #[test]
+    fn sqlite_temp_trigger_round_trip_through_modification_log() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let db = match open_or_create(&mut vm, ":memory:") {
+            Ok(d) => d,
+            Err(_) => panic!("open :memory: failed"),
+        };
+        let exec = |vm: &mut Vm, sql: &str| {
+            let s = jstr(vm, sql);
+            match sqlite_call(vm, "execSQL", &[db, s]) {
+                Ok(_) => {}
+                Err(_) => panic!("execSQL failed: {sql}"),
+            }
+        };
+        exec(&mut vm, "CREATE TABLE workspec(id TEXT PRIMARY KEY, state INTEGER)");
+        exec(&mut vm, "CREATE TABLE room_table_modification_log(table_id INTEGER PRIMARY KEY, invalidated INTEGER NOT NULL DEFAULT 0)");
+        exec(&mut vm, "INSERT OR IGNORE INTO room_table_modification_log VALUES(0, 0)");
+        exec(&mut vm, "CREATE TEMP TRIGGER room_trigger_workspec AFTER INSERT ON workspec BEGIN UPDATE room_table_modification_log SET invalidated = 1 WHERE table_id = 0 AND invalidated = 0; SELECT 1; END");
+        exec(&mut vm, "INSERT INTO workspec VALUES('a', 0)");
+        let q = jstr(&mut vm, "SELECT invalidated FROM room_table_modification_log WHERE table_id = 0");
+        let cur = match sqlite_call(&mut vm, "rawQuery", &[db, q]) {
+            Ok(Some(Some(V::Ref(ch)))) => ch,
+            _ => panic!("rawQuery returned no cursor"),
+        };
+        match cursor_call(&mut vm, "moveToNext", &[V::Ref(cur)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("log row missing"),
+        }
+        match cursor_call(&mut vm, "getInt", &[V::Ref(cur), V::I32(0)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("trigger did not stamp invalidated=1"),
+        }
+    }
+
+    // Failing-first: `getPath` must answer the path the database was
+    // actually opened with. When the guest opens by full logical path
+    // (Room resolves `context.getDatabasePath(name)` itself and passes
+    // the absolute string), prefixing the databases directory again
+    // doubles the path — `/data/local/ovelo/databases//data/local/...`
+    // — and any downstream re-open by that string (the bundled sqlite
+    // driver's `nativeOpen`) silently targets a DIFFERENT host file,
+    // splitting the database into two divergent copies.
+    #[test]
+    fn get_path_does_not_double_absolute_open_names() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Bare name: prefixing is correct.
+        let db = match open_or_create(&mut vm, ":memory:") {
+            Ok(d) => d,
+            Err(_) => panic!("open failed"),
+        };
+        let V::Ref(dbh) = db else { panic!("not a ref") };
+        vm.obj_db.insert(dbh, "testdb".to_string());
+        match sqlite_call(&mut vm, "getPath", &[db]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).as_deref(), Some("/data/local/ovelo/databases/testdb"));
+            }
+            _ => panic!("getPath failed for bare name"),
+        }
+        // Full logical path: must round-trip untouched.
+        vm.obj_db.insert(dbh, "/data/local/ovelo/databases/full.db".to_string());
+        match sqlite_call(&mut vm, "getPath", &[db]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(
+                    sv(&vm, v).as_deref(),
+                    Some("/data/local/ovelo/databases/full.db"),
+                    "absolute open names must not be re-prefixed"
+                );
+            }
+            _ => panic!("getPath failed for absolute name"),
+        }
     }
 }

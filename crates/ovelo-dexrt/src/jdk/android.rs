@@ -13837,7 +13837,14 @@ fn context_call(
         "getDatabasePath" => {
             let name = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                 .unwrap_or_else(|| "db".to_string());
-            let logical = format!("/data/local/ovelo/databases/{name}");
+            // AOSP validateFilePath: an absolute path is used as-is —
+            // re-prefixing it doubles the path and every downstream
+            // open silently targets a divergent host file.
+            let logical = if name.contains('/') {
+                name
+            } else {
+                format!("/data/local/ovelo/databases/{name}")
+            };
             if let Some(parent) = io::fspath(vm, &logical).parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -23376,6 +23383,66 @@ mod host_field_tests {
             Some(V::Ref(cb))
         );
         assert!(pseudo_get(&vm, r, crate::jdk::P_NETCB_CAPS).is_some());
+    }
+
+    // Failing-first: androidx.work's constraint controllers read
+    // NetworkCapabilities.hasCapability/hasTransport directly when
+    // evaluating network-constrained work. Unimplemented, the universal
+    // fallback answered false for everything — network constraints never
+    // satisfied, constrained work never executed, and the scheduler
+    // un-scheduled and re-marked the same specs in a loop (tasks.org's
+    // ~1.5Hz schedule_requested_at churn). The bits must come from the
+    // pseudo slots the callback delivery stamped.
+    #[test]
+    fn network_capabilities_has_capability_reads_stamped_bits() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let caps = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
+        // NET_CAPABILITY_INTERNET is bit 12; the default capability set
+        // includes it (NOT_METERED 11 | INTERNET 12 | VALIDATED 16).
+        let r = network_call(
+            &mut vm,
+            "Landroid/net/NetworkCapabilities;",
+            "hasCapability",
+            "(I)Z",
+            &[V::Ref(caps), V::I32(12)],
+        );
+        assert!(
+            matches!(r, Some(Some(V::I32(1)))),
+            "INTERNET must read present on the default capabilities"
+        );
+        // A bit outside the default set — MMS is bit 0.
+        let r = network_call(
+            &mut vm,
+            "Landroid/net/NetworkCapabilities;",
+            "hasCapability",
+            "(I)Z",
+            &[V::Ref(caps), V::I32(0)],
+        );
+        assert!(
+            matches!(r, Some(Some(V::I32(0)))),
+            "MMS must read absent on the default capabilities"
+        );
+        // TRANSPORT_WIFI is bit 1 — the default transport.
+        let r = network_call(
+            &mut vm,
+            "Landroid/net/NetworkCapabilities;",
+            "hasTransport",
+            "(I)Z",
+            &[V::Ref(caps), V::I32(1)],
+        );
+        assert!(
+            matches!(r, Some(Some(V::I32(1)))),
+            "WIFI transport must read present on the default capabilities"
+        );
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;

@@ -19548,3 +19548,78 @@ stability-gated pair capture — two consecutive frames 3s apart byte-identical 
 comparing to canonical (5 iterations max). Load-contention retries should no longer be
 needed because the capture waits for the boot render to settle rather than trusting
 wall-clock phase.
+
+## cont.798 — WorkManager loop mechanism solved + db path-doubling fix
+
+Two independent defects separated by direct evidence:
+
+1. **db path doubling (FIXED, this commit)** — tasks.org's main database
+   opened at `/data/local/ovelo/databases//data/local/ovelo/databases/database`
+   — a doubled path — because `getDatabasePath`/`getPath` re-prefixed names
+   that already were absolute logical paths (AOSP validateFilePath uses them
+   as-is). The bundled sqlite driver's nativeOpen then targeted a different
+   host file than the framework path — the database was split into two
+   divergent copies. Fixed both call sites; failing-first test
+   `get_path_does_not_double_absolute_open_names` added; live probe confirms
+   the clean single path. sqlite temp-trigger round trip also locked in
+   (`sqlite_temp_trigger_round_trip_through_modification_log`) — Room's
+   InvalidationTracker trigger layer verified working natively.
+
+2. **The "reschedule loop" is not a reschedule loop.** Param-level tracing
+   of the UPDATE traffic shows: the four permanent ENQUEUED specs are marked
+   scheduled exactly ONCE per boot (correct); the ~1.5Hz churn is a stream
+   of fresh `schedule_requested_at=-1` writes for NEW UUIDs — the app
+   endlessly enqueues new one-shot NotificationSchedulerWork specs (the
+   ever-growing SUCCEEDED pile in the workdb). Each enqueue/execution cycle
+   writes the workdb, fires invalidation, and the observer cascade enqueues
+   again. Whether the cascade is legitimate (a notification schedule that
+   never settles because task/dirty state never converges) or a fidelity
+   defect in some observer input remains open — the next probe is the
+   tasks.db write traffic feeding the cascade (task_dirty/task tables),
+   not the workdb. tx accounting verified balanced (389 returns to depth 0);
+   autocommit writes land (changes()=1 within the writing connection).
+
+## cont.799 — churn driver narrowed: time-of-next-notification hypothesis
+
+tasks.db write traffic during the churn is near-zero (4 writes, all
+modification-log init) — the cascade is NOT driven by app-database writes.
+The remaining driver candidate: NotificationSchedulerWork completes and
+computes the next notification time; if that computation produces a
+time-in-the-past (timezone/civil encoding defect in the java.time surface —
+ZonedDateTime is modeled as millis+offset with civil-encoding inversion in
+toInstant), the follow-up work is due immediately, executes, recomputes the
+same past time — a self-perpetuating immediate-execution loop at exactly
+the observed cadence. Discriminating probe (post-gates): METHDBG/trace on
+the scheduling computation, or inspect the enqueued work's initial_delay
+in the INSERT params of the workspec rows — nonzero large delays would
+refute, zero/near-zero delays confirm.
+
+PointerInputReset origin candidates from compose source
+(SuspendingPointerInputFilter.kt): resetPointerInputHandler fires from
+onDetach, onDensityChange, onViewConfigurationChange, or update() when
+key1/key2/keys change. 46 resets per typing session means one of these
+fires per keystroke — density/viewConfiguration are host-fed values, so
+a spurious-change report in the owner recomposition is the prime suspect;
+the update() keys comparison is referential and would misfire if dexrt
+re-mints key objects per recomposition. Probe: METHDBG filter on the four
+entry points post-gates.
+
+## cont.800 — loop shape final: workers executing-and-rescheduling, not constraint starvation
+
+Param-level evidence (~45s window): the four permanent specs are each
+re-updated 33 times — markWorkSpecScheduled(ts) alternating with reset(-1)
+writes. The reset is WorkerWrapper's post-execution reschedule path, meaning
+the workers DO execute and complete constantly (293 onExecuted callbacks)
+and are then rescheduled as immediately-due. Two refutations of earlier
+suspects: network-constraint machinery is fully implemented (hasCapability/
+hasTransport/canBeSatisfiedBy all present with correct bit logic — regression
+test added this commit), and new-spec creation is rare (1 insert per window).
+Open discriminator for the next unit: what result the worker executions
+produce — if dexrt misreads the ListenableWorker result type (success read
+as retry, or periodic next-run-time computed as ~now), the endless
+immediate-reschedule follows exactly. run_attempt_count updates are nearly
+absent (1 per window), which argues against the retry path and for the
+periodic next-run-time calculation — matching the cont.799 time-conversion
+hypothesis. Note kicker premise correction: deleted specs are NOT being
+rescheduled — the cancel+delete sequences are the app's own
+cancel-existing-notification flow working as designed.
