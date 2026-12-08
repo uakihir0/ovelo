@@ -394,6 +394,103 @@ fn type_variable(vm: &mut Vm, owner_desc: &str, name: &str) -> V {
     V::Ref(h)
 }
 
+fn skip_generic_type_sig(b: &[u8], pos: &mut usize) -> bool {
+    match *b.get(*pos).unwrap_or(&0) {
+        b'L' => {
+            *pos += 1;
+            let mut depth = 0i32;
+            while *pos < b.len() {
+                let c = b[*pos];
+                *pos += 1;
+                match c {
+                    b'<' => depth += 1,
+                    b'>' => depth -= 1,
+                    b';' if depth == 0 => return true,
+                    _ => {}
+                }
+            }
+            false
+        }
+        b'T' => {
+            *pos += 1;
+            while *pos < b.len() {
+                let c = b[*pos];
+                *pos += 1;
+                if c == b';' {
+                    return true;
+                }
+            }
+            false
+        }
+        b'[' => {
+            *pos += 1;
+            skip_generic_type_sig(b, pos)
+        }
+        b'+' | b'-' => {
+            *pos += 1;
+            skip_generic_type_sig(b, pos)
+        }
+        b'*' => {
+            *pos += 1;
+            true
+        }
+        b'Z' | b'B' | b'C' | b'S' | b'I' | b'J' | b'F' | b'D' | b'V' => {
+            *pos += 1;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Formal type-parameter names in a class generic Signature. The bytecode
+/// grammar is `<Name:ClassBound;:InterfaceBound...>`; reflection needs the
+/// names even when ovelo does not model the bounds themselves yet.
+fn parse_formal_type_params(sig: &str) -> Vec<String> {
+    let b = sig.as_bytes();
+    if b.first() != Some(&b'<') {
+        return Vec::new();
+    }
+    let mut pos = 1usize;
+    let mut out = Vec::new();
+    while pos < b.len() && b[pos] != b'>' {
+        let start = pos;
+        while pos < b.len() && b[pos] != b':' {
+            pos += 1;
+        }
+        if pos == start || pos >= b.len() {
+            return Vec::new();
+        }
+        let Ok(name) = std::str::from_utf8(&b[start..pos]) else {
+            return Vec::new();
+        };
+        let name = name.to_string();
+        pos += 1;
+        // The class bound may be empty when only interface bounds exist
+        // (`<T::LInterface;>`); otherwise consume exactly one type.
+        if pos < b.len() && b[pos] != b':' && !skip_generic_type_sig(b, &mut pos) {
+            return Vec::new();
+        }
+        while pos < b.len() && b[pos] == b':' {
+            pos += 1;
+            if !skip_generic_type_sig(b, &mut pos) {
+                return Vec::new();
+            }
+        }
+        out.push(name);
+    }
+    if pos < b.len() && b[pos] == b'>' { out } else { Vec::new() }
+}
+
+fn class_type_param_names(vm: &Vm, desc: &str) -> Vec<String> {
+    if let Some(sig) = class_signature(vm, desc) {
+        let parsed = parse_formal_type_params(&sig);
+        if !parsed.is_empty() {
+            return parsed;
+        }
+    }
+    type_param_names(desc).iter().map(|x| (*x).to_string()).collect()
+}
+
 fn type_param_names(desc: &str) -> &'static [&'static str] {
     match desc {
         "Ljava/util/Collection;"
@@ -3943,7 +4040,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
-            let items = type_param_names(&d)
+            let items = class_type_param_names(vm, &d)
                 .iter()
                 .map(|x| type_variable(vm, &d, x))
                 .collect();
@@ -3958,11 +4055,11 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 },
             )
             .unwrap_or_default();
-            let owner_params = type_param_names(&d);
+            let owner_params = class_type_param_names(vm, &d);
             let items = direct_interface_names(&d)
                 .iter()
                 .map(|x| {
-                    let target_params = type_param_names(x);
+                    let target_params = class_type_param_names(vm, x);
                     if !target_params.is_empty() && target_params.len() == owner_params.len() {
                         let targs = owner_params
                             .iter()
@@ -5805,6 +5902,14 @@ fn reflect_call(
         _ if class == "Ljava/lang/reflect/TypeVariable;" => match name {
             "getGenericDeclaration" => Some(pseudo_get(vm, h, P_TARGET).or(Some(V::Ref(0)))),
             "getName" => Some(pseudo_get(vm, h, P_DATA).or(Some(V::Ref(0)))),
+            "getBounds" => {
+                // Java type variables always have at least one upper bound;
+                // an unbounded variable is bounded by java.lang.Object.
+                // Kotlin reflection iterates this array while resolving
+                // type parameters, so null here breaks plugin construction.
+                let object_ty = class_obj(vm, OBJ.to_string());
+                Some(Some(arr(vm, "Ljava/lang/reflect/Type;", vec![object_ty])))
+            }
             _ => None,
         },
         _ if class == "Ljava/lang/reflect/WildcardType;" => match name {
@@ -8129,5 +8234,85 @@ mod strbuf_utf16_tests {
     }
 }
 
+#[cfg(test)]
+mod type_variable_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::DexFile;
 
+    // TypeVariable.getBounds must follow the Java contract: even an
+    // unbounded type variable has the implicit Object upper bound. Kotlin
+    // reflection indexes into this array while building type parameters.
+    #[test]
+    fn unbounded_type_variable_bounds_are_object() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let list_ty = class_obj(&mut vm, "Ljava/util/List;".to_string());
+        let params = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getTypeParameters",
+            "()[Ljava/lang/reflect/TypeVariable;",
+            &[list_ty],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getTypeParameters unresolved"),
+        };
+        let V::Ref(params_h) = params else { panic!("type parameters array") };
+        let tv = match vm.heap.get(params_h) {
+            Some(Obj::Array { data, .. }) => data.first().copied().unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        };
+        assert!(matches!(tv, V::Ref(h) if h != 0), "List must have type variable E");
+        let bounds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/TypeVariable;",
+            "getBounds",
+            "()[Ljava/lang/reflect/Type;",
+            &[tv],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getBounds unresolved"),
+        };
+        let V::Ref(bounds_h) = bounds else { panic!("bounds array") };
+        let bound = match vm.heap.get(bounds_h) {
+            Some(Obj::Array { data, .. }) => {
+                assert_eq!(data.len(), 1, "unbounded type variable has one bound");
+                data[0]
+            }
+            _ => panic!("bounds must be an array"),
+        };
+        let name = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getName",
+            "()Ljava/lang/String;",
+            &[bound],
+        ) {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("bound class name unresolved"),
+        };
+        assert_eq!(name, "java.lang.Object");
+    }
+
+    #[test]
+    fn class_signature_type_parameter_names_parse_bounds() {
+        assert_eq!(
+            parse_formal_type_params("<PluginConfigT:Ljava/lang/Object;>Ljava/lang/Object;"),
+            vec!["PluginConfigT".to_string()]
+        );
+        assert_eq!(
+            parse_formal_type_params("<K:Ljava/lang/Object;V::Ljava/io/Serializable;>Ljava/lang/Object;"),
+            vec!["K".to_string(), "V".to_string()]
+        );
+    }
+}
 

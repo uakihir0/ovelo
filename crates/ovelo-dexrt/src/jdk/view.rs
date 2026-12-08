@@ -27,7 +27,7 @@ pub(crate) const P_VIEW_ID: u32 = u32::MAX - 5003;
 pub(crate) const P_CHILDREN: u32 = u32::MAX - 5004;
 pub(crate) const P_PARENT: u32 = u32::MAX - 5005;
 const P_TAG: u32 = u32::MAX - 5006;
-const P_TRANSFORMATION: u32 = u32::MAX - 5007;
+const P_TRANSFORMATION: u32 = u32::MAX - 5071;
 /// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
 /// draw-only capture sequence. It deliberately does not dirty layout.
 pub(crate) const P_INVALID_SEQ: u32 = u32::MAX - 49;
