@@ -1,3 +1,4 @@
 /target
 .DS_Store
 shader_cache/
+tools/input-harness/ocr-bin

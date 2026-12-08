@@ -1781,6 +1781,69 @@ fn filter_list_len(vm: &Vm, h: u32, key: u32) -> usize {
     }
 }
 
+fn insets_obj(vm: &mut Vm, l: i32, t: i32, r: i32, b: i32) -> V {
+    let v = host(vm, "Landroid/graphics/Insets;", HostState::Empty);
+    if let V::Ref(h) = v {
+        pseudo_set(vm, h, P_RECT_L, V::I32(l));
+        pseudo_set(vm, h, P_RECT_T, V::I32(t));
+        pseudo_set(vm, h, P_RECT_R, V::I32(r));
+        pseudo_set(vm, h, P_RECT_B, V::I32(b));
+        // Mirror into canon fields so direct `iget insets.left` reads
+        // agree with the pseudo slots (same contract as Rect).
+        for (val, fname) in [(l, "left"), (t, "top"), (r, "right"), (b, "bottom")] {
+            if let Some(f) = vm
+                .field_index_of("Landroid/graphics/Insets;", fname)
+                .map(|g| vm.canon_field(g))
+            {
+                if let Some(Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
+                    fields.insert(f, V::I32(val));
+                }
+            }
+        }
+    }
+    v
+}
+
+fn insets_make(vm: &mut Vm, l: i32, t: i32, r: i32, b: i32) -> V {
+    if l == 0 && t == 0 && r == 0 && b == 0 {
+        insets_none(vm)
+    } else {
+        insets_obj(vm, l, t, r, b)
+    }
+}
+
+/// Identity-stable `Insets.NONE`. `Insets.of(0, 0, 0, 0)` and
+/// `Drawable.getOpticalInsets()` both specify this exact singleton.
+pub(crate) fn insets_none(vm: &mut Vm) -> V {
+    const KEY: &str = "Landroid/graphics/Insets;:NONE";
+    if let Some(&h) = vm.fw_singletons.get(KEY) {
+        return V::Ref(h);
+    }
+    let v = insets_obj(vm, 0, 0, 0, 0);
+    if let V::Ref(h) = v {
+        vm.fw_singletons.insert(KEY.to_string(), h);
+    }
+    v
+}
+
+fn insets_of(vm: &mut Vm, args: &[V]) -> V {
+    let (l, t, r, b) = if args.len() == 1 {
+        match args[0] {
+            V::Ref(0) => return insets_none(vm),
+            V::Ref(rect) => rect_edges(vm, rect),
+            _ => (0, 0, 0, 0),
+        }
+    } else {
+        (
+            i32v(args.first().copied().unwrap_or(V::I32(0))),
+            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+            i32v(args.get(3).copied().unwrap_or(V::I32(0))),
+        )
+    };
+    insets_make(vm, l, t, r, b)
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -18501,32 +18564,82 @@ fn graphics_call(
         return Ok(None);
     }
     Ok(match (class, name) {
-        ("Landroid/graphics/Insets;", "of") => {
-            // Static factory — the four edges ride the shared rect
-            // pseudo slots, the same storage WindowMetrics bounds use.
-            let v = host(vm, "Landroid/graphics/Insets;", HostState::Empty);
-            if let V::Ref(h) = v {
-                pseudo_set(vm, h, P_RECT_L, V::I32(i32v(args.first().copied().unwrap_or(V::I32(0)))));
-                pseudo_set(vm, h, P_RECT_T, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))));
-                pseudo_set(vm, h, P_RECT_R, V::I32(i32v(args.get(2).copied().unwrap_or(V::I32(0)))));
-                pseudo_set(vm, h, P_RECT_B, V::I32(i32v(args.get(3).copied().unwrap_or(V::I32(0)))));
-            }
-            // Mirror into canon fields so direct `iget insets.left`
-            // reads agree with the pseudo slots (same contract as Rect).
-            if let V::Ref(h) = v {
-                for (ix, fname) in [(0usize, "left"), (1, "top"), (2, "right"), (3, "bottom")] {
-                    let val = i32v(args.get(ix).copied().unwrap_or(V::I32(0)));
-                    if let Some(f) = vm
-                        .field_index_of("Landroid/graphics/Insets;", fname)
-                        .map(|g| vm.canon_field(g))
-                    {
-                        if let Some(Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
-                            fields.insert(f, V::I32(val));
-                        }
+        ("Landroid/graphics/Insets;", "of") => Some(Some(insets_of(vm, args))),
+        ("Landroid/graphics/Insets;", "add" | "subtract" | "max" | "min") => {
+            let mut edges = [(0, 0, 0, 0); 2];
+            for (i, v) in args.iter().take(2).enumerate() {
+                match v {
+                    V::Ref(0) => {
+                        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null"));
                     }
+                    V::Ref(h) => edges[i] = rect_edges(vm, *h),
+                    _ => {}
                 }
             }
-            Some(Some(v))
+            let (al, at, ar, ab) = edges[0];
+            let (bl, bt, br, bb) = edges[1];
+            let out = match name {
+                "add" => (
+                    al.wrapping_add(bl),
+                    at.wrapping_add(bt),
+                    ar.wrapping_add(br),
+                    ab.wrapping_add(bb),
+                ),
+                "subtract" => (
+                    al.wrapping_sub(bl),
+                    at.wrapping_sub(bt),
+                    ar.wrapping_sub(br),
+                    ab.wrapping_sub(bb),
+                ),
+                "max" => (al.max(bl), at.max(bt), ar.max(br), ab.max(bb)),
+                _ => (al.min(bl), at.min(bt), ar.min(br), ab.min(bb)),
+            };
+            Some(Some(insets_make(vm, out.0, out.1, out.2, out.3)))
+        }
+        ("Landroid/graphics/Insets;", "toRect") => {
+            let h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let (l, t, r, b) = rect_edges(vm, h);
+            let rect = host(vm, "Landroid/graphics/Rect;", HostState::Empty);
+            if let V::Ref(rh) = rect {
+                rect_write(vm, rh, l, t, r, b);
+            }
+            Some(Some(rect))
+        }
+        ("Landroid/graphics/Insets;", "equals" | "hashCode" | "toString") => {
+            let h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let (l, t, r, b) = rect_edges(vm, h);
+            Some(match name {
+                "equals" => {
+                    let other = args.get(1).copied().unwrap_or(V::Ref(0));
+                    if other == args[0] {
+                        Some(V::I32(1))
+                    } else {
+                        let eq = match other {
+                            V::Ref(o) if o != 0 && class_of(vm, other) == "Landroid/graphics/Insets;" => {
+                                let (l2, t2, r2, b2) = rect_edges(vm, o);
+                                l == l2 && t == t2 && r == r2 && b == b2
+                            }
+                            _ => false,
+                        };
+                        Some(V::I32(eq as i32))
+                    }
+                }
+                "hashCode" => Some(V::I32(
+                    l.wrapping_mul(31).wrapping_add(t)
+                        .wrapping_mul(31).wrapping_add(r)
+                        .wrapping_mul(31).wrapping_add(b),
+                )),
+                _ => Some(jdynstr(
+                    vm,
+                    &format!("Insets{{left={l}, top={t}, right={r}, bottom={b}}}"),
+                )),
+            })
         }
         // Icon factories — notification actions carry these. The
         // resource id is recorded for any later rasterization; the
@@ -18620,6 +18733,12 @@ fn graphics_call(
         // chain, so the drawable itself is the truthful answer (null
         // NPEs fossify filemanager icon setup, 4 hits per boot).
         ("Landroid/graphics/drawable/Drawable;", "getCurrent") => Some(Some(args[0])),
+        // The base Drawable implementation is exactly Insets.NONE —
+        // NinePatch/Bitmap overrides are dex/framework dispatch's job,
+        // but inheriting drawables must never see a missing method.
+        ("Landroid/graphics/drawable/Drawable;", "getOpticalInsets") => {
+            Some(Some(insets_none(vm)))
+        }
         // Base implementation returns false (state unhandled) — guest
         // drawables like material's BadgeDrawable invoke it through
         // super.onStateChange from their override.
@@ -25465,6 +25584,166 @@ mod host_field_tests {
         }
     }
 
+}
+
+#[cfg(test)]
+mod insets_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, extra_fref, C};
+
+    fn test_vm() -> Vm {
+        for field in ["left", "top", "right", "bottom"] {
+            extra_fref("Landroid/graphics/Insets;", "I", field);
+        }
+        let (bytes, _ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/graphics/Insets;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/T;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("I", "dummy")],
+                methods: vec![],
+            },
+        ]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn call1(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> V {
+        match crate::jdk::call(vm, class, name, sig, args) {
+            Ok(Some(Some(v))) => v,
+            _other => panic!("{class}.{name} must be implemented"),
+        }
+    }
+
+    fn edges(vm: &Vm, v: V) -> (u32, [i32; 4]) {
+        let V::Ref(h) = v else { panic!("insets must be a reference") };
+        (
+            h,
+            [
+                pseudo_get(vm, h, P_RECT_L).map(i32v).unwrap_or(0),
+                pseudo_get(vm, h, P_RECT_T).map(i32v).unwrap_or(0),
+                pseudo_get(vm, h, P_RECT_R).map(i32v).unwrap_or(0),
+                pseudo_get(vm, h, P_RECT_B).map(i32v).unwrap_or(0),
+            ],
+        )
+    }
+
+    #[test]
+    fn zero_insets_share_none_and_drawable_optical_insets() {
+        let mut vm = test_vm();
+        let z1 = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(IIII)Landroid/graphics/Insets;",
+            &[V::I32(0), V::I32(0), V::I32(0), V::I32(0)],
+        );
+        let z2 = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(IIII)Landroid/graphics/Insets;",
+            &[V::I32(0), V::I32(0), V::I32(0), V::I32(0)],
+        );
+        let none = crate::jdk::sfield(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "NONE",
+            "Landroid/graphics/Insets;",
+        )
+        .expect("Insets.NONE static");
+        assert_eq!(edges(&vm, z1).0, edges(&vm, z2).0, "zero factory results are interned");
+        assert_eq!(edges(&vm, z1).0, edges(&vm, none).0, "zero factory result is Insets.NONE");
+
+        let drawable = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let optical = call1(
+            &mut vm,
+            "Landroid/graphics/drawable/Drawable;",
+            "getOpticalInsets",
+            "()Landroid/graphics/Insets;",
+            &[drawable],
+        );
+        assert_eq!(edges(&vm, optical).0, edges(&vm, none).0, "base optical insets are Insets.NONE");
+        assert_eq!(edges(&vm, optical).1, [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn insets_value_operations_use_edges_not_identity() {
+        let mut vm = test_vm();
+        let a = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(IIII)Landroid/graphics/Insets;",
+            &[V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let b = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(IIII)Landroid/graphics/Insets;",
+            &[V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let eq = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "equals",
+            "(Ljava/lang/Object;)Z",
+            &[a, b],
+        );
+        assert!(matches!(eq, V::I32(1)), "distinct objects with equal edges compare equal");
+        let hash = call1(&mut vm, "Landroid/graphics/Insets;", "hashCode", "()I", &[a]);
+        assert!(matches!(hash, V::I32(31810)), "hashCode uses the AOSP 31x edge recurrence");
+        let text = call1(&mut vm, "Landroid/graphics/Insets;", "toString", "()Ljava/lang/String;", &[a]);
+        assert_eq!(sv(&vm, text).as_deref(), Some("Insets{left=1, top=2, right=3, bottom=4}"));
+
+        let c = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(IIII)Landroid/graphics/Insets;",
+            &[V::I32(0), V::I32(5), V::I32(2), V::I32(1)],
+        );
+        let max = call1(&mut vm, "Landroid/graphics/Insets;", "max", "(Landroid/graphics/Insets;Landroid/graphics/Insets;)Landroid/graphics/Insets;", &[a, c]);
+        assert_eq!(edges(&vm, max).1, [1, 5, 3, 4]);
+        let subtract = call1(&mut vm, "Landroid/graphics/Insets;", "subtract", "(Landroid/graphics/Insets;Landroid/graphics/Insets;)Landroid/graphics/Insets;", &[a, a]);
+        let none = crate::jdk::sfield(&mut vm, "Landroid/graphics/Insets;", "NONE", "Landroid/graphics/Insets;").expect("Insets.NONE static");
+        assert_eq!(edges(&vm, subtract).0, edges(&vm, none).0, "zero arithmetic results collapse to NONE");
+    }
+
+    #[test]
+    fn insets_of_rect_copies_all_edges() {
+        let mut vm = test_vm();
+        let rect = host(&mut vm, "Landroid/graphics/Rect;", HostState::Empty);
+        let V::Ref(rh) = rect else { panic!("rect ref") };
+        rect_write(&mut vm, rh, 1, 2, 3, 4);
+        let insets = call1(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "of",
+            "(Landroid/graphics/Rect;)Landroid/graphics/Insets;",
+            &[rect],
+        );
+        assert_eq!(edges(&vm, insets).1, [1, 2, 3, 4]);
+        let none = crate::jdk::sfield(
+            &mut vm,
+            "Landroid/graphics/Insets;",
+            "NONE",
+            "Landroid/graphics/Insets;",
+        )
+        .expect("Insets.NONE static");
+        assert_ne!(edges(&vm, insets).0, edges(&vm, none).0, "non-zero insets are not interned as NONE");
+    }
 }
 
 #[cfg(test)]

@@ -2896,49 +2896,114 @@ ctor-resolution outcome for ImageButton handles; check h16807296's
 actual class chain and construction path in the treedbg lineage.
 ALSO unexplained: bottom vertical white bars match no view (cont.800).
 
-### cont.802 thunderbird/k9: XML namespace unimplementation masked deeper leaf
+### cont.802 — ctor-input termination fix; whites persist; CTORDBG probe
+kp773 verify: the ctor-inputs-terminate-resolution fix (424/424) did NOT
+clear the toolbar whites either — so P_CTOR_DEF_ATTR is very likely never
+seeded for the Toolbar-internal nav buttons (construction path bypasses
+apply_ctor_style) OR the extraction never sees it. kp774 runs
+OVELO_CTORDBG=1 printing both seed events and extraction-time pseudo
+presence for ImageButtons — decisive. ANALYSIS NOTE: closure `return`
+in Rust returns from the closure — the termination logic is correct.
+Watch for: seed lines for toolbarNavigationButtonStyle attr 0x7f0404f4
+versus extract lines showing seed=None for the toolbar children.
 
-Thunderbird (K-9 rebrand, same codebase) booted to the "Upgrading
-databases..." splash because `org.w3c.dom.Node.getNamespaceURI` was
-unimplemented and the exception aborted XML processing early. Implementing
-proper xmlns-scope resolution (cont.799 commit) lets XML parsing complete —
-execution then advances into androidx datastore serialization, where a NEW
-defect surfaces: `null receiver calling Object.getClass()` inside
-kotlinx-serialization/compose internals (FileWriteScope.writeData path),
-captured in composition, yielding a blank window. The splash was therefore
-a symptom of EARLIER failure, not progress. The serialization NPE is a
-core-runtime leaf: something that should be non-null (a reified type token
-or deserialized instance) is null. Banked here; reproducible with
-`ovelo run net.thunderbird.android` at any time.
+### cont.803 — bottom bars + top whites IDENTIFIED from kp771 tree
+(a) BOTTOM WHITE BARS + mid-screen stray icons: h16805460 TabLayout
+frame=(0,12,360,628) — a tab strip measured to FULL SCREEN HEIGHT
+(should be ~48px wrap). TabViews (0,0,180,616)/(180,0,360,616) — the
+white vertical bars are tab-view fragments and the mid-screen white
+icons are h16805272/h16805157 ImageViews centered inside the giant tab
+views. This is the SAME measure-starvation family as TIL collapse:
+wrap_content height inflating to full parent height. The entry screen
+should not even show tabs — either visibility or the measure is wrong.
+(b) TOP WHITE BLOCKS: h79041/h79042 LinearLayout (6,20,354,82) with
+TextViews "Passwords (V2 - " and "Lock" — the HOST-SYNTHESIZED LEGACY
+ACTION BAR rendering on top of KeePassDX's real dex Toolbar — double
+chrome. bg=Some(-299884512). KeePassDX shows a database-lock menu entry
+as legacy action items. The legacy action bar must NOT materialize when
+the activity uses an appcompat dex Toolbar (window feature/actionbar
+heuristic wrong) — OR it is fine but mispositioned/misstyled.
+NEXT: (1) why TabLayout measures full height — wrap_content spec
+starvation in measure chain (same leaf as unlock TIL collapse?);
+(2) legacy action bar suppression when real toolbar exists;
+(3) kp774 CTORDBG analysis for the nav-button white.
 
-### cont.803 thunderbird vs k9 divergence — same codebase, different outcome
+### cont.804 — seeds confirmed wired; leaf is the resolution outcome
+kp774 CTORDBG: def_attr=0x7f0404f4 (toolbarNavigationButtonStyle) seeds
+correctly for AppCompatImageButtons and extraction NEVER sees seed=None
+— the mechanism is wired end-to-end. Since white persists, the ctor
+chain itself must resolve to a white-yielding background — candidates:
+the parent-walk of styles 0x7f1203b9/44c DOES carry a background item
+(chain probe only checked direct items) referencing an appcompat
+borderless ripple whose drawable_flat_color mining yields white, OR the
+attr chain resolves to a selector/ripple whose rest state is transparent
+in real Android but mined as a solid color here. kp775 (BGDBG) prints
+the exact ctor resolution outcome (data_type+data) — decisive, and will
+name whether the fix is "ripple/selector rest-state transparent" or
+deeper. THEN: the fix design — drawable backgrounds that are ripples or
+selectors should not flatten to their representative fill for widget
+backgrounds; Android renders them transparent at rest in the dominant
+borderless case.
 
-K-9 Mail (com.fsck.k9) now boots fully to its welcome screen after the
-getNamespaceURI fix, while Thunderbird (net.thunderbird.android, the same
-codebase rebranded) still blanks with 254 hits of `null receiver calling
-Object.getClass()` inside compose/datastore serialization. The fork point
-is therefore not in the shared XML/startup layer but in a versioned
-serialization path — likely a reified-type or class-interning difference
-in the newer Thunderbird build. Reproducible any time with
-`ovelo run net.thunderbird.android` (OVELO_TRACE_THROW=1). The mass census
-(docs/app-screenshots/census-latest.md) is the regression baseline.
+### cont.805 — STATIC VERDICT: ctor chain resolves TRANSPARENT correctly
+style_item parent-walk on toolbarNavigationButtonStyle styles
+0x7f1203b9/0x7f12044c: NO background item at all — the ctor resolution
+correctly yields transparent. Since white blocks persist visually in
+kp773 (which included the termination fix), the white is NOT from the
+bg_color extraction path — prime suspect: the bg_IMAGE path
+(P_BACKGROUND_DRAWABLE/P_BGRES rasterization) paints the ripple/
+drawable content itself — res/9I.xml (the imageButtonStyle ripple)
+contains shape+solid WHITE oval; if dex code sets the nav-button
+background drawable programmatically and image_pixels rasterizes it,
+the white paints regardless of bg_color transparency. ALSO possible:
+the white is drawn by canvas ops or is mismeasured geometry of another
+white view behind. kp775 (running) prints ctor outcome + attrs for the
+entry-screen buttons — read: does bgdbg resolution output show the ctor
+branch firing, and what does bg_image extraction yield. THEN: the fix
+may belong in ripple rasterization rest-state semantics rather than
+color resolution at all.
 
+### cont.806 — white-oval ripple fully decoded; fix direction set
+kp775 ctor-outcome evidence: buttons split in two — def_attr 0x7f0404f4
+(toolbarNavigationButtonStyle) resolves None (transparent, correct) and
+def_attr 0x7f040250 (=appcompat imageButtonStyle, 4x more frequent)
+resolves background reference 0x7f08007c — the res/9I.xml ripple: an
+OVAL shape with thin stroke + solid WHITE fill + small padding as
+content item (no mask id). This is the Material3 filled/tonal icon
+button look — real borderless buttons never carry it, meaning the
+activity theme 0x7f120146 resolution to the white-oval imageButtonStyle
+is suspect OR these buttons really are M3 filled buttons in some states.
+REGARDLESS: mining a ripple's content color into a solid widget
+background is wrong — real Android renders the ripple drawable, at rest
+mostly transparent for the dominant borderless case, and color-mining
+produces opaque white boxes neither faithful nor useful. FIX: in
+drawable_flat_color/color-mining, drawables whose xml root is `ripple`
+must yield None (transparent) — selectors keep their mining (legacy
+button backgrounds depend on it). Implement in vector.rs, regression
+test, verify with kp776 probe capture. NOTE: whether 0x7f120146 is the
+correct activity theme for EntryActivity remains unverified — if wrong,
+that's a separate leaf (theme attribution).
 
-### cont.804 amaze filemanager: null activity receiver in ActionBarDrawerToggle
+### cont.807 — ripple-transparent fix committed (428/428), kp776 verifying
+drawable_flat_color now returns None for any xml whose root is `ripple`
+(the ripple-color mining arm removed as dead). Regression test
+ripple_background_never_mines_flat_color pins the KeePassDX fixture
+res/9I.xml. kp776 probe (script12) launched 15:28 — capture at entry
+screen decides: white squares behind copy/visibility buttons and toolbar
+areas should be gone or reduced. IF STILL WHITE: the remaining painter
+is the bg_IMAGE rasterization path (image_pixels of the ripple drawable
+itself, if dex code sets it as the background drawable) — check whether
+image_pixels rasterizes ripple content items; if yes, rasterization
+needs the same rest-state-transparent semantics for ripples (skip the
+content item when it's the ripple's mask/feedback — real Android draws
+the content item but NOT as a solid box; fidelity question: rasterize
+shape correctly at small size or skip). NEXT QUEUE after verification:
+(a) legacy action bar double chrome (cont.803b) — check
+theme_has_action_bar for material3 themes; (b) TabLayout full-height
+measure collapse (cont.803a); (c) AlertDialog installContent/setupView
+NPE — static design first, dialog probe repro.
 
-com.amaze.filemanager onCreate crashes: `null receiver calling
-Context.obtainStyledAttributes` inside androidx.legacy
-`ActionBarDrawerToggle.getThemeUpIndicator()`, constructor chain
-Drawer.<init> <- MainActivity.onCreate. The toggle's stored activity/context
-field reads back null at use time. Either (a) dex field writeback across
-the constructor chain loses the value (fields declared on the toggle and
-written in <init> should be the well-tested path), or (b) the overload
-resolution picked a constructor variant that never stores the context.
-This pattern blocks every drawer-based legacy app that constructs
-ActionBarDrawerToggle — likely a family. Repro: `ovelo run
-com.amaze.filemanager` with OVELO_TRACE_THROW=1.
-
-### cont.805 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.808 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,

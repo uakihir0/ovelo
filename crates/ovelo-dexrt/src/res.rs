@@ -1146,6 +1146,29 @@ fn seed_framework_styles(res: &mut ApkResources) {
 #[cfg(test)]
 mod chain_probe {
     #[test]
+    fn ripple_background_never_mines_flat_color() {
+        // Regression: KeePassDX imageButtonStyle resolves to res/9I.xml — a
+        // ripple whose content item is a white oval shape. Mining that solid
+        // color as the widget background painted opaque white boxes behind
+        // toolbar/copy buttons. A ripple is touch feedback: rest state is
+        // transparent and must never flatten into a fill color.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let is_ripple = res
+            .document(0x7f08007c)
+            .map(|d| d.first().map(|e| e.name.as_str()) == Some("ripple"))
+            .unwrap_or(false);
+        assert!(is_ripple, "fixture drawable must be a ripple");
+        let rc = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        assert_eq!(crate::jdk::vector::drawable_flat_color(rc, 0x7f08007c), None);
+    }
+
+    #[test]
     fn image_button_style_chain_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1230,6 +1253,30 @@ mod chain_probe {
                             }
                         }
                     }
+                }
+            }
+            // decode the white-oval ripple res/9I.xml fully — item ids matter
+            // (a mask item is not content!)
+            if let Some(d) = res.document(0x7f08007c) {
+                for el in d.iter() {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}(ns={:?})={:?}", a.name, a.ns, a.value)).collect();
+                    eprintln!("9I el d{} {} {:?}", el.depth, el.name, attrs);
+                }
+            }
+            // what is attr 0x7f040250 named?
+            eprintln!("attr 0x7f040250 name={:?}", res.entry_names.get(&0x7f040250).or(None));
+            // full resolution as ctor_style_entry_themed would do: style_item parent-walk
+            for st in [0x7f1203b9u32, 0x7f12044c] {
+                if let Some(ev) = res.style_item(st, 0x0101_00d4) {
+                    eprintln!("style_item bg {st:#x}: dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+                    if ev.data_type == 0x01 {
+                        match res.document(ev.data) {
+                            Some(d) => eprintln!("  bg xml root: {}", d.first().map(|e| e.name.as_str()).unwrap_or("?")),
+                            None => eprintln!("  bg entry: {:?}", res.entry_value(ev.data).map(|e| (e.data_type, format!("{:#x}", e.data), e.string.clone()))),
+                        }
+                    }
+                } else {
+                    eprintln!("style_item bg {st:#x}: NONE (transparent)");
                 }
             }
         } else {

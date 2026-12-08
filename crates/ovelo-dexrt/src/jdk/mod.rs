@@ -3481,6 +3481,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         "Ljava/util/UUID;"
             | "Ljava/math/BigDecimal;"
             | "Landroid/graphics/Point;"
+            | "Landroid/graphics/Insets;"
             | "Landroid/net/Uri;"
     ) && matches!(name, "toString" | "hashCode" | "equals")
     {
@@ -4084,6 +4085,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "Landroid/net/Uri;",
             HostState::StrBuf(format!("content://settings/system/{path}")),
         ));
+    }
+    if owner == "Landroid/graphics/Insets;" && name == "NONE" && ftype == "Landroid/graphics/Insets;" {
+        return Some(android::insets_none(vm));
     }
     if owner == UNICODE_BLOCK_CLASS && ftype == UNICODE_BLOCK_CLASS {
         return Some(unicode_block_obj(vm, name));
@@ -7127,5 +7131,48 @@ mod tests {
             .unwrap_or(0);
         assert_eq!(max_arity, 2, "2-arg-only dex reports max arity 2");
     }
-}
 
+    // Artifact-version assertions (cont.804): pin the exact Build surface
+    // the runtime claims — apps gate features on SDK_INT and parse
+    // RELEASE, so silent drift here corrupts behavior across every app.
+    #[test]
+    fn build_version_surface_matches_the_claimed_artifact() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lx/V;",
+            sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sdk = sfield(&mut vm, "Landroid/os/Build$VERSION;", "SDK_INT", "I");
+        assert_eq!(sdk, Some(V::I32(35)), "SDK_INT must be 35 (Vanilla Ice Cream)");
+
+        let release = sfield(&mut vm, "Landroid/os/Build$VERSION;", "RELEASE", "Ljava/lang/String;");
+        match release {
+            Some(V::Ref(r)) => {
+                assert_eq!(vm.heap.str_val(r), Some("15"), "Build.VERSION.RELEASE must read '15'");
+            }
+            _other => panic!("RELEASE must be a string ref"),
+        }
+
+        for (name, want) in [
+            ("VANILLA_ICE_CREAM", 35),
+            ("UPSIDE_DOWN_CAKE", 34),
+            ("TIRAMISU", 33),
+            ("S", 31),
+            ("R", 30),
+            ("Q", 29),
+            ("KITKAT", 19),
+            ("BASE", 1),
+        ] {
+            let got = sfield(&mut vm, "Landroid/os/Build$VERSION_CODES;", name, "I");
+            assert_eq!(got, Some(V::I32(want)), "VERSION_CODES.{name}");
+        }
+
+        let abis = sfield(&mut vm, "Landroid/os/Build;", "SUPPORTED_ABIS", "[Ljava/lang/String;");
+        assert!(matches!(abis, Some(V::Ref(_))), "SUPPORTED_ABIS must be an array ref");
+
+        let mfr = sfield(&mut vm, "Landroid/os/Build;", "MANUFACTURER", "Ljava/lang/String;");
+        assert!(matches!(mfr, Some(V::Ref(_))), "MANUFACTURER must be a string ref");
+    }
+}

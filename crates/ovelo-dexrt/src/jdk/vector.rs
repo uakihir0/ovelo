@@ -1264,6 +1264,14 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
     }
     let res = rv.res;
     let els = res.document(res_id)?;
+    // A ripple is a touch-feedback overlay: at rest it contributes nothing
+    // to the widget's appearance in the dominant borderless case, and even
+    // when it carries a content item, flattening it into a solid fill color
+    // paints opaque boxes that real Android never shows. Never mine a color
+    // from a ripple — treat its rest state as transparent.
+    if els.first().map(|e| e.name.as_str()) == Some("ripple") {
+        return None;
+    }
     let mut fallback: Option<u32> = None;
     for el in els.iter() {
         match el.name.as_str() {
@@ -1309,11 +1317,6 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
                             )
                         });
                     }
-                }
-            }
-            "ripple" => {
-                if let Some(c) = color_attr(rv, el, "color") {
-                    return Some(c);
                 }
             }
             _ => {}

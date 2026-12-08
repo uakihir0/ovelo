@@ -2195,6 +2195,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         // item means transparent, and the class-based
                         // guess must not fire (it reintroduced the white
                         // ripple the real chain never applies).
+                        if crate::dbg_flag("OVELO_CTORDBG") && desc.contains("ImageButton") {
+                            eprintln!("[ctordbg] extract h{h} {desc} seed={:?}", pseudo_get(vm, h, P_CTOR_DEF_ATTR));
+                        }
                         let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
                             Some(V::I32(a)) if a > 0 => a as u32,
                             _ => 0,
@@ -2205,7 +2208,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         };
                         if def_attr != 0 || def_res != 0 {
                             let theme = view_theme(vm, h);
-                            return ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme)
+                            let ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme);
+                            if bgdbg {
+                                eprintln!("[bgdbg] h{h} ctor def_attr={def_attr:#x} def_res={def_res:#x} theme={theme:#x} -> {:?}", ev_out.as_ref().map(|e| (e.data_type, format!("{:#x}", e.data))));
+                            }
+                            return ev_out
                                 .and_then(|ev| match ev.data_type {
                                     0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
                                     0x01 => color_v(vm, V::I32(ev.data as i32)),
@@ -9227,7 +9234,7 @@ pub(crate) fn call(
         | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(host(vm, "Landroid/graphics/Insets;", HostState::Empty)))
+            Some(Some(super::android::insets_none(vm)))
         }
         "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
         | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
@@ -9270,7 +9277,7 @@ pub(crate) fn call(
             Some(Some(match ret(sig) {
                 "Z" => V::I32(0),
                 "Landroid/graphics/Insets;" => {
-                    host(vm, "Landroid/graphics/Insets;", HostState::Empty)
+                    super::android::insets_none(vm)
                 }
                 _ => V::I32(0),
             }))
@@ -11871,6 +11878,9 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     // toolbar navigation buttons use toolbarNavigationButtonStyle, which
     // the class-based imageButtonStyle guess cannot know) needs them.
     if def_attr != 0 && pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+        if crate::dbg_flag("OVELO_CTORDBG") {
+            eprintln!("[ctordbg] seed h{this} {} def_attr={def_attr:#x} def_res={def_res:#x}", class_of(vm, V::Ref(this)));
+        }
         pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
     }
     if def_res != 0 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
