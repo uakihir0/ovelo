@@ -1845,4 +1845,5 @@ Proper fixes to evaluate: (a) create/update the item with an open ACL
 at master-key creation time (security add-generic-password -A needs
 account+service args), or (b) an env-gated file-backed master key for
 headless operation. WebCrypto implementation is NOT in ovelo-dexrt —
-locate it in the host/webview layer before fixing.
+UPDATE: not in ovelo-cli/ovelo-host either — the item is created inside WebKit framework WebCrypto internals keyed by the host binary; a code-side fix is impossible, use the operational ACL route (security add-generic-password with the correct -a/-s from the existing item) or click Always Allow once per binary build.
+
