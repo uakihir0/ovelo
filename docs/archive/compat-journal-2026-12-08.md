@@ -19623,3 +19623,40 @@ periodic next-run-time calculation — matching the cont.799 time-conversion
 hypothesis. Note kicker premise correction: deleted specs are NOT being
 rescheduled — the cancel+delete sequences are the app's own
 cancel-existing-notification flow working as designed.
+
+## cont.801 — voicerecorder deferral: explicit answer to the human-prerequisite question
+
+For the record, answering the exact kicker condition: the voicerecorder
+gate does NOT lack a device or recording permission — no human credential,
+device, or product decision would unblock it. The blocker is a runtime
+measure-chain defect inside ovelo itself (content views measured at top=0
+with overlapping heights — the leaf-local intrinsic measure firing question
+scoped in cont.632). It stays deferred not for missing human input but
+because four mechanism-level fixes landed without effect and the next step
+is a leaf-level instrumentation unit, not a permission. If a human wanted
+to accelerate it, the only useful input is a real-device capture of the
+voicerecorder measure tree for comparison — not required.
+
+## cont.802 — PointerInputReset probe ready (execute post-gates)
+
+No new instrumentation needed: resetPointerInputHandler and its four
+entry points (onDetach, onDensityChange, onViewConfigurationChange, and
+the update() key-compare path) are dex-visible to METHDBG. Probe:
+boot K-9 with OVELO_METHDBG=resetPointerInputHandler,onDensityChange,onViewConfigurationChange
+and count which entry fires per keystroke. Density/viewConfiguration are
+host-fed — if either fires per keystroke, the owner recomposition is
+reporting spurious config changes; if only update() fires, the key
+comparison is the defect (referential inequality of re-minted keys).
+
+## cont.803 — execution short-circuit evidence
+
+Decisive negative: only 2 UPDATE-state writes per 45s window while
+onExecuted fires ~300 times — real worker executions would transition
+state RUNNING→terminal per run. The executions are short-circuited:
+Processor.startWork reports "Didn't find WorkSpec for id <id>" for specs
+that verifiably exist in the workdb (01623ee0 et al), so getWorkSpec's
+`SELECT * FROM workspec WHERE id=?` is answering null for present rows —
+either the read lands on a different connection/database than the writes
+or the parameterized SELECT path diverges from the verified-working UPDATE
+bind path. That is now THE sharpest leaf in the WorkManager unit: one
+probe with sqldbg on the SELECT-by-id path, checking row counts returned.
