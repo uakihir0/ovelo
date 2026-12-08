@@ -2494,3 +2494,28 @@ in tink registry -> static never assigned -> every activity NPEs at first
 use -> white screen. playerManager Hilt injection leaf is downstream of
 the same startup breakage (injection code itself is fine — it never gets
 a chance because the service/app startup dies first? unverified).
+
+## cont.739 — cross-app j$.time parse failure: x176 hits, leaf narrowed to dex-exec semantics
+
+`Lj$/time/format/DateTimeParseException;: could not be parsed at index 0`
+appears 176 times across a 4-app boot census (wikipedia, fossify gallery/
+messages, complica4) — a CROSS-FAMILY runtime defect, not app logic.
+Decisive narrowing:
+- Fails even for `LocalDate.parse("2026-05-11")` (no-formatter overload,
+  ISO_LOCAL_DATE) — the simplest possible parse, deterministic dex logic.
+- Input string is intact (the exception message embeds it correctly).
+- OVELO_STUBDBG census over wikipedia shows ZERO stubs in any time path —
+  the builder/parse chain never falls to host dispatch; it runs as dex.
+- No clinit exception for DateTimeFormatter surfaces in TRACE_THROW.
+Remaining suspects in order: (1) an interpreter opcode-semantics bug in
+the parse/build loop arithmetic (digit parsing or the builder append
+chain corrupting silently), (2) static initializer partial state leaving
+ISO formatters half-built (an empty formatter chain fails every input at
+index 0 exactly like this), (3) j$/util host-substituted objects inside
+the formatter machinery (lib.rs:6525 canonicalizes Lj$/util/ allocations
+to host java.util — if j$.time internals depend on j$.util dex semantics
+the substitution breaks them). Same failure-shape family as the tink
+registry leaf (cont.738) — both read as library-scale static-init/dex
+semantics defects; ONE fix may clear both. High value: date parsing
+breaks feed freshness (wikipedia), photo date grouping (gallery) and
+more. Repro: `OVELO_TRACE_THROW=1 ovelo run org.wikipedia`.
