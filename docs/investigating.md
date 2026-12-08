@@ -5881,7 +5881,6 @@ self-test is NAME-ONLY — no instanceof disjunct:
 v0 = d(context, 0x7f07004e)      # abc_vector_test
 if v0 == null → throw
 if !"android.graphics.drawable.VectorDrawable".equals(v0.getClass().getName()) → throw
-```
 
 FIXED in this window: `vector_compat_class()` heuristic required
 inflate+isAutoMirrored+canApplyTheme — but modern androidx VectorDrawableCompat
@@ -5908,3 +5907,74 @@ theme color resolution exact for the appcompat attrs.
 Debug tooling added (kept behind flags): OVELO_VECDBG instruments
 vector_compat_class scan + instantiate chain + getDrawable requests;
 OVELO_VECFORCEHOST forces host VectorDrawable (experiment harness).
+
+## cont.693 — pinpointed to the instruction: FragmentManager.mNonConfig never assigned
+
+kp697 (EXDBG=FragmentManagerViewModel + TRACE_THROW): the factory chain
+WORKS — FragmentManagerViewModel$1.create and FragmentManagerViewModel.<init>(Z)V
+RUN, and getInstance(ViewModelStore) is entered post-tap. NO throw inside
+ViewModelProvider/store machinery. Yet attachController dies at +003f
+with NPE "iget FragmentManager.mNonConfig @0000" — the mNonConfig field
+is null when read. Fragment.performAttach then NPEs on the same chain;
+fragments never attach; entry screen empty. MECHANISM precisely:
+attachController assigns mNonConfig = FragmentManagerViewModel.getInstance(
+host.getViewModelStore()) — for the assignment to be missing with
+getInstance having run cleanly, either (a) getInstance itself throws or
+returns null for THIS host (entry activity's getViewModelStore null or
+its internal store lookup failing silently — the dex ViewModelStore's
+internal HashMap is a prime suspect: if host HashMap interception
+mis-stores dex keys, store.get misses forever AND store.put is a no-op —
+check whether ovelo intercepts java.util.HashMap for dex objects!),
+or (b) the getInstance hits seen are stale from the GROUP activity and
+the entry's getInstance crashes before completing. NEXT WINDOW — the
+exact verification: EXDBG trace ordering around the entry attach
+(getInstance enter vs exit vs the attachController throw timestamp) —
+EXDBG only logs enters; use TRACE_THROW catches: is there a throw with
+site INSIDE getInstance or ViewModelProvider constructor/get post-tap?
+Then fix whichever dex collection/reflection primitive is broken.
+This is one instruction-level step from the true root.
+
+## cont.694 — host HashMap interception confirmed — key equality is the prime suspect
+
+collect.rs:371 intercepts java.util.HashMap/LinkedHashMap as HOST objects
+(Vec-backed HostState::Map). android.rs:6997 mints one for an activity
+path. The dex ViewModelStore's internal map is therefore a host Map.
+ViewModelProvider keys are STRINGS ("androidx.lifecycle.ViewModelProvider
+.DefaultKey:<fqcn>"). NEXT WINDOW FIRST ACTION: read collect.rs get/put
+key-equality logic — if equality for dex string keys is by REFERENCE
+(handle) rather than CONTENT, then store.put/get works within a single
+call chain only when the exact same string instance is reused — androidx
+builds the key once per get() call so this should still work... UNLESS
+the factory-created instance is put under one key object and retrieved
+under a different instance in a later call (still shouldn't produce the
+mNonConfig-null-first-read though!). NOTE the deeper anomaly: the FIRST
+iget of mNonConfig fails even before any retrieval — meaning the ASSIGNMENT
+`iput mNonConfig` inside attachController never executed. That means the
+getInstance CALL at attachController+003f itself never completed for this
+manager — perhaps it threw INSIDE ViewModelProvider constructor for the
+entry host (getViewModelStore null for EntryActivity! — the activity's
+mViewModelStore field may be read via ifield and if ovelo's ifield for
+dex activity objects mishandles reference fields, the store is null).
+Verify next: does the entry activity's getViewModelStore return non-null?
+EXDBG=ViewModelStore probe or trace the constructor enter post-tap.
+
+## cont.695 — kp698: fragment chain completes cleanly, screen STILL empty — leaf moves to composition switching
+
+kp698 (STUBDBG + EXDBG=FragmentManager): post-tap, the FULL fragment
+machinery works — attachController x4, getInstance → factory create →
+FragmentManagerViewModel.<init> → setIsStateSaved → FragmentStore.setNonConfig
+ALL COMPLETE, moveToState x10, dispatchCreate x4, execPendingActions x14,
+ZERO throws post-tap (vs kp697's NPE cascade — run-to-run race variance
+confirmed: the fragment attach is timing-sensitive, sometimes clean).
+Yet the window is STILL empty pale-green minutes later. CONCLUSION:
+fragment attach is necessary-but-not-sufficient; the true blocking leaf
+is downstream — composition switching or entry-tree measurement. No
+fragment/viewmodel-related STUBDBG hits (theory of silent stubs in the
+ViewModel chain DEAD). Also dead: HashMap key equality (value_eq
+compares strings by content), ScatterMap (not in any dex — pre-2.5
+lifecycle). NEW TOOLING shipped: OVELO_ACTDBG (cheap content-resolve
+activity/root tracer — whole-run safe) and /tmp/ovelo-dump-now
+one-shot tree dump (touch the file, next refresh dumps once — replaces
+whole-run TREEDBG which is probe-killing). kp699 probe running with
+ACTDBG to answer: does composition switch to the entry activity at all,
+and what does the composed tree contain post-tap.

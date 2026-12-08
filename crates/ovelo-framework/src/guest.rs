@@ -429,6 +429,7 @@ pub struct GuestUi {
     /// `vm.view_gen` the mounted tree was materialized against —
     /// re-materialize only when the view store actually changed.
     dex_gen_seen: u64,
+    actdbg_last: Option<(u32, u32)>,
     /// `vm.draw_gen` the mounted tree was materialized against —
     /// draw-only invalidation must recapture ops without forcing layout.
     dex_draw_gen_seen: u64,
@@ -795,6 +796,7 @@ impl GuestUi {
             dex_root: 0,
             dex_mounted: None,
             dex_gen_seen: u64::MAX,
+            actdbg_last: None,
             dex_draw_gen_seen: u64::MAX,
             dex_attached: HashSet::new(),
             attach_pending: Vec::new(),
@@ -1882,12 +1884,30 @@ impl GuestUi {
             }
             return false;
         };
+        let actdbg = std::env::var_os("OVELO_ACTDBG").is_some();
+        if actdbg {
+            let keys: Vec<u32> = vm.content_view_keys();
+            if self.actdbg_last != Some((activity, root)) {
+                eprintln!(
+                    "[actdbg] content-resolve activity={activity} root=h{root} keys={keys:?}"
+                );
+                self.actdbg_last = Some((activity, root));
+            }
+        }
         if std::env::var_os("OVELO_TREEDBG").is_some() {
             let keys: Vec<u32> = vm.content_view_keys();
             eprintln!(
                 "[treedbg] content-resolve activity={activity} root=h{root} keys={keys:?}"
             );
         }
+        // On-demand one-shot tree dump: touch /tmp/ovelo-dump-now to make the
+        // next refresh dump the composed tree once (the file is removed so
+        // repeated dumps need repeated touches). Whole-run OVELO_TREEDBG is
+        // far too slow for probe use (cont.687) — this is the cheap version.
+        // Checked BEFORE the unchanged-tree early return so a steady-state
+        // tree can still be dumped.
+        let treedump_pending = std::path::Path::new("/tmp/ovelo-dump-now").exists()
+            && std::fs::remove_file("/tmp/ovelo-dump-now").is_ok();
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
         let mounted = self.guest_content_set || self.dex_mounted.is_some();
@@ -1895,6 +1915,7 @@ impl GuestUi {
             && mounted
             && self.dex_gen_seen == vm.view_gen
             && self.dex_draw_gen_seen == vm.draw_gen
+            && !treedump_pending
         {
             return true;
         }
@@ -1912,8 +1933,9 @@ impl GuestUi {
                 (self.guest_content_set || self.dex_mounted.is_some()) as u8,
             );
         }
-        if std::env::var_os("OVELO_TREEDBG").is_some()
-            && (self.dex_gen_seen != vm.view_gen || self.dex_root != root)
+        if treedump_pending
+            || (std::env::var_os("OVELO_TREEDBG").is_some()
+                && (self.dex_gen_seen != vm.view_gen || self.dex_root != root))
         {
             fn dump(vm: &ovelo_dexrt::Vm, h: u32, depth: usize, n: &mut usize) {
                 if *n > 400 || depth > 24 {
