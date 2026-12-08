@@ -17254,3 +17254,72 @@ filter OVELO_METHDBG_CLS), then diff which ConstraintLayout/Coordinator
 children receive measure vs which don't. ALSO quick alternate check:
 the fossify layout may nest the pager inside a `NestedScrollView` or
 the obfuscated `xf`/`om` containers — identify their dex classes first.
+
+### cont.592 — measure_child reaches the pager with valid EXACTLY specs, no errors, no cycles — chain dies inside the dex measure invoke itself
+Evidence: parent RelativeLayout measures child MyViewPager repeatedly
+(96 passes), vis=None (NOT GONE), popup=false, no measureChild errors,
+no measure-cycle skips, specs are valid EXACTLY 360x640-class values.
+measure_child therefore invokes `View.measure` on the pager — yet no
+onMeasure for the pager chain ever executes. The break is INSIDE the
+dex measure() invocation for this object. Prime suspect narrowed:
+View.measure dex bytecode early-exits when it judges the specs
+unchanged (mPrivateFlags PFLAG_MEASURED_DIMENSION_SET / spec-equality
+short-circuit) — if the pager object's private flags or old-spec fields
+are host-pseudo-populated inconsistently at construction/inflation, the
+first real measure() believes it already measured and never calls
+onMeasure. fossify MyViewPager is fossify-commons' OWN ViewGroup
+(not androidx — dex scan: zero classic-viewpager refs) so its onMeasure
+would trace as MyViewPager;.onMeasure if it ever ran.
+NEXT concrete step: read host-side View.measure handling — is measure
+a host-intercepted method (view.rs arm) or pure dex? If host arm exists,
+inspect its spec-equality/PFLAG logic against AOSP; the paging evidence
+(96 repeated measure_child passes each producing nothing) is exactly
+the signature of measure() no-op-ing every time. Compare with a working
+sibling (Toolbar) — does ITS onMeasure trace per pass?
+
+### cont.593 — leaf narrowed to the host measure arm's skip conditions (view.rs:7345-7360)
+The host `measure` arm invokes dex onMeasure ONLY when
+`!measuring && !cache_hit && !memo_hit && has_dex_virtual(onMeasure)`.
+The pager never traces onMeasure across 96 measure passes, so at least
+one of these four conditions permanently fails for it:
+(1) `memo_hit`/`cache_hit` — a bad first-pass measurement (pre-attach,
+fallback-adopted spec) may be memoized and cemented, exactly the
+failure mode the cont.336 comment warns about — the 96 repeated passes
+with zero progress fit this signature perfectly;
+(2) `has_dex_virtual(this,"onMeasure",["I","I"])` resolution failing
+for fossify commons classes — chain-resolution leaf;
+(3) measuring flag stuck set (P_MEASURING never cleared if an early
+error path skipped the reset — check: reset happens after
+call_virtual_rt unconditionally, so unlikely).
+DECISIVE next probe: instrument each skip reason at view.rs:7354 —
+eprintln the four booleans for any measure where class contains
+"ViewPager" (or all, volume permitting) under OVELO_MEASDBG. One probe
+identifies the exact failing condition. Then fix at source with a
+failing-first dexrt test (a host-driven measure of a view whose
+onMeasure is dex — assert onMeasure runs when specs repeat, and/or
+that a fallback measurement is never memoized).
+
+### cont.594 — METHODOLOGY CORRECTION: dex onMeasure IS invoked on the pager (215 passes, all skip conditions pass) — the methdbg zero-hits were a 6000-line cap artifact
+skipcheck instrumentation: measuring=false cache_hit=false memo_hit=false
+has_dex=true on 215 of 216 pager measure passes — the host measure arm
+DOES invoke dex onMeasure every time. The earlier "onMeasure never
+traces" conclusion was an artifact of methdbg's 6000-line cap: broad
+filters ('onMeasure' matches every view) exhaust the cap within the
+first seconds of boot, hiding everything later. NARROW-filter zero-hit
+evidence (onLayoutChildren/getItemCount/instantiateItem — 2-token
+filters that cannot hit the cap) remains valid. Corrected chain state:
+- pager measure() + onMeasure() DO execute; errors unknown (check
+  measdbg error lines — none seen in /tmp/vr-skip.log)
+- RecyclerView onLayoutChildren/getItemCount genuinely never run
+  (cap-free filters) — the inner recycler never lays out
+Open possibilities re-ranked: (a) the pager's onMeasure runs but
+measures children to zero (its own fossify logic depends on something
+broken — e.g. child measure inside its onMeasure silently no-ops),
+(b) the pager measures fine but LAYOUT never positions the recycler
+correctly (zero-height frame), (c) the recycler is laid out but its
+own measure/layout invocation path differs (RecyclerView measure is
+dex-side, driven through the pager's child measure — methdbg-class
+evidence needed with CAP RAISED). INSTRUMENTATION FIX NEEDED FIRST:
+raise or remove the methdbg 6000 cap (or make it per-filter-token) —
+it has poisoned an entire investigation thread. Then re-probe the
+onMeasure/onLayout inventory cleanly.

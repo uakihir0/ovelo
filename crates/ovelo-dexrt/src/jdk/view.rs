@@ -7351,6 +7351,19 @@ pub(crate) fn call(
             // real content is 64 — cont.336), and memoizing them cements
             // the ballooned measurement for every later pass.
             let mut dex_ran = false;
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                let cd = class_of(vm, V::Ref(this));
+                if cd.contains("ViewPager") {
+                    eprintln!(
+                        "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={}",
+                        cd,
+                        measuring,
+                        cache_hit,
+                        memo_hit,
+                        vm.has_dex_virtual(this, "onMeasure", &["I", "I"])
+                    );
+                }
+            }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 dex_ran = true;
@@ -11568,6 +11581,15 @@ fn measure_child(
     // Child dims/margins come from its LayoutParams; AOSP's
     // default LP is (WRAP, WRAP, 0 margins). `None` = field absent;
     // -2 can be a real WRAP_CONTENT, not a miss.
+    if crate::dbg_flag("OVELO_MCDBG") {
+        eprintln!(
+            "[mcdbg] measure_child parent={} child={} vis={:?} popup={}",
+            class_of(vm, V::Ref(parent)),
+            class_of(vm, V::Ref(child)),
+            pseudo_get(vm, child, P_VIS),
+            pseudo_get(vm, child, P_POPUP_ROOT).is_some()
+        );
+    }
     if pseudo_get(vm, child, P_POPUP_ROOT).is_some() {
         return;
     }
