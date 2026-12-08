@@ -1832,3 +1832,27 @@ NEXT: EXDBG probe on the binding chain — filter
 `EntryInfo,setUsername,getUsername,TemplateView,bind,assignField` — needs
 a boot reaching the entry screen; use kpscript5 + timeout 620 and verify
 the entry screen via capture before trusting negative evidence.
+
+## cont.733 — KeePassDX parse machinery mapped (static analysis)
+
+The kdbx parse is a context state machine (DatabaseInputKDBX.kt): on
+START of `<String>` the context becomes EntryString; inside it `<Key>` and
+`<Value>` STARTs trigger `readString(xpp)` with xpp ON that start tag;
+readString checks `attributeCount` — Protected=True means base64+cipher,
+otherwise plain `safeNextText()`; at END of `</String>` the field commits
+only when BOTH key and value are non-null. `switchContext` uses
+`isEmptyElementTag` to skip empty elements. ovelo's isEmptyElementTag
+checks Start-immediately-followed-by-End which handles both `<X/>` and
+`<X></X>` — looks correct. Parse loop uses xpp.next() events. No smoking
+gun found statically in the host parser; need RAFDBG direct evidence of
+what nextText extracts per element (probe kp737).
+NOTE the parse-loop theory predicts: if the FIRST String (Title) commits
+but UserName doesn't, the desync happens inside the first String's
+processing — candidates: safeNextText position after End(Key), next()
+skipping/mangling whitespace Text events, attributeCount nonzero on
+non-protected elements (would divert into the protected branch and
+base64-decode plaintext 'u' — yielding garbage/null!). CHECK FIRST:
+`attributeCount` implementation for namespaced attrs — quick_xml attrs
+include xmlns declarations FILTERED OUT in the tokenizer — but raw_attrs
+keeps xmlns entries for prefix mapping then FILTERS them from attrs — if
+attributeCount reads raw or filtered inconsistently... verify.
