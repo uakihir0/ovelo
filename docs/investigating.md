@@ -1820,3 +1820,15 @@ signature for future census work: `libflutter.so` in the APK or the
 "FlutterActivityAndFragmentDelegate" log line. Any Flutter-family app
 in the store should be classified native-leaf without further
 investigation.
+
+## cont.726 — store-wide native-leaf census
+
+Static scan of all store APKs for native engine libraries:
+- FLUTTER (absolute leaf, cont.725): com.neumorphic.calculator — the only
+  Flutter app in the store.
+- LIBGDX (native leaf, cont.719): com.emmanuelmess.tictactoe,
+  com.shatteredpixel.shatteredpixeldungeon,
+  org.secuso.privacyfriendlysolitaire. Note: privacyfriendlysolitaire
+  renders its menus despite shipping libgdx — the engine may only drive
+  the game canvas; classify per-screen rather than per-app.
+Everything else in the store is dex-only and theoretically renderable.
