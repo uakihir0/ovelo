@@ -1212,9 +1212,10 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let text = cs_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
-                    "[textmeas] SL.obtain len={} w={}",
+                    "[textmeas] SL.obtain len={} w={} t={:?}",
                     text.chars().count(),
-                    args.get(4).copied().map(i64v).unwrap_or(-1)
+                    args.get(4).copied().map(i64v).unwrap_or(-1),
+                    text.chars().take(16).collect::<String>()
                 );
             }
             let (lo, hi) = (
