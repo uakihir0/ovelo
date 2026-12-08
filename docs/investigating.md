@@ -2340,3 +2340,20 @@ sudoku pad, 2048 start button) vs the inert ones (ethicnotes cards,
 alarmklock FAB, gmdice buttons) need a discriminating excavation —
 candidate axes: listener registration style (OnClickListener vs
 onTouchEvent), adapter-row recycling, or clickable-bit timing.
+
+## cont.765 — HARNESS CORRECTION: stale SecurityAgent windows ate center-screen clicks
+
+MASSIVE correction to cont.764/764a: ethicnotes note-card taps WORK
+perfectly once three stale SecurityAgent keychain windows (screen rect
+x583-1017 y257-443, immune to all synthetic dismissal — had to pkill -9
+the process) were removed. The note editor opens fully: title/body edit
+fields with persisted content, chars/words counter, action icons. All
+"inert tap" results whose target fell inside that rect are INVALID —
+includes the first ethicnotes probes and potentially any mid-screen tap
+in earlier verification passes. Harness rule going forward: pkill -9
+SecurityAgent + delete the WebCrypto keychain item BEFORE any real-click
+verification; the sweep now deletes the item per app but stale windows
+from earlier sessions persisted on screen. The genuine classic-view
+inert cases that remain: alarmklock FAB and gmdice buttons (both at the
+bottom edge, OUTSIDE the occluded rect — measure-mismatch theory of
+cont.761 still applies to those).
