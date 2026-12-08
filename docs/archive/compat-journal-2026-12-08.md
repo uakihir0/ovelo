@@ -17137,3 +17137,21 @@ lays out but the adapter never binds (adapter/fragment-manager host
 bridge leaf). Discriminator probe: methdbg on `onCreateViewHolder,
 onBindViewHolder,FragmentStateAdapter` — creation without binding = (b)-ish,
 neither = measure-side.
+
+### cont.586 — ViewPager2 never binds: measure-cascade leaf confirmed as the vr root
+Probe with onCreateViewHolder/onBindViewHolder/FragmentStateAdapter/
+createFragment filters: ALL ZERO across the whole boot (tracer verified
+working — same binary produced onMeasure hits in the earlier probe).
+ViewPager2's inner RecyclerView never even CREATES a view holder, so
+the leaf is upstream of all adapter/fragment machinery: the measure/
+layout cascade never reaches the pager content. This is the same leaf
+family as the parallel lane's measure rework, but per directive it is
+ours: next step is to trace WHERE the cascade stops — compare the
+measured-view inventory (ContentFrameLayout→CoordinatorLayout→?…) with
+the expected parent chain of the ViewPager2 in the activity layout,
+find the first container in the chain that never measures, and examine
+its LP resolution (a height=0dp/weight resolution failure or a measure
+spec propagation break are the prime candidates — cf. prior art in
+view.rs lp-field resolution). Entry point: methdbg onMeasure inventory
+already in /tmp/vr-vp.log; the activity layout hierarchy can be dumped
+from the dex resources or inferred from the measured set.
