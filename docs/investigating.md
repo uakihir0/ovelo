@@ -5484,3 +5484,13 @@ timerdroid partial (headers ok, empty-state text low-contrast);
 clipboardeditor working (dark editor fields+ counter); devinettes
 working; dadosd working. signboard/tananaev-calculator captures
 unreviewed in docs/app-screenshots/validation7-*.
+
+## cont.613 — debounce A/B: fdroid startup DEPENDS on layout passes
+
+Decisive A/B (same binary, OVELO_NODEBOUNCE gate): debounce ON → solid
+gray 53870 at 60s; OFF → chrome 60721. Parameter sweep storm 250/400ms
+both still gray — frequency is not the issue; fdroid startup needs
+passes to execute (measure/invalidate cycles drive dex inflation).
+Debounce now opt-in via OVELO_DEBOUNCE=1 (default off); perf arc should
+design an adaptive mechanism (pass-cost-aware or startup-phase-aware)
+rather than a flat gate.
