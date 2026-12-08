@@ -5706,3 +5706,50 @@ kotlinx-serialization producing empty content OR the in-memory event
 list never gaining the entry. App-specific; the generic input+io
 pipelines are exonerated. Repro: /tmp/ca_save4.txt input script
 (tap Add event → tap title → type Examen → swipe up → clickview Save).
+
+## cont.688 — PARADOX RESOLVED: no regression; debounce is a massive win
+
+kp694 (OVELO_NO_DEBOUNCE=1, kpscript5, 900s timeout): the probe NEVER
+got past the FIRST clickview "nested1" in 15 minutes — pre-debounce
+behavior with the waitidle script is total starvation (parse-storm
+measure passes consume everything, unlock never even types). Compare
+post-debounce: full script completes in 5-6 minutes. CONCLUSIONS:
+1. The debounce is NOT a regression — it is the difference between
+   total starvation and a completable pipeline.
+2. kp686's pre-debounce entry-screen evidence used a DIFFERENT script
+   (kpscript3 stretched timing, not waitidle) — the comparison was
+   never apples-to-apples. The empty-green post-tap frame is the
+   genuine deterministic entry-construction behavior, pre-dating the
+   debounce.
+3. THE remaining open leaf: why does the entry screen never compose
+   even minutes after NestedEntry fires, when kp686 once showed it?
+   Possibilities: (a) kp686's capture was pre-tap or mid-transition
+   and misread; (b) entry composition genuinely takes >10 minutes and
+   every probe since has captured too early; (c) entry composition
+   deadlocks/silently fails post-construction. NEXT: a probe that
+   waits 15+ minutes AFTER NestedEntry fires with zero TREEDBG/EXDBG
+   overhead, capturing at minutes 10/13/16 — if still empty, entry
+   composition is broken (not just slow) and the leaf shifts to the
+   entry activity's construction path (the AlertDialog NPE leaf from
+   cont.675 or fragment transaction issues).
+
+## cont.689 — DECISIVE: entry composition is BROKEN, not slow
+
+kp695 (1250s, zero debug overhead): NestedEntry fired at ~minute 6;
+captures at minutes 13.7-17.5 ALL show the same empty pale-green frame.
+Entry composition does not complete even 11+ minutes after the tap —
+hypothesis (c) confirmed: the entry activity is broken, not slow. The
+leaf is now precisely: the entry activity never composes. Suspects in
+order: (1) the entry activity never starts — clickview performClick on
+the RecyclerView row may not fire the adapter's real click listener
+(check: does the log show EntryActivity onCreate/fragment inflation
+after the tap? grep kp695-style logs for EntryActivity/EntryActivityV2
+or fragment transaction markers — NEEDS a probe with activity/lifecycle
+logging, inputdbg alone is blind here); (2) activity starts but the
+AlertDialog NPE leaf (cont.675) kills fragment commit; (3) fragment
+inflates but the composition content-resolve never switches to it
+(TREEDBG final-only evidence still owed — implement the one-shot
+end-of-script tree dump first). NEXT WINDOW: probe with
+OVELO_EXDBG=EntryActivity (cheap, name-filtered) + inputdbg to see if
+the entry activity lifecycle EVER runs after the tap. That single bit
+splits the suspect space in half.
