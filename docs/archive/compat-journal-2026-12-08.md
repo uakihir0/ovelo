@@ -17214,3 +17214,22 @@ the pager's parent chain passes through one of the obfuscated measured
 containers (xf/cm2/om/a72) whose dex measure logic skips it — likely
 candidates: a scroll-aware container that defers child measurement on a
 condition this runtime never satisfies (scroll/behavior flags).
+
+### cont.590 — BREAKTHROUGH: all three fragment pages inflate and ARE added into MyViewPager; the pager itself may never be attached to the activity hierarchy
+methdbg args[1] fix: the pager h2381 (MyViewPager) receives addView of
+**RecorderFragment view h3851, PlayerFragment view h4205, TrashFragment
+h5052** — fragments inflate, the adapter works, pages are in the pager.
+The ENTIRE fragment/adapter/populate machinery was innocent all along.
+Zero traces of the pager itself being added as a child anywhere — CAVEAT:
+inflation-time attach may not route through dex ViewGroup.addView, so
+this could be a tracing gap; but combined with the fact that the pager
+never measures, the working leaf is: **the pager is either not attached
+to the measured hierarchy or its immediate parent never measures it**.
+Next decisive step: dump the pager's parent chain at runtime — check
+P_LP/parent pseudofields or instrument attach/vm parent assignment;
+also verify whether inflation attach uses view::attach host-side
+(grep view.rs attach in inflation path) rather than dex addView — if so,
+extend the trace there. If the pager IS attached to a measured parent,
+the leaf is that parent's child-measure iteration (one of the obfuscated
+xf/cm2/om containers) — inspect what container class holds the pager
+and why its measure pass skips it.

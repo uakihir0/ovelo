@@ -8545,7 +8545,7 @@ impl Vm {
                                     } else {
                                         "?".to_string()
                                     };
-                                    let cdesc = args.first().map(|v| match v {
+                                    let cdesc = args.get(1).map(|v| match v {
                                         V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
