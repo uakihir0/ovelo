@@ -17357,3 +17357,27 @@ either a layout-specific skip condition or the parent layout pass not
 iterating this child — a72's onLayout in fossify positions pages by
 scroll offset, so even if it ran once with zero width it would be a
 no-op visually; first establish whether it runs AT ALL.
+
+### cont.597 — layout architecture analysis: the pager's parent is a PLATFORM RelativeLayout whose layout is host-fallback-driven
+Key structural read of the host `layout` arm (view.rs:7603): layout()
+is host-intercepted; dex onLayout is invoked when present, otherwise
+`group_layout_fallback` positions children generically. The pager's
+parent is `android.widget.RelativeLayout` — a PLATFORM class with no
+dex bytecode in the app — so its child positioning runs through
+group_layout_fallback (or a dedicated host path), NOT dex. Since the
+pager never receives layout() at all, the prime question becomes: does
+the host layout cascade even iterate the pager when laying out the
+RelativeLayout? Inspect group_layout_fallback + whoever calls
+child.layout() host-side for skip conditions (zero-size parent,
+visibility pseudo default, child enumeration gaps). ALSO check: does
+the RelativeLayout itself ever receive layout()? — if the parent chain
+above it (one of the obfuscated measured containers) never lays IT out,
+the whole subtree is dark — matches every observation including
+measure running (measure cascade IS host-driven and reaches it) while
+layout never does. Search next: `fn group_layout_fallback` and the
+layout cascade driver in view.rs/framework guest.rs; check for a
+measured-size-zero skip (pager measured dims may be zero if its
+onMeasure never calls setMeasuredDimension effectively — dex execution
+inside a72.onMeasure may itself be broken — VERIFY measured width/
+height pseudos of the pager after a measure pass: P_MEAS_W/P_MEAS_H —
+if zero, layout may legitimately skip or zero-position it).
