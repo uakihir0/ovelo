@@ -8744,7 +8744,12 @@ impl Vm {
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                                 if n < 200000 {
                                     let rdesc = if recv != 0 {
-                                        format!("h{recv}:{}", self.dbg_class_of(recv))
+                                        let kind = match self.heap.get(recv) {
+                                            Some(Obj::Host { .. }) => "H",
+                                            Some(Obj::Instance { .. }) => "I",
+                                            _ => "?",
+                                        };
+                                        format!("h{recv}{kind}:{}", self.dbg_class_of(recv))
                                     } else {
                                         "?".to_string()
                                     };

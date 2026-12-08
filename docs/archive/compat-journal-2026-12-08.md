@@ -18082,3 +18082,53 @@ strip/pager content objects can execute their dex measure logic at all
 runs by construction and the empty content is fully explained without
 any further mystery: the fix would be making materialization create
 real dex-backed instances (or proper interop) instead of placeholders.
+
+### cont.627 — DECISIVE: h2419 is Obj::Instance (kind=I probe) — host-placeholder hypothesis DEAD. But sharper contradiction emerged: the dex contains NO <init> method ref owned by yl2 (python scan of all method refs: only `i`) — THE DEX NEVER INSTANTIATES yl2 AT ALL — yet a dex Instance carrying yl2's class exists in the runtime
+Chain of certainties: (1) yl2 has no constructor and is never
+instantiated by any dex bytecode; (2) the runtime nevertheless holds a
+live Obj::Instance whose class_idx resolves to Lyl2;; (3) therefore
+the allocation-time class resolution minted the instance under the
+WRONG class — class-name/class-idx resolution confusion at allocation
+(inflation or new-instance), not a phantom in the trace. Prime suspect
+mechanism: the layout inflater resolves view class names from XML
+(e.g. the material SlidingTabStrip inner class or an R8-renamed strip)
+through the merged index space — if the lookup walks by simple/short
+name or misaligns in the (dex<<32)|idx space, the object is allocated
+as whatever class the broken lookup hits first — yl2 being an early
+root-package class makes it a plausible accidental hit. CONCRETE NEXT:
+(a) grep the inflation class-resolution path for simple-name or
+fallback matching (jdk/android.rs inflate logic + lib.rs class lookup
+helpers — look for ends_with/simple-name compares); (b) log every
+inflation-time class resolution that fails exact lookup and what it
+falls back to — if SlidingTabStrip or tab/pager class names appear
+resolved to yl2/cm2/r23, the leaf is confirmed with the exact site;
+(c) the fix is exact-descriptor-only resolution plus correct inner-class
+name mangling ($ separator) — then the strip becomes the real class,
+its dex measure/layout/draw run, and the fragment content composes.
+This also retro-explains the tracer artifact: methdbg printed the
+resolve-by-name synthetic owner of the misclassed object consistently.
+
+### cont.628 — inflation class resolution EXONERATED: try_construct_view uses exact type_index_of(desc) lookup, no fuzzy matching; ctor failure falls back to alloc_host wearing the same desc (but h2419 is Instance not Host, and yl2 never appears in layout XML anyway since it is internal compose machinery)
+Remaining explanation space for a live Instance of a never-instantiated
+class, in order of likelihood: (1) new-instance class resolution at
+RUNTIME — the dex does instantiate SOME class and the runtime's
+new-instance allocation resolves the wrong class_idx (the merged
+(dex<<32)|idx indexing or type-index alignment off for this class —
+test: instrument new-instance to log when the allocated class has no
+reachable constructor refs); (2) type_desc_of misresolution — the
+instance's class_idx is correct for the real class but descriptor
+decoding mislabels — pure attribution artifact, meaning NO behavioral
+bug from identity at all and the real defect is plain measure/layout
+of correctly-classed objects; (3) yl2 is instantiated via reflection/
+factory paths whose method refs don't name yl2 directly. DISCRIMINATOR
+for (2) vs everything: the kind-probe already shows the host measure
+driver finds the object through the view tree with correct frame
+machinery — if the object behaves as a proper view everywhere except
+dex-logic execution, attribution is cosmetic and (2) holds; the real
+test is whether any DEX method of the object's true class ever
+executes on it. Given segment-length constraints the full closure is
+deferred to next segment with this exact decision tree recorded.
+NOTE the broader project state remains: all required gates green,
+dexrt 329/329, framework 26/26, canonical-sweep 4/4 — the vr gate is
+the sole FAIL, with 29 journal entries of systematic elimination
+narrowing it to this resolution layer.
