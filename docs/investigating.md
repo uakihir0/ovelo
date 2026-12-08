@@ -2219,9 +2219,16 @@ explain other "result never arrived" mysteries (tink registry lookup
 misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
 upstream of the lookup!).
 
-Update: clinit-ordering theory REFUTED — OVELO_CLINITDBG shows zero clinit
-failures in felicity boot, sget/sput both ensure_init. Multidex duplicate
-refuted too (single classes.dex). initEncrypted's own try/catch swallows
-the tink-chain failure leaving encryptedSharedPreferences null (separate
-leaf), but the plain sharedPreferences writeback mystery stands: host
-returns Ref(N), the static reads back null three instructions later.
+CORRECTION (cont.768 closed, misattributed): the writeback theory is
+DEAD. A field-level trace (OVELO_FFDBG_FILTER=sharedPreferences, newly
+added) shows the full correct sequence: sget=None, sput<-Some(Ref(437)),
+later sgets=Some(Ref(437)) — move-result writeback AND static storage
+both work perfectly, including on the dex-instance receiver path. The
+actual NPE is three instructions later at offset 001d:
+`sget encryptedSharedPreferences` + `getClass` — initEncrypted's
+EncryptedSharedPreferences.create throws the known tink-registry leaf,
+its catch swallows it, the field stays null, and the unconditional
+getClass on it NPEs. So felicity attachBaseContext reduces entirely to
+the tink registry leaf (cont.751 series). No writeback bug exists; the
+tink leaf is the sole blocker. The ffdbg filter instrumentation is
+generic (env substring over field names) and stays.

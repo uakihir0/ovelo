@@ -12703,6 +12703,16 @@ impl Vm {
                 {
                     eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
                 }
+                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
+                    if self.dbg_field_name(f).contains(&flt) {
+                        eprintln!(
+                            "[ffdbg] sget {} = {:?} in {}",
+                            self.dbg_field_name(f),
+                            stored,
+                            self.describe_method(fr.loc.midx)
+                        );
+                    }
+                }
                 if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)
                 {
                     let fd = self.dexes[di].field(fl).map_err(E::Vm)?;
@@ -12781,6 +12791,16 @@ impl Vm {
                         r(0).ok(),
                         self.describe_method(fr.loc.midx)
                     );
+                }
+                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
+                    if self.describe_field(gi(fl)).contains(&flt) {
+                        eprintln!(
+                            "[ffdbg] sput {} <- {:?} in {}",
+                            self.describe_field(gi(fl)),
+                            r(0).ok(),
+                            self.describe_method(fr.loc.midx)
+                        );
+                    }
                 }
                 self.classes
                     .entry(owner)
