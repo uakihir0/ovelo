@@ -2309,3 +2309,10 @@ replay may not be the source; possibly dual-generation view compositing).
   the exact pixel offsets with the two frames' positions, check whether
   h67147944's row should be hidden (title shows in toolbar only per
   KeePassDX design — FIELD_TITLE_TAG row may be suppressed in the template).
+
+### cont.757 — title duplicate is a RENDER-layer artifact, not data
+The tree text is exactly "NestedEntry" (correct). The overlap is purely in
+drawing: either stale-mirror double compositing (frame_gen residual) or
+the host text layout overflowing its 519px-wide frame (offscreen right)
+oddly. Next: check the mirror's per-generation cleanup for replaced views
+and the text-draw clipping against the 360px screen.
