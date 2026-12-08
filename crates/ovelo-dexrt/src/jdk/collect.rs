@@ -7139,6 +7139,119 @@ mod park_drain_tests {
     // "greater"), which produces observably different results than the
     // natural path on the same input.
     #[test]
+    // tink-registry repro probe: a dex key type whose hashCode/equals
+    // are both constant-true trivial bodies. If the host HashMap
+    // consults guest overrides at all, containsKey with a fresh-but-
+    // equal instance must hit. Failure isolates the composite-key
+    // lookup machinery without any Objects.hash complexity.
+    #[test]
+    fn hashmap_lookup_consults_guest_hashcode_and_equals() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Key;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "hashCode",
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    // const/4 v0,#7 ; return v0
+                    insns: vec![0x7012 | (7 << 12), 0x000f],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "equals",
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    // const/4 v0,#1 ; return v0
+                    insns: vec![0x1012 | (1 << 12), 0x000f],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let k1 = V::Ref(vm.instantiate("Ltest/Key;").expect("key class"));
+        let k2 = V::Ref(vm.instantiate("Ltest/Key;").expect("key class"));
+        let map = crate::jdk::host(&mut vm, "Ljava/util/HashMap;", crate::value::HostState::Map(Vec::new()));
+        let _ = map;
+        let mh = match map { V::Ref(h) => h, _ => panic!("map ref") };
+        crate::jdk::call(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            "put",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            &[V::Ref(mh), k1, k1],
+        ).ok();
+        let hit = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            "containsKey",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(mh), k2],
+        );
+        assert!(
+            matches!(hit, Ok(Some(Some(V::I32(1))))),
+            "fresh equal key must hit when guest hashCode/equals agree"
+        );
+    }
+
+    // Composite-key hashing: Objects.hash over distinct-but-equal dex
+    // instances must agree across the instances, or every HashMap lookup
+    // keyed by Objects.hash-composed keys (tink ParserIndex) misses.
+    #[test]
+    fn objects_hash_agrees_across_equal_instances() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Key;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "hashCode",
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x7012, 0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let k1 = V::Ref(vm.instantiate("Ltest/Key;").expect("key class"));
+        let k2 = V::Ref(vm.instantiate("Ltest/Key;").expect("key class"));
+        // box each into a singleton varargs array the way dex does
+        let arr1 = vm.alloc_array("Ljava/lang/Object;", vec![k1]);
+        let arr2 = vm.alloc_array("Ljava/lang/Object;", vec![k2]);
+        let h1 = crate::jdk::call(&mut vm, "Ljava/util/Objects;", "hash", "([Ljava/lang/Object;)I", &[arr1]);
+        let h2 = crate::jdk::call(&mut vm, "Ljava/util/Objects;", "hash", "([Ljava/lang/Object;)I", &[arr2]);
+        let v1 = h1.ok().flatten();
+        let v2 = h2.ok().flatten();
+        assert_eq!(v1, v2, "equal content must hash equal");
+        // and the value must be the guest-composed one: 31*1 + 7
+        assert!(
+            matches!(v1, Some(Some(V::I32(38)))),
+            "guest hashCode composition expected (31+7=38)"
+        );
+    }
+
+    #[test]
     fn collections_comparator_overloads_consult_the_comparator() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -9106,6 +9219,7 @@ mod tests {
     fn hashmap_string_key_roundtrip_through_full_dispatch() {
         let mut vm = mkvm();
         let map = crate::jdk::host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let _ = map;
         let mk = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "<init>", "()V", &[map]);
         let _ = mk;
         let key = crate::jdk::jstr(&mut vm, "androidx.lifecycle.ViewModelProvider.DefaultKey:com.kunzisoft.keepass.X");
