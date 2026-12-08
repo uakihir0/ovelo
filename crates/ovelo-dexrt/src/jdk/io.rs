@@ -9986,7 +9986,9 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // doFinal, so update returns empty — correct for the stream
             // wrapper which produces its output from doFinal at close.
             if let (Some(V::Ref(h)), Some(input)) = (args.first(), args.get(1)) {
-                let bytes = array_bytes(vm, *input, 0, None);
+                let off = args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+                let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                let bytes = array_bytes(vm, *input, off, len);
                 if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
                 {
@@ -13884,6 +13886,36 @@ mod crypto_tests {
                 _ => panic!("throw object missing"),
             },
             other => panic!("expected IllegalBlockSizeException, got error={}", other.is_err()),
+        }
+    }
+
+    #[test]
+    fn cipher_update_honors_offset_and_length() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CTR/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let V::Ref(ch) = cipher else {
+            panic!("cipher instance must be a ref");
+        };
+        let input = byte_input(&mut vm, b"xxaabbzz");
+        assert!(
+            cipher_call(
+                &mut vm,
+                "update",
+                &[cipher, input, V::I32(2), V::I32(4)],
+            )
+            .is_ok()
+        );
+        match vm.heap.get(ch) {
+            Some(Obj::Host {
+                state: HostState::Cipher { buffer, .. },
+                ..
+            }) => assert_eq!(buffer, b"aabb"),
+            _ => panic!("cipher state missing"),
         }
     }
 
