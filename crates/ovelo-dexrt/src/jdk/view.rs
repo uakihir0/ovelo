@@ -469,6 +469,14 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
+pub(crate) const P_SCALEX: u32 = u32::MAX - 5071;
+pub(crate) const P_SCALEY: u32 = u32::MAX - 5072;
+pub(crate) const P_ROT: u32 = u32::MAX - 5073;
+pub(crate) const P_ROTX: u32 = u32::MAX - 5074;
+pub(crate) const P_ROTY: u32 = u32::MAX - 5075;
+pub(crate) const P_PIVOTX: u32 = u32::MAX - 5076;
+pub(crate) const P_PIVOTY: u32 = u32::MAX - 5077;
+pub(crate) const P_TRANSZ: u32 = u32::MAX - 5078;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -7143,6 +7151,10 @@ pub(crate) fn call(
             Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
         }
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
+        "hasOnClickListeners" => {
+            let l = pseudo_get(vm, this, P_LISTENER).unwrap_or(V::Ref(0));
+            Some(Some(V::I32((l != V::Ref(0)) as i32)))
+        }
         "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
         // AOSP: `mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE`.
         // Attached foreground windows are visible; retained windows owned by
@@ -8091,6 +8103,48 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        "setTranslationZ" | "setScaleX" | "setScaleY" | "setRotation" | "setRotationX"
+        | "setRotationY" | "setPivotX" | "setPivotY" => {
+            let key = match name {
+                "setTranslationZ" => P_TRANSZ,
+                "setScaleX" => P_SCALEX,
+                "setScaleY" => P_SCALEY,
+                "setRotation" => P_ROT,
+                "setRotationX" => P_ROTX,
+                "setRotationY" => P_ROTY,
+                "setPivotX" => P_PIVOTX,
+                _ => P_PIVOTY,
+            };
+            pseudo_set(vm, this, key, args.get(1).copied().unwrap_or(V::F32(0.0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getScaleX" | "getScaleY" => {
+            let key = if name == "getScaleX" { P_SCALEX } else { P_SCALEY };
+            let v = match pseudo_get(vm, this, key) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(i)) => i as f32,
+                _ => 1.0,
+            };
+            Some(Some(V::F32(v)))
+        }
+        "getTranslationZ" | "getRotation" | "getRotationX" | "getRotationY" | "getPivotX"
+        | "getPivotY" => {
+            let key = match name {
+                "getTranslationZ" => P_TRANSZ,
+                "getRotation" => P_ROT,
+                "getRotationX" => P_ROTX,
+                "getRotationY" => P_ROTY,
+                "getPivotX" => P_PIVOTX,
+                _ => P_PIVOTY,
+            };
+            let v = match pseudo_get(vm, this, key) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(i)) => i as f32,
+                _ => 0.0,
+            };
+            Some(Some(V::F32(v)))
+        }
         "setTranslationX" => {
             pseudo_set(
                 vm,
@@ -8659,10 +8713,6 @@ pub(crate) fn call(
         }
         "setElevation"
         | "setShowDividers"
-        | "setTranslationZ"
-        | "setScaleX"
-        | "setScaleY"
-        | "setRotation"
         | "setSelected"
         | "setActivated"
         | "setPressed"
@@ -8686,8 +8736,6 @@ pub(crate) fn call(
         | "setClipBounds"
         | "setOutlineAmbientShadowColor"
         | "setOverScrollMode"
-        | "setPivotX"
-        | "setPivotY"
         | "setTooltipText"
         | "setTransitionName"
         | "setImportantForAccessibility"
