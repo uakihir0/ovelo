@@ -17452,3 +17452,26 @@ pager scroll-offset logic pages everything offscreen — fossify pager
 positions pages by current-item translation).
 Fastest discriminator: DRAWDBG first — if draw ops exist for the
 recorder page content, the leaf is positioning, not drawing.
+
+### cont.601 — draw analysis: tree walk complete, but leaf content emits nothing; CircularProgressIndicator (loading spinner!) is the only content-area view with ops
+Per-class draw ops over boot (/tmp/vr-draw.log): only MySearchMenu
+(66 ops) and MaterialToolbar (66 ops) — the visible chrome — produce
+ops. The entire pager subtree walks onDraw (pager/fragments/
+AudioRecordView all hit 66x) but every one emits 0 ops. NOTABLE:
+CircularProgressIndicator draws with 10 ops — a LOADING SPINNER is
+rendering in the content area. Hypothesis reframe candidate: fossify vr
+shows a progress loader while recordings load at startup, and content
+visibility is gated on load completion — if the load callback never
+completes (coroutine/db leaf), the content stays hidden FOREVER — the
+"empty content" would then be the app faithfully showing its loading
+state, not a rendering leaf at all! Check next: (a) do leaf TextView/
+ImageView views ANYWHERE in the pager subtree even receive onDraw
+(absent from trace entirely?) — if absent, child-draw recursion into
+the fragment children is the leaf; if present-with-zero-ops, the
+visibility-gating/loading-state hypothesis strengthens; (b) grep the
+boot log for the recordings-load callback path (fossify uses a simple
+background loader, not room) — if the load never finishes, fixing the
+load completion fixes the gate. CAREFUL methodology lessons learned
+this segment: methdbg cap artifact, filter-mismatch artifact (x2),
+mcdbg host-only visibility, cross-boot handle confusion — always
+validate tracer coverage before concluding absence.
