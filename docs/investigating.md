@@ -809,3 +809,17 @@ view::call which methods dominate — need a builtin-name histogram
 OnceLock pattern as gendbg); (3) materialize_dex at 18% — per-frame
 re-materialization means the gen-change gate is too weak or frames
 rebuild anyway. ALSO: decode caching already done — no win there.
+
+## cont.677 — measure-frequency audit: gates already correct
+
+main.rs:3216-3225: layout pass fires only when (view_gen !=
+layout_gen_done && 33ms rate-limit) || scroll anim || every 600 frames
+catch-all. No unconditional per-frame measure — the waste-multiply
+theory is dead host-side. Cost is intrinsic: each pass is whole-tree
+interpreter measure, and during active use the APP itself continuously
+mutates (parse progress, RecyclerView fills). materialize_dex at 18%
+despite the gen gate means materialize is simply expensive when it
+runs. CONCLUSION: no cheap perf wins remain — interpreter speedup
+(~30% self-time in step machinery) is a large project; correctness
+verification must live with multi-minute probes. Adjust workflow:
+probes should run 560s+ and parallel-work during them.
