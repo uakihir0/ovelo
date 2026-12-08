@@ -156,6 +156,58 @@ mod macos {
       }
     }, true);
   }
+  // Mobile web UIs scroll sheets and lists via touch-drag gestures, which
+  // desktop scroll-wheel input never produces. Synthesize a touch drag from
+  // each wheel burst: touchstart at the cursor, touchmove steps following
+  // the delta, touchend when the burst settles. Native overflow scrolling
+  // still happens because the wheel event itself is not cancelled.
+  var drag = null;
+  var settle = null;
+  function touchEvent(type, x, y, target) {
+    var t;
+    try {
+      t = new Touch({identifier: 9, target: target, clientX: x, clientY: y});
+    } catch (_) {
+      t = {identifier: 9, target: target, clientX: x, clientY: y};
+    }
+    var ev;
+    try {
+      ev = new TouchEvent(type, {
+        touches: type === 'touchend' ? [] : [t],
+        targetTouches: type === 'touchend' ? [] : [t],
+        changedTouches: [t],
+        bubbles: true,
+        cancelable: true
+      });
+    } catch (_) {
+      ev = document.createEvent('Event');
+      ev.initEvent(type, true, true);
+      ev.touches = type === 'touchend' ? [] : [t];
+      ev.targetTouches = type === 'touchend' ? [] : [t];
+      ev.changedTouches = [t];
+    }
+    target.dispatchEvent(ev);
+  }
+  window.addEventListener('wheel', function(e) {
+    if (!e.deltaY) return;
+    var x = e.clientX, y = e.clientY;
+    if (!drag) {
+      var start = document.elementFromPoint(x, y) || document.body;
+      drag = {x: x, y: y, target: start};
+      touchEvent('touchstart', x, y, start);
+    }
+    var steps = Math.min(4, Math.max(1, Math.round(Math.abs(e.deltaY) / 20)));
+    for (var i = 0; i < steps; i++) {
+      drag.y -= e.deltaY / steps;
+      drag.x -= (e.deltaX || 0) / steps;
+      touchEvent('touchmove', drag.x, drag.y, drag.target);
+    }
+    if (settle) clearTimeout(settle);
+    settle = setTimeout(function() {
+      if (drag) touchEvent('touchend', drag.x, drag.y, drag.target);
+      drag = null;
+    }, 120);
+  }, true);
 })();
 "#;
             let user_controller = unsafe { WKUserContentController::new(mtm) };

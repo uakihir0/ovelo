@@ -1,0 +1,8 @@
+TALLY ONBOARDING COMPLETE end-to-end via real input: multi-step navigation
+(Add first account -> currency JPY selection -> New account form), text input
+(MainBank), scroll-wheel sheet scrolling (new wheel->touch-drag shim in the
+webview overlay), final Add account save. Main screen fully operational:
+account chip MainBank JP¥0, category wheel (Groceries/Eating out/Transport/
+Rent/Bills/Shopping/Study/Health/Fun/Family/Other) around ¥0 ring, entries
+summary, bottom nav Home/Assets/Liabilities. First fully-completed onboarding
+of a WebView-rendered app.
