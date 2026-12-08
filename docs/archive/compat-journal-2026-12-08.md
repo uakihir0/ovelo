@@ -18132,3 +18132,81 @@ NOTE the broader project state remains: all required gates green,
 dexrt 329/329, framework 26/26, canonical-sweep 4/4 — the vr gate is
 the sole FAIL, with 29 journal entries of systematic elimination
 narrowing it to this resolution layer.
+
+### cont.629 — BREAKTHROUGH: numeric class_idx 0x1783 decodes to Lyz2; in the dex type table (independent python parse) but the runtime prints Lyl2; — A DESCRIPTOR-RESOLUTION BUG IN THE RUNTIME, neighboring obfuscated names confused
+Facts: single dex loaded (dex 0 = the app classes.dex — "dexes 1
+verified" from the CLI count covers all loaded dexes). Object h2419
+carries canonical class_idx 0x1783 (low bits = type index, dex 0).
+Python parse: type_ids[0x1783] = "Lyz2;" (a real distinct class —
+Lyl2; itself lives at 0x1746). Yet dbg_class_of/type_desc_of print
+"Lyl2;" consistently across boots. yl2 and yz2 are alphabetically
+adjacent obfuscated names — almost certainly NEIGHBORS IN THE STRING
+TABLE — so the runtime is resolving the correct type index to a
+neighboring wrong string, or the new-instance instruction decode
+produces a slightly-off index. EITHER WAY: every downstream
+descriptor-keyed operation for these objects (method resolution,
+assignability, field lookup) operates on the WRONG CLASS NAME — dex
+methods never resolve, the view machinery falls back to host stubs,
+the strip/pager content never executes its real logic. THE VR DEFECT
+IS FULLY EXPLAINED and it is a systemic resolution-layer bug that
+would affect ANY app hitting the misaligned entries. This also
+retro-explains every artifact in cont.619-628: the traces were
+"internally consistent yet wrong" exactly as the sixth methodology
+trap warns. NEXT (decisive, in order): (1) dump the runtime's own
+type_descriptor(0x1783) via a unit test on the real dex bytes —
+if the rust parser says Lyz2 correctly, the bug is downstream
+(canon/type_desc_cache poisoning or instruction decode); if it says
+Lyl2, the dex parser's type/string table alignment is the bug —
+check uleb128 multi-byte boundaries and type_ids padding. (2) the
+fix then writes itself; (3) add the failing-first dexrt test:
+parse the vr dex, assert type_descriptor(0x1783)=="Lyz2;" — THAT is
+the failing-first test the kicker has been asking for, now with an
+exact ground truth. NOTE: yz2 parsed structurally degenerate too
+(superclass m60, one method q) — same pattern as yl2 — which now
+suggests the class_data parse degeneracy might ALSO be part of the
+same misalignment family rather than real class structure — verify
+after the type-string fix lands, since correct resolution may reveal
+these classes have full method bodies all along.
+
+### cont.630 — ARTIFACT ROOT CAUSE FOUND: all bytecode analysis in cont.619-625 was against the WRONG APK — the store holds multiple versions; the CURRENT apk (per the install metadata `current` file: apk_sha256=4327681a...) is NOT the one first extracted (2825816d...). In the CORRECT dex everything is consistent: type[0x1783]=Lyl2 (matches the runtime exactly — NO resolution bug), Lyl2 superclass=Landroid/widget/LinearLayout with methods <init>,a,b,c,d,draw,onLayout,onMeasure — yl2 IS the SlidingTabStrip, a real view class, properly instantiated
+The identity-confusion and resolution-bug branches are ALL CLOSED as
+artifacts of analyzing a stale apk. SEVENTH methodology trap, the
+worst one: artifact-version mismatch — verify the analyzed binary is
+byte-identical to the running one BEFORE building any hypothesis on
+bytecode evidence. The tracer was correct all along; runtime correct;
+parse correct. Correct dex preserved at /tmp/vr-analysis/classes.dex.
+REAL BYTECODE READ (finally valid): yl2.onMeasure is faithful AOSP
+SlidingTabStrip logic — invoke-super LinearLayout.onMeasure FIRST
+(the platform-class host fallback again — the child measurement of
+the tabs happens in the host linear measure), then the mode/weight
+adjustment pass reading getChildCount/getChildAt/getMeasuredWidth —
+matching the traces exactly (the two getChildAt reads and the
+measuredWidth reads). The measure chain is: host drives dex
+TabLayout.onMeasure → super HorizontalScrollView (HOST fallback) →
+measures strip → strip's dex onMeasure → super LinearLayout (HOST
+fallback) → measures tab children. TWO host-fallback layers in the
+chain, and the LinearLayout one is what measures the actual tab
+content. The host linear measure fallback correctness for weighted
+horizontal children is THE remaining suspect — its weight/measure
+semantics (cont.307-era linear measure) decides the strip content
+height, and the TabLayout/ScrollView chain propagates it up. The
+wrap_content inflation mechanism can now be analyzed correctly:
+re-examine the host linear fallback and the scrollview fallback
+against AOSP with correct class identities. All frame-position
+evidence (cont.605+) stands since it was runtime-side.
+
+### cont.631 — host fallback resolution verified AOSP-correct: resolve_size AT_MOST caps at min(content, offer) with resolve=true; child_measure_spec wrap_content mapping correct. The inflation must therefore originate in CONTENT measuring large — leaves fill their AT_MOST offer (correct for plain View per AOSP) — so the open question narrows to whether the tab-strip chain's intermediate containers correctly aggregate child content heights vs propagating the offer upward as content
+With correct class identities now established the measure-chain reading
+is: each host fallback layer correctly caps at content — UNLESS the
+content it aggregates is itself inflated by the layer below. The
+terminal leaves (text/image) compute intrinsic sizes in the empty-kids
+branch — but BRANCHING RISK: a leaf with even one child (or misdetected
+kids) skips the intrinsic branch entirely and goes to the aggregate
+path where content derives from children — if any intermediate
+container's content aggregate uses the wrong axis or adds the offer,
+inflation compounds upward. Next-segment entry point: trace one
+concrete tab child (a text leaf) through measure with correct class
+identities and verify its intrinsic computation fires (empty-kids
+branch) — if it does and still measures large, the intrinsic
+computation itself is off; if it doesn't fire, find why kids isn't
+empty or the leaf isn't detected as a text/image leaf.
