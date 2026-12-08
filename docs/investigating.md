@@ -3017,3 +3017,18 @@ Candidate fix space: report a realistic density (2.0/320) and audit the
 bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
+
+### cont.809 — bottom-truncation pattern: content cut at window edge
+
+Multiple apps show their bottom-row controls clipped mid-height at the
+window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
+halfway, de.duenndns.gmdice dice-button row truncated. The buttons render
+but their lower halves fall outside the visible area, and tapview cannot
+resolve the truncated ones. Window metrics chain suspect: logical height
+reported to layout (main.rs:3280 uses `w.logical_size()`) vs the actual
+visible content area below the macOS titlebar. Logical width is also
+narrow (~275pt by empirical input conversion) vs typical phone 360dp —
+apps get a narrow-but-tall canvas unlike any real device. Repro:
+`ovelo run com.phikal.regex`. Fix space: audit logical_size vs surface
+insets; consider reporting a standard phone geometry (360x640 at correct
+scale) to both layout and input instead of raw window points.
