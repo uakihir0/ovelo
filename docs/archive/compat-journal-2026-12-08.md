@@ -17850,3 +17850,27 @@ RETURNS inside these measure passes (host arm print) — if the count is
 skips measuring — a CHILD-REGISTRATION leaf (children never registered
 into the dex-side child list even though host-side attach happened —
 THE bridge leaf: host attach and dex child-list desync).
+
+### cont.618 — data/bridge leaf EXCLUDED: child lists correct (yl2 strip getChildCount -> 3 consistently, 252 hits; TabLayout -> 1 correct) yet measure loop never consumes them
+Counts are right, children registered — the loop should iterate but
+never measures any child. Since the interior never even CALLS
+getChildCount during the measure pass, the dex measure logic diverges
+before its child loop — the measure pass takes a different branch than
+real AOSP. Reframed leaf candidates: (1) the dex measure reads some
+state field (mMeasureSpec-cache/force-layout flags/lp object) whose
+wrong value reroutes it around the measure loop — a FIELD-VALUE leaf,
+visible only by tracing the branch inputs inside that exact method;
+(2) silent mid-method abort after all — the getChildAt calls happen
+inside a different frame than the measure loop (e.g. they belong to
+the super chain and the actual measure loop never entered). Decisive
+cheap discriminator: correlate the timing — the interior trace's
+getChildAt calls both read index 0 with NO count call in between — in
+real measure logic the strip measure comes first — so these reads may
+not even be part of the child loop. TRUE NEXT STEP (different in kind,
+not more probing): disassemble the actual dex bytecode of the
+obfuscated TabLayout measure chain (yl2/cm2/a72 and the material
+TabLayout) — dex bytecode is available in the apk — read exactly which
+fields/methods the loop consumes. Static bytecode reading beats
+another probe round; the loop inputs become visible without tracer
+artifacts. tools/dexdump-ish infrastructure may already exist
+(check tools/).
