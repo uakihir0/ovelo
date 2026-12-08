@@ -2406,3 +2406,20 @@ EXDBG=CollapsingToolbarLayout,AppBarLayout + EXEXIT, kpscript12, log at
 the scroll/expanded-state inputs when the window resumes. If dex CTL
 logic never runs measure/layout methods with real fractions, the input
 model gap is confirmed; if it runs with wrong values, trace them.
+
+### cont.767 — CTL machinery RUNS with real inputs (kp760 evidence)
+65MB log: CTL/AppBar methods fire constantly — getTotalScrollRange x14534,
+setLiftedState/shouldLift x~5000, setScrimsShown x9672 — the appbar scroll
+machinery is NOT dead; scroll state propagates into the dex logic. The
+heat itself is suspicious: constant re-evaluation suggests scroll offset
+or range values churn (possibly a measure<->scroll feedback loop through
+the host refresh). The mispositioned title therefore traces to WRONG input
+values (total scroll range = 0? offsets resetting?) rather than missing
+propagation. NEXT: sample the actual values — the getTotalScrollRange
+return values in exit lines, and whether setScrimsShown's boolean arg
+flaps. If totalScrollRange is 0 the CTL thinks it's always fully collapsed
+— matching the 64px appbar. AppBarLayout.getTotalScrollRange sums child
+heights of liftable children — if the CTL child measures 64px (toolbar
+only) the range IS ~0 — circular: the CTL's own measure height is the
+input. Root question shifts to: why does the CTL measure at 64px instead
+of its expanded height — back to the measure pass after all (cont.764).
