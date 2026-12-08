@@ -4768,11 +4768,27 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
     })
 }
 
+/// Hash a value the way `java.lang.Object.hashCode` would observe it:
+/// dex instances with a real override go through the guest method;
+/// everything else falls back to the structural host hash. Shared by
+/// the Objects.hash/hashCode statics, which must agree with the guest
+/// implementations or every hashed collection lookup drifts.
+fn guest_hash(vm: &mut Vm, v: V) -> V {
+    if let V::Ref(h) = v {
+        if h != 0 && matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+            if let Ok(Some(r)) = vm.call_virtual_rt(h, "hashCode", &[]) {
+                return r;
+            }
+        }
+    }
+    hash_of(vm, v)
+}
+
 fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "equals" => Some(Some(V::I32(value_eq(vm, args[0], args[1]) as i32))),
         "deepEquals" => Some(Some(V::I32(value_eq(vm, args[0], args[1]) as i32))),
-        "hashCode" => Some(Some(hash_of(vm, args[0]))),
+        "hashCode" => Some(Some(guest_hash(vm, args[0]))),
         "hash" => {
             // `Objects.hash(values...)` boxes its varargs into one array
             // before dispatch. Hashing that array itself gives a fresh
@@ -4785,12 +4801,21 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 },
                 _ => Vec::new(),
             };
-            let h = values.iter().fold(1i32, |acc, v| {
-                acc.wrapping_mul(31).wrapping_add(match hash_of(vm, *v) {
+            // Each element must hash through its own guest `hashCode`
+            // override when one exists — the structural fallback is
+            // identity-based for dex instances, so two equal-but-distinct
+            // objects (tink's Bytes inside ParserIndex) hashed
+            // differently and every HashMap lookup missed (the tink
+            // registry "No Key Parser" leaf).
+            let mut h = 1i32;
+            for v in values {
+                let elem = guest_hash(vm, v);
+                h = h.wrapping_mul(31).wrapping_add(match elem {
                     V::I32(i) => i,
+                    V::I64(l) => l as i32,
                     _ => 0,
-                })
-            });
+                });
+            }
             Some(Some(V::I32(h)))
         }
         "toString" => {
