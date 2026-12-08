@@ -1706,3 +1706,36 @@ view layer, the pipeline itself now works):
 3. White vertical bars flanking the bottom edit FAB.
 4. `[icon]` ImageSpan placeholder literal in the Password label.
 5. Small white squares at row ends (checkbox/copy-icon placeholders?).
+
+## cont.728 — window handoff: next concrete steps after the end-to-end breakthrough
+
+STATE: enum-equals fix + frame-gen fix both merged; first complete end-to-end
+pipeline verified (cont.727, evidence committed). 340/340 tests pass.
+
+NEXT STEPS in priority order:
+1. **Blank entry field values** — labels render, values don't; cont.642
+   established the data reaches the view layer (setText('u') fires).
+   Verify with a LONG probe whether values appear late (construction
+   marathon artifact) vs never. If never: check value-TextView frames in
+   a /tmp/ovelo-dump-now tree dump — zero-width/collapsed frames vs
+   correct frames with invisible ink. The white squares at row ends may be
+   the copy-button icons whose measurement crowds the value views.
+2. White vertical bars flanking the bottom FABs (visible in kp730-cap).
+3. Title duplicate overlap "NeStedEntry".
+4. `[icon]` ImageSpan placeholder — implement ImageSpan rendering or at
+   minimum blank out the placeholder text span.
+5. kp239+kp248 end-to-end re-runs + evidence.
+6. AlertDialog installContent/setupView NPE + async 12/12 dismiss test.
+7. TIL/CollapsingToolbarLayout + unlock vertical measure collapse —
+   NOTE: kp728 unlock screen showed ONLY the Unlock button (mostly empty)
+   — the unlock collapse is NOT fully fixed by the frame-gen fix; the
+   input script still works because clickview bypasses hit-testing, but
+   visual correctness needs the TIL measure investigation.
+8. Regression tests 332+ for lp-aware measure/addRule/debounce (the
+   draw_gen bump test already landed).
+
+PROBE NOTES: boot variance matters — some boots land on the unlock screen
+(auto-restore), some on welcome. For recents/welcome verification use a
+no-input probe; for end-to-end use kpscript5. EXDBG filter must include
+the class name substrings of interest; coroutine evidence needs
+`collect`/`invokeSuspend`/`StateFlow` substrings.
