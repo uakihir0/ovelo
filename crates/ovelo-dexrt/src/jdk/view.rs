@@ -40,7 +40,7 @@ const P_ATTACH_QUEUED: u32 = u32::MAX - 70;
 /// Live `setText`/`setHint` argument — read by `dex_view` before the
 /// inflated `android:text` attribute. `pub`: the guest bridge's setter
 /// overrides write it for dex-inflated (non-GuestView) receivers.
-pub const P_TEXT: u32 = u32::MAX - 5007;
+pub const P_TEXT: u32 = u32::MAX - 5071;
 /// `setContentDescription` value — accessibility label, never drawn.
 pub const P_CDESC: u32 = u32::MAX - 28;
 /// Pseudo key: `android:hint` / `setHint` text — kept separate from

@@ -364,6 +364,13 @@ pub(crate) const P_PKG_LAST_UPDATE_MS: u64 = 0xFFFD_FE33;
 /// Thread object). Main is 1; others allocate incrementally from
 /// `vm.next_tid`.
 pub(crate) const P_THREAD_TID: u64 = 0xFFFD_FE34;
+/// TextClassifier round-trip slots: selection start/end indices carried
+/// through TextSelection$Request$Builder -> Request -> TextSelection so
+/// smart-selection refinement echoes the committed range instead of the
+/// host-fallback zeros that collapsed selections to (0,0) (cont.758+).
+pub(crate) const P_TC_START: u64 = 0xFFFD_FE35;
+pub(crate) const P_TC_END: u64 = 0xFFFD_FE36;
+pub(crate) const P_TC_TEXT: u64 = 0xFFFD_FE37;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
