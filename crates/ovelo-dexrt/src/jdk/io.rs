@@ -9846,6 +9846,30 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 },
                 _ => Vec::new(),
             };
+            let valid_key = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        if algorithm.starts_with("AES") {
+                            matches!(key.len(), 16 | 24 | 32)
+                        } else if algorithm.to_lowercase().contains("chacha") {
+                            key.len() == 32
+                        } else {
+                            true
+                        }
+                    }
+                    _ => true,
+                },
+                _ => true,
+            };
+            if !valid_key {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    "invalid key size",
+                ));
+            }
             // IvParameterSpec carries its iv in a Key-style host state or a
             // raw byte array — accept either.
             let iv = match args.get(3).copied() {
@@ -9906,6 +9930,37 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 iv
             };
+            let valid_iv = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        if algorithm.starts_with("AES") {
+                            let mode = algorithm.split('/').nth(1).unwrap_or("CBC");
+                            match mode {
+                                "ECB" => true,
+                                // The GCM crate is instantiated with its
+                                // standard 96-bit nonce size.
+                                "GCM" => iv.len() == 12,
+                                _ => iv.len() == 16,
+                            }
+                        } else if algorithm.to_lowercase().contains("chacha") {
+                            iv.len() == 12
+                        } else {
+                            true
+                        }
+                    }
+                    _ => true,
+                },
+                _ => true,
+            };
+            if !valid_iv {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidAlgorithmParameterException;",
+                    "invalid iv size",
+                ));
+            }
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
@@ -13709,6 +13764,48 @@ mod crypto_tests {
             }) => assert_eq!(bytes.len(), 16, "128 bits is 16 bytes"),
             _ => panic!("generated key state missing"),
         }
+    }
+
+    #[test]
+    fn cipher_init_rejects_invalid_aes_key_length() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![1u8; 15],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_err());
+    }
+
+    #[test]
+    fn cipher_init_rejects_short_cbc_iv() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![1u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 8]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_err());
     }
 
     #[test]

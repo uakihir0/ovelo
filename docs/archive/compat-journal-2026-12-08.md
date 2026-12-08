@@ -18870,3 +18870,36 @@ moves uniformly). Next: binary-search the chain — trace placement
 positions (positionInParent/place calls) of the coordinator chain
 from root down to the field across the typing boundary and find the
 first ancestor whose y position diverges by ~85.
+
+cont.714 — coordinate transform chain reads zero positions
+(k9-fpp.log, fromParentPosition return trace decoded as packed
+floats): at every level of the hit-test descent, in BOTH pre-typing
+and post-typing windows, fromParentPosition returns the raw injected
+window coordinates UNCHANGED (181,447)/(115,430) — no per-level
+subtraction ever applies. Per compose 1.9.4 sources the transform is
+`position - this.position` (plus optional layer mapping), so either
+every coordinator's position reads IntOffset.Zero in the hit path,
+or the subtraction result is wrong. Since hit-testing works
+pre-typing at visually-correct positions, acceptance must ride on
+size/bounds tests against untransformed coordinates — meaning the
+whole hit-test coordinate model in ovelo is degenerate (raw window
+coords vs node sizes), and the pre/post divergence must live in a
+size or bounds input rather than the transform chain. Reopens the
+node-SIZE branch as the prime suspect: post-typing the field nodes'
+measured size in the dex-side coordinate model plausibly collapses
+(zero or near-zero), shrinking their bounds so raw-position tests
+fail while the inflated-touch-target path also misses. Next: trace
+measuredSize/width/height reads on the field-chain coordinators pre
+vs post typing.
+
+cont.715 — measured-size reads pre/post typing (k9-size.log,
+unattributed inventory): no zero-size collapse evident in the
+mid-tap window — widths 296/360/264/81/78, heights 640/568/56/40/20
+all present post-typing. Caveat: un-attributed reads mixed across
+the tree plus semantics-hit noise; the 2555-hit fromParentPosition
+volume in cont.714 also implies semantics hit tests dominate the
+samples, so both cont.714 and cont.715 readings are noise-limited.
+Next probe must attribute by receiver (METHDBG form) or isolate the
+pointer-input hit-test path from the semantics path before further
+conclusions — planned filter: layoutNode-tagged hitTest entry +
+coordinator position reads.
