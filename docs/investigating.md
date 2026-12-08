@@ -5753,3 +5753,14 @@ end-of-script tree dump first). NEXT WINDOW: probe with
 OVELO_EXDBG=EntryActivity (cheap, name-filtered) + inputdbg to see if
 the entry activity lifecycle EVER runs after the tap. That single bit
 splits the suspect space in half.
+
+## cont.625 — Intent copy constructor root-caused the nesting
+
+The nested-intent component chain (cont.622) came from the runtime's
+own copy constructor: Intent(Intent) fell into the catch-all branch
+and stored THE SOURCE INTENT as the copy's component. androidx
+TaskStackBuilder copies every back-stack intent, so every launch-by-
+back-stack lost the original component AND the extras. Fixed: the copy
+constructor now copies action/data/type/package/flags/component plus
+the extras map. Verified: 2048 Start New Game resolves GameActivity
+directly through a Class mirror component — no nesting remains.

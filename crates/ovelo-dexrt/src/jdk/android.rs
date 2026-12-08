@@ -11222,8 +11222,36 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         }
                     }
                     None => {
-                        let target = args.get(2).copied().unwrap_or(*a);
-                        pseudo_set(vm, h, P_COMPONENT, target);
+                        // Intent(Intent) copy constructor — androidx
+                        // TaskStackBuilder copies every back-stack intent.
+                        // Copy the fields across; treating the source as the
+                        // component nests intents and loses the extras.
+                        let src_h = match a {
+                            V::Ref(sh) if *sh != 0 => *sh,
+                            _ => 0,
+                        };
+                        let src_is_intent = src_h != 0
+                            && matches!(
+                                vm.heap.get(src_h),
+                                Some(Obj::Host { desc, .. }) if desc == "Landroid/content/Intent;"
+                            )
+                            && args.get(2).copied().unwrap_or(V::Ref(0)) == V::Ref(0);
+                        if src_is_intent {
+                            for k in [P_ACTION, P_DATA, P_TYPE, P_PACKAGE, P_FLAGS, P_COMPONENT] {
+                                if let Some(v) = pseudo_get(vm, src_h, k) {
+                                    pseudo_set(vm, h, k, v);
+                                }
+                            }
+                            let pairs = intent_map_pairs(vm, src_h);
+                            if !pairs.is_empty() {
+                                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                                    *state = HostState::Map(pairs);
+                                }
+                            }
+                        } else {
+                            let target = args.get(2).copied().unwrap_or(*a);
+                            pseudo_set(vm, h, P_COMPONENT, target);
+                        }
                     }
                 }
             }
