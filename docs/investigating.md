@@ -2653,3 +2653,12 @@ exactly as the title overflow shows. Resume: probe getIntrinsicWidth
 answers for nav icons — but honestly the CTL visual leaf has consumed
 large budget for cosmetic impact; consider deprioritizing vs AlertDialog
 NPE / other-app verification per cont.780.
+
+### cont.792 — toolbar measure specs decode correctly
+kp764 onMeasure height specs: UNSPEC, AT_MOST 640/136, EXACTLY 64 — the
+spec-offering machinery is correct (AT_MOST = negative i32 by sign bit).
+The dex arithmetic inside Toolbar measure/layout produces the bad child
+frames with correct inputs. Final leaf: inside dex Toolbar logic — the
+title width subtraction depends on dex-computed content insets / RTL
+layout direction / minimum widths. Diminishing returns confirmed —
+deprioritized per cont.780 in favor of higher-value items.
