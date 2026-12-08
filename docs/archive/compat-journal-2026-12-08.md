@@ -18832,3 +18832,23 @@ either the entity's measured size reads as zero/stale in the dex-side
 layout coordinates, or the coordinate transform feeding the bounds
 check diverges. Note the isInBounds filter token needs the
 double-semicolon form (NodeCoordinator;;.x) — ret probe pending.
+
+cont.712 — BREAKTHROUGH: vertical sweep measures the hit-position
+error directly (k9-sweep.log). Post-typing taps at x=130 sweeping
+y=330..540 in 30px steps: the tap detector ENGAGES (waitForUpOr-
+Cancellation fires) ONLY at y=330 and y=360 — dead from y=390 down.
+The field is visually drawn at y~410-450. So the dex-side hit-test
+evaluates the field's layout position ~80-100px HIGHER than where it
+is actually drawn — a coordinate-space divergence in the y axis
+introduced by typing-driven recomposition. The uniform-shift theory
+is confirmed: positions are not randomly wrong, the whole field
+subtree is offset in the hit/dex layout coordinate space vs the
+host-drawn space. Prime suspects for an ~85px y delta: IME-inset/
+window-inset adjustment applied on the host (keyboard frame inset
+pushes content) without the dex layout coordinates receiving the
+same shift, or a stale placement offset in the chain above the field
+(the shifted amount is constant across the subtree). Next: read the
+placement positions directly — trace NodeCoordinator position reads
+(getX/getY or positionInParent) for the field-chain coordinators pre
+vs post typing, and check whether the host window/content frame or
+insets change at first keystroke.
