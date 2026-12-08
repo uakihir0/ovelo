@@ -6756,6 +6756,15 @@ pub(crate) fn call(
             Some(None)
         }
         "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
+        // View.getWindowVisibility — the visibility of the window the
+        // view is attached to (GONE for detached views per AOSP). Ovelo's
+        // single activity window is always visible, so attachment is the
+        // discriminator.
+        "getWindowVisibility" => Some(Some(V::I32(if pint(vm, this, P_ATTACHED) != 0 {
+            0
+        } else {
+            8
+        }))),
         // Census-driven (cont.522): these hit the fallthrough in Material
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
