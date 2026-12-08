@@ -841,3 +841,25 @@ ALSO: zero 'Unable to populate entry field view' hits across the whole
 run — the silent swallow never fires, so the entry field population
 chain (post-SpannableStringBuilder-fix) is clean; remaining entry
 visual issues are layout/composition, not data.
+
+## cont.679 — stretched-timing probe REACHES entry: data correct, rows still collapsed
+
+kp686 (kpscript3: timings stretched 2x — unlock tap at 300s wall):
+the composition lag meant kpscript2's taps were whiffing; with stretched
+timing the tap LANDS. Final screenshot evidence
+(docs/evidence/keepassdx-entry-stretched-timing-kp686.png): title
+"NestedEntry" correct, edit FAB + lock FAB correctly sized/placed
+(post exactness-injection), loading overlay gone. REMAINING visual
+defects: field rows render as empty white boxes with no visible text —
+consistent with cont.651's 24px row-height collapse in programmatically
+built TextFieldView rows; the addRule fix is in but row heights did not
+recover — so either row height collapse is NOT rule-resolution-caused,
+or measure never re-runs the custom dex onMeasure. NEXT concrete step:
+EXDBG=TextFieldView probe — verify whether the dex custom onMeasure for
+TextFieldView is EVER entered; if not, host measure doesn't dispatch
+custom dex overrides and that's the root mechanism. ALSO the vertical
+grey bar artifact persists mid-screen (unidentified view) and small
+white card artifacts bottom — identify via TREEDBG correlation.
+METHODOLOGY BANKED: input scripts must use ~2x stretched timings vs
+nominal because composition lags wall-clock; kpscript3.txt is the new
+baseline.
