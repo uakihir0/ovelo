@@ -17921,3 +17921,27 @@ methodology: four consecutive no-op experiments mean the model is
 wrong at a deeper level than any single mechanism — the bytecode-first
 approach (reading exactly what the dex computes) is the only reliable
 path forward, probes have hit their information limit.
+
+### cont.621 — MAJOR PIVOT: yl2/cm2 are NOT views at all — plain Kotlin data classes extending Object — yet the runtime drives View/ViewGroup methods on their instances. Dex verification makes this impossible in valid bytecode: the objects receiving view calls are the WRONG OBJECTS
+Bytecode facts: Lyl2 extends Lk5 extends Object; k5 is a data class
+(equals/hashCode/toString only). cm2 extends ee2 extends Object
+similarly. Dex type verification guarantees an invoke-virtual on
+ViewGroup methods can only target ViewGroup subtypes — so when the
+runtime's traces show getChildCount/getMeasuredWidth/onDraw on yl2
+receivers, the register must hold an object the dex never intended:
+a field-read or method-return resolution upstream put the WRONG object
+there. THE LEAF FAMILY REFRAMES AGAIN, final form: object-identity
+confusion in dex field/method resolution — not measure logic at all.
+The entire measure-inflation evidence chain re-reads consistently:
+the "measure interior" traced on these receivers was never real measure
+logic — it was view machinery accidentally operating on data objects.
+NEXT (concrete): pick one concrete yl2 instance in a boot, find the
+first invoke that produced it (methdbg addView/getChildAt traces show
+where it surfaced), and audit the field/return resolution at that exact
+site. A cheap high-signal check: does dbg_class_of report match the
+object's allocation class — instrument one allocation site. NOTE: this
+also explains why tracer analysis kept contradicting itself — the
+objects being traced are not the objects the logic intended; EVERY
+measure-focused hypothesis was downstream noise of identity confusion.
+The methodology lesson (fifth): verify object-identity sanity before
+analyzing behavior on the object.
