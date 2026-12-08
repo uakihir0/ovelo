@@ -1707,18 +1707,44 @@ mod tests {
             .unwrap();
         let cls = "Landroid/text/SpannableStringBuilder;";
         let _ = call(&mut vm, cls, "<init>", "()V", &[V::Ref(h)]);
-        for c in ['u'] {
-            let _ = call(
-                &mut vm,
-                cls,
-                "append",
-                "(C)Landroid/text/Editable;",
-                &[V::Ref(h), V::I32(c as i32)],
-            );
-        }
+        let _ = call(
+            &mut vm,
+            cls,
+            "append",
+            "(C)Landroid/text/Editable;",
+            &[V::Ref(h), V::I32('u' as i32)],
+        );
         assert_eq!(cs_text(&vm, h), "u", "dex-instance builder must retain appended chars");
         let _ = call(&mut vm, cls, "clear", "()V", &[V::Ref(h)]);
         assert_eq!(cs_text(&vm, h), "");
+    }
+
+    #[test]
+    fn spannable_builder_virtual_dispatch_and_cs_arg_extraction() {
+        // Production-shaped pin: guest bytecode invokes append/toString
+        // through call_virtual on the instance, and the setText
+        // interception extracts with cs_arg — not the direct `call` path.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/text/SpannableStringBuilder;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/text/SpannableStringBuilder;")
+            .unwrap();
+        let cls = "Landroid/text/SpannableStringBuilder;";
+        let _ = call(&mut vm, cls, "<init>", "()V", &[V::Ref(h)]);
+        let r = vm.call_virtual(h, "append", &[V::I32('u' as i32)]);
+        assert!(r.is_ok(), "virtual append must dispatch: {r:?}");
+        assert_eq!(cs_text(&vm, h), "u", "virtual append must mutate");
+        // the production extraction path
+        let extracted = cs_arg(&mut vm, V::Ref(h));
+        assert_eq!(extracted, "u", "cs_arg must extract the builder text, got '{extracted}'");
     }
 
     #[test]

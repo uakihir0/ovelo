@@ -11319,6 +11319,24 @@ impl Vm {
                             if cls.contains("java/lang/String") {
                                 let sv = jdk::cs_text_arg(self, *a);
                                 Some(format!("String#{}={:?}", r, &sv[..sv.len().min(28)]))
+                            } else if cls == "[C" {
+                                // Char arrays are the protected-value
+                                // transport — KeePassDX's populate chain
+                                // funnels every field value through one,
+                                // and handle-only evidence cannot tell a
+                                // populated array from an empty one.
+                                let body = match self.heap.get(*r) {
+                                    Some(Obj::Array { data, .. }) => data.iter().filter_map(|v| match v {
+                                        V::I32(c) => char::from_u32(*c as u32),
+                                        _ => None,
+                                    }).take(28).collect::<String>(),
+                                    _ => String::new(),
+                                };
+                                let len = match self.heap.get(*r) {
+                                    Some(Obj::Array { data, .. }) => data.len(),
+                                    _ => 0,
+                                };
+                                Some(format!("[C#{}len{}={:?}", r, len, body))
                             } else {
                                 Some(format!("{}#{r}", short))
                             }

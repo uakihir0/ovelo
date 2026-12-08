@@ -5591,6 +5591,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/app/NotificationChannel;"
         | "Landroid/app/NotificationChannelGroup;"
         | "Landroid/app/AlarmManager;"
+        | "Landroid/app/backup/BackupManager;"
         | "Landroid/app/KeyguardManager;"
         | "Landroid/app/LocaleManager;"
         | "Landroid/icu/util/ULocale;"

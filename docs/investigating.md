@@ -2181,6 +2181,70 @@ machinery divergence, same family as the TIL collapse.
 ALSO banked this window: THE EMPTY-VALUES ROOT FIX (strbuf P_DATA lane,
 commit in-tree) — kp755 verification probe running to capture visual
 confirmation of populated entry fields.
+
+### cont.750 — treedump panic fix + strbuf root fix verification pending (2026-12-09)
+- guest.rs treedbg/textdbg truncation sliced at byte indexes — multibyte
+  titles ('…') panicked the whole runtime mid-probe. chars().take() fix
+  committed. kp755 died to this panic after unlock; relaunched as kp756.
+- THE strbuf root fix (P_DATA lane for dex-instance builders) is
+  committed with regression test (366/366); kp756 is the end-to-end
+  verification probe (TEXTDBG + kpscript12) — expect entry-field value
+  views to receive "u"/"p" in textdbg lines and visible values in the
+  capture. Evidence target: docs/evidence/keepassdx-entry-values-kp756.png.
+
+### cont.751 — kp756: strbuf fix VERIFIED at data layer; two narrower leaves remain (2026-12-09)
+- setText interception logged `= "u"` — the dex-instance SpannableStringBuilder
+  now accumulates and extracts correctly. ROOT FIX CONFIRMED WORKING.
+- Entry tree dump: Expires="Never" (h16802279, 312x20, vis=1) and the
+  Modified/Created/Accessed date rows are POPULATED and VISIBLE in the entry
+  screen — plain-string field binding works end-to-end in EntryActivity.
+- REMAINING LEAF A: username/password use the PROTECTED char-array populate
+  overload — no "u" ever lands on generation-168 (the displayed tree). The
+  "u" hit h117489228 BEFORE EntryActivity started — that was the LIST ROW
+  binding (title+username per RecyclerView row), which works. The entry
+  fragment's protected-field populate chain is unverified on the fixed binary.
+- REMAINING LEAF B: the entry-load task spins in "Executing the command…"
+  (47 progress texts, never clears) — a coroutine/task-completion leaf in
+  EntryActivity that may gate the protected-field populate.
+- NEXT PROBE: kp757 = EXDBG populateEntryFieldView,setCharArray + TEXTDBG on
+  the fixed binary — decisive for whether the protected overload fires in
+  EntryActivity and what the builder extraction yields.
+- ALSO FIXED THIS WINDOW: treedbg/textdbg byte-slice panic on multibyte text.
+
+### cont.752 — kp757 decisive evidence: populate carries "u" into EntryActivity, write never lands (2026-12-09)
+- EXDBG on the fixed binary: BOTH populateEntryFieldView overloads fire in
+  EntryActivity on TemplateView#134266555. FIELD_USERNAME_TAG String overload
+  carries **String#83927811="u"** — the correct value reaches the entry
+  fragment end-to-end. Data chain fully exonerated IN THE ENTRY CONTEXT.
+- Yet no setText "u" lands on any entry-generation view (671xxxxx/134xxxxxx);
+  the only "u" remains h100710847 — the LIST row.
+- Fields that DO land in the entry generation: "Never", ISO dates, "Inherit",
+  UUID hex — all plain-string fields on h671xxxxx views.
+- setCharArray fires on entry receivers (h67148656/h67148033) yet their
+  setText is still "" — but note the username STRING overload exists, so the
+  char-array path is for PASSWORD-style protected fields; the missing "u" is
+  the STRING path, meaning the leaf is NOT the builder extraction anymore.
+- The regression pins pass: direct-call AND production-shaped call_virtual +
+  cs_arg extraction both retain "u" on dex-instance builders — the strbuf fix
+  is mechanically correct; production's remaining leaf is downstream.
+- LEAF NOW: inside the String populate overload — either findViewWithTag
+  returns null on the entry-generation rows (the `?.` silent no-op — no
+  exception possible) OR TextFieldView's value setter short-circuits for
+  protected/template field types. NEXT PROBE: EXDBG findViewWithTag +
+  setValue + TextFieldView methods, or read KeePassDX TemplateAbstractView
+  source for the exact value-write chain and instrument each step.
+
+### cont.753 — value-write chain statically confirmed (KeePassDX source)
+- populateEntryFieldView String overload is just a wrapper: toCharArray then
+  the [CZ overload — ALL field values funnel through char arrays.
+- TextFieldView.value setter = `valueView.setCharArray(value)` then
+  changeProtectedValueParameters — exactly the instrumented chain.
+- Therefore the ONLY remaining question: does the char array arriving at
+  setCharArray carry content. kp758 (launched) prints [C contents in EXDBG
+  args — decisive. If arrays are populated yet setText extracts empty, the
+  production builder path diverges from the test in some resolution detail;
+  if arrays are EMPTY, the leaf moves upstream to toCharArray or the string
+  overload's dex execution.
 ## cont.768 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:

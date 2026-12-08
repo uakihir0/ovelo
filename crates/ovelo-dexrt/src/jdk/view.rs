@@ -5454,6 +5454,61 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        // WindowManager.addView — compose popups (selection handles /
+        // toolbar / dropdown menus) add their PopupLayout through the
+        // window manager, not a ViewGroup. Treat it as an overlay root:
+        // the view joins view_roots so the frame pump measures/draws it,
+        // tagged with the manager's owner for popup bookkeeping.
+        "addView" if class == "Landroid/view/WindowManager;" => {
+            if let Some(&V::Ref(ch)) = args.get(1) {
+                if ch != 0 {
+                    if !vm.view_roots.contains(&ch) {
+                        vm.view_roots.push(ch);
+                    }
+                    let owner = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+                    pseudo_set(vm, ch, P_WIN_OWNER, owner);
+                    pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(ch));
+                    // Full-window frame: compose PopupLayout positions
+                    // and sizes its content internally from the params.
+                    let (ww, wh) = vm.window_size;
+                    let spec_w = 0x8000_0000u32 as i32 | ww;
+                    let spec_h = 0x8000_0000u32 as i32 | wh;
+                    let _ = vm.call_virtual(ch, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+                    let mw = pint(vm, ch, P_MEAS_W) & 0x00ff_ffff;
+                    let mh = pint(vm, ch, P_MEAS_H) & 0x00ff_ffff;
+                    let w = if mw > 0 { mw.min(ww) } else { ww };
+                    let h = if mh > 0 { mh.min(wh) } else { wh };
+                    let _ = vm.call_virtual(
+                        ch,
+                        "layout",
+                        &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
+                    );
+                    frame_set(vm, ch, 0, 0, w, h);
+                    if crate::dbg_flag("OVELO_VTDBG") {
+                        eprintln!("[vtdbg] wm.addView h{ch} {} owner={owner:?}", vm.dbg_class_of(ch));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "removeView" | "removeViewImmediate" if class == "Landroid/view/WindowManager;" => {
+            if let Some(&V::Ref(ch)) = args.get(1) {
+                if let Some(V::Ref(p)) = pseudo_get(vm, ch, P_PARENT) {
+                    if p != 0 {
+                        detach(vm, p, V::Ref(ch), false);
+                    }
+                }
+                vm.view_roots.retain(|r| *r != ch);
+                pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
+                if crate::dbg_flag("OVELO_VTDBG") {
+                    eprintln!("[vtdbg] wm.removeView h{ch}");
+                }
+            }
+            Some(None)
+        }
+        "updateViewLayout" if class == "Landroid/view/WindowManager;" => {
+            Some(None)
+        }
         "addView"
         | "addViewInLayout"
         | "attachViewToParent"
@@ -11012,10 +11067,25 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
 /// own res id, but the theme-binding step is supposed to rewrite them —
 /// chase those through the bound theme, then follow @ref hops to the
 /// final entry. Returns `(resolved res_id, final entry value)`.
+fn framework_color_entry(id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
+    crate::res::framework_color(id).map(|color| ovelo_apk::arsc::EntryValue {
+        data_type: 0x1c,
+        data: color,
+        string: None,
+    })
+}
+
 pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::arsc::EntryValue)> {
     let mut ev = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
         Some("attr") => theme_attr_entry(vm, id)?,
-        _ => vm.apk_res.as_ref()?.entry_value(id)?.clone(),
+        _ => match vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
+            Some(ev) => ev.clone(),
+            // Framework colors live outside the app's arsc, but TypedArray
+            // resolution must still expose them as simple color values.
+            // Leaving the id as TYPE_REFERENCE makes androidx complex-color
+            // inflation try to parse `android.R.color.white` as XML.
+            None => framework_color_entry(id)?,
+        },
     };
     let mut rid = id;
     for _ in 0..8 {
@@ -11026,12 +11096,8 @@ pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::ars
         match vm.apk_res.as_ref().and_then(|r| r.entry_value(rid)) {
             Some(next) => ev = next.clone(),
             None => {
-                if let Some(color) = crate::res::framework_color(rid) {
-                    ev = ovelo_apk::arsc::EntryValue {
-                        data_type: 0x1c,
-                        data: color,
-                        string: None,
-                    };
+                if let Some(entry) = framework_color_entry(rid) {
+                    ev = entry;
                 }
                 break;
             }
@@ -25103,6 +25169,60 @@ mod tests {
         // padding reduces the offer.
         let padded = child_measure_spec(at_most_304, 24, -1);
         assert_eq!(padded & 0x3FFF_FFFF, 280);
+    }
+
+    #[test]
+    fn typed_array_value_resolves_framework_color_reference_as_color() {
+        // Wikipedia's vector painter chain reads `@android:color/white`
+        // through TypedArray.getValue. Android resolves the reference to a
+        // simple TYPE_FIRST_COLOR_INT; leaving it as TYPE_REFERENCE sends
+        // AndroidX ComplexColorCompat down an impossible XML inflation path.
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/util/TypedValue;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[
+                    ("I", "type"),
+                    ("I", "data"),
+                    ("I", "resourceId"),
+                    ("Ljava/lang/CharSequence;", "string"),
+                ],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const WHITE: u32 = 0x0106_000b;
+        let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+        let items = arr(&mut vm, OBJ, vec![V::I32(WHITE as i32)]);
+        pseudo_set(&mut vm, ta, P_TA_ITEMS, items);
+        let tv = vm.alloc_instance_raw("Landroid/util/TypedValue;").unwrap();
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/TypedArray;",
+            "getValue",
+            "(ILandroid/util/TypedValue;)Z",
+            &[V::Ref(ta), V::I32(0), V::Ref(tv)],
+        );
+        assert!(matches!(out, Ok(Some(Some(V::I32(1))))), "getValue resolves");
+        let cls = "Landroid/util/TypedValue;";
+        assert_eq!(vm.get_object_field(tv, cls, "type"), Some(V::I32(0x1c)));
+        assert_eq!(vm.get_object_field(tv, cls, "data"), Some(V::I32(-1)));
+        assert_eq!(
+            vm.get_object_field(tv, cls, "resourceId"),
+            Some(V::I32(WHITE as i32))
+        );
     }
 
     #[test]
