@@ -1938,3 +1938,16 @@ title for the picked entries — may match real app behavior for those),
 text overlap in the entry rows.
 
 NEXT: end-to-end unlock probe — clickview nested1 now has a target.
+## cont.728 — CORRECTION: natives are NOT an absolute leaf; GL-present is the real leaf
+
+cont.719/725/726 over-classified. ovelo DOES load and execute Android
+arm64 ELF shared libraries through the bionic ABI layer: mindustry's
+libarc.so loads with 1158 exports and even initializes GL ("OGL
+version: OpenGL ES 2.0 ovelo" in the log). The black screen is a
+GL-compositing/present leaf (same family as bouncy's in-game black),
+not a native-execution impossibility. tictactoe's null-call SEGVs are
+per-symbol gaps (unresolved imports like AAudio_createStreamBuilder),
+not wholesale native failure. Reclassify: libGDX/libarc games are
+GL-present leaf + per-symbol JNI gap, NOT native-execution leaf.
+torchclient.game IS a genuine pure-native leaf (NativeActivity +
+libtorch_client.so, no dex UI at all).
