@@ -2927,3 +2927,20 @@ NEXT: (1) why TabLayout measures full height — wrap_content spec
 starvation in measure chain (same leaf as unlock TIL collapse?);
 (2) legacy action bar suppression when real toolbar exists;
 (3) kp774 CTORDBG analysis for the nav-button white.
+
+### cont.804 — seeds confirmed wired; leaf is the resolution outcome
+kp774 CTORDBG: def_attr=0x7f0404f4 (toolbarNavigationButtonStyle) seeds
+correctly for AppCompatImageButtons and extraction NEVER sees seed=None
+— the mechanism is wired end-to-end. Since white persists, the ctor
+chain itself must resolve to a white-yielding background — candidates:
+the parent-walk of styles 0x7f1203b9/44c DOES carry a background item
+(chain probe only checked direct items) referencing an appcompat
+borderless ripple whose drawable_flat_color mining yields white, OR the
+attr chain resolves to a selector/ripple whose rest state is transparent
+in real Android but mined as a solid color here. kp775 (BGDBG) prints
+the exact ctor resolution outcome (data_type+data) — decisive, and will
+name whether the fix is "ripple/selector rest-state transparent" or
+deeper. THEN: the fix design — drawable backgrounds that are ripples or
+selectors should not flatten to their representative fill for widget
+backgrounds; Android renders them transparent at rest in the dominant
+borderless case.
