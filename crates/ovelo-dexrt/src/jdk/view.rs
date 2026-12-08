@@ -7351,6 +7351,19 @@ pub(crate) fn call(
             // real content is 64 — cont.336), and memoizing them cements
             // the ballooned measurement for every later pass.
             let mut dex_ran = false;
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                let cd = class_of(vm, V::Ref(this));
+                if cd.contains("ViewPager") {
+                    eprintln!(
+                        "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={}",
+                        cd,
+                        measuring,
+                        cache_hit,
+                        memo_hit,
+                        vm.has_dex_virtual(this, "onMeasure", &["I", "I"])
+                    );
+                }
+            }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 dex_ran = true;

@@ -17298,3 +17298,28 @@ identifies the exact failing condition. Then fix at source with a
 failing-first dexrt test (a host-driven measure of a view whose
 onMeasure is dex — assert onMeasure runs when specs repeat, and/or
 that a fallback measurement is never memoized).
+
+### cont.594 — METHODOLOGY CORRECTION: dex onMeasure IS invoked on the pager (215 passes, all skip conditions pass) — the methdbg zero-hits were a 6000-line cap artifact
+skipcheck instrumentation: measuring=false cache_hit=false memo_hit=false
+has_dex=true on 215 of 216 pager measure passes — the host measure arm
+DOES invoke dex onMeasure every time. The earlier "onMeasure never
+traces" conclusion was an artifact of methdbg's 6000-line cap: broad
+filters ('onMeasure' matches every view) exhaust the cap within the
+first seconds of boot, hiding everything later. NARROW-filter zero-hit
+evidence (onLayoutChildren/getItemCount/instantiateItem — 2-token
+filters that cannot hit the cap) remains valid. Corrected chain state:
+- pager measure() + onMeasure() DO execute; errors unknown (check
+  measdbg error lines — none seen in /tmp/vr-skip.log)
+- RecyclerView onLayoutChildren/getItemCount genuinely never run
+  (cap-free filters) — the inner recycler never lays out
+Open possibilities re-ranked: (a) the pager's onMeasure runs but
+measures children to zero (its own fossify logic depends on something
+broken — e.g. child measure inside its onMeasure silently no-ops),
+(b) the pager measures fine but LAYOUT never positions the recycler
+correctly (zero-height frame), (c) the recycler is laid out but its
+own measure/layout invocation path differs (RecyclerView measure is
+dex-side, driven through the pager's child measure — methdbg-class
+evidence needed with CAP RAISED). INSTRUMENTATION FIX NEEDED FIRST:
+raise or remove the methdbg 6000 cap (or make it per-filter-token) —
+it has poisoned an entire investigation thread. Then re-probe the
+onMeasure/onLayout inventory cleanly.
