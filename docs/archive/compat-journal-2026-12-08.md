@@ -17195,3 +17195,22 @@ measured container, the leaf is hierarchy construction (inflation
 attach), not measure at all. fossify main layout may also host the
 pager inside a NON-constraint container (the obfuscated xf/cm2/a72
 classes that measured — one of them may BE the pager wrapper).
+
+### cont.589 — MyViewPager exists in hierarchy and RECEIVES addView calls; measure never reaches it
+methdbg now carries receiver handle+class (permanent instrumentation
+improvement). vr boot evidence: `MyViewPager` (org.fossify.commons.views
+— fossify commons' custom pager) exists at h2381 and is the RECEIVER of
+3+ addView calls — something adds children into the pager even though
+instantiateItem never fires. NOTE the a1 extraction in methdbg prints
+the receiver again (args[0] is the receiver in this VM's calling
+convention) — child identity needs args[1], fix next time if needed.
+The measured-onMeasure inventory never includes MyViewPager — measure
+cascade never reaches the pager even though it is attached somewhere.
+Next decisive step: identify MyViewPager's PARENT — instrument attach/
+parent assignment or use viewdbg hierarchy dump if one exists; then
+check whether that parent ever measures its children list (the pager's
+siblings: TabLayout and the search bar DO measure). Prime suspect now:
+the pager's parent chain passes through one of the obfuscated measured
+containers (xf/cm2/om/a72) whose dex measure logic skips it — likely
+candidates: a scroll-aware container that defers child measurement on a
+condition this runtime never satisfies (scroll/behavior flags).

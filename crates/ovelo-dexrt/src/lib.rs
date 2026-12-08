@@ -8540,10 +8540,21 @@ impl Vm {
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                                 if n < 6000 {
+                                    let rdesc = if recv != 0 {
+                                        format!("h{recv}:{}", self.dbg_class_of(recv))
+                                    } else {
+                                        "?".to_string()
+                                    };
+                                    let cdesc = args.first().map(|v| match v {
+                                        V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
+                                        _ => format!("{v:?}"),
+                                    }).unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{}",
+                                        "[methdbg] {}.{} recv={} a1={}",
                                         &ms.0[1..ms.0.len().min(90)],
-                                        ms.1
+                                        ms.1,
+                                        rdesc,
+                                        cdesc
                                     );
                                 }
                             }
