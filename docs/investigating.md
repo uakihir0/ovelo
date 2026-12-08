@@ -2923,3 +2923,17 @@ in the newer Thunderbird build. Reproducible any time with
 `ovelo run net.thunderbird.android` (OVELO_TRACE_THROW=1). The mass census
 (docs/app-screenshots/census-latest.md) is the regression baseline.
 
+
+### cont.804 amaze filemanager: null activity receiver in ActionBarDrawerToggle
+
+com.amaze.filemanager onCreate crashes: `null receiver calling
+Context.obtainStyledAttributes` inside androidx.legacy
+`ActionBarDrawerToggle.getThemeUpIndicator()`, constructor chain
+Drawer.<init> <- MainActivity.onCreate. The toggle's stored activity/context
+field reads back null at use time. Either (a) dex field writeback across
+the constructor chain loses the value (fields declared on the toggle and
+written in <init> should be the well-tested path), or (b) the overload
+resolution picked a constructor variant that never stores the context.
+This pattern blocks every drawer-based legacy app that constructs
+ActionBarDrawerToggle — likely a family. Repro: `ovelo run
+com.amaze.filemanager` with OVELO_TRACE_THROW=1.
