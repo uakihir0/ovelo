@@ -264,6 +264,28 @@ const P_LP: u32 = 0xFFFD_FFF9;
 /// AOSP RelativeLayout). Programmatic rules never become XML attrs —
 /// without storing them the resolver sees only inflated rules.
 const P_RULE_BASE: u32 = 0xFFFD_F000;
+
+// OVELO_GENDBG: per-callsite view_gen bump counters — the perf audit
+// (cont.673) needs to know which mutation path storms the generation
+// counter and forces re-materialize/re-layout churn.
+pub static GEN_BUMPS: [std::sync::atomic::AtomicU32; 16] =
+    [const { std::sync::atomic::AtomicU32::new(0) }; 16];
+
+#[inline]
+pub fn gen_bump(vm: &mut Vm, site: usize) {
+    vm.view_gen = vm.view_gen.wrapping_add(1);
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("OVELO_GENDBG").is_some()) {
+        let n = GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if n % 2000 == 0 {
+            let mut counts = [0u32; 16];
+            for (i, c) in GEN_BUMPS.iter().enumerate() {
+                counts[i] = c.load(std::sync::atomic::Ordering::Relaxed);
+            }
+            eprintln!("[gendbg] site{site} hit {n}; totals={counts:?}");
+        }
+    }
+}
 /// AOSP verb index for each XML rule attr name.
 fn rel_rule_verb(name: &str) -> Option<u32> {
     Some(match name {
@@ -1420,7 +1442,7 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
         // Layout passes are gated on view_gen; without this a dex-side
         // requestLayout (e.g. RecyclerView adapter data change) would only
         // be picked up by the slow periodic pass, leaving stale content.
-        vm.view_gen = vm.view_gen.wrapping_add(1);
+        gen_bump(vm, 1);
     }
 }
 
@@ -3187,7 +3209,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     if is_expandable_list_view(vm, view) {
         refresh_expandable_adapter_view(vm, view, adapter, row_list);
         mark_layout_requested(vm, view);
-        vm.view_gen = vm.view_gen.wrapping_add(1);
+        gen_bump(vm, 2);
         update_adapter_empty_state(vm, view);
         return;
     }
@@ -3350,7 +3372,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         }
     }
     mark_layout_requested(vm, view);
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 3);
     update_adapter_empty_state(vm, view);
 }
 
@@ -3968,7 +3990,7 @@ pub(crate) fn call(
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
                     mark_layout_requested(vm, this);
-                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                    gen_bump(vm, 4);
                 }
             }
             Some(None)
@@ -4020,7 +4042,7 @@ pub(crate) fn call(
             // Adapter data mutation is a view-tree mutation. Without a
             // generation bump the CLI cannot tell it apart from an idle
             // frame and a refreshed list waits for the slow catch-all.
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 5);
             if crate::dbg_flag("OVELO_ADAPTERDBG") {
                 eprintln!("[adapterdbg] h{this} {class} {name} tracked={tracked}");
             }
@@ -13497,7 +13519,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         // the viewport and the list looks empty.
         let old = if old > max_y {
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(max_y));
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 6);
             max_y
         } else {
             old
@@ -13525,7 +13547,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 };
                 if new != old {
                     pseudo_set(vm, this, P_SCROLL_Y, V::I32(new));
-                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                    gen_bump(vm, 7);
                 }
             }
         }
@@ -17511,7 +17533,7 @@ fn view_animator_sync(vm: &mut Vm, h: u32) {
         mark_layout_requested(vm, ch);
     }
     mark_layout_requested(vm, h);
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 8);
 }
 
 fn remove_adopted_roots(vm: &mut Vm, h: u32, depth: u32) {
@@ -17597,7 +17619,7 @@ pub(crate) fn attach_at(
     // later child attach went unnoticed and the container was never
     // re-measured — flashlight's root container measured before its
     // children inflated and stayed empty forever.
-    vm.view_gen = vm.view_gen.wrapping_add(1);
+    gen_bump(vm, 9);
     if let V::Ref(ch) = child {
         // inflate_res registers every inflated root in view_roots so
         // findViewById can reach unattached trees. Once the view gains a
@@ -17617,6 +17639,7 @@ pub(crate) fn attach_at(
             Some(Obj::Array { data, .. }) => data.iter().position(|&c| value_eq(vm, c, child)),
             _ => None,
         };
+        gen_bump(vm, 10);
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
             if let Some(old) = old {
                 data.remove(old);
@@ -17628,7 +17651,6 @@ pub(crate) fn attach_at(
             // The child list lives in a backing array, not in a pseudo
             // field on the view, so this structural mutation otherwise
             // escapes view_gen when layout-request bits were already set.
-            vm.view_gen = vm.view_gen.wrapping_add(1);
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 let dump: Vec<String> = data
                     .iter()
@@ -17849,7 +17871,7 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
     if let Some(i) = pos {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
             data.remove(i);
-            vm.view_gen = vm.view_gen.wrapping_add(1);
+            gen_bump(vm, 11);
         }
         mark_layout_requested(vm, parent);
         if is_view_animator(vm, parent) {
