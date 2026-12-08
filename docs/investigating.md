@@ -2329,3 +2329,11 @@ Mirror-generation machinery: dex_draw_gen_seen at guest.rs:1917-2031 —
 the title-duplicate investigation resumes here: check whether a replaced
 title view leaves its mirror drawing across a generation boundary. All
 other state through cont.758. Tests 384/384 green at handoff.
+
+### cont.760 — stale-mirror theory dead for title duplicate
+guest.rs:2045-2070 removes detached-generation host views every refresh —
+no stale mirror retention. Title overlap therefore NOT mirror staleness.
+Remaining suspect: host text layout of the 519px-wide (offscreen) frame,
+or double-draw within a single generation (view mounted in two parents?).
+Resume by checking how a 519-wide frame clips/scrolls in the mirror and
+whether the title view is attached under both toolbar and content roots.
