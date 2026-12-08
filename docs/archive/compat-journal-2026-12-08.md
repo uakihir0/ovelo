@@ -17254,3 +17254,25 @@ filter OVELO_METHDBG_CLS), then diff which ConstraintLayout/Coordinator
 children receive measure vs which don't. ALSO quick alternate check:
 the fossify layout may nest the pager inside a `NestedScrollView` or
 the obfuscated `xf`/`om` containers — identify their dex classes first.
+
+### cont.592 — measure_child reaches the pager with valid EXACTLY specs, no errors, no cycles — chain dies inside the dex measure invoke itself
+Evidence: parent RelativeLayout measures child MyViewPager repeatedly
+(96 passes), vis=None (NOT GONE), popup=false, no measureChild errors,
+no measure-cycle skips, specs are valid EXACTLY 360x640-class values.
+measure_child therefore invokes `View.measure` on the pager — yet no
+onMeasure for the pager chain ever executes. The break is INSIDE the
+dex measure() invocation for this object. Prime suspect narrowed:
+View.measure dex bytecode early-exits when it judges the specs
+unchanged (mPrivateFlags PFLAG_MEASURED_DIMENSION_SET / spec-equality
+short-circuit) — if the pager object's private flags or old-spec fields
+are host-pseudo-populated inconsistently at construction/inflation, the
+first real measure() believes it already measured and never calls
+onMeasure. fossify MyViewPager is fossify-commons' OWN ViewGroup
+(not androidx — dex scan: zero classic-viewpager refs) so its onMeasure
+would trace as MyViewPager;.onMeasure if it ever ran.
+NEXT concrete step: read host-side View.measure handling — is measure
+a host-intercepted method (view.rs arm) or pure dex? If host arm exists,
+inspect its spec-equality/PFLAG logic against AOSP; the paging evidence
+(96 repeated measure_child passes each producing nothing) is exactly
+the signature of measure() no-op-ing every time. Compare with a working
+sibling (Toolbar) — does ITS onMeasure trace per pass?

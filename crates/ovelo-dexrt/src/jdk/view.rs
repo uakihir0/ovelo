@@ -11568,6 +11568,15 @@ fn measure_child(
     // Child dims/margins come from its LayoutParams; AOSP's
     // default LP is (WRAP, WRAP, 0 margins). `None` = field absent;
     // -2 can be a real WRAP_CONTENT, not a miss.
+    if crate::dbg_flag("OVELO_MCDBG") {
+        eprintln!(
+            "[mcdbg] measure_child parent={} child={} vis={:?} popup={}",
+            class_of(vm, V::Ref(parent)),
+            class_of(vm, V::Ref(child)),
+            pseudo_get(vm, child, P_VIS),
+            pseudo_get(vm, child, P_POPUP_ROOT).is_some()
+        );
+    }
     if pseudo_get(vm, child, P_POPUP_ROOT).is_some() {
         return;
     }
