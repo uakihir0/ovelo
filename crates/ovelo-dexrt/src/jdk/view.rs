@@ -6263,6 +6263,9 @@ pub(crate) fn call(
         }
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!("[touchdbg] setOnTouchListener h{this} class={class} arg={:?}", args.get(1));
+            }
             pseudo_set(
                 vm,
                 this,
@@ -16066,6 +16069,9 @@ fn dispatch_touch_inner(
             // Material/Fossify widgets generally call `super`, whose host
             // view implementation is the fallback below; skipping it makes
             // visibly clickable widgets such as FABs swallow the gesture.
+        }
+        if dbg {
+            eprintln!("[touchdbg] h{v} touchL-check pseudo={:?}", pseudo_get(vm, v, P_TOUCH_L));
         }
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {
