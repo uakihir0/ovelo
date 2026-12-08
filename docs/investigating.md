@@ -1606,3 +1606,19 @@ clickable element. RESUME: implement a result-capturing probe (the
 webview_requests tuple already has a callback slot) that evaluates JS
 reporting document.elementFromPoint(x,y).tagName and the click target's
 handlers, logged to stderr — coordinate-independent diagnosis.
+
+## cont.713 — REAL CLICK NAVIGATES kingpong: webview apps are user-interactive
+
+cliclick at screen coords (window 480,204 + button offset 105,150) on the
+kingpong campaign menu NAVIGATED to the level-select screen (Level 03-06
+cards with layout previews, Locked badges — evidence in
+docs/app-screenshots/kingpong-levelselect-*). This closes the input question
+for real users: the WKWebView overlay is natively interactive end-to-end.
+The remaining gap is harness-only: synthesized JS events (touch/mouse/click
+via javascript-eval) do NOT trigger the game's navigation even at correct
+coordinates with correct timing, while real NSEvent-driven clicks do. The
+page therefore keys on something synthetic events lack (likely isTrusted or
+the exact event sequence/properties). RESUME: for harness input, prefer real
+synthetic NSEvents posted to the window (CGEvent/NSEvent injection at the
+host level) over javascript-eval — or accept cliclick-based external clicking
+as the verification harness for webview apps.

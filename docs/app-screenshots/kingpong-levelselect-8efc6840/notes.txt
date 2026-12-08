@@ -1,0 +1,5 @@
+kingpong level-select navigation via REAL mouse click (cliclick at screen coords).
+Proves the WKWebView overlay page is natively interactive — menu -> level select
+navigation works end-to-end. Only the scripted-input forwarding harness
+(synthesized JS events) fails to trigger navigation; real user input works.
+Landscape measure correct post lp-aware second-pass fix.
