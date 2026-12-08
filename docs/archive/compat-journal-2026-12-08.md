@@ -17903,3 +17903,21 @@ Verify the same leaf family for vertical LinearLayout chains —
 explains why only SOME app layouts collapse (those whose containers
 bottom out at platform scrolling/layout classes with specific measure
 logic the fallback approximates).
+
+### cont.620 — scroll-aware measure fix landed (AOSP-faithful regardless) but capture pixel-identical — fourth mechanism experiment excluded; the failing chain does not flow through group_measure_fallback for these classes
+AOSP UNSPECIFIED scroll-axis child measurement implemented in the
+fallback (correct on its own merits, kept). No visual change — the
+affected measure chains must reach their dims through a different path
+(dex-side measure machinery or the preseed/direct-write path), not the
+host fallback. FOUR mechanism-level fixes now excluded by experiment.
+Honest reassessment: the remaining unexplored concrete lead is the
+resolveSize semantics at the END of dex measure chains — the bytecode
+post-super logic (cont.619 offsets 0062+) adjusts dims from the
+STRIP's measured height — if the strip measures full-height through
+any path, inflation propagates regardless of everything upstream. The
+strip (yl2) measure chain is the next bytecode read — same tooling
+(disasmq /tmp/vrdex/classes.dex Lyl2 onMeasure). Pattern note for the
+methodology: four consecutive no-op experiments mean the model is
+wrong at a deeper level than any single mechanism — the bytecode-first
+approach (reading exactly what the dex computes) is the only reliable
+path forward, probes have hit their information limit.
