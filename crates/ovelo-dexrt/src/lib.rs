@@ -11508,6 +11508,7 @@ impl Vm {
                     // collector emits this reveals exactly which values
                     // arrive, which pure entry/exit counts cannot show.
                     let argdesc = args.iter().filter_map(|a| match a {
+                        V::I32(i) => Some(format!("i{i}")),
                         V::Ref(r) if *r != 0 => {
                             let cls = jdk::class_of(self, *a);
                             let short = cls.split('/').next_back().unwrap_or("").trim_end_matches(';');
