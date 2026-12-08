@@ -2166,3 +2166,18 @@ EXEXIT arg tracing in the clean pipeline:
   EXDBG=populateEntryFieldView,setCharArray,findViewWithTag + TEXTDBG —
   will show whether setCharArray is entered, whether findViewWithTag
   resolves, and whether any setText with non-empty value follows.
+
+### cont.749 — title-duplicate mechanism decoded (static)
+"NeStedEntry" overlap: the toolbar's real child title TextView renders
+as a normal view, AND CollapsingToolbarLayout's dex-side
+CollapsingTextHelper draws the same title through canvas drawText
+(which ovelo records/replays — gfx.rs:1732). In real Android the helper
+hides the toolbar title view while the collapse machinery owns it; that
+suppression doesn't exist in ovelo. FIX DIRECTION (deferred — deep CTL
+emulation): either suppress the toolbar title child when parented under
+a CTL, or drop the canvas text replay for the helper. The title view's
+frame also overflows (159,22,519,86 vs 360-wide screen) — CTL layout
+machinery divergence, same family as the TIL collapse.
+ALSO banked this window: THE EMPTY-VALUES ROOT FIX (strbuf P_DATA lane,
+commit in-tree) — kp755 verification probe running to capture visual
+confirmation of populated entry fields.
