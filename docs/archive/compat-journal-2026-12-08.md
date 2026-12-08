@@ -17276,3 +17276,25 @@ inspect its spec-equality/PFLAG logic against AOSP; the paging evidence
 (96 repeated measure_child passes each producing nothing) is exactly
 the signature of measure() no-op-ing every time. Compare with a working
 sibling (Toolbar) — does ITS onMeasure trace per pass?
+
+### cont.593 — leaf narrowed to the host measure arm's skip conditions (view.rs:7345-7360)
+The host `measure` arm invokes dex onMeasure ONLY when
+`!measuring && !cache_hit && !memo_hit && has_dex_virtual(onMeasure)`.
+The pager never traces onMeasure across 96 measure passes, so at least
+one of these four conditions permanently fails for it:
+(1) `memo_hit`/`cache_hit` — a bad first-pass measurement (pre-attach,
+fallback-adopted spec) may be memoized and cemented, exactly the
+failure mode the cont.336 comment warns about — the 96 repeated passes
+with zero progress fit this signature perfectly;
+(2) `has_dex_virtual(this,"onMeasure",["I","I"])` resolution failing
+for fossify commons classes — chain-resolution leaf;
+(3) measuring flag stuck set (P_MEASURING never cleared if an early
+error path skipped the reset — check: reset happens after
+call_virtual_rt unconditionally, so unlikely).
+DECISIVE next probe: instrument each skip reason at view.rs:7354 —
+eprintln the four booleans for any measure where class contains
+"ViewPager" (or all, volume permitting) under OVELO_MEASDBG. One probe
+identifies the exact failing condition. Then fix at source with a
+failing-first dexrt test (a host-driven measure of a view whose
+onMeasure is dex — assert onMeasure runs when specs repeat, and/or
+that a fallback measurement is never memoized).
