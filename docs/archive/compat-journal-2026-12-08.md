@@ -17155,3 +17155,25 @@ spec propagation break are the prime candidates — cf. prior art in
 view.rs lp-field resolution). Entry point: methdbg onMeasure inventory
 already in /tmp/vr-vp.log; the activity layout hierarchy can be dumped
 from the dex resources or inferred from the measured set.
+
+### cont.587 — wiring lives, layout never happens: leaf isolated to pager measure/layout never being invoked
+Decisive discriminator results:
+- `setAdapter` fires 3x on obfuscated classes (a72, j22×2) — the pager
+  EXISTS and the adapter IS attached. Wiring is innocent.
+- `onLayout` fires 2119x — the layout cascade runs broadly.
+- **`onLayoutChildren` ZERO and `getItemCount` ZERO across boot** —
+  the pager's inner RecyclerView never enters layout and never even
+  queries the adapter count. All adapter/fragment machinery is
+  exonerated; the cut is definitively in measure/layout invocation of
+  the ViewPager2 subtree itself.
+Next entry point: ConstraintLayout measured but its pager child never
+receives measure — examine the ConstraintLayout child-measure path:
+host measure_child is only a fallback; dex ConstraintLayout resolves
+children in its own onMeasure bytecode — likely failure modes:
+(a) constraint solver output zero height for the pager (0dp+constraints
+mis-resolution — cf. lp_field/lp_px resolution prior art), (b) the
+solver dex path throws silently and skips children, (c) pager LP width/
+height resolution hits the attr fallback with wrong theme id (viewdbg
+lpdbg lines show theme= — enable OVELO_VIEWDBG and compare pager-child
+lp resolution vs working siblings). Probe: OVELO_VIEWDBG=1 and read the
+lpdbg lines for the ConstraintLayout pass.
