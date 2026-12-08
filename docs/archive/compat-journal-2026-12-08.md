@@ -17801,3 +17801,24 @@ abort site. The silent-abort mechanism itself (why no error surfaces)
 is a second-order runtime defect worth its own failing-first test: a
 dex method that dies mid-execution must not leave the caller believing
 it completed.
+
+### cont.616 — measure interior decoded: reads child(0), reads child's measuredWidth (never measured first!), reads own width, then RETURNS — no child measure pass, no loop over the 3 tabs, no setMeasuredDimension
+The exact post-getChildAt sequence (/tmp/vr-broad2.log): getMeasuredWidth
+on the child (h2419 yl2 — a tab view) -> getMeasuredWidth on self ->
+chain returns to parent. KEY anomalies: (1) the child tab is NEVER
+measured before its measuredWidth is read — in real AOSP TabLayout
+measure, the parent measures children first, so the width read happens
+on a never-measured child yielding 0/garbage; (2) the 3-tab loop never
+materializes — only child 0 is touched (either getChildCount-equivalent
+reads 1, or the iteration state is broken); (3) the method completes
+without setMeasuredDimension — the super-chain host leaf already filled
+the full offer. Next micro-step: trace whether the child measure calls
+happen AT ALL anywhere for the tab children — if yl2 children never
+receive measure() calls from the dex side, the leaf is the dex
+measureChild dispatch resolution failing silently for this class family
+(invoke resolution on obfuscated subclass chains — yl2 is R8-obfuscated;
+a failed virtual resolution would silently skip the measure call AND
+continue — matching everything observed: no error, no measure, garbage
+reads, early completion). VERIFY: does a yl2 instance ever appear as
+measure receiver or in measureChild lines? If never — invoke-resolution
+leaf confirmed, target the resolver for obfuscated override chains.
