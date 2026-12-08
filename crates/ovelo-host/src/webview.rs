@@ -355,7 +355,35 @@ mod macos {
                 ));
             }
             if visible != self.visible {
-                wv.setHidden(!visible);
+                // WKWebView composites page content through the out-of-
+                // process WebContent layer — setHidden(true) alone leaves
+                // the last composited frame on screen in practice, so a
+                // hidden overlay keeps covering the dex-rendered window
+                // (complica4: the splash's full-window WebView stayed
+                // visible over GameActivity after the timer navigation).
+                // Detach the view when hiding and re-attach when showing.
+                if visible {
+                    if unsafe { wv.superview() }.is_none() {
+                        if let Ok(handle) = window.window_handle() {
+                            if let RawWindowHandle::AppKit(appkit) = handle.as_raw() {
+                                let parent = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
+                                parent.addSubview(&wv);
+                            }
+                        }
+                    }
+                    wv.setHidden(false);
+                } else {
+                    if std::env::var_os("OVELO_WVDBG").is_some() {
+                        eprintln!("[wvdbg] removeFromSuperview fired");
+                    }
+                    let blank = NSString::from_str("about:blank");
+                    if let Some(url) = NSURL::URLWithString(&blank) {
+                        let req = NSURLRequest::requestWithURL(&url);
+                        unsafe { let _ = wv.loadRequest(&req); }
+                    }
+                    self.loaded_key = None;
+                    wv.removeFromSuperview();
+                }
                 self.visible = visible;
             }
         }

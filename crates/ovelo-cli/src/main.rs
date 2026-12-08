@@ -3342,6 +3342,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let webview_visible = webview
                 .as_ref()
                 .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(*h)));
+            if std::env::var_os("OVELO_WVDBG").is_some() && dex_frame.is_multiple_of(120) {
+                eprintln!("[wvdbg] frame={dex_frame} primary={:?} visible={webview_visible} cur_act={}", webview.as_ref().map(|(h, u)| (*h, u.clone())), vm.current_activity());
+            }
             let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
             w.sync_webview(webview_visible, requests, frame);
             for result in w.drain_webview_script_results() {

@@ -2033,3 +2033,51 @@ NOT navigate — consistent with the parallel session's cont.709 finding
 that hit descent is intact but the per-node acceptance predicate
 rejects. Compose and WebView clicks do navigate (countaway/kingpong/
 tally), so the gap is specific to the classic-view hit acceptance path.
+
+## cont.730 — complica4 post-transition pixel freeze: overlay eliminated as suspect
+
+Full diagnosis chain (all verified empirically):
+1. Splash uses java.util.Timer(timeout=5000 from manifest meta-data) —
+   metadata read CORRECT (timeout=5000, redirect=eu.veldsoft.complica4.
+   GameActivity, both literal in the binary xml).
+2. Timer FIRES (timerdbg: schedule delay=5000, run fired); startActivity
+   resolves GameActivity and the pending launch drains: "activity
+   GameActivity (started)" + full lifecycle callbacks complete.
+3. content-resolve switches to the game tree: `activity=92 root=h233`.
+4. YET the window pixels stay byte-identical to the splash across 45s
+   and across separate runs, even after real clicks.
+
+Overlay elimination experiment: the splash layout is a full-window
+WebView (banner.html), so the prime suspect was the native WKWebView
+overlay staying composited on top after the transition. Instrumentation
+shows the visibility logic works correctly: `primary=None visible=false
+cur_act=92` post-transition, and sync fires the hide path. Even after
+changing the hide path to navigate about:blank AND removeFromSuperview
+(kept — strictly more correct than setHidden for WKWebView's out-of-
+process compositing), the capture remains byte-identical including the
+html-rendered logo. CONCLUSION: the persistent pixels are NOT the live
+overlay. Since dex cannot render html, the whole window compositing
+appears frozen at an early splash frame — nothing visual updates post-
+transition regardless of source (surface frames AND overlay layer
+commits). Frame counter advances (wvdbg frame=960), so the frame loop
+iterates; the freeze is downstream in presentation/compositing. NEXT:
+check whether winit redraw/present requests still fire post-transition
+(request_redraw path), whether the layer transaction commit depends on
+the event loop waking (timers don't wake winit — user input does; test
+OVELO input vs timer-driven navigation in another app), and whether the
+presenter drops frames when no damage is detected (damage tracking may
+not treat an activity switch as damage).
+
+UPDATE cont.730: pre-transition compositing is LIVE — banner.html is a
+rotating carousel (book-cover slide at t3.5s vs roleri.net slide at
+t6.5s), so the overlay animates fine until the transition. The freeze
+begins exactly AT the activity transition: the carousel slide frozen
+post-transition is deterministic (same slide every run — hence the
+byte-identical captures across runs). This localizes the bug to the
+transition path itself: either (a) the game tree never gets a layout
+pass (view_gen not bumped by the new activity's setContentView, so
+measure_gate never opens and no new frames present — the splash frame
+persists in the surface while the overlay removal never composits
+because layer commits ride along with presentation), or (b) the
+transition blocks the main-thread event loop. Frames keep counting
+(wvdbg) so the loop iterates; suspect (a) — presentation starvation.
