@@ -5579,3 +5579,8 @@ zakharenka-sudoku. Regression check after scroll-axis-revert merge:
 countaway/calendar/lanternsudoku byte-identical, noirgym same-content.
 kingpong landscape defect = GL surface positioned right-half only +
 content black — two separate GL-arc issues, documented not fixed.
+
+## cont.615 — more verdicts
+
+privacyfriendlybattleship — onboarding welcome correct (ship icon art,
+page dots, Skip/Next). roam working-as-designed (no GPS host).
