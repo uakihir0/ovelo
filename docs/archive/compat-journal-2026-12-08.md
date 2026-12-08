@@ -18940,3 +18940,115 @@ placement position shifts by ~85px at typing time (drawing is
 host-side and immune). Probe design must capture the REAL hitTest
 path's transform values, attributed by receiver handle, at the
 pointer-input dispatch level only — filtering out semantics noise.
+
+cont.718 — SMOKING GUN: the field's dex-side placement genuinely
+moves -91px when typing starts (k9-place.log, placeAt receiver
+attribution across the typing boundary): h76136 InnerNodeCoordinator
+and h76143 MeasurePassDelegate (the field container chain) place at
+y=495 pre-typing and y=404 during typing — dy=-91, matching the
+~85-90px hit-shift measured in cont.712 EXACTLY. Two other chain
+nodes move +92 (h75351/h76470, y 184->276) and one -175 (h75440).
+The dex layout itself re-layouts and REPOSITIONS the field when
+typing starts; hit-testing is then correct for the dex layout, and
+the divergence is that the dex re-layout is wrong — on real Android
+the floating-label animation does not translate the field. Open
+questions for next probe: (a) what triggers the re-layout — text
+content measure changing the field height, scroll container
+redistribution, or a spurious remeasure with wrong constraints;
+(b) whether the host draw positions are stale-vs-correct — the host
+draws the field at the pre-typing position, so either the host
+ignores the dex re-layout (drawing correct on real Android) or the
+dex re-layout itself computes wrong positions (a measure/place
+defect to fix at source). The +92/-175 redistribution of sibling
+nodes suggests a full parent-chain remeasure with different input
+constraints at typing time — prime suspect: the recomposition-driven
+remeasure runs with wrong or stale constraints (cf. the
+measure-pass defects in the census), cascading wrong placements.
+
+cont.719 — measure constraints CHANGE at typing time for the field
+chain (k9-meas.log, remeasure-BRTryo0 receiver-attributed argument
+capture): h76143 MeasurePassDelegate — the same node whose placement
+shifts -91px (cont.718) — is remeasured pre-typing under constraint
+0x1282d200248000 but during typing under 0x2802d2004f8000 and
+0x2942d200520000; h75327 similarly 0x1242d200240000 ->
+0x27c2d2004f0000/0x2942d200520000. The recomposition-driven
+remeasure runs with materially different input constraints than the
+initial layout pass, which cascades the wrong placements. Decoding
+is partial (ui-unit Constraints.kt bit layout not yet extracted —
+separate artifact from ui); the constant nibble 0x2d2=722 across all
+values matches a width-like component at ~2x density of the 360dp
+screen. Next mechanical step: pull ui-unit sources for the exact
+bit layout, decode pre/post constraint quadruples, and identify
+which axis changes; then trace WHERE the parent produces the changed
+constraints (root size change vs scroll/padding redistribution).
+Alternative fast probe: check whether ovelo host alters the window
+content size or insets input when the first key event is injected
+(IME-adjacent host behavior) — a host-side size change at typing
+time would fully explain correct-but-unwanted dex re-layout.
+
+cont.720 — PARADIGM RESET: hit-testing was never broken; the field
+genuinely re-layouts upward on typing, and the original long-press
+gate taps empty space. Evidence chain: (a) post-typing screenshot
+shows the typed text at ~52% window height (y~330-360 logical), NOT
+at the pre-typing y~410-450 position; (b) cont.718 measured the dex
+placement shifting -91px on typing; (c) corrected-position probe
+(hold 105 340 post-typing instead of 105 430) produced "hello woXld"
+— the tap HIT the field, caret moved into the text mid-word, X
+inserted at caret. With the original position the tap lands in empty
+space below the moved field, so no event ever reached the gesture
+detector — the entire "coroutine-resume starvation" construct was a
+harness-position artifact of the re-layout. Methodological trap #8
+recorded: before diagnosing input-path starvation, verify the target
+is still where the probe taps — layout and visual position must be
+re-measured after any state change, not assumed static. Remaining
+genuine defects, in order: (1) the re-layout itself is wrong — on
+real Android the OutlinedTextField does not jump when typing starts;
+the dex measure inflates the field container height 73px -> 159/164px
+fixed (cont.719 decoded constraints), prime suspect inflated text
+measurement feeding intrinsic sizes; (2) long-press word selection
+still did not produce "hello X" even at the correct position —
+caret placed but no selection; the gesture-timeout path can now be
+tested validly for the first time; (3) the field outline/box does
+not render (visual anomaly, separate leaf).
+
+cont.721 — text-height inflation EXONERATED as the re-layout driver
+(k9-tm.log, OVELO_TEXTMEAS): typed text lays out at width 264 (not
+tiny — no char-wrap storm), 106 getHeight calls almost all 1-line
+at sizes 12-16px (the 38-45px sizes are the K-9 title, legitimate);
+only a single 2-line measurement in the whole run. The field content
+measure is essentially correct, so the fixed-height constraint
+inflation 73 -> 159/164px (cont.719) is imposed by the PARENT
+chain's redistribution, not by inflated text intrinsics. Since
+compose's layout logic itself is dex-faithful, some measure INPUT
+else in the tree must be wrong: candidates now (a) weighted spacers
+or sibling elements whose measured size collapses/vanishes at typing
+time, redistributing the column; (b) label-float animation state
+mis-measured; (c) an insets/IME-adjacent input changing at focus.
+Note the during-typing constraint sequence has TWO distinct fixed
+heights (159 then 164) — the layout re-distributes repeatedly as
+typing progresses, consistent with incremental measure-input drift
+rather than a one-shot mode switch. Next probe: attribute the parent
+chain's per-child measure outputs across the typing boundary —
+measurePassDelegate remeasure results with receiver attribution,
+comparing each child's measured height pre/post; the child whose
+height change drives the redistribution is the leaf.
+
+cont.722 — long-press gate now VALIDLY failing-first; caret
+placement confirmed working; selection leaf isolated for real. The
+corrected-coordinate gate run (hold 105 340, post-relayout position)
+produced "hello woXrld" in the capture: the tap hit the moved field,
+the caret moved mid-word, X inserted at caret — but no word
+selection despite a 1400ms hold (Android long-press timeout 500ms).
+So: (a) caret placement/movement input path is healthy post-relayout;
+(b) long-press word selection genuinely does not trigger — the
+coroutine-delay starvation hypothesis can now be tested validly for
+the first time, with harness position exonerated as a cause;
+(c) the pump structure review notes: delayed-runnable and
+coroutine-sleeper promotion only happens inside park_drain_within —
+if the main thread idles in a host event wait that never enters the
+drain during a hold, any coroutine timeout starves regardless of
+dispatcher correctness; next probe must establish whether the drain
+runs during holds (PARKDBG capture or a drain heartbeat trace).
+Also this segment: fixed a real race in the dbg_flag registry
+(claim-first slot publication; the aliasing pollution was caught by
+the existing failing-first unit test) — dexrt 350/350 green.

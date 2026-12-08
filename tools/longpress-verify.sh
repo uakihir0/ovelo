@@ -13,7 +13,7 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/k9-longpress-verify.png}"
 LOG="${2:-/tmp/k9-longpress-verify.log}"
-printf "14000 tap 173 480\n2500 tap 173 480\n2500 tap 178 236\n2500 tap 181 447\n2500 tap 181 447\n500 waitidle 1200\n300 type hello world\n2000 hold 105 430\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-longpress-verify-script.txt
+printf "14000 tap 173 480\n2500 tap 173 480\n2500 tap 178 236\n2500 tap 181 447\n2500 tap 181 447\n500 waitidle 1200\n300 type hello world\n2000 hold 105 340\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-longpress-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-longpress-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 sleep 280
 WID=""

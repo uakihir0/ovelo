@@ -2221,3 +2221,56 @@ up to its first park would satisfy the idiom — run() reaches
 Looper.loop(), parks, and the handler field is already assigned — but
 risks the self-rescheduling deadlock the async design was built to
 avoid; needs the scheduler owner's call.
+||||||| 553ba36c
+
+## cont.734 — XML parse EXONERATED: 'u' extracted correctly; leaf is downstream
+
+kp737 RAFDBG direct evidence — the kdbx inner-XML parse extracts every
+String field correctly, in order: "Title"→"NestedEntry" (lines 323/325),
+"UserName"→**"u"** (329/331 — len=1 first20="u"), "Password" key (335).
+The parser delivers correct values to the dex layer. The empty-value leaf
+is therefore DOWNSTREAM of parse: (a) putField storage into the entry —
+the commit requires BOTH ctxStringName and ctxStringValue non-null at
+End(String) — if the End(String) dispatch never fires for UserName the
+field never commits even though both parsed — CHECK: does the context-end
+logic see End(String) — the end-tag NAME matching is case-insensitive
+`name.equals(ElemString, ignoreCase=true)` — the END event element name in
+ovelo comes from the matching START (open.pop) so case matches by
+construction — but NOTE: ovelo's End element carries the START's name even
+if the end tag in the XML had different case — real XML is case-correct so
+fine; (b) the Entry→EntryInfo conversion/copy (reflection suspicion);
+(c) template binding reading a DIFFERENT entry instance (history entries
+vs current — KeePassDX entry history — the FIRST parse pass is the current
+entry, later passes are history copies — if binding reads a history copy
+whose fields were stripped...). Actually NOTE: kdbx entries with history
+parse multiple times — the LAST parsed copy wins in whatever map — if the
+history entries (with empty/protected-stripped fields) overwrite the
+current entry's fields, exactly this symptom appears! nested1.kdbx was
+edited in-ovelo multiple times — it HAS history entries. STRONGEST NEW
+THEORY: history copies overwrite/are-shown with empty fields. Verify:
+check whether the XML has multiple Entry copies with same UUID —
+pykeepass: check len of history.
+
+## cont.735 — chain narrowed by elimination; conversion roundtrip exonerated
+
+Unit test `string_char_array_roundtrip_preserves_content` PASSES —
+String.toCharArray + String([C) both work through full dispatch. Combined
+elimination for the empty-credential-values leaf:
+- XML parse: CORRECT (kp737 RAFDBG — 'u' extracted, End(String) commits fire)
+- parse completion: FULL document consumed, END_DOCUMENT reached
+- HashMap string-key roundtrip: correct (existing regression test)
+- String/char[] conversions: correct (new test)
+- Title — a FIELDS-MAP value — renders in the group list, proving the
+  fields[] store/retrieve/decode machinery works at least for Title
+
+KEY ASYMMETRY FOUND: value parsing uses `readProtectedString` (not
+readString) — ProtectedString(false, readString(xpp)) for non-protected.
+All host machinery in that path checks out statically. Remaining leaf
+candidates, in order: (a) the putField commit never fires for UserName/
+Password (dex-side logic — nullcheck or context-transition defect);
+(b) ProtectedString parcel/copy in the EntryInfo conversion;
+(c) binding reads a DIFFERENT entry instance than the one the parse
+populated. DECISIVE PROBE kp739: EXDBG=putField,getFieldValue,
+readProtectedString,decodeRefKey,decodeUsernameKey,decodeTitleKey —
+if decodeUsernameKey fires and putField had correct args, compare
+enter/exit balance and argdescs.
