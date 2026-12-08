@@ -2877,7 +2877,20 @@ fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
     // must not defer: dex resolution finds no override and the stub
     // answers false even for content-identical lists. Their equality is
     // answered content-wise in the universal arm below.
-    !dex_instance_extends_abstract_coll(vm, a)
+    if dex_instance_extends_abstract_coll(vm, a) {
+        return false;
+    }
+    // Deferring only pays when the dex chain actually DECLARES an equals
+    // override. When it does not (enums — java.lang.Enum.equals is final
+    // and never in dex — and plain data classes), dex resolution walks
+    // into host-only territory, fails, and the invoke ERRORS instead of
+    // answering the correct identity false: androidx's lifecycle
+    // observers compare `Lifecycle.Event` values with equals inside
+    // onStateChanged, and the throw killed the whole observer catch-up —
+    // the repeatOnLifecycle continuation never resumed and every
+    // coroutine-collected data flow (keepassdx recents, entry values)
+    // silently never populated.
+    vm.has_dex_virtual(a, "equals", &["Ljava/lang/Object;"])
 }
 
 /// Does the instance's superclass chain pass through a java.util abstract
@@ -6504,5 +6517,50 @@ mod tests {
         assert_eq!(flt_bits(V::F32(2.5)), 2.5f32);
         // hue 360.0f bits — the HSVToColor regression witness
         assert_eq!(flt_bits(V::I32(0x43B40000)), 360.0f32);
+    }
+
+    #[test]
+    fn equals_on_dex_instances_without_an_override_is_identity_not_error() {
+        // Regression for the lifecycle observer kill chain: java.lang.Enum
+        // declares `final equals` and dex enums never carry it, so deferring
+        // every dex instance's equals to dex dispatch sent resolution into
+        // host-only territory where it ERRORS instead of answering identity
+        // — androidx observers comparing Lifecycle.Event crashed, breaking
+        // repeatOnLifecycle catch-up app-wide. With no dex override the
+        // universal fallback must answer identity, never error.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/E;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_instance_raw("Ltest/E;").unwrap();
+        let b = vm.alloc_instance_raw("Ltest/E;").unwrap();
+        let distinct = call(
+            &mut vm,
+            "Ljava/lang/Object;",
+            "equals",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(a), V::Ref(b)],
+        );
+        assert!(
+            matches!(distinct, Ok(Some(Some(V::I32(0))))),
+            "distinct handles without an override answer identity false"
+        );
+        let same = call(
+            &mut vm,
+            "Ljava/lang/Object;",
+            "equals",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(a), V::Ref(a)],
+        );
+        assert!(
+            matches!(same, Ok(Some(Some(V::I32(1))))),
+            "same handle answers identity true"
+        );
     }
 }
