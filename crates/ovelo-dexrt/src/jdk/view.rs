@@ -254,6 +254,9 @@ pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
 pub const P_THEME_ID: u32 = u32::MAX - 5049;
+/// Pseudo keys: constructor defStyleAttr/defStyleRes inputs.
+const P_CTOR_DEF_ATTR: u32 = u32::MAX - 5087;
+const P_CTOR_DEF_RES: u32 = u32::MAX - 5088;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -1246,7 +1249,33 @@ fn view_content_image(
     })
 }
 
-fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
+/// Effective theme for a view: Android themes are per-context — a view
+/// constructed with a `ContextThemeWrapper` (KeePassDX's borderless copy
+/// buttons are built exactly that way) must resolve widget defaults
+/// against the wrapper's overlay, not the activity-wide theme.
+pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
+    if let Some(V::I32(t)) = pseudo_get(vm, h, P_THEME_ID) {
+        if t != 0 {
+            return t as u32;
+        }
+    }
+    let mut cur = pseudo_get(vm, h, P_CONTEXT);
+    for _ in 0..4 {
+        let Some(V::Ref(cx)) = cur else { break };
+        if cx == 0 {
+            break;
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
+            if t != 0 {
+                return t as u32;
+            }
+        }
+        cur = pseudo_get(vm, cx, P_CONTEXT);
+    }
+    vm.theme_id
+}
+
+fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     let attr = if vm.extends_named(desc, "CheckBox") {
         0x0101_006c
     } else if vm.extends_named(desc, "RadioButton") {
@@ -1264,12 +1293,19 @@ fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
     } else {
         return None;
     };
-    theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr)
+    let out = theme_style_ref(vm.apk_res.as_ref()?, theme, attr);
+    if crate::dbg_flag("OVELO_BGDBG") {
+        eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={theme:#x} -> style={out:?}");
+    }
+    out
 }
 
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
+    if crate::dbg_flag("OVELO_BGDBG") {
+        eprintln!("[bgdbg] style_attr_color style={style:#x} attr={attr_id:#x} dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+    }
     match ev.data_type {
         0x01 => overlay_aware_style_color(vm, style, ev.data)
             .map(|c| c as i32)
@@ -2103,7 +2139,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 _ => None,
             })
             .or_else(|| {
-                themed_widget_style(vm, &desc)
+                themed_widget_style_in(vm, &desc, view_theme(vm, h))
                     .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
             })
             // TextView's default style takes its normal color from the
@@ -2150,20 +2186,57 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         _ => None,
                     })
                     .or_else(|| {
-                        themed_widget_style(vm, &desc)
+                        // Constructor style inputs first: androidx Toolbar
+                        // builds its navigation button with an explicit
+                        // toolbarNavigationButtonStyle defStyleAttr — a
+                        // borderless background the class-based guess
+                        // below cannot know. When the inputs exist they
+                        // ARE the Android resolution chain: no background
+                        // item means transparent, and the class-based
+                        // guess must not fire (it reintroduced the white
+                        // ripple the real chain never applies).
+                        let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                            Some(V::I32(a)) if a > 0 => a as u32,
+                            _ => 0,
+                        };
+                        let def_res = match pseudo_get(vm, h, P_CTOR_DEF_RES) {
+                            Some(V::I32(r)) if r > 0 => r as u32,
+                            _ => 0,
+                        };
+                        if def_attr != 0 || def_res != 0 {
+                            let theme = view_theme(vm, h);
+                            return ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme)
+                                .and_then(|ev| match ev.data_type {
+                                    0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
+                                    0x01 => color_v(vm, V::I32(ev.data as i32)),
+                                    0x03 => ev.string.as_deref().and_then(vector::parse_color).map(|c| c as i32),
+                                    _ => None,
+                                });
+                        }
+                        themed_widget_style_in(vm, &desc, view_theme(vm, h))
                             .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
                     }),
             })
         }
     };
     if bgdbg {
-        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} bgcolor_pseudo={:?} bgdraw={:?} bgres={:?} attr_bg={:?} style={:?}",
-            bg_color,
-            pseudo_get(vm, h, P_BGCOLOR),
-            pseudo_get(vm, h, P_BACKGROUND_DRAWABLE),
-            pseudo_get(vm, h, P_BGRES),
-            attr_find(vm, h, "background"),
-            attr_find(vm, h, "style"));
+        let attrs_raw = pseudo_get(vm, h, P_ATTRS);
+        let attrs_desc = match attrs_raw {
+            Some(V::Ref(a)) if a != 0 => match vm.heap.get(a) {
+                Some(Obj::Host { state: HostState::Map(m), .. }) => {
+                    let keys: Vec<String> = m.iter().filter_map(|(k, _)| match k {
+                        V::Ref(kh) => vm.heap.str_val(*kh).map(|s| s.to_string()),
+                        _ => None,
+                    }).collect();
+                    format!("map keys={keys:?}")
+                }
+                Some(_) => format!("obj {}", class_of(vm, V::Ref(a))),
+                None => "dangling".into(),
+            },
+            other => format!("{other:?}"),
+        };
+        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} attrs={attrs_desc}",
+            bg_color);
     }
     // Some legacy apps recolor the framework content frame itself
     // (`findViewById(android.R.id.content).setBackgroundColor`). The
@@ -11623,13 +11696,24 @@ fn ctor_style_value(
     def_res: u32,
     attr_id: u32,
 ) -> Option<V> {
+    ctor_style_value_themed(vm, xml_style, def_attr, def_res, attr_id, vm.theme_id)
+}
+
+fn ctor_style_value_themed(
+    vm: &mut Vm,
+    xml_style: u32,
+    def_attr: u32,
+    def_res: u32,
+    attr_id: u32,
+    theme: u32,
+) -> Option<V> {
     let res = vm.apk_res.as_ref()?;
     let mut styles = Vec::new();
     if xml_style != 0 {
         styles.push(xml_style);
     }
     if def_attr != 0 {
-        if let Some(style) = theme_style_ref(res, vm.theme_id, def_attr) {
+        if let Some(style) = theme_style_ref(res, theme, def_attr) {
             styles.push(style);
         }
     }
@@ -11645,13 +11729,58 @@ fn ctor_style_value(
             if ev.data_type != 0x02 {
                 break;
             }
-            match res.style_item(vm.theme_id, ev.data) {
+            match res.style_item(theme, ev.data) {
                 Some(next) => ev = next.clone(),
                 None => break,
             }
         }
         if ev.data_type != 0x02 {
             return Some(entry_v(vm, &ev));
+        }
+    }
+    None
+}
+
+/// Read-only constructor-style resolution for display-time extraction —
+/// `dex_view_info` holds `&Vm`, so the allocating `ctor_style_value`
+/// cannot run here. Returns the final chained entry value.
+fn ctor_style_entry_themed(
+    vm: &Vm,
+    xml_style: u32,
+    def_attr: u32,
+    def_res: u32,
+    attr_id: u32,
+    theme: u32,
+) -> Option<ovelo_apk::arsc::EntryValue> {
+    let res = vm.apk_res.as_ref()?;
+    let mut styles = Vec::new();
+    if xml_style != 0 {
+        styles.push(xml_style);
+    }
+    if def_attr != 0 {
+        if let Some(style) = theme_style_ref(res, theme, def_attr) {
+            styles.push(style);
+        }
+    }
+    if def_res != 0 {
+        styles.push(def_res);
+    }
+    for style in styles {
+        let Some(first) = res.style_item(style, attr_id) else {
+            continue;
+        };
+        let mut ev = first.clone();
+        for _ in 0..8 {
+            if ev.data_type != 0x02 {
+                break;
+            }
+            match res.style_item(theme, ev.data) {
+                Some(next) => ev = next.clone(),
+                None => break,
+            }
+        }
+        if ev.data_type != 0x02 {
+            return Some(ev);
         }
     }
     None
@@ -11686,6 +11815,16 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     let def_res = i32v(args.get(4).copied().unwrap_or(V::I32(0))) as u32;
     if xml_style == 0 && def_attr == 0 && def_res == 0 {
         return;
+    }
+    // Retain the constructor style inputs: display-time resolution of
+    // values the constructor chain would have produced (backgrounds for
+    // toolbar navigation buttons use toolbarNavigationButtonStyle, which
+    // the class-based imageButtonStyle guess cannot know) needs them.
+    if def_attr != 0 && pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
+    }
+    if def_res != 0 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_RES, V::I32(def_res as i32));
     }
     for (attr_id, key, name) in [
         (0x0101_013f, P_MINW, "minWidth"),
@@ -23666,6 +23805,36 @@ mod tests {
     // XML-inflated `android:background` never materializes into a drawable
     // object — inflation records the attr but no setter ever runs. Real
     // Android answers a live drawable here.
+    #[test]
+    fn view_theme_walks_context_theme_wrapper_overrides() {
+        // KeePassDX's borderless copy buttons are constructed as
+        // AppCompatImageButton(ContextThemeWrapper(ctx, R.style.ImageButton_Simple))
+        // — widget defaults must resolve against the wrapper overlay, not
+        // the activity theme.
+        let mut vm = test_vm();
+        vm.theme_id = 0x7f100001;
+        // bare view with no context falls back to the activity theme
+        let bare = host(&mut vm, "Landroid/widget/ImageButton;", HostState::Empty);
+        let V::Ref(bh) = bare else { panic!() };
+        assert_eq!(view_theme(&vm, bh), 0x7f100001);
+        // view whose context is a wrapper carrying P_THEME_ID resolves it
+        let wrapped = host(&mut vm, "Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        let V::Ref(cx) = wrapped else { panic!() };
+        pseudo_set(&mut vm, cx, P_THEME_ID, V::I32(0x7f100099));
+        let btn = host(&mut vm, "Landroid/widget/ImageButton;", HostState::Empty);
+        let V::Ref(bvh) = btn else { panic!() };
+        pseudo_set(&mut vm, bvh, P_CONTEXT, V::Ref(cx));
+        assert_eq!(view_theme(&vm, bvh), 0x7f100099);
+        // one more hop: wrapper around wrapper inherits through the chain
+        let inner = host(&mut vm, "Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        let V::Ref(ix) = inner else { panic!() };
+        pseudo_set(&mut vm, ix, P_THEME_ID, V::I32(0x7f100055));
+        pseudo_set(&mut vm, cx, P_THEME_ID, V::I32(0));
+        pseudo_set(&mut vm, cx, P_CONTEXT, V::Ref(ix));
+        // zero override is ignored; the walk continues to the inner wrapper
+        assert_eq!(view_theme(&vm, bvh), 0x7f100055);
+    }
+
     #[test]
     fn getbackground_materializes_inflation_background_attr() {
         let mut vm = test_vm();

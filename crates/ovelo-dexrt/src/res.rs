@@ -1141,3 +1141,99 @@ fn seed_framework_styles(res: &mut ApkResources) {
     }
 }
 
+
+/// One-off static resolution-chain probe for the white-button defect.
+#[cfg(test)]
+mod chain_probe {
+    #[test]
+    fn image_button_style_chain_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let mut hits = 0u32;
+        for (sid, sd) in res.styles.iter() {
+            if let Some((_, ev)) = sd.items.iter().find(|(a, _)| *a == 0x0101_0072) {
+                hits += 1;
+                if hits <= 4 {
+                    eprintln!("style {sid:#x} imageButtonStyle dtype={:#x} data={:#x}", ev.data_type, ev.data);
+                    // chase the style ref
+                    let target = ev.data;
+                    if let Some(td) = res.styles.get(&target) {
+                        eprintln!("  -> style {target:#x} items:");
+                        for (a, iev) in td.items.iter().take(14) {
+                            eprintln!("     attr={a:#x} dtype={:#x} data={:#x} str={:?}", iev.data_type, iev.data, iev.string);
+                        }
+                        eprintln!("     parent={:#x}", td.parent);
+                        if let Some(pd) = res.styles.get(&td.parent) {
+                            for (a, iev) in pd.items.iter().filter(|(a, _)| *a == 0x0101_00d4 || *a == 0x0101_012f) {
+                                eprintln!("     parent attr={a:#x} dtype={:#x} data={:#x}", iev.data_type, iev.data);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("total styles defining imageButtonStyle: {hits}");
+        // what is the background drawable 0x7f08007c?
+        eprintln!("bg drawable type={:?}", res.type_name(0x7f08007c));
+        if let Some(ev) = res.entry_value(0x7f08007c) {
+            eprintln!("bg drawable entry dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+        }
+        match res.document(0x7f08007c) {
+            Some(d) => {
+                eprintln!("bg drawable xml root: {}", d.first().map(|e| e.name.as_str()).unwrap_or("?"));
+                for el in d.iter().take(8) {
+                    eprintln!("  el {} attrs: {:?}", el.name, el.attrs.iter().map(|a| (a.name.as_str(), format!("{:?}", a.value))).collect::<Vec<_>>());
+                }
+            }
+            None => eprintln!("no xml document for bg drawable"),
+        }
+        // resolve the solid + ripple color refs numerically
+        for id in [2131101002u32, 2131101003] {
+            eprintln!("color {id} type={:?} entry={:?}", res.type_name(id), res.entry_value(id).map(|ev| (ev.data_type, format!("{:#x}", ev.data), ev.string.clone())));
+        }
+        // scan ALL layouts for ImageButton declarations — do they carry
+        // background/style attrs in the binary xml?
+        let layout_ids: Vec<u32> = res.layout_paths.keys().copied().collect();
+        let mut found = 0u32;
+        for lid in layout_ids {
+            let Some(doc) = res.document(lid) else { continue };
+            for el in doc.iter() {
+                if el.name.contains("ImageButton") {
+                    found += 1;
+                    if found <= 8 {
+                        let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("layout {lid:#x} {} attrs={attrs:?}", el.name);
+                    }
+                }
+            }
+        }
+        eprintln!("total ImageButton occurrences in layouts: {found}");
+        // what does toolbarNavigationButtonStyle resolve to? attr id in
+        // appcompat namespace — find by name.
+        if let Some(tn_attr) = res.attr_id_named("toolbarNavigationButtonStyle") {
+            eprintln!("toolbarNavigationButtonStyle attr id={tn_attr:#x}");
+            for theme_hit in res.styles.values().filter_map(|sd| sd.items.iter().find(|(a, _)| *a == tn_attr)).take(3) {
+                eprintln!("  theme item dtype={:#x} data={:#x}", theme_hit.1.data_type, theme_hit.1.data);
+                let st = theme_hit.1.data;
+                if let Some(sd) = res.styles.get(&st) {
+                    for (a, ev) in sd.items.iter().filter(|(a, _)| *a == 0x0101_00d4) {
+                        eprintln!("    style {st:#x} background dtype={:#x} data={:#x}", ev.data_type, ev.data);
+                        if ev.data_type == 0x01 {
+                            match res.document(ev.data) {
+                                Some(d) => eprintln!("      bg xml root: {}", d.first().map(|e| e.name.as_str()).unwrap_or("?")),
+                                None => eprintln!("      bg {:#x} not xml — entry={:?}", ev.data, res.entry_value(ev.data).map(|e| (e.data_type, format!("{:#x}", e.data)))),
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            eprintln!("toolbarNavigationButtonStyle attr NOT FOUND by name");
+        }
+    }
+}

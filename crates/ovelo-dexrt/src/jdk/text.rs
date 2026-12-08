@@ -52,6 +52,272 @@ const P_DF_MAXFRAC: u64 = 0xFFFD_FF11;
 const P_DF_MININT: u64 = 0xFFFD_FF12;
 const P_DF_GROUPING: u64 = 0xFFFD_FF13;
 const P_DFS_SYM: u64 = 0xFFFD_FF14;
+const P_DFS_MONTHS: u32 = u32::MAX - 1106;
+const P_DFS_SHORT_MONTHS: u32 = u32::MAX - 1107;
+const P_DFS_WEEKDAYS: u32 = u32::MAX - 1108;
+const P_DFS_SHORT_WEEKDAYS: u32 = u32::MAX - 1109;
+const P_DFS_AMPM: u32 = u32::MAX - 1110;
+const P_DFS_ERAS: u32 = u32::MAX - 1111;
+const P_DFS_LOCALE: u32 = u32::MAX - 1112;
+
+struct DateNames {
+    months: [&'static str; 13],
+    short_months: [&'static str; 13],
+    weekdays: [&'static str; 8],
+    short_weekdays: [&'static str; 8],
+    ampm: [&'static str; 2],
+    eras: [&'static str; 2],
+}
+
+fn english_date_names() -> DateNames {
+    DateNames {
+        months: [
+            "January", "February", "March", "April", "May", "June", "July", "August",
+            "September", "October", "November", "December", "",
+        ],
+        short_months: [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+            "Dec", "",
+        ],
+        weekdays: [
+            "", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+        ],
+        short_weekdays: ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        ampm: ["AM", "PM"],
+        eras: ["BC", "AD"],
+    }
+}
+
+fn date_names_for_locale(tag: &str) -> DateNames {
+    let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
+    let lang = parts.first().map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| "en".into());
+    let script = parts
+        .get(1)
+        .filter(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let region_index = if script.is_empty() { 1 } else { 2 };
+    let region = parts
+        .get(region_index)
+        .map(|s| s.to_ascii_uppercase())
+        .unwrap_or_default();
+    let traditional_chinese = lang == "zh"
+        && if script == "hant" {
+            true
+        } else if script == "hans" {
+            false
+        } else {
+            matches!(region.as_str(), "TW" | "HK" | "MO")
+        };
+    let mut names = english_date_names();
+    match lang.as_str() {
+        "ja" => {
+            names.months = [
+                "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                "12月", "",
+            ];
+            names.short_months = names.months;
+            names.weekdays = ["", "日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+            names.short_weekdays = ["", "日", "月", "火", "水", "木", "金", "土"];
+            names.ampm = ["午前", "午後"];
+            names.eras = ["紀元前", "西暦"];
+        }
+        "zh" => {
+            if traditional_chinese {
+                names.months = [
+                    "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                    "12月", "",
+                ];
+            } else {
+                names.months = [
+                    "一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月",
+                    "十一月", "十二月", "",
+                ];
+            }
+            names.short_months = [
+                "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                "12月", "",
+            ];
+            names.weekdays = ["", "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+            names.short_weekdays = if traditional_chinese {
+                ["", "週日", "週一", "週二", "週三", "週四", "週五", "週六"]
+            } else {
+                ["", "周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+            };
+            names.ampm = ["上午", "下午"];
+            names.eras = if traditional_chinese && !matches!(region.as_str(), "HK" | "MO") {
+                ["西元前", "西元"]
+            } else {
+                ["公元前", "公元"]
+            };
+        }
+        "it" => {
+            names.months = [
+                "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
+                "settembre", "ottobre", "novembre", "dicembre", "",
+            ];
+            names.short_months = [
+                "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic", "",
+            ];
+            names.weekdays = ["", "domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+            names.short_weekdays = ["", "dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+        }
+        "ko" => {
+            names.months = [
+                "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월",
+                "12월", "",
+            ];
+            names.short_months = names.months;
+            names.weekdays = ["", "일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+            names.short_weekdays = ["", "일", "월", "화", "수", "목", "금", "토"];
+            names.ampm = ["오전", "오후"];
+            names.eras = ["기원전", "서기"];
+        }
+        "fr" => {
+            names.months = [
+                "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                "septembre", "octobre", "novembre", "décembre", "",
+            ];
+            names.short_months = [
+                "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.",
+                "oct.", "nov.", "déc.", "",
+            ];
+            names.weekdays = ["", "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+            names.short_weekdays = ["", "dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+        }
+        "de" => {
+            names.months = [
+                "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+                "Oktober", "November", "Dezember", "",
+            ];
+            names.short_months = [
+                "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt",
+                "Nov", "Dez", "",
+            ];
+            names.weekdays = ["", "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+            names.short_weekdays = ["", "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+        }
+        "es" => {
+            names.months = [
+                "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                "septiembre", "octubre", "noviembre", "diciembre", "",
+            ];
+            names.short_months = [
+                "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic", "",
+            ];
+            names.weekdays = ["", "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+            names.short_weekdays = ["", "dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+            names.ampm = ["a. m.", "p. m."];
+        }
+        _ => {}
+    }
+    names
+}
+
+fn string_array(vm: &mut Vm, values: &[&str]) -> V {
+    let data = values.iter().map(|s| jstr(vm, s)).collect();
+    arr(vm, "Ljava/lang/String;", data)
+}
+
+fn clone_string_array(vm: &mut Vm, value: V) -> V {
+    let data = match value {
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    arr(vm, "Ljava/lang/String;", data)
+}
+
+fn init_date_format_symbols(vm: &mut Vm, h: u32, tag: &str) {
+    let names = date_names_for_locale(tag);
+    for (key, values) in [
+        (P_DFS_MONTHS, names.months.as_slice()),
+        (P_DFS_SHORT_MONTHS, names.short_months.as_slice()),
+        (P_DFS_WEEKDAYS, names.weekdays.as_slice()),
+        (P_DFS_SHORT_WEEKDAYS, names.short_weekdays.as_slice()),
+        (P_DFS_AMPM, names.ampm.as_slice()),
+        (P_DFS_ERAS, names.eras.as_slice()),
+    ] {
+        let array = string_array(vm, values);
+        pseudo_set(vm, h, key, array);
+    }
+    let tv = jstr(vm, tag);
+    pseudo_set(vm, h, P_DFS_LOCALE, tv);
+}
+
+fn date_format_symbols_obj(vm: &mut Vm, tag: &str) -> V {
+    let obj = host(vm, "Ljava/text/DateFormatSymbols;", HostState::Empty);
+    if let V::Ref(h) = obj {
+        init_date_format_symbols(vm, h, tag);
+    }
+    obj
+}
+
+fn dfs_array(vm: &mut Vm, this: u32, key: u32) -> V {
+    clone_string_array(vm, pseudo_get(vm, this, key).unwrap_or(V::Ref(0)))
+}
+
+fn dfs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first().copied() {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let r = match name {
+        "<init>" => {
+            if args.len() >= 2 && is_null(args[1]) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null locale"));
+            }
+            let tag = if args.len() >= 2 {
+                match args[1] {
+                    V::Ref(h) if h != 0 => io::locale_tag(vm, h),
+                    _ => io::current_locale_tag(),
+                }
+            } else {
+                io::current_locale_tag()
+            };
+            init_date_format_symbols(vm, this, &tag);
+            Some(None)
+        }
+        "getInstance" => {
+            if !args.is_empty() && is_null(args[0]) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null locale"));
+            }
+            let tag = match args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => io::locale_tag(vm, h),
+                _ => io::current_locale_tag(),
+            };
+            Some(Some(date_format_symbols_obj(vm, &tag)))
+        }
+        "getMonths" => Some(Some(dfs_array(vm, this, P_DFS_MONTHS))),
+        "getShortMonths" => Some(Some(dfs_array(vm, this, P_DFS_SHORT_MONTHS))),
+        "getWeekdays" => Some(Some(dfs_array(vm, this, P_DFS_WEEKDAYS))),
+        "getShortWeekdays" => Some(Some(dfs_array(vm, this, P_DFS_SHORT_WEEKDAYS))),
+        "getAmPmStrings" => Some(Some(dfs_array(vm, this, P_DFS_AMPM))),
+        "getEras" => Some(Some(dfs_array(vm, this, P_DFS_ERAS))),
+        "setMonths" | "setShortMonths" | "setWeekdays" | "setShortWeekdays" | "setAmPmStrings"
+        | "setEras" => {
+            let key = match name {
+                "setMonths" => P_DFS_MONTHS,
+                "setShortMonths" => P_DFS_SHORT_MONTHS,
+                "setWeekdays" => P_DFS_WEEKDAYS,
+                "setShortWeekdays" => P_DFS_SHORT_WEEKDAYS,
+                "setAmPmStrings" => P_DFS_AMPM,
+                _ => P_DFS_ERAS,
+            };
+            if args.get(1).copied().map(is_null).unwrap_or(true) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null symbols array"));
+            }
+            let cloned = clone_string_array(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, this, key, cloned);
+            Some(None)
+        }
+        "getLocalPatternChars" => Some(Some(jstr(vm, "GyMdkHmsSEDFwWahKzZ"))),
+        _ => None,
+    };
+    Ok(r)
+}
 
 fn dfs_sep(vm: &Vm, h: u32, key: u64, default: i64) -> i64 {
     if h == 0 {
@@ -315,6 +581,7 @@ pub(crate) fn call(
         }));
     }
     match class {
+        "Ljava/text/DateFormatSymbols;" => dfs_call(vm, name, args),
         "Ljava/text/DecimalFormat;" | "Ljava/text/NumberFormat;"
         | "Ljava/text/DecimalFormatSymbols;" => Ok(decfmt_call(vm, class, name, args)),
         // `format`/`parse` invocations whose declared receiver type is the
@@ -348,6 +615,11 @@ pub(crate) fn call(
                     HostState::Empty,
                 ))),
                 "compare" => {
+                    if args.get(1).copied().map(is_null).unwrap_or(true)
+                        || args.get(2).copied().map(is_null).unwrap_or(true)
+                    {
+                        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null string"));
+                    }
                     let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
                     let b = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
                     // Strength PRIMARY(0) approximates base-letter
@@ -1872,6 +2144,15 @@ mod tests {
             Ok(Some(Some(V::I32(x)))) if x != 0 => {}
             _ => panic!("TERTIARY compare must distinguish case variants"),
         }
+
+        let null_cmp = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), V::Ref(0), b],
+        );
+        assert!(null_cmp.is_err(), "Collator.compare(null, _) must throw");
     }
     // CollationKey.compareTo answered constant 0 — collation-keyed
     // ordering collapsed.
@@ -2118,3 +2399,140 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod date_format_symbols_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::DexFile;
+
+    fn vm() -> crate::Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn dfs(vm: &mut crate::Vm, method: &str, args: &[V]) -> V {
+        match crate::jdk::call(vm, "Ljava/text/DateFormatSymbols;", method, "", args) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("{method} unresolved"),
+        }
+    }
+
+    fn array_strings(vm: &crate::Vm, value: V) -> Vec<String> {
+        let V::Ref(h) = value else { panic!("not an array") };
+        match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data
+                .iter()
+                .map(|v| crate::jdk::sv(vm, *v).unwrap_or_default())
+                .collect(),
+            _ => panic!("not an array object"),
+        }
+    }
+
+    #[test]
+    fn date_format_symbols_uses_calendar_indexed_arrays() {
+        let mut vm = vm();
+        let sym = dfs(&mut vm, "getInstance", &[]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        let got = array_strings(&vm, weekdays);
+        assert_eq!(got.len(), 8);
+        assert_eq!(got[0], "");
+        assert_eq!(got[1], "Sun");
+        assert_eq!(got[7], "Sat");
+
+        let months = dfs(&mut vm, "getShortMonths", &[sym]);
+        let got = array_strings(&vm, months);
+        assert_eq!(got.len(), 13);
+        assert_eq!(got[0], "Jan");
+        assert_eq!(got[11], "Dec");
+        assert_eq!(got[12], "");
+    }
+
+    #[test]
+    fn date_format_symbols_honors_locale_language() {
+        let mut vm = vm();
+        let ja = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("ja-JP".into()));
+        let sym = dfs(&mut vm, "getInstance", &[ja]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        let got = array_strings(&vm, weekdays);
+        assert_eq!(got[1], "日");
+        assert_eq!(got[2], "月");
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "1月");
+    }
+
+    #[test]
+    fn date_format_symbols_distinguishes_italian_and_traditional_chinese() {
+        let mut vm = vm();
+        let it = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("it-IT".into()));
+        let sym = dfs(&mut vm, "getInstance", &[it]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "gennaio");
+
+        let tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[tw]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, weekdays)[1], "週日");
+
+        let cn = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-CN".into()));
+        let sym = dfs(&mut vm, "getInstance", &[cn]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, weekdays)[1], "周日");
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "一月");
+        let short_months = dfs(&mut vm, "getShortMonths", &[sym]);
+        assert_eq!(array_strings(&vm, short_months)[0], "1月");
+
+        let tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[tw]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "1月");
+
+        let hans_tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-Hans-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[hans_tw]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "一月");
+    }
+
+    #[test]
+    fn date_format_symbols_arrays_are_copied_on_get_and_set() {
+        let mut vm = vm();
+        let sym = dfs(&mut vm, "getInstance", &[]);
+        let first = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        let mutated = jstr(&mut vm, "MUTATED");
+        if let V::Ref(ah) = first {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                data[1] = mutated;
+            }
+        }
+        let second = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, second)[1], "Sun");
+
+        let custom_values: Vec<V> = ["", "X", "X", "X", "X", "X", "X", "X"]
+            .iter()
+            .map(|s| jstr(&mut vm, s))
+            .collect();
+        let custom = arr(&mut vm, "Ljava/lang/String;", custom_values);
+        match crate::jdk::call(&mut vm, "Ljava/text/DateFormatSymbols;", "setShortWeekdays", "", &[sym, custom]) {
+            Ok(Some(None)) => {}
+            _ => panic!("setShortWeekdays unresolved"),
+        }
+        let mutated = jstr(&mut vm, "MUTATED");
+        if let V::Ref(ah) = custom {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                data[1] = mutated;
+            }
+        }
+        let stored = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, stored)[1], "X");
+    }
+}
+

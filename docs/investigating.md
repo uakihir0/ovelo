@@ -2815,29 +2815,83 @@ never true lookups. The tink investigation is banked here pending a
 fresh angle; the machinery exoneration (hashing, equals, interning,
 copy fidelity) is solid and documented.
 
-## cont.799 thunderbird/k9: XML namespace unimplementation masked deeper leaf
+### cont.798 — white-square buttons: full static resolution chain established
+BGDBG (kp769): copy buttons (AppCompatImageButton) resolve bg_color
+white with ALL direct inputs None (no P_BGCOLOR/P_BACKGROUND_DRAWABLE/
+P_BGRES, attr_bg=None, style=None) — the white comes from the
+themed_widget_style fallback. Chain probe (chain_probe test in res.rs,
+loads the store apk statically — FAST, no runtime probe needed):
+imageButtonStyle → style 0x7f12013d → android:background = res
+0x7f08007c = a RIPPLE xml (res/9I.xml) containing item>shape(oval)+
+stroke+padding+solid. The solid color ref 2131101002 = 0xffffff WHITE
+and the ripple color 2131101003 = 0xffffffff WHITE. So resolution of
+the theme-default style does yield white — BUT real Android never uses
+this style for these buttons: KeePassDX's XML declares them borderless
+(selectableItemBackgroundBorderless, transparent at rest). The true
+leaf is therefore: WHY does attr_find(background/style) return None for
+these buttons — either the attrs are never seeded for dex-inflated
+views (appcompat LayoutInflater path bypasses host attr recording) or
+the `style` XML attribute is not surviving binary-axml compilation in
+our attr pipeline. NEXT: (1) check whether P_ATTRS is seeded for these
+buttons at all (bgdbg extension: print P_ATTRS presence); (2) if attrs
+missing → seed them in the dex-inflation path; if present but lookups
+miss → the style attr needs special handling. THEN the borderless
+background resolves transparent and the white squares vanish. Cleanup
+note: the chain_probe module in res.rs is analysis scaffolding — keep
+or remove at implementer's discretion (it is test-only, harmless).
+Also note kp768/769 BGDBG probes: kp768 was ANOTHER stale-binary loss
+(cargo build -p ovelo-dexrt does NOT relink the ovelo binary — must use
+full `cargo build` and check the timestamp, per AGENTS.md).
 
-Thunderbird (K-9 rebrand, same codebase) booted to the "Upgrading
-databases..." splash because `org.w3c.dom.Node.getNamespaceURI` was
-unimplemented and the exception aborted XML processing early. Implementing
-proper xmlns-scope resolution (cont.799 commit) lets XML parsing complete —
-execution then advances into androidx datastore serialization, where a NEW
-defect surfaces: `null receiver calling Object.getClass()` inside
-kotlinx-serialization/compose internals (FileWriteScope.writeData path),
-captured in composition, yielding a blank window. The splash was therefore
-a symptom of EARLIER failure, not progress. The serialization NPE is a
-core-runtime leaf: something that should be non-null (a reified type token
-or deserialized instance) is null. Banked here; reproducible with
-`ovelo run net.thunderbird.android` at any time.
+### cont.799 — white squares CLEARED, per-context theme verified (kp771)
+The copy/visibility buttons now render as bare icons without the opaque
+white square backgrounds — view_theme/ContextThemeWrapper fix verified
+end-to-end. Evidence: docs/evidence/keepassdx-borderless-buttons-kp771.png.
+Resolution chain recap: programmatic AppCompatImageButton construction
+(TextFieldView.kt builds children in code, NO xml) → constructor defStyle
+imageButtonStyle → wrapper theme KeepassDXStyle_ImageButton_Simple makes
+it borderless. Static analysis keys: chain_probe test in res.rs +
+KeePassDX GitHub master TextFieldView.kt source.
+Remaining visuals: title duplicate draw (deprioritized), two white
+vertical bars at entry bottom edge, top-corner white blocks.
 
-## cont.800 thunderbird vs k9 divergence — same codebase, different outcome
+### cont.800 — remaining whites scoped: 3 toolbar-area views only
+kp771 tree analysis: only 3 visible white-bg views remain, ALL in the
+toolbar/appbar zone — h16807296 AppCompatImageButton (0,4,96,60) the
+top-left nav-zone block, h16807413 AppCompatImageView (164,4,196,36)
+center icon, h16806764 AppCompatImageButton (150,0,182,32). The copy/
+visibility row buttons are CLEAR. These toolbar whites are the same
+defect family but a different construction path (androidx Toolbar/CTL
+internals) — real Android resolves actionBarItemBackground/toolbar
+button styles, not imageButtonStyle; needs its own resolution trace.
+The two white VERTICAL BARS at the entry bottom (x≈80-95 and x≈255-280,
+y≈560-665) match NO white-bg view in the tree — suspect canvas-drawn
+artifacts or root-window background showing through a mismeasured
+bottom region, NOT view backgrounds. Bottom-left orange lock and
+bottom-right green edit buttons render correctly.
+NEXT queue (priority): (1) toolbar-white resolution trace (BGDBG on
+those handles — but note attrs may be absent entirely since they are
+androidx-internal constructions; resolution probably falls to
+themed_widget_style too — verify which attr real Android uses for
+toolbar nav/action buttons); (2) bottom-bars: capture with window-level
+pixel probe or check canvas op replay for stray fills; (3) AlertDialog
+NPE; (4) TIL measure collapse; (5) kp239/248 formal rerun.
 
-K-9 Mail (com.fsck.k9) now boots fully to its welcome screen after the
-getNamespaceURI fix, while Thunderbird (net.thunderbird.android, the same
-codebase rebranded) still blanks with 254 hits of `null receiver calling
-Object.getClass()` inside compose/datastore serialization. The fork point
-is therefore not in the shared XML/startup layer but in a versioned
-serialization path — likely a reified-type or class-interning difference
-in the newer Thunderbird build. Reproducible any time with
-`ovelo run net.thunderbird.android` (OVELO_TRACE_THROW=1). The mass census
-(docs/app-screenshots/census-latest.md) is the regression baseline.
+### cont.801 — defStyleAttr bg resolution landed; toolbar whites PERSIST
+ctor-input-based background resolution merged (417/417) — kp772 verify
+shows NO visual change in the 3 toolbar whites. Static chain probe:
+toolbarNavigationButtonStyle = attr 0x7f0404f4 → styles 0x7f1203b9 /
+0x7f12044c — neither carries a background item (resolution would yield
+transparent IF reached). CONCLUSION: the ctor-input mechanism is not
+being reached for these views — either (a) the constructor interception
+never fires with the defStyleAttr for androidx-internal constructions,
+(b) the views are host-constructed rather than dex (check make_view_named
+paths for toolbar internals), or (c) the whites are not backgrounds at
+all but mismeasured geometry artifacts — h16807296 is 96x56, far too
+wide for a nav button (~48px expected); the white blocks may be
+correctly-transparent backgrounds over wrongly-sized frames where the
+CONTENTS (white ripple state-list in pressed-ish default state?) paint.
+NEXT: BGDBG probe extended to print P_CTOR_DEF_ATTR presence +
+ctor-resolution outcome for ImageButton handles; check h16807296's
+actual class chain and construction path in the treedbg lineage.
+ALSO unexplained: bottom vertical white bars match no view (cont.800).
