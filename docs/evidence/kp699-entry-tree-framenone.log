@@ -1,0 +1,558 @@
+ready   com.kunzisoft.keepass.libre
+activity com.kunzisoft.keepass.activities.FileDatabaseSelectActivity
+dexes   3 verified
+[I/MultiDex] VM with version 2.1.0 has multidex support
+[I/MultiDex] Installing application
+[I/MultiDex] VM has multidex support, MultiDex support library is disabled.
+[D/com.kunzisoft.keepass.activities.stylish.Stylish] Attaching to com.kunzisoft.keepass.libre
+[D/AppCompatDelegate] Checking for metadata for AppLocalesMetadataHolderService : Service not found
+[D/com.kunzisoft.keepass.utils.DexUtil] DeX currently enabled: false
+[D/com.kunzisoft.keepass.utils.MagikeyboardUtil] Setting service state: true
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[I/com.kunzisoft.keepass.viewmodels.DatabaseFilesViewModel] No default database to prepare
+callback onCreate (dex)
+callback onPostCreate (dex)
+callback onStart (dex)
+callback onResume (dex)
+callback onPostResume (dex)
+dispatch done — opening window
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F2ed9bc9aff31d854-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F87cef5b41530a0a9-flat7.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F53fa79f08ddbc7ef-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%282%29.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass.kdbx
+[actdbg] content-resolve activity=247 root=h1715 keys=[247]
+[inputdbg] waitidle held 2002ms
+[inputdbg] tapview-match h5773 Landroidx/constraintlayout/widget/ConstraintLayout; frame=0,0,340,48 center=(180, 165)
+[inputdbg] clickview h5773 Landroidx/constraintlayout/widget/ConstraintLayout;
+[actdbg] startActivity fired action=None comp=Some(Ref(36470))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/MainCredentialActivity;
+[inputdbg] clickview "nested1" fired
+activity Lcom/kunzisoft/keepass/activities/MainCredentialActivity; (started)
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[I/TextInputLayout] EditText added is not a TextInputEditText. Please switch to using that class instead.
+[D/DeviceUnlockViewModel] Connect to device unlock
+callback onCreate (dex)
+callback onPostCreate (dex)
+callback onStart (dex)
+callback onResume (dex)
+callback onPostResume (dex)
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[actdbg] content-resolve activity=36478 root=h36842 keys=[36478, 247]
+[inputdbg] waitidle held 20538ms
+[inputdbg] script touch x=145 y=209 a0 t=85.1732615s
+[inputdbg] touch x=145 y=209 a0 returned
+[inputdbg] script touch x=145 y=209 a1 t=85.174631375s
+[inputdbg] touch x=145 y=209 a1 returned
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Start retrieving database key...
+[mach-exc] task_set_exception_ports kr=0 port=26467
+[jni] loaded lib/arm64-v8a/libaes.so exports=72 onload=Some(6100436500)
+[jni] JNI_OnLoad -> 0x10006
+[mach-exc] task_set_exception_ports kr=0 port=34591
+[jni] loaded lib/arm64-v8a/libargon2.so exports=58 onload=Some(6100692400)
+[jni] JNI_OnLoad -> 0x10006
+[tls] guest pthread start entry=0x16ba10328 tid=32527
+[tls] guest pthread start entry=0x16ba10328 tid=32528
+[tls] guest pthread start entry=0x16ba10328 tid=32529
+[tls] guest pthread start entry=0x16ba10328 tid=32530
+[tls] guest pthread start entry=0x16ba10328 tid=32531
+[tls] guest pthread start entry=0x16ba10328 tid=32532
+[tls] guest pthread start entry=0x16ba10328 tid=32533
+[tls] guest pthread start entry=0x16ba10328 tid=32534
+[tls] guest pthread start entry=0x16ba10328 tid=32536
+[tls] guest pthread start entry=0x16ba10328 tid=32535
+[tls] guest pthread start entry=0x16ba10328 tid=32538
+[tls] guest pthread start entry=0x16ba10328 tid=32537
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[tls] guest pthread start entry=0x16ba10328 tid=32539
+[tls] guest pthread start entry=0x16ba10328 tid=32540
+[tls] guest pthread start entry=0x16ba10328 tid=32541
+[tls] guest pthread start entry=0x16ba10328 tid=32542
+[tls] guest pthread start entry=0x16ba10328 tid=32543
+[tls] guest pthread start entry=0x16ba10328 tid=32544
+[tls] guest pthread start entry=0x16ba10328 tid=32545
+[tls] guest pthread start entry=0x16ba10328 tid=32546
+[tls] guest pthread start entry=0x16ba10328 tid=32548
+[tls] guest pthread start entry=0x16ba10328 tid=32549
+[tls] guest pthread start entry=0x16ba10328 tid=32550
+[tls] guest pthread start entry=0x16ba10328 tid=32551
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[tls] guest pthread start entry=0x16ba10328 tid=32554
+[tls] guest pthread start entry=0x16ba10328 tid=32553
+[tls] guest pthread start entry=0x16ba10328 tid=32555
+[tls] guest pthread start entry=0x16ba10328 tid=32556
+[tls] guest pthread start entry=0x16ba10328 tid=32558
+[tls] guest pthread start entry=0x16ba10328 tid=32557
+[tls] guest pthread start entry=0x16ba10328 tid=32560
+[tls] guest pthread start entry=0x16ba10328 tid=32559
+[tls] guest pthread start entry=0x16ba10328 tid=32562
+[tls] guest pthread start entry=0x16ba10328 tid=32561
+[tls] guest pthread start entry=0x16ba10328 tid=32563
+[tls] guest pthread start entry=0x16ba10328 tid=32564
+[tls] guest pthread start entry=0x16ba10328 tid=32565
+[tls] guest pthread start entry=0x16ba10328 tid=32566
+[tls] guest pthread start entry=0x16ba10328 tid=32569
+[tls] guest pthread start entry=0x16ba10328 tid=32568
+[tls] guest pthread start entry=0x16ba10328 tid=32571
+[tls] guest pthread start entry=0x16ba10328 tid=32570
+[tls] guest pthread start entry=0x16ba10328 tid=32573
+[tls] guest pthread start entry=0x16ba10328 tid=32572
+[tls] guest pthread start entry=0x16ba10328 tid=32574
+[tls] guest pthread start entry=0x16ba10328 tid=32575
+[tls] guest pthread start entry=0x16ba10328 tid=32577
+[tls] guest pthread start entry=0x16ba10328 tid=32576
+[tls] guest pthread start entry=0x16ba10328 tid=32578
+[tls] guest pthread start entry=0x16ba10328 tid=32579
+[tls] guest pthread start entry=0x16ba10328 tid=32582
+[tls] guest pthread start entry=0x16ba10328 tid=32581
+[tls] guest pthread start entry=0x16ba10328 tid=32584
+[tls] guest pthread start entry=0x16ba10328 tid=32583
+[tls] guest pthread start entry=0x16ba10328 tid=32587
+[tls] guest pthread start entry=0x16ba10328 tid=32586
+[tls] guest pthread start entry=0x16ba10328 tid=32588
+[tls] guest pthread start entry=0x16ba10328 tid=32589
+[tls] guest pthread start entry=0x16ba10328 tid=32591
+[tls] guest pthread start entry=0x16ba10328 tid=32590
+[tls] guest pthread start entry=0x16ba10328 tid=32593
+[tls] guest pthread start entry=0x16ba10328 tid=32592
+[tls] guest pthread start entry=0x16ba10328 tid=32594
+[tls] guest pthread start entry=0x16ba10328 tid=32595
+[tls] guest pthread start entry=0x16ba10328 tid=32596
+[tls] guest pthread start entry=0x16ba10328 tid=32597
+[tls] guest pthread start entry=0x16ba10328 tid=32598
+[tls] guest pthread start entry=0x16ba10328 tid=32599
+[tls] guest pthread start entry=0x16ba10328 tid=32601
+[tls] guest pthread start entry=0x16ba10328 tid=32600
+[tls] guest pthread start entry=0x16ba10328 tid=32602
+[tls] guest pthread start entry=0x16ba10328 tid=32603
+[tls] guest pthread start entry=0x16ba10328 tid=32605
+[tls] guest pthread start entry=0x16ba10328 tid=32604
+[tls] guest pthread start entry=0x16ba10328 tid=32606
+[tls] guest pthread start entry=0x16ba10328 tid=32607
+[tls] guest pthread start entry=0x16ba10328 tid=32613
+[tls] guest pthread start entry=0x16ba10328 tid=32612
+[tls] guest pthread start entry=0x16ba10328 tid=32615
+[tls] guest pthread start entry=0x16ba10328 tid=32614
+[tls] guest pthread start entry=0x16ba10328 tid=32617
+[tls] guest pthread start entry=0x16ba10328 tid=32616
+[tls] guest pthread start entry=0x16ba10328 tid=32618
+[tls] guest pthread start entry=0x16ba10328 tid=32619
+[tls] guest pthread start entry=0x16ba10328 tid=32621
+[tls] guest pthread start entry=0x16ba10328 tid=32620
+[tls] guest pthread start entry=0x16ba10328 tid=32627
+[tls] guest pthread start entry=0x16ba10328 tid=32628
+[tls] guest pthread start entry=0x16ba10328 tid=32630
+[tls] guest pthread start entry=0x16ba10328 tid=32629
+[tls] guest pthread start entry=0x16ba10328 tid=32632
+[tls] guest pthread start entry=0x16ba10328 tid=32631
+[tls] guest pthread start entry=0x16ba10328 tid=32635
+[tls] guest pthread start entry=0x16ba10328 tid=32634
+[tls] guest pthread start entry=0x16ba10328 tid=32636
+[tls] guest pthread start entry=0x16ba10328 tid=32637
+[tls] guest pthread start entry=0x16ba10328 tid=32639
+[tls] guest pthread start entry=0x16ba10328 tid=32638
+[tls] guest pthread start entry=0x16ba10328 tid=32641
+[tls] guest pthread start entry=0x16ba10328 tid=32640
+[tls] guest pthread start entry=0x16ba10328 tid=32642
+[tls] guest pthread start entry=0x16ba10328 tid=32643
+[tls] guest pthread start entry=0x16ba10328 tid=32645
+[tls] guest pthread start entry=0x16ba10328 tid=32644
+[tls] guest pthread start entry=0x16ba10328 tid=32648
+[tls] guest pthread start entry=0x16ba10328 tid=32647
+[tls] guest pthread start entry=0x16ba10328 tid=32649
+[tls] guest pthread start entry=0x16ba10328 tid=32650
+[tls] guest pthread start entry=0x16ba10328 tid=32653
+[tls] guest pthread start entry=0x16ba10328 tid=32652
+[tls] guest pthread start entry=0x16ba10328 tid=32656
+[tls] guest pthread start entry=0x16ba10328 tid=32657
+[inputdbg] tapview-match h40832 Landroid/widget/Button; frame=0,0,360,640 center=(180, 320)
+[inputdbg] clickview h40832 Landroid/widget/Button;
+[inputdbg] clickview "unlock" fired
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Stop retrieving database key... 2544 ms
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Start decrypting database content...
+[E/com.kunzisoft.keepass.database.element.Database] Unable to load the database
+[E/ActionRunnable] success=false
+[E/ActionRunnable]   Lcom/kunzisoft/keepass/database/exception/InvalidCredentialsDatabaseException;:  at Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.run()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.park()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.tryPark()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.runWorker()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.run()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.park()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.tryPark()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.runWorker()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.run()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.park()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.tryPark()V <- ...
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Start retrieving database key...
+[tls] guest pthread start entry=0x16ba10328 tid=32666
+[tls] guest pthread start entry=0x16ba10328 tid=32667
+[tls] guest pthread start entry=0x16ba10328 tid=32668
+[tls] guest pthread start entry=0x16ba10328 tid=32669
+[tls] guest pthread start entry=0x16ba10328 tid=32670
+[tls] guest pthread start entry=0x16ba10328 tid=32671
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32673
+[tls] guest pthread start entry=0x16ba10328 tid=32672
+[tls] guest pthread start entry=0x16ba10328 tid=32675
+[tls] guest pthread start entry=0x16ba10328 tid=32674
+[I/com.kunzisoft.keepass.database.ContextualDatabase] Database file saved SnapFileDatabaseInfo(fileUri=content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx, exists=true, lastModification=1796544896886, size=1477)
+[tls] guest pthread start entry=0x16ba10328 tid=32678
+[tls] guest pthread start entry=0x16ba10328 tid=32677
+[I/android.content.Context] Close database after inactivity or manual lock
+[tls] guest pthread start entry=0x16ba10328 tid=32680
+[tls] guest pthread start entry=0x16ba10328 tid=32679
+[D/TimeoutHelper] TimeoutHelper cancel
+[I/android.content.Context] Close database after inactivity or manual lock
+[tls] guest pthread start entry=0x16ba10328 tid=32682
+[tls] guest pthread start entry=0x16ba10328 tid=32681
+[D/TimeoutHelper] TimeoutHelper cancel
+[tls] guest pthread start entry=0x16ba10328 tid=32683
+[tls] guest pthread start entry=0x16ba10328 tid=32684
+[tls] guest pthread start entry=0x16ba10328 tid=32685
+[tls] guest pthread start entry=0x16ba10328 tid=32686
+[tls] guest pthread start entry=0x16ba10328 tid=32687
+[tls] guest pthread start entry=0x16ba10328 tid=32688
+[tls] guest pthread start entry=0x16ba10328 tid=32690
+[tls] guest pthread start entry=0x16ba10328 tid=32689
+[W/BaseTransientBottomBar] Unable to update margins because original view margins are not set
+[tls] guest pthread start entry=0x16ba10328 tid=32691
+[tls] guest pthread start entry=0x16ba10328 tid=32692
+[tls] guest pthread start entry=0x16ba10328 tid=32693
+[tls] guest pthread start entry=0x16ba10328 tid=32694
+[tls] guest pthread start entry=0x16ba10328 tid=32696
+[tls] guest pthread start entry=0x16ba10328 tid=32695
+[tls] guest pthread start entry=0x16ba10328 tid=32698
+[tls] guest pthread start entry=0x16ba10328 tid=32697
+[tls] guest pthread start entry=0x16ba10328 tid=32700
+[tls] guest pthread start entry=0x16ba10328 tid=32699
+[tls] guest pthread start entry=0x16ba10328 tid=32701
+[tls] guest pthread start entry=0x16ba10328 tid=32702
+[tls] guest pthread start entry=0x16ba10328 tid=32703
+[tls] guest pthread start entry=0x16ba10328 tid=32704
+[tls] guest pthread start entry=0x16ba10328 tid=32706
+[tls] guest pthread start entry=0x16ba10328 tid=32705
+[tls] guest pthread start entry=0x16ba10328 tid=32707
+[tls] guest pthread start entry=0x16ba10328 tid=32708
+[tls] guest pthread start entry=0x16ba10328 tid=32710
+[tls] guest pthread start entry=0x16ba10328 tid=32709
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32711
+[tls] guest pthread start entry=0x16ba10328 tid=32712
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F2ed9bc9aff31d854-keepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32714
+[tls] guest pthread start entry=0x16ba10328 tid=32713
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F87cef5b41530a0a9-flat7.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32715
+[tls] guest pthread start entry=0x16ba10328 tid=32716
+[tls] guest pthread start entry=0x16ba10328 tid=32718
+[tls] guest pthread start entry=0x16ba10328 tid=32717
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F53fa79f08ddbc7ef-keepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32720
+[tls] guest pthread start entry=0x16ba10328 tid=32719
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%282%29.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32722
+[tls] guest pthread start entry=0x16ba10328 tid=32721
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32726
+[tls] guest pthread start entry=0x16ba10328 tid=32725
+[tls] guest pthread start entry=0x16ba10328 tid=32727
+[tls] guest pthread start entry=0x16ba10328 tid=32728
+[tls] guest pthread start entry=0x16ba10328 tid=32730
+[tls] guest pthread start entry=0x16ba10328 tid=32729
+[tls] guest pthread start entry=0x16ba10328 tid=32731
+[tls] guest pthread start entry=0x16ba10328 tid=32732
+[tls] guest pthread start entry=0x16ba10328 tid=32734
+[tls] guest pthread start entry=0x16ba10328 tid=32733
+[mach-exc] type=1 code=(0x1,0x2a) pc=0x0 tport=52355 so=None
+[segv-in sig90]
+[segv-heal]
+[tls] guest pthread start entry=0x16ba10328 tid=32736
+[tls] guest pthread start entry=0x16ba10328 tid=32737
+[tls] guest pthread start entry=0x16ba10328 tid=32739
+[tls] guest pthread start entry=0x16ba10328 tid=32738
+[tls] guest pthread start entry=0x16ba10328 tid=32740
+[tls] guest pthread start entry=0x16ba10328 tid=32741
+[tls] guest pthread start entry=0x16ba10328 tid=32744
+[tls] guest pthread start entry=0x16ba10328 tid=32743
+[tls] guest pthread start entry=0x16ba10328 tid=32745
+[tls] guest pthread start entry=0x16ba10328 tid=32746
+[tls] guest pthread start entry=0x16ba10328 tid=32747
+[tls] guest pthread start entry=0x16ba10328 tid=32748
+[tls] guest pthread start entry=0x16ba10328 tid=32749
+[tls] guest pthread start entry=0x16ba10328 tid=32750
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32752
+[tls] guest pthread start entry=0x16ba10328 tid=32751
+[tls] guest pthread start entry=0x16ba10328 tid=32754
+[tls] guest pthread start entry=0x16ba10328 tid=32753
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F2ed9bc9aff31d854-keepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32757
+[tls] guest pthread start entry=0x16ba10328 tid=32756
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F87cef5b41530a0a9-flat7.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32759
+[tls] guest pthread start entry=0x16ba10328 tid=32758
+[tls] guest pthread start entry=0x16ba10328 tid=32760
+[tls] guest pthread start entry=0x16ba10328 tid=32761
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F53fa79f08ddbc7ef-keepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32763
+[tls] guest pthread start entry=0x16ba10328 tid=32762
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%282%29.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32766
+[tls] guest pthread start entry=0x16ba10328 tid=32765
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass.kdbx
+[tls] guest pthread start entry=0x16ba10328 tid=32768
+[tls] guest pthread start entry=0x16ba10328 tid=32767
+[tls] guest pthread start entry=0x16ba10328 tid=32770
+[tls] guest pthread start entry=0x16ba10328 tid=32771
+[tls] guest pthread start entry=0x16ba10328 tid=32774
+[tls] guest pthread start entry=0x16ba10328 tid=32773
+[W/BaseTransientBottomBar] Unable to update margins because original view margins are not set
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[tls] guest pthread start entry=0x16ba10328 tid=32777
+[tls] guest pthread start entry=0x16ba10328 tid=32776
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fkeepass%20%281%29.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Ff852c21708d7cfcf-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fbe8b982a8f816d7a-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fb5c8a4b61259121b-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2F45468a77a6b9f94b-keepass.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Fe83cfbfa8fa18f45-nested1.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fnested1.kdbx
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3AMusic
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3APictures
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3ADownload
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3AAndroid
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[D/UriUtil] Release write permission : content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[D/UriUtil] Release read permission content://com.android.externalstorage.documents/tree/primary%3ADocuments
+[tls] guest pthread start entry=0x16ba10328 tid=32779
+[tls] guest pthread start entry=0x16ba10328 tid=32778
+[tls] guest pthread start entry=0x16ba10328 tid=32781
+[tls] guest pthread start entry=0x16ba10328 tid=32780
+[tls] guest pthread start entry=0x16ba10328 tid=32783
+[tls] guest pthread start entry=0x16ba10328 tid=32782
+[tls] guest pthread start entry=0x16ba10328 tid=32785
+[tls] guest pthread start entry=0x16ba10328 tid=32784
+[mach-exc] type=1 code=(0x1,0x2d) pc=0x0 tport=58003 so=None
+[segv-in sig90]
+[segv-heal]
+[tls] guest pthread start entry=0x16ba10328 tid=32788
+[tls] guest pthread start entry=0x16ba10328 tid=32789
+[W/BaseTransientBottomBar] Unable to update margins because original view margins are not set
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Stop retrieving database key... 1944 ms
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Start decrypting database content...
+[D/com.kunzisoft.keepass.database.file.input.DatabaseInput] Stop retrieving database content... 110 ms
+[D/UriUtil] Check URI permission : content://com.android.externalstorage.documents/document/primary%3A.ovelo-picked%2Faabbccdd11223344-nested1.kdbx
+[actdbg] startActivity fired action=None comp=Some(Ref(59043))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/GroupActivity;
+[actdbg] startActivity fired action=None comp=Some(Ref(59043))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/GroupActivity;
+[actdbg] startActivity fired action=None comp=Some(Ref(59043))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/GroupActivity;
+[actdbg] startActivity fired action=None comp=Some(Ref(59043))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/GroupActivity;
+activity Lcom/kunzisoft/keepass/activities/GroupActivity; (started)
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+callback onCreate (dex)
+callback onPostCreate (dex)
+callback onStart (dex)
+[D/TimeoutHelper] Record app timeout
+[D/TimeoutHelper] TimeoutHelper start
+callback onResume (dex)
+callback onPostResume (dex)
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[actdbg] content-resolve activity=58698 root=h55160 keys=[36478, 247, 50903, 64765, 65314, 58698]
+[inputdbg] waitidle held 6554ms
+[inputdbg] tapview-match h57141 Landroid/widget/RelativeLayout; frame=8,8,352,56 center=(180, 160)
+[inputdbg] clickview h57141 Landroid/widget/RelativeLayout;
+[inputdbg] clickview "Sub" fired
+[inputdbg] waitidle held 2517ms
+[inputdbg] tapview-match h49609 Landroidx/constraintlayout/widget/ConstraintLayout; frame=8,8,352,56 center=(180, 160)
+[inputdbg] clickview h49609 Landroidx/constraintlayout/widget/ConstraintLayout;
+[actdbg] startActivityForResult fired action=None comp=Some(Ref(48945))
+[actdbg]   pending launch -> Lcom/kunzisoft/keepass/activities/EntryActivity;
+[inputdbg] clickview "NestedEntry" fired
+activity Lcom/kunzisoft/keepass/activities/EntryActivity; (started)
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+callback onCreate (dex)
+callback onPostCreate (dex)
+callback onStart crashed: DEX_UNSUPPORTED [dex_exec] dexrt.exception.uncaught: Ljava/lang/NullPointerException;: null receiver calling Landroidx/fragment/app/FragmentManagerViewModel;.setIsStateSaved(Z)V arg=Ref(0) in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V in Landroidx/fragment/app/Fragment;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentController;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentActivity;.onStart()V in Landroidx/appcompat/app/AppCompatActivity;.onStart()V thrown in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V <- Landroidx/fragment/app/Fragment;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentController;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentActivity;.onStart()V <- Landroidx/appcompat/app/AppCompatActivity;.onStart()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.park()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.tryPark()V <- Lcom/kunzisoft/keepass/database/element/Database$$ExternalSyntheticLambda7;.invoke(Ljava/lang/Object;)Ljava/lang/Object; <- Lcom/kunzisoft/keepass/database/element/Database;.readDatabaseStream(Ljava/io/InputStream;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V <- ...; stubs: Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/animation/ObjectAnimator;.setAutoCancel(Z)V, Ljavax/crypto/KeyGenerator;.getInstance(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;, Ljavax/crypto/KeyGenerator;.generateKey()Ljavax/crypto/SecretKey;, Landroid/view/accessibility/AccessibilityManager;.getRecommendedTimeoutMillis(II)I, Landroid/view/accessibility/AccessibilityManager;.getRecommendedTimeoutMillis(II)I, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;
+callback onStart (framework)
+[D/TimeoutHelper] Record app timeout
+[D/TimeoutHelper] TimeoutHelper start
+callback onResume crashed: DEX_UNSUPPORTED [dex_exec] dexrt.exception.uncaught: Ljava/lang/NullPointerException;: null receiver calling Landroidx/fragment/app/FragmentManagerViewModel;.setIsStateSaved(Z)V arg=Ref(0) in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V in Landroidx/fragment/app/Fragment;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentController;.noteStateNotSaved()V in Landroidx/fragment/app/FragmentActivity;.onResume()V in Lcom/kunzisoft/keepass/activities/stylish/StylishActivity;.onResume()V in Lcom/kunzisoft/keepass/activities/legacy/DatabaseActivity;.onResume()V in Lcom/kunzisoft/keepass/activities/legacy/DatabaseModeActivity;.onResume()V in Lcom/kunzisoft/keepass/activities/legacy/DatabaseLockActivity;.onResume()V in Lcom/kunzisoft/keepass/activities/EntryActivity;.onResume()V thrown in Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V <- Landroidx/fragment/app/Fragment;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentManager;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentController;.noteStateNotSaved()V <- Landroidx/fragment/app/FragmentActivity;.onResume()V <- Lcom/kunzisoft/keepass/activities/stylish/StylishActivity;.onResume()V <- Lcom/kunzisoft/keepass/activities/legacy/DatabaseActivity;.onResume()V <- Lcom/kunzisoft/keepass/activities/legacy/DatabaseModeActivity;.onResume()V <- Lcom/kunzisoft/keepass/activities/legacy/DatabaseLockActivity;.onResume()V <- Lcom/kunzisoft/keepass/activities/EntryActivity;.onResume()V <- Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;.park()V <- ...; stubs: Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/animation/ObjectAnimator;.setAutoCancel(Z)V, Ljavax/crypto/KeyGenerator;.getInstance(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;, Ljavax/crypto/KeyGenerator;.generateKey()Ljavax/crypto/SecretKey;, Landroid/view/accessibility/AccessibilityManager;.getRecommendedTimeoutMillis(II)I, Landroid/view/accessibility/AccessibilityManager;.getRecommendedTimeoutMillis(II)I, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;, Landroid/graphics/drawable/Drawable;.getOpticalInsets()Landroid/graphics/Insets;
+callback onResume (framework)
+callback onPostResume (dex)
+[D/ViewUtils] Could not find method makeOptionalFitsSystemWindows. Oh well...
+[actdbg] content-resolve activity=48920 root=h48490 keys=[247, 64765, 65314, 58698, 48920, 5909, 36478, 50903]
+[treedbg] === tree root h48490 ===
+[treedbg]h48490 Landroidx/appcompat/widget/FitWindowsLinearLayout; vis=1 frame=Some((0, 0, 360, 640)) text=None bg=None
+[treedbg] h48488 Landroidx/appcompat/widget/ViewStubCompat; vis=0 frame=None text=None bg=None
+[treedbg] h48483 Landroidx/appcompat/widget/ContentFrameLayout; vis=1 frame=Some((0, 0, 360, 640)) text=None bg=None
+[treedbg]  h48465 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 360, 640)) text=None bg=Some(-1706268)
+[treedbg]   h48463 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=Some((0, 0, 360, 640)) text=None bg=None
+[treedbg]    h48391 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=None text=None bg=None
+[treedbg]     h48350 Lcom/google/android/material/appbar/AppBarLayout; vis=1 frame=None text=None bg=None
+[treedbg]      h48269 Lcom/google/android/material/appbar/CollapsingToolbarLayout; vis=1 frame=None text=None bg=Some(-1706268)
+[treedbg]       h48143 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]        h48138 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]        h48126 Landroidx/recyclerview/widget/RecyclerView; vis=0 frame=None text=None bg=None
+[treedbg]       h48044 Lcom/google/android/material/appbar/MaterialToolbar; vis=1 frame=None text=None bg=Some(16777215)
+[treedbg]        h48025 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]        h48012 Landroidx/appcompat/widget/AppCompatImageView; vis=1 frame=None text=None bg=None
+[treedbg]        h44860 Landroidx/appcompat/widget/ActionMenuView; vis=1 frame=None text=None bg=None
+[treedbg]        h45582 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("NestedEntry") bg=None
+[treedbg]       h47941 Lcom/google/android/material/progressindicator/LinearProgressIndicator; vis=0 frame=None text=None bg=None
+[treedbg]     h47870 Landroidx/core/widget/NestedScrollView; vis=1 frame=None text=None bg=None
+[treedbg]      h47850 Landroidx/constraintlayout/widget/ConstraintLayout; vis=1 frame=None text=None bg=None
+[treedbg]       h47778 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None text=Some("History") bg=Some(-689152)
+[treedbg]       h47721 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=None text=None bg=None
+[treedbg]        h47621 Landroid/widget/FrameLayout; vis=1 frame=None text=None bg=None
+[treedbg]         h47619 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]          h47612 Lcom/kunzisoft/keepass/view/TemplateView; vis=1 frame=None text=None bg=None
+[treedbg]           h47604 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]            h47602 Landroidx/cardview/widget/CardView; vis=0 frame=None text=None bg=None
+[treedbg]             h47587 Landroid/widget/FrameLayout; vis=1 frame=None text=None bg=None
+[treedbg]              h47583 Landroid/view/View; vis=1 frame=None text=None bg=Some(-291840)
+[treedbg]              h47579 Landroid/view/View; vis=1 frame=None text=None bg=Some(-291840)
+[treedbg]              h47576 Landroid/widget/ImageView; vis=1 frame=None text=None bg=None
+[treedbg]              h47573 Landroid/widget/ImageView; vis=1 frame=None text=None bg=None
+[treedbg]              h47570 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]               h47567 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]               h47552 Landroid/widget/FrameLayout; vis=1 frame=None text=None bg=None
+[treedbg]                h44052 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                 h43920 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                 h43955 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None text=None bg=Some(-1)
+[treedbg]                 h44010 Landroid/widget/RelativeLayout; vis=1 frame=None text=None bg=None
+[treedbg]                 h44051 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Title") bg=None
+[treedbg]                 h43998 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("") bg=None
+[treedbg]            h47549 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]             h43799 Lcom/kunzisoft/keepass/view/SectionView; vis=1 frame=None text=None bg=None
+[treedbg]              h43787 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]               h43761 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                h43630 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                h43665 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None text=None bg=Some(-1)
+[treedbg]                h43719 Landroid/widget/RelativeLayout; vis=1 frame=None text=None bg=None
+[treedbg]                h43760 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Username") bg=None
+[treedbg]                h43707 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("") bg=None
+[treedbg]               h42653 Lcom/kunzisoft/keepass/view/PasswordTextFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                h42421 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                h42453 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                h42603 Landroid/widget/RelativeLayout; vis=1 frame=None text=None bg=None
+[treedbg]                h42652 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Password  [icon]") bg=None
+[treedbg]                h42591 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("") bg=None
+[treedbg]               h42193 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                h42052 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                h42086 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None text=None bg=Some(-1)
+[treedbg]                h42147 Landroid/widget/RelativeLayout; vis=1 frame=None text=None bg=None
+[treedbg]                h42192 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("URL") bg=None
+[treedbg]                h42135 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("") bg=None
+[treedbg]               h41962 Lcom/kunzisoft/keepass/view/DateTimeFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                h41959 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]                 h41957 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Expires") bg=None
+[treedbg]                 h41906 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]                  h41901 Landroidx/appcompat/widget/AppCompatImageView; vis=0 frame=None text=None bg=None
+[treedbg]                  h41880 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Never") bg=None
+[treedbg]               h41788 Lcom/kunzisoft/keepass/view/TextFieldView; vis=1 frame=None text=None bg=None
+[treedbg]                h41498 Landroidx/appcompat/widget/AppCompatImageButton; vis=1 frame=None text=None bg=Some(-1)
+[treedbg]                h41607 Landroidx/appcompat/widget/AppCompatImageButton; vis=0 frame=None text=None bg=Some(-1)
+[treedbg]                h41705 Landroid/widget/RelativeLayout; vis=1 frame=None text=None bg=None
+[treedbg]                h41786 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Notes") bg=None
+[treedbg]                h41683 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("") bg=None
+[treedbg]            h47546 Lcom/kunzisoft/keepass/view/SectionView; vis=0 frame=None text=None bg=None
+[treedbg]             h47534 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]            h47524 Lcom/kunzisoft/keepass/view/SectionView; vis=0 frame=None text=None bg=None
+[treedbg]             h47512 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]          h47492 Landroidx/cardview/widget/CardView; vis=0 frame=None text=None bg=None
+[treedbg]           h47478 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]            h47474 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Attachments") bg=None
+[treedbg]            h47441 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=None text=None bg=None
+[treedbg]         h47375 Landroid/widget/LinearLayout; vis=0 frame=None text=None bg=None
+[treedbg]          h47372 Landroidx/cardview/widget/CardView; vis=0 frame=None text=None bg=None
+[treedbg]           h47357 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]            h47353 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("UUID") bg=None
+[treedbg]            h47320 Landroid/widget/HorizontalScrollView; vis=1 frame=None text=None bg=None
+[treedbg]             h47317 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("F611CF5CF0B011F1") bg=None
+[treedbg]          h47284 Landroidx/cardview/widget/CardView; vis=1 frame=None text=None bg=None
+[treedbg]           h47270 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]            h47266 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Created") bg=None
+[treedbg]            h47233 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("2026-12-05 05:37") bg=None
+[treedbg]            h47201 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Modified") bg=None
+[treedbg]            h47169 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("2026-12-05 05:37") bg=None
+[treedbg]            h47137 Landroidx/appcompat/widget/AppCompatTextView; vis=0 frame=None text=Some("Accessed") bg=None
+[treedbg]          h47104 Landroidx/fragment/app/FragmentContainerView; vis=1 frame=None text=None bg=None
+[treedbg]           h47013 Landroidx/cardview/widget/CardView; vis=0 frame=None text=None bg=None
+[treedbg]            h47000 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]             h46996 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("History") bg=None
+[treedbg]             h46962 Landroid/widget/LinearLayout; vis=1 frame=None text=None bg=None
+[treedbg]              h46959 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Modified") bg=None
+[treedbg]              h46926 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Title") bg=None
+[treedbg]              h46891 Landroidx/appcompat/widget/AppCompatTextView; vis=1 frame=None text=Some("Username") bg=None
+[treedbg]             h46859 Landroidx/recyclerview/widget/RecyclerView; vis=1 frame=None text=None bg=None
+[treedbg]     h46345 Lcom/google/android/material/tabs/TabLayout; vis=1 frame=None text=None bg=Some(520093696)
+[treedbg]      h46339 Lcom/google/android/material/tabs/TabLayout$SlidingTabIndicator; vis=1 frame=None text=None bg=None
+[treedbg]       h46155 Lcom/google/android/material/tabs/TabLayout$TabView; vis=1 frame=None text=None bg=None
+[treedbg]        h46144 Landroid/widget/ImageView; vis=1 frame=Some((78, 0, 102, 24)) text=None bg=None
+[treedbg]        h46139 Landroid/widget/TextView; vis=0 frame=None text=Some("") bg=None
+[treedbg]       h46090 Lcom/google/android/material/tabs/TabLayout$TabView; vis=1 frame=None text=None bg=None
+[treedbg]        h46079 Landroid/widget/ImageView; vis=1 frame=Some((78, 0, 102, 24)) text=None bg=None
+[treedbg]        h46074 Landroid/widget/TextView; vis=0 frame=None text=Some("") bg=None
+[treedbg]      h46175 Lcom/google/android/material/tabs/TabItem; vis=1 frame=None text=None bg=None
+[treedbg]      h46110 Lcom/google/android/material/tabs/TabItem; vis=1 frame=None text=None bg=None
+[treedbg]     h46052 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=None text=None bg=Some(-12345273)
+[treedbg]    h45883 Landroid/widget/FrameLayout; vis=1 frame=Some((0, 0, 6, 30)) text=None bg=None
+[treedbg]     h45857 Lcom/google/android/material/floatingactionbutton/FloatingActionButton; vis=1 frame=Some((-6, 0, 6, 37)) text=None bg=Some(-689152)
+[treedbg]    h45685 Landroid/widget/ProgressBar; vis=0 frame=Some((0, 0, 360, 640)) text=None bg=None
+[treedbg]    h45659 Landroid/widget/TextView; vis=0 frame=None text=Some("Screenshot mode") bg=Some(-8170240)
+[treedbg]    h45633 Landroidx/coordinatorlayout/widget/CoordinatorLayout; vis=1 frame=Some((0, 0, 360, 640)) text=None bg=None
+[treedbg] h4968 Landroid/widget/LinearLayout; vis=1 frame=Some((6, 20, 354, 82)) text=None bg=Some(0)
+[treedbg]  h4967 Landroid/widget/LinearLayout; vis=1 frame=Some((6, 20, 354, 82)) text=None bg=Some(-299884512)
+[treedbg]   h4964 Landroid/widget/TextView; vis=1 frame=Some((12, 8, 336, 28)) text=Some("Passwords (V2 - ") bg=None
+[treedbg]   h4961 Landroid/widget/TextView; vis=1 frame=Some((12, 30, 336, 52)) text=Some("Lock") bg=None

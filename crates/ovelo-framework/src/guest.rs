@@ -2985,6 +2985,10 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         }
     }
     if dbg_flag("OVELO_MEASDBG") { eprintln!("[measdbg] layout-pass frame{frame}"); }
+    if dbg_flag("OVELO_MEASDBG") {
+        let r = vm.activity_content(activity);
+        eprintln!("[measdbg] pass-activity={activity} content={r:?} cur={}", vm.current_activity());
+    }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
