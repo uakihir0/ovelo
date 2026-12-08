@@ -1,0 +1,3 @@
+fossify.paint renders: toolbar icons (fill/eraser/pen), green color swatch,
+white canvas, brush-size slider. Layout partially scattered (fossify family
+content-positioning issue) but meaningful UI. First verification of this app.
