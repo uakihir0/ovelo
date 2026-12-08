@@ -2349,3 +2349,15 @@ duplicate is not a rendering bug at all but the CTL measure collapse
 mispositioning real content. NEXT: verify by tracing h67147944's parent
 chain absolute offsets in a fresh dump (walk up the treedbg indentation),
 then fix the CTL measure leaf — which also covers queue item 5.
+
+### cont.762 — title row chain mapped
+h67147944 sits inside TextFieldView h67148115 → FrameLayout h134266492 —
+properly nested in entry content, NOT a stray. BUT the capture shows NO
+Title row above Username in the content area while the title text overlaps
+the toolbar — meaning the content rows ARE collapsed upward (the whole
+content column is compressed to the top — consistent with the visible
+layout: Username starts at y~130 immediately under the toolbar with no
+Title row above it). So the title overlap = the title row drawing in the
+toolbar region because the NestedScrollView content is mispositioned/
+collapsed upward — CTL measure family confirmed as the leaf. Resume:
+measure audit of the entry content column top offsets.
