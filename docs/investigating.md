@@ -1601,3 +1601,36 @@ cont.721 (2026-12-08): IMPORTANT CORRECTION to cont.720 — re-read of cont.642/
 cont.722 (2026-12-08): RECENTS POPULATION ROOT CAUSE NARROWED to the coroutine collection chain. kp725 (EXDBG+LCDBG): lifecycle progression is CORRECT — LifecycleRegistry reaches STARTED(3)/RESUMED(4) states with full event sequence ON_CREATE(0)/ON_START(1)/ON_RESUME(2) per 5 lifecycle objects; repeatOnLifecycle enters 30x and exits 30x (suspension exits, not completion). BUT databaseFilesLoaded StateFlow is NEVER accessed and replaceAllDatabaseFileHistoryList never fires — the repeatOnLifecycle BLOCK never executes. So the break is inside the coroutine resumption machinery: the continuation suspended inside repeatOnLifecycle never resumes when the lifecycle reaches STARTED, OR the viewModelScope emission side never runs. drain_runnables(64) pumps per tick in the main loop — the pump exists; suspect posted continuations are dropped, miskeyed, or the dispatcher posts never reach the pump. This is the same machinery family that gates entry-value population (same repeatOnLifecycle pattern in EntryActivity line 246) — ONE FIX should unlock recents rendering, the unlock flow, entry values, and broad coroutine-driven app behavior — highest-value target in the project. NEXT: examine how kotlinx coroutines' main dispatcher posts reach ovelo's runnable queue — Handler/Looper post→drain path for continuation resumes; check whether lifecycle observer registration inside repeatOnLifecycle even happens (addObserver evidence); consider EXDBG filter on LifecycleRegistry.addObserver + the kotlinx StateFlow collect machinery.
 
 cont.723 (2026-12-08): coroutine resumption break pinpointed one level deeper (kp726 EXDBG=addObserver,onStateChanged,databaseFilesLoaded): (1) observer REGISTRATION works — the repeatOnLifecycle internal observer (RepeatOnLifecycleKt$repeatOnLifecycle$3$1$1$1#1442) successfully addObserver's onto LifecycleRegistry#265; (2) observer DISPATCH works for startup-time observers — DefaultLifecycleObserverAdapter x12, OnBackPressedDispatcher x6, ComponentActivity$3/$4, SavedStateRegistry etc all receive onStateChanged; (3) the repeatOnLifecycle observer NEVER receives a single onStateChanged despite being registered before/while events dispatch around it — onStateChanged entries for ComponentActivity$3/$4 appear within 15 lines after its registration, but none for it. Since the activity registry (#265) already advanced before/at registration, the observer depends on addObserver's catch-up event synthesis — that synthesis apparently never delivers to it. Suspects: (a) ObserverWithState.dispatchEvent or Lifecycling wrapping breaks for this observer class (anon class implementing LifecycleEventObserver — possibly an interface-dispatch or class-resolution failure swallowed in dex), (b) the state comparison loop never advances for it. NEXT WINDOW: EXDBG filter ObserverWithState,Lifecycling to watch the wrap+dispatch of the catch-up; if wrapping is broken, examine how Lifecycling.lifecycleEventObserver resolves the observer type (uses Class.isInstance checks or callbacks cache — reflection-sensitive). kp726 probe may still hold further evidence — grep for ObserverWithState hits.
+
+## cont.724 — enum equals root cause FOUND and FIXED (resolution → dispatch design flaw)
+
+kp727 smoking gun: `ObserverWithState.dispatchEvent` exits ERR with
+`dexrt.invoke.unresolved: Landroidx/lifecycle/Lifecycle$Event;.equals(Ljava/lang/Object;)Z`
+inside `ActivityResultRegistry$1.onStateChanged`. Traced the full mechanism:
+
+- The universal identity-equals fallback in jdk/mod.rs is GUARDED by
+  `dex_instance_equals_defers` — which deferred EVERY dex instance's
+  equals to dex dispatch, on the documented assumption that "when no
+  override exists resolution fails and the unhandled stub yields false".
+- That assumption is false: resolution of a host-inherited method
+  (java.lang.Enum's `final equals` never exists in dex) walks the dex-only
+  superclass chain, hits `java.lang.Enum` (no dex def), and the invoke
+  ERRORS with dexrt.invoke.unresolved instead of yielding false.
+- androidx observers compare `Lifecycle.Event` values with equals inside
+  onStateChanged — the throw propagated out of dispatchEvent, killing the
+  observer catch-up inside LifecycleRegistry.addObserver. The
+  repeatOnLifecycle observer therefore never received a single event,
+  its block never executed, and every coroutine-collected data flow
+  (keepassdx recents, entry values) silently never populated. ONE fix
+  should unblock the entire verification pipeline.
+
+FIX (pushed bd497dc8): defer only when the dex chain actually DECLARES
+an equals override (`vm.has_dex_virtual(a, "equals", ["Ljava/lang/Object;"])`);
+otherwise fall to the universal identity arm. Regression test
+`equals_on_dex_instances_without_an_override_is_identity_not_error` —
+340/340 pass. Note: an inverted-negation first draft was caught and fixed
+before commit; the shipped logic defers ONLY with an override present.
+
+VERIFICATION: kp728 probe (OVELO_EXDBG=Lifecycle,repeatOnLifecycle,
+databaseFiles + EXEXIT + kpscript5, timeout 420) — check for zero
+Lifecycle$Event unresolved errors, collect firing >0, recents rendering.
