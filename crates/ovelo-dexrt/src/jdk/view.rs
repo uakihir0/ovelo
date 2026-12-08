@@ -11861,6 +11861,9 @@ fn measure_child(
         return;
     }
     vm.measure_active.push(child);
+    if crate::dbg_flag("OVELO_MEASDBG") && (ws as u32 & 0xC000_0000) == 0x4000_0000 {
+        eprintln!("[measdbg] MC-EXACT h{child} spec={ws:#x},{hs:#x} lpw={lp_w} lph={lp_h}");
+    }
     if let Err(e) = vm.call_virtual(child, "measure", &[V::I32(ws), V::I32(hs)]) {
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] measureChild h{child} err {e}");
@@ -14054,6 +14057,9 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
             } else {
                 wrap_spec(rh, dh)
             };
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                eprintln!("[measdbg] RELREM h{ch} spec={ws:#x},{hs:#x} rw={rw} rh={rh} kw={} kh={} dw={dw} dh={dh}", k.w, k.h);
+            }
             let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
         }
         if crate::dbg_flag("OVELO_VIEWDBG") {
