@@ -7293,6 +7293,24 @@ pub(crate) fn call(
                     "[measdbg] measure h{this} {} spec={ws:#x},{hs:#x}",
                     crate::jdk::class_of(vm, V::Ref(this))
                 );
+                // Corruption-measure tracer: a host RelativeLayout/ImageButton
+                // receiving an EXACTLY spec while its lp is wrap — the
+                // entry-row inflation issuer (cont.704). Capture the issuer.
+                let cd = crate::jdk::class_of(vm, V::Ref(this));
+                if (cd.contains("RelativeLayout") || cd.contains("ImageButton"))
+                    && ws as u32 & 0xC000_0000 == 0x4000_0000
+                    && ws & 0x3FFF_FFFF > 100
+                {
+                    let lpw = match pseudo_get(vm, this, P_LP) {
+                        Some(V::Ref(lp)) if lp != 0 => lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
+                        _ => -2,
+                    };
+                    if lpw == -2 {
+                        let bt = std::backtrace::Backtrace::force_capture().to_string();
+                        let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).take(14).collect();
+                        eprintln!("[measdbg] EXACTWRAP h{this} spec={ws:#x},{hs:#x} frames:{}", frames.join(" | ").chars().take(900).collect::<String>());
+                    }
+                }
             }
             // EXPERIMENT (env-gated): compose owners measured wrap-content
             // collapse to a small deterministic height even when the
