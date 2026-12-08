@@ -4635,3 +4635,55 @@ handles off) at 15:03. If the sync completes in ~35min wall, generational
 handles are implicated and the wraparound/perf mechanism needs fixing; if it
 also stalls, the reflection-fix window is implicated instead.
 
+## cont.602 — F-Droid sync starvation root cause: equals content-comparison recursion (2026-12-08, RESOLVED)
+
+The multi-week "parse never finishes" investigation (cont.567-601) turned out
+to be misattributed: the parse was never the bottleneck. Definitive evidence
+chain:
+
+1. Probes showed 100% cpu with zero network activity (net_in stuck at a few
+   hundred bytes — the sync never even STARTED downloading), zero key
+   consumption in the lexer traces, and monotonic memory growth.
+2. OVELO_TRACE_THROW revealed the truth: thousands of StackOverflowError per
+   second in an endless catch-retry loop inside the compose runtime —
+   the heap growth was exception garbage, not the parse object graph.
+3. Raising the depth cap 1024→16384 (compose chains legitimately exceed 1024)
+   cut the overflow rate ~75x but the loop persisted — pointing at genuine
+   recursion rather than a shallow cap.
+4. OVELO_SOFDBG (new: dumps the live frame chain at depth overflow) captured
+   the repeating unit, innermost-first:
+   findIndex <- put <- recordRead <- recordReadOf <- recompose-lambda
+   <- readable <- getReadable <- SnapshotStateList.getSize
+   <- SnapshotStateList.size <- Intrinsics.areEqual <- (cycle)
+5. Dex ground truth (androguard): SnapshotStateList extends java.lang.Object
+   DIRECTLY and implements java.util.List — no equals/hashCode overrides, so
+   real Java gives it Object identity semantics. Yet areEqual in the VM
+   reached SnapshotStateList.size — impossible under correct dispatch.
+6. Root cause: the universal-equals fallback in jdk/mod.rs content-compared
+   ANY dex instance whose hierarchy implements java.util.List (via virtual
+   size()/get(i)) when no dex equals override exists. That rule is only valid
+   for descendants of java.util.AbstractList (whose inherited equals IS the
+   content-comparing one). For direct List implementors like
+   SnapshotStateList, Java uses Object identity — and content-comparing them
+   reads compose snapshot state, which records a composition read inside the
+   observation map's own key probing: infinite mutual recursion.
+7. THE STARVATION: the VM schedules worker coroutines cooperatively — the
+   spinning recompose coroutine never yielded, so the sync workers never ran
+   at all. No download, no parse, no write — for hours — while the UI thread
+   burned 100% cpu throwing exceptions.
+
+Fix (commit 4db7d85): content comparison now applies only to instances whose
+SUPERCLASS chain passes through java.util.AbstractList/AbstractSequentialList
+(new dex_instance_extends_abstract_coll; direct-interface implementors defer
+to normal dex resolution, which reaches Object identity). Verification:
+zero StackOverflowError in the same startup window that previously produced
+tens of thousands, and the index write phase began within ~4 minutes —
+fdroid_db growing steadily past 100MB. The depth cap raise to 16384 stays:
+legitimate compose chains exceed 1024 frames even without recursion, and the
+coroutine stacks (64MiB) / main stack (512MiB) have ample room.
+
+Blast radius: every compose app using snapshot state lists hit this loop to
+some degree — plausibly part of the WHITE-BLANK compose leaf (chompass,
+felicity, aegis already render but may have been partially starved too).
+Re-verification of the compose suite follows.
+
