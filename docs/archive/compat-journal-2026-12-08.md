@@ -18384,3 +18384,25 @@ dexrt 330 (+1): Layout getOffsetForHorizontal/getPrimaryHorizontal now
 walk real measured per-glyph advances instead of the uniform size*0.55
 approximation (failing-first test: narrow/wide glyph discrimination) —
 probe-exposed defect independent of the leaf.
+
+## cont.694 — smoking gun: tap chain breaks before the selection write
+
+Static caller analysis (dex invoke-scan of TextLayoutResultProxy
+.getOffsetForPosition-3MmeM6k, method idx 0x380f — 10 invoke sites)
+identifies the tap-caret chain at code offset 0x29f53a:
+getOffsetForPosition → OffsetMapping.transformedToOriginal →
+TextRangeKt.TextRange → TextFieldValue.copy-3r_uNRQ$default →
+CoreTextFieldKt$$ExternalSyntheticLambda1.invoke (the value-update
+lambda). Other sites are drag-position tracking for selection.
+
+Dynamic bisect evidence (sel-write probe): after the tap's mapping fires,
+the ONLY follow-up is setSelectionPreviewHighlightRange(0) — none of
+setSelectionStart/End/$ui_text fire with a mid-text value, while every
+keystroke produces the full triple pattern. The preview-reset is part of
+the press/drag machinery that runs synchronously on press-down; the tap
+resolution — which runs when the press coroutine completes after release
+— never executes. Leaf framing refined: the press coroutine's post-release
+continuation starves, so the tap never resolves and the caret-write chain
+never starts. Buttons corroborate: their click actions are dispatched from
+within the input-event processing itself, not dependent on the starved
+continuation.
