@@ -2399,3 +2399,10 @@ positioned collapsed title therefore likely traces to missing/incorrect
 scroll-state or inset propagation into the dex CTL logic rather than the
 layout pass itself. Resume: instrument the CTL layout inputs (scroll
 offset, expanded fraction) with EXDBG on the next probe cycle.
+
+### cont.766 — kp760 probe running
+EXDBG=CollapsingToolbarLayout,AppBarLayout + EXEXIT, kpscript12, log at
+/tmp/kp760-full.log — read which CTL/AppBar methods fire, their args and
+the scroll/expanded-state inputs when the window resumes. If dex CTL
+logic never runs measure/layout methods with real fractions, the input
+model gap is confirmed; if it runs with wrong values, trace them.
