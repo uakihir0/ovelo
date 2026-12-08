@@ -2962,3 +2962,24 @@ entry-screen buttons — read: does bgdbg resolution output show the ctor
 branch firing, and what does bg_image extraction yield. THEN: the fix
 may belong in ripple rasterization rest-state semantics rather than
 color resolution at all.
+
+### cont.806 — white-oval ripple fully decoded; fix direction set
+kp775 ctor-outcome evidence: buttons split in two — def_attr 0x7f0404f4
+(toolbarNavigationButtonStyle) resolves None (transparent, correct) and
+def_attr 0x7f040250 (=appcompat imageButtonStyle, 4x more frequent)
+resolves background reference 0x7f08007c — the res/9I.xml ripple: an
+OVAL shape with thin stroke + solid WHITE fill + small padding as
+content item (no mask id). This is the Material3 filled/tonal icon
+button look — real borderless buttons never carry it, meaning the
+activity theme 0x7f120146 resolution to the white-oval imageButtonStyle
+is suspect OR these buttons really are M3 filled buttons in some states.
+REGARDLESS: mining a ripple's content color into a solid widget
+background is wrong — real Android renders the ripple drawable, at rest
+mostly transparent for the dominant borderless case, and color-mining
+produces opaque white boxes neither faithful nor useful. FIX: in
+drawable_flat_color/color-mining, drawables whose xml root is `ripple`
+must yield None (transparent) — selectors keep their mining (legacy
+button backgrounds depend on it). Implement in vector.rs, regression
+test, verify with kp776 probe capture. NOTE: whether 0x7f120146 is the
+correct activity theme for EntryActivity remains unverified — if wrong,
+that's a separate leaf (theme attribution).

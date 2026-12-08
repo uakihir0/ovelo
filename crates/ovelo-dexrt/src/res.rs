@@ -1232,6 +1232,16 @@ mod chain_probe {
                     }
                 }
             }
+            // decode the white-oval ripple res/9I.xml fully — item ids matter
+            // (a mask item is not content!)
+            if let Some(d) = res.document(0x7f08007c) {
+                for el in d.iter() {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}(ns={:?})={:?}", a.name, a.ns, a.value)).collect();
+                    eprintln!("9I el d{} {} {:?}", el.depth, el.name, attrs);
+                }
+            }
+            // what is attr 0x7f040250 named?
+            eprintln!("attr 0x7f040250 name={:?}", res.entry_names.get(&0x7f040250).or(None));
             // full resolution as ctor_style_entry_themed would do: style_item parent-walk
             for st in [0x7f1203b9u32, 0x7f12044c] {
                 if let Some(ev) = res.style_item(st, 0x0101_00d4) {
