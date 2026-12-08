@@ -19505,3 +19505,25 @@ boot-census.sh (8 apps x 75s, MCOUNT+STUBDBG) completed; per-app logs mined:
   no surprise for a view-app boot.
 Next census unit (per cont.327): the tasks.org WorkManager/Room round-trip defect —
 reproduce with a targeted probe capturing SQLite insert/select traffic for work specs.
+
+## cont.796 — tasks.org WorkManager loop: SQL traffic characterized; invalidation-chain suspects narrowed
+
+OVELO_SQLDBG probe of the reschedule loop (/tmp/tasks-sql.log, 65s boot capture):
+- The loop traffic per iteration: `UPDATE workspec SET schedule_requested_at=? WHERE id=?`
+  (288x — the dominant churn), interleaved with stop sequences:
+  `UPDATE workspec SET stop_reason = CASE WHEN state=1 THEN 1 ELSE -256 END, state=5 WHERE id=?`
+  then `DELETE FROM workspec WHERE id=?` — the spec is deleted, yet the scheduler keeps
+  updating/rescheduling the same id, producing the "no longer in the DB" skips.
+- One full-row `UPDATE OR ABORT WorkSpec SET id=?,state=?,...` (Room @Update) hits a
+  just-deleted row — updates 0 rows in reality.
+- Room invalidation machinery IS present and partially active: CREATE TEMP TRIGGER
+  room_table_modification_trigger_workspec_INSERT/UPDATE/DELETE execute, and one
+  `INSERT OR IGNORE INTO room_table_modification_log VALUES(1, 0)` is visible —
+  evidence triggers fire at least once.
+- No repeating INSERTs — the loop is not re-enqueue driven; the scheduler reprocesses
+  in-memory ids whose rows are gone. Crisp suspects in order: (a) affected-row counts
+  from UPDATE/DELETE misreported so Room/WorkManager's dao believes writes landed,
+  (b) InvalidationTracker observer chain not delivering table-change notifications
+  to the scheduler's LiveData/query re-runs, (c) CASE-expression UPDATE semantics.
+- Impact is invisible to the user (canonical-sweep passes; background CPU burn only),
+  so this leaf is fidelity-grade, not blocker-grade.
