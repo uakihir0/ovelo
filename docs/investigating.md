@@ -1448,3 +1448,20 @@ unimplemented/incomplete. RESUME: WebView hit-forwarding — the tap
 should inject into the webview input pipeline (compare the
 javascript-eval / ovelo-html request drain path in cli main.rs ~3300).
 Same leaf likely covers other webview-ui apps.
+||||||| 0eaafa4b
+
+## cont.704 — EXACTLY spec sweep identified as the corruption measure
+
+kp706 MEASDBG_ALL evidence: entry-row containers first measure CORRECTLY
+with AT_MOST specs (0x80000128 = AT_MOST 296 — row inner minus margins),
+then a later sweep re-measures them with `spec=0x40000138,0x4000002c`
+(EXACTLY 312x44 — the row's own inner dims). The fallback then correctly
+honors EXACTLY and the preseed/clamp freeze 312x44 forever — the
+container inflates, value RIGHT_OF it lands off-screen. The sweep hits
+wrap buttons + containers but not with uniform width (some rows 332) —
+per-row inner dims. child_measure_spec can NOT produce EXACTLY for a
+wrap (-2) child, so the issuer bypasses it. kp707 probe instrumented:
+MC-EXACT tags any measure_child EXACTLY issue with the lp dims it read,
+RELREM tags the relative_layout_fallback remeasure with rw/rh/kw/dw —
+will pin the exact issuer. Buttons WITH alignParentRight measured
+correctly 24x24 and never got EXACTLY specs in the generic pass.
