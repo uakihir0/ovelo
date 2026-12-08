@@ -7354,7 +7354,7 @@ pub(crate) fn call(
             let mut dex_ran = false;
             if crate::dbg_flag("OVELO_MEASDBG") {
                 let cd = class_of(vm, V::Ref(this));
-                if cd.contains("ViewPager") {
+                if cd.contains("ViewPager") || std::env::var_os("OVELO_MEASDBG_ALL").is_some() {
                     eprintln!(
                         "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={} measw={} meash={}",
                         cd,

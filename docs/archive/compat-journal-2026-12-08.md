@@ -17645,3 +17645,23 @@ NOTE the AT_MOST-zero spec (`48 -> 0`) is a separate live defect —
 children measured with AT_MOST 0 get crushed — visible in the same
 evidence set, likely the measureChildWithMargins used-space accounting
 subtracting the full height for later siblings.
+
+### cont.609 — measure instability quantified: dex measure runs (has_dex=true, zero errors) but heights flap between 0 and full — never content-correct
+Final-pass measurements (/tmp/vr-all.log): TabLayout 360x576 (inflated),
+MyViewPager 360x0 (crushed!), RecorderFragment 360x0, cm2 120x576. The
+same classes oscillate between zero and full-height across passes —
+measure never converges. Since dex measure runs without errors, the
+instability is endogenous: containers measure children mid-pass,
+children flap, parents recompute — circular measure dependency never
+settles (the exact pathology OVELO_MEAS_SECOND_PASS was built to test —
+cont-era comment in guest.rs: "circular-measure-ordering convergence
+pass: dex layout math reads child dimensions mid-pass before they are
+final, collapsing rows"). NEXT CONCRETE EXPERIMENT (cheap, designed,
+not yet run): boot vr with OVELO_MEAS_SECOND_PASS=1 and compare the
+capture — if the convergence pass stabilizes heights, the leaf is
+measure-ordering convergence and the fix is making the second pass
+targeted/cheap rather than fixing individual measures. Also worth
+testing in the same run: whether memo/spec-cache key confusion
+contributes (spec cache keyed by spec pair — the AT_MOST-0 specs from
+the used-space accounting may poison later legitimate passes). Both
+experiments need only env vars + capture comparison — no new code.
