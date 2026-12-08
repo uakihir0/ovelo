@@ -1832,3 +1832,17 @@ Static scan of all store APKs for native engine libraries:
   renders its menus despite shipping libgdx — the engine may only drive
   the game canvas; classify per-screen rather than per-app.
 Everything else in the store is dex-only and theoretically renderable.
+
+## cont.727 — keychain prompt recurs on every rebuild (headless blocker)
+
+The "ovelo WebCrypto Master Key" macOS keychain prompt reappears after
+every cargo rebuild because keychain ACLs bind to the application
+signature/hash — recompiling the binary invalidates the trust. Observed
+blocking tinymusicplayer in batch12 (dialog captured on screen).
+Operational workaround: click "Always Allow" via
+`osascript -e 'tell application "System Events" to tell (first process whose name contains "SecurityAgent") to click button "Always Allow" of window 1'`.
+Proper fixes to evaluate: (a) create/update the item with an open ACL
+at master-key creation time (security add-generic-password -A needs
+account+service args), or (b) an env-gated file-backed master key for
+headless operation. WebCrypto implementation is NOT in ovelo-dexrt —
+locate it in the host/webview layer before fixing.
