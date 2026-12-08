@@ -567,6 +567,7 @@ const P_INPUT_TYPE: u32 = u32::MAX - 964;
 const P_SYSUI_VIS: u32 = u32::MAX - 965;
 const P_LONGCLICKABLE: u32 = u32::MAX - 966;
 const P_PAINT_FLAGS: u32 = u32::MAX - 967;
+const P_TYPEFACE: u32 = u32::MAX - 968;
 const P_DISPLAY_REF: u32 = u32::MAX - 983;
 const P_TEXT_COLORSL: u32 = u32::MAX - 984;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
@@ -6887,6 +6888,7 @@ pub(crate) fn call(
         "getPaintFlags" => Some(Some(V::I32(
             pseudo_get(vm, this, P_PAINT_FLAGS).map(i32v).unwrap_or(0),
         ))),
+        "getTypeface" => Some(Some(pseudo_get(vm, this, P_TYPEFACE).unwrap_or(V::Ref(0)))),
         "getImeOptions" => Some(Some(V::I32(
             pseudo_get(vm, this, P_IME_OPTIONS)
                 .map(i32v)
@@ -8509,6 +8511,11 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setTypeface" => {
+            pseudo_set(vm, this, P_TYPEFACE, args.get(1).copied().unwrap_or(V::Ref(0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationZ"
@@ -8544,7 +8551,6 @@ pub(crate) fn call(
         | "setTransitionName"
         | "setImportantForAccessibility"
         | "setAccessibilityLiveRegion"
-        | "setTypeface"
         | "setInputType"
         | "setError"
         | "setMovementMethod"
@@ -24219,6 +24225,49 @@ mod tests {
         let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
         let r = call(&mut vm, "Landroid/view/ViewGroup;", "drawChild", "(Landroid/graphics/Canvas;Landroid/view/View;J)Z", &[V::Ref(grp), V::Ref(0), V::Ref(child), V::I64(0)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(_))))), "drawChild answers a bool");
+    }
+
+    #[test]
+    fn textview_typeface_roundtrips_through_accessor() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let view = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let typeface = vm.alloc_host("Landroid/graphics/Typeface;", HostState::Empty);
+        let unset = call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getTypeface",
+            "()Landroid/graphics/Typeface;",
+            &[V::Ref(view)],
+        );
+        assert!(matches!(unset, Ok(Some(Some(V::Ref(0))))), "default typeface is null");
+        let set = call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "setTypeface",
+            "(Landroid/graphics/Typeface;)V",
+            &[V::Ref(view), V::Ref(typeface)],
+        );
+        assert!(matches!(set, Ok(Some(None))), "setTypeface handled as void");
+        let got = call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getTypeface",
+            "()Landroid/graphics/Typeface;",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(got, Ok(Some(Some(V::Ref(h)))) if h == typeface),
+            "getTypeface must return the object passed to setTypeface"
+        );
     }
 
     #[test]

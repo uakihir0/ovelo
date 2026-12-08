@@ -724,6 +724,18 @@ pub(crate) fn call(
         match name {
             // OkHttp's Platform requires exactly one default trust
             // manager — answer a single X509TrustManager placeholder.
+            "getInstance" => {
+                let factory = host(vm, "Ljavax/net/ssl/TrustManagerFactory;", HostState::Empty);
+                if let (V::Ref(h), Some(algorithm)) = (factory, args.first().copied()) {
+                    pseudo_set(vm, h, P_DATA, algorithm);
+                }
+                Some(Some(factory))
+            }
+            "init" => Some(None),
+            "getAlgorithm" => Some(Some(match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or_else(|| jstr(vm, "PKIX")),
+                _ => jstr(vm, "PKIX"),
+            })),
             "getTrustManagers" => {
                 let tm = host(vm, "Ljavax/net/ssl/X509TrustManager;", HostState::Empty);
                 Some(Some(arr(vm, "Ljavax/net/ssl/TrustManager;", vec![tm])))
@@ -13916,6 +13928,56 @@ mod crypto_tests {
                 ..
             }) => assert_eq!(buffer, b"aabb"),
             _ => panic!("cipher state missing"),
+        }
+    }
+
+    #[test]
+    fn trustmanagerfactory_instance_initializes_and_returns_manager() {
+        let mut vm = test_vm();
+        let class = "Ljavax/net/ssl/TrustManagerFactory;";
+        let algorithm = jstr(&mut vm, "PKIX");
+        let factory = call(
+            &mut vm,
+            class,
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;",
+            &[algorithm],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("factory instance");
+        assert!(matches!(factory, V::Ref(h) if h != 0), "factory must not be null");
+        assert!(matches!(
+            call(
+                &mut vm,
+                class,
+                "init",
+                "(Ljava/security/KeyStore;)V",
+                &[factory, V::Ref(0)],
+            ),
+            Ok(Some(None))
+        ));
+        let managers = call(
+            &mut vm,
+            class,
+            "getTrustManagers",
+            "()[Ljavax/net/ssl/TrustManager;",
+            &[factory],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("trust managers");
+        let V::Ref(managers_h) = managers else {
+            panic!("trust managers must be an array ref");
+        };
+        match vm.heap.get(managers_h) {
+            Some(Obj::Array { data, .. }) => {
+                assert_eq!(data.len(), 1);
+                assert!(matches!(data[0], V::Ref(h) if h != 0));
+            }
+            _ => panic!("trust manager array missing"),
         }
     }
 
