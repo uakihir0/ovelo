@@ -5524,3 +5524,46 @@ stable. KEY FINDINGS:
    (1000s timeout), capture at minutes 8/9/10 to see if the entry
    screen eventually materializes. If yes: verification budget is just
    long; correctness items proceed with 1000s probes.
+
+## cont.685 — REGRESSION SIGNAL: 1000s probe still empty green at minute 11
+
+kp692 (1000s, plain INPUTDBG): NestedEntry fired, but at minute ~11 the
+window is STILL the empty pale-green frame — yet kp686 PRE-debounce
+showed the entry screen with correct title + FABs within its budget.
+This is now the central paradox: either (a) the debounce broke some
+measure-pass path the entry screen depends on (e.g. a pass that only
+runs when dirty-gen advances while the gate holds it off, leaving
+layout_gen_done permanently stale and some dependent logic starved),
+or (b) kp686's success was timing luck and the empty frame is the true
+deterministic state (entry composition never completing regardless).
+DISCRIMINATING TEST (highest priority next window): rerun the EXACT
+pre-debounce binary path — git stash the debounce or gate it off with
+an env var (add OVELO_NO_DEBOUNCE escape hatch — small diff, main.rs
+measure_gate && !no_debounce) — and run identical kpscript5 probes
+side by side. If pre-debounce shows entry content and post-debounce
+doesn't, the gate is wrong; fix by keying the debounce to PASS COUNT
+per gen rather than wall-clock quiet (passes are the expensive unit).
+ALSO check: does the empty green mean the entry ACTIVITY content root
+never composes at all (TREEDBG the final state — is the tree entry
+structured or group structured)? The tree shape is cheaper evidence
+than pixels and survives capture timing issues.
+
+## cont.686 — TREEDBG probe kp693: massive tree volume, probe slowed
+
+TREEDBG=1 produces ~16k lines of tree dumps continuously (nav drawer
+tree visible: Passwords/V2-KDBX4.0/Settings/Merge — group activity
+nav structure CORRECT with real data). Probe is much slower under
+TREEDBG — at minute ~8 only just reached unlock click. KEY incidental
+evidence from the dump: ToolbarAction frame (0,0,360,67) vis=0, FABs
+have plausible frames ((292,72,360,146) 68x74 — sane sizes!), nav
+header texts render with real content. The group screen tree is
+structurally healthy. NEXT WINDOW: let kp693 finish (timeout 800s —
+probably insufficient under TREEDBG load; if incomplete, rerun with
+TREEDBG only AFTER script completion is impossible — instead capture
+tree at end via a final-state dump if one exists) — the decisive
+evidence needed: the tree shape AFTER NestedEntry fires — does an
+entry-activity tree (TextFieldView/ProtectedTextFieldView nodes)
+appear, and what are their frames/vis? grep the log for
+'ProtectedTextFieldView\|TextFieldView' in treedbg lines. ALSO:
+apkrun PR #227 all required checks GREEN but gh unauthenticated in
+this session — merge blocked, needs the other lane or user.

@@ -18302,3 +18302,11 @@ is wrong. PROBE (once gates free the window): OVELO_DRAINDBG +
 methdbg on delay/suspend shapes during hold reproduction — count
 coroutine_sleepers entries appearing during a long-press; zero means
 (a)/(b), nonzero means (c).
+
+### cont.636 — scroll-axis measure change REVERTED: it caused a canonical-sweep regression (notes hash changed consistently — deterministic rendering difference) while producing no vr improvement (pixel-identical); revert restored sweep 4/4 exact
+Lesson: the fallback measure semantics are load-bearing for established
+correct rendering in ways the vr investigation can't safely perturb —
+the scroll-axis UNSPECIFIED semantics are AOSP-correct in isolation but
+the existing chain depends on the bounded-spec behavior elsewhere.
+The vr deferral (cont.632) stands; the AOSP-alignment approach for vr
+needs a leaf-local fix, not a fallback-wide semantic change.
