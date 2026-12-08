@@ -611,7 +611,35 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             )))
         }
         "toString" => Some(Some(jstr(vm, &cs_text(vm, this)))),
-        "setSpan" | "removeSpan" => Some(None),
+        "setSpan" => {
+            // ReplacementSpans (ImageSpan et al.) draw a drawable in place
+            // of their covered text. We cannot rasterize the icon, but
+            // leaving the placeholder literal ("[icon]") on screen is
+            // worse — blank the range with same-length spaces so indices
+            // of sibling spans stay valid.
+            if let Some(V::Ref(span)) = args.get(1) {
+                let sc = class_of(vm, V::Ref(*span));
+                let replacement = sc.contains("ReplacementSpan")
+                    || sc.contains("ImageSpan")
+                    || sc.contains("DynamicDrawableSpan");
+                if replacement {
+                    let t = cs_text(vm, this);
+                    let mut units = ovelo_dex::utf16_units(&t);
+                    let (a, b) = (
+                        args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize,
+                        args.get(3).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize,
+                    );
+                    if a < b && b <= units.len() {
+                        for u in units.iter_mut().take(b).skip(a) {
+                            *u = b' ' as u16;
+                        }
+                        strbuf_write(vm, this, String::from_utf16_lossy(&units));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "removeSpan" => Some(None),
         "getSpans" => {
             // `getSpans(int, int, Class<T>)` — the array must be typed
             // `T[]`: an `Object[]` fails checkcast to `CharacterStyle[]`
@@ -1662,6 +1690,47 @@ mod tests {
         // clear empties
         let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "clear", "()V", &[V::Ref(h)]);
         assert_eq!(cs_text(&vm, h), "");
+    }
+
+    #[test]
+    fn set_span_blanks_image_span_placeholder_range() {
+        // ImageSpan draws a drawable over its covered text; KeePassDX uses
+        // a "[icon]" placeholder literal. We cannot rasterize the icon, but
+        // the literal must not render — the range is blanked with spaces,
+        // preserving UTF-16 indices for sibling spans.
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/text/style/ImageSpan;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sb = host(&mut vm, "Landroid/text/SpannableStringBuilder;", HostState::Empty);
+        let V::Ref(h) = sb else { panic!() };
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "<init>", "()V", &[V::Ref(h)]);
+        let q = jstr(&mut vm, "Password [icon]");
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "append", "(Ljava/lang/CharSequence;)Landroid/text/Editable;", &[V::Ref(h), q]);
+        let span = vm.alloc_instance_raw("Landroid/text/style/ImageSpan;").unwrap();
+        // "[icon]" occupies utf16 units 9..15
+        let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "setSpan", "(Ljava/lang/Object;III)V", &[V::Ref(h), V::Ref(span), V::I32(9), V::I32(15), V::I32(0)]);
+        let out = cs_text(&vm, h);
+        assert!(!out.contains("[icon]"), "placeholder literal must be blanked, got {out:?}");
+        assert!(out.starts_with("Password "), "text outside the span must survive, got {out:?}");
+        assert_eq!(ovelo_dex::utf16_units(&out).len(), 15, "indices must be preserved");
     }
 
     #[test]
