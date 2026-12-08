@@ -8493,6 +8493,25 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/media/AudioManager;" {
+        // Device-enumeration surface (media3 ExoPlayer audio output
+        // selection walks it during player construction): no audio
+        // devices exist on the host, so empty collections are the true
+        // answer, and callback registration is a no-op — there is no
+        // device hotplug to ever report.
+        return Ok(match name {
+            "getDevices" => Some(Some(
+                vm.alloc_array("Landroid/media/AudioDeviceInfo;", Vec::new()),
+            )),
+            "getAudioDevicesForAttributes" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "registerAudioDeviceCallback" | "unregisterAudioDeviceCallback" => Some(None),
+            _ => None,
+        });
+    }
     if class.starts_with("Landroid/media/RouteDiscoveryPreference") {
         // Media-router discovery preference parcel — values only feed
         // route scanning on Android, so storing is the whole contract.

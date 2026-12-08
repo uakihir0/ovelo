@@ -2658,6 +2658,18 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
 }
 
 fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // ConcurrentHashMap.newKeySet() is STATIC — no receiver exists, so
+    // it must be answered before the receiver gate. The KeySetView is
+    // set-semantics over a fresh backing map; a host list-backed set
+    // covers add/contains/iterate for the dependency-injection and
+    // listener-registry paths that dominate real usage.
+    if name == "newKeySet" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/util/Set;",
+            HostState::List(Vec::new()),
+        ))));
+    }
     let Some(&V::Ref(h)) = args.first() else {
         return Ok(None);
     };
@@ -3004,9 +3016,6 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             // callers expect the previous value back.
             let prev = map_put(vm, h, args[1], args[2]);
             Some(Some(prev.unwrap_or(V::Ref(0))))
-        }
-        "newKeySet" => {
-            Some(Some(host(vm, "Ljava/util/Set;", HostState::List(Vec::new()))))
         }
         "keySet" | "entrySet" | "values" => {
             // Guest Map subclasses (nanojson `JsonObject extends
