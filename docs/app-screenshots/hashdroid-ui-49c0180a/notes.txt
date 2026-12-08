@@ -1,0 +1,1 @@
+com.hobbyone.HashDroid at 49c0180a74b9adf729e85465a32a55a26e40c4dc — tabs (Hash a text/file/Compare), MD5 function selected, input field, upper-case checkbox, Calculate button — classic layout complete

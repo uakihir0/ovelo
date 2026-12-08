@@ -1,0 +1,1 @@
+airplanescheduler: compose material UI — red Shizuku-not-installed warning banner (correct graceful degradation), empty state No schedules yet, FAB. Rendering correctly.

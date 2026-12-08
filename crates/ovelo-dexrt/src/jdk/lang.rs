@@ -565,6 +565,69 @@ pub(crate) fn call(
         unsafe_call(vm, name, args)?
     } else if class == "Ljava/lang/StackTraceElement;" {
         stacktrace_call(vm, name, args)
+    } else if class == "Ljava/lang/ClassValue;" {
+        match name {
+            // java.lang.ClassValue — kotlin-reflect's ClassValueCache
+            // extends this JDK type; with no host implementation every
+            // get() resolution fails and the whole kotlin-reflect chain
+            // (androidx SavedStateHandles — VLC's OnboardingActivity
+            // ctor) dies at first use. computeValue is the dex-side
+            // override; cache one value per (receiver, class) exactly
+            // as the JDK does, since upstream identity comparisons and
+            // computation cost both rely on it.
+            "get" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                const P_CV_CACHE: u32 = u32::MAX - 463;
+                let cache_h = match pseudo_get(vm, this, P_CV_CACHE) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => {
+                        let m = host(vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+                        match m {
+                            V::Ref(h) => {
+                                pseudo_set(vm, this, P_CV_CACHE, V::Ref(h));
+                                h
+                            }
+                            _ => 0,
+                        }
+                    }
+                };
+                let mut hit: Option<V> = None;
+                if let Some(Obj::Host {
+                    state: HostState::Map(entries),
+                    ..
+                }) = vm.heap.get(cache_h)
+                {
+                    for (k, v) in entries {
+                        if *k == key {
+                            hit = Some(*v);
+                            break;
+                        }
+                    }
+                }
+                if let Some(v) = hit {
+                    return Ok(Some(Some(v)));
+                }
+                let computed = vm
+                    .call_virtual(this, "computeValue", &[key])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0));
+                if let Some(Obj::Host {
+                    state: HostState::Map(entries),
+                    ..
+                }) = vm.heap.get_mut(cache_h)
+                {
+                    entries.push((key, computed));
+                }
+                Some(Some(computed))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Ljava/lang/reflect/Proxy;" {
         // Dynamic proxies: the object is typed as the first interface so
         // check-cast/instanceof against it succeed; every invoke on the
@@ -3636,6 +3699,10 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
                     "Llibcore/",
+                    // Platform-bundled conscrypt — on a real device these
+                    // resolve; apps reflect into them to configure the
+                    // platform TLS internals (mastodon's api clinit).
+                    "Lcom/android/org/conscrypt/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));
@@ -8129,5 +8196,53 @@ mod strbuf_utf16_tests {
     }
 }
 
+#[cfg(test)]
+mod classvalue_tests {
+    use crate::value::V;
+    use crate::Vm;
+    use ovelo_dex::testdex::*;
+
+    // java.lang.ClassValue regression (cont.731): get() must route to
+    // the dex computeValue override — kotlin-reflect's ClassValueCache
+    // chain dies unresolved without it. computeValue here returns the
+    // receiver itself so the round-trip proves the callback fired.
+    #[test]
+    fn classvalue_get_invokes_dex_compute_value() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/CV;",
+            sup: Some("Ljava/lang/ClassValue;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "computeValue",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Class;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // return-object v1 (p0 = this, with regs=3 ins=2)
+                insns: vec![0x0111],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cv_h = vm.instantiate("Ltest/CV;").expect("cv instantiate");
+        let out = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/ClassValue;",
+            "get",
+            "",
+            &[V::Ref(cv_h), V::Ref(0)],
+        );
+        match out {
+            Ok(Some(Some(V::Ref(h)))) => assert_eq!(h, cv_h, "computeValue returned the receiver"),
+            _ => panic!("unexpected get() result"),
+        }
+    }
+}
 
 

@@ -1,0 +1,1 @@
+ithaka board game: menu fully rendering — title bar, Single/Two Players/Bluetooth options/Exit.

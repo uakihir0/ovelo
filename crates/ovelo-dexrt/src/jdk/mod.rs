@@ -1138,10 +1138,37 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     } else {
         0
     };
-    match vm.instantiate_with(
-        "Lkotlinx/coroutines/android/HandlerContext;",
-        &[V::Ref(hh), V::Ref(0), V::I32(immediate)],
-    ) {
+    // kotlinx-coroutines-android changed the public constructor across
+    // versions: older releases expose (Handler, String, boolean) while
+    // newer ones (R8-merged, coroutines 1.7+) only keep (Handler,
+    // boolean). instantiate_with silently skips construction when no
+    // overload matches the argument slot count — it still returns the
+    // uninitialized object — so passing the wrong arity yields a
+    // HandlerContext whose `immediate` field is null, and the first
+    // `Dispatchers.Main.immediate + ctx` in app code NPEs inside the
+    // Kotlin null-check intrinsic (felicity/jotdown white screens).
+    // Pick the arity from the constructors the dex actually declares.
+    let nparams = vm
+        .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+        .iter()
+        .map(|(_, p)| p.len())
+        .max()
+        .unwrap_or(0);
+    let attempt = if nparams >= 3 {
+        vm.instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::Ref(0), V::I32(immediate)],
+        )
+    } else {
+        vm.instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::I32(immediate)],
+        )
+    };
+    if crate::dbg_flag("OVELO_MAINDBG") {
+        eprintln!("[maindbg] nparams={nparams} attempt={}", match &attempt { Ok(h) => format!("ok h={h}"), Err(e) => format!("err {e}") });
+    }
+    match attempt {
         Ok(h) => {
             vm.main_dispatcher_h = h;
             return V::Ref(h);
@@ -2470,8 +2497,22 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     _ => None,
                 };
             }
+            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                let cn = class_of(vm, V::Ref(h));
+                if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                    eprintln!("[keyhash] h{h} class={cn} pre-call");
+                }
+            }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
-                Ok(Some(v)) => Some(i32v(v)),
+                Ok(Some(v)) => {
+                    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                        let cn = class_of(vm, V::Ref(h));
+                        if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                            eprintln!("[keyhash] h{h} guest-hashCode -> {:?}", i32v(v));
+                        }
+                    }
+                    Some(i32v(v))
+                }
                 _ => {
                     // A java/lang/String held as a dex Instance (rather
                     // than the canonical Obj::Str) has no dex hashCode
@@ -2498,6 +2539,12 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     }
                 }
             };
+            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                let cn = class_of(vm, V::Ref(h));
+                if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                    eprintln!("[keyhash] h{h} final -> {hashed:?}");
+                }
+            }
             if let Some(v) = hashed {
                 vm.key_hashes.insert(h, v);
             }
@@ -2546,8 +2593,24 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
                 continue;
             }
         }
-        if map_key_eq(vm, ek, k) {
+        let eqr = map_key_eq(vm, ek, k);
+        if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+            let cn = if let V::Ref(kh9) = k { class_of(vm, V::Ref(kh9)) } else { String::new() };
+            if cn.contains("ParserIndex") {
+                let ekc = if let V::Ref(eh9) = ek { class_of(vm, V::Ref(eh9)) } else { format!("{ek:?}") };
+                eprintln!("[keypos] lookup h? class={cn} vs entry[{i}] class={ekc} hash want={kh:?} got={ekh:?} eq={eqr}");
+            }
+        }
+        if eqr {
             return Some(i);
+        }
+    }
+    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            let cn = class_of(vm, V::Ref(kh9));
+            if cn.contains("ParserIndex") {
+                eprintln!("[keypos] lookup MISS class={cn} khash={kh:?}");
+            }
         }
     }
     None
@@ -2600,6 +2663,14 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
         }
     }
     let pos = map_key_pos(vm, h, k);
+    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            let cn = class_of(vm, V::Ref(kh9));
+            if cn.contains("ParserIndex") {
+                eprintln!("[keyput] insert={} class={cn}", pos.is_none());
+            }
+        }
+    }
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
         return Some(std::mem::replace(&mut m[i].1, v));
@@ -2760,7 +2831,14 @@ pub(crate) fn call(
     // of the return type, which matches the dominant annotation
     // defaults (priority=0, sticky=false). Platform and java.util
     // classes are excluded so Map-state host collections never match.
-    if !class.starts_with("Ljava/") && !class.starts_with("Landroid/") {
+    // org.json objects are also Host::Map-shaped but have REAL host
+    // implementations in io.rs — the mirror fallback stubbed every no-arg
+    // method on them (length()=0, toString()=null), which is what produced
+    // countaway's empty backup writes. Exclude the org.json family.
+    if !class.starts_with("Ljava/")
+        && !class.starts_with("Landroid/")
+        && !class.starts_with("Lorg/json/")
+    {
         if let Some(V::Ref(h)) = args.first().copied() {
             let hit = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -4653,8 +4731,13 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         }
         // `getConfiguration` stores uiMode in P_META (the class has no
         // dex field index to mint); `isSystemInDarkMode` reads it here.
+        // Freshly-constructed Configuration objects carry no P_META —
+        // the fallback must still honor the host appearance instead of
+        // always reporting NIGHT_YES (0x21 = TYPE_NORMAL|NIGHT_YES,
+        // 0x11 = TYPE_NORMAL|NIGHT_NO).
         ("Landroid/content/res/Configuration;", "uiMode") => {
-            Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(0x21)))
+            let fallback = if crate::day_mode() { 0x11 } else { 0x21 };
+            Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(fallback)))
         }
         ("Landroid/content/res/Configuration;", "screenWidthDp") => Some(V::I32(vm.window_size.0)),
         ("Landroid/content/res/Configuration;", "screenHeightDp") => Some(V::I32(vm.window_size.1)),
@@ -6583,4 +6666,54 @@ mod tests {
             "same handle answers identity true"
         );
     }
+    // Regression for the compose-coroutine white-screen fix: kotlinx-
+    // coroutines-android ships HandlerContext with either a 2-arg
+    // (Handler, boolean) or 3-arg (Handler, String, boolean) constructor
+    // depending on version. main_dispatcher picks the arity from
+    // ctor_list because instantiate_with silently skips construction on
+    // an arity mismatch — this test pins the detection input.
+    #[test]
+    fn ctor_list_reports_overload_param_counts() {
+        let ctor2 = M {
+            name: "<init>", ret: "V",
+            params: &["Landroid/os/Handler;", "Z"],
+            is_virtual: false, regs: 3, ins: 3, outs: 0,
+            insns: vec![0x000e], tries: vec![], lits: &[],
+        };
+        let ctor3 = M {
+            name: "<init>", ret: "V",
+            params: &["Landroid/os/Handler;", "Ljava/lang/String;", "Z"],
+            is_virtual: false, regs: 4, ins: 4, outs: 0,
+            insns: vec![0x000e], tries: vec![], lits: &[],
+        };
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lkotlinx/coroutines/android/HandlerContext;",
+            sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![ctor3],
+        }]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arities: Vec<usize> = vm
+            .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+            .iter()
+            .map(|(_, p)| p.len())
+            .collect();
+        assert_eq!(arities, vec![3], "3-arg-only dex reports arity 3");
+
+        let (bytes2, _ix2) = build(&[C {
+            ext: false,
+            class: "Lkotlinx/coroutines/android/HandlerContext;",
+            sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![ctor2],
+        }]);
+        let vm2 = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+        let max_arity = vm2
+            .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+            .iter()
+            .map(|(_, p)| p.len())
+            .max()
+            .unwrap_or(0);
+        assert_eq!(max_arity, 2, "2-arg-only dex reports max arity 2");
+    }
 }
+

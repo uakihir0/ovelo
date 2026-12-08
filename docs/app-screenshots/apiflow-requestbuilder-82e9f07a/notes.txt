@@ -1,0 +1,1 @@
+apiflow (Postman-like API tester): rich compose UI — REQUEST BUILDER section, GET method chip, URL input, blue Send request button, Headers/Query/Body tabs, Accept: application/json header row with delete button, RESPONSE section. Near pixel-perfect.

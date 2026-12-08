@@ -1812,7 +1812,40 @@ pub(crate) fn call(
     }
     // Runtime resource-loader plumbing — ovelo's resources resolve
     // statically, so loader/provider registration has no observable
-    // effect; loadFromTable answering null means "no table here".
+    // effect. loadFromTable must still answer truthfully: parse the
+    // descriptor bytes into a real table-carrying provider when they
+    // are valid (callers NPE on void where a null/object is legal —
+    // myexpenses onCreate died exactly there), null when they are not.
+    if class == "Landroid/content/res/loader/ResourcesProvider;" && name == "loadFromTable" {
+        let bytes = match args.get(1).copied() {
+            Some(V::Ref(fd)) if fd != 0 => match vm.heap.get(fd) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) => b[*pos..].to_vec(),
+                Some(Obj::Host {
+                    state: HostState::Path(p),
+                    ..
+                }) => std::fs::read(p).unwrap_or_default(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let parsed = (!bytes.is_empty())
+            .then(|| ovelo_apk::arsc::parse_arsc(&bytes))
+            .and_then(|r| r.ok());
+        return Ok(Some(Some(match parsed {
+            Some(table) => {
+                let out = host(vm, class, HostState::Empty);
+                if let V::Ref(ph) = out {
+                    pseudo_set(vm, ph, P_DATA, V::I32(1));
+                    vm.provider_tables.insert(ph, std::rc::Rc::new(table));
+                }
+                out
+            }
+            None => V::Ref(0),
+        })));
+    }
     if class.starts_with("Landroid/content/res/loader/")
         || name == "addLoaders" && class == "Landroid/content/res/Resources;"
     {
@@ -2827,9 +2860,14 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
-        // answer and callers uniformly gate on it.
+        // answer and callers uniformly gate on it. newProvider is different:
+        // Tink's EngineFactory calls it directly (inside try/catch) to obtain
+        // the platform crypto provider, and ovelo's Cipher.getInstance is
+        // provider-agnostic — the provider object only needs to be alive for
+        // the AES-CTR/AES-SIV path used by EncryptedSharedPreferences.
         match name {
             "isAvailable" => Some(Some(V::I32(0))),
+            "newProvider" => Some(Some(host(vm, "Ljava/security/Provider;", HostState::Empty))),
             _ => None,
         }
     } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {
@@ -8705,6 +8743,25 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/media/AudioManager;" {
+        // Device-enumeration surface (media3 ExoPlayer audio output
+        // selection walks it during player construction): no audio
+        // devices exist on the host, so empty collections are the true
+        // answer, and callback registration is a no-op — there is no
+        // device hotplug to ever report.
+        return Ok(match name {
+            "getDevices" => Some(Some(
+                vm.alloc_array("Landroid/media/AudioDeviceInfo;", Vec::new()),
+            )),
+            "getAudioDevicesForAttributes" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "registerAudioDeviceCallback" | "unregisterAudioDeviceCallback" => Some(None),
+            _ => None,
+        });
+    }
     if class.starts_with("Landroid/media/RouteDiscoveryPreference") {
         // Media-router discovery preference parcel — values only feed
         // route scanning on Android, so storing is the whole contract.
@@ -13590,7 +13647,11 @@ fn context_call(
         }
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
-            Some(Some(prefs_file(vm, &file)))
+            let r = prefs_file(vm, &file);
+            if std::env::var("OVELO_PREFDBG").is_ok() {
+                eprintln!("prefdbg getSharedPreferences file={file} ret={r:?}");
+            }
+            Some(Some(r))
         }
         "getText" if class == "Landroid/app/ActionBar$Tab;" => {
             let this = match args.first() {
@@ -14736,7 +14797,13 @@ fn context_call(
                     send_action_broadcast(vm, &action, intent);
                 }
                 Some(None)
-            } else if name.starts_with("create") || name == "getDisplay" {
+            } else if name == "getDisplay" {
+                // API 30+ Context.getDisplay — compose's frame clock
+                // (x1/b) reads it and immediately dereferences
+                // Display.getSupportedModes(); null NPEs the whole
+                // composition before the first frame.
+                Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+            } else if name.starts_with("create") {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(None)

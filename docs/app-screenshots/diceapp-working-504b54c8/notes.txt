@@ -1,0 +1,1 @@
+swee diceapp: Roll the Dice title, Roll button, Dice/Sides numeric inputs, Images checkbox, validation footer all rendering.

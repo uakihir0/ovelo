@@ -2701,3 +2701,111 @@ needs BGDBG runtime tracing or a color-resolution unit probe.
 NEXT queue: (1) verify kp767 `[icon]` blanking + capture evidence;
 (2) BGDBG the white-button resolution; (3) AlertDialog NPE;
 (4) TIL measure collapse; (5) kp239/248 rerun.
+
+## cont.797 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+
+Chain of evidence, felicity @ 8811224e:
+
+1. `attachBaseContext` throws `NullPointerException: null receiver calling
+   Ljava/lang/Object;.getClass() arg=Ref(0)`, thrown in BaseActivity's own frame.
+2. Full disassembly (mtdbg): the NPE is at offset 0015 —
+   `sget-object v0, Landroidx/core/os/BundleCompat;.sharedPreferences` then
+   `invoke-virtual {v0} getClass`. v0 is null, i.e. **the static field is null
+   when read back**.
+3. Three instructions earlier: `invoke-virtual {v4,v0,v1}
+   Context.getSharedPreferences("Preferences",0)` → `move-result-object v0` →
+   `sput-object v0 -> sharedPreferences`. So the sput either stored null
+   (move-result never delivered) or the write vanished.
+4. Instrumented probe: the host `getSharedPreferences` arm DOES run and DOES
+   return a valid handle — `prefdbg getSharedPreferences file=Preferences
+   ret=Ref(437)`. Non-null leaves the host.
+5. The receiver is `recv=h1I` — a dex **Instance** of FelicityApplication
+   (a Hilt subclass chain ending in mirrored framework Context). Apps whose
+   prefs work (ethicnotes write loop verified end-to-end) typically call
+   through host ContextWrapper receivers or the static
+   PreferenceManager.getDefaultSharedPreferences helper.
+
+Prime suspect: return-value writeback (or resolution) for inherited
+framework methods invoked on dex-instance receivers — the virtual
+resolution walks into the mirrored framework hierarchy and the result of
+the host dispatch never lands in the move-result-object destination.
+Secondary suspect: sput-object on dex static fields silently dropping
+(less likely — static field mechanics are universal).
+
+Repro: `OVELO_PICKER_CANCEL=1 OVELO_PREFDBG=1 ovelo run app.simple.felicity`
+— watch `prefdbg getSharedPreferences file=Preferences ret=Ref(N)` non-null
+immediately followed by the attachBaseContext NPE. Core exec-semantics
+territory — recorded for the dispatch-owner session. Same shape may
+explain other "result never arrived" mysteries (tink registry lookup
+misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
+upstream of the lookup!).
+
+CORRECTION (cont.773 closed, misattributed): the writeback theory is
+DEAD. A field-level trace (OVELO_FFDBG_FILTER=sharedPreferences, newly
+added) shows the full correct sequence: sget=None, sput<-Some(Ref(437)),
+later sgets=Some(Ref(437)) — move-result writeback AND static storage
+both work perfectly, including on the dex-instance receiver path. The
+actual NPE is three instructions later at offset 001d:
+`sget encryptedSharedPreferences` + `getClass` — initEncrypted's
+EncryptedSharedPreferences.create throws the known tink-registry leaf,
+its catch swallows it, the field stays null, and the unconditional
+getClass on it NPEs. So felicity attachBaseContext reduces entirely to
+the tink registry leaf (cont.751 series). No writeback bug exists; the
+tink leaf is the sole blocker. The ffdbg filter instrumentation is
+generic (env substring over field names) and stays.
+
+## cont.798 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+
+The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
+instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
+while map key hashing calls guest hashCode host-side via call_virtual_rt.
+With direct instrumentation (OVELO_KEYHASHDBG=1, new — key_hash branch
+attribution plus map_key_pos per-entry hash/eq verdicts):
+
+- ParserIndex/SerializerIndex guest hashCode DOES execute — 695 hashes,
+  content-consistent (same key content hashes identically across distinct
+  instances, e.g. 20705 x24).
+- map_key_eq reaches `eq=true` for content-equal distinct instances —
+  class-mirror interning AND Bytes.equals both work.
+- Most parseKey lookups HIT. The map machinery is fully working post
+  Objects.hash fix.
+
+Residual leaf, recharacterized: specific key types never register.
+felicity's EncryptedSharedPreferences needs `AesSivKey`
+(type.googleapis.com/google.crypto.tink.AesSivKey) — its parser lookup
+misses reproducibly while sibling types hit. So the blocker is upstream
+in tink's registration chain: some key-type registration never executes
+or throws partway (clinit coverage / registration-order leaf in the
+DeterministicAead config path), NOT a runtime collections defect.
+Next probe: trace registerKeyParser calls keyed by the AesSiv identifier
+bytes and find where its registration chain dies.
+
+UPDATE — the coverage theory is wrong too, and the real shape is stranger:
+the SAME key hash (e.g. 20705) both HITS (eq=true, 46x) and MISSES (2319x)
+within one run. So the parser IS registered, yet later lookups miss it.
+Mechanism per bytecode: every registerKeyParser REBUILDS the registry —
+copies the current SerializationRegistry into a builder
+(`Lokhttp3/Dispatcher;.<init>(SerializationRegistry)` — the R8-relocated
+builder), puts the one new parser, then atomic-swaps a fresh
+SerializationRegistry. 54k puts for ~290 registrations is the O(n^2)
+copy churn. If the builder copy constructor loses entries (host HashMap
+entrySet/keySet iteration or putAll on host-backed maps dropping
+content), each generation keeps only a shrinking/ shifting subset and
+lookup hit-ness depends on which generation the atomic read lands in —
+exactly matching the hit-and-miss pattern. Next probe: verify whether
+HashMap entrySet/keySet iteration or putAll over host-backed maps drops
+entries — a unit repro is trivial (put N entries, copy via putAll or
+entry iteration, count). If confirmed this is a small high-value host
+collections fix unblocking every copy-on-write registry in existence.
+
+UPDATE 2: unit repro added (hashmap_copy_ctor_preserves_entries) — copy
+constructor AND putAll over host-backed maps are BOTH faithful. The
+generation-loss-via-bad-copy theory is dead for the direct host path.
+Residual possibilities, in order: (a) the dex-side builder constructor
+does not route through the host copy ctor at all (dispatch-level miss —
+untested by the direct call), (b) the Bytes objectIdentifier content
+differs between registration and lookup generations (proto parse
+asymmetry), (c) hits observed are self-hits during re-registration puts,
+never true lookups. The tink investigation is banked here pending a
+fresh angle; the machinery exoneration (hashing, equals, interning,
+copy fidelity) is solid and documented.

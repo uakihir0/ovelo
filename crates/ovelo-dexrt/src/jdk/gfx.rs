@@ -12,7 +12,7 @@ use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
 
 // Pseudo keys (0xFFFD_FFxx block — the menu/ta keys stop at 0xFFFD_FFE0).
-const PK_COLOR: u32 = 0xFFFD_FF00;
+pub(crate) const PK_COLOR: u32 = 0xFFFD_FF00;
 pub(crate) const PK_TSIZE: u32 = 0xFFFD_FF01;
 const PK_TSCALEX: u32 = 0xFFFD_FF42;
 const PK_ALIGN: u32 = 0xFFFD_FF02;

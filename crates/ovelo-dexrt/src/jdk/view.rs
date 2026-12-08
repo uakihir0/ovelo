@@ -470,6 +470,21 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
+pub(crate) const P_SCALEX: u32 = u32::MAX - 5071;
+pub(crate) const P_SCALEY: u32 = u32::MAX - 5072;
+pub(crate) const P_ROT: u32 = u32::MAX - 5073;
+pub(crate) const P_ROTX: u32 = u32::MAX - 5074;
+pub(crate) const P_ROTY: u32 = u32::MAX - 5075;
+pub(crate) const P_PIVOTX: u32 = u32::MAX - 5076;
+pub(crate) const P_PIVOTY: u32 = u32::MAX - 5077;
+pub(crate) const P_TRANSZ: u32 = u32::MAX - 5078;
+pub(crate) const P_TEXTPAINT: u32 = u32::MAX - 5079;
+const P_SECPROGRESS: u32 = u32::MAX - 5080;
+const P_THUMB: u32 = u32::MAX - 5081;
+const P_THUMBOFF: u32 = u32::MAX - 5082;
+const P_OVERLAY: u32 = u32::MAX - 5083;
+const P_THRESHOLD: u32 = u32::MAX - 5084;
+const P_DROPANCHOR: u32 = u32::MAX - 5085;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -4365,6 +4380,19 @@ pub(crate) fn call(
                 _ => V::I32(0),
             }))
         }
+        "getSupportedModes" if class == "Landroid/view/Display;" => {
+            // Compose's frame clock indexes modes[0] unconditionally —
+            // the array must be non-empty and carry a refresh rate.
+            let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
+            if let V::Ref(h) = mode {
+                pseudo_set(vm, h, DISPLAY_MODE_WIDTH, V::I32(vm.window_size.0));
+                pseudo_set(vm, h, DISPLAY_MODE_HEIGHT, V::I32(vm.window_size.1));
+            }
+            Some(Some(arr(vm, "Landroid/view/Display$Mode;", vec![mode])))
+        }
+        "getRefreshRate" if class == "Landroid/view/Display$Mode;" => {
+            Some(Some(V::F32(60.0)))
+        }
         "getMode" if class == "Landroid/view/Display;" => {
             let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
             if let V::Ref(h) = mode {
@@ -6857,6 +6885,15 @@ pub(crate) fn call(
         "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
             Some(Some(V::Ref(this)))
         }
+        // View.dispatchApplyWindowInsets / onApplyWindowInsets — the
+        // default View implementation applies fitsSystemWindows padding
+        // and returns the (possibly consumed) insets. Insets are zero
+        // here, so the padding is zero and the truthful result is the
+        // insets argument passed through — androidx WindowInsetsCompat
+        // chains break when this shells out instead.
+        "dispatchApplyWindowInsets" | "onApplyWindowInsets" => {
+            Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
+        }
         // Notes typing-interaction census (cont.559) — high-frequency
         // faithful defaults, several attr-backed:
         "getLayoutDirection" => Some(Some(V::I32(0))), // LTR
@@ -7002,6 +7039,52 @@ pub(crate) fn call(
             };
             Some(Some(csl))
         }
+        // AOSP TextView.getCurrentTextColor reads the effective color out
+        // of the current text ColorStateList for the view state. Here the
+        // live single-color fast path is P_TCOLOR (set by setTextColor for
+        // both int and ColorStateList inputs); falling back to the stored
+        // ColorStateList's resting color, then black.
+        "getCurrentTextColor" => {
+            let c = match pseudo_get(vm, this, P_TCOLOR) {
+                Some(V::I32(c)) => c,
+                _ => match pseudo_get(vm, this, P_TEXT_COLORSL) {
+                    Some(V::Ref(h)) if h != 0 => android::color_state_list_resting_color(vm, h)
+                        .map(i32v)
+                        .unwrap_or(-16777216),
+                    _ => -16777216,
+                },
+            };
+            Some(Some(V::I32(c)))
+        }
+        // TextView.getPaint — custom measuring/drawing code (BodhiTimer's
+        // ring text) reads the view's paint for text metrics. Memoize a
+        // host TextPaint per view, seeded from the view's text attrs;
+        // later guest writes to the paint stay on the paint itself.
+        "getPaint" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
+            let existing = match pseudo_get(vm, this, P_TEXTPAINT) {
+                Some(V::Ref(h)) if h != 0 => Some(h),
+                _ => None,
+            };
+            let ph = match existing {
+                Some(h) => h,
+                None => {
+                    let ph = vm.alloc_host("Landroid/text/TextPaint;", HostState::Empty);
+                    let color = match pseudo_get(vm, this, P_TCOLOR) {
+                        Some(V::I32(c)) => c,
+                        _ => 0xFF00_0000u32 as i32,
+                    };
+                    let size = match pseudo_get(vm, this, P_TSIZE) {
+                        Some(V::F32(f)) if f > 0.0 => f,
+                        _ => 14.0,
+                    };
+                    pseudo_set(vm, ph, crate::jdk::gfx::PK_COLOR, V::I32(color));
+                    pseudo_set(vm, ph, crate::jdk::gfx::PK_TSIZE, V::F32(size));
+                    pseudo_set(vm, this, P_TEXTPAINT, V::Ref(ph));
+                    ph
+                }
+            };
+            Some(Some(V::Ref(ph)))
+        }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
@@ -7117,6 +7200,13 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        // AOSP ViewGroup.getClipChildren reads the flag written by
+        // setClipChildren (default true) — parents consult it in
+        // drawChild to decide whether to intersect the canvas clip with
+        // their own bounds before drawing a child.
+        "getClipChildren" => {
+            Some(Some(pseudo_get(vm, this, P_CLIP_CHILDREN).unwrap_or(V::I32(1))))
+        }
         "isShown"
         | "hasWindowFocus"
         | "isFocusableOnScreen"
@@ -7128,6 +7218,10 @@ pub(crate) fn call(
             Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
         }
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
+        "hasOnClickListeners" => {
+            let l = pseudo_get(vm, this, P_LISTENER).unwrap_or(V::Ref(0));
+            Some(Some(V::I32((l != V::Ref(0)) as i32)))
+        }
         "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
         // AOSP: `mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE`.
         // Attached foreground windows are visible; retained windows owned by
@@ -8076,6 +8170,48 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        "setTranslationZ" | "setScaleX" | "setScaleY" | "setRotation" | "setRotationX"
+        | "setRotationY" | "setPivotX" | "setPivotY" => {
+            let key = match name {
+                "setTranslationZ" => P_TRANSZ,
+                "setScaleX" => P_SCALEX,
+                "setScaleY" => P_SCALEY,
+                "setRotation" => P_ROT,
+                "setRotationX" => P_ROTX,
+                "setRotationY" => P_ROTY,
+                "setPivotX" => P_PIVOTX,
+                _ => P_PIVOTY,
+            };
+            pseudo_set(vm, this, key, args.get(1).copied().unwrap_or(V::F32(0.0)));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getScaleX" | "getScaleY" => {
+            let key = if name == "getScaleX" { P_SCALEX } else { P_SCALEY };
+            let v = match pseudo_get(vm, this, key) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(i)) => i as f32,
+                _ => 1.0,
+            };
+            Some(Some(V::F32(v)))
+        }
+        "getTranslationZ" | "getRotation" | "getRotationX" | "getRotationY" | "getPivotX"
+        | "getPivotY" => {
+            let key = match name {
+                "getTranslationZ" => P_TRANSZ,
+                "getRotation" => P_ROT,
+                "getRotationX" => P_ROTX,
+                "getRotationY" => P_ROTY,
+                "getPivotX" => P_PIVOTX,
+                _ => P_PIVOTY,
+            };
+            let v = match pseudo_get(vm, this, key) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(i)) => i as f32,
+                _ => 0.0,
+            };
+            Some(Some(V::F32(v)))
+        }
         "setTranslationX" => {
             pseudo_set(
                 vm,
@@ -8447,6 +8583,72 @@ pub(crate) fn call(
             seekbar_max(vm, this),
         )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
+        "getSecondaryProgress" => Some(Some(
+            pseudo_get(vm, this, P_SECPROGRESS).unwrap_or(V::I32(0)),
+        )),
+        "setSecondaryProgress" => {
+            pseudo_set(
+                vm,
+                this,
+                P_SECPROGRESS,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "setThumb" => {
+            pseudo_set(vm, this, P_THUMB, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        "getThumb" => Some(Some(
+            pseudo_get(vm, this, P_THUMB).unwrap_or(V::Ref(0)),
+        )),
+        "setThumbOffset" => {
+            pseudo_set(
+                vm,
+                this,
+                P_THUMBOFF,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "getThumbOffset" => Some(Some(
+            pseudo_get(vm, this, P_THUMBOFF).unwrap_or(V::I32(0)),
+        )),
+        "getThreshold" => Some(Some(
+            pseudo_get(vm, this, P_THRESHOLD).unwrap_or(V::I32(2)),
+        )),
+        "setThreshold" => {
+            pseudo_set(
+                vm,
+                this,
+                P_THRESHOLD,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "getDropDownAnchor" => Some(Some(
+            pseudo_get(vm, this, P_DROPANCHOR).unwrap_or(V::I32(0)),
+        )),
+        "setDropDownAnchor" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DROPANCHOR,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "getOverlay" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
+            let ov = match pseudo_get(vm, this, P_OVERLAY) {
+                Some(v) => v,
+                None => {
+                    let o = host(vm, "Landroid/view/ViewOverlay;", HostState::Empty);
+                    pseudo_set(vm, this, P_OVERLAY, o);
+                    o
+                }
+            };
+            Some(Some(ov))
+        }
         "setMax" if is_seekbar_view(vm, this) => {
             let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             pseudo_set(vm, this, P_PROGRESS_MAX, V::I32(max));
@@ -8644,10 +8846,6 @@ pub(crate) fn call(
         }
         "setElevation"
         | "setShowDividers"
-        | "setTranslationZ"
-        | "setScaleX"
-        | "setScaleY"
-        | "setRotation"
         | "setSelected"
         | "setActivated"
         | "setPressed"
@@ -8671,8 +8869,6 @@ pub(crate) fn call(
         | "setClipBounds"
         | "setOutlineAmbientShadowColor"
         | "setOverScrollMode"
-        | "setPivotX"
-        | "setPivotY"
         | "setTooltipText"
         | "setTransitionName"
         | "setImportantForAccessibility"
@@ -8688,7 +8884,6 @@ pub(crate) fn call(
         | "setMinWidth"
         | "setMinHeight"
         | "setIndeterminateDrawableTiled"
-        | "setSecondaryProgress"
         | "setMin"
         | "setInterpolator"
         | "setIndeterminateTintList"
@@ -8872,9 +9067,44 @@ pub(crate) fn call(
             "Landroid/view/WindowInsets;",
             HostState::Empty,
         ))),
-        "setInsets" | "setVisible" | "<init>" if class == "Landroid/view/WindowInsets$Builder;" => {
-            Some(None)
+        "setInsets" | "setVisible" | "<init>" | "setSystemWindowInsets"
+        | "setStableInsets" | "setSystemGestureInsets" | "setTappableElementInsets"
+        | "setDisplayCutout" | "setRoundedCorner"
+            if class == "Landroid/view/WindowInsets$Builder;" =>
+        {
+            // Builder setters return the builder for chaining. Insets are
+            // uniformly zero on this platform, so the value is irrelevant
+            // — but the chain must stay alive (returns the receiver).
+            if name == "<init>" {
+                Some(None)
+            } else {
+                Some(Some(V::Ref(this)))
+            }
         }
+        // Legacy Insets-returning getters (pre-API30 androidx still uses
+        // them) — uniformly zero insets, same truth as the Type-based
+        // getInsets arm.
+        "getSystemWindowInsets" | "getStableInsets" | "getSystemGestureInsets"
+        | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(host(vm, "Landroid/graphics/Insets;", HostState::Empty)))
+        }
+        "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
+        | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
+        | "getStableInsetRight" | "getStableInsetBottom"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(V::I32(0)))
+        }
+        // inset() returns a copy with the insets reduced by the given
+        // amounts — reducing zero insets yields zero insets, so a fresh
+        // empty insets object is the truthful answer.
+        "inset" if class == "Landroid/view/WindowInsets;" => Some(Some(host(
+            vm,
+            "Landroid/view/WindowInsets;",
+            HostState::Empty,
+        ))),
         // WindowInsetsController — system-bar appearance is meaningless
         // without real system bars; swallow the configuration calls.
         "setSystemBarsAppearance" | "setSystemBarsBehavior" | "show" | "hide"
@@ -9179,6 +9409,20 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
 
 /// A LayoutInflater host object carrying its Context.
 pub(crate) fn inflater(vm: &mut Vm, ctx: Option<V>) -> V {
+    // Intern per context — AOSP serves the inflater as a cached system
+    // service, and appcompat relies on the identity: the factory installed
+    // by installViewFactory must be the one later inflations consult.
+    if let Some(V::Ref(c)) = ctx {
+        if c != 0 {
+            if let Some(h) = vm.inflaters.get(&c) {
+                return V::Ref(*h);
+            }
+            let h = vm.alloc_host(INFLATER, HostState::Empty);
+            pseudo_set(vm, h, P_CONTEXT, V::Ref(c));
+            vm.inflaters.insert(c, h);
+            return V::Ref(h);
+        }
+    }
     let h = vm.alloc_host(INFLATER, HostState::Empty);
     if let Some(c) = ctx {
         pseudo_set(vm, h, P_CONTEXT, c);
@@ -9206,16 +9450,29 @@ fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
     // LayoutInflater instance calls pass the inflater and store the
     // Context on it.
     let first = args.first().copied().unwrap_or(V::Ref(0));
+    let inflater_factory = match first {
+        V::Ref(h) if class_of(vm, first).contains("LayoutInflater") => {
+            pseudo_get(vm, h, u32::MAX - 981).or_else(|| pseudo_get(vm, h, u32::MAX - 980))
+        }
+        _ => None,
+    };
     let ctx = match first {
         V::Ref(h) if class_of(vm, first).contains("LayoutInflater") => {
             pseudo_get(vm, h, P_CONTEXT).unwrap_or(first)
         }
         _ => first,
     };
+    // Consult the inflater's Factory/Factory2 per node — androidx
+    // appcompat installs itself exactly there, so skipping the hook
+    // inflates plain framework widgets in every appcompat layout and
+    // breaks VectorDrawableCompat resolution.
+    let saved_factory = vm.inflate_factory;
+    vm.inflate_factory = inflater_factory.filter(|f| matches!(f, V::Ref(r) if *r != 0));
     let inflated = match args.get(1).copied() {
         Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, ctx),
         _ => empty_view(vm),
     };
+    vm.inflate_factory = saved_factory;
     let root = args.get(2).copied().unwrap_or(V::Ref(0));
     // inflate(res, root) == inflate(res, root, root != null).
     let attach_to = args
@@ -9325,6 +9582,63 @@ fn empty_view(vm: &mut Vm) -> V {
     let h = vm.alloc_host(VIEW, HostState::Empty);
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
     V::Ref(h)
+}
+
+/// Consult the in-flight LayoutInflater Factory2/Factory for a tag —
+/// returns None when no factory is installed or it declines (a null
+/// return or a throw both mean "fall back to default construction",
+/// matching AOSP's null-check). Tries the Factory2 four-arg overload
+/// first, then the legacy Factory three-arg one.
+fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
+    let V::Ref(f) = vm.inflate_factory? else { return None };
+    if f == 0 {
+        return None;
+    }
+    let bare = tag.split_once('\u{0}').map(|(t, _)| t).unwrap_or(tag);
+    let name = jstr(vm, bare);
+    let args4 = [V::Ref(0), name, ctx, attrs];
+    let hit = vm
+        .call_virtual_sig(
+            f,
+            "onCreateView",
+            &[
+                "Landroid/view/View;",
+                "Ljava/lang/String;",
+                "Landroid/content/Context;",
+                "Landroid/util/AttributeSet;",
+            ],
+            &args4,
+        )
+        .ok()
+        .flatten()
+        .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+        .or_else(|| {
+            let args3 = [name, ctx, attrs];
+            vm.call_virtual_sig(
+                f,
+                "onCreateView",
+                &[
+                    "Ljava/lang/String;",
+                    "Landroid/content/Context;",
+                    "Landroid/util/AttributeSet;",
+                ],
+                &args3,
+            )
+            .ok()
+            .flatten()
+            .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+        });
+    if let Some(v @ V::Ref(h)) = hit {
+        // Factory-made views never pass through make_view_named — the
+        // view identity markers the rest of the pipeline keys on must
+        // be stamped here.
+        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+        if !matches!(ctx, V::Ref(0) | V::I32(0)) {
+            pseudo_set(vm, h, P_CONTEXT, ctx);
+        }
+        return Some(v);
+    }
+    None
 }
 
 /// Turn a tag name into a view object (no children attached). `attrs`
@@ -14723,7 +15037,8 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             el.name.clone()
         };
         let attrs = attrset_of(vm, el);
-        let v = make_view_named(vm, &name, attrs, ctx);
+        let v = factory_create_view(vm, &name, attrs, ctx)
+            .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(
                 "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
@@ -16570,6 +16885,37 @@ fn dispatch_touch_inner(
         }
         let _ = vm.call_virtual(act, "onTouchEvent", &[V::Ref(evt)]);
         return Ok(true);
+    }
+    // WebView fallback: HTML content handles input in the page, not in
+    // dex listeners. A tap landing on a WebView the dex layers did not
+    // consume is forwarded into the embedded document as synthesized
+    // mouse/pointer events at the page-relative coordinates — full-window
+    // HTML5 apps (kingpong, tally onboarding) otherwise ignore scripted
+    // input entirely even though their real input path is the page.
+    if target != 0 && is_webview_desc(vm, &class_of(vm, V::Ref(target))) {
+        let (ox, oy) = abs_origin_for_dispatch(vm, target);
+        let rx = x - ox;
+        let ry = y - oy;
+        if rx >= 0 && ry >= 0 {
+            let (down, up) = match action {
+                0 => (true, false),
+                1 => (false, true),
+                _ => (true, true),
+            };
+            let mut js = String::from("javascript-eval:(function(x,y){var el=document.elementFromPoint(x,y)||document.body;if(!el)return;function touch(type){try{var t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:el}];ev.changedTouches=[{clientX:x,clientY:y,target:el}];el.dispatchEvent(ev)}catch(_){}}};");
+            if down {
+                js.push_str("touch('touchstart');el.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            if up {
+                js.push_str("touch('touchend');el.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));el.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            js.push_str(&format!("}})({rx},{ry}))"));
+            if dbg {
+                eprintln!("[touchdbg] h{target} webview tap forward rel={rx},{ry}");
+            }
+            vm.webview_requests.push((target, js, None));
+            return Ok(true);
+        }
     }
     if dbg {
         eprintln!("[touchdbg] {x},{y} a{action} unhandled");
@@ -18836,7 +19182,12 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
-        pseudo_set(vm, ab, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        // The action bar paints in the theme's colorPrimary — the
+        // hard-coded dark grey made every legacy-decor app bar black
+        // regardless of theme (gmdice's bar should be GMTheme green).
+        let ab_bg = theme_color_for(vm, theme, "colorPrimary")
+            .unwrap_or(0xff22_2222);
+        pseudo_set(vm, ab, P_BGCOLOR, V::I32(ab_bg as i32));
         let ab_lp = frame_layout_params(vm, -1, 56, 0);
         pseudo_set(vm, ab, P_LP, ab_lp);
         pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
@@ -18882,6 +19233,74 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         eprintln!("[viewdbg] decor_of window=h{window} owner=h{owner} -> d=h{d} cf=h{cf}");
     }
     Some(d)
+}
+
+/// Resolve a named theme attribute to ARGB against a SPECIFIC theme id
+/// (unlike `theme_color_named`, which reads the VM-global `theme_id` —
+/// wrong for per-activity themes during decor construction).
+pub(crate) fn theme_color_for(vm: &Vm, theme: u32, attr_name: &str) -> Option<u32> {
+    let res = vm.apk_res.as_ref()?;
+    // App-namespace attr first; legacy themes write the material color
+    // attrs under the PLATFORM namespace instead (GMTheme colorPrimary
+    // sits at android 0x01010433 — missing that made the bar fall back
+    // to hard-coded grey), so fall back to the framework ids.
+    let android_attr = match attr_name {
+        "colorPrimary" => Some(0x0101_0433),
+        "colorPrimaryDark" => Some(0x0101_0434),
+        "colorAccent" => Some(0x0101_0435),
+        "windowBackground" => Some(0x0101_0054),
+        _ => None,
+    };
+    // The attr RESOURCE existing in the app namespace (appcompat
+    // declares them) does not mean the THEME writes it there — legacy
+    // themes write the same name under the platform namespace. Probe
+    // both ids and keep the first hit instead of committing to the
+    // app id up front (secuso themes: app attr exists but unset,
+    // colorPrimary lives at android:0x01010433).
+    let candidates: Vec<u32> = match (res.attr_id_named(attr_name), android_attr) {
+        (Some(app), Some(fw)) if app != fw => vec![app, fw],
+        (Some(app), _) => vec![app],
+        (None, Some(fw)) => vec![fw],
+        _ => return None,
+    };
+    for attr_id in candidates {
+        if let Some(argb) = resolve_style_color(res, theme, attr_id) {
+            return Some(argb);
+        }
+    }
+    return None;
+}
+
+/// One attr-id resolution pass: reference-chain following with type
+/// coercion, shared by `theme_color_for`'s namespace fallbacks.
+fn resolve_style_color(
+    res: &crate::res::ApkResources,
+    theme: u32,
+    attr_id: u32,
+) -> Option<u32> {
+    let mut cur = attr_id;
+    for _ in 0..8 {
+        let ev = res.style_item(theme, cur)?.clone();
+        match ev.data_type {
+            0x02 => cur = ev.data,
+            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+            0x01 => {
+                return crate::jdk::vector::resolve_ref_color(
+                    crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                    ev.data,
+                )
+                .or_else(|| {
+                    crate::jdk::vector::drawable_flat_color(
+                        crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                        ev.data,
+                    )
+                });
+            }
+            0x03 => return ev.string.as_deref().and_then(crate::jdk::vector::parse_color),
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// `android.R.id.content` — the framework content frame's res id.

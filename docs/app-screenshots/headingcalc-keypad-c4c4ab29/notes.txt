@@ -1,0 +1,1 @@
+org.debian.eugen.headingcalculator at c4c4ab290dfb72f48984ce58ac4601ae8acd0c89 — aviation heading calculator — TC/TAS/WD/WS/TH/GS fields, numeric keypad with function keys, red CE/DEL

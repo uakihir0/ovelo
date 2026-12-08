@@ -1,0 +1,1 @@
+org.fossify.contacts at c3d12f230fbc5444514f8280ac0a76f9871c7d62 — fossify Contacts renders (552 colors)
