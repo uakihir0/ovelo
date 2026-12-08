@@ -1634,3 +1634,29 @@ before commit; the shipped logic defers ONLY with an override present.
 VERIFICATION: kp728 probe (OVELO_EXDBG=Lifecycle,repeatOnLifecycle,
 databaseFiles + EXEXIT + kpscript5, timeout 420) — check for zero
 Lifecycle$Event unresolved errors, collect firing >0, recents rendering.
+
+## cont.725 — enum equals fix VERIFIED at lifecycle layer; boot marathon still dominates
+
+kp728 probe (equals fix in, EXDBG=Lifecycle,repeatOnLifecycle,databaseFiles
++EXEXIT, kpscript5, timeout 420):
+
+VERIFIED:
+- ZERO `Lifecycle$Event;.equals` unresolved errors (was the smoking gun).
+- ZERO dispatchEvent ERR exits — observer dispatch now completes cleanly
+  through the catch-up; ReportFragment.dispatch exits ok(none).
+- Auto-restore worked this boot: unlock screen appeared directly.
+
+STILL OPEN:
+- The boot/construction marathon still dominates: process at 100% CPU but
+  ZERO new filtered output for 4+ minutes after 03:03 — grinding in
+  non-filtered dex code (probably template field construction). The
+  unlock screen renders only the Unlock button; password field invisible.
+  Input script never visibly fired (waitidle likely never satisfied while
+  the interpreter churns).
+- collect-fires verification inconclusive: the filter didn't cover the
+  kotlinx/lambda classes that would carry the collect. NEXT PROBE filter
+  should include `FileDatabaseSelectActivity,StateFlow,collect` and use a
+  no-input script so waitidle timing doesn't gate observation.
+- The repeatOnLifecycle catch-up completion at the lifecycle layer is now
+  proven — remaining question is purely whether the coroutine resumption
+  reaches the collector (the cont.385 host-bypass/dispatcher chain).
