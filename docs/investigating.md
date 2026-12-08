@@ -5978,3 +5978,16 @@ one-shot tree dump (touch the file, next refresh dumps once — replaces
 whole-run TREEDBG which is probe-killing). kp699 probe running with
 ACTDBG to answer: does composition switch to the entry activity at all,
 and what does the composed tree contain post-tap.
+
+## cont.696 countaway save blocked on macOS keychain prompt
+
+Reproducing the empty-save with input scripts revealed the system-level
+blocker: countaway's save path touches ovelo's WebCrypto implementation,
+which reads the "ovelo WebCrypto Master Key" keychain item — macOS
+intercepted with a modal "ovelo wants to use your confidential information"
+password prompt, freezing the dex thread mid-save (screenshot evidence).
+The write n=0 empty-file symptom is downstream of the crypto-bound save
+never completing. Clicking "Always Allow" permanently whitelists the
+access on this machine. NOTE FOR BLUEPRINT/HOST DESIGN: headless operation
+needs either a keychain ACL pre-grant or non-keychain master-key storage —
+any app using the WebCrypto surface hits this modal otherwise.
