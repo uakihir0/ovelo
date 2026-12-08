@@ -470,7 +470,7 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
-pub(crate) const P_SCALEX: u32 = u32::MAX - 5071;
+pub(crate) const P_SCALEX: u32 = u32::MAX - 5086;
 pub(crate) const P_SCALEY: u32 = u32::MAX - 5072;
 pub(crate) const P_ROT: u32 = u32::MAX - 5073;
 pub(crate) const P_ROTX: u32 = u32::MAX - 5074;
@@ -2113,11 +2113,18 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
+    let bgdbg = crate::dbg_flag("OVELO_BGDBG") && desc.contains("ImageButton");
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
         // P_BGCOLOR only carries setBackgroundColor args — packed
         // ARGB; a positive int is a low-alpha color, not a res id.
-        Some(V::I32(c)) => Some(c),
-        Some(v) => color_v(vm, v),
+        Some(V::I32(c)) => {
+            if bgdbg { eprintln!("[bgdbg] h{h} {desc} P_BGCOLOR i32 {c:#x}"); }
+            Some(c)
+        }
+        Some(v) => {
+            if bgdbg { eprintln!("[bgdbg] h{h} {desc} P_BGCOLOR other"); }
+            color_v(vm, v)
+        }
         _ => {
             let drawable_color = match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
                 Some(V::Ref(dh)) if dh != 0 => match pseudo_get(vm, dh, P_DRAW_COLOR) {
@@ -2149,6 +2156,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             })
         }
     };
+    if bgdbg {
+        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} bgcolor_pseudo={:?} bgdraw={:?} bgres={:?} attr_bg={:?} style={:?}",
+            bg_color,
+            pseudo_get(vm, h, P_BGCOLOR),
+            pseudo_get(vm, h, P_BACKGROUND_DRAWABLE),
+            pseudo_get(vm, h, P_BGRES),
+            attr_find(vm, h, "background"),
+            attr_find(vm, h, "style"));
+    }
     // Some legacy apps recolor the framework content frame itself
     // (`findViewById(android.R.id.content).setBackgroundColor`). The
     // host materializer mounts that frame's child rather than the frame,
@@ -19268,7 +19284,7 @@ pub(crate) fn theme_color_for(vm: &Vm, theme: u32, attr_name: &str) -> Option<u3
             return Some(argb);
         }
     }
-    return None;
+    None
 }
 
 /// One attr-id resolution pass: reference-chain following with type

@@ -2702,6 +2702,11 @@ NEXT queue: (1) verify kp767 `[icon]` blanking + capture evidence;
 (2) BGDBG the white-button resolution; (3) AlertDialog NPE;
 (4) TIL measure collapse; (5) kp239/248 rerun.
 
+### cont.797 — ImageSpan blanking VERIFIED (kp767)
+Label reads "Password" not "Password [icon]" — end-to-end verified.
+Evidence: docs/evidence/keepassdx-iconspan-blanked-kp767.png.
+||||||| ef62cab9
+
 ## cont.797 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
