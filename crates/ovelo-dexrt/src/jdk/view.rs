@@ -478,6 +478,10 @@ pub(crate) const P_PIVOTX: u32 = u32::MAX - 5076;
 pub(crate) const P_PIVOTY: u32 = u32::MAX - 5077;
 pub(crate) const P_TRANSZ: u32 = u32::MAX - 5078;
 pub(crate) const P_TEXTPAINT: u32 = u32::MAX - 5079;
+const P_SECPROGRESS: u32 = u32::MAX - 5080;
+const P_THUMB: u32 = u32::MAX - 5081;
+const P_THUMBOFF: u32 = u32::MAX - 5082;
+const P_OVERLAY: u32 = u32::MAX - 5083;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -8552,6 +8556,48 @@ pub(crate) fn call(
             seekbar_max(vm, this),
         )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
+        "getSecondaryProgress" => Some(Some(
+            pseudo_get(vm, this, P_SECPROGRESS).unwrap_or(V::I32(0)),
+        )),
+        "setSecondaryProgress" => {
+            pseudo_set(
+                vm,
+                this,
+                P_SECPROGRESS,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "setThumb" => {
+            pseudo_set(vm, this, P_THUMB, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        "getThumb" => Some(Some(
+            pseudo_get(vm, this, P_THUMB).unwrap_or(V::Ref(0)),
+        )),
+        "setThumbOffset" => {
+            pseudo_set(
+                vm,
+                this,
+                P_THUMBOFF,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "getThumbOffset" => Some(Some(
+            pseudo_get(vm, this, P_THUMBOFF).unwrap_or(V::I32(0)),
+        )),
+        "getOverlay" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
+            let ov = match pseudo_get(vm, this, P_OVERLAY) {
+                Some(v) => v,
+                None => {
+                    let o = host(vm, "Landroid/view/ViewOverlay;", HostState::Empty);
+                    pseudo_set(vm, this, P_OVERLAY, o);
+                    o
+                }
+            };
+            Some(Some(ov))
+        }
         "setMax" if is_seekbar_view(vm, this) => {
             let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             pseudo_set(vm, this, P_PROGRESS_MAX, V::I32(max));
@@ -8787,7 +8833,6 @@ pub(crate) fn call(
         | "setMinWidth"
         | "setMinHeight"
         | "setIndeterminateDrawableTiled"
-        | "setSecondaryProgress"
         | "setMin"
         | "setInterpolator"
         | "setIndeterminateTintList"
