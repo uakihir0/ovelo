@@ -2675,3 +2675,19 @@ signature. Next probe: OVELO_TRACE_FIELD for the SerializationRegistry
 fields during parseKey vs registration — compare which field offsets
 the iget writes/reads hit. Alternatively the unit-test repro of
 composite-key lookup, which also pins the whole chain.
+
+### cont.751b — field resolution exonerated; repro harness is next
+
+OVELO_TRACE_FIELD on keyParserMap: registration writes and parseKey
+reads hit the SAME field on the same objects — the field-index mixup
+suspect is dead. parseKey's iget fires 23x matching the parse count.
+What remains unexplained: ParserIndex.hashCode never executes anywhere
+(tracer-visible dex frames for SerializerIndex.hashCode do appear), yet
+map operations on ParserIndex keys demonstrably happen. Either the
+key_hash guest invocation silently errors for this class specifically
+(and the memoized fallback hides it), or the keyParserMap object is not
+the host-map shape the lookup path expects. STOPPED here this window —
+the decisive next step is a unit-harness repro: dex class with
+Objects.hash-composed hashCode + Arrays-equals member, store instance A
+in a host HashMap, containsKey with equal instance B. That iterates in
+seconds and converts this whole chain into a regression test once fixed.
