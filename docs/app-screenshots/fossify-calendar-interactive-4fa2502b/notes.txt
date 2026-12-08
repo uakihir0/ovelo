@@ -1,0 +1,1 @@
+org.fossify.calendar at 4fa2502b4b5bbacf205d95461e8ed74a50920fd8 — month grid with correct weekday alignment and today highlight; real-mouse tap on a day cell navigates to day view (appbar back arrow, December 8 header) — hit acceptance works in this classic-view app
