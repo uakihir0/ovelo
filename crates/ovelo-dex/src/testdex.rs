@@ -101,6 +101,12 @@ thread_local! {
     /// consumed by the next `build` call.
     static METHOD_FLAGS: std::cell::RefCell<Vec<(String, String, u32)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// Method annotations `(class, method, annotation type, elements)`.
+    static METHOD_ANNS: std::cell::RefCell<Vec<MethodAnnSpec>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// Parameter annotations `(class, method, parameter, type, elements)`.
+    static PARAM_ANNS: std::cell::RefCell<Vec<ParamAnnSpec>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Register an undeclared field reference for the next `build` call.
@@ -121,6 +127,86 @@ pub fn method_flags(class: &str, name: &str, flags: u32) {
     METHOD_FLAGS.with(|e| {
         e.borrow_mut()
             .push((class.to_string(), name.to_string(), flags))
+    });
+}
+
+/// Encoded annotation element value supported by the test builder.
+#[derive(Clone, Debug)]
+pub enum AnnValue {
+    /// `VALUE_STRING`.
+    Str(String),
+    /// `VALUE_TYPE`.
+    Type(String),
+    /// `VALUE_INT`.
+    Int(i32),
+    /// `VALUE_BOOLEAN`.
+    Bool(bool),
+    /// `VALUE_ARRAY`.
+    Array(Vec<AnnValue>),
+}
+
+type AnnElements = Vec<(String, AnnValue)>;
+type MethodAnnSpec = (String, String, String, AnnElements);
+type ParamAnnSpec = (String, String, usize, String, AnnElements);
+
+/// Attach an annotation to a method in the next `build` call.
+pub fn method_annotation(
+    class: &str,
+    method: &str,
+    annotation: &str,
+    elements: &[(&str, AnnValue)],
+) {
+    METHOD_ANNS.with(|e| {
+        e.borrow_mut().push((
+            class.to_string(),
+            method.to_string(),
+            annotation.to_string(),
+            elements
+                .iter()
+                .map(|(n, v)| (n.to_string(), v.clone()))
+                .collect(),
+        ))
+    });
+}
+
+/// Attach a `dalvik.annotation.Signature` to a method in the next build.
+/// `parts` are concatenated, matching DX's split-string representation.
+pub fn method_signature(class: &str, method: &str, parts: &[&str]) {
+    method_annotation(
+        class,
+        method,
+        "Ldalvik/annotation/Signature;",
+        &[(
+            "value",
+            AnnValue::Array(
+                parts
+                    .iter()
+                    .map(|p| AnnValue::Str((*p).to_string()))
+                    .collect(),
+            ),
+        )],
+    );
+}
+
+/// Attach an annotation to one method parameter in the next `build` call.
+pub fn param_annotation(
+    class: &str,
+    method: &str,
+    parameter: usize,
+    annotation: &str,
+    elements: &[(&str, AnnValue)],
+) {
+    PARAM_ANNS.with(|e| {
+        e.borrow_mut().push((
+            class.to_string(),
+            method.to_string(),
+            parameter,
+            annotation.to_string(),
+            elements
+                .iter()
+                .map(|(n, v)| (n.to_string(), v.clone()))
+                .collect(),
+        ))
     });
 }
 
@@ -161,12 +247,131 @@ impl Ix {
     }
 }
 
+fn intern_ann_value(strings: &mut Vec<String>, types: &mut Vec<String>, v: &AnnValue) {
+    fn intern(v: &mut Vec<String>, s: &str) {
+        if !v.iter().any(|x| x == s) {
+            v.push(s.to_string());
+        }
+    }
+    match v {
+        AnnValue::Str(x) => intern(strings, x),
+        AnnValue::Type(x) => intern(types, x),
+        AnnValue::Array(items) => {
+            for it in items {
+                intern_ann_value(strings, types, it);
+            }
+        }
+        AnnValue::Int(_) | AnnValue::Bool(_) => {}
+    }
+}
+
+fn write_sized_uint(b: &mut Vec<u8>, v: u32, n: usize) {
+    for i in 0..n {
+        b.push((v >> (8 * i)) as u8);
+    }
+}
+
+fn write_index_value(b: &mut Vec<u8>, ty: u8, idx: u32) {
+    let n = if idx < 0x100 {
+        1
+    } else if idx < 0x10000 {
+        2
+    } else if idx < 0x1000000 {
+        3
+    } else {
+        4
+    };
+    b.push((((n - 1) as u8) << 5) | ty);
+    write_sized_uint(b, idx, n);
+}
+
+fn write_ann_value(
+    b: &mut Vec<u8>,
+    v: &AnnValue,
+    tidx: &dyn Fn(&str) -> u32,
+    sidx: &dyn Fn(&str) -> u32,
+) {
+    match v {
+        AnnValue::Str(x) => write_index_value(b, 0x17, sidx(x)),
+        AnnValue::Type(x) => write_index_value(b, 0x18, tidx(x)),
+        AnnValue::Int(x) => {
+            let mut n = 1usize;
+            while n < 4 {
+                let bits = 8 * n - 1;
+                if *x >= -(1i32 << bits) && *x < (1i32 << bits) {
+                    break;
+                }
+                n += 1;
+            }
+            b.push((((n - 1) as u8) << 5) | 0x04);
+            write_sized_uint(b, *x as u32, n);
+        }
+        AnnValue::Bool(x) => b.push(((*x as u8) << 5) | 0x1f),
+        AnnValue::Array(items) => {
+            b.push(0x1c);
+            b.extend(uleb(items.len() as u32));
+            for it in items {
+                write_ann_value(b, it, tidx, sidx);
+            }
+        }
+    }
+}
+
+fn write_ann_item(
+    b: &mut Vec<u8>,
+    annotation: &str,
+    elements: &[(String, AnnValue)],
+    tidx: &dyn Fn(&str) -> u32,
+    sidx: &dyn Fn(&str) -> u32,
+) -> u32 {
+    let off = b.len() as u32;
+    b.push(1); // VISIBILITY_RUNTIME
+    b.extend(uleb(tidx(annotation)));
+    let mut ordered = elements.to_vec();
+    ordered.sort_by_key(|(name, _)| sidx(name));
+    b.extend(uleb(ordered.len() as u32));
+    for (name, value) in &ordered {
+        b.extend(uleb(sidx(name)));
+        write_ann_value(b, value, tidx, sidx);
+    }
+    off
+}
+
+fn align4(b: &mut Vec<u8>) {
+    while !b.len().is_multiple_of(4) {
+        b.push(0);
+    }
+}
+
+fn write_ann_set(
+    b: &mut Vec<u8>,
+    anns: &[(String, AnnElements)],
+    tidx: &dyn Fn(&str) -> u32,
+    sidx: &dyn Fn(&str) -> u32,
+) -> u32 {
+    let mut ordered = anns.to_vec();
+    ordered.sort_by_key(|(ty, _)| tidx(ty));
+    let mut items = Vec::with_capacity(ordered.len());
+    for (ty, elements) in &ordered {
+        items.push(write_ann_item(b, ty, elements, tidx, sidx));
+    }
+    align4(b);
+    let off = b.len() as u32;
+    b.extend((items.len() as u32).to_le_bytes());
+    for item in items {
+        b.extend(item.to_le_bytes());
+    }
+    off
+}
+
 /// Build a DEX image; returns `(bytes, index lookups)`.
 pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
     let class_flag_overrides =
         CLASS_FLAGS.with(|e| std::mem::take(&mut *e.borrow_mut()));
     let method_flag_overrides =
         METHOD_FLAGS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let method_ann_specs = METHOD_ANNS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let param_ann_specs = PARAM_ANNS.with(|e| std::mem::take(&mut *e.borrow_mut()));
     let method_flags = |class: &str, name: &str| {
         method_flag_overrides
             .iter()
@@ -246,6 +451,20 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             }
         }
     });
+    for (_, _, ann, elements) in &method_ann_specs {
+        intern(&mut types, ann);
+        for (name, value) in elements {
+            intern(&mut strings, name);
+            intern_ann_value(&mut strings, &mut types, value);
+        }
+    }
+    for (_, _, _, ann, elements) in &param_ann_specs {
+        intern(&mut types, ann);
+        for (name, value) in elements {
+            intern(&mut strings, name);
+            intern_ann_value(&mut strings, &mut types, value);
+        }
+    }
     for t in &types {
         intern(&mut strings, t);
     }
@@ -482,6 +701,69 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             }
         }
     }
+    let mut annotation_dir_offs = Vec::new();
+    for c in &defs {
+        let mut method_entries: Vec<(u32, u32)> = Vec::new();
+        let mut param_entries: Vec<(u32, u32)> = Vec::new();
+        for m in &c.methods {
+            let mi = midx(c.class, m.name);
+            let anns: Vec<(String, AnnElements)> = method_ann_specs
+                .iter()
+                .filter(|(class, method, _, _)| class == c.class && method == m.name)
+                .map(|(_, _, ann, elements)| (ann.clone(), elements.clone()))
+                .collect();
+            if !anns.is_empty() {
+                let off = write_ann_set(&mut b, &anns, &tidx, &sidx);
+                method_entries.push((mi, off));
+            }
+            let has_params = param_ann_specs
+                .iter()
+                .any(|(class, method, _, _, _)| class == c.class && method == m.name);
+            if has_params {
+                let mut refs = Vec::with_capacity(m.params.len());
+                for pi in 0..m.params.len() {
+                    let anns: Vec<(String, AnnElements)> = param_ann_specs
+                        .iter()
+                        .filter(|(class, method, param, _, _)| {
+                            class == c.class && method == m.name && *param == pi
+                        })
+                        .map(|(_, _, _, ann, elements)| (ann.clone(), elements.clone()))
+                        .collect();
+                    if anns.is_empty() {
+                        refs.push(0u32);
+                    } else {
+                        refs.push(write_ann_set(&mut b, &anns, &tidx, &sidx));
+                    }
+                }
+                align4(&mut b);
+                let off = b.len() as u32;
+                u32w!(refs.len());
+                for r in refs {
+                    u32w!(r);
+                }
+                param_entries.push((mi, off));
+            }
+        }
+        if method_entries.is_empty() && param_entries.is_empty() {
+            annotation_dir_offs.push(0u32);
+        } else {
+            align4(&mut b);
+            let off = b.len() as u32;
+            u32w!(0); // class_annotations_off
+            u32w!(0); // fields_size
+            u32w!(method_entries.len());
+            u32w!(param_entries.len());
+            for (mi, off) in &method_entries {
+                u32w!(*mi);
+                u32w!(*off);
+            }
+            for (mi, off) in &param_entries {
+                u32w!(*mi);
+                u32w!(*off);
+            }
+            annotation_dir_offs.push(off);
+        }
+    }
     for (i, c) in defs.iter().enumerate() {
         let o = class_defs_off + i * 32;
         patch!(o, tidx(c.class));
@@ -496,6 +778,7 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
         patch!(o + 8, c.sup.map(tidx).unwrap_or(u32::MAX));
         patch!(o + 12, iface_offs[i]);
         patch!(o + 16, u32::MAX);
+        patch!(o + 20, annotation_dir_offs[i]);
         patch!(o + 24, class_data_offs[i]);
     }
     let map_off = b.len();

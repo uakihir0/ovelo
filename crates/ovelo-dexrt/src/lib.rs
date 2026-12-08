@@ -7470,6 +7470,18 @@ impl Vm {
         None
     }
 
+    /// Resolve a method reference to the declaration reflection should
+    /// describe. Besides ordinary class/superclass definitions, interface
+    /// method references may name a child interface while the declaration
+    /// lives on a parent interface.
+    fn resolve_method_decl_loc(&self, midx: GIdx) -> Option<Loc> {
+        self.resolve_defined(midx).ok().or_else(|| {
+            let ms = self.method_sig(midx).ok()?;
+            let owner = self.type_index_of(&ms.0)?;
+            self.find_interface_method_decl(owner, &ms.1, &ms.2)
+        })
+    }
+
     /// Builtin method table: (class descriptor, name) — never silent success,
     /// only listed signatures are served. Registered host methods win.
     /// Host stub lookup by `(name, proto)` — the DEX may reference a
@@ -10129,13 +10141,13 @@ impl Vm {
         midx: GIdx,
     ) -> (GIdx, Vec<ovelo_dex::AnnotationItem>) {
         let fallback = (0, Vec::new());
-        let Some(d) = self.dex_of(midx) else {
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
             return fallback;
         };
-        let Ok(mid) = d.method(gl(midx)) else {
+        let cg = loc.class_idx;
+        let Some(d) = self.dex_of(loc.midx) else {
             return fallback;
         };
-        let cg = gx(gd(midx), mid.class_idx as u32);
         let Some((_, def)) = self.def_loc_of(cg) else {
             return fallback;
         };
@@ -10145,10 +10157,53 @@ impl Vm {
         let items = dir
             .method_annotations
             .iter()
-            .find(|(mi, _)| *mi == gl(midx))
+            .find(|(mi, _)| *mi == gl(loc.midx))
             .and_then(|(_, off)| d.annotation_set(*off).ok())
             .unwrap_or_default();
         (cg, items)
+    }
+
+    /// Per-parameter annotation sets declared on a method. Even a method
+    /// with no parameter-annotation metadata must expose one empty set per
+    /// declared parameter — reflection's result array is shaped by arity.
+    pub(crate) fn method_parameter_annotation_items(
+        &self,
+        midx: GIdx,
+    ) -> (GIdx, Vec<Vec<ovelo_dex::AnnotationItem>>) {
+        let fallback = (0, Vec::new());
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
+            return fallback;
+        };
+        let cg = loc.class_idx;
+        let Some(d) = self.dex_of(loc.midx) else {
+            return fallback;
+        };
+        let param_count = d
+            .method(gl(loc.midx))
+            .ok()
+            .and_then(|mid| d.proto(mid.proto_idx as u32).ok())
+            .and_then(|p| d.proto_params(p).ok())
+            .map(|ps| ps.len())
+            .unwrap_or(0);
+        let mut out = vec![Vec::new(); param_count];
+        let Some((_, def)) = self.def_loc_of(cg) else {
+            return (cg, out);
+        };
+        let Ok(dir) = d.annotations_directory(def) else {
+            return (cg, out);
+        };
+        let offsets = dir
+            .param_annotations
+            .iter()
+            .find(|(mi, _)| *mi == gl(loc.midx))
+            .and_then(|(_, off)| d.annotation_set_ref_list(*off).ok())
+            .unwrap_or_default();
+        for (i, off) in offsets.iter().copied().enumerate().take(param_count) {
+            if off != 0 {
+                out[i] = d.annotation_set(off).unwrap_or_default();
+            }
+        }
+        (cg, out)
     }
 
     /// `Method.getAnnotation(Class)`: the declared annotation whose
@@ -10176,6 +10231,21 @@ impl Vm {
         items
             .iter()
             .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+            .collect()
+    }
+
+    /// `Method.getParameterAnnotations` rows as minted annotation arrays.
+    /// Each row is itself a `[Ljava/lang/annotation/Annotation;` object.
+    pub(crate) fn method_parameter_annotations(&mut self, midx: GIdx) -> Vec<V> {
+        let (cg, rows) = self.method_parameter_annotation_items(midx);
+        rows.iter()
+            .map(|items| {
+                let mirrors: Vec<V> = items
+                    .iter()
+                    .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+                    .collect();
+                jdk::arr(self, "Ljava/lang/annotation/Annotation;", mirrors)
+            })
             .collect()
     }
 
@@ -10246,23 +10316,8 @@ impl Vm {
     pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
         // Resolve cross-dex method references to the defining method first:
         // encoded method indexes and class-data offsets are dex-local.
-        let loc = match self.resolve_defined(midx) {
-            Ok(loc) => loc,
-            Err(_) => {
-                // A method reference may name a child interface that does
-                // not redeclare an inherited default method. The defining
-                // body is then reachable only through the interface tree.
-                let Ok(ms) = self.method_sig(midx) else {
-                    return false;
-                };
-                let Some(owner) = self.type_index_of(&ms.0) else {
-                    return false;
-                };
-                let Some(loc) = self.find_interface_method_decl(owner, &ms.1, &ms.2) else {
-                    return false;
-                };
-                loc
-            }
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
+            return false;
         };
         let Some((_, def)) = self.def_loc_of(loc.class_idx) else {
             return false;
