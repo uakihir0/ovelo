@@ -477,6 +477,7 @@ pub(crate) const P_ROTY: u32 = u32::MAX - 5075;
 pub(crate) const P_PIVOTX: u32 = u32::MAX - 5076;
 pub(crate) const P_PIVOTY: u32 = u32::MAX - 5077;
 pub(crate) const P_TRANSZ: u32 = u32::MAX - 5078;
+pub(crate) const P_TEXTPAINT: u32 = u32::MAX - 5079;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -7024,6 +7025,35 @@ pub(crate) fn call(
                 },
             };
             Some(Some(V::I32(c)))
+        }
+        // TextView.getPaint — custom measuring/drawing code (BodhiTimer's
+        // ring text) reads the view's paint for text metrics. Memoize a
+        // host TextPaint per view, seeded from the view's text attrs;
+        // later guest writes to the paint stay on the paint itself.
+        "getPaint" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
+            let existing = match pseudo_get(vm, this, P_TEXTPAINT) {
+                Some(V::Ref(h)) if h != 0 => Some(h),
+                _ => None,
+            };
+            let ph = match existing {
+                Some(h) => h,
+                None => {
+                    let ph = vm.alloc_host("Landroid/text/TextPaint;", HostState::Empty);
+                    let color = match pseudo_get(vm, this, P_TCOLOR) {
+                        Some(V::I32(c)) => c,
+                        _ => 0xFF00_0000u32 as i32,
+                    };
+                    let size = match pseudo_get(vm, this, P_TSIZE) {
+                        Some(V::F32(f)) if f > 0.0 => f,
+                        _ => 14.0,
+                    };
+                    pseudo_set(vm, ph, crate::jdk::gfx::PK_COLOR, V::I32(color));
+                    pseudo_set(vm, ph, crate::jdk::gfx::PK_TSIZE, V::F32(size));
+                    pseudo_set(vm, this, P_TEXTPAINT, V::Ref(ph));
+                    ph
+                }
+            };
+            Some(Some(V::Ref(ph)))
         }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
