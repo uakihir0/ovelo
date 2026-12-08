@@ -2388,3 +2388,14 @@ layout pass) miscomputes both offset and width. Existing CTL/AppBar
 special cases live at view.rs:11814-11960 + generic onLayout 13134 (lp_h rewriting, Coordinator
 scrolling-view behavior) — resume the audit there, focusing on where the
 title child gets its frame during the CTL layout pass.
+
+### cont.765 — CTL layout is dex-driven, not host
+The generic host onLayout (FrameLayout/LinearLayout semantics) only covers
+skeleton framework containers; CollapsingToolbarLayout is real androidx
+bytecode, so its title positioning executes in dex and depends on
+collapsed/expanded scroll state, insets, and the CollapsingTextHelper's
+fraction calculations — inputs the host side partially models. The mis-
+positioned collapsed title therefore likely traces to missing/incorrect
+scroll-state or inset propagation into the dex CTL logic rather than the
+layout pass itself. Resume: instrument the CTL layout inputs (scroll
+offset, expanded fraction) with EXDBG on the next probe cycle.
