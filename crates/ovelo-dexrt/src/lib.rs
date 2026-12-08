@@ -6113,6 +6113,20 @@ impl Vm {
         params: &[&str],
         args: &[V],
     ) -> Result<Option<V>> {
+        self.call_virtual_sig_exact(this, name, params, "", args)
+    }
+
+    /// [`call_virtual_sig`] plus the full method signature for the
+    /// builtin fallback. JNI method ids are signature-exact; without
+    /// forwarding it, host overloads collapse to by-name behavior.
+    pub(crate) fn call_virtual_sig_exact(
+        &mut self,
+        this: u32,
+        name: &str,
+        params: &[&str],
+        builtin_sig: &str,
+        args: &[V],
+    ) -> Result<Option<V>> {
         let ci = self
             .heap
             .class_of(this)
@@ -6122,7 +6136,7 @@ impl Vm {
             let mut a = Vec::with_capacity(args.len() + 1);
             a.push(V::Ref(this));
             a.extend_from_slice(args);
-            let r = jdk::call(self, &desc, name, "", &a).map_err(|e| match e {
+            let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
                 E::Vm(v) => v,
                 E::Throw(t) => {
                     let d = self.describe_throw(t);

@@ -19215,3 +19215,69 @@ attachment/translation leaf; (2) returns true but updateSelection
 never fires → state.layoutResult null in the manager; (3) both fire
 but no onValueChange with a non-collapsed selection → word-boundary
 adjustment returns collapsed (selection-layout computation leaf).
+
+cont.730 — updateSelection RUNS and selection state propagates to
+the IME (k9-sel7.log): isPositionOnText returns TRUE (I32(1)) — the
+word-selection path is taken; enterSelectionMode and
+access$updateSelection fire; InputMethodManager.updateSelection
+fires twice via PlatformTextInputService.updateState — the field
+state machine is pushing selection updates to the input-method
+channel. Yet the X edit still inserts at caret rather than replacing
+— so either (a) the selection being committed is COLLAPSED despite
+the word-adjustment path running — prime suspect now the word-boundary
+computation inside SelectionAdjustment.Word.adjust: compose computes
+word boundaries through the text layout's segmentation (dex references
+getWordBoundary--jx7JFs and java.text.BreakIterator; ovelo HAS a
+BreakIterator implementation in text.rs and getTextLocale is wired
+in gfx.rs — but the actual boundary values the chain produces for
+"hello world" at offset 8 are unverified); or (b) the committed
+selection is correct but the hard-key edit path ignores selection
+state entirely — the key-input editing implementation may insert at
+caret without consulting the selection range (host-side edit path
+defect, independent of compose). Discriminator: capture the
+InputMethodManager.updateSelection ARGUMENTS (selStart/selEnd) in
+the hold window — non-equal non-collapsed values exonerate (a) and
+convict the edit path; equal values convict word boundaries.
+MTRACERET on updateSelection alone cannot see args — needs an
+argument-printing trace point or METHDBG with argument capture on
+InputMethodManager.updateSelection.
+
+cont.731 — word-boundary computation never fires in the entire
+session (k9-sel9.log): zero getWordBoundary hits across boot,
+typing, and the hold; BreakIterator appears only as getLineInstance
+inside AndroidParagraphIntrinsics.getMinIntrinsicWidth (line-break
+iteration for intrinsic measurement — working). The Word adjustment
+path never reaches any boundary computation, consistent with the
+committed selection being collapsed — but note a probe-design
+caveat: this compose version's SelectionAdjustment.Word may not
+route through the method literally named getWordBoundary at all
+(the selection-layout positional logic path). The next probe must
+trace inside the adjustment itself: MTRACE on
+selection/SelectionAdjustment and the selection-layout computation
+(getTextFieldSelectionLayout) with argument capture, or decompile
+the K-9 dex SelectionAdjustment$Word.adjust implementation directly
+to enumerate the exact methods it invokes, then trace those.
+Cheaper alternative discriminator first: read the K-9 dex bytecode
+of SelectionAdjustment word-adjust — if it invokes
+MultiParagraph.getWordBoundary or TextLayoutResult methods that
+bottom out in host-unimplemented surface, the collapse mechanism is
+confirmed statically.
+
+cont.732 — xref scan note: TextLayoutResult.getWordBoundary--jx7JFs
+is method ref 21011 in the K-9 dex with ~155 u16 occurrences of its
+index in the binary — inconclusive crude scan (byte-pattern noise
+dominates); a precise invocation census needs class-data parsing.
+Parked as low-value: the decisive selection probe is the arguments
+of InputMethodManager.updateSelection (collapsed vs non-collapsed)
+which requires argument-capturing trace support beyond METHDBG's
+a1-only output — a small tracer enhancement (print a2/a3 for
+filtered methods) is the concrete next implementation step, then
+the hold probe answers the selection leaf in one run. Separately,
+the re-layout inflation (cont.718/719) remains the higher-impact
+open defect: constraint decode showed the field's fixed height
+inflating 73px -> 159/164px with the first +86 jump at the FIRST
+keystroke and only +5 incremental growth after — a one-shot
+mode-switch signature consistent with the label-float transition,
+not text-length-driven measure. If the label-float height in ovelo
+is inflated (or Android pins the field height regardless), that is
+the re-layout leaf.
