@@ -823,3 +823,21 @@ runs. CONCLUSION: no cheap perf wins remain — interpreter speedup
 (~30% self-time in step machinery) is a large project; correctness
 verification must live with multi-minute probes. Adjust workflow:
 probes should run 560s+ and parallel-work during them.
+
+## cont.678 — builtindbg histogram: accessor-call volume is the cost
+
+kp685 (unlock+parse phase, first 120000 host view calls):
+getLayoutParams x14429 (12%), getVisibility x4372,
+ConstraintLayout.getChildAt x4281, getMeasuredWidth x3154,
+getLayoutDirection x3123, getMeasuredHeight x2941. All trivial
+accessors — the cost is not their bodies but the dex-invoke dispatch
+overhead per call, driven by the ConstraintLayout solver hammering them
+during measure. Perf conclusion refined: the interpreter's
+invoke-resolve-marshal path is the uniform multiplier; optimizing it
+helps everything but is core machinery work. Alternatively reducing
+solver iterations (fewer measure passes per tree change — the dex
+Choreographer drives them) cuts call volume at the source.
+ALSO: zero 'Unable to populate entry field view' hits across the whole
+run — the silent swallow never fires, so the entry field population
+chain (post-SpannableStringBuilder-fix) is clean; remaining entry
+visual issues are layout/composition, not data.
