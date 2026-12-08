@@ -3891,6 +3891,26 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     &format!("{owner}.{mname}"),
                 ));
             }
+            // kotlin-reflect's Java16SealedRecordLoader reflectively probes
+            // java.lang.Class for the Java-16 sealed/record methods. Method
+            // mirrors over host-only classes cannot be invoked by this
+            // runtime (no dex body to dispatch), so answering the probe
+            // with a mirror NPEs inside the loader on EVERY class load —
+            // kotlin-reflect's intended fallback is the
+            // NoSuchMethodException branch, which nulls the probe once and
+            // treats every class as non-sealed/non-record. Dex classes
+            // carry sealedness in kotlin metadata, so nothing is lost.
+            if owner == "Ljava/lang/Class;"
+                && matches!(
+                    mname.as_str(),
+                    "isSealed" | "getPermittedSubclasses" | "isRecord" | "getRecordComponents"
+                )
+            {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NoSuchMethodException;",
+                    &format!("{owner}.{mname}"),
+                ));
+            }
             // Missing method → NoSuchMethodException: reflective
             // serializer lookup branches on the throw.
             if !mname.is_empty()
@@ -4043,6 +4063,13 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
         | "getNestHost"
         | "describeConstable"
         | "getModifiers0" => Some(Some(V::Ref(0))),
+        // Java 16+ sealed/record probes: kotlin-reflect's
+        // Java16SealedRecordLoader looks these up reflectively on
+        // java.lang.Class and invokes them per class. Answering false
+        // (never sealed/record) is correct for the dex-loaded universe and
+        // lets the loader complete instead of NPE-looping.
+        "isSealed" | "isRecord" => Some(Some(V::I32(0))),
+        "getPermittedSubclasses" | "getRecordComponents" => Some(Some(V::Ref(0))),
         "getModifiers" => {
             let d = class_desc_of(
                 vm,
