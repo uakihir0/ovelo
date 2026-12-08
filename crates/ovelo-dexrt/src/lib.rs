@@ -10137,7 +10137,7 @@ impl Vm {
         if std::env::var("OVELO_METHDBG").is_ok_and(|f| f.split(',').any(|t| t == "getValue")) {
             if let Ok(ms) = self.method_sig(loc.midx) {
                 if ms.1 == "getValue" {
-                    if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().map(|o| o.clone()) {
+                    if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().copied() {
                         if h != 0 && self.dbg_class_of(h).contains("TextFieldValue") {
                             if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
                                 let mut longs: Vec<i64> = fields
