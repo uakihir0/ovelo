@@ -27,6 +27,7 @@ pub(crate) const P_VIEW_ID: u32 = u32::MAX - 5003;
 pub(crate) const P_CHILDREN: u32 = u32::MAX - 5004;
 pub(crate) const P_PARENT: u32 = u32::MAX - 5005;
 const P_TAG: u32 = u32::MAX - 5006;
+const P_TRANSFORMATION: u32 = u32::MAX - 5007;
 /// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
 /// draw-only capture sequence. It deliberately does not dirty layout.
 pub(crate) const P_INVALID_SEQ: u32 = u32::MAX - 49;
@@ -2026,6 +2027,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(pint(vm, h, P_NPICK_VALUE).to_string())
     } else {
         text
+    };
+    // TransformationMethod display application — KeePassDX masks protected
+    // field values with PasswordTransformationMethod; without applying it
+    // the mirror shows plaintext passwords. Only the display extraction
+    // is masked — the stored text keeps the real value.
+    let text = match (text, pseudo_get(vm, h, P_TRANSFORMATION)) {
+        (Some(t), Some(V::Ref(tm))) if tm != 0 && !t.is_empty() => {
+            let tcls = class_of(vm, V::Ref(tm));
+            if tcls.contains("PasswordTransformationMethod") {
+                Some("•".repeat(t.chars().count()))
+            } else {
+                Some(t)
+            }
+        }
+        (t, _) => t,
     };
     let mut hint = raw_view_hint(vm, h);
     // Material TextInputLayout owns the floating hint while its EditText
@@ -7015,7 +7031,16 @@ pub(crate) fn call(
         }
         // Getter shells that pass guest non-null checks (cont.520 class):
         // these are null on real Android unless the app set one.
-        "getTransformationMethod" => Some(Some(V::Ref(0))),
+        "getTransformationMethod" => Some(Some(
+            pseudo_get(vm, this, P_TRANSFORMATION).unwrap_or(V::Ref(0)),
+        )),
+        "setTransformationMethod" => {
+            pseudo_set(vm, this, P_TRANSFORMATION, args.get(1).copied().unwrap_or(V::Ref(0)));
+            // The transformation changes what the text looks like — the
+            // mirror re-extracts display text off the view generation.
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+            Some(None)
+        }
         "getStateListAnimator" => Some(Some(V::Ref(0))),
         // pseudo-backed when set through the host setter; otherwise lazily
         // materialize the inflation-time `android:background` attr into a
@@ -25116,6 +25141,26 @@ mod tests {
         // untagged roots/misses yield nothing
         let miss = jdynstr(&mut vm, "NOPE");
         assert_eq!(find_tag_in_tree(&mut vm, root, miss), None);
+    }
+
+    #[test]
+    fn password_transformation_masks_display_text_only() {
+        // KeePassDX protected fields: the transformation masks the display
+        // extraction while the stored text keeps the real value.
+        let mut vm = test_vm();
+        let cls = "Landroid/view/View;";
+        let tv = vm.alloc_host(cls, HostState::Empty);
+        pseudo_set(&mut vm, tv, P_IS_VIEW, V::I32(1));
+        let real = jstr(&mut vm, "p");
+        pseudo_set(&mut vm, tv, P_TEXT, real);
+        pseudo_set(&mut vm, tv, P_TEXT_DISPLAY, real);
+        let tm = vm.alloc_host("Landroid/text/method/PasswordTransformationMethod;", HostState::Empty);
+        let _ = call(&mut vm, cls, "setTransformationMethod", "(Landroid/text/method/TransformationMethod;)V", &[V::Ref(tv), V::Ref(tm)]);
+        let info = dex_view_info(&vm, tv).unwrap();
+        assert_eq!(info.text.as_deref(), Some("•"), "display must be masked");
+        // the stored pseudos are untouched — only the display extraction masks
+        assert!(pseudo_get(&vm, tv, P_TEXT).is_some());
+        assert_eq!(pseudo_get(&vm, tv, P_TEXT_DISPLAY).and_then(|v| sv(&vm, v)).as_deref(), Some("p"));
     }
 
 
