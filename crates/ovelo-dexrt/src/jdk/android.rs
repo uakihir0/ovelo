@@ -1187,7 +1187,20 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     }
     pseudo_set(vm, activity, P_NATIVE_BOOTED, V::I32(1));
     let libname = native_activity_lib_name(vm).unwrap_or_else(|| "main".into());
-    let loaded = crate::jni::load_native_lib(vm, &libname, false);
+    let loaded = match crate::jni::load_native_lib(vm, &libname, false) {
+        Ok(loaded) => loaded,
+        Err(E::Throw(h)) => {
+            eprintln!(
+                "[native-activity] {libname}: JNI_OnLoad threw {}",
+                vm.describe_throw(h)
+            );
+            None
+        }
+        Err(E::Vm(e)) => {
+            eprintln!("[native-activity] {libname}: JNI_OnLoad failed: {e}");
+            None
+        }
+    };
     let Some(entry) = loaded.and_then(|base| {
         vm.natives
             .iter()
@@ -2022,6 +2035,16 @@ pub(crate) fn call(
                         args.get(2),
                         args.get(3)
                     );
+                    // The (0,0) collapse write after a committed word
+                    // selection (cont.743+) — capture the guest frames
+                    // driving it to identify the collapse owner.
+                    if matches!(args.get(2), Some(V::I32(0)))
+                        && matches!(args.get(3), Some(V::I32(0)))
+                    {
+                        let frames: Vec<String> =
+                            vm.describe_stack().into_iter().take(28).collect();
+                        eprintln!("[keydbg] sel00-stack {}", frames.join(" <- "));
+                    }
                 }
                 Some(None)
             }

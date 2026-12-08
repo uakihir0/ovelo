@@ -2917,39 +2917,6 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
     acc
 }
 
-/// `frame` is a render-cycle counter — the pass runs every 30th frame
-/// to bound interpreter work. `populate()` is idempotent on existing
-/// pages, and adapters filling asynchronously get picked up on later
-/// passes.
-/// `win_w`/`win_h` — the real window size the unframed root measures
-/// against: a hardcoded size lays out the content wider than the
-/// buffer and clips the right/bottom columns offscreen.
-fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
-    if depth > 48 {
-        return false;
-    }
-    let Some(info) = vm.dex_view(h) else {
-        return false;
-    };
-    // Frame is (l, t, r, b) — a positioned empty view has positive
-    // right/bottom edges, so reading them as width/height passes
-    // zero-sized views as laid-out and the scan stops short.
-    let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0);
-    if zero {
-        if std::env::var_os("OVELO_ZERODBG").is_some() {
-            static ONCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            let n = ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if n < 40 {
-                eprintln!("[zerodbg] zero-frame h{h} {} depth={depth} frame={:?}", info.desc, info.frame);
-            }
-        }
-        return true;
-    }
-    info.children
-        .iter()
-        .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
-}
-
 /// Process-launch cached Compose redrive setting. The upstream default is
 /// enabled; setting the variable to "0" is the explicit opt-out.
 fn compose_redrive_enabled() -> bool {
@@ -2959,6 +2926,13 @@ fn compose_redrive_enabled() -> bool {
     })
 }
 
+/// `frame` is a render-cycle counter — the pass runs every 30th frame
+/// to bound interpreter work. `populate()` is idempotent on existing
+/// pages, and adapters filling asynchronously get picked up on later
+/// passes.
+/// `win_w`/`win_h` — the real window size the unframed root measures
+/// against: a hardcoded size lays out the content wider than the
+/// buffer and clips the right/bottom columns offscreen.
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
     // Rate-limit measure passes: the RV/NestedScrollView measure feedback
@@ -3021,12 +2995,12 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         vm: &mut Vm,
         h: u32,
         depth: u32,
-        win_w: i32,
-        win_h: i32,
+        win: (i32, i32),
         drove: &mut bool,
         drive: Drive,
         zero_scan: &std::collections::HashMap<u32, bool>,
     ) {
+        let (win_w, win_h) = win;
         if depth > 64 {
             return;
         }
@@ -3371,7 +3345,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             if ovelo_dexrt::is_popup_root(vm, ch) {
                 continue;
             }
-            walk(vm, ch, depth + 1, win_w, win_h, drove, drive, zero_scan);
+            walk(vm, ch, depth + 1, win, drove, drive, zero_scan);
         }
     }
     // Bottom-up zero-frame scan, once per pass: the per-node
@@ -3419,8 +3393,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         vm,
         root,
         0,
-        win_w,
-        win_h,
+        (win_w, win_h),
         &mut drove,
         Drive {
             layout: do_layout,
