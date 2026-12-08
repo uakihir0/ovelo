@@ -17759,3 +17759,23 @@ with exact target) — which methods it calls in-order and where the
 chain stops before setMeasuredDimension. The setMeasured tracing is
 already in place — the missing piece is an invocation-order trace of
 the measure-pass interior.
+
+### cont.614 — mechanism refined: host View.onMeasure leaf fills full offer via pseudo_set DIRECTLY (bypassing the setMeasuredDimension trace) — explains zero setMeasured lines without any divergence
+The host leaf for View.onMeasure (view.rs:7704) exists and correctly
+implements AOSP semantics — but writes P_MEAS_W/H by direct pseudo_set,
+never through the setMeasuredDimension arm — so the zero-setMeasured
+evidence is NOT proof of divergence after all (tracer artifact again).
+Revised mechanism: the dex chain bottoms out at this host leaf which
+fills the FULL AT_MOST offer (correct for a plain View) — but for
+TabLayout that means the dex measure's own content math either never
+runs, runs-before-super-and-gets-overwritten (super call ordering), or
+aborts mid-method silently. KEY discriminator now narrow and singular:
+does the dex TabLayout.onMeasure interior execute its child-measure
+loop AT ALL — the methdbg receiver-scoped interior trace (filter
+'measure' would cap — use the invocation-order trace with a tight
+class+method filter e.g. 'onMeasure,measureChildWithMargins,getChildAt'
+receiver-matched post-hoc by handle). If the interior never runs:
+silent mid-method abort is the leaf -> then trace WHY (the first
+failing interior instruction — OVELO_TRACE_THROW or the interpreter's
+missing-method/field path). If the interior runs but super is called
+after: ordering artifact of the dex chain — different fix.
