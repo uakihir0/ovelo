@@ -6,6 +6,12 @@
 # usage: tools/run-all-gates.sh
 # exit nonzero if any gate fails; prints a summary at the end
 cd "$(dirname "$0")/.."
+# OCR harness (cont.804): the editing gates read field text via Vision OCR.
+# Precompile the helper once — the swift-script fallback costs ~30-60s per
+# invocation. The binary is gitignored (platform-specific).
+if [ ! -x tools/input-harness/ocr-bin ]; then
+    swiftc -O tools/input-harness/ocr.swift -o tools/input-harness/ocr-bin 2>/dev/null || true
+fi
 results=""
 run() {
     name="$1"; shift

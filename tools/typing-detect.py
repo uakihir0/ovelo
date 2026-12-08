@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import sys
 """Bright-column detector for typed text in a K-9 email-field capture.
 
 v4 (cont.508): two layout generations exist in this runtime because the
@@ -109,6 +110,18 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "screenhint":
         print(screen_hint(sys.argv[2]))
         sys.exit(0)
-    n = bright_columns(sys.argv[1] if len(sys.argv) < 3 else sys.argv[-1])
-    print(n)
-    sys.exit(0 if n >= 100 else 1)
+    # OCR assertion (cont.804): the bright-pixel metric went vacuous when
+    # theme resolution moved K-9 to its correct light rendering — the
+    # light background alone exceeded the brightness threshold, so the
+    # metric could no longer distinguish typed from empty. OCR reads the
+    # field text directly regardless of theme.
+    sys.path.insert(0, "tools")
+    import ocrfield
+    path = sys.argv[1] if len(sys.argv) < 3 else sys.argv[-1]
+    rows = ocrfield.field_lines(ocrfield.ocr(path))
+    for tok in rows:
+        if tok.startswith("test@example"):
+            print(f"PASS: OCR field reads '{tok}' — typed text visible")
+            sys.exit(0)
+    print(f"FAIL: no test@example* in OCR field band: {rows!r}")
+    sys.exit(1)
