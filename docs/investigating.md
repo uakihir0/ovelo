@@ -2630,3 +2630,16 @@ if it never enters, the host fallback shadowing is the leaf.
 ### cont.789 — kp764 Toolbar onLayout probe running
 EXDBG=Toolbar;.onLayout,.onMeasure — decisive for cont.788's fork: does
 appcompat Toolbar dex layout execute. Log /tmp/kp764-full.log.
+
+### cont.790 — Toolbar dex onLayout DOES run — fork resolved
+kp764: androidx.appcompat.widget.Toolbar.onLayout enters with correct
+dims (i360,i64). The host fallback is NOT the leaf — the dex layout logic
+executes and still produces the overflowing title frame. The divergence
+is therefore inside the Toolbar's measure→layout arithmetic inputs: child
+measured widths. Prime suspect: the title child is measured with the full
+360 width because the measure pass doesn't subtract consumed left content
+(the nav-icon width computation depends on drawable intrinsic sizes —
+icon drawables may measure 0 or full-width in ovelo, corrupting the
+subtraction). NEXT: trace measureChild/child measured widths inside the
+toolbar measure — or examine drawable intrinsic width answers for the
+hamburger/back icon (getIntrinsicWidth on vector drawables).
