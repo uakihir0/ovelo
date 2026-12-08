@@ -2245,3 +2245,19 @@ confirmation of populated entry fields.
   production builder path diverges from the test in some resolution detail;
   if arrays are EMPTY, the leaf moves upstream to toCharArray or the string
   overload's dex execution.
+
+### cont.754 — EMPTY-FIELD DEFECT CLOSED: values render in EntryActivity (2026-12-09)
+kp759 verification capture (docs/evidence/keepassdx-entry-values-populated-kp759.png):
+- **"u" renders under the Username label; "p" under Password** — the
+  multi-week empty-field defect chain is closed end-to-end.
+- URL/Notes rows correctly HIDDEN (empty + showEmptyFields=false — the
+  isFieldVisible logic works once tags resolve).
+- Full root chain across the arc: (1) parse commits exonerated, (2) copy/
+  parcel layer exonerated, (3) binding reads exonerated, (4) populate
+  receives correct values, (5) char arrays carry content, (6) strbuf
+  P_DATA lane fixed the builder accumulation, (7) findViewWithTag
+  implemented — the write target lookup was the final leaf.
+- textdbg proof: setText h50370267 = "u" on the entry generation (previously
+  only the list-row h1007xxxxx ever received it).
+- Remaining visuals: title duplicate draw, white bars, [icon] literal, copy
+  squares, password shown in plaintext (masking is a separate display leaf).
