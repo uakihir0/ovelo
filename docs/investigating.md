@@ -3006,3 +3006,32 @@ NPE — static design first, dialog probe repro.
 ### cont.808 — entry rows invisible: NOT a ripple regression — TabLayout measure collapse occludes content
 kp776 capture lacked the Username/Password rows while kp773 (pre-ripple-fix) had them — initially suspected a ripple-fix regression. DECISIVE tree evidence: the rows EXIST in the kp776 tree with correct values ("Username"/"u", "Password"/"•", vis=1, sane frames). The painter never shows them because:
 `TabLayout h134265364 frame=Some((0,12,360,628)) bg=Some(-1706268)` — the TabLayout measures to FULL PARENT HEIGHT (628px) and its light-green background overpaints the entire entry content (z-order: it is the last child in the root). ALSO explains the long-standing bottom white vertical bars (cont.803a — same leaf family). The measure collapse is nondeterministic across runs (kp771/773 painted rows) — timing-dependent measure ordering. THE LEAF: wrap_content TabLayout inside a vertically-weighted/scrolled parent receives an UNSPECIFIED or wrongly-bounded height MeasureSpec and expands instead of collapsing to content height (~48dp). NEXT: find the measure logic for wrap_content children in LinearLayout/SectionView fragment container chain — the FragmentContainerView frame=(0,98,360,277) height 179 is itself suspect (should fill remaining). Ripple fix itself is CORRECT and committed (toolbar whites visibly reduced in kp776). Priority queue reordered: (1) TabLayout measure collapse [highest — occludes all content], (2) legacy action bar chrome, (3) AlertDialog NPE, (4) kp239/248.
+
+### cont.809 — TabLayout collapse: full structural anatomy (kp776 tree)
+CoordinatorLayout(360x640) children in order: AppBarLayout(0,0,360,64),
+NestedScrollView(0,64,360,640) [content correct inside: ConstraintLayout
+(0,0,360,227) holding FragmentContainerViews with ALL rows+values],
+**TabLayout(0,12,360,628) as a DIRECT SIBLING — the LAST child, hence
+painting on top**. Its SlidingTabIndicator child fills (0,0,360,616).
+bg=Some(-1706268) light green — this is what occludes the whole entry
+content in kp776 (rows verified present+valued in tree!). Diagnosis:
+classic "fill the AT_MOST spec" — either (a) dex TabLayout.onMeasure
+never runs and host fallback (AOSP getDefaultSize: wrap in AT_MOST fills
+the spec) produces full height, or (b) dex CoordinatorLayout measure pass
+dies mid-iteration (measureChildWithBehavior / dependency resolution)
+so children never measure in dex, then host zero-frame redrive measures
+TabLayout standalone with AT_MOST full-parent and the dex measure itself
+fills. Width=360 exact full also consistent. Clues: y=12 x=0 — margins
+or behavior offsets partly applied, so SOME dex layout ran. NEXT STEPS:
+(1) read the host measure/layout write path — after measure drive, who
+writes child frames: dex layout pass or host fallback? If host fallback,
+check whether it positions wrap children at parent extent. (2) add
+MSRDBG env print: class, spec mode+size, measured result for
+TabLayout/SlidingTabIndicator — one probe decides (a) vs (b). (3) check
+whether CoordinatorLayout's dex onMeasure throws — METHDBG trace for
+onMeasure on CoordinatorLayout in one probe. ALSO NOTE: kp776 verified
+the ripple fix WORKS — toolbar white boxes mostly gone vs kp773
+(compare captures); copy/visibility row icons no longer paint white
+boxes. Title duplicate + CTL 64px collapse + legacy action bar chrome
+still open (AppBarLayout 64px vs CTL content mismatch visible: title
+TextView frame (159,22,519,86) overflows the 64px toolbar — the dup).
