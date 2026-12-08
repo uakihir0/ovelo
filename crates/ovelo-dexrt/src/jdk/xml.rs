@@ -938,6 +938,43 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         "getNodeType" => Some(V::I32(node_type)),
         "getNodeName" => Some(jdynstr(vm, &node_name)),
         "getLocalName" => Some(jdynstr(vm, &node_name)),
+        "getNamespaceURI" | "getPrefix" => {
+            // Resolve the node's prefix against xmlns declarations on
+            // itself and its ancestors (innermost binding wins).
+            let prefix = node_name.split(':').next().filter(|_| node_name.contains(':'));
+            let mut scope = Some(h);
+            let mut found = String::new();
+            while let Some(cur) = scope {
+                if let Some((_, _, _, attrs, _, parent, _)) = dom_parts(vm, cur) {
+                    for attr in &attrs {
+                        let matches = match prefix {
+                            Some(p) => attr.qname == format!("xmlns:{p}"),
+                            None => attr.qname == "xmlns",
+                        };
+                        if matches {
+                            found = attr.value.clone();
+                            break;
+                        }
+                    }
+                    if !found.is_empty() {
+                        break;
+                    }
+                    scope = if let V::Ref(ph) = parent { (ph != 0).then_some(ph) } else { None };
+                } else {
+                    break;
+                }
+            }
+            if name == "getPrefix" {
+                match prefix {
+                    Some(p) => Some(jdynstr(vm, p)),
+                    None => Some(V::Ref(0)),
+                }
+            } else if found.is_empty() {
+                Some(V::Ref(0))
+            } else {
+                Some(jdynstr(vm, &found))
+            }
+        }
         "getNodeValue" | "getTextContent" => {
             if node_type == 1 {
                 // Concatenate descendant text nodes in document order.
