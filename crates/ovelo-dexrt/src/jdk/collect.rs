@@ -9063,6 +9063,32 @@ mod tests {
         assert!(matches!(ne, Some(V::I32(0))), "different-bits UUIDs must compare unequal, got {ne:?}");
     }
 
+    // Regression pin for the ViewModelStore chain (cont.708): the androidx
+    // FragmentManagerViewModel lookup depends on the host-intercepted
+    // HashMap honouring string content equality — a missed get means a
+    // fresh viewmodel per lookup, so the fragment manager's mViewModel is
+    // never the stored instance and noteStateNotSaved NPEs.
+    #[test]
+    fn hashmap_string_key_roundtrip_through_full_dispatch() {
+        let mut vm = mkvm();
+        let map = crate::jdk::host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let mk = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "<init>", "()V", &[map]);
+        let _ = mk;
+        let key = crate::jdk::jstr(&mut vm, "androidx.lifecycle.ViewModelProvider.DefaultKey:com.kunzisoft.keepass.X");
+        let val = crate::jdk::host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[map, key, val]).ok();
+        // Lookup with a DIFFERENT string object holding identical content:
+        let key2 = crate::jdk::jstr(&mut vm, "androidx.lifecycle.ViewModelProvider.DefaultKey:com.kunzisoft.keepass.X");
+        let got = crate::jdk::call(&mut vm, "Ljava/util/HashMap;", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[map, key2])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(
+            matches!(got, Some(V::Ref(r)) if r != 0 && matches!(val, V::Ref(v) if v == r)),
+            "HashMap must return the stored value for a content-equal key, got {got:?}"
+        );
+    }
+
     #[test]
     fn stack_push_returns_the_pushed_item() {
         // Regression: java.util.Stack.push(E) returns its argument. The
