@@ -2590,3 +2590,9 @@ the bar fully expanded. So either the dex appbar logic self-collapses
 64 by a later pass. The 136-layout evidence (cont.784) is the correct
 height surfacing transiently — find what overwrites it. P_FRAME write
 tracing is the next instrumentation.
+
+### cont.786 — kp763 framedbg probe running
+OVELO_FRAMEDBG=CollapsingToolbarLayout,AppBarLayout traces every frame
+write with prior dims — the 136→64 shrink sequence will name the culprit
+pass directly. Log /tmp/kp763-full.log. Read with: grep framedbg, look
+for the LAST write before each shrink.
