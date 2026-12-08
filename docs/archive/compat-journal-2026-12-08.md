@@ -17400,3 +17400,29 @@ the same shape as the measure arm's (P_LAYOUT_REQ flag never set for
 the pager? the layout pass only walks children flagged requested? —
 check how P_LAYOUT_REQ is set during inflation/measure and whether the
 pager ever gets it).
+
+### cont.599 — MAJOR CORRECTION CASCADE: measure AND layout both fine on the pager (onLayout r23.x 117 hits); the suspicious fact is pages added as FRAGMENT-class objects
+cont.596's "onLayout never runs" leaf was a second instrumentation
+artifact — that probe's filter didn't include 'onLayout'. Corrected
+evidence (per-boot receiver analysis): `r23.onLayout` executes on the
+pager 117 times. EVERYTHING in the measure/layout cascade runs. mcdbg
+child-of-pager emptiness is also a trap: dex containers measure children
+through dex bytecode hitting the host measure ARM, never host
+measure_child — mcdbg only sees host-fallback passes.
+THE SUSPICIOUS FACT needing explanation next: the addView traces show
+children of class `Lorg/fossify/voicerecorder/fragments/RecorderFragment;`
+etc being added into the pager — REAL Android cannot addView a non-View.
+Either (a) the pager adapter's fragment→view resolution returns the
+fragment object itself in this runtime (field-read resolution leaf —
+mView read returns wrong object), or (b) dbg_class_of misreports, or
+(c) fossify's pager genuinely adds fragment views and these objects ARE
+views whose class happens to be misreported. DECISIVE next probe: in
+the addView arm (or methdbg), verify the added object's class hierarchy
+— is it assignable to android.view.View? One-line check via
+vm.assignable_desc. If the added child is genuinely a Fragment (not a
+View), THE LEAF is in Fragment.getView/mView field resolution — the
+pager then holds non-view objects that can't layout or draw, exactly
+matching the empty content with everything-else-working. Also note the
+weird relLayout positions (pager at 0,0 overlapping the toolbar area;
+tab icons rendering mid-screen) — layout positions may be broadly
+displaced in this app, a second cosmetic leaf.
