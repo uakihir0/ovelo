@@ -1687,3 +1687,22 @@ title for the picked entries — may match real app behavior for those),
 text overlap in the entry rows.
 
 NEXT: end-to-end unlock probe — clickview nested1 now has a target.
+
+## cont.727 — FIRST COMPLETE END-TO-END: welcome → recents → unlock → group → entry
+
+kp730 (equals fix + frame-gen fix both in, kpscript5, INPUTDBG):
+- `clickview "nested1" fired` — the recents item resolved AND clicked (first time ever).
+- `clickview "unlock" fired` — unlock button clicked; "Database file saved"
+  log — the vault OPENED with the typed password.
+- SCREENSHOT `docs/evidence/keepassdx-nestedentry-endtoend-kp730.png`: the
+  NestedEntry ENTRY SCREEN renders — Username/Password/URL/Expires/Never/
+  Notes field labels present, edit FAB and lock button at the bottom bar.
+
+Remaining defects visible in the capture (the new frontier, all in the
+view layer, the pipeline itself now works):
+1. Field VALUES still blank — username 'u'/password 'p' do not render
+   (cont.642 leaf: data reaches the view layer; downstream of setText).
+2. Title duplicate/overlap "NeStedEntry" artifact.
+3. White vertical bars flanking the bottom edit FAB.
+4. `[icon]` ImageSpan placeholder literal in the Password label.
+5. Small white squares at row ends (checkbox/copy-icon placeholders?).
