@@ -2322,3 +2322,21 @@ or throws partway (clinit coverage / registration-order leaf in the
 DeterministicAead config path), NOT a runtime collections defect.
 Next probe: trace registerKeyParser calls keyed by the AesSiv identifier
 bytes and find where its registration chain dies.
+
+UPDATE — the coverage theory is wrong too, and the real shape is stranger:
+the SAME key hash (e.g. 20705) both HITS (eq=true, 46x) and MISSES (2319x)
+within one run. So the parser IS registered, yet later lookups miss it.
+Mechanism per bytecode: every registerKeyParser REBUILDS the registry —
+copies the current SerializationRegistry into a builder
+(`Lokhttp3/Dispatcher;.<init>(SerializationRegistry)` — the R8-relocated
+builder), puts the one new parser, then atomic-swaps a fresh
+SerializationRegistry. 54k puts for ~290 registrations is the O(n^2)
+copy churn. If the builder copy constructor loses entries (host HashMap
+entrySet/keySet iteration or putAll on host-backed maps dropping
+content), each generation keeps only a shrinking/ shifting subset and
+lookup hit-ness depends on which generation the atomic read lands in —
+exactly matching the hit-and-miss pattern. Next probe: verify whether
+HashMap entrySet/keySet iteration or putAll over host-backed maps drops
+entries — a unit repro is trivial (put N entries, copy via putAll or
+entry iteration, count). If confirmed this is a small high-value host
+collections fix unblocking every copy-on-write registry in existence.
