@@ -5603,3 +5603,18 @@ OVELO_INPUT_DBG/inputdbg to trace whether the tap dispatches into dex
 input pipeline, then whether compose pointer-input handlers fire. The
 classic-view control experiment (devinettes list tap) is also needed to
 isolate compose-specific vs global input issues.
+
+## cont.618 — input delivery ISOLATED: classic views respond, compose does not
+
+Decisive control experiment: same input harness, same tap mechanics —
+devinettes (classic views) tap at (180,200) changed the capture
+(85125→68930, visible response) while countaway (compose) tap at the
+computed button position changed nothing (byte-identical 85928).
+inputdbg confirms touch events dispatch and return in BOTH. Conclusion:
+the input pipeline reaches dex in both cases; compose pointer-input
+handling is the gap — either compose hit-testing geometry diverges from
+visual position under the measure-collapse leaf, or compose pointer
+input dispatch itself is unimplemented/incomplete. NOT a coordinate
+calibration problem. This is a real leaf worth owning independently of
+the coroutine work — compose input is needed for all interaction
+verification of compose apps.
