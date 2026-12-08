@@ -3259,6 +3259,16 @@ pub(crate) fn call(
         || class == "Landroid/app/Notification$BigTextStyle;"
     {
         notification_call(vm, class, name, args)
+    } else if class == "Landroid/app/backup/BackupManager;" {
+        // ovelo has no backup transport/service binder. AOSP's public
+        // dataChanged entry points already degrade to silent no-ops when
+        // checkServiceBinder cannot bind that service, so absorbing both
+        // the instance and static/package-name forms is the correct local
+        // behavior rather than an unresolved-framework stub.
+        match name {
+            "<init>" | "dataChanged" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/app/usage/UsageStatsManager;" {
         match name {
             // ovelo does not put installed packages into standby buckets;
@@ -26059,6 +26069,148 @@ mod image_decoder_tests {
         assert!(
             crate::jdk::desc_is_a("Landroid/graphics/ImageDecoder$DecodeException;", "Ljava/io/IOException;"),
             "DecodeException remains catchable as IOException"
+        );
+    }
+}
+
+#[cfg(test)]
+mod backup_manager_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C, M};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn dex_instance_invoke_reaches_backup_manager_noop() {
+        let backup = C {
+            ext: true,
+            class: "Landroid/app/backup/BackupManager;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    ret: "V",
+                    params: &["Landroid/content/Context;"],
+                    is_virtual: false,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "dataChanged",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 0,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        };
+        let entry = C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "main",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,BackupManager (patched)
+                    0x0112, // const/4 v1,0 (null Context)
+                    0x2070, 0x0000, 0x0010, // invoke-direct {v0,v1},<init> (patched)
+                    0x106e, 0x0000, 0x0000, // invoke-virtual {v0},dataChanged (patched)
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (mut bytes, ix) = build(&[backup, entry]);
+        let ty = ix.t("Landroid/app/backup/BackupManager;") as u16;
+        let init = ix.m("Landroid/app/backup/BackupManager;", "<init>") as u16;
+        let changed = ix.m("Landroid/app/backup/BackupManager;", "dataChanged") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x2070 => bytes[i + 2..i + 4].copy_from_slice(&init.to_le_bytes()),
+                0x106e => bytes[i + 2..i + 4].copy_from_slice(&changed.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(
+            matches!(vm.run("LT;", "main", &[]), Ok(None)),
+            "new-instance + constructor + virtual dataChanged all resolve without a stub"
+        );
+    }
+
+    #[test]
+    fn data_changed_is_absorbed_without_a_backup_service() {
+        let mut vm = test_vm();
+        let context = host(&mut vm, "Landroid/content/ContextImpl;", HostState::Empty);
+        let manager = host(&mut vm, "Landroid/app/backup/BackupManager;", HostState::Empty);
+        let init = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/backup/BackupManager;",
+            "<init>",
+            "(Landroid/content/Context;)V",
+            &[manager, context],
+        );
+        assert!(matches!(init, Ok(Some(None))), "constructor is host-absorbed");
+        let instance = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/backup/BackupManager;",
+            "dataChanged",
+            "()V",
+            &[manager],
+        );
+        assert!(
+            matches!(instance, Ok(Some(None))),
+            "instance dataChanged no-ops when no backup service exists"
+        );
+        let package = jstr(&mut vm, "org.tasks");
+        let static_pkg = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/backup/BackupManager;",
+            "dataChanged",
+            "(Ljava/lang/String;)V",
+            &[package],
+        );
+        assert!(
+            matches!(static_pkg, Ok(Some(None))),
+            "static package dataChanged no-ops when no backup service exists"
+        );
+        assert!(
+            crate::jdk::desc_is_a("Landroid/app/backup/BackupManager;", "Ljava/lang/Object;"),
+            "BackupManager participates in the framework class hierarchy"
         );
     }
 }
