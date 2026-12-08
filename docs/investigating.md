@@ -2654,7 +2654,22 @@ answers for nav icons — but honestly the CTL visual leaf has consumed
 large budget for cosmetic impact; consider deprioritizing vs AlertDialog
 NPE / other-app verification per cont.780.
 
-## cont.792 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.792 — toolbar measure specs decode correctly
+kp764 onMeasure height specs: UNSPEC, AT_MOST 640/136, EXACTLY 64 — the
+spec-offering machinery is correct (AT_MOST = negative i32 by sign bit).
+The dex arithmetic inside Toolbar measure/layout produces the bad child
+frames with correct inputs. Final leaf: inside dex Toolbar logic — the
+title width subtraction depends on dex-computed content insets / RTL
+layout direction / minimum widths. Diminishing returns confirmed —
+deprioritized per cont.780 in favor of higher-value items.
+
+### cont.793 — PasswordTransformationMethod implemented (392/392)
+Masking is display-time only per Android semantics; pseudo-backed
+set/getTransformationMethod. kp765 verification probe running — expect
+bullets instead of plaintext "p" in the entry capture. Continue queue:
+AlertDialog NPE (cont.783 reframe), remaining visuals, kp239/248 formal.
+
+## cont.794 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
 
@@ -2706,7 +2721,7 @@ the tink registry leaf (cont.751 series). No writeback bug exists; the
 tink leaf is the sole blocker. The ffdbg filter instrumentation is
 generic (env substring over field names) and stays.
 
-## cont.793 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+## cont.795 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
 
 The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
 instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
