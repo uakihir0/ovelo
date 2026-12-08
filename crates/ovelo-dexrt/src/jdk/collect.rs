@@ -9090,6 +9090,45 @@ mod tests {
     }
 
     #[test]
+    fn hashmap_two_string_keys_both_survive() {
+        // The keepassdx entry-fields leaf (cont.736): fields["Title"] reads
+        // fine but UserName/Password read empty — the parse commits in
+        // document order, so if the host-intercepted LinkedHashMap loses
+        // every key after the first, exactly this symptom appears.
+        let mut vm = mkvm();
+        for mc in ["Ljava/util/LinkedHashMap;", "Ljava/util/HashMap;"] {
+            let map = crate::jdk::host(&mut vm, mc, HostState::Map(Vec::new()));
+            let _ = crate::jdk::call(&mut vm, mc, "<init>", "()V", &[map]);
+            for (k, tag) in [("Title", 1), ("UserName", 2), ("Password", 3)] {
+                let key = crate::jdk::jstr(&mut vm, k);
+                let val = crate::jdk::jstr(&mut vm, &format!("v{tag}"));
+                let _ = crate::jdk::call(
+                    &mut vm, mc, "put",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[map, key, val],
+                );
+            }
+            for (k, tag) in [("Title", 1), ("UserName", 2), ("Password", 3)] {
+                let probe = crate::jdk::jstr(&mut vm, k);
+                let got = crate::jdk::call(
+                    &mut vm, mc, "get", "(Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[map, probe],
+                )
+                .ok()
+                .flatten()
+                .flatten();
+                let want = format!("v{tag}");
+                let got_s = got.and_then(|v| crate::jdk::sv(&vm, v));
+                assert_eq!(
+                    got_s.as_deref(),
+                    Some(want.as_str()),
+                    "{mc} key {k} must survive later inserts"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn stack_push_returns_the_pushed_item() {
         // Regression: java.util.Stack.push(E) returns its argument. The
         // host implementation answered void, and the dex caller's

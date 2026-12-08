@@ -1940,3 +1940,34 @@ SHARPENED THEORIES for the empty credential values:
 
 OTHER QUEUE (unchanged): white bars, title overlap, [icon] span, unlock
 TIL collapse, AlertDialog NPE, kp239/248, tests 341+.
+
+## cont.737 — map multi-key exonerated; script-timing/boot coupling theory
+
+Unit test `hashmap_two_string_keys_both_survive` PASSES for both
+LinkedHashMap and HashMap — three string keys all survive and read back
+through full dispatch. The map is definitively exonerated. Remaining leaf
+candidates for empty credential values, ranked:
+1. the putField commit never fires after the first String (dex-logic leaf
+   in the parse state machine — context transitions)
+2. binding/retrieval reads a different entry object or conversion copy
+3. ProtectedString construction from the parsed string — the ONLY
+   remaining untested conversion — `ProtectedString(false, readString(xpp))`
+   constructs with a dex string through a dex constructor — pure dex code
+   that SHOULD work — but if the dex constructor throws silently the value
+   is null and the commit skips (ctxStringValue null check!). THEORY:
+   ProtectedString constructor calls value.toCharArray() — a VIRTUAL call
+   on the string — if virtual dispatch of toCharArray on a host string
+   receiver from DEX code fails/returns null (vs the host-dispatch path
+   my unit test exercised), the constructor throws NPE, readProtectedString
+   dies, ctxStringValue stays null, commit skipped — and the SAME failure
+   for Title is avoided because... hmm — no — Title uses the same path.
+   WEAK — order-dependent failure needs another explanation.
+
+META — BOOT VARIANCE ROOT THEORY: the input script clock starts at launch
+but boot completion varies 2-10min; `waitidle` gates fire relative to a
+clock that pays no attention to boot progress, and EXDBG instrumentation
+slows boot further. Most probe failures this window were input misfiring
+into a not-ready UI. FIX NEEDED: boot-aware scripts — either much longer
+initial waitidle windows or a wait-for-text primitive. This is now the
+highest-leverage probe-infrastructure fix — it multiplies the value of
+every future probe.
