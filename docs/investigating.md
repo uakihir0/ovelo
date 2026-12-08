@@ -1678,3 +1678,5 @@ events for gesture-based scrollers. RESUME: build a minimal HTML test page
 with both overflow-scroll and touch-drag-scroll regions, load it in a probe
 webview app, and determine which input paths reach the page. This affects
 every webview-app user, not just the harness.
+||||||| 0d69127b
+cont.714 (2026-12-08): INSTRUMENTATION CORRECTION — the env var is OVELO_EXDBG, not EXDBG; kp716/kp717/kp718 all ran uninstrumented and their "zero enters" evidence is VOID. cont.713's "setCharArray never fires" conclusion is retracted — however the tree-level evidence stands independently: entry value views carry text=Some("") in the consumed dump with a free main loop, so values genuinely are empty in the tree. kp719 relaunched with correct OVELO_EXDBG=attachController,getInstance,ViewModelProvider,setCharArray + OVELO_EXEXIT — will answer both the ViewModel chain and the population chain in one probe. Lesson banked: verify tracer activity early in every probe by checking an expected-true positive control method.
