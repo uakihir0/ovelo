@@ -18167,3 +18167,30 @@ suggests the class_data parse degeneracy might ALSO be part of the
 same misalignment family rather than real class structure — verify
 after the type-string fix lands, since correct resolution may reveal
 these classes have full method bodies all along.
+
+### cont.630 — ARTIFACT ROOT CAUSE FOUND: all bytecode analysis in cont.619-625 was against the WRONG APK — the store holds multiple versions; the CURRENT apk (per the install metadata `current` file: apk_sha256=4327681a...) is NOT the one first extracted (2825816d...). In the CORRECT dex everything is consistent: type[0x1783]=Lyl2 (matches the runtime exactly — NO resolution bug), Lyl2 superclass=Landroid/widget/LinearLayout with methods <init>,a,b,c,d,draw,onLayout,onMeasure — yl2 IS the SlidingTabStrip, a real view class, properly instantiated
+The identity-confusion and resolution-bug branches are ALL CLOSED as
+artifacts of analyzing a stale apk. SEVENTH methodology trap, the
+worst one: artifact-version mismatch — verify the analyzed binary is
+byte-identical to the running one BEFORE building any hypothesis on
+bytecode evidence. The tracer was correct all along; runtime correct;
+parse correct. Correct dex preserved at /tmp/vr-analysis/classes.dex.
+REAL BYTECODE READ (finally valid): yl2.onMeasure is faithful AOSP
+SlidingTabStrip logic — invoke-super LinearLayout.onMeasure FIRST
+(the platform-class host fallback again — the child measurement of
+the tabs happens in the host linear measure), then the mode/weight
+adjustment pass reading getChildCount/getChildAt/getMeasuredWidth —
+matching the traces exactly (the two getChildAt reads and the
+measuredWidth reads). The measure chain is: host drives dex
+TabLayout.onMeasure → super HorizontalScrollView (HOST fallback) →
+measures strip → strip's dex onMeasure → super LinearLayout (HOST
+fallback) → measures tab children. TWO host-fallback layers in the
+chain, and the LinearLayout one is what measures the actual tab
+content. The host linear measure fallback correctness for weighted
+horizontal children is THE remaining suspect — its weight/measure
+semantics (cont.307-era linear measure) decides the strip content
+height, and the TabLayout/ScrollView chain propagates it up. The
+wrap_content inflation mechanism can now be analyzed correctly:
+re-examine the host linear fallback and the scrollview fallback
+against AOSP with correct class identities. All frame-position
+evidence (cont.605+) stands since it was runtime-side.
