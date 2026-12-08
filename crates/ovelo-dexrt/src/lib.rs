@@ -157,9 +157,16 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
     let key = name.as_ptr() as usize;
     let mut free = usize::MAX;
     for i in 0..SLOTS {
-        let k = KEYS[i].load(Ordering::Relaxed);
+        let k = KEYS[i].load(Ordering::Acquire);
         if k == key {
-            return VALS[i].load(Ordering::Relaxed) == 2;
+            // A claimed-but-not-yet-valued slot (VALS == 0) is the loser
+            // window of a concurrent registration — fall through and
+            // compute fresh rather than read a half-published slot.
+            let v = VALS[i].load(Ordering::Relaxed);
+            if v != 0 {
+                return v == 2;
+            }
+            break;
         }
         if k == 0 && free == usize::MAX {
             free = i;
@@ -173,12 +180,23 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
         || (!name.starts_with("OVELO_")
             && std::env::var_os(format!("OVELO_{name}")).is_some());
     if free != usize::MAX {
-        // Publish the value before the key becomes visible: a concurrent
-        // reader that wins the race must never read a zero (unknown) slot
-        // and report the wrong answer — Release on the key write pairs
-        // with the Relaxed read because the value store is ordered first.
-        VALS[free].store(if v { 2 } else { 1 }, Ordering::Relaxed);
-        let _ = KEYS[free].compare_exchange(0, key, Ordering::Release, Ordering::Relaxed);
+        // Claim the key slot FIRST and let only the claim winner publish
+        // the value. The previous order (value store, then key CAS)
+        // polluted the slot when two threads claimed it concurrently:
+        // the CAS loser's value store could land after the winner's,
+        // leaving the winner's key paired with the loser's answer —
+        // distinct flags aliased each other's state (caught by
+        // dbg_flag_registry_consistent_and_isolated). With claim-first,
+        // a loser's CAS simply fails and nothing is ever written for a
+        // key the slot does not belong to; readers that catch the slot
+        // before the winner's value store see VALS == 0 and compute
+        // fresh, which is correct because the environment is stable.
+        if KEYS[free]
+            .compare_exchange(0, key, Ordering::Release, Ordering::Relaxed)
+            .is_ok()
+        {
+            VALS[free].store(if v { 2 } else { 1 }, Ordering::Release);
+        }
     }
     v
 }
