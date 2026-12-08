@@ -2685,3 +2685,19 @@ is dex-side, needs panel subview structure in synthetic decor; repro
 needs dialog-triggering probe). (e) TIL/CollapsingToolbarLayout unlock
 measure collapse. (f) kp239/248 formal rerun — largely covered by
 kp759+kp765 lineage. Session at context limit — banked.
+
+### cont.796 — ImageSpan fix landed; white-square root hypothesis
+`[icon]` literal fix: setSpan blanks ReplacementSpan ranges with
+same-length spaces (393/393, merged). kp766 was a STALE binary (cargo
+build not rerun after text.rs edit — probe hygiene) — relaunched as
+kp767 with fresh binary. White squares identified as the 24x24
+AppCompatImageButton copy buttons rendering bg=Some(-1) WHITE: the
+borderless-button background chain (?attr/selectableItemBackground
+Borderless → framework drawable 0x0108_0002) has no color resolution,
+yet something resolves white — candidates: imageButtonStyle theme item
+background/backgroundTint resolution path in dex_view_info
+(style_attr_color case 0x02 theme_color). Static chain inconclusive;
+needs BGDBG runtime tracing or a color-resolution unit probe.
+NEXT queue: (1) verify kp767 `[icon]` blanking + capture evidence;
+(2) BGDBG the white-button resolution; (3) AlertDialog NPE;
+(4) TIL measure collapse; (5) kp239/248 rerun.
