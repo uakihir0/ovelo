@@ -2294,3 +2294,18 @@ geometry, carrying the value. Every layer closed: data → populate →
 write target → tree → pixels. ALSO: drawText count in kp759 = 0 — the
 title-duplicate mechanism at cont.749 needs re-examination (canvas text
 replay may not be the source; possibly dual-generation view compositing).
+
+### cont.756 — title-duplicate refined (kp759 tree evidence)
+- drawText canvas replay count is ZERO — the CTL-helper duplication theory
+  (cont.749) is WRONG or the helper never reaches canvas ops.
+- Tree holds TWO vis=1 views carrying the title text: the toolbar title
+  h134261838 frame (159,22,519,86) — overflowing offscreen right — AND
+  h67147944 frame (8,24,308,44) — likely the entry content's TITLE field
+  row (which should not be visible as a separate row, or is correct but
+  the toolbar one is the duplicate).
+- "NeStedEntry" overlap pattern = same text at slight x-offset — suspect
+  either stale-mirror compositing residual (frame_gen class) or the
+  toolbar title being laid out twice at different offsets. Next: correlate
+  the exact pixel offsets with the two frames' positions, check whether
+  h67147944's row should be hidden (title shows in toolbar only per
+  KeePassDX design — FIELD_TITLE_TAG row may be suppressed in the template).
