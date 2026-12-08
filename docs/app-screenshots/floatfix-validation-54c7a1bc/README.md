@@ -1,0 +1,1 @@
+- worldcup2026.png — fixture list with real match data, tabs, timestamps fully rendered.
