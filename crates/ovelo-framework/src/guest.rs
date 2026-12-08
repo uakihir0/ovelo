@@ -1880,8 +1880,15 @@ impl GuestUi {
         if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
             self.attach_pending.push(root);
         }
+        if std::env::var_os("OVELO_TREEDBG").is_some() {
+            eprintln!(
+                "[treedbg] refresh activity={activity} root=h{root} gcs={} mounted={}",
+                self.guest_content_set as u8,
+                (self.guest_content_set || self.dex_mounted.is_some()) as u8,
+            );
+        }
         if std::env::var_os("OVELO_TREEDBG").is_some()
-            && self.dex_gen_seen != vm.view_gen
+            && (self.dex_gen_seen != vm.view_gen || self.dex_root != root)
         {
             fn dump(vm: &ovelo_dexrt::Vm, h: u32, depth: usize, n: &mut usize) {
                 if *n > 400 || depth > 24 {
