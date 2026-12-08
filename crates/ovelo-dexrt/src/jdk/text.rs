@@ -117,11 +117,21 @@ fn date_names_for_locale(tag: &str) -> DateNames {
             names.eras = ["紀元前", "西暦"];
         }
         "zh" => {
-            names.months = [
+            if traditional_chinese {
+                names.months = [
+                    "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                    "12月", "",
+                ];
+            } else {
+                names.months = [
+                    "一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月",
+                    "十一月", "十二月", "",
+                ];
+            }
+            names.short_months = [
                 "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
                 "12月", "",
             ];
-            names.short_months = names.months;
             names.weekdays = ["", "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
             names.short_weekdays = if traditional_chinese {
                 ["", "週日", "週一", "週二", "週三", "週四", "週五", "週六"]
@@ -129,7 +139,11 @@ fn date_names_for_locale(tag: &str) -> DateNames {
                 ["", "周日", "周一", "周二", "周三", "周四", "周五", "周六"]
             };
             names.ampm = ["上午", "下午"];
-            names.eras = if traditional_chinese { ["西元前", "西元"] } else { ["公元前", "公元"] };
+            names.eras = if traditional_chinese && !matches!(region.as_str(), "HK" | "MO") {
+                ["西元前", "西元"]
+            } else {
+                ["公元前", "公元"]
+            };
         }
         "it" => {
             names.months = [
@@ -2466,6 +2480,15 @@ mod date_format_symbols_tests {
         let sym = dfs(&mut vm, "getInstance", &[cn]);
         let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
         assert_eq!(array_strings(&vm, weekdays)[1], "周日");
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "一月");
+        let short_months = dfs(&mut vm, "getShortMonths", &[sym]);
+        assert_eq!(array_strings(&vm, short_months)[0], "1月");
+
+        let tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[tw]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "1月");
     }
 
     #[test]
