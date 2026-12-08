@@ -1280,3 +1280,20 @@ volume" conclusion of cont.683 needs re-evaluation — it was measured
 on unoptimized code). Next: rerun kpscript5 on release, compare wall
 time to first-clickview/unlock/NestedEntry milestones vs the debug
 baselines (unlock ~4min, full script ~6min, marathon-never-ends).
+
+## cont.699 — disk exhaustion saga + resolution
+
+Optimized build (dev profile now opt-level=2 + line-tables-only,
+committed to Cargo.toml so both lanes converge) repeatedly failed with
+ENOSPC. Root causes: (1) changing opt-level invalidates ALL dependency
+fingerprints — full rebuild of every dep; (2) cargo writes new artifacts
+alongside stale ones, so peak usage during the transition is large;
+(3) target/debug/build was 2.4G of stale build-script outputs — deleting
+deps/+build/ before rebuilding is lossless (they recompile anyway) and
+cut peak usage massively. ALSO freed: apkrun/.build 834M (stale 60min+,
+regenerable swift cache — if the apkrun lane needs it, it rebuilds),
+w-59x worktree 133M (stale since Nov 21). Disk went 116Mi → 2.7Gi.
+BASELINE for the opt comparison (debug opt-0, kpscript5): unlock types
+~4min, full script completes ~6min, entry marathon never finished in
+15+min. If opt-2 collapses these proportionally (3-10x), the entire
+verification pipeline unblocks.
