@@ -3450,8 +3450,8 @@ pub(crate) fn call(
                         ("reqTouchScreen", 3),       // TOUCHSCREEN_FINGER
                         ("reqKeyboardType", 2),      // KEYBOARDTYPE_QWERTY
                         ("reqNavigation", 1),        // NAVIGATION_NONAV
-                        ("reqInputFeatures", 0),
-                        ("reqGlEsVersion", 0x0003_0000),
+                        ("reqInputFeatures", 1),       // INPUT_FEATURE_HARD_KEYBOARD
+                        ("reqGlEsVersion", 0x0002_0000),
                     ] {
                         vm.set_object_field(h, "Landroid/content/pm/ConfigurationInfo;", field, V::I32(value));
                     }
@@ -26287,8 +26287,8 @@ mod activity_manager_config_tests {
             ("reqTouchScreen", 3),
             ("reqKeyboardType", 2),
             ("reqNavigation", 1),
-            ("reqInputFeatures", 0),
-            ("reqGlEsVersion", 0x0003_0000),
+            ("reqInputFeatures", 1),
+            ("reqGlEsVersion", 0x0002_0000),
         ] {
             assert_eq!(
                 vm.get_object_field(h, "Landroid/content/pm/ConfigurationInfo;", field),
