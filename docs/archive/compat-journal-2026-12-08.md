@@ -19147,3 +19147,27 @@ at x105 in "hello world"); wrong-offset confirms the transform leaf,
 right-offset exonerates mapping entirely and moves the leaf to the
 selection commit path; (b) trace the value-write callback chain
 (TextFieldValue mutation, onValueChange) in the same window.
+
+cont.727 — DECISIVE: position-to-offset mapping is CORRECT —
+getOffsetForPosition returns I32(8) post-hold (k9-sel6.log MTRACERET):
+offset 8 in "hello world" is inside "world" (before 'r'), matching the
+press position exactly — and matching where the caret actually landed
+in the insertion test ("hello woXrld" — X at index 8). Transforms,
+hit-testing, and text-layout mapping are all exonerated end-to-end.
+The selection leaf is now purely in the COMMIT path: the correct
+offset 8 is computed, the word-boundary selection (6-11) should be
+written into the field state, but typing X inserts at the caret
+instead of replacing a selection — the selection state is never
+committed, or is collapsed before the edit. Remaining suspects in
+order: (a) word-boundary computation failing (getWordBoundary
+returning the collapsed offset — the manager then sets an empty
+selection, indistinguishable from no selection); (b) the selection
+state write not reaching composition state (cf. the historic
+write-path defects — but typing writes work, so a selection-specific
+break would be in the manager's update path); (c) the selection
+being set and immediately cleared by the tap/caret-placement logic
+that also processes the same down event (event-sharing ordering
+defect — caret placement overwriting the selection the selection
+observer just set). Next: MTRACE the word-boundary and selection
+mutation chain (getWordBoundary, TextRange, selection update calls
+inside TextFieldSelectionManager) in the hold window.
