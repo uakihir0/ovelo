@@ -2706,6 +2706,34 @@ pub(crate) fn dispatch_native(
 }
 
 #[test]
+fn named_virtual_jni_call_reaches_host_class_mirror() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let mirror = jdk::class_obj(&mut v, "Lcom/example/HostOnly;".into());
+        let V::Ref(mirror_h) = mirror else { panic!("class mirror ref") };
+        v.jni_named.push(("Ljava/lang/Class;".into(), "getName".into(), "()Ljava/lang/String;".into()));
+        v.jni_mids.push(GX_NAMED);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let got = call_obj(mirror_h as u64, mid, &[], false).expect("Class.getName through JNI");
+        let v = vm();
+        let V::Ref(name_h) = got else { panic!("name ref") };
+        assert_eq!(jdk::s(&v, name_h).as_deref(), Some("com.example.HostOnly"));
+    });
+}
+
+#[test]
 fn named_virtual_jni_call_reaches_host_string_receiver() {
     use ovelo_dex::testdex::{build, C};
     let (bytes, _ix) = build(&[C {

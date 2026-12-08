@@ -6127,16 +6127,18 @@ impl Vm {
         builtin_sig: &str,
         args: &[V],
     ) -> Result<Option<V>> {
-        let Some(ci) = self.heap.class_of(this) else {
+        let ci = self
+            .heap
+            .class_of(this)
+            .filter(|ci| *ci != GX_NONE);
+        let Some(ci) = ci else {
             // JNI can invoke signature-exact method ids on receivers that
             // have no dex class index: Class mirrors and host-backed JDK
-            // objects such as Strings. Give those the same builtin access
-            // as call_virtual, but keep the exact JNI signature.
-            let desc = if matches!(self.heap.get(this), Some(Obj::Class { .. })) {
-                "Ljava/lang/Class;".to_string()
-            } else {
-                jdk::class_of(self, V::Ref(this))
-            };
+            // objects such as Strings. Host objects allocated for classes
+            // the dex never references carry GX_NONE rather than None;
+            // both mean the builtin descriptor, not a dex chain, is the
+            // dispatch source. Keep the exact JNI signature either way.
+            let desc = jdk::class_of(self, V::Ref(this));
             if desc != "Ljava/lang/Object;" {
                 let mut a = Vec::with_capacity(args.len() + 1);
                 a.push(V::Ref(this));
@@ -8860,12 +8862,21 @@ impl Vm {
                                         V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
+                                    // a2/a3 printed for the same filter —
+                                    // integer-valued multi-arg calls
+                                    // (InputMethodManager.updateSelection
+                                    // selStart/selEnd) are undecidable from
+                                    // a1 alone (cont.732).
+                                    let d2 = args.get(2).map(|v| format!("{v:?}")).unwrap_or_default();
+                                    let d3 = args.get(3).map(|v| format!("{v:?}")).unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{} recv={} a1={}",
+                                        "[methdbg] {}.{} recv={} a1={} a2={} a3={}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1,
                                         rdesc,
-                                        cdesc
+                                        cdesc,
+                                        d2,
+                                        d3
                                     );
                                 }
                             }
