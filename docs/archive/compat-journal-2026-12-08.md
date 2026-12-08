@@ -17475,3 +17475,21 @@ load completion fixes the gate. CAREFUL methodology lessons learned
 this segment: methdbg cap artifact, filter-mismatch artifact (x2),
 mcdbg host-only visibility, cross-boot handle confusion — always
 validate tracer coverage before concluding absence.
+
+### cont.602 — trace-coverage caveat: leaf widgets absent from onDraw trace EVERYWHERE (even visibly-rendering chrome), so zero-op container evidence is inconclusive — need ops-semantics understanding before further probing
+The onDraw trace shows only 16 container-ish classes; no TextView/
+ImageView/Button anywhere — yet chrome text visibly renders. Either
+leaf rendering is recorded through a different (untraced) path or the
+ops attribution differs per view type. BEFORE the next probe: read how
+drawdbg ops are counted/attributed (guest.rs draw recording) so the
+next measurement is interpretable — this segment burned three probes
+on tracer-coverage artifacts. Alternative cheap discriminator that
+avoids the tracing question entirely: capture the window and compare
+pixel content inside the pager frame region vs outside — if the
+CircularProgressIndicator pixels are actually visible in the capture
+center, the app is in a perpetual loading state (app-logic leaf —
+recordings load never completes — a coroutine/db leaf, NOT rendering);
+if no spinner pixels are visible either, content genuinely never
+rasterizes (rendering leaf). Look at /tmp/vr-fresh2.png first — is
+there a spinner visible? (earlier capture showed nothing in the content
+area — leaning rendering-leaf, but verify pixel-level).
