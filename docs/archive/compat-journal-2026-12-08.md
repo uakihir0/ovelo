@@ -18263,3 +18263,42 @@ grep guest.rs for the drain call — if missing, that IS the leaf:
 input events processed on main never trigger the drain, so resumes
 posted in response starve until an unrelated park. THE FIX would be
 draining pending_runnables after each input dispatch and each frame.
+
+### cont.634 — CORRECTION to cont.633: coroutine_ready IS consumed in drain_runnables_impl (line 4719 — the earlier body scan was truncated at 9000 chars). The full pump chain is verified correct end-to-end: sleepers promote to ready on deadline, ready continuations resume in the frame-driven drain with proper thread attribution (enqueue-time attribution preserved via runnable_main)
+Therefore the starvation is NOT in the pump at all — it is upstream in
+the RESUME-SOURCE path: either (1) the kotlinx continuation's
+dispatch never enqueues (DispatchedContinuation/HandlerContext
+immediate-mode semantics — the resume is posted but the dex code path
+that should post it diverges), or (2) the coroutine never suspends
+into the runtime's tracking in the first place (the park/suspend
+detection misses this suspension shape, so there is nothing to wake),
+or (3) the resume enqueues and RUNS but the continuation's state
+machine takes a wrong branch because of wrong data (same class of
+data-leaf as the measure investigation — read the wrong field, skip
+the work). NEXT concrete probe: OVELO_DRAINDBG + cimpl traces during
+the long-press reproduction — does a resume enqueue AT ALL after the
+long-press (drain lines), and does the selection-formation coroutine
+ever appear as a sleeper/ready entry. The 'hello wXorld' evidence
+says the caret-move part completes (that path works) but the
+selection part never happens — in compose the selection is formed by
+the TextFieldSelectionManager coroutine — check whether that coroutine
+is even started (methdbg on TextFieldSelectionManager/
+SelectionManager methods during the probe).
+
+### cont.635 — long-press delivery machinery verified: input script hold/holdms primitives inject down+up 1400ms apart; poll_long_press fires a synthetic touch after the 500ms timeout (driven by the CLI supervise loop); caret movement works in practice (cont.563) proving touch delivery to compose text fields is functional
+Therefore the selection leaf is EXACTLY the compose gesture detector's
+delay()-based timeout: compose detects long-press inside its own
+coroutine via delay — the detector coroutine must suspend on delay and
+resume after the timeout. The pump chain being verified-correct
+(cont.634) means the failure is one of: (a) the detector coroutine
+never starts (compose input pipeline doesn't create it — the pointer
+input handler coroutine itself may never launch because ITS
+suspension shape isn't tracked), (b) it suspends but the suspension
+isn't registered as a coroutine_sleeper (the delay implementation in
+kotlinx for this build uses a different mechanism than the tracked
+paths — e.g. the Delay interface resolution or the
+DefaultExecutor/event-loop path), (c) it resumes but the state read
+is wrong. PROBE (once gates free the window): OVELO_DRAINDBG +
+methdbg on delay/suspend shapes during hold reproduction — count
+coroutine_sleepers entries appearing during a long-press; zero means
+(a)/(b), nonzero means (c).
