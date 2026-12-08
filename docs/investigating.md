@@ -2549,3 +2549,12 @@ synthetic dialog decor needs the appcompat panel hierarchy (parentPanel
 etc.). Cheaper first step: read the throw trace args in any kp* log for
 exactly which findViewById/panel lookup is null, then synthesize just
 that piece rather than the full hierarchy.
+
+### cont.782 — AlertDialog evidence hunt note
+Current /tmp logs only carry the mNonConfig NPE noise (already exonerated
+as intermittent). The AlertDialog installContent NPE evidence was kp680-era
+and those logs are rotated out. Next window: reproduce with a dialog-
+triggering probe (KeePassDX delete-confirm or settings dialog) with
+TRACE_THROW, or synthesize the appcompat panel structure directly from
+the androidx layout ids (search kotlinx/appcompat alert_dialog layout
+resources in the apk).
