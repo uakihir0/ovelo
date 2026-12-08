@@ -2064,9 +2064,10 @@ pub(crate) fn call(
                         _ => 0,
                     };
                     eprintln!(
-                        "[keydbg] imm.updateSelection view h{view} sel {:?}/{:?}",
+                        "[keydbg] imm.updateSelection view h{view} sel {:?}/{:?} t{}",
                         args.get(2),
-                        args.get(3)
+                        args.get(3),
+                        vm.cur_thread,
                     );
                     // The (0,0) collapse write after a committed word
                     // selection (cont.743+) — capture the guest frames

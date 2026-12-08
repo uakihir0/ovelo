@@ -5236,6 +5236,14 @@ pub(crate) fn call(
         })),
 
         // ---------- tree ----------
+        "findViewWithTag" => {
+            let tag = args.get(1).copied().unwrap_or(V::Ref(0));
+            let hit = find_tag_in_tree(vm, this, tag).unwrap_or(0);
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] findViewWithTag h{this} -> h{hit}");
+            }
+            Some(Some(if hit != 0 { V::Ref(hit) } else { V::Ref(0) }))
+        }
         "findViewById" | "requireViewById" => {
             let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let root = if class == WINDOW {
@@ -5476,22 +5484,12 @@ pub(crate) fn call(
                     let owner = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
                     pseudo_set(vm, ch, P_WIN_OWNER, owner);
                     pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(ch));
-                    // Full-window frame: compose PopupLayout positions
-                    // and sizes its content internally from the params.
-                    let (ww, wh) = vm.window_size;
-                    let spec_w = 0x8000_0000u32 as i32 | ww;
-                    let spec_h = 0x8000_0000u32 as i32 | wh;
-                    let _ = vm.call_virtual(ch, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
-                    let mw = pint(vm, ch, P_MEAS_W) & 0x00ff_ffff;
-                    let mh = pint(vm, ch, P_MEAS_H) & 0x00ff_ffff;
-                    let w = if mw > 0 { mw.min(ww) } else { ww };
-                    let h = if mh > 0 { mh.min(wh) } else { wh };
-                    let _ = vm.call_virtual(
-                        ch,
-                        "layout",
-                        &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
-                    );
-                    frame_set(vm, ch, 0, 0, w, h);
+                    // AOSP WindowManager.addView only attaches — the
+                    // measure/layout pass runs in the next traversal.
+                    // Measuring synchronously here is re-entrant: addView
+                    // is called from inside composition, and dex measure
+                    // code must not run mid-compose. The frame pump picks
+                    // the root up and measures it on the next pass.
                     if crate::dbg_flag("OVELO_VTDBG") {
                         eprintln!("[vtdbg] wm.addView h{ch} {} owner={owner:?}", vm.dbg_class_of(ch));
                     }
@@ -18696,6 +18694,44 @@ fn find_in_tree_at(vm: &Vm, root: u32, id: i32, depth: u32) -> Option<u32> {
     None
 }
 
+/// Tag-keyed subtree search mirroring find_in_tree — KeePassDX's whole
+/// entry-field populate chain keys rows by tag, and the unimplemented
+/// fallback returned null for every lookup, so `fieldView?.value`
+/// silently no-opped and every credential field stayed empty.
+pub(crate) fn find_tag_in_tree(vm: &mut Vm, root: u32, tag: V) -> Option<u32> {
+    find_tag_in_tree_at(vm, root, tag, 0)
+}
+
+fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32> {
+    if root == 0 || depth > 128 {
+        return None;
+    }
+    if let Some(t) = pseudo_get(vm, root, P_TAG) {
+        let hit = match (t, tag) {
+            (V::Ref(a), V::Ref(b)) if a == b => true,
+            (V::Ref(a), V::Ref(b)) => {
+                // String-ish tags compare by value (Object.equals semantics)
+                match (super::sv(vm, V::Ref(a)), super::sv(vm, V::Ref(b))) {
+                    (Some(x), Some(y)) => x == y,
+                    _ => false,
+                }
+            }
+            (x, y) => x == y,
+        };
+        if hit {
+            return Some(root);
+        }
+    }
+    for c in children(vm, root) {
+        if let V::Ref(ch) = c {
+            if let Some(f) = find_tag_in_tree_at(vm, ch, tag, depth + 1) {
+                return Some(f);
+            }
+        }
+    }
+    None
+}
+
 fn is_compound_desc(vm: &Vm, desc: &str) -> bool {
     desc.contains("CompoundButton")
         || desc.contains("CheckBox")
@@ -25291,6 +25327,32 @@ mod tests {
         // out-of-range verbs never write.
         let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(23), V::I32(99)]);
         assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 23), None);
+    }
+
+    #[test]
+    fn find_view_with_tag_walks_subtree_matching_string_tags_by_value() {
+        // Regression pin for the KeePassDX entry-field leaf: populate keys
+        // rows by string tag and the lookup must find them by VALUE, not
+        // identity — the template sets tags with one string instance and
+        // queries with another.
+        let mut vm = test_vm();
+        let cls = "Landroid/view/View;";
+        let root = vm.alloc_host(cls, HostState::Empty);
+        let child = vm.alloc_host(cls, HostState::Empty);
+        let grandchild = vm.alloc_host(cls, HostState::Empty);
+        let kids = arr(&mut vm, "Landroid/view/View;", vec![V::Ref(child)]);
+        pseudo_set(&mut vm, root, P_CHILDREN, kids);
+        let gkids = arr(&mut vm, "Landroid/view/View;", vec![V::Ref(grandchild)]);
+        pseudo_set(&mut vm, child, P_CHILDREN, gkids);
+        let tagset = jstr(&mut vm, "FIELD_USERNAME_TAG");
+        let _ = call(&mut vm, cls, "setTag", "(Ljava/lang/Object;)V", &[V::Ref(grandchild), tagset]);
+        // query with a DIFFERENT string instance carrying the same text
+        let tagquery = jdynstr(&mut vm, "FIELD_USERNAME_TAG");
+        let hit = find_tag_in_tree(&mut vm, root, tagquery);
+        assert_eq!(hit, Some(grandchild), "must match string tags by value");
+        // untagged roots/misses yield nothing
+        let miss = jdynstr(&mut vm, "NOPE");
+        assert_eq!(find_tag_in_tree(&mut vm, root, miss), None);
     }
 
 
