@@ -16,6 +16,9 @@ use crate::{Rt, Vm};
 pub(crate) const P_GLES_RENDERER: u64 = 0xFFFD_FE10;
 /// pseudo key on the GLSurfaceView: the shared GL10 object handle.
 const P_GLES_GL: u64 = 0xFFFD_FE11;
+/// Pseudo-field: the GLES client version a context was created with
+/// (EGL_CONTEXT_CLIENT_VERSION), answered by eglQueryContext.
+const P_EGL_CLIENT_VER: u64 = 0xFFFD_FE12;
 /// pseudo keys on the GL object pinning the current vertex/color
 /// buffers — GC only traces `Obj` fields, so `GlState`'s raw handles
 /// would not keep the buffers alive across collections.
@@ -924,11 +927,27 @@ pub(crate) fn call(
                 // can answer truthfully — KorGE probes the context for
                 // its GLES version and rendered garbage when the query
                 // fell through unimplemented (read as version 0).
+                // Two calling shapes: EGL10 interface (this, dpy, cfg,
+                // share, attribs[]) vs EGL14 static (dpy, cfg, share,
+                // attribs[], offset) — the trailing I32 offset slot
+                // discriminates, same as eglQueryContext.
+                let (arr_at, off_at) = if args.len() >= 5
+                    && matches!(args.get(4), Some(V::I32(_)))
+                {
+                    (3usize, Some(4usize))
+                } else {
+                    (4usize, None)
+                };
                 let mut ver = 1;
-                if let Some(V::Ref(ah)) = args.get(4).copied() {
+                if let Some(V::Ref(ah)) = args.get(arr_at).copied() {
                     if ah != 0 {
+                        let base = off_at
+                            .and_then(|o| args.get(o))
+                            .map(|v| i32v(*v))
+                            .unwrap_or(0)
+                            .max(0) as usize;
                         if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
-                            let mut k = 0;
+                            let mut k = base;
                             while k + 1 < data.len() {
                                 let attr = i32v(data[k]);
                                 if attr == 0x3038 {
@@ -943,8 +962,13 @@ pub(crate) fn call(
                         }
                     }
                 }
-                *EGL_CLIENT_VER.lock().unwrap() = ver;
-                obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;")
+                let ctx = obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;");
+                // Per-context version: mixed-version apps must not see
+                // one context's version when querying another.
+                if let Some(V::Ref(ch)) = ctx {
+                    pseudo_set(vm, ch, P_EGL_CLIENT_VER, V::I32(ver));
+                }
+                ctx
             }
             "eglQueryContext" => {
                 // Two calling shapes reach here: the EGL10 interface
@@ -961,7 +985,14 @@ pub(crate) fn call(
                 };
                 let attr = args.get(attr_at).map(|v| i32v(*v)).unwrap_or(0);
                 if attr == 0x3098 {
-                    let ver = *EGL_CLIENT_VER.lock().unwrap();
+                    let ctx_h = match args.get(if off_at.is_some() { 1 } else { 2 }) {
+                        Some(V::Ref(ch)) => Some(*ch),
+                        _ => None,
+                    };
+                    let ver = ctx_h
+                        .and_then(|ch| pseudo_get(vm, ch, P_EGL_CLIENT_VER))
+                        .map(|v| i32v(v))
+                        .unwrap_or_else(|| *EGL_CLIENT_VER.lock().unwrap());
                     if let Some(V::Ref(ah)) = args.get(val_at).copied() {
                         if ah != 0 {
                             let off = off_at
@@ -1536,6 +1567,7 @@ fn tex_pixels(vm: &Vm, src: &V, w: usize, h: usize, fmt: i32, ty: i32, align: i3
     let align = align.clamp(1, 8) as usize;
     let ch = match fmt {
         0x1908 => 4,          // GL_RGBA
+        0x80E1 => 4,          // GL_BGRA (EXT_texture_format_BGRA8888)
         0x1907 => 3,          // GL_RGB
         0x190A => 2,          // GL_LUMINANCE_ALPHA
         0x1906 | 0x1909 => 1, // GL_ALPHA | GL_LUMINANCE
@@ -1564,6 +1596,7 @@ fn tex_pixels(vm: &Vm, src: &V, w: usize, h: usize, fmt: i32, ty: i32, align: i3
                 }
                 let px = &b[s..s + ch];
                 match fmt {
+                    0x80E1 => expand(px[2] as u32, px[1] as u32, px[0] as u32, px[3] as u32, &mut o),
                     0x1907 => expand(px[0] as u32, px[1] as u32, px[2] as u32, 255, &mut o),
                     0x190A => expand(
                         px[0] as u32,
