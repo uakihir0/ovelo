@@ -1558,3 +1558,34 @@ attachController itself must fail before/within the getInstance call, or
 never run. Next probe: EXDBG filtered on attachController/getInstance +
 TRACE_THROW for the exact silent throw in the chain. kp711 capture
 series continues for the population-timing question in parallel.
+
+
+## cont.710 — WebView overlay input architecture + real-click verification notes
+
+The host WebView overlay is a real WKWebView subview of the winit window
+(ovelo-host/src/webview.rs) with a mouse->touch pointerType shim, so REAL
+user clicks on the overlay region reach the page natively — the
+'unhandled' seen in scripted probes is a harness artifact of
+OVELO_INPUT_SCRIPT dispatching only through the dex tree, not a user-facing
+input failure for full-window web apps (kingpong, tally onboarding).
+OPEN: scripted-input forwarding into the webview overlay (evaluate JS
+touch synthesis or synthetic NSEvents) would make the harness able to
+verify webview apps end-to-end. GUI real-click verification attempt hit
+coordinate-scaling mismatches between the computer-tool 1024x768 space
+and the 1600x1200 retina display — needs cursor-position calibration
+before trusting computed coordinates.
+
+## cont.711 — webview scripted-tap forwarding implemented; verification incomplete
+
+Scripted taps hitting a dex WebView now forward into the embedded page as
+synthesized touchstart/touchend + pointer + mouse/click events at
+page-relative coordinates (view.rs unhandled fallback). Traces confirm
+injection fires for tally and kingpong taps, but neither app navigated in
+first probes. SUSPECTS: (a) CSS-pixel vs logical coordinate mismatch —
+kingpong's webview frame is portrait 360x640 inside a 640x360 landscape
+window (cont.705 stale measure), so the page viewport is taller than the
+visible window and elementFromPoint targets the wrong element;
+(b) kingpong menu may key on trusted user gestures; (c) timing — page
+not yet loaded at tap time. RESUME: once the stale-portrait measure is
+fixed re-test kingpong; for a coordinate-independent test inject a probe
+that clicks a known DOM element and watch for navigation.
