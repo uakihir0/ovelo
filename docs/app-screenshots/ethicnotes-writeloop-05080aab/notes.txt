@@ -1,0 +1,1 @@
+org.jpi59.ethicnotes at 05080aab98c86fb81cd7a293e5bea7d5008fbdbe — COMPLETE WRITE LOOP: opened persisted note, typed ' edited' via real keystrokes into body field (keydbg confirms len 14->21), tapped save, killed app, relaunched, reopened note — body reads 'created on mac edited'. Edit->save->persist->reload fully working
