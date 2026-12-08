@@ -4063,13 +4063,6 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
         | "getNestHost"
         | "describeConstable"
         | "getModifiers0" => Some(Some(V::Ref(0))),
-        // Java 16+ sealed/record probes: kotlin-reflect's
-        // Java16SealedRecordLoader looks these up reflectively on
-        // java.lang.Class and invokes them per class. Answering false
-        // (never sealed/record) is correct for the dex-loaded universe and
-        // lets the loader complete instead of NPE-looping.
-        "isSealed" | "isRecord" => Some(Some(V::I32(0))),
-        "getPermittedSubclasses" | "getRecordComponents" => Some(Some(V::Ref(0))),
         "getModifiers" => {
             let d = class_desc_of(
                 vm,
