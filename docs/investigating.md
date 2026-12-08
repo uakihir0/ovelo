@@ -2854,3 +2854,25 @@ it borderless. Static analysis keys: chain_probe test in res.rs +
 KeePassDX GitHub master TextFieldView.kt source.
 Remaining visuals: title duplicate draw (deprioritized), two white
 vertical bars at entry bottom edge, top-corner white blocks.
+
+### cont.800 — remaining whites scoped: 3 toolbar-area views only
+kp771 tree analysis: only 3 visible white-bg views remain, ALL in the
+toolbar/appbar zone — h16807296 AppCompatImageButton (0,4,96,60) the
+top-left nav-zone block, h16807413 AppCompatImageView (164,4,196,36)
+center icon, h16806764 AppCompatImageButton (150,0,182,32). The copy/
+visibility row buttons are CLEAR. These toolbar whites are the same
+defect family but a different construction path (androidx Toolbar/CTL
+internals) — real Android resolves actionBarItemBackground/toolbar
+button styles, not imageButtonStyle; needs its own resolution trace.
+The two white VERTICAL BARS at the entry bottom (x≈80-95 and x≈255-280,
+y≈560-665) match NO white-bg view in the tree — suspect canvas-drawn
+artifacts or root-window background showing through a mismeasured
+bottom region, NOT view backgrounds. Bottom-left orange lock and
+bottom-right green edit buttons render correctly.
+NEXT queue (priority): (1) toolbar-white resolution trace (BGDBG on
+those handles — but note attrs may be absent entirely since they are
+androidx-internal constructions; resolution probably falls to
+themed_widget_style too — verify which attr real Android uses for
+toolbar nav/action buttons); (2) bottom-bars: capture with window-level
+pixel probe or check canvas op replay for stray fills; (3) AlertDialog
+NPE; (4) TIL measure collapse; (5) kp239/248 formal rerun.
