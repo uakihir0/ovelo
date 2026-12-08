@@ -18056,3 +18056,29 @@ possibly-wrong decode — names could be wrong too). LESSON (sixth
 methodology trap): tracer evidence can be internally consistent yet
 systematically wrong when the decoding layer is broken — validate the
 decoder against ground truth before building hypothesis chains on it.
+
+### cont.626 — class_of attribution is allocation-grounded (Instance reads class_idx, Host reads stored desc) — so h2419 classed Lyl2 means the heap object genuinely carries the yl2 class. But the parse-confirmed yl2 has NO constructor and zero direct methods — it cannot be instantiated in valid dex — therefore either the Instance class_idx resolution at allocation is misaligned, or the object is Host with a wrong desc
+DECISIVE CHECKLIST for next segment (in order, each cheap):
+1. one probe printing for h2419 whether the heap object is
+   Obj::Instance or Obj::Host (and if Instance, the raw class_idx +
+   what type_desc_of resolves). If Host — find which host
+   materialization path mints views with desc Lyl2 (grep alloc_host
+   callers passing a dex-derived desc — the measure/layout host
+   fallback materialization is the prime suspect: host code creating
+   placeholder view objects for dex classes it cannot instantiate may
+   label them with the dex class desc, making a HOST object wear a dex
+   class name — consistent with everything: view behavior works (host
+   machinery), dex identity is costume).
+2. If Instance — the allocation site is broken: trace which
+   new-instance produced it (the class resolution at new-instance time
+   may map through the merged index space incorrectly for this class).
+EITHER WAY the behavioral core defect for the vr gate is UNCHANGED and
+independent: the fossil classic-view layout positions everything at
+top=0/full-height — cont.605-620 measure evidence stands on host-side
+frame data (not methdbg), and the AOSP-conformant fixes landed are
+correct regardless. The identity question only determines WHETHER the
+strip/pager content objects can execute their dex measure logic at all
+— if they are host-materialized placeholders, their dex measure NEVER
+runs by construction and the empty content is fully explained without
+any further mystery: the fix would be making materialization create
+real dex-backed instances (or proper interop) instead of placeholders.
