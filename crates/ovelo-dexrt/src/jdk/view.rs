@@ -6938,6 +6938,23 @@ pub(crate) fn call(
             };
             Some(Some(csl))
         }
+        // AOSP TextView.getCurrentTextColor reads the effective color out
+        // of the current text ColorStateList for the view state. Here the
+        // live single-color fast path is P_TCOLOR (set by setTextColor for
+        // both int and ColorStateList inputs); falling back to the stored
+        // ColorStateList's resting color, then black.
+        "getCurrentTextColor" => {
+            let c = match pseudo_get(vm, this, P_TCOLOR) {
+                Some(V::I32(c)) => c,
+                _ => match pseudo_get(vm, this, P_TEXT_COLORSL) {
+                    Some(V::Ref(h)) if h != 0 => android::color_state_list_resting_color(vm, h)
+                        .map(i32v)
+                        .unwrap_or(-16777216),
+                    _ => -16777216,
+                },
+            };
+            Some(Some(V::I32(c)))
+        }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
@@ -7043,6 +7060,13 @@ pub(crate) fn call(
                 args.get(1).copied().unwrap_or(V::I32(1)),
             );
             Some(None)
+        }
+        // AOSP ViewGroup.getClipChildren reads the flag written by
+        // setClipChildren (default true) — parents consult it in
+        // drawChild to decide whether to intersect the canvas clip with
+        // their own bounds before drawing a child.
+        "getClipChildren" => {
+            Some(Some(pseudo_get(vm, this, P_CLIP_CHILDREN).unwrap_or(V::I32(1))))
         }
         "isShown"
         | "hasWindowFocus"
