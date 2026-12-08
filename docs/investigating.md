@@ -5776,3 +5776,11 @@ lookup happens in dex against metadata ovelo doesn't fully surface).
 9 throws at startup then quiet — possibly benign fallback for NETWORK
 plugin setup; the feed db path may not depend on it. Recorded as the
 next candidate leaf if the feed query proves healthy.
+
+## cont.627 — regression check post intent-copy fix: zero regressions
+
+opensudoku menu byte-identical (131500), minos byte-identical (58388)
+across the startActivities/copy-constructor changes. countaway now
+persistently shows the data-attention screen (90069) — expected: the
+interaction testing wrote the empty countaways.json; reset the file so
+future sweeps start clean.
