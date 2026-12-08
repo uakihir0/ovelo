@@ -6127,10 +6127,33 @@ impl Vm {
         builtin_sig: &str,
         args: &[V],
     ) -> Result<Option<V>> {
-        let ci = self
-            .heap
-            .class_of(this)
-            .ok_or_else(|| errd("dexrt.bad_this", name.to_string()))?;
+        let Some(ci) = self.heap.class_of(this) else {
+            // JNI can invoke signature-exact method ids on receivers that
+            // have no dex class index: Class mirrors and host-backed JDK
+            // objects such as Strings. Give those the same builtin access
+            // as call_virtual, but keep the exact JNI signature.
+            let desc = if matches!(self.heap.get(this), Some(Obj::Class { .. })) {
+                "Ljava/lang/Class;".to_string()
+            } else {
+                jdk::class_of(self, V::Ref(this))
+            };
+            if desc != "Ljava/lang/Object;" {
+                let mut a = Vec::with_capacity(args.len() + 1);
+                a.push(V::Ref(this));
+                a.extend_from_slice(args);
+                let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
+                    E::Vm(v) => v,
+                    E::Throw(t) => {
+                        let d = self.describe_throw(t);
+                        errd("dexrt.exception.uncaught", d)
+                    }
+                })?;
+                if r.is_some() {
+                    return Ok(r.flatten());
+                }
+            }
+            return Err(errd("dexrt.bad_this", name.to_string()));
+        };
         let Some(midx) = self.find_method_on_chain_sig(ci, name, params)? else {
             let desc = self.type_desc_of(ci).unwrap_or_default();
             let mut a = Vec::with_capacity(args.len() + 1);
