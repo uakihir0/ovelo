@@ -1656,6 +1656,14 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
         pseudo_set(vm, h, P_TOP, V::I32(t));
         pseudo_set(vm, h, P_RIGHT, V::I32(r));
         pseudo_set(vm, h, P_BOTTOM, V::I32(b));
+        // Frame corrections must reach the host mirror: materialize
+        // re-reads dex frames only when a generation moved, and nothing
+        // else bumps one on a pure layout correction — without this a
+        // tree measured wrong at attach time keeps its collapsed frames
+        // in the mirror forever even after later passes fix the dex side
+        // (unlock-screen/entry-row stale-collapse family). draw_gen, not
+        // view_gen: view_gen would re-trigger the measure pass itself.
+        vm.draw_gen = vm.draw_gen.wrapping_add(1);
         let (w, hh) = (r - l, b - t);
         if (w != old_w || hh != old_h)
             && vm.has_dex_virtual(h, "onSizeChanged", &["I", "I", "I", "I"])
@@ -22880,6 +22888,32 @@ mod tests {
         assert!(
             mw <= 8,
             "empty wrap container must measure near-zero width, got {mw} (full spec = 312)"
+        );
+    }
+
+    // Regression for cont.717: a pure frame correction (no structural
+    // mutation) must bump draw_gen so the host mirror re-materializes —
+    // without it attach-time frames freeze into the mirror forever.
+    #[test]
+    fn frame_set_bumps_draw_gen_on_change() {
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        let gen0 = vm.draw_gen;
+        frame_set(&mut vm, v, 0, 0, 100, 50);
+        assert!(
+            vm.draw_gen != gen0,
+            "first frame write must bump draw_gen"
+        );
+        let gen1 = vm.draw_gen;
+        frame_set(&mut vm, v, 0, 0, 100, 50);
+        assert_eq!(
+            vm.draw_gen, gen1,
+            "rewriting the identical frame must not bump draw_gen"
+        );
+        frame_set(&mut vm, v, 10, 0, 110, 50);
+        assert!(
+            vm.draw_gen != gen1,
+            "a corrected frame must bump draw_gen"
         );
     }
 
