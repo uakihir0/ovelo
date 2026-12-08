@@ -18922,3 +18922,21 @@ the un-attributed inventory, the next probe must attribute
 measuredWidth/Height reads to the specific field-chain handles
 (63081/63078/63075/62927/63087) across the typing boundary — one of
 these nodes' bounds inputs must change at typing time.
+
+cont.717 — degenerate-position model REFUTED by monotonicity
+argument: in a raw-window-coordinate hit model, acceptance is
+`0<=x<w && 0<=y<h` per node, monotone in the coordinates. The
+failing post-typing tap (115,430) is strictly inside the working
+pre-typing tap (181,447) — smaller in BOTH axes — so any chain that
+accepts the latter must accept the former. Since it does not, the
+positions CANNOT be untransformed raw coordinates in the acceptance
+path: cont.714's identity fromParentPosition returns are a trace
+artifact (overloaded variants or a different code path than the one
+hitTest actually uses, plausibly semantics-hit noise dominating the
+samples). Consequence: positions DO transform per-level in the real
+path, and the cont.713 ancestor-position divergence theory is
+reinstated as the prime explanation — some ancestor's dex-side
+placement position shifts by ~85px at typing time (drawing is
+host-side and immune). Probe design must capture the REAL hitTest
+path's transform values, attributed by receiver handle, at the
+pointer-input dispatch level only — filtering out semantics noise.
