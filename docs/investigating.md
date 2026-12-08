@@ -1150,3 +1150,29 @@ EVER runs and whether reflection exceptions are thrown in the factory.
 Then implement whatever reflection surface is missing
 (Constructor.newInstance for dex classes) — check existing support in
 jdk reflection arms first.
+
+## cont.693 — pinpointed to the instruction: FragmentManager.mNonConfig never assigned
+
+kp697 (EXDBG=FragmentManagerViewModel + TRACE_THROW): the factory chain
+WORKS — FragmentManagerViewModel$1.create and FragmentManagerViewModel.<init>(Z)V
+RUN, and getInstance(ViewModelStore) is entered post-tap. NO throw inside
+ViewModelProvider/store machinery. Yet attachController dies at +003f
+with NPE "iget FragmentManager.mNonConfig @0000" — the mNonConfig field
+is null when read. Fragment.performAttach then NPEs on the same chain;
+fragments never attach; entry screen empty. MECHANISM precisely:
+attachController assigns mNonConfig = FragmentManagerViewModel.getInstance(
+host.getViewModelStore()) — for the assignment to be missing with
+getInstance having run cleanly, either (a) getInstance itself throws or
+returns null for THIS host (entry activity's getViewModelStore null or
+its internal store lookup failing silently — the dex ViewModelStore's
+internal HashMap is a prime suspect: if host HashMap interception
+mis-stores dex keys, store.get misses forever AND store.put is a no-op —
+check whether ovelo intercepts java.util.HashMap for dex objects!),
+or (b) the getInstance hits seen are stale from the GROUP activity and
+the entry's getInstance crashes before completing. NEXT WINDOW — the
+exact verification: EXDBG trace ordering around the entry attach
+(getInstance enter vs exit vs the attachController throw timestamp) —
+EXDBG only logs enters; use TRACE_THROW catches: is there a throw with
+site INSIDE getInstance or ViewModelProvider constructor/get post-tap?
+Then fix whichever dex collection/reflection primitive is broken.
+This is one instruction-level step from the true root.
