@@ -2609,3 +2609,20 @@ title-overflow leaf narrows finally to: the toolbar title child frame
 inside the CTL is either taller than 64 or the title is positioned for
 an expanded coordinate space. Compare the toolbar child frames in both
 screens — the MaterialToolbar child of the entry CTL vs the group's.
+
+### cont.788 — title frame pattern decoded: width never reduced by left offset
+kp763 toolbar-child frames: title views land at (x,22,x+360,86) — width
+always the FULL parent width regardless of the left offset (offscreen
+right), height full 64px but pushed down by top=22 — overflowing the bar
+bottom by exactly those 22px. Both defects share one shape: the child is
+measured/positioned as if at the parent's origin, then TRANSLATED by its
+margins without size adjustment. This is the host fallback layout path
+(FrameLayout semantics: child at content origin + margins at measured
+size) — the size is correct per that logic, but the real Toolbar logic
+subtracts the consumed left space. The frames oscillate with zero-width
+variants ((x,32,x,32)) — measure churn between passes. LEAF: the Toolbar's
+dex onLayout either doesn't run or its inputs are wrong, falling back to
+the host generic layout. CHECK NEXT: does the appcompat Toolbar dex
+onLayout enter (EXDBG) for the entry toolbar — if it enters and still
+produces these frames, its inputs (child measure widths) are the leaf;
+if it never enters, the host fallback shadowing is the leaf.
