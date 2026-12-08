@@ -2452,3 +2452,12 @@ print (i<num>): decode spec as mode<<30|size (0=UNSPEC 1=EXACTLY 2=AT_MOST).
 The height spec offered to the CTL in the entry screen is the decisive
 input — if AT_MOST 64 the host starves it; if larger and it still measures
 64 the dex logic diverges. Log: /tmp/kp761-full.log.
+
+### cont.771 — first spec decodes (kp761 early)
+onMeasure spec ints decode EXACTLY(1<<30): width EXACTLY 360, heights
+EXACTLY 136/141 seen so far (pre-entry screens). NOT AT_MOST starvation —
+the lp-aware driver offers exact heights. If the entry CTL receives
+EXACTLY ~64-72 the driver itself is producing the collapsed height —
+audit the measure driver's height computation for the appbar/ctl chain;
+if it offers 136+ and the bar still measures 64 the dex side diverges.
+Entry-phase specs land later in the log — sample after NestedEntry fires.
