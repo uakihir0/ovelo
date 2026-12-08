@@ -254,6 +254,9 @@ pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
 /// Per-object theme override set by `setTheme` (receiver-keyed).
 pub const P_THEME_ID: u32 = u32::MAX - 5049;
+/// Pseudo keys: constructor defStyleAttr/defStyleRes inputs.
+const P_CTOR_DEF_ATTR: u32 = u32::MAX - 5052;
+const P_CTOR_DEF_RES: u32 = u32::MAX - 5053;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -2185,6 +2188,33 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                             })
                         }
                         _ => None,
+                    })
+                    .or_else(|| {
+                        // Constructor style inputs first: androidx Toolbar
+                        // builds its navigation button with an explicit
+                        // toolbarNavigationButtonStyle defStyleAttr — a
+                        // borderless background the class-based guess
+                        // below cannot know.
+                        let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                            Some(V::I32(a)) if a > 0 => a as u32,
+                            _ => 0,
+                        };
+                        let def_res = match pseudo_get(vm, h, P_CTOR_DEF_RES) {
+                            Some(V::I32(r)) if r > 0 => r as u32,
+                            _ => 0,
+                        };
+                        if def_attr != 0 || def_res != 0 {
+                            let theme = view_theme(vm, h);
+                            ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme)
+                                .and_then(|ev| match ev.data_type {
+                                    0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
+                                    0x01 => color_v(vm, V::I32(ev.data as i32)),
+                                    0x03 => ev.string.as_deref().and_then(vector::parse_color).map(|c| c as i32),
+                                    _ => None,
+                                })
+                        } else {
+                            None
+                        }
                     })
                     .or_else(|| {
                         themed_widget_style_in(vm, &desc, view_theme(vm, h))
@@ -11670,13 +11700,24 @@ fn ctor_style_value(
     def_res: u32,
     attr_id: u32,
 ) -> Option<V> {
+    ctor_style_value_themed(vm, xml_style, def_attr, def_res, attr_id, vm.theme_id)
+}
+
+fn ctor_style_value_themed(
+    vm: &mut Vm,
+    xml_style: u32,
+    def_attr: u32,
+    def_res: u32,
+    attr_id: u32,
+    theme: u32,
+) -> Option<V> {
     let res = vm.apk_res.as_ref()?;
     let mut styles = Vec::new();
     if xml_style != 0 {
         styles.push(xml_style);
     }
     if def_attr != 0 {
-        if let Some(style) = theme_style_ref(res, vm.theme_id, def_attr) {
+        if let Some(style) = theme_style_ref(res, theme, def_attr) {
             styles.push(style);
         }
     }
@@ -11692,13 +11733,58 @@ fn ctor_style_value(
             if ev.data_type != 0x02 {
                 break;
             }
-            match res.style_item(vm.theme_id, ev.data) {
+            match res.style_item(theme, ev.data) {
                 Some(next) => ev = next.clone(),
                 None => break,
             }
         }
         if ev.data_type != 0x02 {
             return Some(entry_v(vm, &ev));
+        }
+    }
+    None
+}
+
+/// Read-only constructor-style resolution for display-time extraction —
+/// `dex_view_info` holds `&Vm`, so the allocating `ctor_style_value`
+/// cannot run here. Returns the final chained entry value.
+fn ctor_style_entry_themed(
+    vm: &Vm,
+    xml_style: u32,
+    def_attr: u32,
+    def_res: u32,
+    attr_id: u32,
+    theme: u32,
+) -> Option<ovelo_apk::arsc::EntryValue> {
+    let res = vm.apk_res.as_ref()?;
+    let mut styles = Vec::new();
+    if xml_style != 0 {
+        styles.push(xml_style);
+    }
+    if def_attr != 0 {
+        if let Some(style) = theme_style_ref(res, theme, def_attr) {
+            styles.push(style);
+        }
+    }
+    if def_res != 0 {
+        styles.push(def_res);
+    }
+    for style in styles {
+        let Some(first) = res.style_item(style, attr_id) else {
+            continue;
+        };
+        let mut ev = first.clone();
+        for _ in 0..8 {
+            if ev.data_type != 0x02 {
+                break;
+            }
+            match res.style_item(theme, ev.data) {
+                Some(next) => ev = next.clone(),
+                None => break,
+            }
+        }
+        if ev.data_type != 0x02 {
+            return Some(ev);
         }
     }
     None
@@ -11733,6 +11819,16 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     let def_res = i32v(args.get(4).copied().unwrap_or(V::I32(0))) as u32;
     if xml_style == 0 && def_attr == 0 && def_res == 0 {
         return;
+    }
+    // Retain the constructor style inputs: display-time resolution of
+    // values the constructor chain would have produced (backgrounds for
+    // toolbar navigation buttons use toolbarNavigationButtonStyle, which
+    // the class-based imageButtonStyle guess cannot know) needs them.
+    if def_attr != 0 && pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
+    }
+    if def_res != 0 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_RES, V::I32(def_res as i32));
     }
     for (attr_id, key, name) in [
         (0x0101_013f, P_MINW, "minWidth"),
