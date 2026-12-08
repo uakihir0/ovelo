@@ -17999,3 +17999,29 @@ bugs in the parser would produce exactly this shape of confusion
 (wrong names on everything, seemingly impossible dispatches) — verify
 by comparing the runtime's decoded method owner for a known call site
 against the disasmq read of the same bytecode offset.
+
+### cont.624 — tracer-artifact triage (kicker critique): methdbg prints the STATIC method-reference owner+name from the instruction's method_idx (method_sig(midx)), NOT the resolved implementation — so `yl2;.onMeasure` means the dex literally contains a method reference Lyl2;.onMeasure
+Only ONE dex loads for the vr boot ("dexes 1 verified") — cross-dex
+name collision impossible. Dex magic is standard 038 (not cdex). The
+valid-dex argument: ART verification requires the receiver of
+invoke-virtual Lyl2;.onMeasure to be yl2-assignable and resolution to
+succeed — yet the parsed class data for Lyl2; shows a single method
+`i` and NO constructor (impossible for an instantiable class) — so
+EITHER the dex parser's class_data decoding is misaligned for these
+classes (making ALL my bytecode-level conclusions about yl2/cm2
+suspect — including the "compose data class" identification itself),
+or the runtime's method_idx decoding mislabels. CRITICAL CORRECTION:
+the cont.621-623 "identity confusion" chain rests on trusting the
+parse for class structure while distrusting it for method references
+— inconsistent. Both reads come from the same parser; either both are
+right (impossible — they contradict) or the parser has a systematic
+misalignment for some class-data entries. NEXT (decisive, cheap):
+independent python re-parse of the Lyl2; class_def (uleb128
+class_data_off walk) — if python agrees with the rust parse, the dex
+genuinely has a degenerate yl2 and the runtime method_idx decode is
+the artifact; if python disagrees (yl2 has constructors and a view
+superclass), the rust dex parser has a class_data misalignment bug —
+which would ALSO explain years of subtle misbehavior and would be a
+far bigger find than the vr layout issue. This check is the first
+thing next segment — everything else is downstream noise until the
+parser is validated.
