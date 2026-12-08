@@ -65,6 +65,23 @@ thread_local! {
     > = std::cell::RefCell::new(hashbrown::HashMap::new());
 }
 
+/// Decode PNG/JPEG/WebP bytes to straight RGBA8, applying JPEG EXIF
+/// orientation as Android's ImageDecoder/BitmapFactory do.
+pub(crate) fn decode_image_rgba8(bytes: &[u8]) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    use image::ImageDecoder as _;
+    let mut img = image::load_from_memory(bytes).ok()?;
+    if bytes.starts_with(&[0xff, 0xd8]) {
+        if let Ok(mut dec) = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes)) {
+            if let Ok(orientation) = dec.orientation() {
+                img.apply_orientation(orientation);
+            }
+        }
+    }
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    Some((w, h, Rc::new(rgba.into_raw())))
+}
+
 /// Pixels for a `res/drawable` id: `<vector>` rasterized,
 /// `<adaptive-icon>` composited, or PNG/JPEG/WebP decoded. `None` for
 /// non-image resources.
@@ -88,10 +105,8 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
         .or_else(|| {
             let path = rv.res.file_path(res_id)?;
             let bytes = rv.res.read(path)?;
-            let img = image::load_from_memory(&bytes).ok()?;
-            let rgba = img.to_rgba8();
-            let (mut w, mut h) = rgba.dimensions();
-            let mut pixels = rgba.into_raw();
+            let (mut w, mut h, pixels_rc) = decode_image_rgba8(&bytes)?;
+            let mut pixels = (*pixels_rc).clone();
             // The runtime reports mdpi (density=1). APK resource buckets
             // are authored for higher screen densities, so their pixel
             // dimensions must be normalized before being used as logical

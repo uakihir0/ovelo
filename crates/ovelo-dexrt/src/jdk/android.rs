@@ -20789,7 +20789,7 @@ fn bitmap_decode_resource(vm: &mut Vm, resources: V, res_id: u32) -> Option<V> {
 fn bitmap_decode(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
     // Undecodable input -> null, matching `BitmapFactory` returning null
     // for corrupt/unsupported images (guest then null-checks normally).
-    let Ok(img) = image::load_from_memory(bytes) else {
+    let Some((w, h, rgba)) = super::vector::decode_image_rgba8(bytes) else {
         if crate::dbg_flag("OVELO_IMGDBG") {
             eprintln!(
                 "[imgdbg] bitmap decode failed bytes={} head={:?}",
@@ -20799,16 +20799,10 @@ fn bitmap_decode(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
         }
         return Some(V::Ref(0));
     };
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
     Some(host(
         vm,
         "Landroid/graphics/Bitmap;",
-        HostState::Bitmap {
-            w,
-            h,
-            rgba: std::rc::Rc::new(rgba.into_raw()),
-        },
+        HostState::Bitmap { w, h, rgba },
     ))
 }
 
@@ -25582,6 +25576,66 @@ mod image_decoder_tests {
         assert!(
             matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
             "File PNG source decodes to a 1x1 bitmap"
+        );
+    }
+
+    fn jpeg_with_exif_orientation(width: u32, height: u32, rgba: &[u8], orientation: u16) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        use image::ImageEncoder;
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .write_image(rgba, width, height, image::ExtendedColorType::Rgb8)
+            .expect("jpeg encode");
+        let mut exif = b"Exif\0\0II".to_vec();
+        exif.extend_from_slice(&42u16.to_le_bytes());
+        exif.extend_from_slice(&8u32.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&0x0112u16.to_le_bytes());
+        exif.extend_from_slice(&3u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&orientation.to_le_bytes());
+        exif.extend_from_slice(&[0, 0]);
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        let len = (exif.len() + 2) as u16;
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&[0xff, 0xe1]);
+        out.extend_from_slice(&len.to_be_bytes());
+        out.extend_from_slice(&exif);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    #[test]
+    fn jpeg_exif_orientation_rotates_decoded_bitmap() {
+        let mut vm = test_vm();
+        // 2x1 red-green JPEG, orientation 6 (90° clockwise): Android
+        // decodes a 1x2 bitmap with red above green.
+        let jpeg = jpeg_with_exif_orientation(
+            2,
+            1,
+            &[255, 0, 0, 0, 255, 0],
+            6,
+        );
+        let payload = io::byte_arr(&mut vm, &jpeg);
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[payload],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        let V::Ref(bh) = decoded else { panic!("bitmap ref") };
+        assert!(
+            matches!(vm.heap.get(bh), Some(Obj::Host { state: HostState::Bitmap { w: 1, h: 2, .. }, .. })),
+            "EXIF orientation 6 swaps JPEG dimensions"
         );
     }
 
