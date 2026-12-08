@@ -1176,3 +1176,27 @@ EXDBG only logs enters; use TRACE_THROW catches: is there a throw with
 site INSIDE getInstance or ViewModelProvider constructor/get post-tap?
 Then fix whichever dex collection/reflection primitive is broken.
 This is one instruction-level step from the true root.
+
+## cont.694 — host HashMap interception confirmed — key equality is the prime suspect
+
+collect.rs:371 intercepts java.util.HashMap/LinkedHashMap as HOST objects
+(Vec-backed HostState::Map). android.rs:6997 mints one for an activity
+path. The dex ViewModelStore's internal map is therefore a host Map.
+ViewModelProvider keys are STRINGS ("androidx.lifecycle.ViewModelProvider
+.DefaultKey:<fqcn>"). NEXT WINDOW FIRST ACTION: read collect.rs get/put
+key-equality logic — if equality for dex string keys is by REFERENCE
+(handle) rather than CONTENT, then store.put/get works within a single
+call chain only when the exact same string instance is reused — androidx
+builds the key once per get() call so this should still work... UNLESS
+the factory-created instance is put under one key object and retrieved
+under a different instance in a later call (still shouldn't produce the
+mNonConfig-null-first-read though!). NOTE the deeper anomaly: the FIRST
+iget of mNonConfig fails even before any retrieval — meaning the ASSIGNMENT
+`iput mNonConfig` inside attachController never executed. That means the
+getInstance CALL at attachController+003f itself never completed for this
+manager — perhaps it threw INSIDE ViewModelProvider constructor for the
+entry host (getViewModelStore null for EntryActivity! — the activity's
+mViewModelStore field may be read via ifield and if ovelo's ifield for
+dex activity objects mishandles reference fields, the store is null).
+Verify next: does the entry activity's getViewModelStore return non-null?
+EXDBG=ViewModelStore probe or trace the constructor enter post-tap.
