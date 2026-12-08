@@ -7,6 +7,16 @@ use hmac::Mac as _;
 use sha2::Digest as _;
 use x509_parser::prelude::FromDer as _;
 
+#[allow(unsafe_code)]
+fn dup_fd_file(fd: i32) -> Option<std::fs::File> {
+    use std::os::unix::io::FromRawFd;
+    if fd < 0 {
+        return None;
+    }
+    let dupfd = unsafe { libc::dup(fd) };
+    (dupfd >= 0).then(|| unsafe { std::fs::File::from_raw_fd(dupfd) })
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -446,6 +456,15 @@ pub(crate) fn call(
                 .open(path)
                 .ok();
             if let Some(file) = file {
+                replace_host_state(vm, args[0], class, HostState::File(file));
+            }
+        } else {
+            // FileOutputStream(FileDescriptor): duplicate the descriptor
+            // rather than adopting it. Dup shares the underlying file
+            // offset exactly as the JDK fd contract does, while closing
+            // the stream cannot invalidate the caller's descriptor.
+            let fd = super::android::os_fd_of(vm, Some(arg));
+            if let Some(file) = dup_fd_file(fd) {
                 replace_host_state(vm, args[0], class, HostState::File(file));
             }
         }
@@ -2515,6 +2534,24 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 return Ok(Some(Some(V::I64(took as i64))));
             }
+            "close" => {
+                // Closing a file-backed stream must release the host
+                // descriptor immediately, not only when the heap object is
+                // collected. This matters for descriptor-backed streams
+                // whose duplicated fd is otherwise invisible to callers.
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    use std::io::Write as _;
+                    let _ = f.flush();
+                }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Empty;
+                }
+                return Ok(Some(None));
+            }
             _ => return Ok(Some(None)),
         }
     }
@@ -2798,7 +2835,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         let _ = f.write_all(text.as_bytes());
                     }
                 }
-            } else if name == "flush" {
+            } else {
                 if let Some(Obj::Host {
                     state: HostState::File(f),
                     ..
@@ -2806,6 +2843,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 {
                     use std::io::Write as _;
                     let _ = f.flush();
+                }
+                if name == "close" {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(target) {
+                        *state = HostState::Empty;
+                    }
                 }
             }
             return Ok(Some(if name == "append" {
@@ -2877,6 +2919,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         {
             use std::io::Write as _;
             let _ = f.flush();
+        }
+        if name == "close" {
+            // Closing a FileOutputStream must release the host descriptor
+            // immediately, not only when the heap object is collected. This
+            // matters for descriptor-backed streams whose duplicated fd is
+            // otherwise invisible to the caller.
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Empty;
+            }
         }
         return Ok(Some(None));
     }
