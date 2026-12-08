@@ -5205,6 +5205,16 @@ impl Vm {
         notify: bool,
     ) {
         if parent != 0 && child != 0 {
+            if std::env::var("OVELO_VTDBG").is_ok() {
+                eprintln!(
+                    "[vtdbg] attach parent=h{}:{} child=h{}:{} notify={}",
+                    parent,
+                    self.dbg_class_of(parent),
+                    child,
+                    self.dbg_class_of(child),
+                    notify
+                );
+            }
             jdk::view::attach_at(self, parent, V::Ref(child), idx, notify, lp);
         }
     }
@@ -5244,6 +5254,16 @@ impl Vm {
     /// removeView-vs-detachViewFromParent split).
     pub fn view_tree_detach(&mut self, parent: u32, child: u32, notify: bool) {
         if parent != 0 && child != 0 {
+            if std::env::var("OVELO_VTDBG").is_ok() {
+                eprintln!(
+                    "[vtdbg] detach parent=h{}:{} child=h{}:{} notify={}",
+                    parent,
+                    self.dbg_class_of(parent),
+                    child,
+                    self.dbg_class_of(child),
+                    notify
+                );
+            }
             jdk::view::detach(self, parent, V::Ref(child), notify);
         }
     }

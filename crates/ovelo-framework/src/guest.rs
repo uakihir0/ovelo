@@ -1721,7 +1721,7 @@ impl GuestUi {
                     })?;
                     if dbg_flag("OVELO_TEXTDBG") {
                         let desc = vm.class_descriptor_of(this).unwrap_or_else(|| "?".into());
-                        eprintln!("[textdbg] h{this} {desc} <- {:?}", &text[..text.len().min(40)]);
+                        eprintln!("[textdbg] h{this} {desc} <- {:?}", text.chars().take(40).collect::<String>());
                     }
                     tv.set_text(text);
                     ovelo_dexrt::mark_layout_requested(vm, this);
@@ -1950,7 +1950,7 @@ impl GuestUi {
                     info.desc,
                     info.visible as u8,
                     fr,
-                    info.text.as_ref().map(|t| &t[..t.len().min(16)]),
+                    info.text.as_ref().map(|t| t.chars().take(16).collect::<String>()),
                     info.bg_color,
                 );
                 if std::env::var_os("OVELO_RULEDBG").is_some() {
