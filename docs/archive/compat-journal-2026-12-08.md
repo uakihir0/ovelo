@@ -18194,3 +18194,19 @@ wrap_content inflation mechanism can now be analyzed correctly:
 re-examine the host linear fallback and the scrollview fallback
 against AOSP with correct class identities. All frame-position
 evidence (cont.605+) stands since it was runtime-side.
+
+### cont.631 — host fallback resolution verified AOSP-correct: resolve_size AT_MOST caps at min(content, offer) with resolve=true; child_measure_spec wrap_content mapping correct. The inflation must therefore originate in CONTENT measuring large — leaves fill their AT_MOST offer (correct for plain View per AOSP) — so the open question narrows to whether the tab-strip chain's intermediate containers correctly aggregate child content heights vs propagating the offer upward as content
+With correct class identities now established the measure-chain reading
+is: each host fallback layer correctly caps at content — UNLESS the
+content it aggregates is itself inflated by the layer below. The
+terminal leaves (text/image) compute intrinsic sizes in the empty-kids
+branch — but BRANCHING RISK: a leaf with even one child (or misdetected
+kids) skips the intrinsic branch entirely and goes to the aggregate
+path where content derives from children — if any intermediate
+container's content aggregate uses the wrong axis or adds the offer,
+inflation compounds upward. Next-segment entry point: trace one
+concrete tab child (a text leaf) through measure with correct class
+identities and verify its intrinsic computation fires (empty-kids
+branch) — if it does and still measures large, the intrinsic
+computation itself is off; if it doesn't fire, find why kids isn't
+empty or the leaf isn't detected as a text/image leaf.
