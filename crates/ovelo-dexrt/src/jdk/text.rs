@@ -1058,8 +1058,26 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
         "getOffsetForHorizontal" => {
             let lines = layout_lines(vm, this);
             let starts = line_starts(&lines);
-            let base = starts.get(i(1) as usize).copied().unwrap_or(0);
-            let out = (base + (i(2) as f32 / (size * 0.55)).round() as i64) as i32;
+            let li = (i(1) as usize).min(lines.len().saturating_sub(1));
+            let base = starts.get(li).copied().unwrap_or(0);
+            let x = args.get(2).copied().map(f64v).unwrap_or(0.0) as f32;
+            // Nearest glyph boundary by real per-glyph advance — AOSP walks
+            // the measured advances and picks the closer edge; a uniform
+            // width lands the caret on wrong characters for proportional
+            // text.
+            let mut acc = 0f32;
+            let mut rel = 0i64;
+            if let Some(line) = lines.get(li) {
+                for ch in line.0.chars() {
+                    let cw = gfx::measure_text(&ch.to_string(), size);
+                    if x < acc + cw / 2.0 {
+                        break;
+                    }
+                    acc += cw;
+                    rel += 1;
+                }
+            }
+            let out = (base + rel) as i32;
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
                     "[textmeas] getOffsetForHorizontal line={} x={} base={base} out={out}",
@@ -1074,13 +1092,23 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             let starts = line_starts(&lines);
             let off = i(1);
             let mut rel = off;
+            let mut li = 0usize;
             for (ix, s) in starts.iter().enumerate() {
                 if *s <= off {
                     rel = off - s;
-                    let _ = ix;
+                    li = ix;
                 }
             }
-            V::F32(rel as f32 * size * 0.55)
+            // Sum real per-glyph advances of the first `rel` glyphs of the
+            // line — the uniform size*0.55 approximation misplaced every
+            // caret/cursor-handle x for proportional text.
+            let mut xpos = 0f32;
+            if let Some(line) = lines.get(li) {
+                for ch in line.0.chars().take(rel.max(0) as usize) {
+                    xpos += gfx::measure_text(&ch.to_string(), size);
+                }
+            }
+            V::F32(xpos)
         }
         "getParagraphDirection" => V::I32(1),
         "getPaint" => pseudo_get(vm, this, P_LPAINT).unwrap_or(V::Ref(0)),
@@ -1718,6 +1746,56 @@ mod tests {
         assert!(matches!(p, Ok(Some(Some(V::I32(4))))), "preceding(5) -> 4");
         let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(1)]);
         assert!(matches!(f, Ok(Some(Some(V::I32(3))))), "following(1) -> 3");
+    }
+
+    // Probe-exposed defect: getOffsetForHorizontal/getPrimaryHorizontal used
+    // a uniform size*0.55 advance for every glyph while line breaking and
+    // width measurement use real per-glyph bitmap advances — caret offsets
+    // inside a line land on wrong characters for any non-uniform text.
+    // Narrow glyphs must fit more characters at the same x than wide ones.
+    #[test]
+    fn offset_for_horizontal_uses_measured_advances() {
+        let mut vm = df_vm();
+        let mk = |vm: &mut Vm, text: &str| -> u32 {
+            let h = host(vm, "Landroid/text/StaticLayout;", HostState::Empty);
+            let V::Ref(l) = h else { panic!() };
+            let sv = jstr(vm, text);
+            pseudo_set(vm, l, P_DATA, sv);
+            pseudo_set(vm, l, P_LWIDTH, V::I64(100000));
+            pseudo_set(vm, l, P_LSIZE, V::F64(20.0));
+            l
+        };
+        let li = mk(&mut vm, "iiiiiiiiii");
+        let lw = mk(&mut vm, "wwwwwwwwww");
+        let x = V::F32(20.0);
+        let geti = |r: Rt<Option<Option<V>>>| -> i64 {
+            match r {
+                Ok(Some(Some(v))) => i64v(v),
+                _ => -1,
+            }
+        };
+        let getf = |r: Rt<Option<Option<V>>>| -> f64 {
+            match r {
+                Ok(Some(Some(v))) => f64v(v),
+                _ => 0.0,
+            }
+        };
+        let oi = call(&mut vm, "Landroid/text/StaticLayout;", "getOffsetForHorizontal", "(IF)I", &[V::Ref(li), V::I32(0), x]);
+        let ow = call(&mut vm, "Landroid/text/StaticLayout;", "getOffsetForHorizontal", "(IF)I", &[V::Ref(lw), V::I32(0), x]);
+        let (oi, ow) = (geti(oi), geti(ow));
+        assert!(oi > ow, "x=20 must fit more narrow 'i' than wide 'w': i={oi} w={ow}");
+        // clamp: x beyond the line end saturates at the line length
+        let end = call(&mut vm, "Landroid/text/StaticLayout;", "getOffsetForHorizontal", "(IF)I", &[V::Ref(li), V::I32(0), V::F32(99999.0)]);
+        assert_eq!(geti(end), 10);
+        // negative x clamps to the line start
+        let neg = call(&mut vm, "Landroid/text/StaticLayout;", "getOffsetForHorizontal", "(IF)I", &[V::Ref(li), V::I32(0), V::F32(-5.0)]);
+        assert_eq!(geti(neg), 0);
+        // getPrimaryHorizontal at the end of "ww" must exceed uniform
+        // width — wide glyphs really are wider than size*0.55.
+        let hw = call(&mut vm, "Landroid/text/StaticLayout;", "getPrimaryHorizontal", "(I)F", &[V::Ref(lw), V::I32(2)]);
+        let hi = call(&mut vm, "Landroid/text/StaticLayout;", "getPrimaryHorizontal", "(I)F", &[V::Ref(li), V::I32(2)]);
+        let (hw, hi) = (getf(hw), getf(hi));
+        assert!(hw > hi, "two 'w' wider than two 'i': w={hw} i={hi}");
     }
 
 }
