@@ -683,3 +683,24 @@ back-press, find what killed it (exception in entry inflation is the
 prime suspect — remember launch is interpreter-slow, ~30 template
 fields). NOTE: jadx-kp decompile was deleted for disk space —
 re-decompile from ~/.ovelo/store/apks/8ecc3ec7... if source needed.
+
+## cont.671 — timeline correction; NestedEntry never materializes in ANY dump
+
+Correction to cont.670 line numbers (log is 18197 lines, not 12523):
+- lines 1-12826: activity=247 composed (unlock/file-select shell)
+- lines 12827-18117: activity=18241 composed (group)
+- lines 18118-end: activity=60973 composed (final ~80 lines only)
+- "NestedEntry" appears ZERO times across all 66 dumps — entry content
+  never materializes in any composed tree within 450s, even during the
+  long 18241 period. Kills the fragment-replacement-completed theory:
+  either the in-shell fragment swap never ran (entry inflation still
+  incomplete at log end — perf leaf) or entry content lives in a
+  separate activity whose composition never happened in time.
+- 60973's final tree still shows group content — either a relaunched
+  group activity or cross-contaminated registration; kp680 probe
+  (TRACE_THROW + finish/onDestroy tracing) discriminates.
+- PERF IS THE CRITICAL PATH: composition is a lagging indicator —
+  activity transitions arrive hundreds of seconds late. Any further
+  correctness work is unverifiable until inflation/dispatch latency
+  drops. Measure where frame time goes: candidate gen-bump loop
+  (view_gen invalidation storms forcing re-materialize per frame).
