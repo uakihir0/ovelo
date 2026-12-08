@@ -2486,3 +2486,12 @@ returning ~0 collapses the expansion exactly as observed. This also
 explains TIL collapse on the unlock screen — same root family. NEXT:
 check what the host returns for Paint.getTextBounds/FontMetrics used by
 CollapsingTextHelper — likely zeros.
+
+### cont.774 — font-metrics theory DEAD
+gfx.rs:2270-2540 — measureText/getTextBounds/FontMetrics/ascent/descent
+all return reasonable size-scaled approximations, not zeros. CTL expanded
+height has correct inputs from font metrics. The divergence is inside the
+dex CTL measure arithmetic itself or the spec-resolution chain. NEXT
+WINDOW: measure the CTL's actual self-reported height under UNSPEC by
+reading exit-side measured dims — instrument setMeasuredDimension for the
+CTL handles (add to EXDBG filter) on the next probe cycle.
