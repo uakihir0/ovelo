@@ -1559,88 +1559,8 @@ never run. Next probe: EXDBG filtered on attachController/getInstance +
 TRACE_THROW for the exact silent throw in the chain. kp711 capture
 series continues for the population-timing question in parallel.
 
-
-## cont.710 — WebView overlay input architecture + real-click verification notes
-
-The host WebView overlay is a real WKWebView subview of the winit window
-(ovelo-host/src/webview.rs) with a mouse->touch pointerType shim, so REAL
-user clicks on the overlay region reach the page natively — the
-'unhandled' seen in scripted probes is a harness artifact of
-OVELO_INPUT_SCRIPT dispatching only through the dex tree, not a user-facing
-input failure for full-window web apps (kingpong, tally onboarding).
-OPEN: scripted-input forwarding into the webview overlay (evaluate JS
-touch synthesis or synthetic NSEvents) would make the harness able to
-verify webview apps end-to-end. GUI real-click verification attempt hit
-coordinate-scaling mismatches between the computer-tool 1024x768 space
-and the 1600x1200 retina display — needs cursor-position calibration
-before trusting computed coordinates.
-
-## cont.711 — webview scripted-tap forwarding implemented; verification incomplete
-
-Scripted taps hitting a dex WebView now forward into the embedded page as
-synthesized touchstart/touchend + pointer + mouse/click events at
-page-relative coordinates (view.rs unhandled fallback). Traces confirm
-injection fires for tally and kingpong taps, but neither app navigated in
-first probes. SUSPECTS: (a) CSS-pixel vs logical coordinate mismatch —
-kingpong's webview frame is portrait 360x640 inside a 640x360 landscape
-window (cont.705 stale measure), so the page viewport is taller than the
-visible window and elementFromPoint targets the wrong element;
-(b) kingpong menu may key on trusted user gestures; (c) timing — page
-not yet loaded at tap time. RESUME: once the stale-portrait measure is
-fixed re-test kingpong; for a coordinate-independent test inject a probe
-that clicks a known DOM element and watch for navigation.
-
-## cont.712 — kingpong landscape measure FIXED by lp-aware second-pass; tap forwarding still no navigation
-
-The parallel-session measure fix (65d9fb99 "second-pass measure uses the same
-lp-aware spec selection") FIXED the stale portrait measure from cont.705:
-kingpong's campaign menu now lays out across the full 640x360 landscape
-window (verified pixel-faithful gold-on-black menu, buttons in 2x2 grid).
-Tap forwarding fires with correct rel coords (touchdbg: rel=100,118 which is
-visually inside the Level Select button) but the page does NOT navigate —
-tested at 7s and 12s tap delays (timing hypothesis weakened). Remaining
-suspects: (a) CSS-pixel vs point coordinate scaling inside the WKWebView
-viewport; (b) the game's click handlers keying on properties our synthesized
-events lack; (c) elementFromPoint hitting a wrapper div rather than the
-clickable element. RESUME: implement a result-capturing probe (the
-webview_requests tuple already has a callback slot) that evaluates JS
-reporting document.elementFromPoint(x,y).tagName and the click target's
-handlers, logged to stderr — coordinate-independent diagnosis.
-
-## cont.713 — REAL CLICK NAVIGATES kingpong: webview apps are user-interactive
-
-cliclick at screen coords (window 480,204 + button offset 105,150) on the
-kingpong campaign menu NAVIGATED to the level-select screen (Level 03-06
-cards with layout previews, Locked badges — evidence in
-docs/app-screenshots/kingpong-levelselect-*). This closes the input question
-for real users: the WKWebView overlay is natively interactive end-to-end.
-The remaining gap is harness-only: synthesized JS events (touch/mouse/click
-via javascript-eval) do NOT trigger the game's navigation even at correct
-coordinates with correct timing, while real NSEvent-driven clicks do. The
-page therefore keys on something synthetic events lack (likely isTrusted or
-the exact event sequence/properties). RESUME: for harness input, prefer real
-synthetic NSEvents posted to the window (CGEvent/NSEvent injection at the
-host level) over javascript-eval — or accept cliclick-based external clicking
-as the verification harness for webview apps.
-
-## cont.714 — tally deep interaction verified; sheet scroll is the harness gap
-
-Multi-step real-click chain in tally (cliclick at window-position +
-capture coords directly, NO title-bar adjustment needed since osascript
-window position already includes the frame): Add first account -> currency
-auto-flow -> New account sheet (colour grid with selection ring, type chips
-Bank/Mobile wallet/Cash/Credit card) -> clicked Name field and typed
-'MainBank' with cliclick t: — TEXT INPUT WORKS in the webview overlay.
-Enter does not submit; the create/confirm button sits below the 640pt
-viewport fold and neither CGEvent scroll-wheel nor instant dd/du drags
-scrolled the sheet. RESUME: drag with intermediate mouse-move steps
-(cliclick w:/m: sequences) or multi-notch scroll events while the cursor is
-inside the sheet; verify whether real trackpad scrolling reaches the page
-(the pointerType shim covers mouse/touch but scroll routing is untested).
-If the button is reachable for real users, tally onboarding is completable
-end-to-end — the remaining work is harness technique only.
-||||||| 60482614
 ## cont.710 — attachController ENTERS cleanly (11x in kp712); mViewModel null despite getInstance completing — instance confusion or field-write loss
+
 kp712 EXDBG: FragmentManager.attachController is entered repeatedly and
 the first entry is followed by clean activity startup — no crash inside.
 Since cont.693 established getInstance completes without throwing, the
@@ -1655,96 +1575,14 @@ as the lp width aliasing the lp_field comment warns about).
 Discriminator for next window: EXDBG or field-trace on noteStateNotSaved
 vs attachController — compare the FM object handle ids; if they differ
 it's (1), if same it's (2). OVELO_TRACE_FIELD exists per AGENTS.md.
+
 cont.711 (2026-12-08): dump consumption milestone — first treedbg dump with RULEDBG consumed post-tap (~8min), 157 nodes — proves the main loop DOES exit the construction marathon within probe windows now (lp-aware spec fix reduced re-drive churn). BUT the dumped tree (root h1713) shows GROUP-screen content (KeePass DX Pro title, search, entry rows) — the composition root resolved to the main activity, not the entry activity. Either the dump fired before entry construction completed, or root resolution picks the wrong window — the cont.668 owner-0 fallback suspicion revived. Entry values population question still open. kp713 probe (timeout 2400, caps at 400s intervals + repeated dump-now touches) running to capture later states. Title double-draw: pre-fix dump showed toolbar title TextView frame (159,22,519,86) — x extends 159px past the 360px screen width; overlap artifact visible in all captures ("NeStedEntry"). Next: analyze kp713 later dumps for whether they switch to entry content; if root resolution is wrong for multi-window states, fix tree root selection to prefer the topmost/focused activity window.
+
 cont.712 (2026-12-08): dump root-resolution clarified — the on-demand dump fires inside whichever ACTIVITY's refresh runs next; kp713 dump-1 fired during the MAIN activity's refresh (hence group content) NOT because root resolution is broken. Repeated dump-now touches (kp713 every 400s) should eventually land in the ENTRY activity's refresh — analyze later dumps for entry content + text= values + rules= lines. kp713-cap-1 (6.7min) shows entry form rendered with CLEAN title "NestedEntry" (double-draw resolved!) but values still blank. Open items unchanged: values population, white vertical bars, [icon] literal artifact. kp713 runs until ~01:40 with 6 captures + repeated dumps — NEXT WINDOW: analyze /tmp/kp713-cap-{2..6}.png and grep kp713-full.log for additional 'tree root' dumps and any text=Some("u") evidence.
 
 cont.713 (2026-12-08): VALUES POPULATION — TIMING EXONERATED, DATA-CHAIN BREAK CONFIRMED. Decisive evidence chain: (1) kp716 probe (EXDBG=setCharArray + EXEXIT) ran 9+ minutes with the entry form fully rendered — ZERO setCharArray calls ever fired; (2) a manual dump-now touch was CONSUMED within 12 seconds, proving the main loop is FREE (marathon ended) — so the absence of population is not scheduling starvation; (3) the consumed dump is the ENTRY activity tree (127 nodes) — value views under Username/URL/Password labels carry text=Some("") — genuinely empty, not unrendered. Population chain break is therefore upstream of TextFieldView.value setter: the entry-data load/observation never reaches the view layer. Confirmed from KeePassDX source: TextFieldView.value setter calls valueView.setCharArray — the filter was correct. Since fragments attach and render and the main loop is free, the break is in the async data chain: entry load coroutine completion/emission or LiveData/Flow observer dispatch — consistent with the documented cross-app coroutine/resumption risk (compat.md). Also corrected: kp712's "attachController never exits" was an instrumentation artifact — exit/argdesc printing requires OVELO_EXEXIT which was unset; attachController likely completes fine. Variance note: title double-draw reappeared in kp716 despite clean kp713 — composition varies across boots. Next: trace the entry load coroutine — check for ViewModel/observer registration evidence and whether the load completes in dex; consider EXDBG filter on the fragment's populate method once identified.
 
-## cont.715 — tally sheet scroll: neither wheel nor drag scrolls; a REAL usability question
-
-Verified with the New account sheet open (colour grid, name field, type
-chips; save button below the 640pt fold): (a) CGEvent scroll-wheel events
-(pixel units, cursor over the sheet) do NOT scroll the sheet; (b) stepwise
-cliclick drags with intermediate m: moves do NOT scroll either — the path
-crossing the colour grid was interpreted as taps (colour selection changed).
-HYPOTHESIS: tally's mobile web UI scrolls via touch-drag gestures, and the
-overlay shim converts mouse clicks to touch but macOS scroll-wheel events
-have no touch-drag equivalent; real trackpad users would hit the same wall.
-OPEN IMPLEMENTATION TARGET: in ovelo-host/src/webview.rs either (1) verify
-whether native WKWebView wheel scrolling reaches the page at all (test with
-a plain overflow-scroll page), and if the overlay/winit layer swallows wheel
-events forward them; or (2) synthesize touch-drag sequences from wheel
-events for gesture-based scrollers. RESUME: build a minimal HTML test page
-with both overflow-scroll and touch-drag-scroll regions, load it in a probe
-webview app, and determine which input paths reach the page. This affects
-every webview-app user, not just the harness.
-||||||| 0d69127b
 cont.714 (2026-12-08): INSTRUMENTATION CORRECTION — the env var is OVELO_EXDBG, not EXDBG; kp716/kp717/kp718 all ran uninstrumented and their "zero enters" evidence is VOID. cont.713's "setCharArray never fires" conclusion is retracted — however the tree-level evidence stands independently: entry value views carry text=Some("") in the consumed dump with a free main loop, so values genuinely are empty in the tree. kp719 relaunched with correct OVELO_EXDBG=attachController,getInstance,ViewModelProvider,setCharArray + OVELO_EXEXIT — will answer both the ViewModel chain and the population chain in one probe. Lesson banked: verify tracer activity early in every probe by checking an expected-true positive control method.
-## cont.716 — countaway 0-byte save ROOT-CAUSE narrowed to write-path NPE, not coroutine scheduling
-
-Full repro harness (real-click chain: Add event -> type title -> Save) and
-evidence: countaways.json is created by AtomicFile.startWrite but stays
-0 bytes. OVELO_TRACE_THROW during the save shows the write path dies in
-`Lc6;.A(Landroid/content/Context;Ljava/util/List;Lo2;)V +0078` with
-"NullPointerException: null receiver calling Ljava/lang/Object;.getClass()
-arg=Ref(0)" — the backup/list-serialization routine dereferences a null
-object BEFORE any bytes hit the stream, so the truncated base file is left
-empty and the next boot's JSON parse fails into the app's protected mode
-("Saved data needs attention"). Additional noise: `Ln2;.a(String;Z)`
-rethrows in a loop on the read side (empty-file parse), and
-`java/time/Duration;.between` was a hard stub in all these paths — now
-implemented (host-millis difference), which removes the timing noise but
-does not fix the write NPE. NEXT: identify which object is null at
-c6.A+0078 — candidates: a kotlinx-serialization encoder/serializer static,
-a kotlin object instance whose init silently failed earlier, or a runtime
-bug in static/instance field init order. Repro: fresh-boot countaway, real
-clicks Add event (x+90,y+625) -> title field (x+180,y+290), type, Save
-(x+180,y+665); countaways.json stays 0 bytes.
-
-## cont.717 — org.json mirror-shadowing ROOT CAUSE fixed: countaway saves and persists
-
-The countaway 0-byte save was NOT a coroutine leaf: the annotation-mirror
-pre-fanout fallback in jdk/mod.rs (`!class.starts_with("Ljava/") &&
-!class.starts_with("Landroid/")` + receiver Host::Map-shaped + no-arg
-method) returned stub_ret for EVERY parameterless method on org.json
-objects — length()=0, toString()=null, keys()=null — because JSONObject
-and JSONArray are exactly Host::Map-shaped. The dispatch never reached
-io.rs's json_obj at all (proven by instrumentation: put landed entries in
-the map but length read 0 through the mirror trap). Any app serializing
-through org.json wrote empty strings. Fixed by excluding Lorg/json/ from
-the mirror gate; regression test json_put_tostring_roundtrip_nested pins
-the roundtrip including nested objects and boolean boxing. End-to-end
-proof: real-click chain (Add event -> type TestEvent -> Save) writes 255
-bytes of valid JSON to countaways.json, and a cold restart renders the
-TestEvent card with countdown badge. Impact: every org.json user —
-backup/config/sync code in a large fraction of the store.
-
-## cont.718 — clock31 immediate exit is correct behavior (widget-only app)
-
-clock31 (com.dosse.clock31) is a pure app-widget package: the manifest
-contains C31Widget (AppWidgetProvider), C31WidgetConfigureActivity
-(APPWIDGET_CONFIGURE) and CalendarRemoteViewsService — there is no
-regular launcher UI. On Android the configure activity finish()es
-immediately when launched without a valid appwidget id extra (standard
-pattern), and the runtime's "root activity finishing with no services"
-exit is faithful behavior. The genuine gap is the absence of an
-AppWidgetHost/RemoteViews rendering surface in ovelo — a major feature
-area (RemoteViews inflation, AppWidgetManager bind, host lifecycle)
-rather than a bug. Defer until widget hosting is scheduled.
-
-## cont.719 — tictactoe SEGV is a genuine native leaf (libGDX)
-
-com.emmanuelmess.tictactoe is a libGDX game shipping libgdx.so,
-libgdx-box2d.so and libgdx-freetype.so as Android/Linux ELF shared
-objects. ovelo cannot execute Linux ELF natives (no bionic, JNI binary
-ABI), so every native entry is a null call — the existing segv-heal
-infrastructure already catches pc=0x0, skips the call and returns null
-to the guest, which is why the process survives (timeout exit, no
-crash). The game cannot function without its native engine; the only
-paths are an ARM64 Linux userspace shim (out of scope) or a libGDX API
-reimplementation (multi-session feature). Recorded as a genuine
-native/JNI leaf — no further investigation needed.
-||||||| f85499d3
 
 cont.715 (2026-12-08): ViewModel chain REHABILITATED + composition staleness identified as a primary visual-defect family. With correct OVELO_EXDBG instrumentation (kp720): FragmentManagerViewModel.<init>(Z) enters/exits balanced (4 real calls each — note EXDBG double-prints enters: one argdesc line from the wrapper + one bare line from inner; real counts are HALF the line counts), setIsStateSaved enters/exits balanced (37/37), FragmentStore.setNonConfig runs, noteStateNotSaved fires 57x, ZERO null-receiver crashes in this run — the mNonConfig NPE is intermittent/boot-variant, not deterministic, and the ViewModel chain mostly works. NEW DEFECT FAMILY confirmed: kp720's unlock screen rendered collapsed (only the Unlock button visible — the unlock vertical-collapse leaf) yet the input sequence apparently still unlocked; the tree dump (consumed fast — main loop FREE) shows the fully-constructed GROUP screen ("nested1.kdbx", Search mode, CoordinatorLayout) while the window pixels still show the collapsed unlock remnants — the single-window composition is STALE relative to the live tree. So part of the "values blank"/visual chaos may be composition staleness rather than tree state: the tree can be correct while pixels lag. Verify going forward by comparing treedbg content against captures in the same run. kp720 instrumentation note: EXDBG filter substrings match the full method description — include the CLASS NAME (e.g. FragmentManagerViewModel) in the filter to catch its <init>; getInstance-only filters miss constructors.
 
@@ -1753,101 +1591,12 @@ cont.716 (2026-12-08): composition investigation narrowed — kp720 NEVER unlock
 cont.717 (2026-12-08): ROOT CAUSE FIXED — composition staleness. frame_set never bumped any generation, so pure layout corrections (no structural change) never re-materialized the host mirror: trees measured wrong at attach time kept collapsed attach-time frames in the mirror forever, even after later measure passes corrected the dex side. Fix: frame_set now bumps draw_gen on any frame change (draw_gen not view_gen — view_gen would retrigger the measure pass itself). 338/338 tests pass. First verification (kp721): the KeePassDX welcome screen renders correctly — logo, Settings, Create/Open vault buttons all visible at proper positions — previously this class of screen rendered collapsed or empty. Evidence: docs/evidence/keepassdx-welcome-rendered-framegen-kp721.png. This mechanism is the likely root of the unlock-screen collapse, entry-row collapse remnants, and broad cross-app visual staleness — watch for regression in apps that depended on frozen frames, and re-verify entry values population now that mirrors track corrected frames.
 
 cont.718 (2026-12-08): [icon] artifact SOLVED — KeePassDX PasswordTextFieldView builds the label as SpannableString("$label[icon]  ") with an ImageSpan replacing the literal "[icon]" placeholder; ovelo does not render ImageSpan so the placeholder text shows raw. Cosmetic span-rendering gap, low priority. Also from source: password value population may go through PasswordGenerator.getColorizedPassword (spannable) rather than setCharArray when colorize is enabled — username/URL still use setCharArray. kp722 probe with welcome-aware script (clickview Open prepended): welcome screen renders CORRECTLY with the frame fix but the Open click did not land by 4min (input timing/matching issue — investigation incomplete; the UriUtil file-permission lines suggest partial file-flow activity). Regression test frame_set_bumps_draw_gen_on_change added — 339 tests passing. NEXT WINDOW: (1) verify unlock flow end-to-end with the frame fix — consider that clickview text matching may need exact-button-text review; check input harness matching semantics in tools/input-harness/README.md; (2) entry values population re-verification — with correct frame propagation the mirror now tracks corrections, so re-check whether values appear (the blank-value state may partly have been mirror staleness); (3) AlertDialog installContent/setupView NPE; (4) unlock-collapse verification — should be fixed by the frame-gen fix.
-## cont.720 — compose white screens: two independent runtime defects fixed
-
-(1) HandlerContext constructor arity: main_dispatcher() passed 3 args
-(Handler, name, boolean) but coroutines 1.7+ ships only the 2-arg
-(Handler, boolean) constructor. instantiate_with silently skips
-construction when no overload matches the slot count and still returns
-the uninitialized object, so `immediate` stayed null and the first
-`Dispatchers.Main.immediate + ctx` NPE'd inside the Kotlin null-check
-intrinsic in TextStreamsKt.plus — felicity's onCreate never completed.
-Fixed by picking the arity from the dex's declared ctor_list. Verified:
-felicity's coroutine NPE gone (0 TextStreamsKt crashes); the app now
-crashes later in its own theme-color extraction, a separate layer.
-
-(2) Compose frame clock display chain: x1/b.<init> (compose frame
-clock) reads Context.getDisplay() (API 30+) then unconditionally calls
-Display.getSupportedModes()[0].getRefreshRate(). Context.getDisplay
-returned null in the runtime (NPE before the first frame — jotdown,
-and plausibly the whole compose white-screen family). Fixed:
-Context.getDisplay returns the host display; Display.getSupportedModes
-returns a one-element Mode array carrying window size; Mode.getRefreshRate
-answers 60. Verified: jotdown onCreate crash-free (22 crashes -> 0),
-content variance appears (colors 2 -> 14) though visual composition is
-still the parallel-owned frame leaf.
-
-## cont.721 — felicity next layer: findViewById(android.R.id.content) null
-
-After the HandlerContext ctor fix, felicity's BaseActivity.onCreate now
-NPEs at `findViewById(16908290)` — android.R.id.content (0x01020002),
-the decor content frame every Activity has on a real device even before
-setContentView. The runtime does not materialize/id-register the decor
-content parent at that point, so the null-check intrinsic fires. This
-is window/decor internals — parallel-owned territory; repro:
-`ovelo run app.simple.felicity`, first onCreate crash.
-||||||| defd296b
 
 cont.719 (2026-12-08): input chain verified working — kp723 INPUTDBG shows clickview resolving h3117 "Open existing vault" Button and firing; touch/type events dispatch. The click's effect is partial: UriUtil content:// permission checks run afterward (including .ovelo-picked/ host-integration paths — the file-flow machinery IS alive), but no fragment/activity navigation follows — the tree dump still shows the welcome screen. So the file-picker flow starts in the data layer but its UI never attaches/navigates. IMPORTANT context: earlier successful probes (kp713/kp716) never went through this flow — they auto-restored the recent database straight to the unlock screen. The welcome+file-picker path is a separate, never-working flow. Probe strategy going forward: prefer runs that auto-restore (the common case); the file-picker navigation break is a distinct leaf (fragment transaction or startActivityForResult chain inside MainCredentialActivity's browse flow). Also verified: composition on the welcome screen is NOT stale — tree matches pixels exactly, frames correct (frame-gen fix holding).
 
 cont.720 (2026-12-08): UNIFYING LEAF IDENTIFIED — async data population into views is broken app-wide in KeePassDX, and it explains BOTH the welcome-screen recents absence AND the blank entry values. Evidence: (1) the welcome/"Open existing vault" screen should list recent databases inline — file_database_history in the app's Room database HAS 3 entries (all .ovelo-picked keepass.kdbx — nested1.kdbx in shared-storage Documents was never picked), and UriUtil permission checks for those content URIs DO run — but no recents render and no RecyclerView exists in the tree dump; (2) entry values never populate despite the data layer being verified end-to-end offline; (3) colorize_password_key=1 in prefs confirms password population goes through getColorizedPassword (spannable) not setCharArray — future EXDBG filters must include it. Common shape: Room/SQLite query → coroutine/Flow → main-thread observation → adapter/view population. The break is somewhere in the coroutine emission or observer dispatch chain — same family as the documented cross-app coroutine/resumption risk. This is now the highest-value target: one fix unlocks recents rendering (→ reliable unlock flow for probes), entry values, and likely broad app functionality. Probe note: nested1.kdbx IS in shared storage at ~/.ovelo/store/shared-storage/emulated/0/Documents/nested1.kdbx and reachable as content://...primary%3ADocuments%2Fnested1.kdbx if the picker flow worked. NEXT: EXDBG probe filtering lifecycle-repeatOnLifecycle/Flow emit/collect evidence to localize the emission break.
 
 cont.721 (2026-12-08): IMPORTANT CORRECTION to cont.720 — re-read of cont.642/647: entry values were ALREADY PROVEN to arrive at the view layer (populateEntryFieldView traced with String="u", setText h58396="u" verified at data layer). The blank-values leaf is INSIDE the view layer downstream of setText, NOT the async data chain. The async-population theory still applies to the recents list (no RecyclerView in tree at all) but NOT to entry values. Reconcile: entry value views in kp716's dump showed text=Some("") DESPITE setText("u") having been verified in kp614 — suspect either (a) values cleared after being set (changeProtectedValueParameters or a re-bind pass), (b) dump reads a different view instance than the one setText hit (duplicate construction in the marathon), or (c) the kp716 probe's population never ran because that specific run's async chain didn't complete — the chain may be timing-variant. Probe logistics: auto-restore of the database is flaky — when broken, the welcome screen appears and the internal file-browser flow does NOT navigate (input chain verified working: clickview resolves+fires, UriUtil checks run, but no fragment navigation follows). file_database_history has 3 entries for .ovelo-picked keepass.kdbx copies — recents should render inline but don't (no RecyclerView in tree). NEXT WINDOW priorities: (1) probe with frame-gen fixed binary reaching the entry screen — if auto-restore fires, verify whether values NOW render (frame propagation may fix the visual even if data chain was always fine); (2) investigate the recents-list population break as the probe-unblocker; (3) check whether value views get text CLEARED after setText — TEXTDBG probe on the entry flow comparing setText writes vs final tree state.
-## cont.724 — window state: compose init fixes landed, sweep continues
-
-This window landed three root-cause fixes (all pushed, 340 tests green):
-org.json mirror-trap exclusion (countaway save chain end-to-end, 255-byte
-valid JSON persists across restarts), compose frame-clock display chain
-(Context.getDisplay non-null + Display.getSupportedModes/Mode.getRefreshRate
-— jotdown onCreate crashes 22→0), HandlerContext ctor arity from ctor_list
-(felicity coroutine NPE gone; remaining felicity leaf is decor content
-frame, cont.721). New working evidence: sixshooter, hpl math, diceapp,
-apiflow, airplanescheduler, balancetheball, roam, cprbeat, tickerwidget.
-Next: continue sweeps (neumorphic.calculator is a consistent 5-color blank
-with zero crashes — worth one look), roll real-click harness further,
-re-verify compose white-screen family when the parallel composition-frame
-fix lands.
-
-## cont.725 — neumorphic.calculator blank is a Flutter native leaf
-
-com.neumorphic.calculator ships lib/arm64-v8a/libflutter.so — it is a
-Flutter app. Flutter performs ALL rendering inside the native engine
-(Skia/Impeller through its own GL pipeline); the dex layer is only a
-thin embedding shell (FlutterActivityAndFragmentDelegate). Since ovelo
-cannot execute Android/Linux ELF natives, Flutter apps can never render
-— this is an absolute leaf, not a bug worth probing further. Detection
-signature for future census work: `libflutter.so` in the APK or the
-"FlutterActivityAndFragmentDelegate" log line. Any Flutter-family app
-in the store should be classified native-leaf without further
-investigation.
-
-## cont.726 — store-wide native-leaf census
-
-Static scan of all store APKs for native engine libraries:
-- FLUTTER (absolute leaf, cont.725): com.neumorphic.calculator — the only
-  Flutter app in the store.
-- LIBGDX (native leaf, cont.719): com.emmanuelmess.tictactoe,
-  com.shatteredpixel.shatteredpixeldungeon,
-  org.secuso.privacyfriendlysolitaire. Note: privacyfriendlysolitaire
-  renders its menus despite shipping libgdx — the engine may only drive
-  the game canvas; classify per-screen rather than per-app.
-Everything else in the store is dex-only and theoretically renderable.
-
-## cont.727 — keychain prompt recurs on every rebuild (headless blocker)
-
-The "ovelo WebCrypto Master Key" macOS keychain prompt reappears after
-every cargo rebuild because keychain ACLs bind to the application
-signature/hash — recompiling the binary invalidates the trust. Observed
-blocking tinymusicplayer in batch12 (dialog captured on screen).
-Operational workaround: click "Always Allow" via
-`osascript -e 'tell application "System Events" to tell (first process whose name contains "SecurityAgent") to click button "Always Allow" of window 1'`.
-Proper fixes to evaluate: (a) create/update the item with an open ACL
-at master-key creation time (security add-generic-password -A needs
-account+service args), or (b) an env-gated file-backed master key for
-headless operation. WebCrypto implementation is NOT in ovelo-dexrt —
-UPDATE: not in ovelo-cli/ovelo-host either — the item is created inside WebKit framework WebCrypto internals keyed by the host binary; a code-side fix is impossible, use the operational ACL route (security add-generic-password with the correct -a/-s from the existing item) or click Always Allow once per binary build.
-
-||||||| c533e04b
 
 cont.722 (2026-12-08): RECENTS POPULATION ROOT CAUSE NARROWED to the coroutine collection chain. kp725 (EXDBG+LCDBG): lifecycle progression is CORRECT — LifecycleRegistry reaches STARTED(3)/RESUMED(4) states with full event sequence ON_CREATE(0)/ON_START(1)/ON_RESUME(2) per 5 lifecycle objects; repeatOnLifecycle enters 30x and exits 30x (suspension exits, not completion). BUT databaseFilesLoaded StateFlow is NEVER accessed and replaceAllDatabaseFileHistoryList never fires — the repeatOnLifecycle BLOCK never executes. So the break is inside the coroutine resumption machinery: the continuation suspended inside repeatOnLifecycle never resumes when the lifecycle reaches STARTED, OR the viewModelScope emission side never runs. drain_runnables(64) pumps per tick in the main loop — the pump exists; suspect posted continuations are dropped, miskeyed, or the dispatcher posts never reach the pump. This is the same machinery family that gates entry-value population (same repeatOnLifecycle pattern in EntryActivity line 246) — ONE FIX should unlock recents rendering, the unlock flow, entry values, and broad coroutine-driven app behavior — highest-value target in the project. NEXT: examine how kotlinx coroutines' main dispatcher posts reach ovelo's runnable queue — Handler/Looper post→drain path for continuation resumes; check whether lifecycle observer registration inside repeatOnLifecycle even happens (addObserver evidence); consider EXDBG filter on LifecycleRegistry.addObserver + the kotlinx StateFlow collect machinery.
 
@@ -1938,20 +1687,6 @@ title for the picked entries — may match real app behavior for those),
 text overlap in the entry rows.
 
 NEXT: end-to-end unlock probe — clickview nested1 now has a target.
-## cont.728 — CORRECTION: natives are NOT an absolute leaf; GL-present is the real leaf
-
-cont.719/725/726 over-classified. ovelo DOES load and execute Android
-arm64 ELF shared libraries through the bionic ABI layer: mindustry's
-libarc.so loads with 1158 exports and even initializes GL ("OGL
-version: OpenGL ES 2.0 ovelo" in the log). The black screen is a
-GL-compositing/present leaf (same family as bouncy's in-game black),
-not a native-execution impossibility. tictactoe's null-call SEGVs are
-per-symbol gaps (unresolved imports like AAudio_createStreamBuilder),
-not wholesale native failure. Reclassify: libGDX/libarc games are
-GL-present leaf + per-symbol JNI gap, NOT native-execution leaf.
-torchclient.game IS a genuine pure-native leaf (NativeActivity +
-libtorch_client.so, no dex UI at all).
-||||||| 258ffd7f
 
 ## cont.727 — FIRST COMPLETE END-TO-END: welcome → recents → unlock → group → entry
 
@@ -2025,76 +1760,6 @@ kp731 tree dump of the entry screen (4min post-launch, input script fired):
   the template builds each field TWICE (header card + main card?) — the
   "NeStedEntry" title overlap artifact may be two overlapping copies of
   the same view rather than a drawing bug.
-## cont.729 — real-click classic-menu miss corroborates the acceptance-predicate leaf
-
-Real cliclick clicks on tripeaks' classic ListView menu items (New Game
-at correct capture coords, tested both raw and title-bar-adjusted y) do
-NOT navigate — consistent with the parallel session's cont.709 finding
-that hit descent is intact but the per-node acceptance predicate
-rejects. Compose and WebView clicks do navigate (countaway/kingpong/
-tally), so the gap is specific to the classic-view hit acceptance path.
-
-## cont.730 — complica4 post-transition pixel freeze: overlay eliminated as suspect
-
-Full diagnosis chain (all verified empirically):
-1. Splash uses java.util.Timer(timeout=5000 from manifest meta-data) —
-   metadata read CORRECT (timeout=5000, redirect=eu.veldsoft.complica4.
-   GameActivity, both literal in the binary xml).
-2. Timer FIRES (timerdbg: schedule delay=5000, run fired); startActivity
-   resolves GameActivity and the pending launch drains: "activity
-   GameActivity (started)" + full lifecycle callbacks complete.
-3. content-resolve switches to the game tree: `activity=92 root=h233`.
-4. YET the window pixels stay byte-identical to the splash across 45s
-   and across separate runs, even after real clicks.
-
-Overlay elimination experiment: the splash layout is a full-window
-WebView (banner.html), so the prime suspect was the native WKWebView
-overlay staying composited on top after the transition. Instrumentation
-shows the visibility logic works correctly: `primary=None visible=false
-cur_act=92` post-transition, and sync fires the hide path. Even after
-changing the hide path to navigate about:blank AND removeFromSuperview
-(kept — strictly more correct than setHidden for WKWebView's out-of-
-process compositing), the capture remains byte-identical including the
-html-rendered logo. CONCLUSION: the persistent pixels are NOT the live
-overlay. Since dex cannot render html, the whole window compositing
-appears frozen at an early splash frame — nothing visual updates post-
-transition regardless of source (surface frames AND overlay layer
-commits). Frame counter advances (wvdbg frame=960), so the frame loop
-iterates; the freeze is downstream in presentation/compositing. NEXT:
-check whether winit redraw/present requests still fire post-transition
-(request_redraw path), whether the layer transaction commit depends on
-the event loop waking (timers don't wake winit — user input does; test
-OVELO input vs timer-driven navigation in another app), and whether the
-presenter drops frames when no damage is detected (damage tracking may
-not treat an activity switch as damage).
-
-UPDATE cont.730: pre-transition compositing is LIVE — banner.html is a
-rotating carousel (book-cover slide at t3.5s vs roleri.net slide at
-t6.5s), so the overlay animates fine until the transition. The freeze
-begins exactly AT the activity transition: the carousel slide frozen
-post-transition is deterministic (same slide every run — hence the
-byte-identical captures across runs). This localizes the bug to the
-transition path itself: either (a) the game tree never gets a layout
-pass (view_gen not bumped by the new activity's setContentView, so
-measure_gate never opens and no new frames present — the splash frame
-persists in the surface while the overlay removal never composits
-because layer commits ride along with presentation), or (b) the
-transition blocks the main-thread event loop. Frames keep counting
-(wvdbg) so the loop iterates; suspect (a) — presentation starvation.
-
-RESOLUTION cont.730: FALSE ALARM — complica4 was working all along.
-arsc dump shows the game layout's full-size ImageView src IS
-res/drawable/roleri_logo.png (the same logo the splash banner shows)
-over a black background, with white.png piece images — the post-
-transition screen is GameActivity rendering CORRECTLY, merely looking
-like the splash because both feature the publisher logo. The board
-starts empty (pieces alpha-animated in during play). Evidence chain:
-webview destruction on hide changed nothing because the logo was never
-the overlay. complica4 = WORKING (timer navigation + game render). The
-single visible white piece top-left may be a real defect in the piece
-alpha-init loop — needs gameplay interaction to evaluate. Lesson:
-verify resource identity before suspecting compositing.
-||||||| 85e95031
 
 ## cont.730 — values NEVER populate (not a timing artifact); binding-path leaf
 
@@ -2191,37 +1856,6 @@ base64-decode plaintext 'u' — yielding garbage/null!). CHECK FIRST:
 include xmlns declarations FILTERED OUT in the tokenizer — but raw_attrs
 keeps xmlns entries for prefix mapping then FILTERS them from attrs — if
 attributeCount reads raw or filtered inconsistently... verify.
-## cont.731 — java.lang.ClassValue unblocks VLC + kotlin-reflect apps
-
-VLC died at OnboardingActivity's constructor with unresolved
-`Lkotlin/reflect/jvm/internal/ComputableClassValue;.get` — kotlin-
-reflect's ClassValueCache extends java.lang.ClassValue (a JDK type with
-zero host coverage). Implemented host-side: get() computes via the dex
-computeValue override and caches per (receiver, class) in a host map,
-matching JDK semantics. VLC onboarding now renders fully. Every modern
-androidx app using SavedStateHandles/full kotlin-reflect hits this path.
-
-## cont.732 — mastodon leaf chain: conscrypt forName fixed, structural thread race remains
-
-Layer 1 FIXED: mastodon's api clinit probes
-`Lcom/android/org/conscrypt/SSLParametersImpl;` via Class.forName —
-platform-bundled conscrypt now resolves (host_known prefix added),
-matching real-device behavior.
-
-Layer 2 (structural leaf): AccountSessionManager.<clinit> NPEs on
-`Handler.postDelayed` — the handler field is assigned inside the
-thread's own run() (the classic extends-Thread + Looper.prepare idiom
-in l0/q) but never set because ovelo's Thread.start is deliberately
-async (enqueued for the next drain point — see the inline-deadlock
-comment in thread_call). Real JVM threads are preemptive and win this
-race in practice; ovelo's cooperative threads lose it deterministically
-when the consumer runs in the same constructor chain. FIX DIRECTION
-(scheduler-owner territory): eager initial execution of the thread body
-up to its first park would satisfy the idiom — run() reaches
-Looper.loop(), parks, and the handler field is already assigned — but
-risks the self-rescheduling deadlock the async design was built to
-avoid; needs the scheduler owner's call.
-||||||| 553ba36c
 
 ## cont.734 — XML parse EXONERATED: 'u' extracted correctly; leaf is downstream
 
@@ -2273,10 +1907,6 @@ Password (dex-side logic — nullcheck or context-transition defect);
 populated. DECISIVE PROBE kp739: EXDBG=putField,getFieldValue,
 readProtectedString,decodeRefKey,decodeUsernameKey,decodeTitleKey —
 if decodeUsernameKey fires and putField had correct args, compare
-enter/exit balance and argdescs.
-||||||| 307e6f94
-enter/exit balance and argdescs.
-
 enter/exit balance and argdescs.
 
 ## cont.736 — window handoff: probe variance is the bottleneck; decisive experiment defined
@@ -2366,159 +1996,6 @@ writing; kp741 may still deliver if the input chain completes. Check
 with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
-## cont.733 — felicity exception mine: tink/keystore crypto chain + androidx.startup
-
-TRACE_THROW census over felicity's 15s boot (post ClassValue/Display fixes,
-crashes at clinit level are gone). Dominant throws, all inside coroutine
-resumes: `InvalidProtocolBufferException$InvalidWireTypeException` ×391,
-`AEADBadTagException` ×253 (thrown BY
-`com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decrypt`
-— tag mismatch), `ExecutionException`/`SecurityException`/
-`IllegalStateException` ×132 each, `StartupException` ×88 reaching
-`Thread$UncaughtException` ×42. Reading: felicity (media3/ExoPlayer
-music player) runs tink's AndroidKeystoreAesGcm encrypt+decrypt within
-the SAME process and the round trip fails tag verification — the key
-cannot differ intra-process, so this reads as a GCM/AAD round-trip defect
-in the crypto surface (io.rs GCMParameterSpec/updateAAD region is
-upstream-worked — coordinate before touching), NOT a keystore-persistence
-issue. The keyset then fails protobuf parse (InvalidWireType) because
-decryption yields garbage, androidx.startup's initializer chain dies
-with StartupException, and `FelicityPlayerService.getPlayer()` throws
-late-initialized-property errors — the player service never constructs,
-which is consistent with the white screen despite a healthy compose
-runtime. Repro: `OVELO_TRACE_THROW=1 ovelo run app.simple.felicity`.
-Also present: `FileNotFoundException entitlement.json` — app-handled,
-benign.
-
-## cont.734 — devinettes real-click: hit-acceptance leaf still active
-
-com.workingagenda.devinettes renders its riddle list showcase-quality
-(dark theme, orange selection highlight on item 0, full list). Real-click
-harness (cliclick at window-pos+capture coords, item-center verified
-against the capture) on two different list items: no selection change,
-no navigation — consistent with the parallel-owned classic-view hit
-acceptance leaf (cont.725-727 selection chain) still being unfixed at
-this hash. Re-verify when the selection leaf lands; the app is otherwise
-visually correct and its click surface is a plain ListView, an ideal
-acceptance test.
-
-## cont.735 — felicity: crypto exonerated, Hilt injection never writes playerManager
-
-Follow-up to cont.733 with the app's data dir wiped clean: on a FRESH
-install `AEADBadTagException` and `InvalidWireType` counts drop to ZERO
-— the GCM/keystore round trip is fine; the earlier throws were legacy
-ciphertext encrypted under pre-fix crypto. The surviving fatal chain is
-androidx-independent of crypto: `StartupException: lateinit property
-playerManager has not been initialized` thrown from
-FelicityPlayerService.getPlayer inside the onCreate coroutine, reaching
-Thread$UncaughtException, and the service being re-created in a loop
-(OVELO_TRACE_FIELD shows iget playerManager on a sequence of fresh
-service objects — obj=6350, 9678, 12653, ... — always reading None).
-DECISIVE: `iput playerManager` NEVER fires in a 15s run. playerManager
-is a Hilt-injected lateinit field — injection happens in the generated
-Hilt_FelicityPlayerService parent onCreate through the service
-component. The application class IS correctly instantiated from the
-manifest (FelicityApplication, attachBaseContext+provider ordering in
-main.rs), so the break is somewhere in the generated-component lookup or
-the inject() path itself. Hilt is the standard DI in modern apps — if
-injection is broken at the runtime level this affects a large family
-(vector uses Hilt too). Next steps: (1) trace whether inject() or the
-Hilt parent onCreate is entered at all (METHDBG is stdout-buffered —
-use an eprintln-based probe or breakpoint-count in the interpreter);
-(2) check whether ComponentManager lookup hits a shell-stubbed interface
-cast; (3) verify multi-dex — felicity ships a single classes.dex which
-is unusual for a Hilt/media3 app, confirm R8 didn't relocate injection.
-
-## cont.736 — wikipedia feed-empty: two independent runtime gaps surfaced
-
-20s boot log analysis (chrome renders at 225 colors, feed area empty —
-previously attributed wholesale to the composition leaf). Two dex-visible
-defects independent of composition:
-
-1. `Lj$/time/format/DateTimeParseException;: Text '2026-12-01T12:05:00'
-   could not be parsed at index 0` repeated (warning level — the feed
-   freshness/ordering logic parses ISO timestamps). The Lj$ canonicalization
-   in jdk/mod.rs:2762 routes desugared j$.time calls to host java.time;
-   the formatter-parse machinery the dex implementation drives does not
-   survive the round trip. Owner: time.rs — heavily worked upstream,
-   coordinate before touching.
-2. `InstantiationException;: Ljava/lang/invoke/MethodHandles$Lookup;:
-   dexrt.class.missing` at error level — Kotlin/moshi/retrofit lambda
-   metafactory machinery. java.lang.invoke is unimplemented surface;
-   on real Android the desugared or platform implementation carries it.
-   Impact unknown (caught?) but logged at E level by the app itself.
-
-Either can starve the feed independently of the compose composition
-leaf — re-verify feed population once these are addressed, do not
-attribute feed-empty to composition alone.
-
-## cont.737 — Conscrypt.newProvider implemented; prefs created; injection leaf remains
-
-FIXED: tink EngineFactory's `Conscrypt.newProvider` invoke was unresolved
-(DEX_UNSUPPORTED inside AesSiv$1.initialValue) — implemented returning a
-live java.security.Provider (cipher dispatch is provider-agnostic). Result
-on felicity fresh install: `PreferencesSecured.xml` IS now created (was
-absent before), and felicity moved 2 -> 208 colors in the capture census
-(largely window-chrome variance — screen still white). NOT fixed: the
-static `encryptedSharedPreferences` is still null at first use in
-BaseActivity.onCreate+015c (the create file-write succeeds, so creation
-gets far — the break is between EncryptedSharedPreferences.create
-completing and the static assignment, or the assignment runs in a class
-generation the readers do not share; statics are invisible to
-OVELO_TRACE_FIELD which only covers instance iget/iput — extending the
-tracer to sput/sget is the cheap next instrumentation step). Hilt
-injection of playerManager still never fires either — both leaves sit
-downstream of app-startup class initialization ordering, worth one
-combined look. NPE counts unchanged.
-
-## cont.738 — felicity crypto chain excavated to the registry leaf
-
-After the Conscrypt.newProvider fix the create chain runs much deeper
-and the remaining failure is pure-dex tink registry machinery:
-`GeneralSecurityException: No Key Parser for requested key type
-type.googleapis.com/google.crypto.tink.AesSivKey` thrown inside
-`AesGcmSiv.constructPrimitive` <- `LegacyKeyManagerImpl.getPrimitive` <-
-`MutableSerializationRegistry.parseKey` <- KeysetHandle read path. On a
-FRESH install (data wiped) — so keyset generation happens in-process and
-the parse-back cannot find the parser that registration should have
-installed. Reads as a static-initialization-ordering or registry-mutation
-visibility defect in the runtime core (ensure_init ordering or statics
-visibility across threads), NOT a crypto-surface gap — core-runtime
-territory, coordinate. Static writes are now traceable: OVELO_TRACE_FIELD
-covers sput (added this window) — `encryptedSharedPreferences` confirms
-ZERO sput in a full boot: the create throws before assignment, consistent
-with the registry exception being fatal to the chain. Chain so far:
-newProvider fixed -> master key + keyset files created -> parse-back fails
-in tink registry -> static never assigned -> every activity NPEs at first
-use -> white screen. playerManager Hilt injection leaf is downstream of
-the same startup breakage (injection code itself is fine — it never gets
-a chance because the service/app startup dies first? unverified).
-
-## cont.739 — cross-app j$.time parse failure: x176 hits, leaf narrowed to dex-exec semantics
-
-`Lj$/time/format/DateTimeParseException;: could not be parsed at index 0`
-appears 176 times across a 4-app boot census (wikipedia, fossify gallery/
-messages, complica4) — a CROSS-FAMILY runtime defect, not app logic.
-Decisive narrowing:
-- Fails even for `LocalDate.parse("2026-05-11")` (no-formatter overload,
-  ISO_LOCAL_DATE) — the simplest possible parse, deterministic dex logic.
-- Input string is intact (the exception message embeds it correctly).
-- OVELO_STUBDBG census over wikipedia shows ZERO stubs in any time path —
-  the builder/parse chain never falls to host dispatch; it runs as dex.
-- No clinit exception for DateTimeFormatter surfaces in TRACE_THROW.
-Remaining suspects in order: (1) an interpreter opcode-semantics bug in
-the parse/build loop arithmetic (digit parsing or the builder append
-chain corrupting silently), (2) static initializer partial state leaving
-ISO formatters half-built (an empty formatter chain fails every input at
-index 0 exactly like this), (3) j$/util host-substituted objects inside
-the formatter machinery (lib.rs:6525 canonicalizes Lj$/util/ allocations
-to host java.util — if j$.time internals depend on j$.util dex semantics
-the substitution breaks them). Same failure-shape family as the tink
-registry leaf (cont.738) — both read as library-scale static-init/dex
-semantics defects; ONE fix may clear both. High value: date parsing
-breaks feed freshness (wikipedia), photo date grouping (gallery) and
-more. Repro: `OVELO_TRACE_THROW=1 ovelo run org.wikipedia`.
-||||||| 1868b214
 
 ### cont.739 — extends_named memoized (test 355)
 Post-scan-fix profiles (kp745 sample) showed the remaining construction
@@ -2539,30 +2016,6 @@ ReplacementSpan implementation at all (zero hits in dexrt). Full fix =
 span-aware text layout rendering a drawable inline — deferred (minor
 visual defect, significant machinery). Everything else about the title
 text is correct.
-## cont.740 — j$.time narrowing update: formatter is NOT empty, digit matching itself fails
-
-TRACE_CALL census (args captured) over wikipedia: the parse machinery
-runs DEEP — 195 hits in format/d.u, 145 format/e.u, temporal/q.b range
-checks (-999999999 year bounds visible) — the formatter chain is
-populated and executes dozens of correct-looking calls per parse. The
-empty-formatter theory is dead; what remains is digit/character matching
-or arithmetic inside the obfuscated parse loop (format/j.c, format/w.g).
-Note Lj$/time/temporal objects allocate as dex objects (only Lj$/util/
-canonicalizes to host). Tracer repro: OVELO_TRACE_CALL='Lj$/time/' — the
-arg capture now shows receiver+args per call. This is interpreter
-opcode-semantics territory — the parse loop is deterministic dex logic
-that computes correctly on real JVMs, so a faithful interpreter executes
-it correctly; any divergence is a runtime bug by construction.
-
-## cont.741 — vlc onboarding real-click: buttons inert
-
-VLC onboarding renders fully (ClassValue fix) but real-click on the Skip
-button (cliclick, coordinates verified against capture, double-click
-tried) produces no navigation. Compose click navigation works in other
-apps — VLC's onboarding either depends on additional surface or hits the
-same acceptance-family leaf; no dex-visible crash accompanies the tap.
-Not investigated deeper — parallel hit-acceptance work may cover it.
-||||||| cba4149e
 
 ### cont.741 — waitidle cap coupling traps brute-force scripts
 kpscript9's widely-spaced retries never fired: `waitidle` caps at
@@ -2575,25 +2028,73 @@ fire regardless of frame churn). kpscript10 embodies this. This likely
 explains a share of historical probe flakiness attributed to "boot
 variance".
 
-## cont.742 — j$.time leaf re-narrowed: parse loop COMPLETES, failure is post-loop
+### cont.742 — putField EXONERATED; binding-path mystery deepens (kp749)
+The decisive trace finally landed (kpscript10, no-waitidle brute force):
+`EntryKDBX.putField` fires for ALL THREE of Title, UserName and Password
+on the SAME instance (EntryKDBX#1057026654) during unlock parse, each
+with enter+exit balanced. The parse commit machinery is fully
+exonerated — the fields map receives every key. Yet `decodeUsernameKey`
+NEVER fired in the same run even though Sub and NestedEntry clicks both
+landed (5x each) and the entry screen was navigated to. Either the
+entry-screen binding reads username through a path that is not
+`EntryKDBX.username`/`decodeUsernameKey` (a copy? a different model
+object?), or the entry screen never finished binding before the probe
+died at its 19min timeout. kp750 (37min window, wider filter incl.
+decodeRefKey/getUsername, trailing hold-open taps) is running to
+separate those. NOTE for probe design: unlock→entry-screen pipeline is
+~20+ minutes of interpreter grind; probes need 35min+ budgets.
 
-Tracer arg-capture analysis (wikipedia, LocalDateTime parse of
-'2026-12-01T12:05:00'): the parse loop runs to completion — printer-
-parsers consume positions 16, 17 through end-of-string 19, seconds value
-commits correctly (I64(0) for '00'). In one boot census 84 parses reach
-the final value-commit while only 8 ParseExceptions throw — success and
-failure interleave on the SAME input text. The exception message "index
-0" is misdirection: java.time reports errorIndex 0 when parseUnresolved
-returns null with errorIndex unset — i.e. the composite parser's final
-result is negative despite sub-parsers running. Reads as: state-dependent
-post-loop or composite-result computation defect (per-parse context
-object state, or long-register handling in the composite return path).
-CAVEAT for future analysis: the tracer prints long arguments as TWO
-register entries (I64 then its pair register as a separate I32-looking
-entry) — positional args after longs are misaligned in the display.
-Builder construction verified CORRECT (appendValue year width 4/10,
-literal '-'=45, month width 2 — exact ISO shape).
+### cont.743 — ARCHAEOLOGY CORRECTION: blank-values leaf was misframed this window
+Re-reading cont.642-651: the data chain was ALREADY fixed and verified
+at cont.647 (kp614: `setText h58396 AppCompatTextView = "u"` reaches the
+widget model end-to-end; append-mutation fix + regression test in-tree).
+The TRUE surviving leaf per cont.647/651 is VERTICAL GEOMETRY: entry
+field rows measure 332x24 instead of ~48-64px — values are present but
+the rows crush to single-line strips. Prime suspect per cont.651:
+KeePassDX TextFieldView builds layout programmatically in dex
+(buildViews with RelativeLayout rules) and custom dex onMeasure
+overrides may never be dispatched by host measure. ALSO: the
+decodeUsernameKey=0 observation in kp749 is consistent with
+cont.642-646 — populate arrives via populateEntryFieldView args, not
+the username getter. The putField exoneration this window still adds
+confidence (parse commit verified directly for the first time) but was
+not the leaf. kp750 (running) is now primarily a CURRENT-STATE
+verification: with enum-equals + frame_gen + lp-aware measure fixes all
+landed since, does the entry screen finally render populated,
+correctly-sized rows? NEXT: when NestedEntry fires in kp750, wait ~5min
+then /tmp/ovelo-dump-now + window capture; compare row heights against
+the 24px collapse signature; if still crushed, instrument TextFieldView
+onMeasure dispatch per cont.651's plan.
 
+### cont.744 — probe self-interference root cause + harness fix landed
+kp750 decoded fully: (1) putField fires for Title/UserName/Password on
+the SAME entry instance — parse commit exonerated beyond doubt;
+(2) MainCredentialActivity started THREE TIMES and an
+InvalidCredentialsDatabaseException storm appears because the input
+harness scanned ALL activities' trees — the unlock retry wave kept
+clicking the BACKGROUND unlock screen after successful navigation,
+corrupting the probe state; (3) EntryActivity never started — but this
+is now untrustworthy evidence because of the interference; (4) both
+tree dumps show the unlock tree simply because the foreground WAS the
+relaunched unlock screen — no composition-staleness defect needed.
+FIX LANDED: key_scan_roots now excludes roots owned by background
+activities (activity_themes registry) whenever the foreground has
+scanable roots; dialogs/popups stay reachable. Also landed this window:
+extends_named memoization, addRule regression test (361/361).
+kp751 RUNNING (fixed harness + ACTDBG, kpscript11, 37min): will answer
+(a) does EntryActivity start with clean state, (b) entry-row geometry
+post lp-aware fix, (c) content-resolve per activity.
+
+### cont.745 — unlock TIL collapse still alive post-lp-fix (kp750 dump evidence)
+TextInputLayout frames in the unlock dump: widths 12px and 216px across
+instances, inner TextInputEditText frames (0,4,0,100) — ZERO width.
+This is why the unlock screen renders as a bare green surface with only
+the button visible. The lp-aware measure fix did not cover whatever
+collapses TIL width here. NOTE: unlock still SUCCEEDS when the tap
+happens to land — the invisible password field does receive text at
+least sometimes. NEXT: measure-chain investigation of TIL width —
+suspect the dex TIL measure aborts mid-way (measure-err family) or the
+StartCompoundLayout/EndCompoundLayout width accounting diverges.
 ## cont.750 — j$.time leaf ROOTED AND FIXED: ParsePosition errorIndex + dropped writes (af89726d)
 
 The cross-family desugared-java.time parse failure (cont.739/740/742)

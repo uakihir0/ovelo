@@ -1190,9 +1190,10 @@ pub struct Vm {
     /// `mid & !GX_NAMED`; see jni.rs.
     pub(crate) jni_named: Vec<(String, String, String)>,
     pub(crate) jni_named_fields: Vec<(String, String, String)>,
-    /// Exception a native call left pending (Throw/ThrowNew); 0 = none,
-    /// `u32::MAX` = thrown without an object handle.
-    pub jni_pending_exc: u32,
+    /// JNI pending exceptions keyed by invocation/thread context. The
+    /// key is process-unique and opaque outside jni.rs; values are
+    /// throwable heap handles.
+    pub(crate) jni_pending_excs: HashMap<u64, u32>,
     /// Permission names currently granted to the guest package —
     /// seeded from the manifest's normal-level `<uses-permission>`
     /// entries and grown by `requestPermissions` (user grants all).
@@ -1765,7 +1766,7 @@ impl Vm {
             jni_named: Vec::new(),
             jni_named_fields: Vec::new(),
             jni_fids: Vec::new(),
-            jni_pending_exc: 0,
+            jni_pending_excs: HashMap::new(),
             field_idx_cache: std::cell::RefCell::new(HashMap::new()),
             type_idx_cache: std::cell::RefCell::new(HashMap::new()),
             fields_named_cache: std::cell::RefCell::new(None),
@@ -4118,7 +4119,7 @@ impl Vm {
         // an unrooted AndroidKeyStore would lose every generated key at
         // the first sweep after the guest drops its reference.
         roots.extend(self.fw_singletons.values().copied());
-        roots.push(self.jni_pending_exc);
+        roots.extend(self.jni_pending_excs.values().copied());
         // Runtime-held singletons and registries — Application, thread
         // and looper objects, the current activity, view/db/prefs
         // tables, thrown-object diagnostics.
@@ -6127,6 +6128,28 @@ impl Vm {
         builtin_sig: &str,
         args: &[V],
     ) -> Result<Option<V>> {
+        self.call_virtual_sig_exact_rt(this, name, params, builtin_sig, args)
+            .map_err(|e| match e {
+                E::Vm(v) => v,
+                E::Throw(t) => {
+                    let d = self.describe_throw(t);
+                    errd("dexrt.exception.uncaught", d)
+                }
+            })
+    }
+
+    /// `call_virtual_sig_exact` with guest throwables preserved as
+    /// `E::Throw`. JNI needs the object handle to make the exception
+    /// pending for the native caller; the public wrapper retains the
+    /// longstanding host-caller behavior of rendering it as a VM error.
+    pub(crate) fn call_virtual_sig_exact_rt(
+        &mut self,
+        this: u32,
+        name: &str,
+        params: &[&str],
+        builtin_sig: &str,
+        args: &[V],
+    ) -> Rt<Option<V>> {
         let ci = self
             .heap
             .class_of(this)
@@ -6143,44 +6166,28 @@ impl Vm {
                 let mut a = Vec::with_capacity(args.len() + 1);
                 a.push(V::Ref(this));
                 a.extend_from_slice(args);
-                let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
-                    E::Vm(v) => v,
-                    E::Throw(t) => {
-                        let d = self.describe_throw(t);
-                        errd("dexrt.exception.uncaught", d)
-                    }
-                })?;
+                let r = jdk::call(self, &desc, name, builtin_sig, &a)?;
                 if r.is_some() {
                     return Ok(r.flatten());
                 }
             }
-            return Err(errd("dexrt.bad_this", name.to_string()));
+            return Err(E::Vm(errd("dexrt.bad_this", name.to_string())));
         };
-        let Some(midx) = self.find_method_on_chain_sig(ci, name, params)? else {
+        let Some(midx) = self
+            .find_method_on_chain_sig(ci, name, params)
+            .map_err(E::Vm)?
+        else {
             let desc = self.type_desc_of(ci).unwrap_or_default();
             let mut a = Vec::with_capacity(args.len() + 1);
             a.push(V::Ref(this));
             a.extend_from_slice(args);
-            let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
-                E::Vm(v) => v,
-                E::Throw(t) => {
-                    let d = self.describe_throw(t);
-                    errd("dexrt.exception.uncaught", d)
-                }
-            })?;
+            let r = jdk::call(self, &desc, name, builtin_sig, &a)?;
             return Ok(r.flatten());
         };
         let mut a = Vec::with_capacity(args.len() + 1);
         a.push(V::Ref(this));
         a.extend_from_slice(args);
-        let out = match self.invoke(midx, a, InvokeKind::Virtual) {
-            Ok(v) => Ok(v),
-            Err(E::Vm(e)) => Err(e),
-            Err(E::Throw(r)) => {
-                let d = self.describe_throw(r);
-                Err(errd("dexrt.exception.uncaught", d))
-            }
-        };
+        let out = self.invoke(midx, a, InvokeKind::Virtual);
         self.drain_after_invoke();
         out
     }
@@ -9515,20 +9522,9 @@ impl Vm {
                         matches!(kind, InvokeKind::Static),
                         &args,
                     );
-                    // A native that throws through the JNI env (Throw /
-                    // ThrowNew) expects the exception to be pending in the
-                    // caller — propagate it instead of resuming with the
-                    // native's (typically null) return bits.
-                    if self.jni_pending_exc != 0 {
-                        let h = self.jni_pending_exc;
-                        self.jni_pending_exc = 0;
-                        if h == u32::MAX {
-                            return Err(
-                                self.throw_builtin("Ljava/lang/RuntimeException;", "JNI ThrowNew")
-                            );
-                        }
-                        return Err(E::Throw(h));
-                    }
+                    // JNI native dispatch itself consumes the invocation
+                    // context's pending exception and reports it as
+                    // `E::Throw`; here the ordinary return bits are enough.
                     return r.map(void_resolved);
                 }
                 // A resolved-but-bodiless framework declaration must still

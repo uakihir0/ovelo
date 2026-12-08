@@ -16754,6 +16754,43 @@ fn key_scan_roots(vm: &Vm) -> Vec<u32> {
     // materialization can leave a real editor outside the synthetic
     // decor while still rendering it as a view root; key input must not
     // become unreachable merely because attachment is incomplete.
+    //
+    // Foreground scoping (kp750): scripted input must not match views in
+    // BACKGROUND activities' trees — real input only ever reaches the
+    // foreground activity, and scanning every decor let brute-force probe
+    // retries keep clicking a backgrounded unlock screen (relaunching the
+    // credential activity three times and invalidating the navigation
+    // state under test). Roots owned by another activity are excluded
+    // whenever the foreground activity has any scanable root. Dialog and
+    // popup owners are not activities, so their roots stay reachable in
+    // every case — including the fallback for pre-activity states.
+    let fg = vm.cur_activity;
+    if fg != 0 {
+        let is_background_activity = |owner: u32| -> bool {
+            owner != fg && vm.activity_themes.contains_key(&owner)
+        };
+        let mut fg_roots: Vec<u32> = Vec::new();
+        for (owner, r) in vm.decor_roots.iter() {
+            if !is_background_activity(*owner) {
+                fg_roots.push(*r);
+            }
+        }
+        for r in &vm.view_roots {
+            if fg_roots.contains(r) {
+                continue;
+            }
+            let owned_by_background = match pseudo_get(vm, *r, P_WIN_OWNER) {
+                Some(V::Ref(o)) => is_background_activity(o),
+                _ => false,
+            };
+            if !owned_by_background {
+                fg_roots.push(*r);
+            }
+        }
+        if !fg_roots.is_empty() {
+            return fg_roots;
+        }
+    }
     let mut roots: Vec<u32> = vm.decor_roots.values().copied().collect();
     for r in &vm.view_roots {
         if !roots.contains(r) {
@@ -24908,6 +24945,26 @@ mod tests {
         // padding reduces the offer.
         let padded = child_measure_spec(at_most_304, 24, -1);
         assert_eq!(padded & 0x3FFF_FFFF, 280);
+    }
+
+    #[test]
+    fn add_rule_stores_anchor_per_verb_and_zero_clears() {
+        // Regression pin for programmatic RelativeLayout rules (KeePassDX
+        // entry-field rows are built entirely through addRule): the anchor
+        // lands in the per-verb pseudo slot, the one-arg form means TRUE
+        // (-1), and addRule(verb, 0) clears the rule.
+        let mut vm = test_vm();
+        let lp = vm.alloc_host("Landroid/widget/RelativeLayout$LayoutParams;", HostState::Empty);
+        let cls = "Landroid/widget/RelativeLayout$LayoutParams;";
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(6), V::I32(4200)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 6), Some(V::I32(4200)));
+        let _ = call(&mut vm, cls, "addRule", "(I)V", &[V::Ref(lp), V::I32(9)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 9), Some(V::I32(-1)));
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(6), V::I32(0)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 6), Some(V::I32(0)));
+        // out-of-range verbs never write.
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(23), V::I32(99)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 23), None);
     }
 
 
