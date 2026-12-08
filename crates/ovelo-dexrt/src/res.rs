@@ -1146,6 +1146,29 @@ fn seed_framework_styles(res: &mut ApkResources) {
 #[cfg(test)]
 mod chain_probe {
     #[test]
+    fn ripple_background_never_mines_flat_color() {
+        // Regression: KeePassDX imageButtonStyle resolves to res/9I.xml — a
+        // ripple whose content item is a white oval shape. Mining that solid
+        // color as the widget background painted opaque white boxes behind
+        // toolbar/copy buttons. A ripple is touch feedback: rest state is
+        // transparent and must never flatten into a fill color.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let is_ripple = res
+            .document(0x7f08007c)
+            .map(|d| d.first().map(|e| e.name.as_str()) == Some("ripple"))
+            .unwrap_or(false);
+        assert!(is_ripple, "fixture drawable must be a ripple");
+        let rc = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        assert_eq!(crate::jdk::vector::drawable_flat_color(rc, 0x7f08007c), None);
+    }
+
+    #[test]
     fn image_button_style_chain_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
