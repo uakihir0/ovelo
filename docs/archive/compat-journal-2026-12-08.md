@@ -17684,3 +17684,21 @@ trace inside onMeasure receiver-scoped per-boot (the machinery exists —
 methdbg with per-boot handle) — specifically which child measure reads
 or MeasureSpec calls it makes and what values come back. That is one
 probe with the existing instrumentation, carefully receiver-filtered.
+
+### cont.611 — third experiment excluded: platform-child re-drive exclusion (OVELO_NO_PLATFORM_CHILD_REDRIVE) pixel-identical
+Even with children of platform containers excluded from the host root
+re-drive, the capture is pixel-identical — either the re-drive isn't
+the active stomper or needs_layout never gates it in anyway. THREE
+mechanism-level experiments now excluded (re-measure EXACTLY, second
+pass, platform-child redrive). REMAINING strongest lead: measure_passes
+host instrumentation — instrument WHO calls measure with EXACTLY full
+specs on the inflated classes directly (print caller context in the
+measure arm when class matches and spec is EXACTLY with large offer —
+the call sites are few: guest drive, relLayout re-measure, measureChild,
+dex-side calls). One probe with a caller-tagged print discriminates
+exhaustively. Alternatively the dex measure itself inflates — verify by
+reading what meash the TabLayout has IMMEDIATELY after its dex measure
+returns (pre-clamp) vs the spec — the skipcheck print already carries
+meash — compare first-pass values: if the FIRST measurement of a boot
+is already inflated before any re-measure could run, the inflation is
+endogenous to dex measure and all host-side suspects are excluded.
