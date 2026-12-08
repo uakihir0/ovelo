@@ -17822,3 +17822,31 @@ continue — matching everything observed: no error, no measure, garbage
 reads, early completion). VERIFY: does a yl2 instance ever appear as
 measure receiver or in measureChild lines? If never — invoke-resolution
 leaf confirmed, target the resolver for obfuscated override chains.
+
+### cont.617 — silent-divergence detector built (P_MEAS_SETDIM tracking, committed); after legitimizing the host leaf the detector reads ZERO — measure chains formally complete, so the corruption happens INSIDE the dex interior and is swallowed
+Infrastructure added: per-measure tracking flag — dex measure entries
+clear it, every legitimate dim-write path (setMeasuredDimension arm,
+host View.onMeasure leaf, group_measure_fallback) sets it; a completing
+measure that never sets it logs NO-SETDIM with the class. First run
+showed ContentFrameLayout 46x/cm2/yl2/TabLayout/MySearchMenu — but after
+teaching the host leaf+fallback to set the flag, ZERO hits remain: the
+chains all formally complete through legitimate paths. YET the heights
+stay inflated. Combined with cont.616 (the interior ran getChildAt but
+never measured children) the refined conclusion: the dex interior
+either (a) takes a wrong branch because the values it reads are wrong
+(getChildCount/lp/state reads returning garbage — NOT an exception, a
+wrong data leaf — consistent with everything, including zero detector
+hits), or (b) hits an exception that the VM machinery swallows so
+completely the method appears to return normally — test with
+OVELO_TRACE_THROW next boot grepping for throws whose frames include
+onMeasure. Data-leaf candidates to verify first (cheapest): the
+measureChildWithMargins dispatch evidence exists (vr-err.log) — so
+SOME containers do measure children — compare which: ContentFrameLayout
+works (35 dex-chain invocations!), so the machinery is fine in general
+— the leaf is specific to the fossify/material class families. The
+discriminating experiment for (a): instrument what getChildCount
+RETURNS inside these measure passes (host arm print) — if the count is
+0 or 1 where tabs exist, the measure loop legitimately-but-wrongly
+skips measuring — a CHILD-REGISTRATION leaf (children never registered
+into the dex-side child list even though host-side attach happened —
+THE bridge leaf: host attach and dex child-list desync).

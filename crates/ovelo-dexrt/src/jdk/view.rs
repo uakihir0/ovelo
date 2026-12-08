@@ -368,6 +368,7 @@ pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
+const P_MEAS_SETDIM: u32 = 0xFFFD_FFE8;
 // Set only by setMeasuredDimension: distinguishes a genuine dex measurement
 // from the measure-entry raw-spec preseed, so the collapse dampener never
 // treats the preseed as real content evidence (kp485 MaterialToolbar: the
@@ -7369,6 +7370,7 @@ pub(crate) fn call(
             }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
+                pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
                 dex_ran = true;
                 let r = vm.call_virtual_rt(
                     this,
@@ -7379,6 +7381,21 @@ pub(crate) fn call(
                     ],
                 );
                 pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                // Silent-corruption detector: a dex measure that returns
+                // cleanly but NEVER called setMeasuredDimension leaves the
+                // raw-spec preseed standing as the measured dim — full-height
+                // inflation of every wrap_content container (fossify vr
+                // cont.613). AOSP throws IllegalStateException here; surfacing
+                // it beats silent corruption, and the offending class name is
+                // the exact divergence site.
+                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1) {
+                    if crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some() {
+                        eprintln!(
+                            "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
+                            class_of(vm, V::Ref(this))
+                        );
+                    }
+                }
                 // A dex measure that aborts mid-way (unsupported text/span
                 // call inside TextView.onMeasure) never reaches
                 // setMeasuredDimension — the height stays zero and the
@@ -7529,6 +7546,7 @@ pub(crate) fn call(
             Some(None)
         }
         "setMeasuredDimension" => {
+            pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
             // AOSP masks the stored dims to MEASURED_SIZE_MASK
             // (0x00FF_FFFF); the state bits ride the AndState variant.
             if crate::dbg_flag("OVELO_MEASDBG") {
@@ -7712,6 +7730,7 @@ pub(crate) fn call(
                 let h = resolve_size(0, vint(args.get(2)), false) & 0x00FF_FFFF;
                 pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                 pseudo_set(vm, this, P_MEAS_H, V::I32(h));
+                pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
             } else {
                 group_measure_fallback(vm, this, vint(args.get(1)), vint(args.get(2)));
             }
@@ -12725,6 +12744,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // negative would read back as ~16M px.
     pseudo_set(vm, this, P_MEAS_W, V::I32(self_w));
     pseudo_set(vm, this, P_MEAS_H, V::I32(self_h));
+    pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
     // AOSP ViewGroup#measureMatchParentChildren: under a non-EXACTLY
     // parent spec a match_parent child measures UNSPEC/0 first, then
     // gets a second pass at EXACTLY(resolved - padding - margins).
