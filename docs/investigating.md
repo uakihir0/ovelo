@@ -2582,3 +2582,11 @@ writes) in a probe — or examine whether AppBarLayout layout repositions
 children upward with negative offsets for collapse (real Android behavior
 — the bar content offset goes negative; if the host clamps negative
 offsets to 0 the collapse math corrupts child frames).
+
+### cont.785 — reframe refinement: no scroll input in probes
+The collapse happens WITHOUT any scroll input — real Android would show
+the bar fully expanded. So either the dex appbar logic self-collapses
+(bad initial scroll/offset state) or layout-time 136 gets overwritten to
+64 by a later pass. The 136-layout evidence (cont.784) is the correct
+height surfacing transiently — find what overwrites it. P_FRAME write
+tracing is the next instrumentation.
