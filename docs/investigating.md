@@ -1739,3 +1739,24 @@ PROBE NOTES: boot variance matters — some boots land on the unlock screen
 no-input probe; for end-to-end use kpscript5. EXDBG filter must include
 the class name substrings of interest; coroutine evidence needs
 `collect`/`invokeSuspend`/`StateFlow` substrings.
+
+## cont.729 — blank values narrowed: EMPTY in dex layer, field-type-dependent
+
+kp731 tree dump of the entry screen (4min post-launch, input script fired):
+- Modified-date VALUE renders fine: `text=Some("2026-12-05 05:37")` — so
+  value rendering per se works; expires "Never" renders too.
+- SEVEN `text=Some("")` empty-text views — the username/password/url/notes
+  value slots are EMPTY STRINGS IN THE DEX LAYER — not an ink/frame issue.
+- PATTERN: plain-text metadata values (Modified, Expires) populate;
+  credential values (username 'u', password 'p') do not. In KeePassDX,
+  username/password go through the protected-value path
+  (TextFieldView.value setter → setCharArray / colorize_password_key=1 →
+  PasswordGenerator.getColorizedPassword) — the protected-path leaf.
+- Open: whether the values arrive LATE (entry data loads async; dump may
+  be premature) or never. NEXT PROBE: trigger dump at multiple times
+  (6/8/10min) and compare; if never, EXDBG-trace `setCharArray|setValue|
+  getColorizedPassword|ProtectedValue` with correct OVELO_EXDBG spelling.
+- Also visible: 2x Title/2x Modified/2x History/2x Username duplicates —
+  the template builds each field TWICE (header card + main card?) — the
+  "NeStedEntry" title overlap artifact may be two overlapping copies of
+  the same view rather than a drawing bug.
