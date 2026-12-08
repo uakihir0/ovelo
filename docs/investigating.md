@@ -2593,3 +2593,38 @@ register entries (I64 then its pair register as a separate I32-looking
 entry) — positional args after longs are misaligned in the display.
 Builder construction verified CORRECT (appendValue year width 4/10,
 literal '-'=45, month width 2 — exact ISO shape).
+
+## cont.750 — j$.time leaf ROOTED AND FIXED: ParsePosition errorIndex + dropped writes (af89726d)
+
+The cross-family desugared-java.time parse failure (cont.739/740/742)
+is fixed. Re-analysis with the ParsePosition call tracer corrected two
+misreads in cont.742: the failure is fully DETERMINISTIC (identical
+exception counts across boots — 175x 'T12:05:00' + 8x '2026-05-11' in
+every wikipedia run), and no parse ever succeeded. Mechanism chain:
+
+1. The composite parser consumes the input perfectly — setIndex(19)
+   fires with the full length, errorIndex is never written.
+2. `java.text.ParsePosition.errorIndex` must default to -1 (JDK field
+   initializer). The host mirror initialized it to the zero-default, so
+   `getErrorIndex() >= 0` fired on EVERY successful parse and the dex
+   reported it as "could not be parsed at index 0".
+3. Worse, the class carries no declared dex fields — field_index_of
+   resolves nothing, so set/get_object_field silently dropped every
+   write (setIndex(19) read back 0). Even with errorIndex correct the
+   trailing-input check would have failed.
+
+Fix: pseudo-slot backing for both index and errorIndex, errorIndex
+initialized to -1 in <init> (crates/ovelo-dexrt/src/jdk/text.rs).
+Wikipedia boot: 183 DateTimeParseException events -> ZERO. Regression
+test pins init/set/get round-trips (364 tests green).
+
+Lesson banked: host-mirrored classes without declared dex fields CANNOT
+use set/get_object_field — field writes vanish silently. Audit candidates
+for the same trap: any host implementation storing through object fields
+on classes mirrored with `&[OBJ]` layout. pseudo slots are the safe
+backing.
+
+Residual: wikipedia feed area still renders empty — that residue is the
+parallel-owned composition leaf, not parsing. j$.time-dependent content
+(dates in fossify gallery/messages grouping, complica4) should be
+re-verified on sweep.
