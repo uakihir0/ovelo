@@ -3477,6 +3477,25 @@ pub(crate) fn call(
         // `maxSize <= 0` before image fetching even starts.
         match name {
             "getMemoryClass" => Some(Some(V::I32(256))),
+            // A desktop window exposes a normal touchscreen-capable
+            // configuration rather than leaving all input bits zero.
+            // Field readers resolve through dex field ids, so write the
+            // canonical entries whenever the caller has referenced them.
+            "getDeviceConfigurationInfo" => {
+                let info = host(vm, "Landroid/content/pm/ConfigurationInfo;", HostState::Empty);
+                if let V::Ref(h) = info {
+                    for (field, value) in [
+                        ("reqTouchScreen", 3),       // TOUCHSCREEN_FINGER
+                        ("reqKeyboardType", 2),      // KEYBOARDTYPE_QWERTY
+                        ("reqNavigation", 1),        // NAVIGATION_NONAV
+                        ("reqInputFeatures", 1),       // INPUT_FEATURE_HARD_KEYBOARD
+                        ("reqGlEsVersion", 0x0002_0000),
+                    ] {
+                        vm.set_object_field(h, "Landroid/content/pm/ConfigurationInfo;", field, V::I32(value));
+                    }
+                }
+                Some(Some(info))
+            }
             // No monkey/exerciser drives the input — always false.
             "isUserAMonkey" => Some(Some(V::I32(0))),
             "getLargeMemoryClass" => Some(Some(V::I32(384))),
@@ -26280,5 +26299,69 @@ mod backup_manager_tests {
             crate::jdk::desc_is_a("Landroid/app/backup/BackupManager;", "Ljava/lang/Object;"),
             "BackupManager participates in the framework class hierarchy"
         );
+    }
+}
+
+#[cfg(test)]
+mod activity_manager_config_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn device_configuration_info_populates_referenced_fields() {
+        for field in [
+            "reqTouchScreen",
+            "reqKeyboardType",
+            "reqNavigation",
+            "reqInputFeatures",
+            "reqGlEsVersion",
+        ] {
+            extra_fref("Landroid/content/pm/ConfigurationInfo;", "I", field);
+        }
+        let (bytes, _ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/content/pm/ConfigurationInfo;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("I", "dummy")],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let manager = host(&mut vm, "Landroid/app/ActivityManager;", HostState::Empty);
+        let info = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/ActivityManager;",
+            "getDeviceConfigurationInfo",
+            "()Landroid/content/pm/ConfigurationInfo;",
+            &[manager],
+        );
+        let Ok(Some(Some(V::Ref(h)))) = info else {
+            panic!("device configuration info unresolved")
+        };
+        for (field, expect) in [
+            ("reqTouchScreen", 3),
+            ("reqKeyboardType", 2),
+            ("reqNavigation", 1),
+            ("reqInputFeatures", 1),
+            ("reqGlEsVersion", 0x0002_0000),
+        ] {
+            assert_eq!(
+                vm.get_object_field(h, "Landroid/content/pm/ConfigurationInfo;", field),
+                Some(V::I32(expect)),
+                "{field}"
+            );
+        }
     }
 }

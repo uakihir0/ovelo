@@ -83,10 +83,14 @@ fn box_reflected_field(vm: &mut Vm, desc: Option<String>, v: V) -> V {
     }
 }
 
-/// Concatenated `dalvik.annotation.Signature` strings for a dex class.
-fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
-    let cg = vm.class_gidx_of(desc)?;
-    let (cg, items) = vm.class_annotation_items(cg);
+/// Concatenated `dalvik.annotation.Signature` fragments from one raw
+/// annotation item list. DX splits long signatures across several string
+/// constants inside the annotation's single `value` array.
+fn signature_text(
+    vm: &Vm,
+    cg: crate::GIdx,
+    items: &[ovelo_dex::AnnotationItem],
+) -> Option<String> {
     for it in items {
         if vm
             .dex_of(cg)
@@ -97,13 +101,15 @@ fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
             continue;
         }
         let mut out = String::new();
-        for (_, v) in it.elements {
-            if let ovelo_dex::EncodedValue::Array(vals) = v {
-                for v in vals {
-                    if let ovelo_dex::EncodedValue::String(si) = v {
-                        if let Some(s) = vm.dex_of(cg).and_then(|d| d.string(si).ok()) {
-                            out.push_str(&s);
-                        }
+        for (_, v) in &it.elements {
+            let vals: Vec<&ovelo_dex::EncodedValue> = match v {
+                ovelo_dex::EncodedValue::Array(vals) => vals.iter().collect(),
+                one => vec![one],
+            };
+            for v in vals {
+                if let ovelo_dex::EncodedValue::String(si) = v {
+                    if let Some(s) = vm.dex_of(cg).and_then(|d| d.string(*si).ok()) {
+                        out.push_str(&s);
                     }
                 }
             }
@@ -113,6 +119,87 @@ fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Concatenated `dalvik.annotation.Signature` strings for a dex class.
+fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
+    let cg = vm.class_gidx_of(desc)?;
+    let (cg, items) = vm.class_annotation_items(cg);
+    signature_text(vm, cg, &items)
+}
+
+fn parameterized_type_mirror(vm: &mut Vm, raw: V, args: Vec<V>, owner: Option<V>) -> V {
+    let args_arr = arr(vm, "Ljava/lang/reflect/Type;", args);
+    let h = vm.alloc_host("Ljava/lang/reflect/ParameterizedType;", HostState::Empty);
+    pseudo_set(vm, h, P_TARGET, raw);
+    pseudo_set(vm, h, P_DATA, args_arr);
+    pseudo_set(vm, h, P_COMPONENT, owner.unwrap_or(V::Ref(0)));
+    V::Ref(h)
+}
+
+fn class_or_parameterized(
+    vm: &mut Vm,
+    raw_desc: String,
+    args: Vec<V>,
+    owner: Option<V>,
+) -> V {
+    let raw = class_obj(vm, raw_desc);
+    if args.is_empty() && owner.is_none() {
+        raw
+    } else {
+        parameterized_type_mirror(vm, raw, args, owner)
+    }
+}
+
+fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize) -> Vec<V> {
+    let b = sig.as_bytes();
+    if *pos >= b.len() || b[*pos] != b'<' {
+        return Vec::new();
+    }
+    *pos += 1;
+    let mut args = Vec::new();
+    while *pos < b.len() && b[*pos] != b'>' {
+        let before = *pos;
+        args.push(generic_type_value(vm, sig, pos));
+        if *pos == before {
+            break;
+        }
+    }
+    if *pos < b.len() && b[*pos] == b'>' {
+        *pos += 1;
+    }
+    args
+}
+
+/// Whether the component beginning at `pos` makes an array type generic.
+/// Plain primitive/class arrays remain `Class` objects in reflection even
+/// when the method carries a Signature for another parameter or return.
+fn generic_array_component(sig: &str, pos: usize) -> bool {
+    let b = sig.as_bytes();
+    match b.get(pos).copied().unwrap_or_default() {
+        b'T' | b'+' | b'-' | b'*' => true,
+        b'[' => generic_array_component(sig, pos + 1),
+        b'L' => {
+            let mut i = pos + 1;
+            let mut depth = 0i32;
+            while i < b.len() {
+                match b[i] {
+                    b'<' => {
+                        if depth == 0 {
+                            return true;
+                        }
+                        depth += 1;
+                    }
+                    b'>' if depth > 0 => depth -= 1,
+                    b';' if depth == 0 => return false,
+                    _ => {}
+                }
+                i += 1;
+            }
+            false
+        }
+        _ => false,
+    }
 }
 
 /// Parse one type-use from a dex generic signature. This intentionally
@@ -126,44 +213,57 @@ fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
     match b[*pos] {
         b'L' => {
             *pos += 1;
-            let start = *pos;
-            while *pos < b.len() && b[*pos] != b';' && b[*pos] != b'<' {
-                *pos += 1;
-            }
-            let raw_desc = format!("L{};", &sig[start..*pos]);
-            let raw = V::Ref(vm.class_handle(&raw_desc));
-            if *pos < b.len() && b[*pos] == b'<' {
-                *pos += 1;
-                let mut args = Vec::new();
-                while *pos < b.len() && b[*pos] != b'>' {
-                    args.push(generic_type_value(vm, sig, pos));
-                    if *pos < b.len() && b[*pos] == b';' {
-                        *pos += 1;
-                    }
-                }
-                if *pos < b.len() && b[*pos] == b'>' {
+            // Class type signatures may carry nested generic segments:
+            // `LOuter<T;>.Inner<U;>;`. Reflection exposes the innermost raw
+            // class, only the innermost segment's type arguments, and the
+            // enclosing parameterized type as owner. Dots in the signature
+            // are binary `$` separators in the raw dex descriptor.
+            let mut raw_path = String::new();
+            let mut owner: Option<V> = None;
+            let mut first_segment = true;
+            let final_args;
+            loop {
+                let start = *pos;
+                while *pos < b.len() && !matches!(b[*pos], b';' | b'<' | b'.') {
                     *pos += 1;
                 }
+                if !first_segment {
+                    raw_path.push('$');
+                }
+                raw_path.push_str(&sig[start..*pos]);
+                first_segment = false;
+                let args = parse_type_arguments(vm, sig, pos);
+                if *pos < b.len() && b[*pos] == b'.' {
+                    let raw_desc = format!("L{raw_path};");
+                    owner = Some(class_or_parameterized(vm, raw_desc, args, owner));
+                    *pos += 1;
+                    continue;
+                }
+                final_args = args;
                 if *pos < b.len() && b[*pos] == b';' {
                     *pos += 1;
                 }
-                let args_arr = arr(vm, "Ljava/lang/reflect/Type;", args);
-                let h = vm.alloc_host("Ljava/lang/reflect/ParameterizedType;", HostState::Empty);
-                pseudo_set(vm, h, P_TARGET, raw);
-                pseudo_set(vm, h, P_DATA, args_arr);
-                V::Ref(h)
-            } else {
-                if *pos < b.len() && b[*pos] == b';' {
-                    *pos += 1;
-                }
-                raw
+                break;
             }
+            class_or_parameterized(vm, format!("L{raw_path};"), final_args, owner)
         }
         b'[' => {
+            let array_start = *pos;
             *pos += 1;
+            let generic_component = generic_array_component(sig, *pos);
             let inner = generic_type_value(vm, sig, pos);
-            let _ = inner;
-            V::Ref(vm.class_handle(OBJ))
+            if generic_component {
+                let h = vm.alloc_host("Ljava/lang/reflect/GenericArrayType;", HostState::Empty);
+                pseudo_set(vm, h, P_TARGET, inner);
+                V::Ref(h)
+            } else {
+                class_obj(vm, sig[array_start..*pos].to_string())
+            }
+        }
+        b'Z' | b'B' | b'C' | b'S' | b'I' | b'J' | b'F' | b'D' | b'V' => {
+            let desc = (b[*pos] as char).to_string();
+            *pos += 1;
+            class_obj(vm, desc)
         }
         b'+' | b'-' | b'*' => {
             let kind = b[*pos];
@@ -227,6 +327,56 @@ fn generic_superclass_value(vm: &mut Vm, sig: &str) -> Option<V> {
         }
     }
     (pos < b.len()).then(|| generic_type_value(vm, sig, &mut pos))
+}
+
+/// Concatenated generic signature declared on a method, when present.
+fn method_signature(vm: &Vm, midx: crate::GIdx) -> Option<String> {
+    let (cg, items) = vm.method_annotation_items(midx);
+    signature_text(vm, cg, &items)
+}
+
+/// Parse a method `Signature` into reflective parameter types plus its
+/// return type. The erased proto remains the fallback when a method has
+/// no generic signature or the signature is malformed.
+fn method_generic_types(vm: &mut Vm, midx: crate::GIdx) -> Option<(Vec<V>, V)> {
+    let sig = method_signature(vm, midx)?;
+    let b = sig.as_bytes();
+    let mut pos = 0usize;
+    if b.first() == Some(&b'<') {
+        let mut depth = 0i32;
+        while pos < b.len() {
+            match b[pos] {
+                b'<' => depth += 1,
+                b'>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        pos += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            pos += 1;
+        }
+    }
+    if pos >= b.len() || b[pos] != b'(' {
+        return None;
+    }
+    pos += 1;
+    let mut params = Vec::new();
+    while pos < b.len() && b[pos] != b')' {
+        let before = pos;
+        params.push(generic_type_value(vm, &sig, &mut pos));
+        if pos == before {
+            return None;
+        }
+    }
+    if pos >= b.len() || b[pos] != b')' {
+        return None;
+    }
+    pos += 1;
+    let ret = generic_type_value(vm, &sig, &mut pos);
+    Some((params, ret))
 }
 
 fn type_variable(vm: &mut Vm, owner_desc: &str, name: &str) -> V {
@@ -5737,12 +5887,16 @@ fn reflect_call(
             )))),
             _ => None,
         },
+        _ if class == "Ljava/lang/reflect/GenericArrayType;" => match name {
+            "getGenericComponentType" => Some(pseudo_get(vm, h, P_TARGET).or(Some(V::Ref(0)))),
+            _ => None,
+        },
         _ if class == "Ljava/lang/reflect/ParameterizedType;" => match name {
             "getActualTypeArguments" => {
                 Some(pseudo_get(vm, h, P_DATA).or(Some(arr(vm, OBJ, vec![]))))
             }
             "getRawType" => Some(pseudo_get(vm, h, P_TARGET).or(Some(V::Ref(0)))),
-            "getOwnerType" => Some(Some(V::Ref(0))),
+            "getOwnerType" => Some(pseudo_get(vm, h, P_COMPONENT).or(Some(V::Ref(0)))),
             _ => None,
         },
         _ if class == "Ljava/lang/reflect/Modifier;" => {
@@ -5811,7 +5965,7 @@ fn reflect_call(
             };
             Some(Some(V::I32(if f & bit != 0 { 1 } else { 0 })))
         }
-        "getType" | "getReturnType" | "getGenericType" | "getGenericReturnType" => {
+        "getType" | "getReturnType" | "getGenericType" => {
             // Method mirror → declared return type; Field mirror (P_DATA
             // carries the field index) → declared field type.
             let d = meth_idx(vm, h)
@@ -5822,7 +5976,21 @@ fn reflect_call(
                 });
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
-        "getParameterTypes" | "getGenericParameterTypes" => {
+        "getGenericReturnType" => {
+            let mut out = meth_idx(vm, h)
+                .and_then(|m| method_generic_types(vm, m).map(|(_, ret)| ret));
+            if out.is_none() {
+                let d = meth_idx(vm, h)
+                    .and_then(|m| vm.method_return_desc(m))
+                    .or_else(|| match pseudo_get(vm, h, P_DATA) {
+                        Some(V::I64(f)) => vm.field_type_desc(f as crate::GIdx),
+                        _ => None,
+                    });
+                out = Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into())));
+            }
+            Some(out)
+        }
+        "getParameterTypes" => {
             let descs = meth_idx(vm, h)
                 .map(|m| vm.method_param_descs(m))
                 .unwrap_or_default();
@@ -5832,10 +6000,31 @@ fn reflect_call(
             let items = descs.into_iter().map(|d| class_obj(vm, d)).collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
-        "getExceptionTypes"
-        | "getGenericExceptionTypes"
-        | "getParameterAnnotations"
-        | "getTypeParameters" => Some(Some(arr(vm, OBJ, vec![]))),
+        "getGenericParameterTypes" => {
+            let descs = meth_idx(vm, h)
+                .map(|m| vm.method_param_descs(m))
+                .unwrap_or_default();
+            let mut items = meth_idx(vm, h)
+                .and_then(|m| method_generic_types(vm, m))
+                .map(|(params, _)| params)
+                .filter(|params| params.len() == descs.len())
+                .unwrap_or_else(|| {
+                    descs.into_iter().map(|d| class_obj(vm, d)).collect()
+                });
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getGenericParameterTypes len={}", items.len());
+            }
+            Some(Some(arr(vm, "Ljava/lang/reflect/Type;", std::mem::take(&mut items))))
+        }
+        "getExceptionTypes" | "getGenericExceptionTypes" | "getTypeParameters" => {
+            Some(Some(arr(vm, OBJ, vec![])))
+        }
+        "getParameterAnnotations" => {
+            let rows = meth_idx(vm, h)
+                .map(|m| vm.method_parameter_annotations(m))
+                .unwrap_or_default();
+            Some(Some(arr(vm, "[Ljava/lang/annotation/Annotation;", rows)))
+        }
         "getAnnotations" | "getDeclaredAnnotations" => {
             let items = meth_idx(vm, h)
                 .map(|m| vm.method_annotations(m))
@@ -7308,6 +7497,394 @@ mod strbuf_utf16_tests {
             &[cls, mname, empty_params],
         );
         assert!(declared.is_err(), "undeclared child method must throw");
+    }
+
+    #[test]
+    fn retrofit_suspend_reflection_exposes_parameter_annotations_and_generic_type() {
+        use ovelo_dex::testdex::{
+            class_flags, method_flags, method_signature, param_annotation, AnnValue, M,
+        };
+
+        // Kotlin suspend service methods erase to Object plus a final
+        // Continuation parameter. Retrofit depends on the reflection array
+        // being arity-shaped even when the continuation itself is unannotated,
+        // then recovers the response type from the continuation's wildcard.
+        class_flags("Ltest/Api;", 0x601);
+        method_flags("Ltest/Api;", "getThing", 0x401);
+        method_flags("Ltest/Api;", "plain", 0x401);
+        class_flags("Ltest/Path;", 0x2601);
+        method_flags("Ltest/Path;", "value", 0x401);
+        method_signature(
+            "Ltest/Api;",
+            "getThing",
+            &[
+                "(IILkotlin/coroutines/Continuation<-",
+                "Ltest/Result;",
+                ">;)Ljava/lang/Object;",
+            ],
+        );
+        param_annotation(
+            "Ltest/Api;",
+            "getThing",
+            0,
+            "Ltest/Path;",
+            &[("value", AnnValue::Str("month".to_string()))],
+        );
+        param_annotation(
+            "Ltest/Api;",
+            "getThing",
+            1,
+            "Ltest/Path;",
+            &[("value", AnnValue::Str("day".to_string()))],
+        );
+        let method = |name: &'static str,
+                      ret: &'static str,
+                      params: &'static [&'static str]| M {
+            name,
+            lits: &[],
+            ret,
+            params,
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        };
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/Api;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![
+                    method(
+                        "getThing",
+                        "Ljava/lang/Object;",
+                        &["I", "I", "Lkotlin/coroutines/Continuation;"],
+                    ),
+                    method(
+                        "plain",
+                        "Ljava/lang/Object;",
+                        &["Lkotlin/coroutines/Continuation;"],
+                    ),
+                ],
+            },
+            C {
+                ext: false,
+                class: "Ltest/Path;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![method("value", "Ljava/lang/String;", &[])],
+            },
+            C {
+                ext: true,
+                class: "Lkotlin/coroutines/Continuation;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: true,
+                class: "Ltest/Result;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr_values = |vm: &crate::Vm, v: V| -> Vec<V> {
+            let V::Ref(ah) = v else { return Vec::new() };
+            match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.clone(),
+                _ => Vec::new(),
+            }
+        };
+        let cls = class_obj(&mut vm, "Ltest/Api;".to_string());
+        let methods = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getDeclaredMethods",
+            "()[Ljava/lang/reflect/Method;",
+            &[cls],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("getDeclaredMethods unresolved"),
+        };
+        let mirror = methods
+            .iter()
+            .copied()
+            .find(|v| {
+                let V::Ref(h) = v else { return false };
+                s(&vm, *h).as_deref() == Some("getThing")
+            })
+            .expect("getThing mirror");
+
+        let params = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getGenericParameterTypes",
+            "()[Ljava/lang/reflect/Type;",
+            &[mirror],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            other => panic!("generic parameter types unresolved: {}", other.is_ok()),
+        };
+        assert_eq!(params.len(), 3);
+        let continuation = params[2];
+        let raw = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getRawType",
+            "()Ljava/lang/reflect/Type;",
+            &[continuation],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) => class_desc_of(&vm, h),
+            _ => panic!("continuation raw type unresolved"),
+        };
+        assert_eq!(raw.as_deref(), Some("Lkotlin/coroutines/Continuation;"));
+        let type_args = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getActualTypeArguments",
+            "()[Ljava/lang/reflect/Type;",
+            &[continuation],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("continuation type arguments unresolved"),
+        };
+        assert_eq!(type_args.len(), 1);
+        let lower_bounds = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/WildcardType;",
+            "getLowerBounds",
+            "()[Ljava/lang/reflect/Type;",
+            &[type_args[0]],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("wildcard lower bounds unresolved"),
+        };
+        assert_eq!(lower_bounds.len(), 1);
+        let V::Ref(lower) = lower_bounds[0] else {
+            panic!("lower bound must be a class ref")
+        };
+        assert_eq!(
+            class_desc_of(&vm, lower).as_deref(),
+            Some("Ltest/Result;"),
+            "continuation lower bound is the suspend response type"
+        );
+
+        let rows = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getParameterAnnotations",
+            "()[[Ljava/lang/annotation/Annotation;",
+            &[mirror],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("parameter annotations unresolved"),
+        };
+        assert_eq!(rows.len(), 3, "annotation rows mirror declared arity");
+        assert_eq!(arr_values(&vm, rows[0]).len(), 1);
+        assert_eq!(arr_values(&vm, rows[1]).len(), 1);
+        assert_eq!(arr_values(&vm, rows[2]).len(), 0);
+        let first = arr_values(&vm, rows[0])[0];
+        let V::Ref(ann) = first else {
+            panic!("annotation row must contain an object")
+        };
+        let Some(Obj::Host {
+            desc,
+            state: HostState::Map(pairs),
+            ..
+        }) = vm.heap.get(ann)
+        else {
+            panic!("parameter annotation must be a host mirror")
+        };
+        assert_eq!(desc, "Ltest/Path;");
+        assert!(pairs.iter().any(|(k, v)| {
+            matches!((k, v), (V::Ref(kh), V::Ref(vh))
+                if s(&vm, *kh).as_deref() == Some("value")
+                    && s(&vm, *vh).as_deref() == Some("month"))
+        }));
+
+        // A method with no parameter-annotation directory entry at all
+        // still exposes one empty row per parameter. Zero-argument suspend
+        // service methods rely on this shape for continuation detection.
+        let plain = methods
+            .iter()
+            .copied()
+            .find(|v| {
+                let V::Ref(h) = v else { return false };
+                s(&vm, *h).as_deref() == Some("plain")
+            })
+            .expect("plain mirror");
+        let rows = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getParameterAnnotations",
+            "()[[Ljava/lang/annotation/Annotation;",
+            &[plain],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("plain parameter annotations unresolved"),
+        };
+        assert_eq!(rows.len(), 1);
+        assert_eq!(arr_values(&vm, rows[0]).len(), 0);
+    }
+
+    #[test]
+    fn method_generic_signatures_preserve_nested_owners_and_raw_arrays() {
+        use ovelo_dex::testdex::{method_signature, M};
+
+        method_signature(
+            "Ltest/Api;",
+            "nested",
+            &["()Ltest/Outer<Ljava/lang/String;>.Inner<Ljava/lang/Integer;>;"],
+        );
+        method_signature(
+            "Ltest/Api;",
+            "encode",
+            &["(Ljava/util/List<Ljava/lang/String;>;)[B"],
+        );
+        let method = |name: &'static str,
+                      ret: &'static str,
+                      params: &'static [&'static str]| M {
+            name,
+            lits: &[],
+            ret,
+            params,
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        };
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Api;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                method("nested", "Ltest/Outer$Inner;", &[]),
+                method("encode", "[B", &["Ljava/util/List;"]),
+            ],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr_values = |vm: &crate::Vm, v: V| -> Vec<V> {
+            let V::Ref(ah) = v else { return Vec::new() };
+            match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.clone(),
+                _ => Vec::new(),
+            }
+        };
+        let cls = class_obj(&mut vm, "Ltest/Api;".to_string());
+        let methods = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getDeclaredMethods",
+            "()[Ljava/lang/reflect/Method;",
+            &[cls],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("getDeclaredMethods unresolved"),
+        };
+        let mirror = |name: &str| {
+            methods
+                .iter()
+                .copied()
+                .find(|v| {
+                    let V::Ref(h) = v else { return false };
+                    s(&vm, *h).as_deref() == Some(name)
+                })
+                .expect("method mirror")
+        };
+        let nested = mirror("nested");
+        let encode = mirror("encode");
+        let nested_ret = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getGenericReturnType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("nested generic return unresolved"),
+        };
+        let raw = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getRawType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) => class_desc_of(&vm, h),
+            _ => panic!("nested raw type unresolved"),
+        };
+        assert_eq!(raw.as_deref(), Some("Ltest/Outer$Inner;"));
+        let args = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getActualTypeArguments",
+            "()[Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("nested type arguments unresolved"),
+        };
+        assert_eq!(args.len(), 1);
+        let V::Ref(arg) = args[0] else { panic!("argument ref") };
+        assert_eq!(class_desc_of(&vm, arg).as_deref(), Some("Ljava/lang/Integer;"));
+        let owner = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getOwnerType",
+            "()Ljava/lang/reflect/Type;",
+            &[nested_ret],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("nested owner type unresolved"),
+        };
+        let owner_args = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/ParameterizedType;",
+            "getActualTypeArguments",
+            "()[Ljava/lang/reflect/Type;",
+            &[owner],
+        ) {
+            Ok(Some(Some(v))) => arr_values(&vm, v),
+            _ => panic!("nested owner arguments unresolved"),
+        };
+        assert_eq!(owner_args.len(), 1);
+        let V::Ref(arg) = owner_args[0] else { panic!("owner argument ref") };
+        assert_eq!(class_desc_of(&vm, arg).as_deref(), Some("Ljava/lang/String;"));
+
+        // A plain byte-array return is reifiable and therefore remains a
+        // Class even when another part of the method signature is generic.
+        let encode_ret = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getGenericReturnType",
+            "()Ljava/lang/reflect/Type;",
+            &[encode],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("encode generic return unresolved"),
+        };
+        let V::Ref(encode_ret_h) = encode_ret else {
+            panic!("encode return ref")
+        };
+        assert_eq!(class_desc_of(&vm, encode_ret_h).as_deref(), Some("[B"));
     }
 
 // Regression for the reflect.Array receiverless-static off-by-one:

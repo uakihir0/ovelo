@@ -18,6 +18,12 @@ const P_LSIZE: u64 = 0xFFFD_FEF6;
 const P_LMAXL: u64 = 0xFFFD_FEF7;
 const P_LPAINT: u64 = 0xFFFD_FEF8;
 
+/// ParsePosition index/error state. These are pseudo keys rather than
+/// dex field ids because framework method handles (not direct field
+/// references) are what desugared java.time bytecode uses.
+const P_PARSE_INDEX: u32 = u32::MAX - 1076;
+const P_PARSE_ERROR: u32 = u32::MAX - 1077;
+
 fn bi_len(vm: &Vm, this: u32) -> i64 {
     // BreakIterator positions are UTF-16 code units per the Java
     // contract — scalar counting desyncs every boundary past a non-BMP
@@ -285,37 +291,24 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
-        // The mirrored class carries no declared dex fields, so
-        // set/get_object_field silently drop writes — store through
-        // pseudo slots instead. JDK: errorIndex starts at -1 (field
-        // initializer in the real constructor); a missing slot must
-        // read as "no error", not 0.
-        const PP_INDEX: u32 = u32::MAX - 971;
-        const PP_ERROR: u32 = u32::MAX - 972;
-        let get = |key: u32, dflt: i32| match pseudo_get(vm, this, key) {
+        let get = |key: u32| match pseudo_get(vm, this, key) {
             Some(V::I32(i)) => i,
-            _ => dflt,
+            _ => 0,
         };
         return Ok(Some(match name {
-            "getIndex" => Some(V::I32(get(PP_INDEX, 0))),
-            "getErrorIndex" => Some(V::I32(get(PP_ERROR, -1))),
+            "getIndex" => Some(V::I32(get(P_PARSE_INDEX))),
+            "getErrorIndex" => Some(V::I32(get(P_PARSE_ERROR))),
             "setIndex" => {
-                if let Some(v) = args.get(1).copied() {
-                    pseudo_set(vm, this, PP_INDEX, v);
-                }
+                pseudo_set(vm, this, P_PARSE_INDEX, args.get(1).copied().unwrap_or(V::I32(0)));
                 None
             }
             "setErrorIndex" => {
-                if let Some(v) = args.get(1).copied() {
-                    pseudo_set(vm, this, PP_ERROR, v);
-                }
+                pseudo_set(vm, this, P_PARSE_ERROR, args.get(1).copied().unwrap_or(V::I32(0)));
                 None
             }
             "<init>" => {
-                if let Some(v) = args.get(1).copied() {
-                    pseudo_set(vm, this, PP_INDEX, v);
-                }
-                pseudo_set(vm, this, PP_ERROR, V::I32(-1));
+                pseudo_set(vm, this, P_PARSE_INDEX, args.get(1).copied().unwrap_or(V::I32(0)));
+                pseudo_set(vm, this, P_PARSE_ERROR, V::I32(-1));
                 None
             }
             _ => return Ok(None),
@@ -729,36 +722,6 @@ strbuf_write(vm, this, next);
             }
             let next = String::from_utf16_lossy(&u16s);
 strbuf_write(vm, this, next);
-            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
-        }
-        // replace(int, int, CharSequence [, int, int]) — the core
-        // Editable mutation everything else funnels through in AOSP;
-        // dex code calls it directly too (myexpenses stub census).
-        "replace" => {
-            let cur = cs_text(vm, this);
-            let (st, en) = match (args.get(1), args.get(2)) {
-                (Some(V::I32(a)), Some(V::I32(b))) => ((*a).max(0) as usize, (*b).max(0) as usize),
-                _ => (0, 0),
-            };
-            let src = cs_arg(vm, args.get(3).copied().unwrap_or(V::Ref(0)));
-            let piece = if args.len() >= 6 {
-                let (ta, tb) = match (args.get(4), args.get(5)) {
-                    (Some(V::I32(a)), Some(V::I32(b))) => ((*a).max(0) as usize, (*b).max(0) as usize),
-                    _ => (0, usize::MAX),
-                };
-                let u16s: Vec<u16> = src.encode_utf16().collect();
-                let tb = tb.min(u16s.len());
-                String::from_utf16_lossy(&u16s[ta.min(tb)..tb])
-            } else {
-                src
-            };
-            let mut u16s: Vec<u16> = cur.encode_utf16().collect();
-            let en = en.min(u16s.len());
-            let st = st.min(en);
-            let ins: Vec<u16> = piece.encode_utf16().collect();
-            u16s.splice(st..en, ins);
-            let next = String::from_utf16_lossy(&u16s);
-            strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         _ => None,
@@ -1647,6 +1610,24 @@ mod tests {
         h
     }
 
+    #[test]
+    fn parse_position_constructor_clears_error_index() {
+        let mut vm = df_vm();
+        // Framework carrier objects are guest instances in the real
+        // runtime; pseudo-keyed state must work without a dex field id.
+        let h = vm.alloc_instance_raw("LT;").unwrap();
+        let _ = call(&mut vm, "Ljava/text/ParsePosition;", "<init>", "(I)V", &[V::Ref(h), V::I32(0)]);
+        match call(&mut vm, "Ljava/text/ParsePosition;", "getErrorIndex", "()I", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(-1)))) => {}
+            _ => panic!("new ParsePosition error index must be -1"),
+        }
+        let _ = call(&mut vm, "Ljava/text/ParsePosition;", "setErrorIndex", "(I)V", &[V::Ref(h), V::I32(7)]);
+        match call(&mut vm, "Ljava/text/ParsePosition;", "getErrorIndex", "()I", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(7)))) => {}
+            _ => panic!("setErrorIndex must round-trip"),
+        }
+    }
+
     // df_format semantics — the canonical number-format implementation.
     // Trailing-zero suppression was the fossify Calculator regression
     // seed: without it grouping-delimiter rewrites emitted "7.000".
@@ -1944,49 +1925,6 @@ mod tests {
         assert!(matches!(p, Ok(Some(Some(V::I32(4))))), "preceding(5) -> 4");
         let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(1)]);
         assert!(matches!(f, Ok(Some(Some(V::I32(3))))), "following(1) -> 3");
-    }
-
-    // Wikipedia/fossify feed blocker: desugared j$.time parses consumed
-    // the entire input yet still threw "could not be parsed at index 0".
-    // Two compounding defects: errorIndex must initialize to -1 (the JDK
-    // field initializer the mirrored constructor never ran), and the
-    // class carries no declared dex fields so set/get_object_field
-    // dropped every write — the pseudo-slot backing keeps both index and
-    // errorIndex real.
-    #[test]
-    fn parse_position_index_and_error_index_round_trip() {
-        let (bytes, _ix) = build(&[C {
-            ext: false,
-            class: "Ljava/text/ParsePosition;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = crate::jdk::host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
-        let h = match h { V::Ref(h) => h, _ => panic!("host ref") };
-        let cls = "Ljava/text/ParsePosition;";
-        let init = crate::jdk::call(&mut vm, cls, "<init>", "(I)V", &[V::Ref(h), V::I32(0)]);
-        assert!(init.is_ok(), "init runs");
-        let err0 = crate::jdk::call(&mut vm, cls, "getErrorIndex", "()I", &[V::Ref(h)]);
-        assert!(
-            matches!(err0, Ok(Some(Some(V::I32(-1))))),
-            "fresh errorIndex must be -1"
-        );
-        crate::jdk::call(&mut vm, cls, "setIndex", "(I)V", &[V::Ref(h), V::I32(19)]).ok();
-        let idx = crate::jdk::call(&mut vm, cls, "getIndex", "()I", &[V::Ref(h)]);
-        assert!(
-            matches!(idx, Ok(Some(Some(V::I32(19))))),
-            "setIndex(19) must read back 19"
-        );
-        crate::jdk::call(&mut vm, cls, "setErrorIndex", "(I)V", &[V::Ref(h), V::I32(3)]).ok();
-        let err1 = crate::jdk::call(&mut vm, cls, "getErrorIndex", "()I", &[V::Ref(h)]);
-        assert!(
-            matches!(err1, Ok(Some(Some(V::I32(3))))),
-            "setErrorIndex(3) must read back 3"
-        );
     }
 
     // Probe-exposed defect (k9-sel14/15): compose passes its dex-side

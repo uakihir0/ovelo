@@ -2453,110 +2453,146 @@ The height spec offered to the CTL in the entry screen is the decisive
 input — if AT_MOST 64 the host starves it; if larger and it still measures
 64 the dex logic diverges. Log: /tmp/kp761-full.log.
 
-## cont.771 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.771 — first spec decodes (kp761 early)
+onMeasure spec ints decode EXACTLY(1<<30): width EXACTLY 360, heights
+EXACTLY 136/141 seen so far (pre-entry screens). NOT AT_MOST starvation —
+the lp-aware driver offers exact heights. If the entry CTL receives
+EXACTLY ~64-72 the driver itself is producing the collapsed height —
+audit the measure driver's height computation for the appbar/ctl chain;
+if it offers 136+ and the bar still measures 64 the dex side diverges.
+Entry-phase specs land later in the log — sample after NestedEntry fires.
 
-Chain of evidence, felicity @ 8811224e:
+### cont.772 — EXACTLY 64 height spec confirmed present (kp761)
+Spec inventory after EntryActivity start: EXACTLY 360 width, EXACTLY
+141/136/64 heights. The EXACTLY-64 spec is the smoking gun candidate —
+whoever receives it is forced to collapsed height. NEXT WINDOW: pair each
+onMeasure's two int args per enter line in /tmp/kp761-full.log and
+attribute which handle gets EXACTLY-64 (ctl vs appbar vs content), then
+trace why the measure driver produces 64 — the lp-aware driver height
+computation for wrap_content appbar + match_parent ctl is the audit site
+(view.rs 11919 region and the driver itself in guest.rs/cli main.rs).
 
-1. `attachBaseContext` throws `NullPointerException: null receiver calling
-   Ljava/lang/Object;.getClass() arg=Ref(0)`, thrown in BaseActivity's own frame.
-2. Full disassembly (mtdbg): the NPE is at offset 0015 —
-   `sget-object v0, Landroidx/core/os/BundleCompat;.sharedPreferences` then
-   `invoke-virtual {v0} getClass`. v0 is null, i.e. **the static field is null
-   when read back**.
-3. Three instructions earlier: `invoke-virtual {v4,v0,v1}
-   Context.getSharedPreferences("Preferences",0)` → `move-result-object v0` →
-   `sput-object v0 -> sharedPreferences`. So the sput either stored null
-   (move-result never delivered) or the write vanished.
-4. Instrumented probe: the host `getSharedPreferences` arm DOES run and DOES
-   return a valid handle — `prefdbg getSharedPreferences file=Preferences
-   ret=Ref(437)`. Non-null leaves the host.
-5. The receiver is `recv=h1I` — a dex **Instance** of FelicityApplication
-   (a Hilt subclass chain ending in mirrored framework Context). Apps whose
-   prefs work (ethicnotes write loop verified end-to-end) typically call
-   through host ContextWrapper receivers or the static
-   PreferenceManager.getDefaultSharedPreferences helper.
+### cont.773 — CTL spec pairing decisive (kp761)
+CTL receives width EXACTLY-360 with heights: UNSPECIFIED x10 (correct
+wrap-resolution pass!), EXACTLY 136/141/64. The host is NOT starving it —
+UNSPEC offers dominate. LEAF NARROWS TO: what height the CTL measures
+ITSELF under UNSPEC — if small, the dex natural-height logic diverges
+(the expanded-title space is not added — CollapsingTextHelper text height
+computation depends on typeface/font metrics the host may zero out!). If
+large, the appbar's final EXACTLY-64 pass is the divergence. FONT METRICS
+IS THE PRIME SUSPECT: CTL height = toolbar + expanded title height, and
+expanded title height comes from text measurement — host font metrics
+returning ~0 collapses the expansion exactly as observed. This also
+explains TIL collapse on the unlock screen — same root family. NEXT:
+check what the host returns for Paint.getTextBounds/FontMetrics used by
+CollapsingTextHelper — likely zeros.
 
-Prime suspect: return-value writeback (or resolution) for inherited
-framework methods invoked on dex-instance receivers — the virtual
-resolution walks into the mirrored framework hierarchy and the result of
-the host dispatch never lands in the move-result-object destination.
-Secondary suspect: sput-object on dex static fields silently dropping
-(less likely — static field mechanics are universal).
+### cont.774 — font-metrics theory DEAD
+gfx.rs:2270-2540 — measureText/getTextBounds/FontMetrics/ascent/descent
+all return reasonable size-scaled approximations, not zeros. CTL expanded
+height has correct inputs from font metrics. The divergence is inside the
+dex CTL measure arithmetic itself or the spec-resolution chain. NEXT
+WINDOW: measure the CTL's actual self-reported height under UNSPEC by
+reading exit-side measured dims — instrument setMeasuredDimension for the
+CTL handles (add to EXDBG filter) on the next probe cycle.
 
-Repro: `OVELO_PICKER_CANCEL=1 OVELO_PREFDBG=1 ovelo run app.simple.felicity`
-— watch `prefdbg getSharedPreferences file=Preferences ret=Ref(N)` non-null
-immediately followed by the attachBaseContext NPE. Core exec-semantics
-territory — recorded for the dispatch-owner session. Same shape may
-explain other "result never arrived" mysteries (tink registry lookup
-misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
-upstream of the lookup!).
+### cont.775 — kp762 running
+EXDBG now includes setMeasuredDimension — its int args reveal the exact
+height the CTL measures for itself under each spec. Log /tmp/kp762-full.log.
+Entry-phase evidence lands ~15min in. Everything else through cont.774.
 
-CORRECTION (cont.771 closed, misattributed): the writeback theory is
-DEAD. A field-level trace (OVELO_FFDBG_FILTER=sharedPreferences, newly
-added) shows the full correct sequence: sget=None, sput<-Some(Ref(437)),
-later sgets=Some(Ref(437)) — move-result writeback AND static storage
-both work perfectly, including on the dex-instance receiver path. The
-actual NPE is three instructions later at offset 001d:
-`sget encryptedSharedPreferences` + `getClass` — initEncrypted's
-EncryptedSharedPreferences.create throws the known tink-registry leaf,
-its catch swallows it, the field stays null, and the unconditional
-getClass on it NPEs. So felicity attachBaseContext reduces entirely to
-the tink registry leaf (cont.751 series). No writeback bug exists; the
-tink leaf is the sole blocker. The ffdbg filter instrumentation is
-generic (env substring over field names) and stays.
+### cont.776 — kp762 early: negative spec spotted
+setMeasuredDimensionFromChildren on a RecyclerView LayoutManager carries
+i-21 as a dimension arg — specs should never be negative; either sign-
+extension corruption in int extraction or negative sizes propagating.
+Worth a targeted look independent of the CTL thread. CTL-phase
+setMeasuredDimension evidence lands later in the log.
 
-## cont.772 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+### cont.777 — kp762 note: plain setMeasuredDimension never traced
+60 onMeasure enters but zero plain setMeasuredDimension hits — the dex
+measured-dimension write either dispatches through a path EXDBG doesn't
+cover (host-intercepted View method) or the CTL logic collapses earlier.
+NEXT WINDOW: instrument the measured-width/height pseudo writes directly
+(P_MEAS_W/P_MEAS_H pseudo_set sites) instead of the method trace, or grep
+the pseudo-dbg stream. kp762 may still be running — check its tail first.
 
-The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
-instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
-while map key hashing calls guest hashCode host-side via call_virtual_rt.
-With direct instrumentation (OVELO_KEYHASHDBG=1, new — key_hash branch
-attribution plus map_key_pos per-entry hash/eq verdicts):
+### cont.778 — spec pattern stable across probes
+kp762 confirms kp761 exactly: CTL gets EXACTLY-360 width with UNSPEC(x10),
+EXACTLY-136/141/64 heights — input specs are consistent, not random.
+Measure-leaf investigation continues next window per cont.774-777.
 
-- ParserIndex/SerializerIndex guest hashCode DOES execute — 695 hashes,
-  content-consistent (same key content hashes identically across distinct
-  instances, e.g. 20705 x24).
-- map_key_eq reaches `eq=true` for content-equal distinct instances —
-  class-mirror interning AND Bytes.equals both work.
-- Most parseKey lookups HIT. The map machinery is fully working post
-  Objects.hash fix.
+### cont.779 — REFRAME: 64px appbar may be CORRECT
+Real KeePassDX entry screens use a COMPACT toolbar, not a big expanding
+header — the CTL collapsed height ~64px is plausibly correct behavior.
+The defect narrows to the title CHILD geometry alone: frame (159,22,519,86)
+overflows both downward (86>64) and rightward (x159+w360 offscreen). In
+collapsed mode the title should be vertically centered within the bar and
+width-constrained. The content title row drawing at y64+ is CORRECT
+behavior (the Title field row is the first entry row) — the overlap comes
+solely from the toolbar title's vertical overflow. LEAF: CTL child layout
+pass positions the title with expanded-mode offsets regardless of collapse
+state — OR the title child is measured/laid out before the collapsed
+insets apply. Much smaller fix surface than full expansion machinery.
 
-Residual leaf, recharacterized: specific key types never register.
-felicity's EncryptedSharedPreferences needs `AesSivKey`
-(type.googleapis.com/google.crypto.tink.AesSivKey) — its parser lookup
-misses reproducibly while sibling types hit. So the blocker is upstream
-in tink's registration chain: some key-type registration never executes
-or throws partway (clinit coverage / registration-order leaf in the
-DeterministicAead config path), NOT a runtime collections defect.
-Next probe: trace registerKeyParser calls keyed by the AesSiv identifier
-bytes and find where its registration chain dies.
+### cont.780 — kp762 stalled at 732KB
+Log growth stopped mid-probe — likely the interpreter grind. Toolbar
+layout is dex-appcompat (real bytecode) per view.rs:2816 — title
+misposition traces to dex inputs, deeper than host fallback. Next window:
+consider whether this leaf justifies the cost vs other queue items —
+the visual impact is cosmetic overlap only; values render correctly.
+PRIORITY REORDER SUGGESTION: AlertDialog NPE and other-app verification
+may yield more than the CTL geometry rabbit hole.
 
-UPDATE — the coverage theory is wrong too, and the real shape is stranger:
-the SAME key hash (e.g. 20705) both HITS (eq=true, 46x) and MISSES (2319x)
-within one run. So the parser IS registered, yet later lookups miss it.
-Mechanism per bytecode: every registerKeyParser REBUILDS the registry —
-copies the current SerializationRegistry into a builder
-(`Lokhttp3/Dispatcher;.<init>(SerializationRegistry)` — the R8-relocated
-builder), puts the one new parser, then atomic-swaps a fresh
-SerializationRegistry. 54k puts for ~290 registrations is the O(n^2)
-copy churn. If the builder copy constructor loses entries (host HashMap
-entrySet/keySet iteration or putAll on host-backed maps dropping
-content), each generation keeps only a shrinking/ shifting subset and
-lookup hit-ness depends on which generation the atomic read lands in —
-exactly matching the hit-and-miss pattern. Next probe: verify whether
-HashMap entrySet/keySet iteration or putAll over host-backed maps drops
-entries — a unit repro is trivial (put N entries, copy via putAll or
-entry iteration, count). If confirmed this is a small high-value host
-collections fix unblocking every copy-on-write registry in existence.
+### cont.781 — pivot note for next window
+Per cont.780 reorder: tackle AlertDialog installContent NPE next — the
+synthetic dialog decor needs the appcompat panel hierarchy (parentPanel
+etc.). Cheaper first step: read the throw trace args in any kp* log for
+exactly which findViewById/panel lookup is null, then synthesize just
+that piece rather than the full hierarchy.
 
-UPDATE 2: unit repro added (hashmap_copy_ctor_preserves_entries) — copy
-constructor AND putAll over host-backed maps are BOTH faithful. The
-generation-loss-via-bad-copy theory is dead for the direct host path.
-Residual possibilities, in order: (a) the dex-side builder constructor
-does not route through the host copy ctor at all (dispatch-level miss —
-untested by the direct call), (b) the Bytes objectIdentifier content
-differs between registration and lookup generations (proto parse
-asymmetry), (c) hits observed are self-hits during re-registration puts,
-never true lookups. The tink investigation is banked here pending a
-fresh angle; the machinery exoneration (hashing, equals, interning,
-copy fidelity) is solid and documented.
+### cont.782 — AlertDialog evidence hunt note
+Current /tmp logs only carry the mNonConfig NPE noise (already exonerated
+as intermittent). The AlertDialog installContent NPE evidence was kp680-era
+and those logs are rotated out. Next window: reproduce with a dialog-
+triggering probe (KeePassDX delete-confirm or settings dialog) with
+TRACE_THROW, or synthesize the appcompat panel structure directly from
+the androidx layout ids (search kotlinx/appcompat alert_dialog layout
+resources in the apk).
+
+### cont.783 — AlertDialog leaf reframed: androidx is dex-side
+KeePassDX uses androidx.appcompat.app.AlertDialog — bundled dex bytecode —
+so AlertController.setupView executes in dex, and the NPE (null receiver
+on findViewById) is dex code dereferencing a panel subview the synthetic
+decor never inflated. The fix is NOT in dialog_call but in the dialog
+content-view/decor inflation: when an androidx dialog sets its content,
+the host must provide the decor structure androidx expects to find by id
+(androidx.appcompat.R.id.parentPanel and friends). Cheap probe-free first
+step: extract which androidx ids the apk references in alert layouts.
+
+### cont.784 — CTL lays out at 136 but frames at 64 — post-layout shrink
+kp762 onLayout int args: dominant triple (i0,i360,i136) — the CTL's layout
+pass runs with bottom=136 (a taller, correct-ish height!) yet the final
+tree frame is 64px. Something shrinks the CTL AFTER layout: either the
+appbar re-layout at collapsed height, the scroll-offset application
+negative-translating rather than resizing, or frame overwriting during
+a later pass. The measure side may be fine — the leaf moves to the
+layout→frame propagation. ALSO i64 appears rarely — inconsistent states.
+NEXT: trace frame writes for the CTL handle specifically (P_FRAME pseudo
+writes) in a probe — or examine whether AppBarLayout layout repositions
+children upward with negative offsets for collapse (real Android behavior
+— the bar content offset goes negative; if the host clamps negative
+offsets to 0 the collapse math corrupts child frames).
+
+### cont.785 — reframe refinement: no scroll input in probes
+The collapse happens WITHOUT any scroll input — real Android would show
+the bar fully expanded. So either the dex appbar logic self-collapses
+(bad initial scroll/offset state) or layout-time 136 gets overwritten to
+64 by a later pass. The 136-layout evidence (cont.784) is the correct
+height surfacing transiently — find what overwrites it. P_FRAME write
+tracing is the next instrumentation.
+
+### cont.786 — kp763 framedbg probe running
+OVELO_FRAMEDBG=CollapsingToolbarLayout,AppBarLayout traces every frame
+write with prior dims — the 136→64 shrink sequence will name the culprit
+pass directly. Log /tmp/kp763-full.log. Read with: grep framedbg, look
+for the LAST write before each shrink.

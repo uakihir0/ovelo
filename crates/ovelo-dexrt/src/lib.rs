@@ -7486,6 +7486,18 @@ impl Vm {
         None
     }
 
+    /// Resolve a method reference to the declaration reflection should
+    /// describe. Besides ordinary class/superclass definitions, interface
+    /// method references may name a child interface while the declaration
+    /// lives on a parent interface.
+    fn resolve_method_decl_loc(&self, midx: GIdx) -> Option<Loc> {
+        self.resolve_defined(midx).ok().or_else(|| {
+            let ms = self.method_sig(midx).ok()?;
+            let owner = self.type_index_of(&ms.0)?;
+            self.find_interface_method_decl(owner, &ms.1, &ms.2)
+        })
+    }
+
     /// Builtin method table: (class descriptor, name) — never silent success,
     /// only listed signatures are served. Registered host methods win.
     /// Host stub lookup by `(name, proto)` — the DEX may reference a
@@ -9071,7 +9083,74 @@ impl Vm {
                                         "?".to_string()
                                     };
                                     let cdesc = args.get(1).map(|v| match v {
-                                        V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
+                                        V::Ref(ch) if *ch != 0 => {
+                                            let cls = self.dbg_class_of(*ch);
+                                            // TextFieldValue args decode packed
+                                            // selection longs inline — write-side
+                                            // vs read-side content discriminates
+                                            // the cont.754 theories.
+                                            if cls.contains("TextFieldValue") {
+                                                if let Some(Obj::Instance { fields, .. }) = self.heap.get(*ch) {
+                                                    let mut longs: Vec<i64> = fields
+                                                        .values()
+                                                        .filter_map(|fv| match fv {
+                                                            V::I64(x) => Some(*x),
+                                                            _ => None,
+                                                        })
+                                                        .collect();
+                                                    longs.sort();
+                                                    let decoded: Vec<String> = longs
+                                                        .iter()
+                                                        .map(|x| {
+                                                            let lo = *x as i32;
+                                                            let hi = (*x >> 32) as i32;
+                                                            format!("{x:#x}=({lo},{hi})")
+                                                        })
+                                                        .collect();
+                                                    // cont.755-756: a write carrying
+                                                    // selection (0,0) into a field state
+                                                    // is the corruption write — capture
+                                                    // the guest frames driving it once.
+                                                    {
+                                                        use std::sync::atomic::{AtomicU32, Ordering};
+                                                        // Arm only after a real RANGE
+                                                        // selection (lo != hi, non-zero)
+                                                        // lands — initial caret writes
+                                                        // are (0,0) noise (cont.756).
+                                                        static ARMED: AtomicU32 = AtomicU32::new(0);
+                                                        let is_range = longs.iter().any(|x| {
+                                                            let lo = *x as i32;
+                                                            let hi = (*x >> 32) as i32;
+                                                            lo != hi && (lo != 0 || hi != 0)
+                                                        });
+                                                        if is_range {
+                                                            ARMED.store(1, Ordering::Relaxed);
+                                                        }
+                                                        if decoded.iter().any(|d| d.starts_with("0x0="))
+                                                            && ARMED.load(Ordering::Relaxed) == 1
+                                                        {
+                                                            static CW: AtomicU32 = AtomicU32::new(0);
+                                                            if CW.fetch_add(1, Ordering::Relaxed) < 2 {
+                                                                let frames: Vec<String> = self
+                                                                    .describe_stack()
+                                                                    .into_iter()
+                                                                    .take(24)
+                                                                    .collect();
+                                                                eprintln!(
+                                                                    "[methdbg] corruptwrite-stack recv=h{recv} {}",
+                                                                    frames.join(" <- ")
+                                                                );
+                                                            }
+                                                        }
+                                                    }
+                                                    format!("h{ch}:TextFieldValue[{}]", decoded.join(","))
+                                                } else {
+                                                    format!("h{ch}:{cls}")
+                                                }
+                                            } else {
+                                                format!("h{ch}:{cls}")
+                                            }
+                                        }
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
                                     // a2/a3 printed for the same filter —
@@ -9534,12 +9613,16 @@ impl Vm {
                     .iter()
                     .skip(1)
                     .take(3)
-                    .map(|v| tfv(v))
+                    .map(tfv)
                     .collect::<Vec<_>>()
                     .join(",");
                 eprintln!("[exec>] {eff} recv={recv} args={av}");
             }
         }
+        let methdbg_ret_recv = match args.first() {
+            Some(V::Ref(rh)) if *rh != 0 => *rh,
+            _ => 0,
+        };
         let invoke_out = (|| {
             // OVELO_SNAPFAST (diagnostic): host-accelerate snapshot-state
             // getValue/setValue with direct-value semantics — bisects whether
@@ -10023,6 +10106,51 @@ impl Vm {
                 self.compose_measure_active.remove(pos);
             }
         }
+        // METHDBG return-value tracer: getValue on snapshot-state receivers
+        // prints the decoded TextFieldValue the read RESOLVED to — the
+        // read-side counterpart of the cont.755 write decode, settling
+        // whether the collapse recomposition's read falls through.
+        if std::env::var("OVELO_METHDBG").is_ok_and(|f| f.split(',').any(|t| t == "getValue")) {
+            if let Ok(ms) = self.method_sig(loc.midx) {
+                if ms.1 == "getValue" {
+                    if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().map(|o| o.clone()) {
+                        if h != 0 && self.dbg_class_of(h).contains("TextFieldValue") {
+                            if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
+                                let mut longs: Vec<i64> = fields
+                                    .values()
+                                    .filter_map(|fv| match fv {
+                                        V::I64(x) => Some(*x),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                longs.sort();
+                                let decoded: Vec<String> = longs
+                                    .iter()
+                                    .map(|x| {
+                                        let lo = *x as i32;
+                                        let hi = (*x >> 32) as i32;
+                                        format!("{x:#x}=({lo},{hi})")
+                                    })
+                                    .collect();
+                                let recv_desc = if methdbg_ret_recv != 0 {
+                                    format!("h{methdbg_ret_recv}")
+                                } else {
+                                    "?".to_string()
+                                };
+                                eprintln!(
+                                    "[methdbg-ret] {}.{} recv={} -> h{}:TextFieldValue[{}]",
+                                    &ms.0[1..ms.0.len().min(90)],
+                                    ms.1,
+                                    recv_desc,
+                                    h,
+                                    decoded.join(",")
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // OVELO_SNAPFAST: substitute the host-tracked latest value for the
         // dex-resolved read result — the dex read already ran above, so
         // snapshot read-observation bookkeeping is intact (cont.294).
@@ -10179,13 +10307,13 @@ impl Vm {
         midx: GIdx,
     ) -> (GIdx, Vec<ovelo_dex::AnnotationItem>) {
         let fallback = (0, Vec::new());
-        let Some(d) = self.dex_of(midx) else {
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
             return fallback;
         };
-        let Ok(mid) = d.method(gl(midx)) else {
+        let cg = loc.class_idx;
+        let Some(d) = self.dex_of(loc.midx) else {
             return fallback;
         };
-        let cg = gx(gd(midx), mid.class_idx as u32);
         let Some((_, def)) = self.def_loc_of(cg) else {
             return fallback;
         };
@@ -10195,10 +10323,53 @@ impl Vm {
         let items = dir
             .method_annotations
             .iter()
-            .find(|(mi, _)| *mi == gl(midx))
+            .find(|(mi, _)| *mi == gl(loc.midx))
             .and_then(|(_, off)| d.annotation_set(*off).ok())
             .unwrap_or_default();
         (cg, items)
+    }
+
+    /// Per-parameter annotation sets declared on a method. Even a method
+    /// with no parameter-annotation metadata must expose one empty set per
+    /// declared parameter — reflection's result array is shaped by arity.
+    pub(crate) fn method_parameter_annotation_items(
+        &self,
+        midx: GIdx,
+    ) -> (GIdx, Vec<Vec<ovelo_dex::AnnotationItem>>) {
+        let fallback = (0, Vec::new());
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
+            return fallback;
+        };
+        let cg = loc.class_idx;
+        let Some(d) = self.dex_of(loc.midx) else {
+            return fallback;
+        };
+        let param_count = d
+            .method(gl(loc.midx))
+            .ok()
+            .and_then(|mid| d.proto(mid.proto_idx as u32).ok())
+            .and_then(|p| d.proto_params(p).ok())
+            .map(|ps| ps.len())
+            .unwrap_or(0);
+        let mut out = vec![Vec::new(); param_count];
+        let Some((_, def)) = self.def_loc_of(cg) else {
+            return (cg, out);
+        };
+        let Ok(dir) = d.annotations_directory(def) else {
+            return (cg, out);
+        };
+        let offsets = dir
+            .param_annotations
+            .iter()
+            .find(|(mi, _)| *mi == gl(loc.midx))
+            .and_then(|(_, off)| d.annotation_set_ref_list(*off).ok())
+            .unwrap_or_default();
+        for (i, off) in offsets.iter().copied().enumerate().take(param_count) {
+            if off != 0 {
+                out[i] = d.annotation_set(off).unwrap_or_default();
+            }
+        }
+        (cg, out)
     }
 
     /// `Method.getAnnotation(Class)`: the declared annotation whose
@@ -10226,6 +10397,22 @@ impl Vm {
         items
             .iter()
             .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+            .collect()
+    }
+
+    /// `Method.getParameterAnnotations` rows as minted annotation arrays.
+    /// Each row is itself a `[Ljava/lang/annotation/Annotation;` object.
+    pub(crate) fn method_parameter_annotations(&mut self, midx: GIdx) -> Vec<V> {
+        let (cg, rows) = self.method_parameter_annotation_items(midx);
+        rows.iter()
+            .map(|items| {
+                let mirrors: Vec<V> = items
+                    .iter()
+                    .filter(|it| it.visibility == 1) // VISIBILITY_RUNTIME
+                    .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+                    .collect();
+                jdk::arr(self, "Ljava/lang/annotation/Annotation;", mirrors)
+            })
             .collect()
     }
 
@@ -10296,23 +10483,8 @@ impl Vm {
     pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
         // Resolve cross-dex method references to the defining method first:
         // encoded method indexes and class-data offsets are dex-local.
-        let loc = match self.resolve_defined(midx) {
-            Ok(loc) => loc,
-            Err(_) => {
-                // A method reference may name a child interface that does
-                // not redeclare an inherited default method. The defining
-                // body is then reachable only through the interface tree.
-                let Ok(ms) = self.method_sig(midx) else {
-                    return false;
-                };
-                let Some(owner) = self.type_index_of(&ms.0) else {
-                    return false;
-                };
-                let Some(loc) = self.find_interface_method_decl(owner, &ms.1, &ms.2) else {
-                    return false;
-                };
-                loc
-            }
+        let Some(loc) = self.resolve_method_decl_loc(midx) else {
+            return false;
         };
         let Some((_, def)) = self.def_loc_of(loc.class_idx) else {
             return false;
