@@ -26,5 +26,9 @@ missing_docs = "warn"
 [workspace.lints.clippy]
 all = "warn"
 
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+
 [profile.release]
 debug = "line-tables-only"
