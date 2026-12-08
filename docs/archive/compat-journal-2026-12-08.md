@@ -18433,3 +18433,36 @@ Static architecture notes: frame_callbacks drain once per
 drain_runnables pass; drain_runnables runs every 30 ticks or when
 runnables are queued; frame callbacks are NOT part of has_queued_runnables
 — a pure-frame-workload can go undrained for stretches.
+
+## cont.696 — caret leaf REFRAMED as throughput, not correctness: single-char rebuild latency ~870ms
+
+Systematic elimination chain (k9-min/k9-puretype/k9-single/k9-lat probes):
+
+(1) Coordinate transforms, hit-testing, MotionEvent delivery all correct —
+    mid-text tap maps to the right inner coords; getOffsetForPosition returns 0
+    because the layout it reads is still the len=0 one (never rebuilt).
+(2) measureAndLayout fires constantly (83/probe) — driven from dispatchDraw as
+    in real compose; performRecompose fires (27/probe). Scheduling is NOT the
+    leaf: host-driven passes are irrelevant for compose (proven: len1-11 never
+    built even with passes firing every ~36 frames after a gen_bump hook).
+(3) DECISIVE single-char probe (k9-single/lat): with 2.5-4s idle per keystroke,
+    len1/len2/len3 layouts build ONE PER KEYSTROKE — the whole pipeline
+    (input application, invalidation, recomposition, measure, layout rebuild)
+    is functionally correct. Measured latency: keydown@…703469 → len1@…704337
+    ≈ 870ms per rebuild.
+(4) At the real 160ms/char typing cadence the ~870ms rebuild can never catch
+    up; compose coalesces invalidations so intermediate len1-10 layouts never
+    materialize at all, and the first completed rebuild reflects the final
+    text — seconds late. Mid-text taps therefore always read the stale len0
+    layout. This is a THROUGHPUT leaf, not a logic bug.
+
+OPEN: whether the 870ms is raw interpreter cost or amplified by broken
+dirty-node tracking (full-tree re-measure per invalidation instead of the
+dirty subtree). Discriminator: doFrame step counts per keystroke (k9-steps
+probe). If full-tree, fixing dirty-tracking both cuts latency and is the
+correctness-conformant path; if raw interpreter cost, the leaf is interpreter
+throughput (AOT/host-acceleration territory).
+
+Artifacts added: tools/check-analysis-artifact.sh (artifact-version guard,
+cont.630 lesson — PASS verified for k9 classes.dex); epoch-ms timestamps on
+textmeas/keydbg lines.

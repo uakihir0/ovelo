@@ -6114,3 +6114,48 @@ verify whether guest okhttp actually completes over the java socket
 implementation and the hang is in response deserialization instead —
 probe: does any traffic leave? OVELO_HTTPDBG shows zero fetch tickets
 for musicsearch, meaning guest-side execution — check socket layer next.
+
+## cont.700 — BREAKTHROUGH: entry screen RENDERS; marathon was unoptimized-interpreter artifact
+
+kp702 (opt-level 2 dev profile): full input script completed in ~3
+minutes (vs ~6+ on opt-0) and — the decisive result — THE ENTRY SCREEN
+RENDERED for the first time in project history ~3 minutes after the
+NestedEntry tap: field labels (Username/Password/URL/Expires/Notes)
+visible in correct positions, NestedEntry title, edit FAB and lock
+button correct. Tree dump confirms: CoordinatorLayout (0,0,360,640),
+NestedScrollView framed, TemplateView framed, TextFieldView rows with
+real frames (0,0,332,44)/(14,14,326,58). CONCLUSION: the entire
+frame=None saga was the unoptimized interpreter starving measure passes
+— the marathon was build-mode artifact, not a logic bug. The fragment
+machinery, composition switching, tree construction were all correct
+(cont.690-696 leaves CLOSED). Evidence: docs/evidence/keepassdx-entry-
+RENDERS-opt2-kp702.png. Speedup on compute portions ~3-4x wall (fixed
+waitidle windows mask the true ratio). REMAINING VISUAL DEFECTS (now
+the real frontier): (a) title text overlap/double-draw in toolbar
+(text extends past 360px — frame (159,22,519,86) wider than screen);
+(b) field VALUES not visible (labels render, values empty — the
+SpannableStringBuilder-fixed chain populates 'u' but rendering absent);
+(c) white vertical bar artifacts flanking the FABs. ALSO: kp700's
+NO_MEAS_MEMO probe never completing is explained — memo-off doubles+
+the cost; memo is fine.
+
+## cont.701 — field values positioned OFF-SCREEN: x=320 in a 312-wide container
+
+kp702 tree evidence: entry field rows lay out with correct frames, but
+the VALUE TextViews inside section rows are positioned off-screen right:
+frames (320,24,632,68) — x=320 == the RelativeLayout container's width,
+width 312 — rendered entirely outside the container, hence invisible in
+the capture (labels at x=4 correct). The title-row value in the header
+container is FINE (x=8 in a 312 container). All SectionView rows show
+the identical broken pattern — deterministic, rule-driven. Verb numbers
+verified correct vs AOSP (rel_rule_verb/rel_verb_attr match exactly).
+The bug is therefore in relative_positions()/measure horizontal
+resolution: a child with no horizontal anchor (or alignStart) should
+land at x=padding, not at container-width. Working theory: some rule
+resolution path treats the value view's width (312 == container width)
+as needing end-alignment, or a START_OF/align rule resolves against
+the wrong sibling axis. NEXT: dump the value view's actual lp rules —
+extend the tree dump to print lp_rel_rule verbs per child for
+RelativeLayout containers (cheap, permanent diagnostic value), then
+read the exact resolution path in relative_positions for whichever
+rule combination appears.
