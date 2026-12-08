@@ -19450,3 +19450,58 @@ enterSelectionMode/onStart/onUp and separately onDrag/onDown/createTextFieldValu
   needed: CoreTextField's pointer-input coroutine writes value state directly on some
   paths (e.g. the tap-collapse in the gestured text field delegate).
 - dexrt 384/384, framework 26/26, all gates green except voicerecorder (deferred cont.632).
+
+## cont.794 — long-press collapse ROOT CAUSE FOUND: smart-selection TextClassifier stubs round-trip zeros
+
+Full-path methdbg probe (filter widened to the selection-construction surface) captured the
+complete corruption sequence in the collapse window (/tmp/k9-wide3.log):
+
+1. TextDragObserver.onStop fires mid-hold (gesture terminated by the PointerInputReset
+   cancellation storm — dozens of TimeoutCoroutine/ScopeCoroutine onCancelling visible).
+2. TextFieldSelectionManager.showSelectionToolbar fires twice — the toolbar-popup path.
+3. TextClassificationContext$Builder.build + TextClassification$Request$Builder.build,
+   then TextClassifier.classifyText(request).
+4. TextSelection$Request$Builder.build — the smart-selection request.
+5. **TextSelection.getSelectionStartIndex / getSelectionEndIndex — BOTH host-stubbed,
+   dexrt had ZERO TextClassifier implementation — universal fallback returns 0 for both.**
+6. transformedToOriginal(0) x2 pairs construct a TextRange(0,0).
+7. The (0,0) TextFieldValue is written through the standard onValueChange channel —
+   the trailing String write into the lastTextValue state confirms the BasicTextField
+   legacy-wrapper lambda executes it.
+
+Mechanism: compose's smart-selection refinement (suggestSelection flow — dex strings show
+`suggestSelection` present and `generateSelection` ABSENT in classes.dex) reads back the
+classifier's indices and writes them as the new selection. On real Android the indices echo
+or expand the committed range; here they were host-fallback zeros, collapsing (6,11) to (0,0).
+This unifies every prior observation: the write inside a trampolined coroutine, the
+TextClassificationResult writes preceding corruption in both probe logs, the absence of input
+events, the correct (6,11) commit followed by collapse.
+
+FIX (this commit): TextClassifier surface implemented in jdk/android.rs — Request$Builder
+captures start/end/text in pseudo slots, build() mints a Request carrying them,
+generateSelection/suggestSelection echo the request indices into the minted TextSelection,
+getters return the slots. classifyText returns an empty host TextClassification;
+TextClassificationManager.getTextClassifier mints a real classifier host object.
+
+## cont.795 — boot census mined: tasks.org WorkManager reschedule loop is the next census-driven leaf
+
+boot-census.sh (8 apps x 75s, MCOUNT+STUBDBG) completed; per-app logs mined:
+- ZERO [stub] lines in every app — the implementable framework surface for cold boot
+  is fully covered; the remaining defects are behavioral, not missing-method.
+- tasks.org: heavy Room/SQLite churn (SupportSQLiteStatement.throwIfClosed 37792x,
+  Cursor.getColumnCount 36816x per 1M-method window) plus a visible WorkManager
+  reschedule loop in the log tail — GreedyScheduler cancels work ids,
+  SystemJobScheduler skips scheduling "because it's no longer in the DB",
+  WM-Processor "Didn't find WorkSpec", then re-enqueues — repeating indefinitely.
+  Mechanism hypothesis: work specs are not round-tripping through the Room/SQLite
+  layer (insert then select misses the row), so every scheduled job is instantly
+  orphaned and re-enqueued — a live database-fidelity defect burning CPU.
+- K-9: kotlin-reflect machinery hot in the ktor TLS path
+  (ClassBasedDeclarationContainer.getJClass 5088x, Class.isPrimitive 4562x,
+  getJavaObjectType 4545x per 500k window) — reflection fidelity/perf leaf, not a crash.
+- compose gapbuffer SlotWriter.groupIndexToAddress is the hottest compose method in
+  K-9 (5805x/500k) — consistent with the known composition churn.
+- voicerecorder: plain View layout machinery dominates (getLayoutParams 16892x) —
+  no surprise for a view-app boot.
+Next census unit (per cont.327): the tasks.org WorkManager/Room round-trip defect —
+reproduce with a targeted probe capturing SQLite insert/select traffic for work specs.
