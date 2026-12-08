@@ -17665,3 +17665,22 @@ testing in the same run: whether memo/spec-cache key confusion
 contributes (spec cache keyed by spec pair — the AT_MOST-0 specs from
 the used-space accounting may poison later legitimate passes). Both
 experiments need only env vars + capture comparison — no new code.
+
+### cont.610 — experiment results: OVELO_MEAS_SECOND_PASS no change (pixel-identical capture) — convergence-pass hypothesis excluded
+The second-pass convergence experiment produced a pixel-identical
+capture (3997 lavender / 79 black — same as baseline) — measure-ordering
+convergence is NOT sufficient, or the pass doesn't reach the failing
+subtree. Combined with cont.608 (re-measure EXACTLY-forcing excluded),
+the narrowed hypothesis space: (a) dex measure logic itself computes
+wrong heights because the leaf text/content measurement primitives it
+depends on return garbage (text measurement is a documented fragile
+area — the text_height_floor error-path fixups exist precisely because
+text measuring breaks dex onMeasure chains — but here nothing THROWS,
+it may instead return plausible-but-wrong values that don't error);
+(b) the AT_MOST-0/zero-crush specs and the EXACTLY-inflation are two
+ends of the same flap and BOTH are symptoms of one upstream wrong-value
+source. NEXT: trace what a72/cm2 dex measure actually READS — method
+trace inside onMeasure receiver-scoped per-boot (the machinery exists —
+methdbg with per-boot handle) — specifically which child measure reads
+or MeasureSpec calls it makes and what values come back. That is one
+probe with the existing instrumentation, carefully receiver-filtered.
