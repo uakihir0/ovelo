@@ -18510,3 +18510,21 @@ re-arm's original motivation. Pre-typing taps worked because post-
 navigation transitions kept pulses alive. Discriminator probe queued:
 OVELO_REARM=1 — if mid-text taps invoke under re-arm, frame-pulse
 starvation is confirmed as the mechanism.
+
+## cont.699 — REARM discriminator negative; gates all green with throughput fix
+
+Full gate suite with the shape-cache throughput fix — regression-clean:
+
+    PASS canonical-sweep / typing / del / backspace / selection /
+         notes-typing / notes-persist; voicerecorder deferred (cont.632)
+
+REARM discriminator result (k9-rearm1): even with OVELO_REARM=1 the
+mid-text tap produces no getOffsetForPosition invocation — frame-pulse
+starvation is NOT the mechanism (the rearm restores pulses but the tap
+chain still never fires). Pre-typing taps on the same field invoke
+immediately. The leaf is therefore inside the pointer-input coroutine
+layer itself: the input session's gesture coroutine either never resumes
+after the input event is offered, or the offer never reaches it once the
+input session is established. A focused MTRACE probe (TextFieldSelectionManager/
+awaitPointerEvent/detectTapGestures/PointerInputHandler) is the next
+discriminator.
