@@ -18082,3 +18082,28 @@ strip/pager content objects can execute their dex measure logic at all
 runs by construction and the empty content is fully explained without
 any further mystery: the fix would be making materialization create
 real dex-backed instances (or proper interop) instead of placeholders.
+
+### cont.627 — DECISIVE: h2419 is Obj::Instance (kind=I probe) — host-placeholder hypothesis DEAD. But sharper contradiction emerged: the dex contains NO <init> method ref owned by yl2 (python scan of all method refs: only `i`) — THE DEX NEVER INSTANTIATES yl2 AT ALL — yet a dex Instance carrying yl2's class exists in the runtime
+Chain of certainties: (1) yl2 has no constructor and is never
+instantiated by any dex bytecode; (2) the runtime nevertheless holds a
+live Obj::Instance whose class_idx resolves to Lyl2;; (3) therefore
+the allocation-time class resolution minted the instance under the
+WRONG class — class-name/class-idx resolution confusion at allocation
+(inflation or new-instance), not a phantom in the trace. Prime suspect
+mechanism: the layout inflater resolves view class names from XML
+(e.g. the material SlidingTabStrip inner class or an R8-renamed strip)
+through the merged index space — if the lookup walks by simple/short
+name or misaligns in the (dex<<32)|idx space, the object is allocated
+as whatever class the broken lookup hits first — yl2 being an early
+root-package class makes it a plausible accidental hit. CONCRETE NEXT:
+(a) grep the inflation class-resolution path for simple-name or
+fallback matching (jdk/android.rs inflate logic + lib.rs class lookup
+helpers — look for ends_with/simple-name compares); (b) log every
+inflation-time class resolution that fails exact lookup and what it
+falls back to — if SlidingTabStrip or tab/pager class names appear
+resolved to yl2/cm2/r23, the leaf is confirmed with the exact site;
+(c) the fix is exact-descriptor-only resolution plus correct inner-class
+name mangling ($ separator) — then the strip becomes the real class,
+its dex measure/layout/draw run, and the fragment content composes.
+This also retro-explains the tracer artifact: methdbg printed the
+resolve-by-name synthetic owner of the misclassed object consistently.
