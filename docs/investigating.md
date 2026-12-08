@@ -2402,3 +2402,30 @@ acceptance leaf (cont.725-727 selection chain) still being unfixed at
 this hash. Re-verify when the selection leaf lands; the app is otherwise
 visually correct and its click surface is a plain ListView, an ideal
 acceptance test.
+
+## cont.735 — felicity: crypto exonerated, Hilt injection never writes playerManager
+
+Follow-up to cont.733 with the app's data dir wiped clean: on a FRESH
+install `AEADBadTagException` and `InvalidWireType` counts drop to ZERO
+— the GCM/keystore round trip is fine; the earlier throws were legacy
+ciphertext encrypted under pre-fix crypto. The surviving fatal chain is
+androidx-independent of crypto: `StartupException: lateinit property
+playerManager has not been initialized` thrown from
+FelicityPlayerService.getPlayer inside the onCreate coroutine, reaching
+Thread$UncaughtException, and the service being re-created in a loop
+(OVELO_TRACE_FIELD shows iget playerManager on a sequence of fresh
+service objects — obj=6350, 9678, 12653, ... — always reading None).
+DECISIVE: `iput playerManager` NEVER fires in a 15s run. playerManager
+is a Hilt-injected lateinit field — injection happens in the generated
+Hilt_FelicityPlayerService parent onCreate through the service
+component. The application class IS correctly instantiated from the
+manifest (FelicityApplication, attachBaseContext+provider ordering in
+main.rs), so the break is somewhere in the generated-component lookup or
+the inject() path itself. Hilt is the standard DI in modern apps — if
+injection is broken at the runtime level this affects a large family
+(vector uses Hilt too). Next steps: (1) trace whether inject() or the
+Hilt parent onCreate is entered at all (METHDBG is stdout-buffered —
+use an eprintln-based probe or breakpoint-count in the interpreter);
+(2) check whether ComponentManager lookup hits a shell-stubbed interface
+cast; (3) verify multi-dex — felicity ships a single classes.dex which
+is unusual for a Hilt/media3 app, confirm R8 didn't relocate injection.
