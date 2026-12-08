@@ -3236,9 +3236,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 }
                 let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
                 let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
+                let no_debounce = std::env::var("OVELO_NO_DEBOUNCE").is_ok();
                 let measure_gate = vm.view_gen != vm.layout_gen_done.get()
                     && layout_due
-                    && (gen_settled || storm_long);
+                    && (no_debounce || gen_settled || storm_long);
                 if measure_gate
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
