@@ -83,6 +83,7 @@ pub trait GlyphSource {
 }
 
 /// One glyph of a shaped run: coverage bitmap plus pen position data in px.
+#[derive(Clone)]
 pub struct ShapedGlyph {
     /// Rasterized coverage (rasterize_indexed). `w`/`h` may be 0 (space, marks).
     pub bmp: GlyphBmp,
@@ -112,6 +113,13 @@ pub struct GlyphBmp {
 type RasterCache = std::sync::Mutex<(std::collections::HashMap<(u16, u32), GlyphBmp>, usize)>;
 type CoverageCache = std::sync::Mutex<std::collections::HashMap<char, Option<u16>>>;
 type AdvanceCache = std::sync::Mutex<std::collections::HashMap<(char, u32), Option<f32>>>;
+/// Shaping is deterministic per (text, size): re-parsing the face and
+/// rebuilding the rustybuzz face on every call was the runtime's top
+/// non-interpreter hot spot (sampled during typing — ttf_parser matched
+/// the interpreter core). Cache shaped results; usage is heavily
+/// repetitive (chrome labels redraw every frame).
+type ShapeCache = std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Arc<Vec<(usize, f32)>>>>;
+type ShapedGlyphsCache = std::sync::Mutex<std::collections::HashMap<(String, bool, u32), std::sync::Arc<Vec<ShapedGlyph>>>>;
 
 /// A TTF/OTF face backed by shared file bytes; `ttf_parser::Face` is rebuilt
 /// per call (cheap table lookup, no self-referential struct needed).
@@ -125,6 +133,8 @@ pub struct TtfFont {
     raster_cache: RasterCache,
     coverage_cache: CoverageCache,
     advance_cache: AdvanceCache,
+    shape_cache: ShapeCache,
+    shaped_glyphs_cache: ShapedGlyphsCache,
     /// Face index inside a `.ttc` collection (0 for plain `ttf`/`otf`).
     index: u32,
 }
@@ -175,6 +185,8 @@ impl TtfFont {
             raster_cache: std::sync::Mutex::new((std::collections::HashMap::new(), 0)),
             coverage_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
             advance_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+            shape_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+            shaped_glyphs_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
             index,
         })
     }
@@ -246,6 +258,50 @@ impl TtfFont {
     /// Shape `text` with rustybuzz; returns per-cluster advances in px.
     /// Falls back to raw cmap advances when shaping yields no glyphs.
     pub fn shape(&self, text: &str, size_px: f32) -> Vec<(usize, f32)> {
+        let key = (text.to_string(), size_px.to_bits());
+        if let Some(hit) = self.shape_cache.lock().expect("shape cache").get(&key).cloned() {
+            return (*hit).clone();
+        }
+        let out = self.shape_uncached(text, size_px);
+        let mut cache = self.shape_cache.lock().expect("shape cache");
+        if cache.len() >= 2048 {
+            cache.clear();
+        }
+        cache.insert(key, std::sync::Arc::new(out.clone()));
+        out
+    }
+
+    fn shape_glyphs_impl(&self, text: &str, rtl: bool, size_px: f32) -> Option<Vec<ShapedGlyph>> {
+        self.fd()?;
+        let upm = self.face().units_per_em() as f32;
+        let scale = size_px / upm;
+        let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
+            .expect("font parsed at registration");
+        let mut buf = rustybuzz::UnicodeBuffer::new();
+        buf.push_str(text);
+        buf.set_direction(if rtl {
+            rustybuzz::Direction::RightToLeft
+        } else {
+            rustybuzz::Direction::LeftToRight
+        });
+        let glyph_buf = rustybuzz::shape(&rb_face, &[], buf);
+        let mut out = Vec::new();
+        for (info, pos) in glyph_buf
+            .glyph_infos()
+            .iter()
+            .zip(glyph_buf.glyph_positions())
+        {
+            out.push(ShapedGlyph {
+                bmp: self.rasterize_indexed_cached(info.glyph_id as u16, size_px),
+                x_adv: pos.x_advance as f32 * scale,
+                x_off: pos.x_offset as f32 * scale,
+                y_off: pos.y_offset as f32 * scale,
+            });
+        }
+        Some(out)
+    }
+
+    fn shape_uncached(&self, text: &str, size_px: f32) -> Vec<(usize, f32)> {
         let upm = self.face().units_per_em() as f32;
         let scale = size_px / upm;
         let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
@@ -307,34 +363,19 @@ impl GlyphSource for TtfFont {
         Some(self.rasterize_indexed_cached(fd.lookup_glyph_index(c), size_px))
     }
     fn shaped_glyphs(&self, text: &str, rtl: bool, size_px: f32) -> Option<Vec<ShapedGlyph>> {
-        self.fd()?;
-        let upm = self.face().units_per_em() as f32;
-        let scale = size_px / upm;
-        let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
-            .expect("font parsed at registration");
-        let mut buf = rustybuzz::UnicodeBuffer::new();
-        buf.push_str(text);
-        buf.set_direction(if rtl {
-            rustybuzz::Direction::RightToLeft
-        } else {
-            rustybuzz::Direction::LeftToRight
-        });
-        let glyph_buf = rustybuzz::shape(&rb_face, &[], buf);
-        let mut out = Vec::new();
-        for (info, pos) in glyph_buf
-            .glyph_infos()
-            .iter()
-            .zip(glyph_buf.glyph_positions())
-        {
-            out.push(ShapedGlyph {
-                bmp: self.rasterize_indexed_cached(info.glyph_id as u16, size_px),
-                x_adv: pos.x_advance as f32 * scale,
-                x_off: pos.x_offset as f32 * scale,
-                y_off: pos.y_offset as f32 * scale,
-            });
+        let key = (text.to_string(), rtl, size_px.to_bits());
+        if let Some(hit) = self.shaped_glyphs_cache.lock().expect("shaped glyphs cache").get(&key).cloned() {
+            return Some((*hit).clone());
         }
+        let out = self.shape_glyphs_impl(text, rtl, size_px)?;
+        let mut cache = self.shaped_glyphs_cache.lock().expect("shaped glyphs cache");
+        if cache.len() >= 1024 {
+            cache.clear();
+        }
+        cache.insert(key, std::sync::Arc::new(out.clone()));
         Some(out)
     }
+
 
     fn can_shape_glyphs(&self) -> bool {
         self.fd().is_some()
