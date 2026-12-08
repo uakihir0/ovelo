@@ -6127,16 +6127,18 @@ impl Vm {
         builtin_sig: &str,
         args: &[V],
     ) -> Result<Option<V>> {
-        let Some(ci) = self.heap.class_of(this) else {
+        let ci = self
+            .heap
+            .class_of(this)
+            .filter(|ci| *ci != GX_NONE);
+        let Some(ci) = ci else {
             // JNI can invoke signature-exact method ids on receivers that
             // have no dex class index: Class mirrors and host-backed JDK
-            // objects such as Strings. Give those the same builtin access
-            // as call_virtual, but keep the exact JNI signature.
-            let desc = if matches!(self.heap.get(this), Some(Obj::Class { .. })) {
-                "Ljava/lang/Class;".to_string()
-            } else {
-                jdk::class_of(self, V::Ref(this))
-            };
+            // objects such as Strings. Host objects allocated for classes
+            // the dex never references carry GX_NONE rather than None;
+            // both mean the builtin descriptor, not a dex chain, is the
+            // dispatch source. Keep the exact JNI signature either way.
+            let desc = jdk::class_of(self, V::Ref(this));
             if desc != "Ljava/lang/Object;" {
                 let mut a = Vec::with_capacity(args.len() + 1);
                 a.push(V::Ref(this));
