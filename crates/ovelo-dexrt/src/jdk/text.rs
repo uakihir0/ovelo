@@ -1033,7 +1033,15 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
         "getLineForVertical" => {
             let lines = layout_lines(vm, this);
             let n = (i(1) as f32 / line_h) as i64;
-            V::I32(n.clamp(0, (lines.len() as i64 - 1).max(0)) as i32)
+            let out = n.clamp(0, (lines.len() as i64 - 1).max(0)) as i32;
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] getLineForVertical y={} line_h={line_h} lines={} out={out}",
+                    i(1),
+                    lines.len()
+                );
+            }
+            V::I32(out)
         }
         "getLineForOffset" => {
             let lines = layout_lines(vm, this);
@@ -1051,7 +1059,15 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
             let lines = layout_lines(vm, this);
             let starts = line_starts(&lines);
             let base = starts.get(i(1) as usize).copied().unwrap_or(0);
-            V::I32((base + (i(2) as f32 / (size * 0.55)).round() as i64) as i32)
+            let out = (base + (i(2) as f32 / (size * 0.55)).round() as i64) as i32;
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] getOffsetForHorizontal line={} x={} base={base} out={out}",
+                    i(1),
+                    i(2)
+                );
+            }
+            V::I32(out)
         }
         "getPrimaryHorizontal" | "getSecondaryHorizontal" => {
             let lines = layout_lines(vm, this);

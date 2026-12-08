@@ -18310,3 +18310,47 @@ the scroll-axis UNSPECIFIED semantics are AOSP-correct in isolation but
 the existing chain depends on the bounded-spec behavior elsewhere.
 The vr deferral (cont.632) stands; the AOSP-alignment approach for vr
 needs a leaf-local fix, not a fallback-wide semantic change.
+
+## cont.690 — long-press/caret leaf narrowed to compose tap-mapping path (K-9)
+
+Failing-first gate landed: tools/longpress-verify.sh + longpress-detect.py —
+types "hello world" into the K-9 compose email field, holds inside "world",
+types X; correct render is the 7-char "hello X". Current behavior: FAIL,
+"hello worldX" — X appended at end. Coordinate-calibrated (capture text band
+measured y406-416 x105-212; hold aimed at logical (136,352) matching the
+input→capture conversion; first-run y342 miss excluded).
+
+KEY NEGATIVE RESULT: a plain mid-word TAP also fails to move the caret —
+the defect is NOT long-press-timeout-specific. Coroutine timeout starvation
+is therefore not the primary leaf for caret placement (whatever its status
+for long-press selection proper).
+
+Evidence chain (touchdbg + methdbg probes):
+- Host hit-testing and delivery are correct: the tap hits
+  AndroidComposeView at the right coordinates and dex dispatchTouchEvent
+  runs.
+- The position-mapping machinery RUNS end-to-end: TextLayoutResultProxy
+  .getOffsetForPosition → MultiParagraph.getOffsetForPosition fire with a
+  plausible packed position (x=133,y=20 layout-local; x=149,y=40 proxy).
+- BUT android/text/Layout.getLineForVertical and getOffsetForHorizontal
+  NEVER execute (zero occurrences across all probes, confirmed with
+  TEXTMEAS instrumentation added to the host arms) — yet the disassembled
+  bytecode of MultiParagraph.getOffsetForPosition (verified pinned apk)
+  MUST invoke them unless it takes the empty-paragraph early return
+  (endIndex==startIndex) or the line>=lineCount branch (impossible host-
+  side: getLineForVertical clamps to valid range and getLineCount>=1).
+- The early return implies the paragraph lookup yields a zero-length
+  ParagraphInfo — leaf candidate: ParagraphInfo vertical/index construction
+  in MultiParagraph depends on host paragraph metrics.
+- SL.obtain histogram anomaly: the input-text-shaped layouts (w=INT_MAX)
+  show len=10 while the typed text is 11 chars; len=11/12 never appear in
+  ANY obtain — the input text layout never reflects the actual typed
+  content length. Discrimination probe in flight (tap at x100 — decodes
+  which position arrives and whether caret placement responds at all).
+
+Coroutine machinery side-evidence: DefaultExecutor thread starts, parks
+and is unparked repeatedly; CancelTimeoutCancellationException/
+JobCancellationException propagate through resumeWith — press-scope
+coroutine machinery is alive. The original starvation theory is not yet
+confirmed or refuted for the long-press proper; caret placement is upstream
+of it and broken independently.
