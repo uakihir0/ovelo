@@ -3473,6 +3473,10 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
                     "Llibcore/",
+                    // Platform-bundled conscrypt — on a real device these
+                    // resolve; apps reflect into them to configure the
+                    // platform TLS internals (mastodon's api clinit).
+                    "Lcom/android/org/conscrypt/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));

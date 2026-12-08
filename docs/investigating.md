@@ -2200,3 +2200,24 @@ zero host coverage). Implemented host-side: get() computes via the dex
 computeValue override and caches per (receiver, class) in a host map,
 matching JDK semantics. VLC onboarding now renders fully. Every modern
 androidx app using SavedStateHandles/full kotlin-reflect hits this path.
+
+## cont.732 — mastodon leaf chain: conscrypt forName fixed, structural thread race remains
+
+Layer 1 FIXED: mastodon's api clinit probes
+`Lcom/android/org/conscrypt/SSLParametersImpl;` via Class.forName —
+platform-bundled conscrypt now resolves (host_known prefix added),
+matching real-device behavior.
+
+Layer 2 (structural leaf): AccountSessionManager.<clinit> NPEs on
+`Handler.postDelayed` — the handler field is assigned inside the
+thread's own run() (the classic extends-Thread + Looper.prepare idiom
+in l0/q) but never set because ovelo's Thread.start is deliberately
+async (enqueued for the next drain point — see the inline-deadlock
+comment in thread_call). Real JVM threads are preemptive and win this
+race in practice; ovelo's cooperative threads lose it deterministically
+when the consumer runs in the same constructor chain. FIX DIRECTION
+(scheduler-owner territory): eager initial execution of the thread body
+up to its first park would satisfy the idiom — run() reaches
+Looper.loop(), parks, and the handler field is already assigned — but
+risks the self-rescheduling deadlock the async design was built to
+avoid; needs the scheduler owner's call.
