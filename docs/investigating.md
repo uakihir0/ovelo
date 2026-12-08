@@ -1076,3 +1076,31 @@ end-of-script tree dump first). NEXT WINDOW: probe with
 OVELO_EXDBG=EntryActivity (cheap, name-filtered) + inputdbg to see if
 the entry activity lifecycle EVER runs after the tap. That single bit
 splits the suspect space in half.
+
+## cont.690 — EntryActivity LIVES: launched, resumed, views accessed — yet nothing renders
+
+kp696 (EXDBG=EntryActivity): post-tap, EntryActivity.<init> runs, the
+viewModels machinery builds, onResume fires 3 times, and view access
+methods run repeatedly (access$getCollapsingToolbarLayout$p x12,
+Toolbar x6, TitleIconView, TagsListView, LoadingView, HistoryView,
+getMEntryViewModel x14, continuation machinery x14 — coroutines active).
+The activity is fully alive and its views ARE being accessed (inflation
+progressed — view binding references resolve). Yet the window stays
+empty pale-green. The failure is therefore DOWNSTREAM of lifecycle:
+either (a) composition never switches to EntryActivity's window — the
+multi-activity panel-persistence issue #296: the group activity window
+keeps composing on top / the entry window never attaches to the
+composition root; or (b) the entry content inflates but every view
+measures zero/invisible inside this activity specifically; or (c) the
+content view is never SET — setContentView is typically called in
+onCreate of a BASE class (EntryActivity has no own onCreate — none in
+the hits). CRITICAL next bit: does setContentView run for the entry
+activity at all? grep a probe for setContentView post-tap (host-side
+log or EXDBG=setContentView). If it never runs, the base-class onCreate
+is broken — probably the same AlertDialog/appcompat panel NPE leaf
+(cont.675) killing the base onCreate chain BEFORE setContentView —
+which would ALSO explain why onResume still runs (lifecycle continues
+even if onCreate threw mid-way, depending on how the host activity
+machinery handles the exception). If setContentView DOES run, the leaf
+is composition switching (#296 family). This is the closest we have
+ever been to the true root of the entry screen.
