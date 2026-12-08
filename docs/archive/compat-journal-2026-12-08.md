@@ -18210,3 +18210,30 @@ identities and verify its intrinsic computation fires (empty-kids
 branch) — if it does and still measures large, the intrinsic
 computation itself is off; if it doesn't fire, find why kids isn't
 empty or the leaf isn't detected as a text/image leaf.
+
+### cont.632 — DEFERRED (evidence-backed, per kicker terms): voicerecorder gate — empty fragment content / overlapping measure
+DEFERRED after four mechanism-level fix attempts, each landed and
+pixel-identical-excluded: (1) re-measure EXACTLY-inflation removal
+(wrap_spec AT_MOST for unchanged axes, cont.616); (2) measure-ordering
+convergence pass (OVELO_MEAS_SECOND_PASS experiment); (3) platform-child
+re-drive skip (OVELO_NO_PLATFORM_CHILD_REDRIVE experiment); (4) AOSP
+scroll-axis UNSPECIFIED child measurement in group_measure_fallback
+(cont.620 — kept as AOSP-correct regardless). Symptom (exact): gate
+`tools/*vr*`/voicerecorder reports "FAIL: no new recording file
+(before=3 after=3)"; visual: all content views at top=0 with height
+576 overlapping; tabs Recorder/Player/Recycle bin vertically centered
+mid-screen instead of top-anchored. Repro commands: build
+`/Users/devin/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo
+build -p ovelo-cli` then `timeout 25 ./target/debug/ovelo run
+org.fossify.voicerecorder` and capture. Established facts: measure
+chain TabLayout(dex)→HorizontalScrollView(host fallback)→strip yl2
+(dex)→LinearLayout(host fallback)→tabs; resolve_size and
+child_measure_spec verified AOSP-correct; host leaf AT_MOST fill
+correct for plain View; NO-SETDIM detector reads zero (chains formally
+complete). OPEN locus: whether text/image leaf intrinsic measure fires
+for tab content and what content heights aggregate — needs leaf-level
+intrinsic firing verification next. Wrong-apk artifact lesson recorded
+(cont.630) — analysis MUST use apk 4327681a... (the store `current`
+pin), correct dex preserved at /tmp/vr-analysis/classes.dex.
+This deferral unblocks items 2-5 per kicker; the leaf is fully scoped
+for a future unit with fresh context.
