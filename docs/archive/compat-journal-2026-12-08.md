@@ -18891,3 +18891,15 @@ measured size in the dex-side coordinate model plausibly collapses
 fail while the inflated-touch-target path also misses. Next: trace
 measuredSize/width/height reads on the field-chain coordinators pre
 vs post typing.
+
+cont.715 — measured-size reads pre/post typing (k9-size.log,
+unattributed inventory): no zero-size collapse evident in the
+mid-tap window — widths 296/360/264/81/78, heights 640/568/56/40/20
+all present post-typing. Caveat: un-attributed reads mixed across
+the tree plus semantics-hit noise; the 2555-hit fromParentPosition
+volume in cont.714 also implies semantics hit tests dominate the
+samples, so both cont.714 and cont.715 readings are noise-limited.
+Next probe must attribute by receiver (METHDBG form) or isolate the
+pointer-input hit-test path from the semantics path before further
+conclusions — planned filter: layoutNode-tagged hitTest entry +
+coordinator position reads.
