@@ -19117,9 +19117,34 @@ pub(crate) fn theme_color_for(vm: &Vm, theme: u32, attr_name: &str) -> Option<u3
         "windowBackground" => Some(0x0101_0054),
         _ => None,
     };
-    let mut cur = res
-        .attr_id_named(attr_name)
-        .or(android_attr)?;
+    // The attr RESOURCE existing in the app namespace (appcompat
+    // declares them) does not mean the THEME writes it there — legacy
+    // themes write the same name under the platform namespace. Probe
+    // both ids and keep the first hit instead of committing to the
+    // app id up front (secuso themes: app attr exists but unset,
+    // colorPrimary lives at android:0x01010433).
+    let candidates: Vec<u32> = match (res.attr_id_named(attr_name), android_attr) {
+        (Some(app), Some(fw)) if app != fw => vec![app, fw],
+        (Some(app), _) => vec![app],
+        (None, Some(fw)) => vec![fw],
+        _ => return None,
+    };
+    for attr_id in candidates {
+        if let Some(argb) = resolve_style_color(res, theme, attr_id) {
+            return Some(argb);
+        }
+    }
+    return None;
+}
+
+/// One attr-id resolution pass: reference-chain following with type
+/// coercion, shared by `theme_color_for`'s namespace fallbacks.
+fn resolve_style_color(
+    res: &crate::res::ApkResources,
+    theme: u32,
+    attr_id: u32,
+) -> Option<u32> {
+    let mut cur = attr_id;
     for _ in 0..8 {
         let ev = res.style_item(theme, cur)?.clone();
         match ev.data_type {
