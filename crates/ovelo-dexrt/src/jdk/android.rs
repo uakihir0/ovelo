@@ -2677,9 +2677,14 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
-        // answer and callers uniformly gate on it.
+        // answer and callers uniformly gate on it. newProvider is different:
+        // Tink's EngineFactory calls it directly (inside try/catch) to obtain
+        // the platform crypto provider, and ovelo's Cipher.getInstance is
+        // provider-agnostic — the provider object only needs to be alive for
+        // the AES-CTR/AES-SIV path used by EncryptedSharedPreferences.
         match name {
             "isAvailable" => Some(Some(V::I32(0))),
+            "newProvider" => Some(Some(host(vm, "Ljava/security/Provider;", HostState::Empty))),
             _ => None,
         }
     } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {

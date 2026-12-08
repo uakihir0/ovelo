@@ -2452,3 +2452,22 @@ defects independent of composition:
 Either can starve the feed independently of the compose composition
 leaf — re-verify feed population once these are addressed, do not
 attribute feed-empty to composition alone.
+
+## cont.737 — Conscrypt.newProvider implemented; prefs created; injection leaf remains
+
+FIXED: tink EngineFactory's `Conscrypt.newProvider` invoke was unresolved
+(DEX_UNSUPPORTED inside AesSiv$1.initialValue) — implemented returning a
+live java.security.Provider (cipher dispatch is provider-agnostic). Result
+on felicity fresh install: `PreferencesSecured.xml` IS now created (was
+absent before), and felicity moved 2 -> 208 colors in the capture census
+(largely window-chrome variance — screen still white). NOT fixed: the
+static `encryptedSharedPreferences` is still null at first use in
+BaseActivity.onCreate+015c (the create file-write succeeds, so creation
+gets far — the break is between EncryptedSharedPreferences.create
+completing and the static assignment, or the assignment runs in a class
+generation the readers do not share; statics are invisible to
+OVELO_TRACE_FIELD which only covers instance iget/iput — extending the
+tracer to sput/sget is the cheap next instrumentation step). Hilt
+injection of playerManager still never fires either — both leaves sit
+downstream of app-startup class initialization ordering, worth one
+combined look. NPE counts unchanged.
