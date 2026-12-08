@@ -17493,3 +17493,26 @@ if no spinner pixels are visible either, content genuinely never
 rasterizes (rendering leaf). Look at /tmp/vr-fresh2.png first — is
 there a spinner visible? (earlier capture showed nothing in the content
 area — leaning rendering-leaf, but verify pixel-level).
+
+### cont.603 — pixel discriminator: no spinner pixels in the capture — mixed evidence, two live hypotheses with exact next steps
+Pixel sampling of /tmp/vr-fresh2.png content area: 3997/4092 samples
+uniform lavender background (238,240,255), black clusters only at the
+tab-label band. NO spinner-colored pixels anywhere — the
+CircularProgressIndicator's 10 draw ops never become visible pixels.
+Combined model: (a) most pager content emits zero ops AND (b) the few
+ops that exist don't rasterize. Two live hypotheses:
+A) visibility-gating: fossify hides content until load completion; the
+   leaf widgets are INVISIBLE (correctly zero-op) and only the spinner
+   should be visible — but the spinner itself doesn't rasterize
+   (position/clip or animation-state leaf). NEXT: read pager-subtree
+   visibility pseudos and the spinner's frame/clip; test whether the
+   recordings-load completion callback ever fires (fossify vr uses a
+   simple background scan — check for its executor completion).
+B) positioning/clip: ops exist but land offscreen or under a zero-clip.
+   NEXT: the draw-op recording path — read guest.rs op recording to
+   interpret ops semantics correctly BEFORE further probes (per
+   cont.602 methodology note), then trace the spinner op coordinates.
+Note the Recorder page in real fossify vr shows content unconditionally
+(mic button etc) — if its leaf widgets are visibility-gated at all that
+itself is runtime-broken behavior, supporting (A)-as-bug rather than
+(A)-as-faithful.
