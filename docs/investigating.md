@@ -2423,3 +2423,19 @@ heights of liftable children — if the CTL child measures 64px (toolbar
 only) the range IS ~0 — circular: the CTL's own measure height is the
 input. Root question shifts to: why does the CTL measure at 64px instead
 of its expanded height — back to the measure pass after all (cont.764).
+
+### cont.768 — CTL height contract identified (layout XML evidence)
+activity_entry.xml: AppBarLayout wrap_content + CTL match_parent with
+scrollFlags scroll|exitUntilCollapsed|snap, expandedTitleGravity
+center_horizontal|bottom. getTotalScrollRange returns ~64-77px in ovelo —
+the CTL measures at toolbar-height only. In real Android the CTL's height
+includes the expanded-title space (the big title needs vertical room);
+the expanded title gravity bottom + marginBottom 24dp means the collapsed
+title view geometry observed (y22-86, overflowing) matches the EXPANDED
+layout positioned as if expanded while the container stays collapsed.
+RESUME: the CTL dex onMeasure computes its desired height from children +
+expanded title requirements; check whether the host measure pass offers
+it the right spec and whether its match_parent-inside-wrap_content
+resolution (the circular case) is handled — view.rs lp_h rewriting at
+11919 (parent_is_collapsing forces -2/wrap) is exactly this logic — audit
+whether it fires for the real class hierarchy here.
