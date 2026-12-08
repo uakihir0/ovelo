@@ -2490,8 +2490,22 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     _ => None,
                 };
             }
+            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                let cn = class_of(vm, V::Ref(h));
+                if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                    eprintln!("[keyhash] h{h} class={cn} pre-call");
+                }
+            }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
-                Ok(Some(v)) => Some(i32v(v)),
+                Ok(Some(v)) => {
+                    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                        let cn = class_of(vm, V::Ref(h));
+                        if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                            eprintln!("[keyhash] h{h} guest-hashCode -> {:?}", i32v(v));
+                        }
+                    }
+                    Some(i32v(v))
+                }
                 _ => {
                     // A java/lang/String held as a dex Instance (rather
                     // than the canonical Obj::Str) has no dex hashCode
@@ -2518,6 +2532,12 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     }
                 }
             };
+            if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+                let cn = class_of(vm, V::Ref(h));
+                if cn.contains("ParserIndex") || cn.contains("SerializerIndex") {
+                    eprintln!("[keyhash] h{h} final -> {hashed:?}");
+                }
+            }
             if let Some(v) = hashed {
                 vm.key_hashes.insert(h, v);
             }
@@ -2566,8 +2586,24 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
                 continue;
             }
         }
-        if map_key_eq(vm, ek, k) {
+        let eqr = map_key_eq(vm, ek, k);
+        if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+            let cn = if let V::Ref(kh9) = k { class_of(vm, V::Ref(kh9)) } else { String::new() };
+            if cn.contains("ParserIndex") {
+                let ekc = if let V::Ref(eh9) = ek { class_of(vm, V::Ref(eh9)) } else { format!("{ek:?}") };
+                eprintln!("[keypos] lookup h? class={cn} vs entry[{i}] class={ekc} hash want={kh:?} got={ekh:?} eq={eqr}");
+            }
+        }
+        if eqr {
             return Some(i);
+        }
+    }
+    if std::env::var_os("OVELO_KEYHASHDBG").is_some() {
+        if let V::Ref(kh9) = k {
+            let cn = class_of(vm, V::Ref(kh9));
+            if cn.contains("ParserIndex") {
+                eprintln!("[keypos] lookup MISS class={cn} khash={kh:?}");
+            }
         }
     }
     None

@@ -2232,3 +2232,29 @@ getClass on it NPEs. So felicity attachBaseContext reduces entirely to
 the tink registry leaf (cont.751 series). No writeback bug exists; the
 tink leaf is the sole blocker. The ffdbg filter instrumentation is
 generic (env substring over field names) and stays.
+
+## cont.769 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+
+The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
+instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
+while map key hashing calls guest hashCode host-side via call_virtual_rt.
+With direct instrumentation (OVELO_KEYHASHDBG=1, new — key_hash branch
+attribution plus map_key_pos per-entry hash/eq verdicts):
+
+- ParserIndex/SerializerIndex guest hashCode DOES execute — 695 hashes,
+  content-consistent (same key content hashes identically across distinct
+  instances, e.g. 20705 x24).
+- map_key_eq reaches `eq=true` for content-equal distinct instances —
+  class-mirror interning AND Bytes.equals both work.
+- Most parseKey lookups HIT. The map machinery is fully working post
+  Objects.hash fix.
+
+Residual leaf, recharacterized: specific key types never register.
+felicity's EncryptedSharedPreferences needs `AesSivKey`
+(type.googleapis.com/google.crypto.tink.AesSivKey) — its parser lookup
+misses reproducibly while sibling types hit. So the blocker is upstream
+in tink's registration chain: some key-type registration never executes
+or throws partway (clinit coverage / registration-order leaf in the
+DeterministicAead config path), NOT a runtime collections defect.
+Next probe: trace registerKeyParser calls keyed by the AesSiv identifier
+bytes and find where its registration chain dies.
