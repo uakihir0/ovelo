@@ -7,6 +7,16 @@ use hmac::Mac as _;
 use sha2::Digest as _;
 use x509_parser::prelude::FromDer as _;
 
+#[allow(unsafe_code)]
+fn dup_fd_file(fd: i32) -> Option<std::fs::File> {
+    use std::os::unix::io::FromRawFd;
+    if fd < 0 {
+        return None;
+    }
+    let dupfd = unsafe { libc::dup(fd) };
+    (dupfd >= 0).then(|| unsafe { std::fs::File::from_raw_fd(dupfd) })
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -446,6 +456,15 @@ pub(crate) fn call(
                 .open(path)
                 .ok();
             if let Some(file) = file {
+                replace_host_state(vm, args[0], class, HostState::File(file));
+            }
+        } else {
+            // FileOutputStream(FileDescriptor): duplicate the descriptor
+            // rather than adopting it. Dup shares the underlying file
+            // offset exactly as the JDK fd contract does, while closing
+            // the stream cannot invalidate the caller's descriptor.
+            let fd = super::android::os_fd_of(vm, Some(arg));
+            if let Some(file) = dup_fd_file(fd) {
                 replace_host_state(vm, args[0], class, HostState::File(file));
             }
         }

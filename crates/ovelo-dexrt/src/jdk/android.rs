@@ -5386,6 +5386,34 @@ pub(crate) fn call(
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
             }
+            "memfd_create" => {
+                // Material Components builds dynamic-color resource tables
+                // through memfd+ResourcesLoader on API 30–32. Desktop hosts
+                // do not have Linux memfd, but an unlinked tempfile-backed
+                // fd has the guest-visible contract: anonymous, readable,
+                // writable, seekable, and sharable through descriptor dup.
+                let flags = args.get(1).copied().map(i32v).unwrap_or(0);
+                if flags & !0x3 != 0 {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        "memfd_create: invalid flags",
+                    ));
+                }
+                let Some(fd) = anonymous_memfd() else {
+                    return Err(vm.throw_builtin(
+                        "Landroid/system/ErrnoException;",
+                        "memfd_create: could not create anonymous fd",
+                    ));
+                };
+                if flags & 0x1 != 0 {
+                    unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+                }
+                let out = host(vm, "Ljava/io/FileDescriptor;", HostState::Empty);
+                if let V::Ref(h) = out {
+                    pseudo_set(vm, h, P_META, V::I32(fd));
+                }
+                Some(Some(out))
+            }
             // read/poll on real host fds: pipes created by the guest's
             // native libraries are genuine host fds whose int the java
             // FileDescriptor carries verbatim. Material Files shovels
@@ -17021,7 +17049,7 @@ fn set_guest_ifield(vm: &mut Vm, h: u32, name: &str, v: V) {
 /// Extract the integer host fd from a FileDescriptor-ish argument:
 /// guest objects carry a dex `fd` int field; host carriers keep it in
 /// a pseudo slot. Returns -1 when no real fd is recoverable.
-fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
+pub(crate) fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
     let Some(V::Ref(h)) = v else { return -1 };
     if h == 0 {
         return -1;
@@ -17043,6 +17071,35 @@ fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
         }
     }
     pseudo_get(vm, h, P_META).map(i32v).unwrap_or(-1)
+}
+
+/// Create an anonymous seekable fd with memfd-like visibility. macOS has
+/// no memfd syscall; an immediately-unlinked tempfile gives the same
+/// guest-visible object while leaving no path behind.
+fn anonymous_memfd() -> Option<i32> {
+    use std::os::unix::io::IntoRawFd;
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    for attempt in 0..32u32 {
+        let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-memfd-{}-{seq}-{attempt}",
+            std::process::id()
+        ));
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => {
+                let _ = std::fs::remove_file(&path);
+                return Some(file.into_raw_fd());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// Fill a TypedValue host's guest-visible fields (`type`, `string`,
@@ -24142,6 +24199,133 @@ mod host_field_tests {
                 _ => panic!("unexpected result for {tag}"),
             }
         }
+    }
+
+    // memfd_create must produce a real anonymous seekable fd: Os write,
+    // lseek, and read round-trip bytes, and FileOutputStream(fd) writes
+    // into the same underlying object through its duplicated descriptor.
+    #[test]
+    fn memfd_roundtrips_bytes_and_shares_file_output_stream() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let name = jstr(&mut vm, "test.arsc");
+        let fdv = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "memfd_create",
+            "(Ljava/lang/String;I)Ljava/io/FileDescriptor;",
+            &[name, V::I32(0)],
+        );
+        let Ok(Some(Some(fdv))) = fdv else {
+            panic!("memfd_create must produce a FileDescriptor")
+        };
+        let V::Ref(fdh) = fdv else {
+            panic!("memfd result must be a reference")
+        };
+        let raw = pseudo_get(&vm, fdh, P_META).map(i32v).unwrap_or(-1);
+        assert!(raw >= 0, "memfd descriptor must carry a real fd");
+
+        let abc = arr(
+            &mut vm,
+            "B",
+            b"abc".iter().map(|b| V::I32(*b as i32)).collect(),
+        );
+        let wrote = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "write",
+            "(Ljava/io/FileDescriptor;[BII)I",
+            &[fdv, abc, V::I32(0), V::I32(3)],
+        );
+        assert!(matches!(wrote, Ok(Some(Some(V::I32(3))))), "Os.write abc");
+        let seek = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "lseek",
+            "(Ljava/io/FileDescriptor;JI)J",
+            &[fdv, V::I64(0), V::I32(0)],
+        );
+        assert!(matches!(seek, Ok(Some(Some(V::I64(0))))), "rewind before read");
+        let abc_buf = arr(&mut vm, "B", vec![V::I32(0); 3]);
+        let first_read = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "read",
+            "(Ljava/io/FileDescriptor;[BII)I",
+            &[fdv, abc_buf, V::I32(0), V::I32(3)],
+        );
+        assert!(matches!(first_read, Ok(Some(Some(V::I32(3))))), "read abc");
+        // The first read leaves the shared offset at end, so the duplicated
+        // FileOutputStream appends instead of overwriting the Os-written bytes.
+        let out = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let init = io::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "<init>",
+            "(Ljava/io/FileDescriptor;)V",
+            &[out, fdv],
+        );
+        assert!(matches!(init, Ok(Some(None))), "FileOutputStream(fd) init");
+        let def = arr(
+            &mut vm,
+            "B",
+            b"def".iter().map(|b| V::I32(*b as i32)).collect(),
+        );
+        let stream_write = io::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "write",
+            "([BII)V",
+            &[out, def, V::I32(0), V::I32(3)],
+        );
+        assert!(matches!(stream_write, Ok(Some(None))), "stream write def");
+        let _ = io::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "close",
+            "()V",
+            &[out],
+        );
+
+        let seek = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "lseek",
+            "(Ljava/io/FileDescriptor;JI)J",
+            &[fdv, V::I64(0), V::I32(0)],
+        );
+        assert!(matches!(seek, Ok(Some(Some(V::I64(0))))), "rewind final");
+        let rdbuf = arr(&mut vm, "B", vec![V::I32(0); 6]);
+        let read = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "read",
+            "(Ljava/io/FileDescriptor;[BII)I",
+            &[fdv, rdbuf, V::I32(0), V::I32(6)],
+        );
+        assert!(matches!(read, Ok(Some(Some(V::I32(6))))), "read all six bytes");
+        let V::Ref(rdh) = rdbuf else { panic!("read buffer ref") };
+        let got: Vec<u8> = match vm.heap.get(rdh) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
+            _ => panic!("read buffer missing"),
+        };
+        assert_eq!(&got, b"abcdef", "stream and Os writes share the memfd bytes");
+        let close = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "close",
+            "(Ljava/io/FileDescriptor;)V",
+            &[fdv],
+        );
+        assert!(matches!(close, Ok(Some(None))), "close memfd");
     }
 
     // Os.socketpair must wire genuine, distinct host fd ints into both
