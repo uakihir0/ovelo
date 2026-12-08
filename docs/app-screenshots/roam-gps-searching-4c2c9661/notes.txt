@@ -1,0 +1,1 @@
+roam speedometer: big 0 display + searching for GPS — correct graceful degradation (no GPS hardware on macOS host).

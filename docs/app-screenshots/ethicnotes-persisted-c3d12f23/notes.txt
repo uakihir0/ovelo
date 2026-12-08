@@ -1,0 +1,1 @@
+org.jpi59.ethicnotes at c3d12f230fbc5444514f8280ac0a76f9871c7d62 — Ethic Notes — PERSISTED notes from prior sessions render in card list (Ovelo note created on mac 30 Nov, Test note 29 Nov) — persistence across restarts + search bar + dark mode toggle + FAB, near pixel-perfect

@@ -1812,7 +1812,40 @@ pub(crate) fn call(
     }
     // Runtime resource-loader plumbing — ovelo's resources resolve
     // statically, so loader/provider registration has no observable
-    // effect; loadFromTable answering null means "no table here".
+    // effect. loadFromTable must still answer truthfully: parse the
+    // descriptor bytes into a real table-carrying provider when they
+    // are valid (callers NPE on void where a null/object is legal —
+    // myexpenses onCreate died exactly there), null when they are not.
+    if class == "Landroid/content/res/loader/ResourcesProvider;" && name == "loadFromTable" {
+        let bytes = match args.get(1).copied() {
+            Some(V::Ref(fd)) if fd != 0 => match vm.heap.get(fd) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) => b[*pos..].to_vec(),
+                Some(Obj::Host {
+                    state: HostState::Path(p),
+                    ..
+                }) => std::fs::read(p).unwrap_or_default(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let parsed = (!bytes.is_empty())
+            .then(|| ovelo_apk::arsc::parse_arsc(&bytes))
+            .and_then(|r| r.ok());
+        return Ok(Some(Some(match parsed {
+            Some(table) => {
+                let out = host(vm, class, HostState::Empty);
+                if let V::Ref(ph) = out {
+                    pseudo_set(vm, ph, P_DATA, V::I32(1));
+                    vm.provider_tables.insert(ph, std::rc::Rc::new(table));
+                }
+                out
+            }
+            None => V::Ref(0),
+        })));
+    }
     if class.starts_with("Landroid/content/res/loader/")
         || name == "addLoaders" && class == "Landroid/content/res/Resources;"
     {
@@ -2008,6 +2041,132 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextSelection$Request$Builder;" {
+        // Smart-selection request builder — capture the indices so the
+        // classification round-trip echoes the committed selection.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(V::I32(start)) = args.get(2).copied() {
+                        pseudo_set(vm, this, P_TC_START, V::I32(start));
+                    }
+                    if let Some(V::I32(end)) = args.get(3).copied() {
+                        pseudo_set(vm, this, P_TC_END, V::I32(end));
+                    }
+                    if let Some(t) = args.get(1).copied() {
+                        pseudo_set(vm, this, P_TC_TEXT, t);
+                    }
+                }
+                Some(None)
+            }
+            "build" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    let start = pseudo_get(vm, this, P_TC_START).unwrap_or(V::I32(0));
+                    let end = pseudo_get(vm, this, P_TC_END).unwrap_or(V::I32(0));
+                    let text = pseudo_get(vm, this, P_TC_TEXT).unwrap_or(V::I32(0));
+                    let h = host(vm, "Landroid/view/textclassifier/TextSelection$Request;", HostState::Empty);
+                    if let V::Ref(rh) = h {
+                        pseudo_set(vm, rh, P_TC_START, start);
+                        pseudo_set(vm, rh, P_TC_END, end);
+                        pseudo_set(vm, rh, P_TC_TEXT, text);
+                    }
+                    Some(Some(h))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            n if n.starts_with("set") => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextSelection$Request;" {
+        if let Some(V::Ref(this)) = args.first().copied() {
+            match name {
+                "getStartIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_START).unwrap_or(V::I32(0))))
+                }
+                "getEndIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_END).unwrap_or(V::I32(0))))
+                }
+                "getText" => Some(Some(pseudo_get(vm, this, P_TC_TEXT).unwrap_or(V::I32(0)))),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassifier;" {
+        match name {
+            "generateSelection" | "suggestSelection" => {
+                // Echo the request's indices: the runtime performs no
+                // entity inference, but the committed range must survive
+                // the round-trip rather than collapse to the host-fallback
+                // zeros that destroyed word selections (cont.758+).
+                let (mut start, mut end) = (V::I32(0), V::I32(0));
+                let mut text = V::I32(0);
+                if let Some(V::Ref(req)) = args.get(1).copied() {
+                    start = pseudo_get(vm, req, P_TC_START).unwrap_or(V::I32(0));
+                    end = pseudo_get(vm, req, P_TC_END).unwrap_or(V::I32(0));
+                    text = pseudo_get(vm, req, P_TC_TEXT).unwrap_or(V::I32(0));
+                }
+                let h = host(vm, "Landroid/view/textclassifier/TextSelection;", HostState::Empty);
+                if let V::Ref(sh) = h {
+                    pseudo_set(vm, sh, P_TC_START, start);
+                    pseudo_set(vm, sh, P_TC_END, end);
+                    pseudo_set(vm, sh, P_TC_TEXT, text);
+                }
+                Some(Some(h))
+            }
+            "classifyText" => {
+                Some(Some(host(vm, "Landroid/view/textclassifier/TextClassification;", HostState::Empty)))
+            }
+            "isEnabled" => Some(Some(V::I32(1))),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextSelection;" {
+        if let Some(V::Ref(this)) = args.first().copied() {
+            match name {
+                "getSelectionStartIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_START).unwrap_or(V::I32(0))))
+                }
+                "getSelectionEndIndex" => {
+                    Some(Some(pseudo_get(vm, this, P_TC_END).unwrap_or(V::I32(0))))
+                }
+                "getText" => Some(Some(pseudo_get(vm, this, P_TC_TEXT).unwrap_or(V::I32(0)))),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassificationContext$Builder;" {
+        match name {
+            "build" => Some(Some(host(
+                vm,
+                "Landroid/view/textclassifier/TextClassificationContext;",
+                HostState::Empty,
+            ))),
+            "<init>" => Some(None),
+            n if n.starts_with("set") => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassification$Request$Builder;" {
+        match name {
+            "build" => Some(Some(host(
+                vm,
+                "Landroid/view/textclassifier/TextClassification$Request;",
+                HostState::Empty,
+            ))),
+            "<init>" => Some(None),
+            n if n.starts_with("set") => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/view/textclassifier/TextClassificationManager;" {
+        match name {
+            "getTextClassifier" => Some(Some(host(
+                vm,
+                "Landroid/view/textclassifier/TextClassifier;",
+                HostState::Empty,
+            ))),
             _ => None,
         }
     } else if class == "Landroid/content/RestrictionsManager;" {
@@ -2701,9 +2860,14 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
-        // answer and callers uniformly gate on it.
+        // answer and callers uniformly gate on it. newProvider is different:
+        // Tink's EngineFactory calls it directly (inside try/catch) to obtain
+        // the platform crypto provider, and ovelo's Cipher.getInstance is
+        // provider-agnostic — the provider object only needs to be alive for
+        // the AES-CTR/AES-SIV path used by EncryptedSharedPreferences.
         match name {
             "isAvailable" => Some(Some(V::I32(0))),
+            "newProvider" => Some(Some(host(vm, "Ljava/security/Provider;", HostState::Empty))),
             _ => None,
         }
     } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {
@@ -8579,6 +8743,25 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // the builder; build() materializes an immutable AudioAttributes
     // carrying them. The attributes only feed playback policy hints on
     // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/media/AudioManager;" {
+        // Device-enumeration surface (media3 ExoPlayer audio output
+        // selection walks it during player construction): no audio
+        // devices exist on the host, so empty collections are the true
+        // answer, and callback registration is a no-op — there is no
+        // device hotplug to ever report.
+        return Ok(match name {
+            "getDevices" => Some(Some(
+                vm.alloc_array("Landroid/media/AudioDeviceInfo;", Vec::new()),
+            )),
+            "getAudioDevicesForAttributes" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "registerAudioDeviceCallback" | "unregisterAudioDeviceCallback" => Some(None),
+            _ => None,
+        });
+    }
     if class.starts_with("Landroid/media/RouteDiscoveryPreference") {
         // Media-router discovery preference parcel — values only feed
         // route scanning on Android, so storing is the whole contract.
@@ -13464,7 +13647,11 @@ fn context_call(
         }
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
-            Some(Some(prefs_file(vm, &file)))
+            let r = prefs_file(vm, &file);
+            if std::env::var("OVELO_PREFDBG").is_ok() {
+                eprintln!("prefdbg getSharedPreferences file={file} ret={r:?}");
+            }
+            Some(Some(r))
         }
         "getText" if class == "Landroid/app/ActionBar$Tab;" => {
             let this = match args.first() {
@@ -14610,7 +14797,13 @@ fn context_call(
                     send_action_broadcast(vm, &action, intent);
                 }
                 Some(None)
-            } else if name.starts_with("create") || name == "getDisplay" {
+            } else if name == "getDisplay" {
+                // API 30+ Context.getDisplay — compose's frame clock
+                // (x1/b) reads it and immediately dereferences
+                // Display.getSupportedModes(); null NPEs the whole
+                // composition before the first frame.
+                Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+            } else if name.starts_with("create") {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(None)
@@ -26442,6 +26635,98 @@ mod backup_manager_tests {
         assert!(
             crate::jdk::desc_is_a("Landroid/app/backup/BackupManager;", "Ljava/lang/Object;"),
             "BackupManager participates in the framework class hierarchy"
+        );
+    }
+}
+
+#[cfg(test)]
+mod textclassifier_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Smart-selection round-trip: the committed selection indices must
+    // survive Builder -> Request -> suggestSelection -> TextSelection.
+    // Failing-first for the long-press collapse: with the universal
+    // fallback the getters answered 0/0 and compose wrote the degenerate
+    // TextRange(0,0) over the committed word selection (cont.794).
+    #[test]
+    fn suggest_selection_echoes_the_request_indices() {
+        let mut vm = test_vm();
+        let builder = host(
+            &mut vm,
+            "Landroid/view/textclassifier/TextSelection$Request$Builder;",
+            HostState::Empty,
+        );
+        let text = jstr(&mut vm, "hello world");
+        let init = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/textclassifier/TextSelection$Request$Builder;",
+            "<init>",
+            "(Ljava/lang/CharSequence;II)V",
+            &[builder, text, V::I32(6), V::I32(11)],
+        );
+        assert!(matches!(init, Ok(Some(None))), "builder constructor absorbed");
+        let built = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/textclassifier/TextSelection$Request$Builder;",
+            "build",
+            "()Landroid/view/textclassifier/TextSelection$Request;",
+            &[builder],
+        );
+        let request = match built {
+            Ok(Some(Some(r @ V::Ref(_)))) => r,
+            other => panic!("build must answer the request object"),
+        };
+        let classifier = host(
+            &mut vm,
+            "Landroid/view/textclassifier/TextClassifier;",
+            HostState::Empty,
+        );
+        let suggested = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/textclassifier/TextClassifier;",
+            "suggestSelection",
+            "(Landroid/view/textclassifier/TextSelection$Request;)Landroid/view/textclassifier/TextSelection;",
+            &[classifier, request],
+        );
+        let selection = match suggested {
+            Ok(Some(Some(s @ V::Ref(_)))) => s,
+            other => panic!("suggestSelection must answer a TextSelection"),
+        };
+        let start = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/textclassifier/TextSelection;",
+            "getSelectionStartIndex",
+            "()I",
+            &[selection],
+        );
+        let end = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/textclassifier/TextSelection;",
+            "getSelectionEndIndex",
+            "()I",
+            &[selection],
+        );
+        assert!(
+            matches!(start, Ok(Some(Some(V::I32(6))))),
+            "start index echoes the committed 6"
+        );
+        assert!(
+            matches!(end, Ok(Some(Some(V::I32(11))))),
+            "end index echoes the committed 11"
         );
     }
 }

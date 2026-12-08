@@ -1,0 +1,10 @@
+countaway save/load chain FIXED end-to-end. Root cause: the annotation-mirror
+pre-fanout fallback in jdk/mod.rs intercepted every no-arg method on
+Host::Map-shaped receivers not starting with Ljava//Landroid/ — org.json
+JSONObject/JSONArray are exactly that shape, so length()=0 and toString()=null
+for EVERY org.json object in EVERY app. countaway serialized its backup config
+and event list through JSONObject.toString() -> empty string -> 0-byte
+countaways.json -> protected mode on next boot. Fix: exclude Lorg/json/ from
+the mirror fallback. Evidence: fresh save wrote 255 bytes of valid JSON
+(schemaVersion 8, full event record), restart renders the TestEvent card with
+icon/date/Today countdown badge. Regression test json_put_tostring_roundtrip_nested.

@@ -1,0 +1,4 @@
+tally multi-step real-click chain: Add first account -> currency flow ->
+New account sheet (colour picker grid with selection ring, Name field,
+Type chips Bank/Mobile wallet/Cash/Credit card — pixel-faithful material).
+Deep interactive verification of a WebView-rendered compose-app flow.

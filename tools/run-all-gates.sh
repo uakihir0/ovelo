@@ -34,6 +34,7 @@ run backspace bash tools/backspace-verify.sh
 run selection bash tools/sel-verify.sh
 run caret bash tools/caret-verify.sh
 run dpad bash tools/dpad-verify.sh
+run longpress bash tools/longpress-verify.sh
 run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
 run voicerecorder bash tools/voicerecorder-verify.sh
