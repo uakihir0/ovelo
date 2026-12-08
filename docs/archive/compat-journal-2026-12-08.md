@@ -17120,3 +17120,20 @@ trace its RecyclerView adapter attach + page fragment materialization
 (ViewPager2 uses FragmentStateAdapter — fragments again but through a
 different path than beginTransaction — check whether the fragment host
 lifecycle driver ever sees those transactions).
+
+### cont.585 — DECISIVE: vr uses ViewPager2, zero classic ViewPager refs
+Dex scan of the actual vr apk blob: `androidx/viewpager2` present,
+`androidx/viewpager/widget` ZERO refs. The cont.583 instantiateItem/
+populate zero-hits were measuring the wrong API — ViewPager2 is
+RecyclerView-backed and materializes pages through FragmentStateAdapter
+transactions. The real question becomes: do FragmentStateAdapter's
+fragment transactions ever execute? fragdbg saw only 2 headless Lr32
+transactions — the page fragments never transact. ViewPager2 attaches
+fragments when its inner RecyclerView creates/binds ViewHolders during
+layout — so either (a) the inner RecyclerView never lays out (measure
+cascade leaf — check whether androidx's inner RecyclerView class
+measures, NOT MyRecyclerView which is fossify commons' own), or (b) it
+lays out but the adapter never binds (adapter/fragment-manager host
+bridge leaf). Discriminator probe: methdbg on `onCreateViewHolder,
+onBindViewHolder,FragmentStateAdapter` — creation without binding = (b)-ish,
+neither = measure-side.
