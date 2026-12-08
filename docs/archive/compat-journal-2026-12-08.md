@@ -17702,3 +17702,28 @@ returns (pre-clamp) vs the spec — the skipcheck print already carries
 meash — compare first-pass values: if the FIRST measurement of a boot
 is already inflated before any re-measure could run, the inflation is
 endogenous to dex measure and all host-side suspects are excluded.
+
+### cont.612 — DECISIVE: the inflation is endogenous to dex measure — TabLayout under CORRECT AT_MOST-576 spec returns 576; all host machinery exonerated
+`builtin measure h2408 onMeasure=true meas=360x576 spec=40000168/80000240`:
+the TabLayout receives the CORRECT AT_MOST-576 spec, dex onMeasure runs
+to completion (onMeasure=true, no error), yet stores the full 576 instead
+of content height ~48. EVERY host-side mechanism is now exonerated by
+direct evidence (spec computation correct, clamp correct for inputs,
+re-measure irrelevant, re-drive irrelevant, convergence irrelevant).
+THE LEAF IS INSIDE THE DEX MEASURE MATH: it computes height from child
+measurements / text metrics — the primitives it reads must be returning
+wrong-but-non-erroring values (hypothesis (a) of cont.610 confirmed).
+For TabLayout specifically the height derives from tab content — TEXT
+measurement (Paint.getTextBounds / FontMetrics / Layout heights). The
+fossify text-measurement path is a documented fragile area (the
+text_height_floor fixups exist because dex measure chains break on
+text/span calls). NEXT concrete step — now finally a unit-testable
+target: measure what Paint/FontMetrics/getTextBounds return for a
+typical string in dexrt and compare against correct Android values —
+if font metrics are inflated/zero/mirrored, fix the primitive and the
+whole cascade heals. A failing-first dexrt test: measure text height
+of a single-line string — assert it approximates font size (e.g. 14-20px
+for 14sp), not 0 or huge. This also explains why K-9 and other apps
+render CORRECTLY: they may measure text through different primitives
+or their layouts don't depend on text-height-driven container math the
+way TabLayout/fossify content does.
