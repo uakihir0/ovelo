@@ -18680,3 +18680,62 @@ HitPathTracker / pointer-input node attach state across the typing-
 driven recomposition; specifically whether the post-typing composed
 field subtree is the SAME layout-node instance as pre-typing or a
 re-created subtree whose pointer-input nodes never attach.
+
+cont.705 — caret leaf: hit-dispatch degradation is global post-typing,
+not text-field-specific. Injection-synchronous dispatch confirmed:
+each touch injection spans its dex dispatch before returning (25-47
+trace lines between 'script touch' and 'touch returned' for healthy
+taps), so event processing is NOT starved/lagged at injection time.
+
+* Post-typing tap on the Back button (112,675): ZERO pointer dispatch
+  lines at all — the event goes nowhere (k9-back.log lines 327-330).
+* Post-typing tap on the Next button (330,675) after typing
+  test@example.com: no navigation, no detector machinery (k9-next2).
+* Post-typing mid-text taps: shallow dispatch only (12x
+  PointerInputModifierNode + 3x DragGestureNode, zero
+  SuspendingPointerInputModifierNodeImpl — healthy pre-typing field
+  taps show 36/6/3).
+* Visual: typed text + caret render correctly post-typing; layout
+  looks stable across pre/post; no overlays.
+
+Synthesis: drawing stays correct while hit-testing degrades — the
+hit-test path uses layout-node coordinates/structure that diverge
+from the drawn state after typing-driven recomposition. Consistent
+with the earlier caret-investigation finding that layout rebuilds
+only flush when a measure pass actually runs: if post-typing
+recomposition updates the draw tree without re-running measure/
+layout for the mutated subtree, hit-test walks stale or missing
+node positions. Next: probe LayoutNode measure/layout pass activity
+(measurePassDelegate / remeasure) across the typing window vs the
+pre-typing baseline, and check hit-test coordinate transforms
+post-typing vs the verified pre-typing chain (proxy = logical -
+(32,407); inner = proxy - (16,20)).
+
+cont.706 — SMOKING GUN: typing-window exception census (k9-ret3.log,
+OVELO_TRACE_THROW) shows 86 throws between typing start and the
+mid-tap: 70x ForgottenCoroutineScopeException ('The coroutine scope
+left the composition') + 16x PointerInputResetException ('Pointer
+input was reset' — thrown inside TapGestureDetectorKt.awaitFirstDown
+itself, i.e. the tap detector coroutine was suspended waiting when
+the reset cancellation killed it). Roughly one PointerInputReset per
+keystroke.
+
+The leaf mechanism is now: typing-driven recomposition RESETS the
+pointer-input modifier nodes (and forgets composition coroutine
+scopes) instead of reusing them. On real Android these nodes survive
+text-field value recompositions in place. Post-reset the node never
+re-attaches/re-registers into hit dispatch (cont.704 evidence: the
+SuspendingPointerInputModifierNodeImpl vanishes from the dispatch
+inventory), so no post-typing tap ever reaches the detector — the
+'never-resuming coroutine' shape of earlier probes was a downstream
+artifact of the node being gone, not a resume-path defect.
+
+Fix direction: why does recomposition detach/reset stable modifier
+nodes — composition group/slot identity instability in ovelo's dexrt
+primitive layer (identity equality/hash, slot table key comparisons,
+or spurious structural mismatch). This is the same compose-runtime
+instability at the root of multiple composition-write-path defects;
+the caret leaf is now firmly reduced to it. Open sub-question: does
+the detector coroutine restart after the reset and merely lose node
+registration, or is the whole node discarded — discriminates 'reset
+is spurious but restart fails' vs 'nodes are dropped'.
