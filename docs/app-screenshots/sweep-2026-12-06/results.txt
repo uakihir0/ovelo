@@ -1,0 +1,89 @@
+anupam.acrylic|FAIL-blank|reaches onResume but white screen; needs investigation
+app.simple.felicity|FAIL-crash|NPE null receiver getClass in MainActivity.onCreate; FragmentManagerViewModel iput NPE chain
+app.solyto|PASS|full login screen: logo, email/password, sign-in, passkey, create-account
+app.varlorg.unote|PASS|note editor with persisted content + bottom menu bar
+codes.swee.diceapp|PASS|Roll the Dice config UI renders
+com.bobek.compass|PASS|full compass dial with cardinal marks, degree readout, magnetic north
+com.bombfork.opensecretsanta|PASS|complete form UI: title, language select, how-it-works list
+com.dosse.clock31|FAIL-nowindow|window never appeared (ios home visible); check log
+com.dozingcatsoftware.dodge|PASS|game canvas renders (stars/sprites) + Welcome dialog with New Game/Free Play
+com.github.premnirmal.tickerwidget|PARTIAL|shell renders: Today Stocks header + bottom nav; content empty (needs network data?)
+com.github.yeriomin.smsscheduler|PARTIAL|Schedule-a-message title renders; content area blank
+com.gt610.lunadial|FAIL-blank|white window; needs investigation
+com.igormaznitsa.piratedice|PASS|custom compass-style dial renders with cardinal marks and needle
+com.kingalex.kingpong|PASS|CAMPAIGN menu full render: level select/custom/local/LAN buttons
+com.nic.roam|PASS|renders 0 + searching-for-GPS state (correct without GPS)
+com.page.bizzle|PASS|renders hello-bizzle text + page title (simple content app)
+com.tananaev.calculator|PARTIAL|only Calculator-Notification title; main calc UI missing
+com.tmendes.dadosd|PASS|full Portuguese dice UI: CPF field, description, Gerar-Dados/Sobre menu
+com.tomatodev.timerdroid|PASS|Running-timers/Favorites tabs render, correct empty state
+com.torchclient.game|PARTIAL|minecraft-style menu content renders but window size/placement odd
+com.trianguloy.clipboardeditor|PASS|correct empty-clipboard state + char count
+com.trianguloy.numericriddlegenerator|PASS|digit display + full Readme text render
+com.workingagenda.devinettes|PASS|full riddle list renders
+com.zoffcc.applications.cpuspy|PARTIAL|info text renders but layout degraded
+de.duenndns.gmdice|PASS|GameMaster Dice: instructions + Roll-it button render
+de.smasi.tickmate|PASS|correct no-tracks empty state + menu
+de.stefan_oltmann.kaesekaestchen|FAIL-blank|title only, content blank
+de.taymaerz.cubit|PARTIAL|solid dark-blue fill only; likely GL-dependent game
+de.tcrass.minos|PASS|full maze game renders
+dev.alcini.cprbeat|PASS|complete metronome UI: timer, compressions, START, BPM selectors
+dev.cosmoslab.boxbreathing|PASS|full breathing-exercise UI: card, sliders, controls
+dev.scarf.gc|PARTIAL|mostly blank, small input field only
+dk.dustytales.sixshooter|PASS|western UI with revolver graphic + Spin button
+dubrowgn.microtimer|PASS|timer display + preset buttons render
+dudeofx.eval|PASS|help/reference text renders
+eth.matteljay.mastermindy|PASS|colorful peg board renders
+eu.veldsoft.colors.overflow|PASS|color grid game board renders
+eu.veldsoft.complica4|PASS|book/text content renders
+eu.veldsoft.hungarian.rings|PARTIAL|menu with bitmap graphics renders (Brainstonz/Play-Now) — possibly stuck at menu
+eu.veldsoft.ithaka.board.game|PARTIAL|splash logo only after 33s — veldsoft splash-chain suspect
+eu.veldsoft.politrics|PARTIAL|splash only after 33s — same veldsoft pattern
+eu.veldsoft.svarka.odds.calculator|PARTIAL|splash image only after 33s — same pattern
+eu.veldsoft.tri.peaks|PARTIAL|splash only after 33s — veldsoft pattern (but poker proves chain can complete — may need longer)
+eu.veldsoft.vitosha.poker.odds|PASS|complete form: hand inputs, players/iterations, Calculate/Stop/Clear, menu
+exe.bbllw8.anemo|FAIL-blank|white window
+fr.bellev.stdatmosphere|PARTIAL|title + input label render; form fields missing
+hpl.apps.android.math|PASS|full function calculator: keypad, f(x) buttons, bottom tabs
+im.vector.app|FAIL-blank|Element/Matrix client — white at 33s (heavy app, may need longer)
+io.github.buildsbyben.shoppinglistcalc|PASS|shopping list with totals, item rows, qty controls
+io.github.jeffin_v.apiflow|PASS|complete API-tester UI: request builder, headers, response sections
+io.github.lydavid.musicsearch|PASS|full MusicBrainz UI: search, recent searches with persisted data, bottom nav
+io.github.probecat.airplanescheduler|PASS|correct Shizuku-missing state + empty schedule list
+io.github.ronynn.karui|PARTIAL|stuck at INITIALIZING-RONYNN-OS
+io.github.u_20240816.trovepass|PASS|password manager UI + WebCrypto keychain prompt integration renders
+io.github.ukpratik.lanternsudoku|PASS|full sudoku UI: difficulty levels, Play/Stats (macOS keychain prompt overlays — host permission flow)
+io.github.xtratter.cathunt|PARTIAL|dark UI behind keychain prompt; game content unclear
+io.github.zk_haunt.twistcubee|PASS|3D cube puzzle renders with multicolor cube + menu buttons
+NOTE keychain-pattern: macOS host keychain prompt for 'ovelo WebCrypto Master Key' blocks unattended apps — needs auto-allow or file-based fallback
+krasilnikov.alexey.cryptopass|PARTIAL|secret UI renders behind keychain prompt
+live.fourthepeople.keeply|PARTIAL|blank behind keychain prompt
+me.lecaro.breakout|PASS|breakout game: brick rows, paddle, press-and-hold prompt
+me.zakharenka.sudoku|PASS|full sudoku grid + keypad + Undo/Erase/Notes/Hint controls
+net.basov.lws.fdroid|PASS|web server config UI renders (behind keychain prompt)
+net.sourceforge.solitaire_cg|PASS|card table renders (confirmed)
+omegacentauri.mobi.simplestopwatch|PASS|large digit display + Start/Reset controls
+org.debian.eugen.headingcalculator|PASS|keypad + WD/WS/TC fields render
+org.ghostrain|PASS|live-wallpaper settings + matrix-rain preview render
+NOTE: keychain dialog is a REAL macOS login-keychain password prompt persisting across captures — overlays content in many shots; PARTIAL classifications near it are suspect. Needs password entry + Always Allow once per build, or Deny.
+org.joinmastodon.android|PASS|mascot splash artwork renders fully
+org.jpi59.ethiccompass|PASS|compass dial + settings (checkboxes, language) render
+org.jpl59.ethicnotes|PASS|note list with persisted content (seen during keychain dismissal)
+org.mozilla.fennec_fdroid|PARTIAL|blank at 33s — heavy browser, retry with 60s+ before judging
+org.olgsoft.apipepanic|PASS|complete game menu: welcome, difficulty, battle mode, options
+org.rayg.streaktracker|PARTIAL|minimal Tap-me content only
+org.secuso.privacyfriendlybattleship|PASS|welcome onboarding renders
+org.secuso.privacyfriendlydame|PASS|opponent choice + New Game/Continue
+org.secuso.privacyfriendlyfoodtracker|PASS|welcome + full description
+org.secuso.privacyfriendlyintervaltimer|PASS|welcome + description
+org.secuso.privacyfriendlyludo|PASS|welcome + piece graphic
+org.secuso.privacyfriendlyminesweeper|PASS|difficulty + New Game/Continue
+org.tengel.timescale|PASS|full geological timescale table renders (confirmed)
+org.totschnig.myexpenses|FAIL-blank|expense manager blank at 33s — big-app candidate for investigation
+org.vi_server.red_screen|PASS|solid red fullscreen IS correct dead-pixel-test behavior
+org.wikipedia|PARTIAL|tabs + card render; bottom nav solid-blue band broken (icons/labels missing)
+org.yuttadhammo.BodhiTimer|PASS|timer digits + controls render (confirmed)
+ru.henridellal.fsassist|PASS|scan/sort UI renders
+ru.henridellal.patolli|PASS|game menu renders (one/two players, settings)
+us.spotco.extirpater|PASS|storage-erasure UI renders
+zatrit.skinbread|PARTIAL|partial content; list rows incomplete

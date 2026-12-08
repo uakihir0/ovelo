@@ -1451,16 +1451,35 @@ impl GuestUi {
                     Some(V::I32(v)) => *v,
                     _ => return Err(crate::err("guest.arg.type")),
                 };
+                // AOSP short-circuit: re-asserting unchanged visibility
+                // must not invalidate — dex code defensively re-asserts
+                // visibility each measure pass, feeding an
+                // invalidate-measure loop (view.rs arm semantics). The
+                // skip is only sound when the HOST side already agrees —
+                // VM-internal writers (update_adapter_empty_state) set
+                // P_VIS directly without reaching ui.views, so comparing
+                // P_VIS alone would strand the host view in a stale
+                // visibility state forever.
+                let rc = ui.views.get(&this).cloned();
+                let host_agrees = rc
+                    .as_ref()
+                    .map(|rc| rc.borrow().view().visibility == vis)
+                    .unwrap_or(false);
+                let unchanged = ovelo_dexrt::pseudo_get(vm, this, ovelo_dexrt::P_VIS)
+                    == Some(V::I32(vis))
+                    && host_agrees;
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
-                let hit = ui.views.contains_key(&this);
                 if std::env::var_os("OVELO_VISDBG").is_some() {
                     let cls = vm.dbg_class_of(this);
+                    let hit = rc.is_some();
                     eprintln!("[visdbg] fw-override h{this} {cls} vis={vis} uiviews_hit={hit}");
                 }
-                if let Some(rc) = ui.views.get(&this).cloned() {
-                    let mut g = rc.borrow_mut();
-                    g.view_mut().visibility = vis;
-                    g.view_mut().invalidate();
+                if !unchanged {
+                    if let Some(rc) = rc {
+                        let mut g = rc.borrow_mut();
+                        g.view_mut().visibility = vis;
+                        g.view_mut().invalidate();
+                    }
                 }
                 Ok(None)
             });
@@ -2202,6 +2221,21 @@ impl GuestUi {
                 let v = g.view_mut();
                 if v.background != color {
                     v.background = color;
+                    v.invalidate();
+                }
+            }
+            // Visibility sync: VM-internal writers
+            // (update_adapter_empty_state, inflation-time attrs, the
+            // view.rs arm for unregistered classes) set P_VIS without
+            // reaching ui.views, and the host compositor skips views by
+            // its own visibility field — the two diverge until some
+            // later bridged setVisibility happens to repair it. The dex
+            // state is authoritative; converge the host side here.
+            if let Some(V::I32(vis)) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_VIS) {
+                let mut g = rc.borrow_mut();
+                let v = g.view_mut();
+                if v.visibility != vis {
+                    v.visibility = vis;
                     v.invalidate();
                 }
             }

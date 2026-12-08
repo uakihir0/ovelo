@@ -2586,7 +2586,7 @@ fn call_native_offloadable(
             if crate::dbg_flag("OVELO_NCALL") {
                 static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if n % 200 == 0 {
+                if n.is_multiple_of(200) {
                     eprintln!("[ncall] offload {addr:#x} wait-cycle {n}");
                 }
             }

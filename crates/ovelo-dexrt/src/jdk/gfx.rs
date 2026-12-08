@@ -175,7 +175,7 @@ fn canvas_mat_pop(vm: &mut Vm, h: u32) {
         let tail = vals.split_off(vals.len() - 6);
         let mut m = [0.0; 6];
         for (k, v) in tail.iter().enumerate() {
-            m[k] = f64v(*v) as f32;
+            m[k] = super::flt_bits(*v);
         }
         mat_write(vm, h, m);
         let ah = vm.heap.alloc(Obj::Array {
@@ -2305,7 +2305,8 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            let mut len = text.chars().count() as i32;
+            // Paint.breakText counts UTF-16 units like every text API.
+            let mut len = ovelo_dex::utf16_units(&text).len() as i32;
             // char[] overload: explicit count at args[3].
             if len == 0 {
                 if let Some(V::I32(c)) = args.get(3) {
@@ -2322,11 +2323,39 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 })
                 .unwrap_or(f32::MAX);
             let per = size * 0.55;
-            let count = if per > 0.0 {
+            let mut count = if per > 0.0 {
                 ((maxw / per).floor() as i32).clamp(0, len)
             } else {
                 len
             };
+            // Never return a break inside a surrogate pair — the guest
+            // slices at the returned index and a split yields malformed
+            // text. Units are UTF-16; a low surrogate at the boundary
+            // means the pair started one unit earlier.
+            let total_units = ovelo_dex::utf16_units(&text).len();
+            if count > 0 && (count as usize) < total_units {
+                // measureForwards=false measures from the end: the span
+                // boundary sits at len-count, not count.
+                // The String overload passes measureForwards as the
+                // boolean at args[2] followed by the float maxWidth; the
+                // char[] overloads have no direction flag (always forward).
+                let forwards = match (args.get(2), args.get(3)) {
+                    (Some(&V::I32(b)), Some(V::F32(_))) => b != 0,
+                    _ => true,
+                };
+                if forwards {
+                    let at_boundary = ovelo_dex::utf16_units(&text).get(count as usize).copied().unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_boundary) {
+                        count -= 1;
+                    }
+                } else {
+                    let start = total_units - count as usize;
+                    let at_start = ovelo_dex::utf16_units(&text).get(start as usize).copied().unwrap_or(0);
+                    if (0xDC00..0xE000).contains(&at_start) {
+                        count -= 1;
+                    }
+                }
+            }
             // Optional trailing float[] receives the measured width.
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
@@ -2357,17 +2386,29 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => None,
                 })
                 .collect();
+            // start/offset arrive in Java string semantics — UTF-16 code
+            // units. Walking them as scalar positions mis-measures any
+            // span containing non-BMP text (compose emoji runs collapsed
+            // or over-wide). Include a char when its first unit falls
+            // inside [start, offset): the closest representable
+            // approximation of Java's unit-granular substring.
             let start = ints.first().copied().unwrap_or(0).max(0) as usize;
             let offset = ints
                 .last()
                 .copied()
                 .map(|o| o.max(0) as usize)
-                .unwrap_or_else(|| text.chars().count());
-            let span: String = text
-                .chars()
-                .skip(start)
-                .take(offset.saturating_sub(start))
-                .collect();
+                .unwrap_or_else(|| ovelo_dex::utf16_units(&text).len());
+            let mut units = 0usize;
+            let mut span = String::new();
+            for ch in text.chars() {
+                if units >= offset {
+                    break;
+                }
+                if units >= start {
+                    span.push(ch);
+                }
+                units += ovelo_dex::char_unit_len(ch);
+            }
             let w = measure_text(&span, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
@@ -2385,12 +2426,57 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            let n = text.chars().count() as i32;
+            // Range overloads pass (start,end)/(index,count) as the
+            // leading ints — the measured span AND the return count
+            // cover only that range; the caller's array is sized for
+            // it, so filling past the span throws out-of-bounds in
+            // the guest. Indices are UTF-16 units per Java semantics.
+            let ints: Vec<i32> = args
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .collect();
+            let total_units = ovelo_dex::utf16_units(&text).len();
+            // char[] overloads take (index,count); String/CharSequence
+            // overloads take (start,end) — distinguishable by the text
+            // argument's shape.
+            let is_array_form = matches!(args.get(1), Some(V::Ref(ah)) if matches!(vm.heap.get(*ah), Some(Obj::Array { .. })));
+            let (lo, hi) = if ints.len() >= 2 {
+                let a = ints[0].max(0) as usize;
+                let b = ints[1].max(0) as usize;
+                let end = if is_array_form { a + b } else { b };
+                (a.min(total_units), end.min(total_units))
+            } else {
+                (0, total_units)
+            };
+            // Java semantics: the widths array is indexed by UTF-16
+            // code unit — a non-BMP char occupies two entries, its
+            // advance on the lead unit and zero on the trail unit.
+            let n = hi.saturating_sub(lo) as i32;
             if let Some(V::Ref(mh)) = args.last() {
                 if *mh != 0 {
-                    for (i, ch) in text.chars().enumerate() {
-                        let w = measure_text(&ch.to_string(), size);
-                        let _ = vm.aput(*mh, i as i32, V::F32(w));
+                    // Write positions are unit offsets relative to the
+                    // span start — NOT a running counter. When `lo`
+                    // splits a surrogate pair the span's first unit is
+                    // a lone trail half (unwritten, effectively zero
+                    // width) and every following char must still land
+                    // on its true unit offset.
+                    let mut units = 0usize;
+                    for ch in text.chars() {
+                        if units >= hi {
+                            break;
+                        }
+                        if units >= lo {
+                            let w = measure_text(&ch.to_string(), size);
+                            let u = (units - lo) as i32;
+                            let _ = vm.aput(*mh, u, V::F32(w));
+                            if ovelo_dex::char_unit_len(ch) == 2 {
+                                let _ = vm.aput(*mh, u + 1, V::F32(0.0));
+                            }
+                        }
+                        units += ovelo_dex::char_unit_len(ch);
                     }
                 }
             }
@@ -3004,7 +3090,7 @@ fn mat_farr(vm: &Vm, v: &V, off: usize, n: usize) -> Vec<f32> {
     match v {
         V::Ref(h) => match vm.heap.get(*h) {
             Some(Obj::Array { data, .. }) => (0..n)
-                .map(|k| data.get(off + k).map(|v| f64v(*v) as f32).unwrap_or(0.0))
+                .map(|k| data.get(off + k).map(|v| super::flt_bits(*v)).unwrap_or(0.0))
                 .collect(),
             _ => vec![0.0; n],
         },
@@ -3033,7 +3119,7 @@ fn mat_rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
             .map(|g| vm.canon_field(g))?;
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) => {
-                fields.get(&f).map(|v| f64v(*v) as f32)
+                fields.get(&f).map(|v| super::flt_bits(*v))
             }
             _ => None,
         }

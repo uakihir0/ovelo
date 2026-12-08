@@ -1031,8 +1031,7 @@ pub(crate) fn call(
             // Pool policy configuration — the host executor has no
             // queue bounds, so rejection never triggers; the handler
             // only matters for saturation policy guests can't observe.
-            "setRejectedExecutionHandler" | "setThreadFactory" | "setCorePoolSize"
-            | "setMaximumPoolSize" | "setKeepAliveTime" | "allowCoreThreadTimeOut" => Some(None),
+            "setRejectedExecutionHandler" | "setThreadFactory" => Some(None),
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {
                     Some(Some(V::Ref(0)))
@@ -1580,8 +1579,8 @@ pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
     if a.is_ascii() && b.is_ascii() {
         return a.cmp(b) as i32;
     }
-    let x: Vec<u16> = a.encode_utf16().collect();
-    let y: Vec<u16> = b.encode_utf16().collect();
+    let x: Vec<u16> = ovelo_dex::utf16_units(a);
+    let y: Vec<u16> = ovelo_dex::utf16_units(b);
     x.cmp(&y) as i32
 }
 
@@ -4690,10 +4689,10 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             // Constant true made every slice-equality probe answer
             // "equal" — range-copy comparisons and array equality
             // helpers misbehaved silently. Element-wise comparison.
-            let data_of = |v: V, vm: &crate::Vm| -> Option<Vec<V>> {
+            let data_of = |v: V, vm: &crate::Vm| -> Option<(String, Vec<V>)> {
                 match v {
                     V::Ref(h) => match vm.heap.get(h) {
-                        Some(Obj::Array { data, .. }) => Some(data.clone()),
+                        Some(Obj::Array { elem, data }) => Some((elem.clone(), data.clone())),
                         _ => None,
                     },
                     _ => None,
@@ -4702,11 +4701,19 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             let a = data_of(args.first().copied().unwrap_or(V::Ref(0)), vm);
             let b = data_of(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
             let eq = match (a, b) {
-                (Some(a), Some(b)) if a.len() == b.len() => {
+                (Some((ea, a)), Some((eb, b))) if a.len() == b.len() => {
+                    // Byte arrays canonicalize signed-byte semantics:
+                    // producers disagree on stored width (sign-extended
+                    // vs zero-masked), so compare the low byte's signed
+                    // value — matches the aget-byte read normalization.
+                    let bytes = ea == "B" && eb == "B";
                     let mut same = true;
                     for i in 0..a.len() {
                         let (x, y) = (a[i], b[i]);
                         let c = match (x, y) {
+                            (V::I32(xv), V::I32(yv)) if bytes => {
+                                (xv as i8) as i32 != (yv as i8) as i32
+                            }
                             (V::I32(_), V::I32(_)) | (V::I64(_), V::I64(_)) => x != y,
                             _ => natural_cmp(vm, x, y) != 0,
                         };
@@ -4870,8 +4877,9 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 if let Some(hit) = memo.lock().unwrap().get(&h) {
                     return V::I32(*hit);
                 }
-                let hv = t.encode_utf16()
-                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32));
+                let hv = ovelo_dex::utf16_units(t)
+                    .iter()
+                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(*c as i32));
                 let mut guard = memo.lock().unwrap();
                 if guard.len() > 65536 {
                     guard.clear();
@@ -4951,7 +4959,7 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
             let sa = s(vm, x);
             let sb = s(vm, y);
             match (sa, sb) {
-                (Some(pa), Some(pb)) => pa.encode_utf16().cmp(pb.encode_utf16()) as i32,
+                (Some(pa), Some(pb)) => ovelo_dex::utf16_units(&pa).iter().cmp(ovelo_dex::utf16_units(&pb).iter()) as i32,
                 _ => {
                     // Guest objects with a real `compareTo` (okio
                     // ByteString, HttpUrl, …) must order by it —

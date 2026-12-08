@@ -211,7 +211,7 @@ fn writer_write_units(vm: &mut Vm, h: u32, units: &[u16]) {
 }
 
 fn writer_write_str(vm: &mut Vm, h: u32, text: &str) {
-    let units: Vec<u16> = text.encode_utf16().collect();
+    let units: Vec<u16> = ovelo_dex::utf16_units(text);
     writer_write_units(vm, h, &units);
 }
 
@@ -234,7 +234,7 @@ fn escape_json_units(text: &str) -> Vec<u16> {
         }
     }
     out.push('"');
-    out.encode_utf16().collect()
+    ovelo_dex::utf16_units(&out)
 }
 
 fn register_writer(vm: &mut Vm) {
@@ -367,6 +367,12 @@ fn lexer_scan_index(vm: &mut Vm, h: u32, start: i32, needle: Option<i32>, whites
     }
 }
 
+
+fn invoke_lexer_dex(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) -> Option<V> {
+    let midx = vm.find_method_by_sig(LEXER, name, params).ok().flatten()?;
+    vm.invoke_no_host(midx, args, crate::InvokeKind::Virtual).ok().flatten()
+}
+
 fn lexer_pos(vm: &Vm, h: u32) -> i32 {
     field(vm, h, ALEXER, "currentPosition")
         .map(i32v)
@@ -381,131 +387,92 @@ fn set_lexer_pos(vm: &mut Vm, h: u32, pos: i32) {
 /// by a quote-terminated, escape-free key inside the current chunk.
 /// Anything else restores the entry position and re-enters the dex
 /// implementation (which owns chunked input and escape handling).
-fn call_int(vm: &mut Vm, h: u32, name: &str, args: &[V]) -> Option<i32> {
-    match vm.call_virtual(h, name, args) {
-        Ok(Some(v)) => Some(i32v(v)),
-        _ => None,
-    }
-}
-
-fn invoke_lexer_exact(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) -> bool {
-    let Some(midx) = vm.find_method_by_sig(LEXER, name, params).ok().flatten() else {
-        return false;
-    };
-    vm.invoke_no_host(midx, args, crate::InvokeKind::Virtual)
-        .is_ok()
-}
-
 /// Full consumeKeyString state machine, with the character scanning loop
 /// in Rust and escape/refill primitives delegated to the dex lexer. The
 /// dex fast path only scans one chunk; long localized descriptions in
 /// F-Droid routinely cross chunks, so falling back for them re-scans the
 /// whole string one interpreted character at a time.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
-    let h = this(args);
-    if !invoke_lexer_exact(vm, "consumeNextToken", &["C"], vec![V::Ref(h), V::I32(34)]) {
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 || n.is_multiple_of(500) {
+            eprintln!("ksertrace stream-key n={}", n);
+        }
+    }
+    // OVELO_KSER_NOKEY bisects the entry.json corruption: delegates key
+    // consumption to the dex implementation while keeping the other fast
+    // paths — the failure signature (a lost field mid-document) points at
+    // either key consumption or value-string scanning, not both.
+    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     }
-    let start = lexer_pos(vm, h);
+    let h = this(args);
+    // Peek-driven fast path: scan the current window WITHOUT touching
+    // lexer state. Only a quote-delimited, escape-free key fully inside
+    // the window qualifies — anything else delegates to the dex
+    // implementation with pristine state. The previous implementation
+    // consumed the opening quote first and reimplemented the
+    // escape/refill scanner in Rust; keys spanning refill boundaries
+    // (entry.json arrives in small gzip chunks, so refills are constant)
+    // corrupted positions and dropped class fields deterministically.
+    let entry = lexer_pos(vm, h);
+    let simple = (|| {
+        let source = lexer_source(vm, h)?;
+        let len = seq_len(vm, source);
+        let mut pos = entry;
+        // skip whitespace inside the window
+        while pos >= 0 && pos < len {
+            match seq_char(vm, source, pos).map(i32v).unwrap_or(0) {
+                32 | 10 | 13 | 9 => pos += 1,
+                _ => break,
+            }
+        }
+        if pos < 0 || pos >= len {
+            return None;
+        }
+        // opening quote
+        if seq_char(vm, source, pos).map(i32v).unwrap_or(0) != 34 {
+            return None;
+        }
+        let key_start = pos + 1;
+        let mut scan = key_start;
+        while scan >= 0 && scan < len {
+            match seq_char(vm, source, scan).map(i32v).unwrap_or(0) {
+                34 => return Some((key_start, scan)),
+                92 => return None, // escape — dex owns the state machine
+                _ => scan += 1,
+            }
+        }
+        None
+    })();
+    let Some((key_start, key_end)) = simple else {
+        return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
+    };
+    // Atomic commit: the peek validated whitespace + both quotes inside
+    // the window, and nothing has touched lexer state since — setting the
+    // cursor past the closing quote IS the whole consumption. The former
+    // design routed through dex consumeNextToken first, which could refill
+    // (compacting the window) mid-consumption; the post-check then
+    // "delegated" to dex with the cursor already inside the key, corrupting
+    // the stream deterministically at refill boundaries.
     let Some(source) = lexer_source(vm, h) else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
-    let len = seq_len(vm, source);
-    let mut closing = -1;
-    let mut escaped = false;
-    let mut pos = start;
-    while pos >= 0 && pos < len {
-        match seq_char(vm, source, pos).map(i32v).unwrap_or(0) {
-            34 => {
-                closing = pos;
-                break;
-            }
-            92 => escaped = true,
-            _ => {}
-        }
-        pos += 1;
-    }
-
-    let (string_start, mut current) = if closing >= 0 && !escaped {
-        let out = seq_substring(vm, source, start, closing);
-        set_lexer_pos(vm, h, closing + 1);
-        return out;
-    } else if closing >= 0 {
-        // An escaped quote may be the first quote in the chunk. The
-        // general scanner decides whether it really terminates.
-        (start, start)
-    } else {
-        // No closing quote in this chunk. prefetchOrEof compacts and
-        // resets positions; the general scanner continues from the new
-        // buffer position just like the dex implementation.
-        match call_int(vm, h, "prefetchOrEof", &[V::I32(start)]) {
-            Some(next) if next >= 0 => (lexer_pos(vm, h), next),
-            _ => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
-        }
-    };
-
-    // consumeString(source, string_start, current): scan until the real
-    // closing quote, copying chunk prefixes/escaped sections into the
-    // lexer's escapedString only when needed.
-    let mut last = string_start;
-    let mut used_append = closing >= 0 && escaped;
-    loop {
-        let Some(source) = lexer_source(vm, h) else {
-            return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-        };
-        let len = seq_len(vm, source);
-        if current < 0 || current >= len {
-            return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-        }
-        let ch = seq_char(vm, source, current).map(i32v).unwrap_or(0);
-        if ch == 34 {
-            let out = if used_append {
-                match vm.call_virtual(h, "decodedString", &[V::I32(last), V::I32(current)]) {
-                    Ok(Some(v)) => v,
-                    _ => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
+    let out = seq_substring(vm, source, key_start, key_end);
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 70 {
+            if let V::Ref(r) = out {
+                if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
+                    eprintln!("ksertrace streamkey n={} start={} end={} key=<{}>", n, key_start, key_end, t);
                 }
-            } else {
-                seq_substring(vm, source, last, current)
-            };
-            set_lexer_pos(vm, h, current + 1);
-            return out;
-        }
-        if ch == 92 {
-            used_append = true;
-            let Some(after_escape) =
-                call_int(vm, h, "appendEscape", &[V::I32(last), V::I32(current)])
-            else {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            };
-            let Some(next) = call_int(vm, h, "prefetchOrEof", &[V::I32(after_escape)]) else {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            };
-            if next < 0 {
-                return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-            }
-            current = next;
-            last = current;
-        } else {
-            current += 1;
-            if current >= len {
-                used_append = true;
-                if vm
-                    .call_virtual(h, "appendRange", &[V::I32(last), V::I32(current)])
-                    .is_err()
-                {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                }
-                let Some(next) = call_int(vm, h, "prefetchOrEof", &[V::I32(current)]) else {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                };
-                if next < 0 {
-                    return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
-                }
-                current = next;
-                last = current;
             }
         }
     }
+    set_lexer_pos(vm, h, key_end + 1);
+    out
 }
 
 fn consume_key_string_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
@@ -532,6 +499,9 @@ fn register_lexer(vm: &mut Vm) {
         "indexOf",
         "(CI)I",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOIDX").is_some() {
+                return Ok(invoke_lexer_dex(vm, "indexOf", &["C", "I"], a.to_vec()));
+            }
             let h = this(a);
             let needle = a.get(1).copied().map(i32v).unwrap_or(0);
             let start = a.get(2).copied().map(i32v).unwrap_or(0);
@@ -549,6 +519,9 @@ fn register_lexer(vm: &mut Vm) {
         "substring",
         "(II)Ljava/lang/String;",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if std::env::var_os("OVELO_KSER_NOSUB").is_some() {
+                return Ok(invoke_lexer_dex(vm, "substring", &["I", "I"], a.to_vec()));
+            }
             let h = this(a);
             let start = a.get(1).copied().map(i32v).unwrap_or(0);
             let end = a.get(2).copied().map(i32v).unwrap_or(0);
@@ -585,11 +558,11 @@ fn byte_for_java(text: &str, start_byte: usize, start_java: i32, target: i32) ->
         return None;
     }
     let mut java = start_java;
-    for (off, _ch) in text.get(start_byte..)?.char_indices() {
+    for (off, ch) in text.get(start_byte..)?.char_indices() {
         if java == target {
             return Some(start_byte + off);
         }
-        java = java.checked_add(1)?;
+        java = java.checked_add(ovelo_dex::char_unit_len(ch) as i32)?;
         if java > target {
             return None;
         }
@@ -640,7 +613,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
         match ch {
             '"' => {
                 if escaped {
-                    units.extend(text[start_byte + segment_start..start_byte + off].encode_utf16());
+                    units.extend(ovelo_dex::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 }
                 return Some(ScannedString {
                     end_java: java + 1,
@@ -652,9 +625,9 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
             }
             '\\' => {
                 escaped = true;
-                units.extend(text[start_byte + segment_start..start_byte + off].encode_utf16());
+                units.extend(ovelo_dex::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 let (eoff, esc) = chars.next()?;
-                let mut used = 1 + esc.len_utf16() as i32;
+                let mut used = 1 + ovelo_dex::char_unit_len(esc) as i32;
                 let mut next_byte = start_byte + eoff + esc.len_utf8();
                 match esc {
                     '"' => units.push(34),
@@ -669,7 +642,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
                         let mut value = 0u16;
                         for _ in 0..4 {
                             let (doff, digit) = chars.next()?;
-                            used += digit.len_utf16() as i32;
+                            used += ovelo_dex::char_unit_len(digit) as i32;
                             next_byte = start_byte + doff + digit.len_utf8();
                             value = (value << 4) | digit.to_digit(16)? as u16;
                         }
@@ -680,9 +653,9 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
                 java += used;
                 segment_start = next_byte - start_byte;
             }
-            // Runtime strings index Unicode scalar values (see String.length/charAt),
-            // not UTF-16 units.
-            _ => java += 1,
+            // Java string positions are UTF-16 code units (matching
+            // String.length/charAt) — a non-BMP scalar advances two units.
+            _ => java += ovelo_dex::char_unit_len(ch) as i32,
         }
     }
     None
@@ -727,6 +700,16 @@ fn string_lexer_dex_or_throw(
 }
 
 fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        static N2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 || n.is_multiple_of(500) {
+            eprintln!("ksertrace string-key n={}", n);
+        }
+    }
+    if std::env::var_os("OVELO_KSER_NOKEY").is_some() {
+        return None;
+    }
     let h = this(args);
     if !is_exact_string_lexer(vm, h) {
         return None;
@@ -751,6 +734,16 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
             .map(|s| jdynstr(vm, &s))
             .unwrap_or(V::Ref(0))
     };
+    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+        if let V::Ref(r) = out {
+            if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
+                eprintln!(
+                    "ksertrace skey entry={} end_java={} end_byte={} key=<{}>",
+                    entry, scan.end_java, scan.end_byte, t
+                );
+            }
+        }
+    }
     mark_slexer_pos(vm, h, scan.end_java, scan.end_byte);
     Some(out)
 }
@@ -906,6 +899,13 @@ fn register_ranges(vm: &mut Vm) {
 }
 
 pub(crate) fn register(vm: &mut Vm) {
+    // OVELO_NO_KSER disables the lexer/serializer fast paths — the
+    // chunk-refill boundary handling is suspect in the F-Droid entry.json
+    // parse failure (diff-entry field loss mid-document), and the pure
+    // dex implementation is the control group.
+    if std::env::var_os("OVELO_NO_KSER").is_some() {
+        return;
+    }
     register_kotlin_random(vm);
     register_ranges(vm);
     register_seq(vm);

@@ -16,6 +16,9 @@ use crate::{Rt, Vm};
 pub(crate) const P_GLES_RENDERER: u64 = 0xFFFD_FE10;
 /// pseudo key on the GLSurfaceView: the shared GL10 object handle.
 const P_GLES_GL: u64 = 0xFFFD_FE11;
+/// Pseudo-field: the GLES client version a context was created with
+/// (EGL_CONTEXT_CLIENT_VERSION), answered by eglQueryContext.
+const P_EGL_CLIENT_VER: u64 = 0xFFFD_FE12;
 /// pseudo keys on the GL object pinning the current vertex/color
 /// buffers — GC only traces `Obj` fields, so `GlState`'s raw handles
 /// would not keep the buffers alive across collections.
@@ -38,6 +41,7 @@ const GL_COLOR_ARRAY: i32 = 0x8076;
 /// Surface size learned at `eglCreateWindowSurface` (from the
 /// holder's owning view frame, else a phone-sized default).
 static EGL_SURF: Mutex<(i32, i32)> = Mutex::new((0, 0));
+static EGL_CLIENT_VER: Mutex<i32> = Mutex::new(2);
 /// Pixels read back at `eglSwapBuffers` — picked up by
 /// `guest_draw_ops` on the surface's view each present frame.
 static SWAP_FRAME: Mutex<Option<(Vec<u8>, u32, u32)>> = Mutex::new(None);
@@ -917,7 +921,95 @@ pub(crate) fn call(
                 put_ints(vm, num_at, &[1]);
                 Some(V::I32(1))
             }
-            "eglCreateContext" => obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;"),
+            "eglCreateContext" => {
+                // Remember the requested client version (attrib
+                // EGL_CONTEXT_CLIENT_VERSION=0x3098) so eglQueryContext
+                // can answer truthfully — KorGE probes the context for
+                // its GLES version and rendered garbage when the query
+                // fell through unimplemented (read as version 0).
+                // Two calling shapes: EGL10 interface (this, dpy, cfg,
+                // share, attribs[]) vs EGL14 static (dpy, cfg, share,
+                // attribs[], offset) — the trailing I32 offset slot
+                // discriminates, same as eglQueryContext.
+                let (arr_at, off_at) = if args.len() >= 5
+                    && matches!(args.get(4), Some(V::I32(_)))
+                {
+                    (3usize, Some(4usize))
+                } else {
+                    (4usize, None)
+                };
+                let mut ver = 1;
+                if let Some(V::Ref(ah)) = args.get(arr_at).copied() {
+                    if ah != 0 {
+                        let base = off_at
+                            .and_then(|o| args.get(o))
+                            .map(|v| i32v(*v))
+                            .unwrap_or(0)
+                            .max(0) as usize;
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            let mut k = base;
+                            while k + 1 < data.len() {
+                                let attr = i32v(data[k]);
+                                if attr == 0x3038 {
+                                    break; // EGL_NONE terminator
+                                }
+                                if attr == 0x3098 {
+                                    ver = i32v(data[k + 1]);
+                                    break;
+                                }
+                                k += 2;
+                            }
+                        }
+                    }
+                }
+                let ctx = obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;");
+                // Per-context version: mixed-version apps must not see
+                // one context's version when querying another.
+                if let Some(V::Ref(ch)) = ctx {
+                    pseudo_set(vm, ch, P_EGL_CLIENT_VER, V::I32(ver));
+                }
+                ctx
+            }
+            "eglQueryContext" => {
+                // Two calling shapes reach here: the EGL10 interface
+                // (this, dpy, ctx, attribute, value[]) and EGL14's static
+                // (dpy, ctx, attribute, value[], offset) — discriminate
+                // on the trailing offset slot, answer the client version
+                // recorded at eglCreateContext time (0x3098).
+                let (attr_at, val_at, off_at) = if args.len() >= 5
+                    && matches!(args.get(4), Some(V::I32(_)))
+                {
+                    (2usize, 3usize, Some(4usize))
+                } else {
+                    (3usize, 4usize, None)
+                };
+                let attr = args.get(attr_at).map(|v| i32v(*v)).unwrap_or(0);
+                if attr == 0x3098 {
+                    let ctx_h = match args.get(if off_at.is_some() { 1 } else { 2 }) {
+                        Some(V::Ref(ch)) => Some(*ch),
+                        _ => None,
+                    };
+                    let ver = ctx_h
+                        .and_then(|ch| pseudo_get(vm, ch, P_EGL_CLIENT_VER))
+                        .map(i32v)
+                        .unwrap_or_else(|| *EGL_CLIENT_VER.lock().unwrap());
+                    if let Some(V::Ref(ah)) = args.get(val_at).copied() {
+                        if ah != 0 {
+                            let off = off_at
+                                .and_then(|o| args.get(o))
+                                .map(|v| i32v(*v))
+                                .unwrap_or(0)
+                                .max(0) as usize;
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                                if let Some(slot) = data.get_mut(off) {
+                                    *slot = V::I32(ver);
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(V::I32(1))
+            }
             "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
                 // Window surfaces bind a SurfaceHolder — back-trace it
                 // to the owning view for the surface size, and tag the
@@ -991,7 +1083,7 @@ pub(crate) fn call(
             }
             "eglGetError" => Some(V::I32(0x3000)), // EGL_SUCCESS
             "eglGetProcAddress" => Some(V::I32(0)),
-            "eglQuerySurface" | "eglQueryContext" | "eglQueryDisplay" => {
+            "eglQuerySurface" | "eglQueryDisplay" => {
                 // EGL_WIDTH/HEIGHT — guests reshape their projection
                 // from these; reporting 0 divides a matrix by zero and
                 // NaNs every vertex (Korgw `setSize(0,0)` -> ortho).
@@ -1074,6 +1166,21 @@ pub(crate) fn call(
                 });
             }
             None
+        }
+        "glGetString" => {
+            // Interface mirror of the static arm — GL10 objects answer
+            // capability probes through this path (KorGE parses the
+            // GL version here; a missing arm read as version 0 and broke
+            // its renderer setup).
+            let s = match i(1) {
+                0x1F00 => "ovelo",
+                0x1F01 => "ovelo GLES 2.0",
+                0x1F02 => "OpenGL ES 2.0 ovelo",
+                0x8B8C => "OpenGL ES GLSL ES 1.00",
+                0x1F03 => "GL_OES_vertex_buffer_object GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_format_BGRA8888",
+                _ => "",
+            };
+            Some(V::Ref(vm.intern_str(s)))
         }
         "glViewport" => {
             state(h, |s| s.vp = (i(1), i(2), i(3), i(4)));
@@ -1460,6 +1567,7 @@ fn tex_pixels(vm: &Vm, src: &V, w: usize, h: usize, fmt: i32, ty: i32, align: i3
     let align = align.clamp(1, 8) as usize;
     let ch = match fmt {
         0x1908 => 4,          // GL_RGBA
+        0x80E1 => 4,          // GL_BGRA (EXT_texture_format_BGRA8888)
         0x1907 => 3,          // GL_RGB
         0x190A => 2,          // GL_LUMINANCE_ALPHA
         0x1906 | 0x1909 => 1, // GL_ALPHA | GL_LUMINANCE
@@ -1488,6 +1596,7 @@ fn tex_pixels(vm: &Vm, src: &V, w: usize, h: usize, fmt: i32, ty: i32, align: i3
                 }
                 let px = &b[s..s + ch];
                 match fmt {
+                    0x80E1 => expand(px[2] as u32, px[1] as u32, px[0] as u32, px[3] as u32, &mut o),
                     0x1907 => expand(px[0] as u32, px[1] as u32, px[2] as u32, 255, &mut o),
                     0x190A => expand(
                         px[0] as u32,
@@ -2137,9 +2246,17 @@ pub(crate) fn call_static(
     if class == "Landroid/opengl/Matrix;" {
         return Ok(matrix_call(vm, name, args));
     }
+    // GLES10/GLES11 are static mirrors of the GL10/GL11 interfaces —
+    // ES1 games (KorGE's compatibility path among them) call through
+    // these classes, and dropping them made glGetString return void, so
+    // guests parsed the GL version as 0 and broke their render setup.
     if !matches!(
         class,
-        "Landroid/opengl/GLES20;" | "Landroid/opengl/GLES30;" | "Landroid/opengl/GLES11Ext;"
+        "Landroid/opengl/GLES10;"
+            | "Landroid/opengl/GLES11;"
+            | "Landroid/opengl/GLES20;"
+            | "Landroid/opengl/GLES30;"
+            | "Landroid/opengl/GLES11Ext;"
     ) {
         return Ok(None);
     }
@@ -2159,8 +2276,12 @@ pub(crate) fn call_static(
                 0x1F00 => "ovelo",               // GL_VENDOR
                 0x1F01 => "ovelo GLES 2.0",      // GL_RENDERER
                 0x1F02 => "OpenGL ES 2.0 ovelo", // GL_VERSION
-                0x1F03 => "OveloJIT",            // GL_SHADING_LANGUAGE_VERSION
-                _ => "",                         // GL_EXTENSIONS
+                0x8B8C => "OpenGL ES GLSL ES 1.00", // GL_SHADING_LANGUAGE_VERSION
+                // GL_EXTENSIONS (0x1F03): advertise the fixed-pipeline
+                // and VBO surface ovelo actually implements — guests gate
+                // capability probes on substrings of this list.
+                0x1F03 => "GL_OES_vertex_buffer_object GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_format_BGRA8888",
+                _ => "",
             };
             Some(V::Ref(vm.intern_str(s)))
         }

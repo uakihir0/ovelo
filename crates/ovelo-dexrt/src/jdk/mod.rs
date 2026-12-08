@@ -148,7 +148,7 @@ pub(crate) fn pointf_xy(vm: &Vm, h: u32) -> (f32, f32) {
         {
             if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(h) {
                 if let Some(v) = fields.get(&f) {
-                    return f64v(*v) as f32;
+                    return flt_bits(*v);
                 }
             }
         }
@@ -186,7 +186,7 @@ pub(crate) fn rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
         {
             if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(h) {
                 if let Some(v) = fields.get(&f) {
-                    return f64v(*v) as f32;
+                    return flt_bits(*v);
                 }
             }
         }
@@ -427,6 +427,22 @@ pub(crate) fn f64v(v: V) -> f64 {
     }
 }
 
+/// Logical-float read of a dex value. Dalvik registers are untyped
+/// 32-bit slots: a float stored through `const/high16` + aput/fput
+/// arrives as raw bits in V::I32 rather than V::F32, and reading it as
+/// an integer yields huge values (1065353200 for 1.0f) that silently
+/// corrupt downstream math. Reinterpreting the bits is correct dalvik
+/// semantics; genuinely float-typed values pass through unchanged.
+pub(crate) fn flt_bits(v: V) -> f32 {
+    match v {
+        V::F32(f) => f,
+        V::I32(bits) => f32::from_bits(bits as u32),
+        V::I64(bits) => f64::from_bits(bits as u64) as f32,
+        V::F64(f) => f as f32,
+        _ => 0.0,
+    }
+}
+
 /// Text of a CharSequence-ish handle (Str / StrBuf / Path / Regex).
 pub(crate) fn s(vm: &Vm, h: u32) -> Option<String> {
     s_d(vm, h, 0)
@@ -458,13 +474,47 @@ fn s_d(vm: &Vm, h: u32, depth: u8) -> Option<String> {
                 .map(|v| i32v(v).max(0) as usize)
                 .unwrap_or(usize::MAX);
             match vm.heap.get(*b) {
-                Some(Obj::Array { data, .. }) => Some(
-                    data.iter()
-                        .skip(base + pos)
-                        .take(lim.saturating_sub(pos))
-                        .map(|v| char::from_u32(i32v(*v) as u32).unwrap_or('\u{FFFD}'))
-                        .collect(),
-                ),
+                Some(Obj::Array { data, .. }) => {
+                    // Units are UTF-16: a high+low surrogate pair encodes
+                    // one astral scalar — converting each unit individually
+                    // makes char::from_u32 fail on both halves and an emoji
+                    // becomes two U+FFFDs. Pair them; lone units (incl. the
+                    // plane-15/16 escape scheme, which are valid scalars)
+                    // pass through individually.
+                    // Iterate the backing units in place — collecting an
+                    // intermediate Vec<u32> doubles the allocation churn on
+                    // the lexer hot path (every CharBuffer string read).
+                    let start = base + pos;
+                    // Bounded by the backing store exactly like the original
+                    // skip/take iterator was — a bogus limit must not read
+                    // past the data end.
+                    let count = lim.saturating_sub(pos).min(data.len().saturating_sub(start));
+                    let unit = |k: usize| -> u32 {
+                        data.get(start + k).map(|v| i32v(*v) as u32).unwrap_or(0)
+                    };
+                    // Cap the preallocation: limit/position pseudo values can
+                    // be garbage on half-initialized buffers, and a bogus
+                    // count must not capacity-overflow the String.
+                    let mut out = String::with_capacity(count.min(1 << 16));
+                    let mut i = 0;
+                    while i < count {
+                        let u = unit(i);
+                        if (0xD800..0xDC00).contains(&u)
+                            && i + 1 < count
+                            && (0xDC00..0xE000).contains(&unit(i + 1))
+                        {
+                            let combined = 0x10000
+                                + ((u - 0xD800) << 10)
+                                + (unit(i + 1) - 0xDC00);
+                            out.push(char::from_u32(combined).unwrap_or('\u{FFFD}'));
+                            i += 2;
+                        } else {
+                            out.push(char::from_u32(u).unwrap_or('\u{FFFD}'));
+                            i += 1;
+                        }
+                    }
+                    Some(out)
+                }
                 _ => None,
             }
         }
@@ -1210,6 +1260,13 @@ pub(crate) fn run_on_worker(
 /// clock milliseconds). Returns false outside a coroutine activation.
 #[allow(unsafe_code)]
 pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
+    if crate::dbg_flag("OVELO_SUSPENDDBG") {
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 30 || n.is_multiple_of(200) {
+            eprintln!("[suspenddbg] n={} due={}", n, due);
+        }
+    }
     let r = vm.cur_runnable;
     if r == 0 {
         return false;
@@ -1317,9 +1374,7 @@ pub(crate) fn stub_ret(vm: &mut Vm, sig: &str) -> V {
         if r.starts_with('L') {
             let bt = std::backtrace::Backtrace::force_capture().to_string();
             let caller = bt
-                .lines()
-                .filter(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
-                .next()
+                .lines().find(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
                 .map(str::trim)
                 .unwrap_or("?");
             eprintln!("[stub-shell] {sig} <- {caller}");
@@ -1673,7 +1728,11 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
 }
 
 pub(crate) fn desc_is_a(sub: &str, sup: &str) -> bool {
-    sub == sup || host_supers(sub).contains(&sup)
+    // Both hierarchy tables: host_supers drives jdk routing while
+    // Vm::builtin_supers carries the standard java exception tree — the
+    // constructor of e.g. UnsupportedOperationException only reaches
+    // throwable_call (and stores its message) when this sees the union.
+    sub == sup || host_supers(sub).contains(&sup) || crate::Vm::builtin_supers(sub).contains(&sup)
 }
 
 pub(crate) fn dotted(desc: &str) -> String {
@@ -2793,6 +2852,79 @@ pub(crate) fn call(
     Ok(None)
 }
 
+/// Should `equals` on this receiver defer to dex dispatch?
+/// Semantics collapse cleanly for dex-instance receivers:
+/// - same handle -> identity true is correct regardless of any override
+///   (Java reflexivity), so the universal fallback may answer it;
+/// - distinct handles -> defer to dex: an override performs the content
+///   comparison, and when no override exists resolution fails and the
+///   unhandled stub yields false — which IS the correct identity answer.
+///   This keeps Tink wrapper identity (same singleton registered twice)
+///   working while letting protobuf schema equality reach xm2.equals.
+fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
+    let (a, b) = match (args.first(), args.get(1)) {
+        (Some(V::Ref(a)), Some(V::Ref(b))) => (*a, *b),
+        _ => return false,
+    };
+    if a == b || a == 0 {
+        return false;
+    }
+    if !matches!(vm.heap.get(a), Some(Obj::Instance { .. })) {
+        return false;
+    }
+    // List implementations without a dex equals override (protobuf's
+    // internal repeated-field lists extend the framework AbstractList)
+    // must not defer: dex resolution finds no override and the stub
+    // answers false even for content-identical lists. Their equality is
+    // answered content-wise in the universal arm below.
+    !dex_instance_extends_abstract_coll(vm, a)
+}
+
+/// Does the instance's superclass chain pass through a java.util abstract
+/// collection skeleton (AbstractList/AbstractSet/AbstractCollection)? Those
+/// classes carry the content-comparing `equals` override in real Java, so
+/// content equality is only correct for their descendants — a class that
+/// implements java.util.List directly on top of java.lang.Object (compose's
+/// SnapshotStateList) inherits Object.equals identity, and content-comparing
+/// it reads virtual size()/get(i), which for snapshot-backed state objects
+/// records a composition read inside the observation map's own key probing
+/// — infinite mutual recursion (F-Droid recompose loop, depth overflow).
+fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
+    let ci = match vm.heap.get(h) {
+        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+        _ => return false,
+    };
+    let desc = match vm.type_desc_of(ci) {
+        Ok(d) => d,
+        Err(_) => return false,
+    };
+    thread_local! {
+        static ACOLL: std::cell::RefCell<std::collections::HashMap<String, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    if let Some(hit) = ACOLL.with(|c| c.borrow().get(&desc).copied()) {
+        return hit;
+    }
+    let mut found = false;
+    let mut cur = Some(desc.clone());
+    for _ in 0..40 {
+        let Some(d) = cur else { break };
+        if d == "Ljava/lang/Object;" {
+            break;
+        }
+        // Only AbstractList's content-equality semantics are implemented
+        // by the universal arm below; other abstract skeletons defer as
+        // before rather than changing dispatch shape here.
+        if d == "Ljava/util/AbstractList;" || d == "Ljava/util/AbstractSequentialList;" {
+            found = true;
+            break;
+        }
+        cur = vm.super_desc(&d);
+    }
+    ACOLL.with(|c| c.borrow_mut().insert(desc, found));
+    found
+}
+
 /// Methods that mean the same thing on every object.
 pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if class == "Ljava/lang/annotation/Annotation;" && name == "annotationType" {
@@ -2886,8 +3018,12 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         "equals" if class != "Ljava/util/Arrays;"
             && class != "Ljava/util/UUID;"
             && !desc_is_a(class, "Landroid/net/Uri;")
-            && !lang::primitive_type(class) =>
+            && !lang::primitive_type(class)
+            && !dex_instance_equals_defers(vm, args) =>
         {
+            if crate::dbg_flag("OVELO_EQDBG") {
+                eprintln!("[eqdbg] universal-identity-equals {class}");
+            }
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
             // override (the class isn't in any dex) — but java.util
@@ -2926,6 +3062,69 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                     return Ok(Some(Some(V::I32(eq as i32))));
                 }
                 return Ok(Some(Some(V::I32(0))));
+            }
+            // Dex-instantiated List implementations whose hierarchy has no
+            // dex equals override (protobuf repeated-field lists extend the
+            // framework AbstractList): content-compare elementwise through
+            // virtual size()/get(i), recursing through the same equality
+            // semantics for elements. Identity would make content-identical
+            // keyset key lists unequal (chompass round-trip).
+            if let (Some(V::Ref(rh)), Some(V::Ref(oh))) = (args.first().copied(), args.get(1).copied()) {
+                if rh != 0 && oh != 0 && rh != oh
+                    && matches!(vm.heap.get(rh), Some(Obj::Instance { .. }))
+                    && matches!(vm.heap.get(oh), Some(Obj::Instance { .. }))
+                    && dex_instance_extends_abstract_coll(vm, rh)
+                    && dex_instance_extends_abstract_coll(vm, oh)
+                {
+                    let sz = |vm: &mut Vm, h: u32| -> Option<usize> {
+                        match vm.call_virtual_rt(h, "size", &[]) {
+                            Ok(Some(v)) => Some(crate::jdk::i32v(v) as usize),
+                            _ => None,
+                        }
+                    };
+                    if let (Some(sa), Some(sb)) = (sz(vm, rh), sz(vm, oh)) {
+                        if sa != sb {
+                            return Ok(Some(Some(V::I32(0))));
+                        }
+                        for i in 0..sa {
+                            let ga = vm
+                                .call_virtual_rt(rh, "get", &[V::I32(i as i32)])
+                                .ok()
+                                .flatten()
+                                .unwrap_or(V::Ref(0));
+                            let gb = vm
+                                .call_virtual_rt(oh, "get", &[V::I32(i as i32)])
+                                .ok()
+                                .flatten()
+                                .unwrap_or(V::Ref(0));
+                            let same = match (ga, gb) {
+                                (V::Ref(x), V::Ref(y)) if x == y => true,
+                                (V::Ref(x), V::Ref(y)) if x != 0 && y != 0 => {
+                                    // Builtin strings have no dex `equals`
+                                    // override to dispatch to — compare
+                                    // contents directly, or lists holding
+                                    // equal strings never match.
+                                    if matches!(
+                                        (vm.heap.get(x), vm.heap.get(y)),
+                                        (Some(Obj::Str(_)), Some(Obj::Str(_)))
+                                    ) {
+                                        value_eq(vm, V::Ref(x), V::Ref(y))
+                                    } else {
+                                        match vm.call_virtual_rt(x, "equals", &[V::Ref(y)]) {
+                                            Ok(Some(v)) => crate::jdk::i32v(v) != 0,
+                                            _ => false,
+                                        }
+                                    }
+                                }
+                                (a, b) => value_eq(vm, a, b),
+                            };
+                            if !same {
+                                return Ok(Some(Some(V::I32(0))));
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                }
             }
             Some(Some(V::I32(
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
@@ -2972,7 +3171,11 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
         }
         "getClass" => {
             let d = class_of(vm, args[0]);
-            Some(Some(class_obj(vm, d)))
+            let out = class_obj(vm, d.clone());
+            if crate::dbg_flag("OVELO_EQDBG") && matches!(d.as_str(), "Lkr3;" | "Lwq3;" | "Llr3;") {
+                eprintln!("[eqdbg] getClass {d} -> {out:?}");
+            }
+            Some(Some(out))
         }
         "clone" => {
             // Object.clone() is a shallow copy. Returning the receiver
@@ -3331,6 +3534,20 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
     // here by name — the dex field index never sees them.
     if (owner, name) == ("Lsun/misc/Unsafe;", "theUnsafe") {
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
+    }
+    // CameraCharacteristics keys carry their value type — the statics are
+    // framework-final Keys constructed with a name, so mint them with the
+    // name in the host state. `get` dispatches scalar vs array answers on
+    // it: phyphox check-casts REQUEST_AVAILABLE_CAPABILITIES to [I and a
+    // uniform Integer answer crashed its experiment loading.
+    if owner == "Landroid/hardware/camera2/CameraCharacteristics;"
+        && ftype == "Landroid/hardware/camera2/CameraCharacteristics$Key;"
+    {
+        return Some(host(
+            vm,
+            "Landroid/hardware/camera2/CameraCharacteristics$Key;",
+            HostState::StrBuf(name.to_string()),
+        ));
     }
     // CameraCharacteristics keys carry their value type — the statics are
     // framework-final Keys constructed with a name, so mint them with the
@@ -5951,6 +6168,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/DigestException;" | "Ljava/security/NoSuchAlgorithmException;" => {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
+        // JCA: AEADBadTagException extends BadPaddingException extends
+        // GeneralSecurityException — Tink catches the crypto failure at
+        // either level, so the chain must be visible to catch matching.
+        "Ljavax/crypto/AEADBadTagException;" => &["Ljavax/crypto/BadPaddingException;", "Ljava/security/GeneralSecurityException;", "Ljava/lang/Exception;", OBJ],
+        "Ljavax/crypto/BadPaddingException;" | "Ljavax/crypto/IllegalBlockSizeException;" | "Ljavax/crypto/NoSuchPaddingException;" => {
+            &["Ljava/security/GeneralSecurityException;", OBJ]
+        }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
         "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
         // JCA: Provider extends Properties — dex provider subclasses
@@ -5971,6 +6195,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/security/Signature;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
+        | "Landroid/security/keystore/KeyGenParameterSpec;"
+        | "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
         | "Ljavax/crypto/KeyGenerator;"
         | "Ljavax/crypto/SecretKeyFactory;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
@@ -6266,5 +6492,17 @@ mod tests {
             _ => panic!("annotationType was not handled"),
         };
         assert_eq!(got, class_obj(&mut vm, "Ltest/Anno;".into()));
+    }
+
+    #[test]
+    fn flt_bits_reinterprets_int_bits_as_float() {
+        // 1.0f raw bits arrive as V::I32 through const/high16 + aput
+        // (dalvik registers are untyped) — must read as 1.0, not 1e9.
+        assert_eq!(flt_bits(V::I32(1065353216)), 1.0f32);
+        assert_eq!(flt_bits(V::I32(0x3F000000)), 0.5f32);
+        // genuinely float-typed values pass through unchanged
+        assert_eq!(flt_bits(V::F32(2.5)), 2.5f32);
+        // hue 360.0f bits — the HSVToColor regression witness
+        assert_eq!(flt_bits(V::I32(0x43B40000)), 360.0f32);
     }
 }
