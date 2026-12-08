@@ -967,3 +967,26 @@ stable. KEY FINDINGS:
    (1000s timeout), capture at minutes 8/9/10 to see if the entry
    screen eventually materializes. If yes: verification budget is just
    long; correctness items proceed with 1000s probes.
+
+## cont.685 — REGRESSION SIGNAL: 1000s probe still empty green at minute 11
+
+kp692 (1000s, plain INPUTDBG): NestedEntry fired, but at minute ~11 the
+window is STILL the empty pale-green frame — yet kp686 PRE-debounce
+showed the entry screen with correct title + FABs within its budget.
+This is now the central paradox: either (a) the debounce broke some
+measure-pass path the entry screen depends on (e.g. a pass that only
+runs when dirty-gen advances while the gate holds it off, leaving
+layout_gen_done permanently stale and some dependent logic starved),
+or (b) kp686's success was timing luck and the empty frame is the true
+deterministic state (entry composition never completing regardless).
+DISCRIMINATING TEST (highest priority next window): rerun the EXACT
+pre-debounce binary path — git stash the debounce or gate it off with
+an env var (add OVELO_NO_DEBOUNCE escape hatch — small diff, main.rs
+measure_gate && !no_debounce) — and run identical kpscript5 probes
+side by side. If pre-debounce shows entry content and post-debounce
+doesn't, the gate is wrong; fix by keying the debounce to PASS COUNT
+per gen rather than wall-clock quiet (passes are the expensive unit).
+ALSO check: does the empty green mean the entry ACTIVITY content root
+never composes at all (TREEDBG the final state — is the tree entry
+structured or group structured)? The tree shape is cheaper evidence
+than pixels and survives capture timing issues.
