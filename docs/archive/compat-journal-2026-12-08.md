@@ -17381,3 +17381,22 @@ onMeasure never calls setMeasuredDimension effectively — dex execution
 inside a72.onMeasure may itself be broken — VERIFY measured width/
 height pseudos of the pager after a measure pass: P_MEAS_W/P_MEAS_H —
 if zero, layout may legitimately skip or zero-position it).
+
+### cont.598 — pager measured dims VALID (360x576) yet layout never runs: leaf is purely the layout cascade not reaching it
+skipcheck+dims: measw=360 meash=576 on 120 passes (with a suspicious
+meash=0 oscillation on 96 others — worth a later look but not the leaf:
+even the 576 passes never see layout). Measured size is proper, so no
+zero-size skip excuse exists. THE leaf, precisely: **View.layout() is
+never invoked on the pager**. All upstream exonerated: inflation ✓
+pages ✓ attach-into-pager ✓ measure cascade ✓ onMeasure execution ✓
+measured dims ✓. Next and final step in this chain: find the host
+layout cascade driver — who calls child.layout() when a ViewGroup finishes
+its own layout — and instrument it the same way (parent/child pairs).
+Candidates: framework/src/guest.rs layout driving, view.rs
+group_layout_fallback, or dex ViewGroup.layout bytecode (but platform
+RelativeLayout is host-simulated — the cascade must be host-side).
+Once the driver is found, the skip condition will likely be visible in
+the same shape as the measure arm's (P_LAYOUT_REQ flag never set for
+the pager? the layout pass only walks children flagged requested? —
+check how P_LAYOUT_REQ is set during inflation/measure and whether the
+pager ever gets it).

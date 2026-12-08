@@ -7355,12 +7355,14 @@ pub(crate) fn call(
                 let cd = class_of(vm, V::Ref(this));
                 if cd.contains("ViewPager") {
                     eprintln!(
-                        "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={}",
+                        "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={} measw={} meash={}",
                         cd,
                         measuring,
                         cache_hit,
                         memo_hit,
-                        vm.has_dex_virtual(this, "onMeasure", &["I", "I"])
+                        vm.has_dex_virtual(this, "onMeasure", &["I", "I"]),
+                        pint(vm, this, P_MEAS_W),
+                        pint(vm, this, P_MEAS_H)
                     );
                 }
             }
