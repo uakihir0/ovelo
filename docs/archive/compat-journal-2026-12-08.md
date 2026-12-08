@@ -17972,3 +17972,30 @@ path and check whether a Composition ever runs in the vr boot (cimpl
 traces / GapComposer matchers exist). If compose never composes, THIS
 IS THE SAME ROOT LEAF as the coroutine-resume starvation — unifying
 the vr gate failure with item (2) of the kicker list into ONE fix.
+
+### cont.623 — identity confusion PROVEN REAL inside the runtime: `yl2.onMeasure` executes in traces yet the unique Lyl2; dex class declares only method `i` — no onMeasure exists
+Verified: exactly ONE yl2 descriptor in the dex (the compose data
+class), yet the runtime traces `yl2;.onMeasure recv=h2419` twice plus
+hundreds of View/ViewGroup method invocations on the same receiver.
+Since dex verification makes cross-type invokes impossible, the
+runtime itself must be either (a) mis-attributing the receiver class
+(dbg_class_of reading the wrong class_idx — a host/dex object model
+confusion), or (b) mis-resolving invoke owners (the printed owner
+class is the static resolution class, not the receiver's). reread of
+the methdbg format: `[methdbg] {class}.{method} recv=h{N}:{class}` —
+the first class is the method-owner from the dex instruction, the
+recv class from dbg_class_of. `yl2;.onMeasure recv=h2419:Lyl2` — hmm —
+if BOTH are yl2 consistently, the dispatch genuinely resolved a
+nonexistent method — evidence of the resolver inventing methods on
+wrong receivers, OR the dex instruction's owner index decoding is
+misaligned (wrong method_idx resolution — string-dex pool confusion).
+NEXT (concrete, cheap): instrument the invoke resolution to print the
+resolved method's declaring class vs the instruction owner when they
+disagree for these receivers; and sanity-dump what method index the
+`yl2.onMeasure` call site actually references (findcallers example
+tool exists). ALSO testable hypothesis: method_idx pools across
+multi-dex... single dex here — but string/type/method index alignment
+bugs in the parser would produce exactly this shape of confusion
+(wrong names on everything, seemingly impossible dispatches) — verify
+by comparing the runtime's decoded method owner for a known call site
+against the disasmq read of the same bytecode offset.
