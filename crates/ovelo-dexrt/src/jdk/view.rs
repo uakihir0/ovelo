@@ -7273,7 +7273,31 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, d);
                     d
                 });
-                Some(Some(materialized.unwrap_or(V::Ref(0))))
+                // Real Android widgets nearly always carry a theme-supplied
+                // default background (buttonStyle etc.) — `getBackground()`
+                // is null only for bare views. Apps tint stock backgrounds
+                // through this handle (`getBackground().setColorFilter`) and
+                // a null here NPEs their setup path (gmdice). Materialize a
+                // memoized stand-in so the chain stays live.
+                Some(Some(materialized.unwrap_or_else(|| {
+                    // Scoped to widgets whose theme styles supply a default
+                    // background on real Android — plain views genuinely
+                    // return null there and guests null-check that.
+                    let desc = class_of(vm, V::Ref(this));
+                    let themed = desc.contains("Button")
+                        || desc.contains("EditText")
+                        || desc.contains("Spinner")
+                        || desc.contains("ImageView")
+                        || desc.contains("ProgressBar")
+                        || desc.contains("SeekBar");
+                    if themed {
+                        let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+                        pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, d);
+                        d
+                    } else {
+                        V::Ref(0)
+                    }
+                })))
             }
         }
         // Window token: null on real Android only when the view is not
