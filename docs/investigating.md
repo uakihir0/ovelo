@@ -2025,3 +2025,11 @@ kp731 tree dump of the entry screen (4min post-launch, input script fired):
   the template builds each field TWICE (header card + main card?) — the
   "NeStedEntry" title overlap artifact may be two overlapping copies of
   the same view rather than a drawing bug.
+## cont.729 — real-click classic-menu miss corroborates the acceptance-predicate leaf
+
+Real cliclick clicks on tripeaks' classic ListView menu items (New Game
+at correct capture coords, tested both raw and title-bar-adjusted y) do
+NOT navigate — consistent with the parallel session's cont.709 finding
+that hit descent is intact but the per-node acceptance predicate
+rejects. Compose and WebView clicks do navigate (countaway/kingpong/
+tally), so the gap is specific to the classic-view hit acceptance path.
