@@ -5374,3 +5374,15 @@ fdroid. NOTE: fdroid feed still empty after the fix — the exception
 storm was NOT the feed-emptiness cause (perf/correctness win only);
 invalidation-delivery leaf stands. General follow-up: Method.invoke over
 host-class mirrors is fundamentally broken — needs host-dispatch routing.
+
+## cont.608 — input coordinate calibration gap
+
+Interaction verification (rpn digit taps, solyto email typing) blocked
+on coordinate mapping: OVELO_INPUT_SCRIPT taps use logical surface
+pixels, but captures are physical window pixels (428x740 for phone
+apps). Guessing logical coords from capture proportions does not land
+taps (rpn display stayed 0.00 after 5/5/enter taps; solyto email field
+stayed empty). NEXT: read tools/input-harness/README.md properly and
+use winpos.swift/cap.swift conventions — the harness exists exactly
+for this. tapview/clickview semantic targeting works only for classic
+views with visible text (not compose semantics, not empty fields).
