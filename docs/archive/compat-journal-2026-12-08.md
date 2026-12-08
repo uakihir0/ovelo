@@ -19195,3 +19195,23 @@ getPathForRange fired 5x in the sel5 window — selection-render-
 adjacent calls happen, consistent with a selection being set and
 then cleared/collapsed before the X edit (suspect (c) from cont.727:
 the caret-placement tap logic overwriting the selection).
+
+cont.729 — updateSelection static read: the silent-degradation
+surface is now fully mapped. Two null-collapse points produce
+caret-only behavior with no error: (a) onStart's branch condition
+`state?.layoutResult?.isPositionOnText(startPoint) != true` is true
+whenever state OR layoutResult is null (null != true), forcing the
+blank-area collapsed-caret path; (b) updateSelection itself returns
+TextRange.Zero silently when state?.layoutResult is null. Since the
+sel5 trace showed TextLayoutResultProxy methods firing, a layout
+proxy exists somewhere — but the probe could not attribute whether
+the MANAGER's own state.layoutResult is populated vs some other
+consumer's. The decisive probe (queued behind the running gate
+suite — no concurrent window probes): MTRACERET on isPositionOnText
+plus MTRACE on getTextFieldSelectionLayout/updateSelection during
+the hold — three outcomes discriminate everything: (1) isPositionOnText
+never fires or returns false with correct x-bounds → coordinates
+attachment/translation leaf; (2) returns true but updateSelection
+never fires → state.layoutResult null in the manager; (3) both fire
+but no onValueChange with a non-collapsed selection → word-boundary
+adjustment returns collapsed (selection-layout computation leaf).
