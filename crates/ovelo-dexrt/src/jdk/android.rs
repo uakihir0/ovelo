@@ -17083,6 +17083,7 @@ pub(crate) fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
 /// no memfd syscall; an immediately-unlinked tempfile gives the same
 /// guest-visible object while leaving no path behind.
 fn anonymous_memfd() -> Option<i32> {
+    use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::io::IntoRawFd;
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     for attempt in 0..32u32 {
@@ -17095,6 +17096,7 @@ fn anonymous_memfd() -> Option<i32> {
             .read(true)
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(&path)
         {
             Ok(file) => {
@@ -24293,12 +24295,23 @@ mod host_field_tests {
             &[out, def, V::I32(0), V::I32(3)],
         );
         assert!(matches!(stream_write, Ok(Some(None))), "stream write def");
+        let V::Ref(outh) = out else { panic!("stream ref") };
         let _ = io::call(
             &mut vm,
             "Ljava/io/FileOutputStream;",
             "close",
             "()V",
             &[out],
+        );
+        assert!(
+            !matches!(
+                vm.heap.get(outh),
+                Some(Obj::Host {
+                    state: HostState::File(_),
+                    ..
+                })
+            ),
+            "closing the stream must drop its duplicated File immediately"
         );
 
         let seek = call(

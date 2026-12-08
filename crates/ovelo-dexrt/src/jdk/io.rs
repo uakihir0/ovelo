@@ -2534,6 +2534,24 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 return Ok(Some(Some(V::I64(took as i64))));
             }
+            "close" => {
+                // Closing a file-backed stream must release the host
+                // descriptor immediately, not only when the heap object is
+                // collected. This matters for descriptor-backed streams
+                // whose duplicated fd is otherwise invisible to callers.
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    use std::io::Write as _;
+                    let _ = f.flush();
+                }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Empty;
+                }
+                return Ok(Some(None));
+            }
             _ => return Ok(Some(None)),
         }
     }
@@ -2817,7 +2835,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         let _ = f.write_all(text.as_bytes());
                     }
                 }
-            } else if name == "flush" {
+            } else {
                 if let Some(Obj::Host {
                     state: HostState::File(f),
                     ..
@@ -2825,6 +2843,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 {
                     use std::io::Write as _;
                     let _ = f.flush();
+                }
+                if name == "close" {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(target) {
+                        *state = HostState::Empty;
+                    }
                 }
             }
             return Ok(Some(if name == "append" {
@@ -2896,6 +2919,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         {
             use std::io::Write as _;
             let _ = f.flush();
+        }
+        if name == "close" {
+            // Closing a FileOutputStream must release the host descriptor
+            // immediately, not only when the heap object is collected. This
+            // matters for descriptor-backed streams whose duplicated fd is
+            // otherwise invisible to the caller.
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Empty;
+            }
         }
         return Ok(Some(None));
     }
