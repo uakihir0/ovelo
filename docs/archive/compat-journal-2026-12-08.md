@@ -17516,3 +17516,32 @@ Note the Recorder page in real fossify vr shows content unconditionally
 (mic button etc) — if its leaf widgets are visibility-gated at all that
 itself is runtime-broken behavior, supporting (A)-as-bug rather than
 (A)-as-faithful.
+
+### cont.604 — ROOT LEAF FOUND: vertical layout distribution broken — every content-area view gets full height at top=0, overlapping in one stack
+Frame-instrumented draw trace (/tmp/vr-pos.log) is decisive:
+- EVERY content view is at top=0 with full height: pager 360x576@(0,0),
+  TabLayout 360x576@(0,0), all three fragments at x=0/360/720 (the
+  pager's horizontal paging is CORRECT — pages side by side!),
+  spinner centered horizontally at (156,0)
+- the capture's mid-screen "tab icons" are explained: the TabLayout is
+  576 tall instead of ~48, so its vertically-centered content renders
+  at mid-screen. The lavender empty area is the overlapping full-height
+  stack painting over the pager content.
+- chrome that positions correctly (search 360x64, toolbar 40x48@x284)
+  shows the bug is in the CONTENT-container vertical distribution, not
+  global: relLayout fallback positioned the pager at 0,0 despite its
+  `layout_above=I32(2131296729)` rule — the rule target resolution or
+  vertical-rule application in relative_positions/relative_layout_
+  fallback is the prime suspect (a layout_above against a missing/
+  zero-height target defaults to 0,0 full height). Also examine how
+  the CoordinatorLayout (dex) distributes heights — Toolbar renders
+  right because it's in the appbar, everything below is garbled.
+NEXT concrete step: read relative_positions (view.rs) handling of
+layout_above/layout_below — check whether vertical rules actually
+affect ct/cb or only horizontal rules are implemented; the pager's
+`layout_above` a footer id — if the footer is missing/zero-height the
+pager should still bottom-align above it, not collapse to top-full.
+Then implement the vertical-rule resolution with a failing-first
+dexrt test (two children, one layout_below the other — assert frames
+stack vertically). This also explains the fossify tab-displacement in
+other fossify apps potentially — high-leverage fix.
