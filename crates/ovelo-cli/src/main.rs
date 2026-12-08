@@ -3242,32 +3242,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     layout_gen_seen = gen_now;
                     layout_gen_last_move = std::time::Instant::now();
                 }
-<<<<<<< HEAD
                 let gen_settled = layout_gen_last_move.elapsed().as_millis() >= quiet_ms;
                 let storm_long = layout_gen_storm_start.elapsed().as_millis() >= storm_ms;
                 // Debounce is opt-in (cont.ab: fdroid startup PROGRESS depends on
                 // layout passes executing — gating them at any rate leaves the
                 // window solid gray, while keepassdx parse-storms need the
                 // opposite. Correctness wins by default; perf investigations
-                // opt in with OVELO_DEBOUNCE=1.)
-                let debounce_off = std::env::var_os("OVELO_DEBOUNCE").is_none();
-||||||| 9f2eadbe
-                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
-                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
-=======
-                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
-                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
-                let no_debounce = std::env::var("OVELO_NO_DEBOUNCE").is_ok();
->>>>>>> origin/main
+                // opt in with OVELO_DEBOUNCE=1. OVELO_NO_DEBOUNCE forces it off
+                // even then, for A/B probes.)
+                let debounce_off = std::env::var_os("OVELO_DEBOUNCE").is_none()
+                    || std::env::var_os("OVELO_NO_DEBOUNCE").is_some();
                 let measure_gate = vm.view_gen != vm.layout_gen_done.get()
                     && layout_due
-<<<<<<< HEAD
                     && (debounce_off || gen_settled || storm_long);
-||||||| 9f2eadbe
-                    && (gen_settled || storm_long);
-=======
-                    && (no_debounce || gen_settled || storm_long);
->>>>>>> origin/main
                 if measure_gate
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
