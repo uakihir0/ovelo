@@ -2533,3 +2533,12 @@ solely from the toolbar title's vertical overflow. LEAF: CTL child layout
 pass positions the title with expanded-mode offsets regardless of collapse
 state — OR the title child is measured/laid out before the collapsed
 insets apply. Much smaller fix surface than full expansion machinery.
+
+### cont.780 — kp762 stalled at 732KB
+Log growth stopped mid-probe — likely the interpreter grind. Toolbar
+layout is dex-appcompat (real bytecode) per view.rs:2816 — title
+misposition traces to dex inputs, deeper than host fallback. Next window:
+consider whether this leaf justifies the cost vs other queue items —
+the visual impact is cosmetic overlap only; values render correctly.
+PRIORITY REORDER SUGGESTION: AlertDialog NPE and other-app verification
+may yield more than the CTL geometry rabbit hole.
