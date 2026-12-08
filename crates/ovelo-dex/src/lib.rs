@@ -608,6 +608,21 @@ impl DexFile {
         Ok(out)
     }
 
+    /// `annotation_set_ref_list` at `off`: one annotation-set offset per
+    /// parameter, with zero marking a parameter carrying no annotations.
+    pub fn annotation_set_ref_list(&self, off: u32) -> Result<Vec<u32>> {
+        let mut r = R::at(&self.bytes, off as usize);
+        let n = r.u32()? as usize;
+        if n > (r.end - r.p) / 4 {
+            return Err(err("dex.annotations.bounds"));
+        }
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            out.push(r.u32()?);
+        }
+        Ok(out)
+    }
+
     /// Decode a `code_item` at `code_off` (0 → no code).
     pub fn code_item(&self, code_off: u32) -> Result<Option<CodeItem>> {
         if code_off == 0 {
