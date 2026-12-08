@@ -2439,3 +2439,9 @@ it the right spec and whether its match_parent-inside-wrap_content
 resolution (the circular case) is handled — view.rs lp_h rewriting at
 11919 (parent_is_collapsing forces -2/wrap) is exactly this logic — audit
 whether it fires for the real class hierarchy here.
+
+### cont.769 — CTL dex onMeasure RUNS
+kp760: CollapsingToolbarLayout.onMeasure enters repeatedly — the dex
+measure logic executes. Leaf narrows to the spec inputs it receives.
+Check the arg spec values in kp760-full.log (the enter lines carry args
+when EXEXIT set) — the width/height spec ints decode as mode<<30|size.
