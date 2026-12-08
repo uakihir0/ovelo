@@ -387,21 +387,6 @@ fn set_lexer_pos(vm: &mut Vm, h: u32, pos: i32) {
 /// by a quote-terminated, escape-free key inside the current chunk.
 /// Anything else restores the entry position and re-enters the dex
 /// implementation (which owns chunked input and escape handling).
-fn call_int(vm: &mut Vm, h: u32, name: &str, args: &[V]) -> Option<i32> {
-    match vm.call_virtual(h, name, args) {
-        Ok(Some(v)) => Some(i32v(v)),
-        _ => None,
-    }
-}
-
-fn invoke_lexer_exact(vm: &mut Vm, name: &str, params: &[&str], args: Vec<V>) -> bool {
-    let Some(midx) = vm.find_method_by_sig(LEXER, name, params).ok().flatten() else {
-        return false;
-    };
-    vm.invoke_no_host(midx, args, crate::InvokeKind::Virtual)
-        .is_ok()
-}
-
 /// Full consumeKeyString state machine, with the character scanning loop
 /// in Rust and escape/refill primitives delegated to the dex lexer. The
 /// dex fast path only scans one chunk; long localized descriptions in
@@ -411,7 +396,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     if std::env::var_os("OVELO_KSER_TRACE").is_some() {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if n < 40 || n % 500 == 0 {
+        if n < 40 || n.is_multiple_of(500) {
             eprintln!("ksertrace stream-key n={}", n);
         }
     }
@@ -718,7 +703,7 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     if std::env::var_os("OVELO_KSER_TRACE").is_some() {
         static N2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if n < 40 || n % 500 == 0 {
+        if n < 40 || n.is_multiple_of(500) {
             eprintln!("ksertrace string-key n={}", n);
         }
     }

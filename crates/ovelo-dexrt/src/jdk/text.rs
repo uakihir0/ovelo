@@ -285,8 +285,8 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
-        let PP = "Ljava/text/ParsePosition;";
-        let get = |n: &str| match vm.get_object_field(this, PP, n) {
+        let pp = "Ljava/text/ParsePosition;";
+        let get = |n: &str| match vm.get_object_field(this, pp, n) {
             Some(V::I32(i)) => i,
             _ => 0,
         };
@@ -295,19 +295,19 @@ pub(crate) fn call(
             "getErrorIndex" => Some(V::I32(get("errorIndex"))),
             "setIndex" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, PP, "index", v);
+                    vm.set_object_field(this, pp, "index", v);
                 }
                 None
             }
             "setErrorIndex" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, PP, "errorIndex", v);
+                    vm.set_object_field(this, pp, "errorIndex", v);
                 }
                 None
             }
             "<init>" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, PP, "index", v);
+                    vm.set_object_field(this, pp, "index", v);
                 }
                 None
             }
@@ -1765,7 +1765,7 @@ mod tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let h = match call(&mut vm, "Ljava/text/BreakIterator;", "getWordInstance", "()Ljava/text/BreakIterator;", &[]) {
             Ok(Some(Some(V::Ref(h)))) => h,
-            other => panic!("getWordInstance must yield a ref"),
+            _other => panic!("getWordInstance must yield a ref"),
         };
         let text = jstr(&mut vm, "foo bar");
         call(&mut vm, "Ljava/text/BreakIterator;", "setText", "(Ljava/lang/String;)V", &[V::Ref(h), text]).ok();

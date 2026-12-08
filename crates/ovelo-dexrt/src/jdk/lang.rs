@@ -6,7 +6,6 @@ use crate::value::{HostState, Obj, V};
 
 /// Pending high-surrogate pseudo key for StringBuilder append(char):
 /// the half is parked here until its low half arrives (see append).
-
 const P_REFQ_DEADLINE: u32 = u32::MAX - 402;
 const P_REF_QUEUE: u32 = u32::MAX - 1068;
 const P_ENQUEUED: u32 = u32::MAX - 1069;
@@ -1529,11 +1528,11 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
         "usascii" | "ascii" => t.chars().map(|c| {
             if c.is_ascii() { c as u8 } else { b'?' }
         }).collect(),
-        "utf16be" => ovelo_dex::utf16_units(&t).into_iter().flat_map(|u| u.to_be_bytes()).collect(),
-        "utf16le" => ovelo_dex::utf16_units(&t).into_iter().flat_map(|u| u.to_le_bytes()).collect(),
+        "utf16be" => ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()).collect(),
+        "utf16le" => ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_le_bytes()).collect(),
         "utf16" => {
             let mut out = vec![0xFE, 0xFF];
-            out.extend(ovelo_dex::utf16_units(&t).into_iter().flat_map(|u| u.to_be_bytes()));
+            out.extend(ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()));
             out
         }
         _ => t.as_bytes().to_vec(),
@@ -1749,7 +1748,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = ovelo_dex::utf16_units(&b).len();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 // insert offset must be within 0..=length — negative or
                 // over-length offsets throw instead of silently clamping.
                 if off < 0 || off as usize > ulen {
@@ -1770,7 +1769,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = ovelo_dex::utf16_units(&b).len();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 // Java clamps end to length but throws on negative start
                 // or start > end-after-clamping.
                 let z = (zi.max(0) as usize).min(ulen);
@@ -1792,7 +1791,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = ovelo_dex::utf16_units(&b).len();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1820,7 +1819,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = ovelo_dex::utf16_units(&b).len();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1850,7 +1849,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     ));
                 }
                 let n = ni as usize;
-                let cur = ovelo_dex::utf16_units(&b).len();
+                let cur = ovelo_dex::utf16_units(b).len();
                 if n < cur {
                     let at = utf16_byte(b, n);
                     b.truncate(at);
@@ -2051,7 +2050,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = ovelo_dex::utf16_units(&b).len();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || zi < ai || zi as usize > ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",

@@ -3773,9 +3773,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     // (cache//data/local/ovelo/... in fdroid's workdb lock).
                     let mut joined = String::new();
                     for p in &parts {
-                        if p.starts_with('/') && !joined.is_empty() {
-                            joined = p.clone();
-                        } else if joined.is_empty() {
+                        if joined.is_empty() || p.starts_with('/') {
                             joined = p.clone();
                         } else {
                             joined.push('/');
@@ -4535,7 +4533,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if text.is_ascii() {
                         scalar as i32
                     } else {
-                        text.chars().take(scalar).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
+                        text.chars().take(scalar).map(ovelo_dex::char_unit_len).sum::<usize>() as i32
                     }
                 }
                 _ => -1,
@@ -4569,7 +4567,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 lo as i32
             } else {
-                text.chars().take(lo).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
+                text.chars().take(lo).map(ovelo_dex::char_unit_len).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -4577,7 +4575,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 hi as i32
             } else {
-                text.chars().take(hi).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
+                text.chars().take(hi).map(ovelo_dex::char_unit_len).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -9011,7 +9009,7 @@ pub(crate) fn gcmspec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
                     V::Ref(h) => pseudo_get(vm, *h, P_DATA),
                     _ => None,
                 })
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(128);
             Some(V::I32(t))
         }
@@ -9571,16 +9569,16 @@ fn aes_block_crypt(
     no_padding: bool,
 ) -> Option<Vec<u8>> {
     use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
-    if no_padding && data.len() % 16 != 0 {
+    if no_padding && !data.len().is_multiple_of(16) {
         return None;
     }
     // PKCS7 padding for the encrypt direction when padding applies.
     let mut input = data.to_vec();
     if encrypt && !no_padding {
         let pad = 16 - (input.len() % 16);
-        input.extend(std::iter::repeat(pad as u8).take(pad));
+        input.extend(std::iter::repeat_n(pad as u8, pad));
     }
-    if input.len() % 16 != 0 {
+    if !input.len().is_multiple_of(16) {
         return None;
     }
     let mut out = Vec::with_capacity(input.len());
@@ -9988,10 +9986,9 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     // never fall back to a zero key.
                     let out = if key.len() != 16 && key.len() != 24 && key.len() != 32 {
                         Vec::new()
-                    } else if key.is_empty() {
-                        Vec::new()
                     } else {
-                        let nonce = Nonce::from_slice(&iv12[..12]);
+                        let mut nonce = Nonce::default();
+                        nonce.copy_from_slice(&iv12[..12]);
                         let aad = match args.first() {
                             Some(V::Ref(h)) => pseudo_get(vm, *h, P_CIPHER_AAD)
                                 .map(|v| array_bytes(vm, v, 0, None))
@@ -10004,10 +10001,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         };
                         let r = match key.len() {
                             16 => Aes128Gcm::new_from_slice(&key).ok().and_then(|c| {
-                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                                if encrypt { c.encrypt(&nonce, payload).ok() } else { c.decrypt(&nonce, payload).ok() }
                             }),
                             32 => Aes256Gcm::new_from_slice(&key).ok().and_then(|c| {
-                                if encrypt { c.encrypt(nonce, payload).ok() } else { c.decrypt(nonce, payload).ok() }
+                                if encrypt { c.encrypt(&nonce, payload).ok() } else { c.decrypt(&nonce, payload).ok() }
                             }),
                             // aes-gcm exposes no AES-192 alias; better to
                             // fail the operation than encrypt under the

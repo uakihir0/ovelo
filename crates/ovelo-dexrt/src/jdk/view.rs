@@ -3471,7 +3471,7 @@ pub(crate) fn builtin_histogram_tick(class: &str, name: &str) {
     let total = BUILTIN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     if let Ok(mut m) = map.try_lock() {
         *m.entry((class.to_string(), name.to_string())).or_insert(0) += 1;
-        if total % 20000 == 0 {
+        if total.is_multiple_of(20000) {
             let mut v: Vec<_> = m.iter().map(|(k, n)| (*n, k.clone())).collect();
             v.sort();
             v.reverse();
@@ -7478,14 +7478,13 @@ pub(crate) fn call(
                 // cont.613). AOSP throws IllegalStateException here; surfacing
                 // it beats silent corruption, and the offending class name is
                 // the exact divergence site.
-                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1) {
-                    if crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some() {
+                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1)
+                    && (crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some()) {
                         eprintln!(
                             "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
                             class_of(vm, V::Ref(this))
                         );
                     }
-                }
                 // A dex measure that aborts mid-way (unsupported text/span
                 // call inside TextView.onMeasure) never reaches
                 // setMeasuredDimension — the height stays zero and the
@@ -17179,7 +17178,7 @@ fn dispatch_key_inner(
                 unicode
             };
             let mut lo = u16_to_char(ss.min(se));
-            let mut hi = u16_to_char(ss.max(se));
+            let hi = u16_to_char(ss.max(se));
             let utf16_of = |cs: &[char]| cs.iter().map(|c| ovelo_dex::char_unit_len(*c) as i32).sum::<i32>();
             // Notification positions are tracked in original-text char
             // units and converted to utf16 after the mutation — the
@@ -17202,7 +17201,6 @@ fn dispatch_key_inner(
                         chars.remove(lo);
                         changed = true;
                     }
-                    hi = lo;
                     cursor_char = lo;
                     pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
                 } else if ctrl {
@@ -17227,18 +17225,15 @@ fn dispatch_key_inner(
                             lo -= 1;
                         }
                     }
-                    hi = lo;
                     cursor_char = lo;
                     changed = chars.len() != before;
                 } else if hi > lo {
                     chars.drain(lo..hi);
-                    hi = lo;
                     cursor_char = lo;
                     changed = true;
                 } else if lo > 0 {
                     chars.remove(lo - 1);
                     lo -= 1;
-                    hi = lo;
                     cursor_char = lo;
                     changed = true;
                 }
@@ -17285,7 +17280,6 @@ fn dispatch_key_inner(
                             crate::jdk::android::clipboard_set_plain_text(vm, &sel);
                             if keycode == 52 {
                                 chars.drain(lo..hi);
-                                hi = lo;
                                 cursor_char = lo;
                                 notif_start = lo;
                                 notif_removed = orig.len() - chars.len();
@@ -24094,7 +24088,7 @@ mod tests {
         let r2 = call(&mut vm, "Landroid/view/View;", "getUniqueDrawingId", "()J", &[V::Ref(view2)]);
         match (r1, r2) {
             (Ok(Some(Some(V::I64(a)))), Ok(Some(Some(V::I64(b))))) => assert_ne!(a, b),
-            other => panic!("drawing ids must be i64"),
+            _other => panic!("drawing ids must be i64"),
         }
         // MotionEvent surface
         let me = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
@@ -24110,7 +24104,7 @@ mod tests {
         let r = call(&mut vm, "Landroid/view/MotionEvent;", "obtainNoHistory", "(Landroid/view/MotionEvent;)Landroid/view/MotionEvent;", &[V::Ref(me), V::Ref(me)]);
         let copy = match r {
             Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
-            other => panic!("obtainNoHistory must mint a copy"),
+            _other => panic!("obtainNoHistory must mint a copy"),
         };
         assert_eq!(pseudo_get(&vm, copy, P_ME_ACTION), Some(V::I32(1)));
     }
@@ -24140,7 +24134,7 @@ mod tests {
                 assert!(a != 0, "autofill id non-null");
                 assert_eq!(a, b, "memoized identity");
             }
-            other => panic!("autofill id must be a ref"),
+            _other => panic!("autofill id must be a ref"),
         }
         // consume* returns the receiver so chained insets flows survive
         let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);

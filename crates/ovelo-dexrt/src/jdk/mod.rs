@@ -1263,7 +1263,7 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     if crate::dbg_flag("OVELO_SUSPENDDBG") {
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if n < 30 || n % 200 == 0 {
+        if n < 30 || n.is_multiple_of(200) {
             eprintln!("[suspenddbg] n={} due={}", n, due);
         }
     }
@@ -1374,9 +1374,7 @@ pub(crate) fn stub_ret(vm: &mut Vm, sig: &str) -> V {
         if r.starts_with('L') {
             let bt = std::backtrace::Backtrace::force_capture().to_string();
             let caller = bt
-                .lines()
-                .filter(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
-                .next()
+                .lines().find(|l| l.contains("ovelo_dexrt::jdk") && !l.contains("stub_ret") && !l.contains("::host"))
                 .map(str::trim)
                 .unwrap_or("?");
             eprintln!("[stub-shell] {sig} <- {caller}");
@@ -2861,8 +2859,8 @@ pub(crate) fn call(
 /// - distinct handles -> defer to dex: an override performs the content
 ///   comparison, and when no override exists resolution fails and the
 ///   unhandled stub yields false — which IS the correct identity answer.
-/// This keeps Tink wrapper identity (same singleton registered twice)
-/// working while letting protobuf schema equality reach xm2.equals.
+///   This keeps Tink wrapper identity (same singleton registered twice)
+///   working while letting protobuf schema equality reach xm2.equals.
 fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
     let (a, b) = match (args.first(), args.get(1)) {
         (Some(V::Ref(a)), Some(V::Ref(b))) => (*a, *b),
@@ -2924,69 +2922,6 @@ fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
         cur = vm.super_desc(&d);
     }
     ACOLL.with(|c| c.borrow_mut().insert(desc, found));
-    found
-}
-
-/// Does the receiver's runtime class hierarchy override `equals` in dex?
-/// protobuf/generated-message equality is dex code that must run — the
-/// universal identity fallback otherwise intercepts every
-/// `Ljava/lang/Object;->equals` virtual invoke and makes two distinct but
-/// content-equal instances compare false (chompass keyset self-test).
-/// Cached per class descriptor: equals is hot in compose workloads.
-fn receiver_has_dex_equals(vm: &mut Vm, args: &[V]) -> bool {
-    let h = match args.first() {
-        Some(V::Ref(h)) if *h != 0 => *h,
-        _ => return false,
-    };
-    let ci = match vm.heap.get(h) {
-        Some(Obj::Instance { class_idx, .. }) => *class_idx,
-        _ => return false,
-    };
-    let desc = match vm.type_desc_of(ci) {
-        Ok(d) => d,
-        Err(_) => return false,
-    };
-    thread_local! {
-        static DEXEQ: std::cell::RefCell<std::collections::HashMap<String, bool>> =
-            std::cell::RefCell::new(std::collections::HashMap::new());
-    }
-    if let Some(hit) = DEXEQ.with(|c| c.borrow().get(&desc).copied()) {
-        return hit;
-    }
-    // Walk the superclass chain looking for a dex-defined equals override.
-    let mut cur = Some(desc.clone());
-    let mut found = false;
-    for _ in 0..32 {
-        let Some(d) = cur else { break };
-        if d == "Ljava/lang/Object;" {
-            break;
-        }
-        let Some(ti) = vm.type_index_of(&d) else { break };
-        let Some((cg, def)) = vm.def_loc_of(ti) else { break };
-        let mut hit_here = false;
-        if let Some(dex) = vm.dex_of(cg) {
-            if let Ok(cd) = dex.class_data_rc(def) {
-                for m in &cd.virtual_methods {
-                    if let Ok(om) = dex.method(m.method_idx) {
-                        let n = dex.string(om.name_idx).unwrap_or_default();
-                        if n == "equals" {
-                            hit_here = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        if hit_here {
-            found = true;
-            break;
-        }
-        cur = vm.super_desc(&d);
-    }
-    DEXEQ.with(|c| c.borrow_mut().insert(desc.clone(), found));
-    if crate::dbg_flag("OVELO_EQDBG") {
-        eprintln!("[eqdbg] dex-override-walk {desc} -> {found}");
-    }
     found
 }
 

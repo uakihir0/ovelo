@@ -991,7 +991,7 @@ pub(crate) fn call(
                     };
                     let ver = ctx_h
                         .and_then(|ch| pseudo_get(vm, ch, P_EGL_CLIENT_VER))
-                        .map(|v| i32v(v))
+                        .map(i32v)
                         .unwrap_or_else(|| *EGL_CLIENT_VER.lock().unwrap());
                     if let Some(V::Ref(ah)) = args.get(val_at).copied() {
                         if ah != 0 {

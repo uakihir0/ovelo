@@ -3054,10 +3054,8 @@ pub(crate) fn call(
         match name {
             "<init>" => {
                 if class.ends_with("$Builder;") {
-                    if let Some(o) = vm.heap.get_mut(this) {
-                        if let Obj::Host { state, .. } = o {
-                            *state = HostState::Map(Vec::new());
-                        }
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                        *state = HostState::Map(Vec::new());
                     }
                 }
                 Some(None)
@@ -3109,10 +3107,8 @@ pub(crate) fn call(
                     !matches!(ek, V::Ref(h2) if *h2 != 0 && crate::jdk::s(vm, *h2) == crate::jdk::s(vm, khh))
                 });
                 m.push((kh, v));
-                if let Some(o) = vm.heap.get_mut(this) {
-                    if let Obj::Host { state, .. } = o {
-                        *state = HostState::Map(m);
-                    }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Map(m);
                 }
                 Some(Some(V::Ref(this)))
             }
@@ -8491,10 +8487,8 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         return Ok(match name {
             "<init>" => {
-                if let Some(o) = vm.heap.get_mut(this) {
-                    if let Obj::Host { state, .. } = o {
-                        *state = HostState::Map(Vec::new());
-                    }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Map(Vec::new());
                 }
                 Some(None)
             }
@@ -8515,10 +8509,8 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     let v = args.get(2).copied().unwrap_or(V::Ref(0));
                     m.retain(|(ek, _)| *ek != k);
                     m.push((k, v));
-                    if let Some(o) = vm.heap.get_mut(this) {
-                        if let Obj::Host { state, .. } = o {
-                            *state = HostState::Map(m);
-                        }
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                        *state = HostState::Map(m);
                     }
                     Some(Some(V::Ref(this)))
                 } else {
@@ -13849,17 +13841,15 @@ fn context_call(
                     desc = resolve_implicit_activity(vm, ih);
                 }
                 if crate::dbg_flag("OVELO_ACTDBG") {
-                    if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
-                        if let V::Ref(ch) = c {
-                            let pd = pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v));
-                            let cd = vm.class_descriptor_of(ch);
-                            let objdesc = vm
-                                .heap
-                                .get(ch)
-                                .map(|o| format!("{o:?}"))
-                                .unwrap_or_default();
-                            eprintln!("[actdbg]   comp ch={ch} pdata={pd:?} classdesc={cd:?} obj={} -> desc={desc:?}", &objdesc[..objdesc.len().min(100)]);
-                        }
+                    if let Some(V::Ref(ch)) = pseudo_get(vm, ih, P_COMPONENT) {
+                        let pd = pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v));
+                        let cd = vm.class_descriptor_of(ch);
+                        let objdesc = vm
+                            .heap
+                            .get(ch)
+                            .map(|o| format!("{o:?}"))
+                            .unwrap_or_default();
+                        eprintln!("[actdbg]   comp ch={ch} pdata={pd:?} classdesc={cd:?} obj={} -> desc={desc:?}", &objdesc[..objdesc.len().min(100)]);
                     }
                 }
                 if crate::dbg_flag("OVELO_INTENTDBG") {

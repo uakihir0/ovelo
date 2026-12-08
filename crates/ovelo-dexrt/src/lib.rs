@@ -1509,6 +1509,7 @@ impl Vm {
     pub fn app_handle(&self) -> u32 {
         self.app_h
     }
+    /// Attach the application Context value to a provider host object.
     pub fn set_provider_context(&mut self, provider: u32, context: V) {
         jdk::pseudo_set(self, provider, jdk::view::P_CONTEXT, context);
     }
@@ -4486,6 +4487,7 @@ impl Vm {
         ]
     }
 
+    /// Drain up to `max` queued main-loop runnables and return how many ran.
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
@@ -8376,8 +8378,8 @@ impl Vm {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner());
                 g.0 += 1;
-                *g.1.entry(midx as u64).or_insert(0) += 1;
-                if g.0 % 500_000 == 0 {
+                *g.1.entry(midx).or_insert(0) += 1;
+                if g.0.is_multiple_of(500_000) {
                     let mut top: Vec<(u64, u64)> = g.1.iter().map(|(k, v)| (*k, *v)).collect();
                     top.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
                     top.truncate(40);
@@ -11206,7 +11208,7 @@ impl Vm {
                     let argdesc = args.iter().filter_map(|a| match a {
                         V::Ref(r) if *r != 0 => {
                             let cls = jdk::class_of(self, *a);
-                            let short = cls.split('/').last().unwrap_or("").trim_end_matches(';');
+                            let short = cls.split('/').next_back().unwrap_or("").trim_end_matches(';');
                             if cls.contains("java/lang/String") {
                                 let sv = jdk::cs_text_arg(self, *a);
                                 Some(format!("String#{}={:?}", r, &sv[..sv.len().min(28)]))
@@ -15917,7 +15919,7 @@ fn measure_dampen_blocks_oscillation_ratchet() {
     // LinearLayoutManager fill loop needs to terminate: a viewport of any
     // positive height fills in bounded iterations when each row
     // contributes >= 1px.
-    let row_h = 56i32.max(1);
+    let row_h = 56i32;
     let viewport = 600i32;
     let iterations = (viewport + row_h - 1) / row_h;
     assert!(iterations <= 600, "fill loop bounded: {iterations}");

@@ -1579,8 +1579,8 @@ pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
     if a.is_ascii() && b.is_ascii() {
         return a.cmp(b) as i32;
     }
-    let x: Vec<u16> = ovelo_dex::utf16_units(&a);
-    let y: Vec<u16> = ovelo_dex::utf16_units(&b);
+    let x: Vec<u16> = ovelo_dex::utf16_units(a);
+    let y: Vec<u16> = ovelo_dex::utf16_units(b);
     x.cmp(&y) as i32
 }
 
@@ -4877,7 +4877,7 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 if let Some(hit) = memo.lock().unwrap().get(&h) {
                     return V::I32(*hit);
                 }
-                let hv = ovelo_dex::utf16_units(&t)
+                let hv = ovelo_dex::utf16_units(t)
                     .iter()
                     .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(*c as i32));
                 let mut guard = memo.lock().unwrap();
