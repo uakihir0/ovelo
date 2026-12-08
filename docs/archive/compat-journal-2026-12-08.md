@@ -19430,3 +19430,23 @@ Return-value tracer (methdbg-ret on getValue, cont.754 probe 2) — the collapse
 - NEXT LEAF (surgical): trace updateSelection/deselect/exitSelectionMode entry in the
   collapse window (methdbg filter on those names) — whichever fires first after the
   commit is the corruption writer; then examine why. dexrt 384/384 green throughout.
+
+## cont.757 — deselect/exitSelectionMode exonerated; zero drag-observer events in the collapse window
+
+Path tracing in the collapse window (methdbg on deselect/exitSelectionMode/updateSelection/
+enterSelectionMode/onStart/onUp and separately onDrag/onDown/createTextFieldValue/drag):
+- enterSelectionMode and TextDragObserver.onStart fire at gesture start — correct.
+- deselect and exitSelectionMode NEVER fire in the collapse window — dead as corruption paths.
+- ZERO drag-observer events (onDrag/onDown/createTextFieldValue) in the window — the
+  cursorDragObserver collapsed-write theory (TextRange(offset,offset) with offset→0) has
+  no supporting events; either the write path is not drag-mediated or the observer method
+  names are R8-renamed beyond recognition (the cursor/handle observers are anonymous
+  objects whose methods may survive only as invoke-special targets).
+- Synthetic lambda identity: the corruption writer `CoreTextFieldKt$$ExternalSyntheticLambda1`
+  is a method-reference instantiated in CoreTextFieldKt — the strongest remaining candidate
+  family is the pointer-input coroutine body itself (the suspending gesture detector lambda
+  reference passed into pointerInput {}), i.e. the write happens inside the gesture
+  detector's own state machine rather than a manager callback. Compose-source cross-ref
+  needed: CoreTextField's pointer-input coroutine writes value state directly on some
+  paths (e.g. the tap-collapse in the gestured text field delegate).
+- dexrt 384/384, framework 26/26, all gates green except voicerecorder (deferred cont.632).
