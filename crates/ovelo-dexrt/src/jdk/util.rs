@@ -906,26 +906,19 @@ pub(crate) fn call(
                             let cmp = args.get(1).copied();
                             match cmp {
                                 Some(V::Ref(ch)) if ch != 0 => {
-                                    let mut err = None;
-                                    out.sort_by(|x, y| {
-                                        if err.is_some() {
-                                            return std::cmp::Ordering::Equal;
-                                        }
-                                        match collect::comparator_dispatch(vm, ch, *x, *y) {
-                                            Ok(v) => {
-                                                let s = v.signum();
-                                                match s.cmp(&0) {
-                                                    std::cmp::Ordering::Less => std::cmp::Ordering::Less,
-                                                    std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
-                                                    std::cmp::Ordering::Greater => std::cmp::Ordering::Greater,
-                                                }
+                                    // Stable insertion sort propagates extractor/comparator
+                                    // exceptions instead of swallowing them inside sort_by.
+                                    for i in 1..out.len() {
+                                        let mut j = i;
+                                        while j > 0 {
+                                            let ord = collect::comparator_dispatch(vm, ch, out[j - 1], out[j])?;
+                                            if ord <= 0 {
+                                                break;
                                             }
-                                            _ => {
-                                                err = Some(());
-                                                std::cmp::Ordering::Equal
-                                            }
+                                            out.swap(j - 1, j);
+                                            j -= 1;
                                         }
-                                    });
+                                    }
                                 }
                                 _ => {
                                     out.sort_by(|x, y| {

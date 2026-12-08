@@ -348,6 +348,11 @@ pub(crate) fn call(
                     HostState::Empty,
                 ))),
                 "compare" => {
+                    if args.get(1).copied().map(is_null).unwrap_or(true)
+                        || args.get(2).copied().map(is_null).unwrap_or(true)
+                    {
+                        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null string"));
+                    }
                     let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
                     let b = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
                     // Strength PRIMARY(0) approximates base-letter
@@ -1872,6 +1877,15 @@ mod tests {
             Ok(Some(Some(V::I32(x)))) if x != 0 => {}
             _ => panic!("TERTIARY compare must distinguish case variants"),
         }
+
+        let null_cmp = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), V::Ref(0), b],
+        );
+        assert!(null_cmp.is_err(), "Collator.compare(null, _) must throw");
     }
     // CollationKey.compareTo answered constant 0 — collation-keyed
     // ordering collapsed.
