@@ -18354,3 +18354,33 @@ JobCancellationException propagate through resumeWith — press-scope
 coroutine machinery is alive. The original starvation theory is not yet
 confirmed or refuted for the long-press proper; caret placement is upstream
 of it and broken independently.
+
+## cont.693 — caret leaf narrowed to post-mapping selection-write (K-9)
+
+Position-mapping chain fully validated end-to-end; leaf is downstream.
+
+Coordinate calibration (varied-focus probe): focus taps at logical
+(181,447)/(140,460) decode to proxy (149,40)/(108,53) — transform is a
+pure translation logical-(32,407) at the proxy level, inner = proxy-(16,20)
+with inner y clamping at the line bottom. The input-script surface
+coordinates of the email text are x~48+glyphwidth, y~425-445 — NOT the
+visual inverse transform of the README conversion (y351-365); taps at
+y342/352/435-x103 in earlier probes were simply missing the text or
+untraced. Empirical hit point: logical (115,430) maps to inner (67,5)
+— mid "hello world".
+
+Scan-probe discrimination: taps at y310-400 produce NO mapping events
+(above the field); y430 maps mid-text. The minimal probe — type "hello
+world", tap (115,430), type X — shows the mapping firing with correct
+mid-text coordinates yet the final render remains "hello worldX" with
+the caret at end. Therefore: hit-testing correct, MotionEvent delivery
+correct, position mapping correct, getOffsetForPosition executes — and
+the selection state write never happens or never sticks. The leaf is
+post-mapping: either the tap continuation that performs the selection
+update never resumes (coroutine dispatch starvation in the press/tap
+handler chain), or the write is reverted/not applied.
+
+dexrt 330 (+1): Layout getOffsetForHorizontal/getPrimaryHorizontal now
+walk real measured per-glyph advances instead of the uniform size*0.55
+approximation (failing-first test: narrow/wide glyph discrimination) —
+probe-exposed defect independent of the leaf.
