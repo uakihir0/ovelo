@@ -1130,3 +1130,23 @@ likely explains OTHER fragment-based screens' emptiness — possibly
 including parts of the group screen oddities. HIGH VALUE FIX.
 Regression test: host test that a dex activity's getViewModelStore
 returns non-null and ViewModelProvider can store/retrieve.
+
+## cont.692 — refined: ViewModelStore is pure-dex capable; failure is deeper in the factory/reflection chain
+
+Audit correction to cont.691: there is NO host getViewModelStore
+interception — the androidx ComponentActivity.getViewModelStore runs
+dex-side, lazily creating `new ViewModelStore()` (view.rs:9950 shows
+instantiate_with for ViewModelStore exists). So the store itself
+should work. The null mViewModel must come from the
+ViewModelProvider.get chain: store.get(key) miss → factory.create →
+FragmentManagerViewModel instantiation. androidx FragmentManager uses
+a static FACTORY whose create() typically calls
+`Class.getDeclaredConstructor().newInstance()` — REFLECTION. If host
+reflection (Constructor.newInstance) returns null or throws a
+swallowed exception, mViewModel is never created → the observed NPE.
+NEXT concrete step: probe with OVELO_TRACE_THROW + EXDBG=ViewModelProvider
+or EXDBG=FragmentManagerViewModel to see whether FragmentManagerViewModel.<init>
+EVER runs and whether reflection exceptions are thrown in the factory.
+Then implement whatever reflection surface is missing
+(Constructor.newInstance for dex classes) — check existing support in
+jdk reflection arms first.
