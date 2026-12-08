@@ -17340,3 +17340,20 @@ depends on scroll/state values this runtime mis-serves; (3) DRAW never
 reaches the subtree. Data already collected shows whether a72.onLayout
 runs on the pager receiver — analyze /tmp/vr-clean2.log first before
 new probes.
+
+### cont.596 — THE LEAF: pager measures (215x) but onLayout NEVER runs on it
+Same-boot receiver analysis on /tmp/vr-clean2.log: a72.onMeasure runs
+215x on the pager receiver, but pager-receiver onLayout hits are ZERO —
+the pager is never laid out, so its children (the fully-inflated
+fragment pages) are never positioned: exactly the observed empty content
+with working tab bar. Next investigation step: trace View.layout()
+invocation on the pager — does the RelativeLayout parent's layout pass
+call child.layout() for the pager at all? Layout in this runtime:
+check whether RelativeLayout layout is dex or host-driven, and inspect
+the host layout_child path (view.rs — grep layout_child) for skip
+conditions symmetric to the measure-arm ones (visibility/attach/memo).
+The measure↔layout asymmetry (measure reached, layout not) points at
+either a layout-specific skip condition or the parent layout pass not
+iterating this child — a72's onLayout in fossify positions pages by
+scroll offset, so even if it ran once with zero width it would be a
+no-op visually; first establish whether it runs AT ALL.
