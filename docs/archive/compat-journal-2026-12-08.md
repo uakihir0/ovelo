@@ -17727,3 +17727,35 @@ for 14sp), not 0 or huge. This also explains why K-9 and other apps
 render CORRECTLY: they may measure text through different primitives
 or their layouts don't depend on text-height-driven container math the
 way TabLayout/fossify content does.
+
+### cont.613 — THE LEAF, FINAL: TabLayout dex measure completes without EVER calling setMeasuredDimension — the preseeded full-height spec value sticks
+grep evidence: zero `setMeasured h2408` lines across entire boots, while
+onMeasure=true (returns without error) and the result is exactly the
+preseed 360x576. In AOSP, measure chains bottom out at View.onMeasure
+which calls setMeasuredDimension(getDefaultSize(...)) — and even custom
+layouts that override onMeasure MUST call setMeasuredDimension or the
+framework throws. Here the chain silently completes without it.
+MECHANISM: the host preseeds P_MEAS_W/H from the raw spec BEFORE dex
+measure; when the dex chain never invokes setMeasuredDimension (either
+because a super.onMeasure resolution to a platform/host class is a no-op
+missing the default-size logic, or because an internal divergence exits
+the chain early-but-cleanly), the preseed — the full AT_MOST offer —
+becomes the measured dim. Explains EVERYTHING observed: correct specs
+in, inflated dims out, no errors, positions collapsing downstream,
+oscillation (some passes DO reach setMeasuredDimension e.g. the pager
+h2382 0x168x0x240 — itself inflated but at least calling it).
+FIX DIRECTION (concrete): implement the View.onMeasure default in the
+host measure path — when a dex measure completes without any
+setMeasuredDimension call (track per-measure-entry depth), apply
+getDefaultSize semantics: AT_MOST/EXACTLY -> the spec size... WAIT —
+that IS the full offer for AT_MOST — hmm — AOSP getDefaultSize for
+AT_MOST also returns the spec size! The correct heights must come from
+the dex math itself. SO the real fix: find WHY the dex chain never
+calls it — likely the chain diverges inside (e.g. HorizontalScrollView
+superchain resolution, or an early-return because a child measure loop
+reads zero/garbage and skips). TRACE NEXT: receiver-scoped invocation
+trace inside the TabLayout measure (the cont.610-designed probe, now
+with exact target) — which methods it calls in-order and where the
+chain stops before setMeasuredDimension. The setMeasured tracing is
+already in place — the missing piece is an invocation-order trace of
+the measure-pass interior.
