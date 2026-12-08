@@ -5618,3 +5618,14 @@ input dispatch itself is unimplemented/incomplete. NOT a coordinate
 calibration problem. This is a real leaf worth owning independently of
 the coroutine work — compose input is needed for all interaction
 verification of compose apps.
+
+## cont.619 — COMPOSE INPUT WORKS — coordinate calibration was the whole story
+
+countaway tap at logical (180,602) — the ACTUAL frame of the Add event
+button per touchdbg hit-test dump — navigates to the fully-rendered New
+event form (cont.617-618 refuted). Compose pointer input is functional.
+The real blocker all along: visual capture positions do NOT map to
+logical positions by the README conversion (measure-collapse divergence
++ chrome-scale uncertainty). RELIABLE WORKFLOW: run once with
+OVELO_TOUCHDBG=1 and an exploratory tap, read exact logical frames from
+the dump, tap those. Input verification of compose apps is unblocked.
