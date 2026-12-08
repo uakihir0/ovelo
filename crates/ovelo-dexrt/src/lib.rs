@@ -483,6 +483,11 @@ pub struct Vm {
     /// otherwise re-reads and reparses whole APKs (tens of MB) for every
     /// single field a package enumerator reads.
     pub installed_apk_info_cache: std::cell::RefCell<HashMap<String, std::rc::Rc<ovelo_apk::ApkInfo>>>,
+    /// Memo for `extends_named` — the dex class hierarchy is static for
+    /// the lifetime of a Vm, so ancestor walks never change their answer.
+    /// The view-info machinery asks this question per node per layout pass
+    /// and each miss re-walks the superclass chain with string splits.
+    pub(crate) extends_memo: std::cell::RefCell<HashMap<(String, String), bool>>,
     /// Last package-update timestamp per installed package, in Unix
     /// epoch milliseconds, for PackageInfo.firstInstallTime/lastUpdateTime.
     pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
@@ -1583,6 +1588,7 @@ impl Vm {
             installed_apk_paths: std::collections::BTreeMap::new(),
             installed_apk_res: HashMap::new(),
             installed_apk_info_cache: std::cell::RefCell::new(HashMap::new()),
+            extends_memo: std::cell::RefCell::new(HashMap::new()),
             installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             sticky_broadcasts: HashMap::new(),
@@ -2923,20 +2929,27 @@ impl Vm {
     /// true when `MainPager extends ViewPager`. Walks dex class_defs
     /// first, then the host_supers chain (via `super_desc`).
     pub fn extends_named(&self, desc: &str, simple: &str) -> bool {
+        let key = (desc.to_string(), simple.to_string());
+        if let Some(hit) = self.extends_memo.borrow().get(&key) {
+            return *hit;
+        }
         let mut d = desc.to_string();
+        let mut answer = false;
         for _ in 0..32 {
             if d.rsplit('/').next().unwrap_or(&d).trim_end_matches(';') == simple {
-                return true;
+                answer = true;
+                break;
             }
             let Some(next) = self.super_desc(&d) else {
-                return false;
+                break;
             };
             if next == d {
-                return false;
+                break;
             }
             d = next;
         }
-        false
+        self.extends_memo.borrow_mut().insert(key, answer);
+        answer
     }
 
     /// Locate an R8-renamed VectorDrawableCompat implementation. The
