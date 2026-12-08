@@ -285,30 +285,37 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
-        let pp = "Ljava/text/ParsePosition;";
-        let get = |n: &str| match vm.get_object_field(this, pp, n) {
+        // The mirrored class carries no declared dex fields, so
+        // set/get_object_field silently drop writes — store through
+        // pseudo slots instead. JDK: errorIndex starts at -1 (field
+        // initializer in the real constructor); a missing slot must
+        // read as "no error", not 0.
+        const PP_INDEX: u32 = u32::MAX - 971;
+        const PP_ERROR: u32 = u32::MAX - 972;
+        let get = |key: u32, dflt: i32| match pseudo_get(vm, this, key) {
             Some(V::I32(i)) => i,
-            _ => 0,
+            _ => dflt,
         };
         return Ok(Some(match name {
-            "getIndex" => Some(V::I32(get("index"))),
-            "getErrorIndex" => Some(V::I32(get("errorIndex"))),
+            "getIndex" => Some(V::I32(get(PP_INDEX, 0))),
+            "getErrorIndex" => Some(V::I32(get(PP_ERROR, -1))),
             "setIndex" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "index", v);
+                    pseudo_set(vm, this, PP_INDEX, v);
                 }
                 None
             }
             "setErrorIndex" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "errorIndex", v);
+                    pseudo_set(vm, this, PP_ERROR, v);
                 }
                 None
             }
             "<init>" => {
                 if let Some(v) = args.get(1).copied() {
-                    vm.set_object_field(this, pp, "index", v);
+                    pseudo_set(vm, this, PP_INDEX, v);
                 }
+                pseudo_set(vm, this, PP_ERROR, V::I32(-1));
                 None
             }
             _ => return Ok(None),
@@ -1839,6 +1846,49 @@ mod tests {
         assert!(matches!(p, Ok(Some(Some(V::I32(4))))), "preceding(5) -> 4");
         let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(1)]);
         assert!(matches!(f, Ok(Some(Some(V::I32(3))))), "following(1) -> 3");
+    }
+
+    // Wikipedia/fossify feed blocker: desugared j$.time parses consumed
+    // the entire input yet still threw "could not be parsed at index 0".
+    // Two compounding defects: errorIndex must initialize to -1 (the JDK
+    // field initializer the mirrored constructor never ran), and the
+    // class carries no declared dex fields so set/get_object_field
+    // dropped every write — the pseudo-slot backing keeps both index and
+    // errorIndex real.
+    #[test]
+    fn parse_position_index_and_error_index_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/ParsePosition;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = crate::jdk::host(&mut vm, "Ljava/text/ParsePosition;", HostState::Empty);
+        let h = match h { V::Ref(h) => h, _ => panic!("host ref") };
+        let cls = "Ljava/text/ParsePosition;";
+        let init = crate::jdk::call(&mut vm, cls, "<init>", "(I)V", &[V::Ref(h), V::I32(0)]);
+        assert!(init.is_ok(), "init runs");
+        let err0 = crate::jdk::call(&mut vm, cls, "getErrorIndex", "()I", &[V::Ref(h)]);
+        assert!(
+            matches!(err0, Ok(Some(Some(V::I32(-1))))),
+            "fresh errorIndex must be -1"
+        );
+        crate::jdk::call(&mut vm, cls, "setIndex", "(I)V", &[V::Ref(h), V::I32(19)]).ok();
+        let idx = crate::jdk::call(&mut vm, cls, "getIndex", "()I", &[V::Ref(h)]);
+        assert!(
+            matches!(idx, Ok(Some(Some(V::I32(19))))),
+            "setIndex(19) must read back 19"
+        );
+        crate::jdk::call(&mut vm, cls, "setErrorIndex", "(I)V", &[V::Ref(h), V::I32(3)]).ok();
+        let err1 = crate::jdk::call(&mut vm, cls, "getErrorIndex", "()I", &[V::Ref(h)]);
+        assert!(
+            matches!(err1, Ok(Some(Some(V::I32(3))))),
+            "setErrorIndex(3) must read back 3"
+        );
     }
 
     // Probe-exposed defect (k9-sel14/15): compose passes its dex-side
