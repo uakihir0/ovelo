@@ -2983,3 +2983,22 @@ button backgrounds depend on it). Implement in vector.rs, regression
 test, verify with kp776 probe capture. NOTE: whether 0x7f120146 is the
 correct activity theme for EntryActivity remains unverified — if wrong,
 that's a separate leaf (theme attribution).
+
+### cont.807 — ripple-transparent fix committed (428/428), kp776 verifying
+drawable_flat_color now returns None for any xml whose root is `ripple`
+(the ripple-color mining arm removed as dead). Regression test
+ripple_background_never_mines_flat_color pins the KeePassDX fixture
+res/9I.xml. kp776 probe (script12) launched 15:28 — capture at entry
+screen decides: white squares behind copy/visibility buttons and toolbar
+areas should be gone or reduced. IF STILL WHITE: the remaining painter
+is the bg_IMAGE rasterization path (image_pixels of the ripple drawable
+itself, if dex code sets it as the background drawable) — check whether
+image_pixels rasterizes ripple content items; if yes, rasterization
+needs the same rest-state-transparent semantics for ripples (skip the
+content item when it's the ripple's mask/feedback — real Android draws
+the content item but NOT as a solid box; fidelity question: rasterize
+shape correctly at small size or skip). NEXT QUEUE after verification:
+(a) legacy action bar double chrome (cont.803b) — check
+theme_has_action_bar for material3 themes; (b) TabLayout full-height
+measure collapse (cont.803a); (c) AlertDialog installContent/setupView
+NPE — static design first, dialog probe repro.
