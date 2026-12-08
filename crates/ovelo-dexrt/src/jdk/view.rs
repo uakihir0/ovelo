@@ -259,6 +259,86 @@ const P_ATTRS: u32 = 0xFFFD_FFFA;
 /// Pseudo key: `LayoutParams` object set by `setLayoutParams` or
 /// constructed lazily on first `getLayoutParams`.
 const P_LP: u32 = 0xFFFD_FFF9;
+/// Pseudo key base for programmatic RelativeLayout rules: P_RULE_BASE+verb
+/// holds the anchor written by `LayoutParams.addRule` (verbs 0..=22 per
+/// AOSP RelativeLayout). Programmatic rules never become XML attrs —
+/// without storing them the resolver sees only inflated rules.
+const P_RULE_BASE: u32 = 0xFFFD_F000;
+/// AOSP verb index for each XML rule attr name.
+fn rel_rule_verb(name: &str) -> Option<u32> {
+    Some(match name {
+        "layout_toLeftOf" => 0,
+        "layout_toRightOf" => 1,
+        "layout_above" => 2,
+        "layout_below" => 3,
+        "layout_alignBaseline" => 4,
+        "layout_alignLeft" => 5,
+        "layout_alignTop" => 6,
+        "layout_alignRight" => 7,
+        "layout_alignBottom" => 8,
+        "layout_alignParentLeft" => 9,
+        "layout_alignParentTop" => 10,
+        "layout_alignParentRight" => 11,
+        "layout_alignParentBottom" => 12,
+        "layout_centerInParent" => 13,
+        "layout_centerHorizontal" => 14,
+        "layout_centerVertical" => 15,
+        "layout_toStartOf" => 16,
+        "layout_toEndOf" => 17,
+        "layout_alignStart" => 18,
+        "layout_alignEnd" => 19,
+        "layout_alignParentStart" => 20,
+        "layout_alignParentEnd" => 21,
+        _ => return None,
+    })
+}
+/// Inverse map for addRule — first name is canonical.
+fn rel_verb_attr(verb: u32) -> Option<&'static str> {
+    Some(match verb {
+        0 => "layout_toLeftOf",
+        1 => "layout_toRightOf",
+        2 => "layout_above",
+        3 => "layout_below",
+        4 => "layout_alignBaseline",
+        5 => "layout_alignLeft",
+        6 => "layout_alignTop",
+        7 => "layout_alignRight",
+        8 => "layout_alignBottom",
+        9 => "layout_alignParentLeft",
+        10 => "layout_alignParentTop",
+        11 => "layout_alignParentRight",
+        12 => "layout_alignParentBottom",
+        13 => "layout_centerInParent",
+        14 => "layout_centerHorizontal",
+        15 => "layout_centerVertical",
+        16 => "layout_toStartOf",
+        17 => "layout_toEndOf",
+        18 => "layout_alignStart",
+        19 => "layout_alignEnd",
+        20 => "layout_alignParentStart",
+        21 => "layout_alignParentEnd",
+        _ => return None,
+    })
+}
+/// Programmatic rule lookup: the child's live LayoutParams pseudo slot
+/// for this rule verb. Returns the stored anchor/flag when addRule ran.
+fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
+    let verb = rel_rule_verb(attr_name)?;
+    let lp = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => lp,
+        _ => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] relrule h{ch} {attr_name} no-lp");
+            }
+            return None;
+        }
+    };
+    let r = pseudo_get(vm, lp, P_RULE_BASE + verb);
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] relrule h{ch} {attr_name} lp=h{lp} -> {r:?}");
+    }
+    r
+}
 
 // View frame: `layout`/`setFrame`/`measure`/`setMeasuredDimension`
 // record geometry here so `getWidth`/`getHeight`/`getMeasured*` and
@@ -427,6 +507,10 @@ const P_FOREGROUND_DRAWABLE: u32 = u32::MAX - 929;
 const P_ROOT_INSETS: u32 = u32::MAX - 963;
 const P_INPUT_TYPE: u32 = u32::MAX - 964;
 const P_SYSUI_VIS: u32 = u32::MAX - 965;
+const P_LONGCLICKABLE: u32 = u32::MAX - 966;
+const P_PAINT_FLAGS: u32 = u32::MAX - 967;
+const P_DISPLAY_REF: u32 = u32::MAX - 983;
+const P_TEXT_COLORSL: u32 = u32::MAX - 984;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
@@ -4684,6 +4768,25 @@ pub(crate) fn call(
         // into its resolved* fields and invoke-supers here for the
         // margin fold. Store the direction (a pseudo — `mLayoutDirection`
         // has no dex field ref) and fold relative margins into left/right.
+        // AOSP `RelativeLayout.LayoutParams.addRule` — programmatic rules
+        // (KeePassDX builds every entry-field row this way). Store the
+        // anchor in a pseudo slot keyed by verb; the position resolver
+        // consults these ahead of XML attrs. `addRule(verb)` means TRUE
+        // for boolean verbs; `addRule(verb, 0)` clears the rule.
+        "addRule" if class.ends_with("LayoutParams;") => {
+            let verb = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let anchor = match args.get(2) {
+                Some(v) => i32v(*v),
+                None => -1, // AOSP TRUE
+            };
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] addRule h{this} verb={verb} anchor={anchor:#x}");
+            }
+            if (0..=22).contains(&verb) {
+                pseudo_set(vm, this, P_RULE_BASE + verb as u32, V::I32(anchor));
+            }
+            Some(None)
+        }
         "resolveLayoutDirection" if class.ends_with("LayoutParams;") => {
             lp_resolve_dir(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
             Some(None)
@@ -5250,9 +5353,10 @@ pub(crate) fn call(
             if let Some(&child @ V::Ref(_)) = args.get(1) {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     if let V::Ref(ch) = child {
+                        let cd = vm.dbg_class_of(ch);
+                        let isview = vm.assignable_desc(&cd, "Landroid/view/View;");
                         eprintln!(
-                            "[viewdbg] {name} h{this} <- h{ch} {} (ref {class})",
-                            vm.dbg_class_of(ch)
+                            "[viewdbg] {name} h{this} <- h{ch} {cd} isview={isview} (ref {class})",
                         );
                     }
                 }
@@ -6676,6 +6780,50 @@ pub(crate) fn call(
             Some(Some(V::I32(v)))
         }
         "findOnBackInvokedDispatcher" => Some(Some(V::Ref(0))),
+        // long-press interaction census (cont.564) — the gesture path
+        // itself queries clickability and editor state:
+        "isLongClickable" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_LONGCLICKABLE).map(i32v).unwrap_or(0),
+        ))),
+        "getPaintFlags" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_PAINT_FLAGS).map(i32v).unwrap_or(0),
+        ))),
+        "getImeOptions" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_IME_OPTIONS)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "imeOptions").map(i32v))
+                .unwrap_or(0),
+        ))),
+        // Census-campaign residual tail (cont.565) — one-hit marginals
+        // with faithful defaults:
+        "getOutlineProvider" => Some(Some(V::Ref(0))), // null unless set
+        "getDisplay" => {
+            // Non-null display shell — guests null-check it; metrics
+            // queries on the shell hit their own faithful paths.
+            let d = match pseudo_get(vm, this, P_DISPLAY_REF) {
+                Some(v) => v,
+                None => {
+                    let d = host(vm, "Landroid/view/Display;", HostState::Empty);
+                    pseudo_set(vm, this, P_DISPLAY_REF, d);
+                    d
+                }
+            };
+            Some(Some(d))
+        }
+        "getTextColors" => {
+            // Default text color as a real ColorStateList-valued host
+            // object — a shell array/object here breaks guests that read
+            // the default color out of it.
+            let csl = match pseudo_get(vm, this, P_TEXT_COLORSL) {
+                Some(v) => v,
+                None => {
+                    let c = host(vm, "Landroid/content/res/ColorStateList;", HostState::Empty);
+                    pseudo_set(vm, this, P_TEXT_COLORSL, c);
+                    c
+                }
+            };
+            Some(Some(csl))
+        }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
@@ -7204,6 +7352,21 @@ pub(crate) fn call(
             // real content is 64 — cont.336), and memoizing them cements
             // the ballooned measurement for every later pass.
             let mut dex_ran = false;
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                let cd = class_of(vm, V::Ref(this));
+                if cd.contains("ViewPager") || std::env::var_os("OVELO_MEASDBG_ALL").is_some() {
+                    eprintln!(
+                        "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={} measw={} meash={}",
+                        cd,
+                        measuring,
+                        cache_hit,
+                        memo_hit,
+                        vm.has_dex_virtual(this, "onMeasure", &["I", "I"]),
+                        pint(vm, this, P_MEAS_W),
+                        pint(vm, this, P_MEAS_H)
+                    );
+                }
+            }
             if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 dex_ran = true;
@@ -11421,6 +11584,15 @@ fn measure_child(
     // Child dims/margins come from its LayoutParams; AOSP's
     // default LP is (WRAP, WRAP, 0 margins). `None` = field absent;
     // -2 can be a real WRAP_CONTENT, not a miss.
+    if crate::dbg_flag("OVELO_MCDBG") {
+        eprintln!(
+            "[mcdbg] measure_child parent={} child={} vis={:?} popup={}",
+            class_of(vm, V::Ref(parent)),
+            class_of(vm, V::Ref(child)),
+            pseudo_get(vm, child, P_VIS),
+            pseudo_get(vm, child, P_POPUP_ROOT).is_some()
+        );
+    }
     if pseudo_get(vm, child, P_POPUP_ROOT).is_some() {
         return;
     }
@@ -13392,7 +13564,7 @@ fn relative_axis_span(vm: &Vm, ks: &[RelKid], horizontal: bool, pad: i32) -> i32
     let mut parent: Vec<usize> = (0..ks.len()).collect();
     for (i, k) in ks.iter().enumerate() {
         for names in rule_sets {
-            let dep = names.iter().find_map(|n| match attr_find(vm, k.ch, n) {
+            let dep = names.iter().find_map(|n| match lp_rel_rule(vm, k.ch, n).or_else(|| attr_find(vm, k.ch, n)) {
                 Some(V::I32(id)) if id > 0 => Some(id),
                 _ => None,
             });
@@ -13517,7 +13689,7 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
             }
             cur = names
                 .iter()
-                .find_map(|n| match attr_find(vm, ks[j].ch, n) {
+                .find_map(|n| match lp_rel_rule(vm, ks[j].ch, n).or_else(|| attr_find(vm, ks[j].ch, n)) {
                     Some(V::I32(next)) if next > 0 => Some(next),
                     _ => None,
                 })?;
@@ -13532,7 +13704,9 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
         }
     };
     let rule = |vm: &Vm, ch: u32, names: &[&str]| -> Option<V> {
-        names.iter().find_map(|n| attr_find(vm, ch, n))
+        names
+            .iter()
+            .find_map(|n| lp_rel_rule(vm, ch, n).or_else(|| attr_find(vm, ch, n)))
     };
     // Edges resolve per axis — AOSP's DependencyGraph does the same:
     // `toEndOf`+`toStartOf` squeeze a child between siblings without a
@@ -13750,15 +13924,28 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
             };
             let dw = dim("width", "layout_width");
             let dh = dim("height", "layout_height");
+            // A wrap_content axis must never be EXACTLY-forced: AOSP
+            // re-measures with the rule-resolved size ONLY for
+            // match_parent/non-wrap axes; forcing EXACTLY on wrap axes
+            // bakes the resolved full-height into the measured dim and
+            // collapses the whole vertical distribution (fossify vr:
+            // TabLayout measured a correct 48 then clamped up to 576).
+            let wrap_spec = |size: i32, lp: i32| {
+                if lp == -2 {
+                    0x8000_0000u32 as i32 | size.max(0)
+                } else {
+                    EXACTLY | size.max(0)
+                }
+            };
             let ws = if rw != k.w {
                 child_measure_spec(EXACTLY | rw.max(0), 0, dw)
             } else {
-                EXACTLY | rw.max(0)
+                wrap_spec(rw, dw)
             };
             let hs = if rh != k.h {
                 child_measure_spec(EXACTLY | rh.max(0), 0, dh)
             } else {
-                EXACTLY | rh.max(0)
+                wrap_spec(rh, dh)
             };
             let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
         }

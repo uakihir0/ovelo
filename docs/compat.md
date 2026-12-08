@@ -44,9 +44,10 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Native code support is partial.** ARM64 ELF loading and JNI execute real
   code for selected libraries, but arbitrary JNA/uniffi-style native interop
   is not supported.
-- **GL is a compatibility shim, not a GPU stack.** GLES calls are interpreted
-  and flattened through the CPU/2D pipeline for supported geometry and texture
-  cases; there is no full EGL/GLES/Vulkan hardware implementation.
+- **GL support is partial and split by path.** Dex-side GLES compatibility is
+  interpreted/flattened through the CPU/2D pipeline, while selected native
+  renderers can forward GL calls to macOS OpenGL through a CGL/FBO bridge.
+  Neither path is a complete EGL/GLES/Vulkan implementation.
 - **WebView is partial.** Enough structure exists for some simple content and
   find requests, but there is no general Chromium-compatible WebView.
 - **Compose is partial.** Several Compose apps render real screens, but
@@ -55,11 +56,13 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Coroutine/resumption defects remain a cross-app risk.** Tasks.org, K-9,
   and other Compose apps still have suspension/state-progression leaves even
   though several individual scheduler and dispatch root causes have been fixed.
-- **KeePassDX visual defects are now render/measure leaves, not overlay
-  persistence.** Entry fields have real geometry and the popup/toolbar
-  double-compositing artifact is fixed. Remaining evidence points to a missing
-  TextInputLayout box-outline rendering path, uncertain entry-field population,
-  deterministic white-bar artifacts, and a dominant unlock-card collapse leaf.
+- **KeePassDX visual defects are now render/data-binding leaves, not overlay
+  persistence or the old probe freeze.** Entry fields have real geometry, group
+  rows are stable at 56px, popup/toolbar double-compositing is fixed, and the
+  kp201 TLS freeze is fixed, and the data layer is fixed end-to-end. The entry
+  field row collapse is root-caused: programmatic `RelativeLayout.addRule`
+  rules are never intercepted by the host resolver. TIL box outlines, white
+  bars, unlock-card collapse, and unresolved FAB activation remain.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
   corresponding product-code regression; treat single gate failures as signals
@@ -69,9 +72,10 @@ as pre-tap composition collapse in a 7/8-green gate run.
   crash initially correlated with misses was ultimately root-caused to host
   SparseArray ordering/`indexOfKey` complement semantics and fixed. Treat
   correlation evidence as a hypothesis, not proof.
-- **AudioRecord capture is unimplemented.** The runtime deliberately returns
-  valid silent input even when the host has audio hardware, so waveform or
-  microphone-driven app behavior is absent.
+- **Microphone/audio-input capture is unimplemented.** `AudioRecord` returns
+  valid silent input and `MediaRecorder` finalization writes silent output even
+  when the host has audio hardware, so waveform or microphone-driven behavior
+  is absent.
 - **Idle CPU is still nonzero.** A settled Fossify Notes window was measured
   around 10–14% of one core; damage-driven frame scheduling is deliberately
   deferred because it interacts with timing-sensitive probes.
@@ -92,7 +96,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
 | Fossify Notes | `org.fossify.notes` | 🟢 | Note list/editor render, typed text is regression-gated, and a note persists across relaunch. Deletion was manually verified; deterministic delete/backspace gates currently target K-9 rather than Notes. |
 | Fossify Gallery | `org.fossify.gallery` | 🟢 | Folder grid and real item counts render; Glide fetch/decode/transform/draw works for the verified fixture. |
-| Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Recorder/player UI, SAF listing, recording finalization, durations, seek position, and playback state are verified. Audio content is silence in the current no-audio-hardware VM; gate boots can still hit composition/layout collapse flake. |
+| Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Recorder/player UI, SAF listing, recording finalization, durations, seek position, and playback state are verified. Recorded audio is silent because microphone/audio-input capture is unimplemented; gate boots can still hit composition/layout collapse flake. |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | Month grid renders real calendar structure. Day view still has cosmetic text-advance overlap and an empty-hour-grid rendering gap. |
 | Fossify Paint | `org.fossify.paint` | 🟢 | Toolbar/tools/color controls render and canvas input is pixel-accurate in the verified upper-canvas area; minor layout overlap remains. |
 | Fossify Contacts | `org.fossify.contacts` | 🟢 | Empty-state contacts UI, toolbar, filter action, FAB, and bottom tabs render correctly. |
@@ -116,7 +120,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation have been verified. Entry geometry and the dark-overlay double-draw are fixed; remaining caveats are missing TIL box-outline rendering, uncertain entry-field population, unlock-card collapse, deterministic white-bar artifacts, and incomplete vault-confirmation coverage. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation verified. Data layer fixed end-to-end; entry row collapse root-caused to unintercepted programmatic `RelativeLayout.addRule` rules. Remaining caveats: TIL box outlines, unlock-card collapse, white-bar artifacts, unresolved FAB activation, incomplete edit/save coverage. |
 | OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | The intermittent fastadapter startup crash is closed by correct SparseArray key ordering and bitwise-complement `indexOfKey` semantics (0/6 crashes in verification). No dependable key-management UI/data-flow milestone is recorded yet. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |

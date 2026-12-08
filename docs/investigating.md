@@ -43,28 +43,42 @@ field types, and call order before naming a mechanism.
 This is a pointer map, not a full compatibility ledger. Keep it short and
 update it when a leaf closes.
 
-- **KeePassDX visual chain**: vault creation/unlock/parse/navigation are
-  verified, entry geometry is fixed, and the dark cross-activity overlay is
-  fixed. Active visual leaves are the unlock-card collapse (top visual defect),
-  missing TextInputLayout box-outline rendering, deterministic white-bar
-  artifacts, and uncertain entry-field population. kicker backlog also includes
-  the BC F2m input-contamination reproducer, CollapsingToolbarLayout/unlock
-  collapse analysis, kp239+kp248 end-to-end evidence, and vault confirmations.
-- **Compose/coroutine state progression**: several scheduler and dispatch root
-  causes are fixed, but Tasks.org/K-9-style composition and navigation flows can
-  still stall around suspension, recomposition, or state delivery. Do not treat
-  one visual boot as proof either way.
+- **KeePassDX visual/probe chain**: vault creation/unlock/parse/navigation are
+  verified, the overlay and kp201 TLS freeze are fixed, and the data layer is
+  fixed end-to-end (`setText` receives `u`, regression test in-tree). The
+  24px row-collapse root cause is CONFIRMED: programmatic
+  `RelativeLayout.LayoutParams.addRule` rules are never intercepted by the
+  host resolver (XML-attr-only rule reading); implementation plan is scoped in
+  the note. Remaining open leaves: missing TextInputLayout box-outline
+  rendering, deterministic white-bar artifacts, FAB activation failure with
+  hit-test versus click dispatch unresolved, and unverified edit/save. The BC
+  F2m spin item is closed for the vault path. Detailed post-cleanup notes are
+  in
+  [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
+- **Compose/coroutine state progression**: the kicker-scoped composition root
+  leaf is RESOLVED — the typing gate passes end-to-end and the write →
+  invalidation → recomposition → visibility chain works; the starvation
+  evidence was substantially a matcher artifact. Frame-perfect latency is
+  unmeasured future work. Other suspension/state-delivery leaves may remain
+  app-specific; do not treat one visual boot as proof either way. Evidence:
+  [`docs/investigations/2026-12-08-compose-recomposition.md`](investigations/2026-12-08-compose-recomposition.md).
 - **Voice Recorder/selection gates**: failures have been root-confirmed as
   boot-time composition/layout collapse variance in at least some runs. Retry
-  before attributing a failure to an unrelated product-code change.
+  before attributing a failure to an unrelated product-code change. Fragment-content leaf evidence: [`docs/investigations/2026-12-08-voicerecorder-fragment-content.md`](investigations/2026-12-08-voicerecorder-fragment-content.md).
+
 - **OpenKeychain**: the intermittent fastadapter startup crash was closed by
   correct host SparseArray ascending-key order and bitwise-complement
   `indexOfKey` miss semantics (0/6 crashes in verification). A useful
   key-management UI flow still needs verification.
-- **Census surface**: boot-visible implementable stubs are currently exhausted
-  across the canonical app set; interaction-driven probes also produced zero
-  implementable stubs for Fossify Calculator. New census yield requires new app
-  surfaces or interaction coverage.
+- **Census surface**: the census-driven defect-mining campaign is saturated for
+  currently probed dimensions: boot across eight apps plus tap, type, swipe,
+  fling, long-press, and DPAD focus navigation. High-frequency interaction
+  surfaces in K-9, Open Sudoku, Notes, Voice Recorder, and Calendar were
+  implemented with regression coverage; later Tasks.org/fling/DPAD probes were
+  naturally clean. Remaining residuals are separate larger units (for example
+  composition-owned input machinery or TLS trust-manager behavior), not another
+  cheap census batch. Campaign evidence:
+  [`docs/investigations/2026-12-08-interaction-census-campaign.md`](investigations/2026-12-08-interaction-census-campaign.md).
 - **Material Files**: input/JNI enumeration were largely exonerated in the older
   investigation chain; the remaining historically identified leaf is the dynamic
   dex-androidx fragment transaction/materialization path. Re-verify against
@@ -4499,6 +4513,7 @@ cont.624 — kp596 formal evidence extracted and committed (kp596-t120-fileselec
 cont.625 — kpscript3 written (docs/evidence/kpscript3-edit-flow.txt): extends kpscript2 with edit/save interaction — after NestedEntry opens: tap edit FAB (330,630), tap first field (180,300), type EDITED, back x2 (save+exit). Verification plan: run probe with this script, capture t300-400 series, check whether the edit screen appears, the typed text lands, and the save returns to view mode. Coordinates are best-effort guesses from kp588/kp593 screenshots — adjust after first run evidence.
 
 cont.626 — kp597 edit-flow first run: t350 still shows view-mode (edit FAB visible, no edit engagement) — the FAB tap at (330,630) missed; actual FAB center from the capture ~(320,595). Script adjusted. Relaunch kp598 with fixed coords; if edit mode still doesn't engage the tap-hit machinery on the FAB itself needs a look (FAB click listeners route through dex — verify with TOUCHDBG whether the tap lands on the FAB node).
+
 - Put concise current truth in `docs/compat.md` or this file's current map.
 - Put long evidence chains in a focused dated note under
   `docs/investigations/` (for example `docs/investigations/2026-12-08-topic.md`)
@@ -4702,3 +4717,37 @@ the strips are a deeper fixed-pipeline or viewport-blit issue, not a
 capability-probe artifact. Left for the GL arc; the probe fixes are
 independent correctness wins (mindustry capture sizes are noise — black
 windows scale with window geometry, not content).
+
+
+cont.637 — heal dispatch analysis: the silent-heal hypothesis.
+
+Routing (native.rs:~1495-1530): storm-cap check (hits>256 → suspend, prints [segv-storm] — ABSENT in kp603) → heal_tls_fault → heal_dead_thunk_call → fatal dump. KEY INSIGHT: successful heals print NOTHING — the 54 pthread spawns with a single fatal line suggest most canary faults DO heal silently, and the fatal one is the exception. ALSO crucial: .so text is PATCHED AT LOAD — `mrs xN,TPIDR` becomes `mov xN,x18` (x18 = TLS carrier) — so the file disassembly differs from memory; the heal scans for BOTH forms. The fatal case is therefore plausibly: the mov-x18 form where x18 ITSELF was clobbered/unset (x18 is not a normal callee-saved participant on Darwin — reserved) — the x18_heal path exists but may have a hole. ALTERNATIVE hole: heal success requires `restore != 0` — for the x18/mov form restore comes from the guest branch... AND the new >=0x1000 guards I added in kp603's build could theoretically interfere IF the real TCB or host value were small — impossible for real pointers, so guards are safe (but kp603 still froze — guards didn't help because the smash is Darwin's boundary rewrite, not propagation — CONFIRMED theory shift).
+NEXT WINDOW CONCRETE: (1) TEMP-instrument heal_tls_fault: print which early-return fires for the fatal case (is_ldr_str / si-mismatch / scan-fail / restore==0) — one probe answers definitively; (2) check whether x18 is being preserved across the tramp→entry path — if Darwin clobbers x18 at boundaries too, the entire x18-carrier design needs the same heal-on-first-use treatment; (3) alternative systemic fix worth considering: since the canary value at [TCB+0x28] is read but the check epilogue compares it — if the guest TCB doesn't even initialize the stack-guard slot 0x28 with a proper canary, benign faults may cascade — audit guest_tcb initialization of the 0x28 slot.
+
+cont.638 — BREAKTHROUGH VERIFIED: kp201 freeze fixed end-to-end (kp605/kp606).
+
+The TLS heal fallback fix (restore=tcb when slot lookup empty) unblocked everything: kp606 log shows GroupActivity+EntryActivity started, database decrypted AND SAVED multiple times, 112+ pthread spawns completing — no freeze. Evidence screenshots committed: kp606-t300.png group view renders CORRECTLY (Root breadcrumb, Sub row properly sized at correct height, FAB + bottom-right correct size/position, lock bottom-left — measure fixes holding); kp606-t350.png entry screen with NestedEntry title + edit pencil FAB correct. REMAINING VISUAL LEAVES in entry: form fields mostly invisible (two small icons mid-screen, no visible text fields/boxes) + the white vertical bars artifact (x~78-102/253-278 bottom) persist — same leaves as cont.615/627, NOW UNBLOCKED for investigation since long probes work again. NEXT-WINDOW PRIORITIES: (1) entry-form field rendering — the top remaining visual leaf, probes now viable; (2) edit/save end-to-end verification (kpscript4 taps edit at end — log shows saves but EDITED string grep empty — unverified whether edit mode engaged); (3) unlock-collapse residue; (4) then kicker backlog. The healdbg instrumentation prints remain in-tree (harmless, fire only on healer-failure paths).
+
+cont.639 — kp607 launched: edit-flow probe with kpscript3 (the edit-flow script: unlock→Sub→NestedEntry→FAB tap→type EDITED→back×2) + caploop captures. PURPOSE: verify whether edit mode engages post-unfreeze (Database file saved lines appeared in kp605/606 but EDITED string never verified) — extraction: grep EDITED + check whether save follows the edit tap; t300/t350 captures show whether fields carry text. DELETE log after extraction — VIEWDBG-size growth risk even without the flag.
+
+cont.640 — DECISIVE vault-content check: nested1.kdbx NestedEntry HAS data — username='u', password='p' (pykeepass offline parse). The empty entry-form fields are therefore a genuine RENDERING bug, not missing data. This is now the top leaf: fields exist at correct geometry (216px confirmed) but their text content never reaches the screen. Prime suspects: (a) EditText text materialization path — the dex field holding text never read by host render; (b) text color == background (both whitish) — check the text paint color; (c) the fields' TextView/EditText spans measure to zero height so text clips. Cheap first probe: MEASDBG+VIEWDBG capture of the entry state filtering EditText nodes — check whether the host widget receives the string 'u'/'p' at all (bisects data-vs-render in one shot).
+
+cont.641 — field-rendering leaf BISECTED (kp609 TEXTDBG — note: a textdbg already existed in-tree, mine was redundant but harmless):
+
+FACTS: (1) setText pipeline fundamentally works — unlock password typing shows progressive "t"→"test123" on TextInputEditText. (2) In the ENTRY state, the username 'u' and password 'p' are NEVER setTexted — no such values anywhere in the log. (3) 27 EMPTY-string setTexts — the field views ARE created and DO receive setText calls — with empty strings. (4) A hex UUID "F611CF5CF0B011F1B78CE608DE49386F" is setTexted somewhere visible-ish — smells like wrong-value-in-wrong-field binding confusion. (5) "Modifiable" 24× — template/edit-mode machinery active.
+OFFLINE XML FACTS: nested1.kdbx NestedEntry: Title plaintext 'NestedEntry' (displays correctly), UserName PLAINTEXT 'u' (never displays), Password Protected=True 'p'.
+CONCLUSION: leaf is UPSTREAM of rendering — values arrive at the binding EMPTY. Not a protected-stream cipher issue (username is plaintext!). Suspects in order: (a) KDBX XML parse — the Value elements for non-title fields misread (encoding/binary-flag/text extraction) — but title parses, and all String elements share structure — suspicious; (b) KeePassDX internal — entry fields loaded into a ProtectedString/Fields model where the binding reads them via a transformation that yields empty (e.g. the value is stored but `toString()` on the wrong object yields ""); (c) the 27-empties pattern suggests the field views bind BEFORE values are set and the real setText never comes — a second-pass update lost in the StateFlow/observer chain (same family as the coroutine leaves fixed earlier).
+NEXT WINDOW: EXDBG probe scoped to the entry-fields population path — com.kunzisoft.keepass database Field/EntryField classes — check whether the parsed entry model carries 'u'. If the model has it, the leaf is binding/observer; if not, the leaf is XML parse.
+
+cont.642 — FIELD VALUES CONFIRMED ARRIVING AT THE VIEW LAYER (kp611 arg-traced probe — decisive bisect):
+
+populateEntryFieldView arguments (EXEXIT string tracing): FIELD_USERNAME_TAG → String#43770="u" — THE USERNAME IS CORRECTLY PARSED, MODELED, BOUND, AND DELIVERED TO THE VIEW POPULATION. NestedEntry title likewise correct; URL/Notes correctly empty. Password comes as [C char-array (protected handling) — note the SECOND overload populateEntryFieldView(...,[CZ)V fires nested inside the String variant (the String variant delegates to the char-array one).
+CONCLUSION: the data chain is 100% intact end-to-end. The leaf is INSIDE the view layer between populateEntryFieldView and the host-visible widget's setText: values enter the template view but never reach the host-intercepted setText. Prime suspects: (a) the char-array path — the [C variant converts chars and assigns via a NON-intercepted path — check what widget method the [C overload calls — if it's setText(CharSequence) on a child TextView it SHOULD hit the intercept — since it doesn't, suspect it uses `getText().replace()`/`Editable` manipulation or direct field writes on the dex EditText that bypass setText entirely; (b) the custom TemplateView children are inflated as pure-dex objects whose host widget never materializes (non-GuestView receiver comment in the setText handler — 'Dex-inflated (non-GuestView) receiver' path returns early WITHOUT a host widget!). (b) IS HIGHLY CONSISTENT with everything: fields populate fine in dexland but no host widget exists to draw them. NEXT: check whether the entry-field child views have host widgets — probe: VIEWDBG or the posdbg materialize trace filtered to the entry state; look for 'not_text'/repair-path errors or missing-materialization for TextInputEditText children of TemplateView.
+
+cont.643 — materialize path orientation for next window: make_dex_view (guest.rs:546) DOES handle EditText/TextView descendants correctly (ancestry via extends_named, text-capable repair). So host widget CREATION is not the suspect by class-recognition — the question is whether the template field views' dex handles ever enter the materialized tree at all. The tree walk starts at the content root and follows dex children — if TemplateView (custom view class) inflates its children through a path that doesn't register them as dex children (e.g. children added to a dex ViewGroup that itself isn't attached in the recorded tree, or addView calls on framework classes that bypass the host-tracked child list), the whole subtree is invisible to materialization — consistent with EVERYTHING: values set fine in dexland, empty screens, yet geometry measurements existed (the fields measured at 216px in cont.613 — hmm — TENSION: if they measured, they were in SOME tree — unless measure ran on a detached dex-local tree). NEXT PROBE: pick a TextInputEditText handle from a textdbg line (e.g. h21033 empty-set in kp609), then in the same log check whether that handle appears in any materialize/posdbg output — one log, decisive answer. Instrument needed: print materialized handles in POSDBG or a new MATDBG listing each dex handle as it materializes.
+
+cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-reference — decisive): entry EditTexts ARE materialized (handles from textdbg appear in mtrldbg) — materialization/render exonerated. But in the entry state NO setText with real values ever fires (only empty strings), while populateEntryFieldView verifiably receives "u" and completes ok. THE VALUE IS LOST INSIDE THE DEX-SIDE POPULATION LOGIC — between the method body and the child widget setText. This is a dex execution/semantics leaf, not rendering. NEXT: read KeePassDX source (github.com/Kunzisoft/KeePassDX — TemplateAbstractView.populateEntryFieldView) to enumerate exactly what the method does — then trace which internal step silently fails in ovelo (prime suspects after string delivery: the char-array conversion for protected fields, reflection/type-boundary in the template attribute mapping, or a silent exception swallowed by a dex-level try/catch inside the library code).
+
+cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
+
+cont.646 — VALUE FORWARDING PATH FOUND — this is why host setText never fires: KeePassDX TextFieldView.value setter (view/TextFieldView.kt:219) calls `valueView.setCharArray(value)` — a CUSTOM EXTENSION function, NOT android setText! The display widget is an AppCompatTextView (line 108), and the value reaches it through the app's own char-array extension — which internally must assign text via some path the host bridge never intercepts (candidates: direct SpannableStringBuilder/Editable manipulation, or the extension ultimately does call setText but on a dex-internal framework path the host bridge doesn't register — either way the host widget never learns the string). ALSO RESOLVED the empty-screen mystery shape: the value views ARE TextViews (not EditText) — consistent with textdbg showing 27 empty-string AppCompatTextView sets: those ARE the field value/label views being initialized empty, and the real values never follow. NEXT WINDOW: (1) find setCharArray in the dex (1 hit in strings) — identify its class+mechanics via jadx or baksmali; (2) the FIX will likely be intercepting whatever terminal operation the extension uses (probably `setText(CharSequence)` AFTER all — but on a receiver whose bridge binding resolved through inherited View.<init> as Plain — remember the repair-path in the setText handler exists for exactly this — OR the extension uses append()/Editable methods which need their own host bridge handling); (3) verify with TEXTDBG probe that the terminal op fires after fix. NOTE Log.e surfaces fine in ovelo and no 'Unable to populate' appears — exceptions exonerated; the logic path completes normally.

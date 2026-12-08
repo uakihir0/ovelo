@@ -5400,6 +5400,11 @@ impl Vm {
         }
     }
 
+    /// Content-registration keys (activity/owner handles) — debug tracing.
+    pub fn content_view_keys(&self) -> Vec<u32> {
+        self.content_views.keys().copied().collect()
+    }
+
     /// Handles of the popup/overlay view roots (notification panels,
     /// dialog content) that draw outside the main window hierarchy.
     pub fn popup_view_roots(&self) -> Vec<u32> {
@@ -8737,11 +8742,22 @@ impl Vm {
                                 static MDN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                if n < 6000 {
-                                    println!(
-                                        "[methdbg] {}.{}",
+                                if n < 200000 {
+                                    let rdesc = if recv != 0 {
+                                        format!("h{recv}:{}", self.dbg_class_of(recv))
+                                    } else {
+                                        "?".to_string()
+                                    };
+                                    let cdesc = args.get(1).map(|v| match v {
+                                        V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
+                                        _ => format!("{v:?}"),
+                                    }).unwrap_or_default();
+                                    eprintln!(
+                                        "[methdbg] {}.{} recv={} a1={}",
                                         &ms.0[1..ms.0.len().min(90)],
-                                        ms.1
+                                        ms.1,
+                                        rdesc,
+                                        cdesc
                                     );
                                 }
                             }
@@ -10836,6 +10852,17 @@ impl Vm {
                         || n == "measure-3p2s80s"
                         || n == "performRecompose"
                         || n == "applyChanges"
+                        || n == "recordReadOf"
+                        || n == "recordRead"
+                        || n == "notifyInvalidation"
+                        || n == "considerNotify"
+                        || n == "markRecomposePending"
+                        || n == "forceRecompose"
+                        || n == "forceRecomposeScopes"
+                        || n == "isRecomposing$runtime"
+                        || n == "runRecomposeAndApplyChanges"
+                        || n.starts_with("recompositionRunner")
+                        || n == "invalidate"
                         || n == "observeReads"
                         || n == "invalidate$runtime"
                         || n == "scheduleFrameEndCallback"
@@ -11113,7 +11140,8 @@ impl Vm {
                 }
             }
             eprintln!(
-                "[cimpl] {d} -> {:?}{extra}",
+                "[cimpl] {d} t{} -> {:?}{extra}",
+                self.cur_thread,
                 out.as_ref().ok().copied().flatten()
             );
         }
@@ -11139,7 +11167,16 @@ impl Vm {
                     // collector emits this reveals exactly which values
                     // arrive, which pure entry/exit counts cannot show.
                     let argdesc = args.iter().filter_map(|a| match a {
-                        V::Ref(r) if *r != 0 => Some(format!("{}#{r}", jdk::class_of(self, *a).split('/').last().unwrap_or("").trim_end_matches(';'))),
+                        V::Ref(r) if *r != 0 => {
+                            let cls = jdk::class_of(self, *a);
+                            let short = cls.split('/').last().unwrap_or("").trim_end_matches(';');
+                            if cls.contains("java/lang/String") {
+                                let sv = jdk::cs_text_arg(self, *a);
+                                Some(format!("String#{}={:?}", r, &sv[..sv.len().min(28)]))
+                            } else {
+                                Some(format!("{}#{r}", short))
+                            }
+                        }
                         _ => None,
                     }).collect::<Vec<_>>().join(",");
                     eprintln!("[exec] enter {eff} arg={argdesc} cur={} mh={}", self.cur_thread, self.main_thread_h);

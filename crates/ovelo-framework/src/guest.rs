@@ -1717,6 +1717,10 @@ impl GuestUi {
                         crate::err("guest.setText.not_text")
                             .with_detail(format!("h{this} {desc} kind={kind}"))
                     })?;
+                    if dbg_flag("OVELO_TEXTDBG") {
+                        let desc = vm.class_descriptor_of(this).unwrap_or_else(|| "?".into());
+                        eprintln!("[textdbg] h{this} {desc} <- {:?}", &text[..text.len().min(40)]);
+                    }
                     tv.set_text(text);
                     ovelo_dexrt::mark_layout_requested(vm, this);
                     Ok(None)
@@ -1878,6 +1882,12 @@ impl GuestUi {
             }
             return false;
         };
+        if std::env::var_os("OVELO_TREEDBG").is_some() {
+            let keys: Vec<u32> = vm.content_view_keys();
+            eprintln!(
+                "[treedbg] content-resolve activity={activity} root=h{root} keys={keys:?}"
+            );
+        }
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
         let mounted = self.guest_content_set || self.dex_mounted.is_some();
@@ -1894,6 +1904,42 @@ impl GuestUi {
         // can initialize state and then reveal the tree.
         if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
             self.attach_pending.push(root);
+        }
+        if std::env::var_os("OVELO_TREEDBG").is_some() {
+            eprintln!(
+                "[treedbg] refresh activity={activity} root=h{root} gcs={} mounted={}",
+                self.guest_content_set as u8,
+                (self.guest_content_set || self.dex_mounted.is_some()) as u8,
+            );
+        }
+        if std::env::var_os("OVELO_TREEDBG").is_some()
+            && (self.dex_gen_seen != vm.view_gen || self.dex_root != root)
+        {
+            fn dump(vm: &ovelo_dexrt::Vm, h: u32, depth: usize, n: &mut usize) {
+                if *n > 400 || depth > 24 {
+                    return;
+                }
+                *n += 1;
+                let Some(info) = vm.dex_view(h) else { return };
+                let fr = vm.dex_view_frame(h);
+                eprintln!(
+                    "[treedbg]{}h{h} {} vis={} frame={:?} text={:?} bg={:?}",
+                    " ".repeat(depth.min(40)),
+                    info.desc,
+                    info.visible as u8,
+                    fr,
+                    info.text.as_ref().map(|t| &t[..t.len().min(16)]),
+                    info.bg_color,
+                );
+                for c in &info.children {
+                    if *c != 0 {
+                        dump(vm, *c, depth + 1, n);
+                    }
+                }
+            }
+            let mut n = 0;
+            eprintln!("[treedbg] === tree root h{root} ===");
+            dump(vm, root, 0, &mut n);
         }
         if self.guest_content_set {
             // A host-backed custom content view replaces the materialized
@@ -2444,7 +2490,31 @@ impl GuestUi {
         // not merely when a detached XML row is materialized. ViewRootImpl
         // then marks the whole connected subtree, including GONE/INVISIBLE
         // nodes (visibility is orthogonal to attachment).
-        if !info.visible {
+        // Visibility propagates down the tree — in Android a child of a
+        // GONE/INVISIBLE parent never draws regardless of its own flag
+        // (kp626: the invisible ToolbarSpecial's children composited as
+        // mid-screen artifacts over every subsequent screen).
+        let mut hidden = !info.visible;
+        if !hidden {
+            let mut anc = vm.dex_parent(h);
+            for _ in 0..64 {
+                if anc == 0 {
+                    break;
+                }
+                let next = vm.dex_parent(anc);
+                if let Some(ainfo) = vm.dex_view(anc) {
+                    if !ainfo.visible {
+                        hidden = true;
+                        break;
+                    }
+                }
+                if next == anc {
+                    break;
+                }
+                anc = next;
+            }
+        }
+        if hidden {
             if viewdbg() {
                 eprintln!("[viewdbg] skip-invisible {} h{h}", info.desc);
             }
@@ -3040,7 +3110,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         if interop_zero {
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
+        // EXPERIMENT: children of platform (non-dex) containers are
+        // measured by the parent's own host measure pass — re-driving
+        // them here as roots stomps the correct child measurement with
+        // an EXACTLY full-extent spec (fossify vr: TabLayout 48 -> 576).
+        let platform_child_skip = std::env::var_os("OVELO_NO_PLATFORM_CHILD_REDRIVE").is_some()
+            && !parent_is_dex
+            && depth != 0
+            && info.parent != 0;
+        if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);

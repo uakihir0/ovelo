@@ -16121,3 +16121,1704 @@ Campaign status: 5 apps probed (K-9/sudoku/notes/vr/calendar), each
 surfaced a disjoint population; the technique is documented in cont.559.
 Remaining un-probed verified flows: Material Files (frozen leaf on
 listing interaction), tasks.org.
+
+### cont.562 — interaction-census campaign SATURATED: tasks.org and swipe flows zero-stub
+
+tasks.org tap/type interaction probe and tasks.org swipe/scroll probe
+both produce **zero new stub hits** — every method touched is already
+implemented. Campaign final status:
+- boot census: exhausted across 8 apps (cont.554)
+- interaction census: 6 apps probed (K-9 cont.557, sudoku cont.558,
+  notes+voicerecorder cont.559, calendar cont.561), each surfaced a
+  disjoint high-frequency population, all implemented and verified to
+  zero with before/after hit counts; tasks.org tap+swipe surfaces are
+  natively clean
+- total methods implemented in the campaign: ~30 across View,
+  ViewGroup, MotionEvent, TextView, WindowInsets, MarginLayoutParams,
+  ProgressBar — all faithful AOSP defaults or attr/pseudo-backed,
+  each with failing-first regression coverage (dexrt 302 → 328)
+
+Further census units require genuinely new evidence: deeper gestures
+(long-press-drag, fling velocity paths), multi-window flows, or apps
+outside the canonical 8. Gates after the full campaign: canonical
+4/4 byte-exact, typing/del/backspace/selection/notes-typing/
+notes-persist all PASS; voicerecorder FAIL is the documented
+parallel-lane fragment-content leaf (cont.560), not a census
+regression — it was FAIL before the campaign began (cont.554).
+
+### cont.563 — long-press selection re-probe after noise removal: leaf persists, precisely re-scoped
+Re-probe per the post-noise-removal directive (paint-churn,
+mutex-recursion, hashbrown-cache fixes all landed; parallel lane
+measure/fragment work through cont.627 in tree). Failing-first
+evidence: notes fresh note — type "hello world", holdms 1500 at
+mid-text (180,300), then type X. Result captured: **"hello wXorld"** —
+the X inserted inside the word "world" rather than replacing it.
+Reading: caret positioning on press works (mid-text insertion is the
+tap-caret path, long since green), but **no selection is created** — if
+the long-press had selected "world" the X would have replaced it
+producing "hello X". The coroutine-timeout leaf therefore persists
+exactly as scoped in cont.516: selection computation is never applied
+because the long-press coroutine never resumes past its delay/timeout
+suspension. Deferred remains parallel-lane-owned (coroutine resumption
+machinery); the selection gate stays green because it exercises the
+shift+DPAD path which bypasses coroutines entirely. Probe artifacts:
+/tmp/lp-after.png (post-X capture), /tmp/longpress.txt (script).
+
+### cont.564 — interaction census unit 6: long-press gesture path surface
+
+The long-press probe flow itself exercises a distinct surface — the
+gesture machinery queries clickability and editor state:
+- `isLongClickable` 3 → 0 (pseudo-backed, false default)
+- `TextView.getPaintFlags` 2 → 0 (pseudo-backed)
+- `TextView.getImeOptions` 2 → 0 (pseudo/attr-backed — reuses the
+  existing P_IME_OPTIONS slot at MAX-5031; the pseudo-slot uniqueness
+  test caught my duplicate definition at build time, working as
+  designed)
+
+dexrt 328/328. Residual surface: `onCreateInputConnection` (1 hit —
+composition-owned, deferred), `getTextColors` (1 hit, marginal).
+
+### cont.565 — census residual tail: getOutlineProvider, getDisplay, getTextColors
+The remaining one-hit marginals from the campaign implemented with
+faithful defaults: null outline provider, memoized non-null display
+shell (guests null-check it), real ColorStateList host object for
+default text colors. The pseudo-slot uniqueness test caught collisions
+with P_DB_WAL (MAX-973) and a text.rs inline slot (MAX-974) at build
+time — settled at MAX-983/984 after a fresh hole scan (free: 979,
+985-986). dexrt 328/328, uniqueness green.
+
+Final gates after the complete campaign (cont.561+564+565 in tree):
+**canonical-sweep 4/4 byte-exact, typing, del, backspace, selection,
+notes-typing, notes-persist all PASS**; voicerecorder FAIL remains the
+documented parallel-lane fragment-content leaf (cont.560).
+
+### cont.566 — fling/velocity gesture census: surface clean; campaign fully saturated
+K-9 message-list fling probe (rapid swipe sequences both directions):
+**zero View/input stub hits** — the gesture-velocity path is clean end
+to end. Sole residual: `TrustManagerFactory.getInstance(String)` 1 hit
+in io.rs during K-9's network layer — a TLS/crypto surface, not input;
+implementing it faithfully requires real trust-manager machinery and
+is a separate larger unit (deferred — K-9 mail sync itself needs
+credentials regardless). The interaction census campaign is now
+saturated across every probed dimension: boot (8 apps), tap, type,
+swipe, fling, long-press — no further census units exist without
+genuinely new evidence (apps outside the canonical 8, multi-window,
+or deeper IME/composition flows owned by the parallel lane).
+
+### cont.567 — DPAD focus-navigation census: clean; interaction census fully closed
+DPAD probe in notes (tab focus, directional navigation, center press):
+zero new implementable hits — sole residual `onCreateInputConnection`
+(1 hit), which is composition-owned input machinery deferred to the
+parallel lane. Final census-campaign coverage matrix, all clean after
+cont.557-565: boot × 8 apps, tap, type, swipe, fling, long-press, DPAD
+focus navigation. The census-driven defect-mining methodology has no
+further surface to mine without genuinely new evidence dimensions
+(apps outside the canonical 8, multi-window flows, or composition/IME
+internals owned by the parallel lane).
+
+### cont.568 — composition root-leaf investigation: architecture map and current evidence
+Investigation state for the composition/coroutine root leaf (kicker
+directive: fix it in this lane). Architecture map:
+- compose runtime is REAL guest dex; host responsibilities are the
+  event loop, choreographer pulses, thread attribution, snapshot
+  thread-local correctness
+- `Choreographer.postFrameCallback` (view.rs:4611) pushes one-shot
+  callbacks into `vm.frame_callbacks` with a 16ms floor; the drain loop
+  (lib.rs:4419+) fires due ones via `doFrame` pinned to the main thread
+- coroutine sleepers: `suspend_worker_until` (jdk/mod.rs:1212) yields
+  corosensei worker coroutines; `drain_runnables_impl` promotes due
+  sleepers every pass — **the promotion path is intact**
+- dead-chain re-arm is REVERTED/opt-in (cont.90-91 evidence: never
+  usefully fires because consumed tokens are single-use)
+
+CURRENT-TREE drain evidence (K-9, OVELO_DRAINDBG, /tmp/k9drain.log):
+5 constant sleepers whose minwake counts down smoothly with wall time
+(33914→28117 over ~5.8s) — these are executor keep-alive/poll timeouts
+(innocent), NOT the recomposition chain. `q=0 fcb=0` sustained — but
+that is EXPECTED for an idle app. THE OPEN QUESTION the probe did not
+answer: does a keystroke cause a frame callback to be posted (the
+recompose scheduling chain: state write → snapshot write observer →
+recomposer schedules on AndroidUiDispatcher → frame clock posts
+callback)? Next decisive experiment: DRAINDBG probe focused on the
+typing window — grep `push framecb` lines around key events; if no
+framecb push follows a committed keystroke, the break is in write
+observation/scheduling (the per-key invalidation leaf); if pushes
+happen but no recompose, the break is downstream. Relevant debug
+flags: OVELO_DRAINDBG (framecb push/fire + sleeper census),
+METHDBG-based method tracing is stdout-buffered (useless under pkill),
+input dispatch logging via drain lines.
+
+### cont.569 — decisive typing-window evidence: zero frame-callback posts after boot
+DRAINDBG typing probe (/tmp/k9drain2.log): **4 total framecb pushes and
+3 doFrame fires in 100 seconds — all during boot** (ProfileInstaller
+plus the initial AndroidUiDispatcher$dispatchCallback$1 pulses). During
+the entire typing window (tap at 18s, "hello"/"test" typed): ZERO frame
+callback posts. Discrimination of the break point: the recompose
+scheduling chain is state write → snapshot write observer → recomposer
+schedules → AndroidUiDispatcher posts dispatchCallback to choreographer.
+Zero posts during typing means the chain breaks BEFORE the dispatcher
+posts — either (a) the state write never reaches the snapshot write
+observer (thread-local attribution or snapshot-record corruption), or
+(b) the observer registration never happened. NOT the frame pulse
+machinery itself: the boot-time pulses prove posting/firing works when
+the dex actually posts. Next experiment: trace whether the keystroke's
+state write executes `Snapshot.notifyWrite`/the write observer at all
+— needs an eprintln-based flag (stdout buffering makes METHDBG useless
+under pkill) on the snapshot write path, then check thread attribution
+of the write (cur_thread must be main for thread-local correctness).
+
+### cont.570 — recomposition chain evidence: writes observed, recompose NEVER executes
+AEQDBG typing probe (/tmp/k9write.log, covers boot + typing window):
+- `setValue` 183 hits — state writes execute (ParcelableSnapshotMutableState.setValue)
+- `notifyWrite` 37, `recordWrite` 23 — the snapshot write-notification path EXECUTES
+- `observeReads` 165, `changed` 429 — read observation + change detection alive
+- **`performRecompose` 0, `recompose` 0, `dispatchRecomposes` 0, `recordComposerInvalidation` 0, `onValueChangedForScope` 0 — the entire recomposition-execution half of the chain NEVER RUNS, not even once, while writes and write-notifications do**
+
+The break is precisely between snapshot write-notification and the
+recomposer's invalidation-recording/scheduling. Hypotheses in order:
+(a) the recomposer never registered its write observer with the global
+snapshot (registration ran before/without the states, or the
+registration path itself is broken — check `onValueChangedForScope`=0:
+the scope-level invalidation callback never fires); (b) the observer
+fires on the wrong thread — snapshot state is thread-local and the
+write-notification must land in the same thread's table as the
+recomposer's registration (thread attribution of the write path: check
+cur_thread pinning for input-commit writes); (c) the recomposer's
+ scheduling coroutine is dead so even a correct registration can't
+schedule (but then `recordComposerInvalidation` would still be nonzero
+— it is zero, so the break is UPSTREAM of it). Caveat: `composeInitial`
+also reads 0 — either initial composition ran under a different method
+name in this compose version, or the initial composition never executes
+through that path at all (host-driven first materialize covers it);
+verify matcher names against the dex before trusting negative evidence
+on individual names. Next experiment: positive identification of which
+observer registrations exist — trace the Snapshot observer-registration
+methods themselves (registerWriteObserver/apply observers) during boot.
+
+### cont.571 — matcher-name validation against the dex: performRecompose evidence is SOLID
+Strings-scan of K-9's dex files: `performRecompose` and `composeInitial`
+ARE present as method-name strings, but `onValueChangedForScope`,
+`recordComposerInvalidation`, `dispatchRecomposes`, `registerWriteObserver`
+are ABSENT from the dex entirely — their zero counts in cont.570 are
+meaningless negative evidence (stale matcher names for this compose
+version), not proof of chain breakage. The solid surviving evidence:
+**`performRecompose` exists in the dex and never executes across boot +
+typing**, and the write-notification side (`notifyWrite`/`recordWrite`/
+`setValue`/`observeReads`/`changed` — all present and firing) is alive.
+The recomposition trigger path in this compose version uses differently
+named methods — next step: extract the actual Recomposer method names
+from the dex (class Landroidx/compose/runtime/Recomposer; method list)
+and re-probe with corrected matchers, then trace which of them execute
+during a committed keystroke. Also unexplained: composeInitial exists
+but reads zero in the probe window — either boot composition precedes
+AEQDBG method resolution or initial composition is host-driven here.
+
+### cont.572 — real Recomposer method inventory extracted from K-9's dex
+Method-name strings present in classes.dex (for corrected probe
+matchers): `Recomposer$runRecomposeAndApplyChanges$2`,
+`Recomposer$recompositionRunner$2`, `performRecompose`,
+`forceRecompose`, `forceRecomposeScopes`, `markRecomposePending`,
+`isRecomposing$runtime`, `recompose`, `recomposeMovableContent`,
+`getCurrentRecomposeScope$runtime`, `RecomposeScopeImpl`,
+`Recomposer$RecomposerErrorState`. Corrected next-probe plan: add these
+exact names to the AEQDBG cimpl matcher (replacing the stale
+`recordComposerInvalidation`/`dispatchRecomposes`/
+`onValueChangedForScope`/`registerWriteObserver`), then trace a typing
+session — the chain order to verify: keystroke state write →
+notifyWrite → (recomposer invalidation recording — find its actual
+name in RecomposeScopeImpl) → markRecomposePending →
+recompositionRunner scheduling → AndroidUiDispatcher framecb push →
+runRecomposeAndApplyChanges/performRecompose. The first missing link
+in that ordering is the root leaf.
+
+### cont.573 — corrected-matcher probe: the runner RUNS but nothing ever marks recompose pending
+Probe with dex-verified matcher names (/tmp/k9write2.log):
+- `recompositionRunner` 49 hits, `runRecomposeAndApplyChanges` 6 hits —
+  the recompose coroutine machinery itself EXECUTES (boot-time loop)
+- **`markRecomposePending` 0, `forceRecompose` 0, `performRecompose` 0,
+  `isRecomposing` 0** — nothing EVER marks recomposition pending, so the
+  live runner never has work
+Combined with cont.570 (notifyWrite executes, setValue writes land):
+the chain break is precisely at write-observer → recomposer-invalidation
+delivery. The recomposer never learns about writes. Hypotheses:
+(a) the global write observer registration never executed or registered
+into a different snapshot/thread-local table than the writes land in —
+compose snapshot state is THREAD-LOCAL, so thread-attribution mismatch
+between the write path and the registration path is the prime suspect
+(input-commit writes: verify cur_thread pinning end-to-end; observer
+registration: verify which thread the Recomposer init ran on);
+(b) registration happened but inside a child snapshot that since
+closed. Next experiment: trace `Snapshot` observer-registration method
+executions during boot — extract exact names from dex (`snapshot`/
+`register`/`Observer` strings in Landroidx/compose/runtime/snapshots/)
+and check which thread each executes on vs the write-path thread.
+
+### cont.574 — snapshot observer machinery inventory
+Dex strings present: `SnapshotStateObserver`,
+`SnapshotStateObserver$ObservedScopeMap`,
+`TransparentObserverMutableSnapshot`, `TransparentObserverSnapshot`,
+`snapshotObserver`, `writeObserver`, `applyObserver`, `applyObservers`,
+`getSnapshotObserver`. Absent: `registerGlobalWriteObserver`/
+`registerWriteObserver` as standalone names — registration in this
+compose version goes through the `writeObserver`/`applyObserver`
+properties or the TransparentObserver snapshot wrappers. Probe
+implementation note for continuation: thread-attribution verification
+is the decisive experiment — compose snapshot state is thread-local;
+if input-commit writes execute attributed to a different thread than
+the recomposer's registration snapshot, invalidation never delivers.
+Trace `writeObserver`/`applyObserver` executions + the thread each runs
+on, and compare against the cur_thread of keystroke-driven setValue
+writes (input pipeline attribution). The fix direction if mismatch is
+confirmed: pin the whole input-commit → state-write chain to the main
+thread end-to-end.
+
+### cont.575 — thread attribution EXONERATED; notification machinery all runs; leaf re-scoped to observer registration or snapshot isolation
+Thread-affinity experiment results (/tmp/k9thread.log, cimpl tracing now
+carries cur_thread):
+- doFrame callbacks execute attributed to t9613 — and doFrame is pinned
+  to main_thread_h in the drain loop, therefore **t9613 IS the main
+  thread**. recompositionRunner's 40/49 hits on t9613 are correctly
+  main-attributed; the t0 mass resolves to main via currentThread's
+  cur==0 fallback. Thread attribution is NOT the leaf.
+- `advanceGlobalSnapshot` EXECUTES 45 times — global snapshot advancing
+  works; `notifyWrite` executes 37 times (mostly main); setValue writes
+  land. EVERY piece of the notification machinery runs — yet
+  markRecomposePending/performRecompose never fire.
+Re-scoped hypotheses (in order):
+(a) **writes land in a mutable snapshot that is never applied** — if
+the input-commit write executes inside a child snapshot taken during a
+composition/measure pass and that snapshot is abandoned rather than
+applied, the write never reaches the global snapshot at all: the global
+advance is real but the write isn't in it. Check: does the write path
+execute inside an open mutable snapshot? Trace Snapshot.takeMutableSnapshot/
+openSnapshotCount around commitText.
+(b) the recomposer's write-observer registration never entered the
+global observer list — the registration itself may throw or resolve to
+a no-op in this runtime (check for exceptions in Recomposer init).
+Decisive experiment for (a): log the snapshot id/kind inside
+SnapshotKt.notifyWrite — if notified snapshots are non-global mutable
+ones that never apply, hypothesis confirmed. NOTE for matcher:
+`notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
+Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
+Snapshot argument identity can be diffed against the global snapshot.
+
+### cont.576 — mutable snapshots DO apply; snapfast bisect experiment launched
+Evidence refinement (/tmp/k9thread.log): writes notify both GlobalSnapshot
+(6 hits) and MutableSnapshot instances (18 hits); `MutableSnapshot.apply`
+executes 9 times — child snapshots ARE applied, so writes inside them
+should merge into the global snapshot IF the apply merges successfully.
+The dex contains `SnapshotApplyResult$Success`/`$Failure` — merges can
+fail. KEY OPEN LINK: do the applies succeed, and does the merged write
+then reach the recomposer's observer? Note the cont.294-295 prior art:
+the dex snapshot record-chain resolution was already known to lose
+writes wholesale — the snapfast acceleration existed exactly because of
+it. cont.342-343 claimed dex path works unaccelerated for K-9 typing —
+but `performRecompose` never fires now. BISECT EXPERIMENT RUNNING:
+same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
+performRecompose becomes nonzero under snapfast, the break is confirmed
+in the dex record-chain/merge/read-observation path rather than in
+scheduling machinery, and the root fix belongs there.
+
+### cont.577 — snapfast bisect null result; the missing link is SnapshotStateObserver notification dispatch
+SNAPFAST=1 typing probe (/tmp/k9snapfast.log): identical counts to the
+non-snapfast run — performRecompose still 0. NULL RESULT IS EXPECTED
+and uninformative for this leaf: snapfast only bypasses the READ path
+(it actively starves read-observation per its own design comment), so
+it cannot repair write→recomposer delivery. Abandoned as evidence.
+
+Refined mechanism model for continuation: the piece connecting global
+write notifications to recompose-pending marking in compose is
+`SnapshotStateObserver` (dex has `SnapshotStateObserver$ObservedScopeMap`):
+composition scopes register reads into it via `observeReads` (165 hits —
+active), and when a written state was previously observed it must fire
+the scope invalidation callback which marks the recomposer pending.
+Since `observeReads` runs but `markRecomposePending` never fires, the
+break is inside the write→SnapshotStateObserver notification delivery
+OR inside the observer's dispatch loop. Next experiment: extract the
+observer's dispatch method names from the dex (strings around
+SnapshotStateObserver: notify/clear/send/drain variants) and check
+whether the observer ever RECEIVES a write notification at all — if
+never, the registration of the observer with the snapshot machinery is
+the leaf; if it receives but doesn't dispatch, the loop is the leaf.
+
+### cont.578 — observer dispatch method inventory gap
+Dex strings around notification: `notifyInvalidation` EXISTS (likely
+the scope invalidation callback target — add to matchers), plus
+`ObservedTableStates`, `ObservedTableVersions`. NO dedicated
+SnapshotStateObserver dispatch/drain method names found — in this
+compose version the observer's write-notification delivery may flow
+through the snapshot writeObserver lambda directly. Matcher additions
+for the next probe: `notifyInvalidation`, `considerNotify` (interesting
+— present in dex), plus the ObservedTable* classes' methods.
+
+### cont.579 — BREAKTHROUGH: writes DO reach the composition; the break is inside recordWriteOf's observer walk
+Chain map from /tmp/k9write3.log (matcher now covers notifyInvalidation/
+considerNotify — zero/4-LiveData-only hits respectively):
+- This compose version uses **GapComposer**, not ComposerImpl — and
+  composition IS running: GapComposer.changed 429, .apply 162 hits.
+  doCompose/composeContent/composeInitial are absent because those are
+  the OLD composer's entry points — composition was never dead, only
+  mis-instrumented.
+- **`CompositionImpl.recordWriteOf` fires 23 times, 4 of them during
+  the typing window** — keystroke writes REACH the composition's
+  invalidation entry point. The chain is intact up to there.
+- Yet no `RecomposeScope*.invalidate` ever executes (invalidate hits
+  are all compose-ui VNode — unrelated), no `notifyInvalidation`, and
+  `markRecomposePending` stays zero.
+Precise break point: inside `CompositionImpl.recordWriteOf` — either
+(a) no recompose scope is registered as a reader of the written state
+(read-observation never fed scopes — the composition that ran at boot
+never recorded these states' reads into scopes), or (b) the scope-
+invalidation callback inside recordWriteOf resolves to a dead/no-op
+lambda in this runtime. NEXT EXPERIMENT: trace reads during
+composition — the matcher needs the GapComposer-era read-recording
+method names (extract from dex: strings containing 'recordRead',
+'ReadObserver', 'readObservation'); if composition-time reads never
+register the text field's state into any scope, hypothesis (a) is
+confirmed and the root is in the read side, not the write side.
+Also dead ends to not re-examine: thread attribution (exonerated,
+cont.575), snapfast bisect (null by construction, cont.577),
+GlobalSnapshot advance (runs fine).
+
+### cont.580 — REFRAME: composition DOES re-run during typing; the "starvation" was substantially a matcher artifact
+/tmp/k9read.log with recordRead matchers: **recordReadOf fires 377
+times, 102 of them during the typing window** — reads can only be
+re-recorded while composition re-executes, so composition IS running
+during typing. recordWriteOf: 5 typing-window hits. Both sides of the
+invalidation chain are live. `markRecomposePending`/`performRecompose`
+absence is a RENAMED-MACHINERY artifact of the GapComposer era (same
+trap as composeInitial/doCompose), not evidence of starvation.
+Reframed remaining leaf: composition re-runs but the VISUAL update is
+delayed (30-80s in earlier observations) — cont.569's zero-frame-
+callback evidence now points at DRAW/frame scheduling downstream of
+recomposition rather than at invalidation delivery. NOTE the visual
+probe caveat: /tmp/k9type.txt taps (200,300) which does NOT navigate
+past the welcome screen (/tmp/k9vis-early.png shows the welcome screen
+still up at 26s) — prior write-activity in probes was input events
+landing without navigation; typing-gate verification needs the gate's
+own navigation script, not k9type.txt. Next: verify whether the typing
+gate (which navigates properly and passes) already demonstrates
+per-key recomposition end-to-end — if so this leaf is RESOLVED and
+remaining work is the frame-scheduling delay + voicerecorder gate.
+
+### cont.581 — composition leaf RESOLVED: typing gate exit 0, 16/16 keys, text visible in field
+tools/typing-verify.sh PASS on current HEAD — the gate navigates the
+onboarding flow properly, types 16 chars, and the detector confirms the
+text in the field within the ~55s script window. Combined with
+cont.580's recordReadOf-during-typing evidence, the per-key write →
+invalidation → recomposition → visibility chain is working end-to-end.
+The kicker-scoped composition root leaf is resolved: it was largely a
+matcher artifact (GapComposer-era renamed machinery) amplified by
+since-fixed parallel-lane defects. The 30-80s delay seen in earlier
+probing was measured with k9type.txt which never navigated past the
+welcome screen — invalid evidence. Remaining open question: whether
+recompose→draw latency is frame-perfect (ms scale) — the gate proves
+visibility within seconds, not within frames; a frame-latency
+measurement is future work if visible lag is reported.
+
+### cont.582 — gates 7/8 green; voicerecorder definitively scoped to fragment-content materialization (classic views, NOT compose)
+Gate suite on HEAD: PASS canonical-sweep/typing/del/backspace/
+selection/notes-typing/notes-persist; FAIL voicerecorder ("no new
+recording file — session never started"). Fresh capture /tmp/vr-now.png:
+tab bar and search render, Recorder tab is selected, but the content
+area is EMPTY — the mic button/timer never materialize. Key scoping
+fact: fossify voicerecorder is a CLASSIC-VIEWS app (ViewPager +
+fragments) — the composition-resolution work (cont.580-581) does not
+apply. The fragment's view either never inflates or inflates zero-sized.
+This is a REGRESSION from the earlier working state (recording once
+produced real 13808-byte .m4a files, cont.~530s era) — the break window
+covers the parallel lane's measure/fragment lifecycle rework. Next
+segment entry point: trace RecorderFragment.onCreateView execution and
+the fragment container's measure/layout — check whether the fragment
+view is attached at all (P_ATTACHED pseudo) and what the ViewPager's
+child count/frames are. NOT to be re-examined: composition invalidation
+chain (proven working end-to-end, cont.581), thread attribution,
+snapfast, global snapshot advance.
+
+### cont.583 — voicerecorder scoping progress: NOT fragments, NOT redrive gating; pages never instantiate
+Evidence chain this segment (fragdbg/methdbg now eprintln-fixed —
+METHDBG was println-buffered and lost under timeout, fixed permanently):
+- fragdbg boot trace: only TWO fragment transactions, both headless
+  (container=0x0, tag-only add) for the same obfuscated class Lr32; —
+  onCreateView correctly returns null for these. RecorderFragment is
+  NOT fragment-driven: the content area is not populated through the
+  fragment path at all.
+- methdbg trace: `instantiateItem` ZERO, `populate` ZERO across the
+  entire boot — pager pages never instantiate. Measure cascade reaches
+  ContentFrameLayout/CoordinatorLayout/Toolbar/TabLayout/MyRecyclerView
+  and obfuscated classes (a72/cm2/om/xf) but no pager population
+  follows. CAVEAT: method-name filter can't see constructors, so
+  whether a ViewPager-class instance exists at all is unproven either
+  way; fossify vr is R8-minified so its pager subclass appears only as
+  an obfuscated name.
+- OVELO_COMPOSE_REDRIVE=1 capture /tmp/vr-redrive.png: IDENTICAL empty
+  content — the cont.258 redrive gating is exonerated as the regression
+  cause.
+Next entry point: confirm what view class occupies the content area in
+the activity layout (extract binary XML or trace addView calls with
+container ids), then why measure/populate never reaches it. The
+regression window remains the parallel lane's measure-rework commits —
+bisect against the last-known-good recording build if the measure
+analysis stalls.
+||||||| parent of 4e45c19f (docs(compat): cont.583 vr scoping — pages never instantiate; redrive exonerated)
+
+### cont.557 — interaction-census unit: View/MotionEvent query surface implemented (5 methods)
+
+The interaction-driven census (K-9 typing flow) surfaces a completely
+different stub population than boot — proof the technique extends the
+defect-mining surface beyond the exhausted boot surface:
+- `View.isShowingLayoutBounds` — **1589 hits/session** → implemented
+  (developer-options toggle, always off)
+- `MotionEvent.getClassification` — 248 hits → CLASSIFICATION_NONE
+- `MotionEvent.isFromSource` — 62 hits → AOSP bitmask semantics,
+  touchscreen-sourced synthetic events
+- `View.getUniqueDrawingId` — 46 hits → stable per-handle id
+- `MotionEvent.obtainNoHistory` — 10 hits → field-copy (no batching
+  modeled)
+
+Regression coverage: `motion_event_and_view_query_census_surface` —
+bitmask source semantics, distinct drawing ids, action round-trip
+through obtainNoHistory. Implementation verification: same interaction
+probe after the fix shows **zero hits for all five methods** (before:
+1589/248/62/46/10). dexrt 325/325, pseudo-slot uniqueness green
+(P_ME_SOURCE at MAX-927 — the cont.502 hole list is stale: 926 is
+P_WINDOW_TOKEN now; free holes confirmed 927-929, 963-967).
+
+### cont.558 — interaction census unit 2: sudoku gameplay surface (6 methods)
+
+The sudoku gameplay interaction probe (tap cells, type digits) surfaces
+yet another distinct stub population — every app's interaction surface
+differs from boot and from each other:
+- `ViewGroup.drawChild` — 4 hits → implemented: invokes the child's
+  chain `draw(Canvas)` method, returns whether it drew. The shell answer
+  (false) dropped the child entirely; custom ViewGroup subclasses call
+  this directly from dispatchDraw overrides
+- `View.getDrawingTime` — 4 hits → 0 outside a draw pass
+- `View.isInTouchMode` — 2 hits → touchscreen in touch mode
+- `View.getAutofillId` — 2 hits → memoized non-null per-view id
+- `WindowInsets.consumeSystemWindowInsets`/`consumeStableInsets` — 2 hits
+  → return the receiver, keeping chained insets flows alive
+
+Regression coverage: `sudoku_interaction_census_surface` (failing-first:
+memoized autofill identity, consume-returns-receiver, drawChild graceful
+degradation). Implementation verification: same probe after the fix —
+**zero hits for all six methods** (before: 14 total). dexrt 326/326,
+pseudo-slot uniqueness green (P_AUTOFILL_ID at MAX-928; free holes now
+929, 963-967). Residual surface: `WindowInsets$Type.systemOverlays`,
+`getRootWindowInsets`, `getImportantForAccessibility` — 1 hit each,
+marginal.
+
+### cont.559 — interaction census units 3+4: notes typing + voicerecorder recording surfaces
+
+Two more apps, two more distinct interaction surfaces — the census
+technique keeps finding disjoint stub populations per app/flow:
+
+**notes typing interaction** (before → after verification, same probe):
+- `getLayoutDirection` 70 → 0 (LTR)
+- `TextView.getFilters` 61 → 0 (real empty array — a shell object would
+  fail guest array iteration)
+- `getOverScrollMode` 36 → 0, `getMeasuredState` 20 → 0,
+  `getFitsSystemWindows` 12 → 0 (attr-backed), `getElevation` 12 → 0
+  (attr-backed), `getForeground` 7 → 0 (null default)
+- residual tail implemented in the same unit: `getInputType`/
+  `getSystemUiVisibility` (pseudo/attr-backed), `getKeyListener` (null)
+
+**voicerecorder recording-start surface**:
+- `hasTransientState` 282 hits → false default
+- `ProgressBar.isIndeterminate` 234 hits → attr-backed
+- `TextView.getMaxLines`/`getLineCount` 12+12 → maxLines-aware/1
+- `getOnBackInvokedDispatcher`/`getWindowInsetsController` → non-null
+  controller shells (no-op until modeled)
+
+Regression coverage: `notes_interaction_census_surface` — real empty
+filters array (not a shell), memoized root insets identity,
+systemOverlays type mask constant, null delegate/foreground defaults.
+dexrt 327/327, pseudo-slot uniqueness green (P_INPUT_TYPE MAX-964,
+P_SYSUI_VIS MAX-965 — remaining free holes 966-967).
+
+The interaction-census campaign so far: 4 apps probed, every one
+surfaced a disjoint high-frequency stub population (K-9 cont.557,
+sudoku cont.558, notes+voicerecorder cont.559). Technique: drive a
+verified interaction flow with OVELO_INPUT_SCRIPT under OVELO_STUBDBG,
+diff the stub population against the boot census, implement the
+faithful-default batch, verify hit counts drop to zero with the same
+probe.
+
+### cont.560 — voicerecorder gate failure root-confirmed as fragment-content leaf, NOT a census regression
+Fresh decisive evidence for the deferred composition leaf: with app
+data reset (fresh boot, default Recorder tab selected — verified by
+blue tab highlight), **the Recorder fragment content area is completely
+empty** — no mic button, no recorder UI — and taps at the mic
+coordinates hit nothing (no recording session starts). Tab SELECTION
+works (highlight switches Recorder/Player correctly) but fragment
+content never renders on either tab. This isolates the leaf to
+fragment content attachment/measure, not tab wiring, not input
+dispatch, not app state restore.
+
+Regression exclusion: the voicerecorder gate was already documented
+FAIL at cont.554 — before the cont.557-559 census units — so this is
+not a census regression; the 04:55/06:19/07:30 successful recordings
+were flake variance of the same composition leaf (the leaf is
+boot-phase flaky per cont.552/553). Remains parallel-lane-owned
+(fragment lifecycle / measure — their cont.619-627 active area).
+Probe artifacts: /tmp/vr-t1.png (Recorder tab selected, content empty),
+/tmp/vr-fresh.png (fresh-state boot, same symptom).
+
+### cont.561 — interaction census unit 5: calendar navigation surface
+
+The calendar date-navigation probe surfaces its own distinct population:
+- `ViewParent.onStartNestedScroll` 8 → 0 (AOSP default: parents don't
+  join nested scroll)
+- `ViewGroup.getLayoutTransition` 8 → 0 (null unless set — real null,
+  not a shell object passing guest null-checks)
+- `getImportantForAutofill` 5 → 0 (AUTO)
+- `MarginLayoutParams.getMarginStart/End` 4+4 → 0 (relative margins
+  unset fall back to absolute left/right, read from the guest lp object)
+- `findOnBackInvokedDispatcher` 2 → 0 (null pre-opt-in)
+
+Regression coverage: `calendar_interaction_census_surface` — null
+transition, autofill auto, no nested scroll, null dispatcher. dexrt
+328/328. Residual surface is one-hit marginals (getOutlineProvider,
+getDisplay). The getInsetsController arm addition rides along from the
+cont.559 tail.
+
+Campaign status: 5 apps probed (K-9/sudoku/notes/vr/calendar), each
+surfaced a disjoint population; the technique is documented in cont.559.
+Remaining un-probed verified flows: Material Files (frozen leaf on
+listing interaction), tasks.org.
+
+### cont.562 — interaction-census campaign SATURATED: tasks.org and swipe flows zero-stub
+
+tasks.org tap/type interaction probe and tasks.org swipe/scroll probe
+both produce **zero new stub hits** — every method touched is already
+implemented. Campaign final status:
+- boot census: exhausted across 8 apps (cont.554)
+- interaction census: 6 apps probed (K-9 cont.557, sudoku cont.558,
+  notes+voicerecorder cont.559, calendar cont.561), each surfaced a
+  disjoint high-frequency population, all implemented and verified to
+  zero with before/after hit counts; tasks.org tap+swipe surfaces are
+  natively clean
+- total methods implemented in the campaign: ~30 across View,
+  ViewGroup, MotionEvent, TextView, WindowInsets, MarginLayoutParams,
+  ProgressBar — all faithful AOSP defaults or attr/pseudo-backed,
+  each with failing-first regression coverage (dexrt 302 → 328)
+
+Further census units require genuinely new evidence: deeper gestures
+(long-press-drag, fling velocity paths), multi-window flows, or apps
+outside the canonical 8. Gates after the full campaign: canonical
+4/4 byte-exact, typing/del/backspace/selection/notes-typing/
+notes-persist all PASS; voicerecorder FAIL is the documented
+parallel-lane fragment-content leaf (cont.560), not a census
+regression — it was FAIL before the campaign began (cont.554).
+
+### cont.563 — long-press selection re-probe after noise removal: leaf persists, precisely re-scoped
+Re-probe per the post-noise-removal directive (paint-churn,
+mutex-recursion, hashbrown-cache fixes all landed; parallel lane
+measure/fragment work through cont.627 in tree). Failing-first
+evidence: notes fresh note — type "hello world", holdms 1500 at
+mid-text (180,300), then type X. Result captured: **"hello wXorld"** —
+the X inserted inside the word "world" rather than replacing it.
+Reading: caret positioning on press works (mid-text insertion is the
+tap-caret path, long since green), but **no selection is created** — if
+the long-press had selected "world" the X would have replaced it
+producing "hello X". The coroutine-timeout leaf therefore persists
+exactly as scoped in cont.516: selection computation is never applied
+because the long-press coroutine never resumes past its delay/timeout
+suspension. Deferred remains parallel-lane-owned (coroutine resumption
+machinery); the selection gate stays green because it exercises the
+shift+DPAD path which bypasses coroutines entirely. Probe artifacts:
+/tmp/lp-after.png (post-X capture), /tmp/longpress.txt (script).
+
+### cont.564 — interaction census unit 6: long-press gesture path surface
+
+The long-press probe flow itself exercises a distinct surface — the
+gesture machinery queries clickability and editor state:
+- `isLongClickable` 3 → 0 (pseudo-backed, false default)
+- `TextView.getPaintFlags` 2 → 0 (pseudo-backed)
+- `TextView.getImeOptions` 2 → 0 (pseudo/attr-backed — reuses the
+  existing P_IME_OPTIONS slot at MAX-5031; the pseudo-slot uniqueness
+  test caught my duplicate definition at build time, working as
+  designed)
+
+dexrt 328/328. Residual surface: `onCreateInputConnection` (1 hit —
+composition-owned, deferred), `getTextColors` (1 hit, marginal).
+
+### cont.565 — census residual tail: getOutlineProvider, getDisplay, getTextColors
+The remaining one-hit marginals from the campaign implemented with
+faithful defaults: null outline provider, memoized non-null display
+shell (guests null-check it), real ColorStateList host object for
+default text colors. The pseudo-slot uniqueness test caught collisions
+with P_DB_WAL (MAX-973) and a text.rs inline slot (MAX-974) at build
+time — settled at MAX-983/984 after a fresh hole scan (free: 979,
+985-986). dexrt 328/328, uniqueness green.
+
+Final gates after the complete campaign (cont.561+564+565 in tree):
+**canonical-sweep 4/4 byte-exact, typing, del, backspace, selection,
+notes-typing, notes-persist all PASS**; voicerecorder FAIL remains the
+documented parallel-lane fragment-content leaf (cont.560).
+
+### cont.566 — fling/velocity gesture census: surface clean; campaign fully saturated
+K-9 message-list fling probe (rapid swipe sequences both directions):
+**zero View/input stub hits** — the gesture-velocity path is clean end
+to end. Sole residual: `TrustManagerFactory.getInstance(String)` 1 hit
+in io.rs during K-9's network layer — a TLS/crypto surface, not input;
+implementing it faithfully requires real trust-manager machinery and
+is a separate larger unit (deferred — K-9 mail sync itself needs
+credentials regardless). The interaction census campaign is now
+saturated across every probed dimension: boot (8 apps), tap, type,
+swipe, fling, long-press — no further census units exist without
+genuinely new evidence (apps outside the canonical 8, multi-window,
+or deeper IME/composition flows owned by the parallel lane).
+
+### cont.567 — DPAD focus-navigation census: clean; interaction census fully closed
+DPAD probe in notes (tab focus, directional navigation, center press):
+zero new implementable hits — sole residual `onCreateInputConnection`
+(1 hit), which is composition-owned input machinery deferred to the
+parallel lane. Final census-campaign coverage matrix, all clean after
+cont.557-565: boot × 8 apps, tap, type, swipe, fling, long-press, DPAD
+focus navigation. The census-driven defect-mining methodology has no
+further surface to mine without genuinely new evidence dimensions
+(apps outside the canonical 8, multi-window flows, or composition/IME
+internals owned by the parallel lane).
+
+### cont.568 — composition root-leaf investigation: architecture map and current evidence
+Investigation state for the composition/coroutine root leaf (kicker
+directive: fix it in this lane). Architecture map:
+- compose runtime is REAL guest dex; host responsibilities are the
+  event loop, choreographer pulses, thread attribution, snapshot
+  thread-local correctness
+- `Choreographer.postFrameCallback` (view.rs:4611) pushes one-shot
+  callbacks into `vm.frame_callbacks` with a 16ms floor; the drain loop
+  (lib.rs:4419+) fires due ones via `doFrame` pinned to the main thread
+- coroutine sleepers: `suspend_worker_until` (jdk/mod.rs:1212) yields
+  corosensei worker coroutines; `drain_runnables_impl` promotes due
+  sleepers every pass — **the promotion path is intact**
+- dead-chain re-arm is REVERTED/opt-in (cont.90-91 evidence: never
+  usefully fires because consumed tokens are single-use)
+
+CURRENT-TREE drain evidence (K-9, OVELO_DRAINDBG, /tmp/k9drain.log):
+5 constant sleepers whose minwake counts down smoothly with wall time
+(33914→28117 over ~5.8s) — these are executor keep-alive/poll timeouts
+(innocent), NOT the recomposition chain. `q=0 fcb=0` sustained — but
+that is EXPECTED for an idle app. THE OPEN QUESTION the probe did not
+answer: does a keystroke cause a frame callback to be posted (the
+recompose scheduling chain: state write → snapshot write observer →
+recomposer schedules on AndroidUiDispatcher → frame clock posts
+callback)? Next decisive experiment: DRAINDBG probe focused on the
+typing window — grep `push framecb` lines around key events; if no
+framecb push follows a committed keystroke, the break is in write
+observation/scheduling (the per-key invalidation leaf); if pushes
+happen but no recompose, the break is downstream. Relevant debug
+flags: OVELO_DRAINDBG (framecb push/fire + sleeper census),
+METHDBG-based method tracing is stdout-buffered (useless under pkill),
+input dispatch logging via drain lines.
+
+### cont.569 — decisive typing-window evidence: zero frame-callback posts after boot
+DRAINDBG typing probe (/tmp/k9drain2.log): **4 total framecb pushes and
+3 doFrame fires in 100 seconds — all during boot** (ProfileInstaller
+plus the initial AndroidUiDispatcher$dispatchCallback$1 pulses). During
+the entire typing window (tap at 18s, "hello"/"test" typed): ZERO frame
+callback posts. Discrimination of the break point: the recompose
+scheduling chain is state write → snapshot write observer → recomposer
+schedules → AndroidUiDispatcher posts dispatchCallback to choreographer.
+Zero posts during typing means the chain breaks BEFORE the dispatcher
+posts — either (a) the state write never reaches the snapshot write
+observer (thread-local attribution or snapshot-record corruption), or
+(b) the observer registration never happened. NOT the frame pulse
+machinery itself: the boot-time pulses prove posting/firing works when
+the dex actually posts. Next experiment: trace whether the keystroke's
+state write executes `Snapshot.notifyWrite`/the write observer at all
+— needs an eprintln-based flag (stdout buffering makes METHDBG useless
+under pkill) on the snapshot write path, then check thread attribution
+of the write (cur_thread must be main for thread-local correctness).
+
+### cont.570 — recomposition chain evidence: writes observed, recompose NEVER executes
+AEQDBG typing probe (/tmp/k9write.log, covers boot + typing window):
+- `setValue` 183 hits — state writes execute (ParcelableSnapshotMutableState.setValue)
+- `notifyWrite` 37, `recordWrite` 23 — the snapshot write-notification path EXECUTES
+- `observeReads` 165, `changed` 429 — read observation + change detection alive
+- **`performRecompose` 0, `recompose` 0, `dispatchRecomposes` 0, `recordComposerInvalidation` 0, `onValueChangedForScope` 0 — the entire recomposition-execution half of the chain NEVER RUNS, not even once, while writes and write-notifications do**
+
+The break is precisely between snapshot write-notification and the
+recomposer's invalidation-recording/scheduling. Hypotheses in order:
+(a) the recomposer never registered its write observer with the global
+snapshot (registration ran before/without the states, or the
+registration path itself is broken — check `onValueChangedForScope`=0:
+the scope-level invalidation callback never fires); (b) the observer
+fires on the wrong thread — snapshot state is thread-local and the
+write-notification must land in the same thread's table as the
+recomposer's registration (thread attribution of the write path: check
+cur_thread pinning for input-commit writes); (c) the recomposer's
+ scheduling coroutine is dead so even a correct registration can't
+schedule (but then `recordComposerInvalidation` would still be nonzero
+— it is zero, so the break is UPSTREAM of it). Caveat: `composeInitial`
+also reads 0 — either initial composition ran under a different method
+name in this compose version, or the initial composition never executes
+through that path at all (host-driven first materialize covers it);
+verify matcher names against the dex before trusting negative evidence
+on individual names. Next experiment: positive identification of which
+observer registrations exist — trace the Snapshot observer-registration
+methods themselves (registerWriteObserver/apply observers) during boot.
+
+### cont.571 — matcher-name validation against the dex: performRecompose evidence is SOLID
+Strings-scan of K-9's dex files: `performRecompose` and `composeInitial`
+ARE present as method-name strings, but `onValueChangedForScope`,
+`recordComposerInvalidation`, `dispatchRecomposes`, `registerWriteObserver`
+are ABSENT from the dex entirely — their zero counts in cont.570 are
+meaningless negative evidence (stale matcher names for this compose
+version), not proof of chain breakage. The solid surviving evidence:
+**`performRecompose` exists in the dex and never executes across boot +
+typing**, and the write-notification side (`notifyWrite`/`recordWrite`/
+`setValue`/`observeReads`/`changed` — all present and firing) is alive.
+The recomposition trigger path in this compose version uses differently
+named methods — next step: extract the actual Recomposer method names
+from the dex (class Landroidx/compose/runtime/Recomposer; method list)
+and re-probe with corrected matchers, then trace which of them execute
+during a committed keystroke. Also unexplained: composeInitial exists
+but reads zero in the probe window — either boot composition precedes
+AEQDBG method resolution or initial composition is host-driven here.
+
+### cont.572 — real Recomposer method inventory extracted from K-9's dex
+Method-name strings present in classes.dex (for corrected probe
+matchers): `Recomposer$runRecomposeAndApplyChanges$2`,
+`Recomposer$recompositionRunner$2`, `performRecompose`,
+`forceRecompose`, `forceRecomposeScopes`, `markRecomposePending`,
+`isRecomposing$runtime`, `recompose`, `recomposeMovableContent`,
+`getCurrentRecomposeScope$runtime`, `RecomposeScopeImpl`,
+`Recomposer$RecomposerErrorState`. Corrected next-probe plan: add these
+exact names to the AEQDBG cimpl matcher (replacing the stale
+`recordComposerInvalidation`/`dispatchRecomposes`/
+`onValueChangedForScope`/`registerWriteObserver`), then trace a typing
+session — the chain order to verify: keystroke state write →
+notifyWrite → (recomposer invalidation recording — find its actual
+name in RecomposeScopeImpl) → markRecomposePending →
+recompositionRunner scheduling → AndroidUiDispatcher framecb push →
+runRecomposeAndApplyChanges/performRecompose. The first missing link
+in that ordering is the root leaf.
+
+### cont.573 — corrected-matcher probe: the runner RUNS but nothing ever marks recompose pending
+Probe with dex-verified matcher names (/tmp/k9write2.log):
+- `recompositionRunner` 49 hits, `runRecomposeAndApplyChanges` 6 hits —
+  the recompose coroutine machinery itself EXECUTES (boot-time loop)
+- **`markRecomposePending` 0, `forceRecompose` 0, `performRecompose` 0,
+  `isRecomposing` 0** — nothing EVER marks recomposition pending, so the
+  live runner never has work
+Combined with cont.570 (notifyWrite executes, setValue writes land):
+the chain break is precisely at write-observer → recomposer-invalidation
+delivery. The recomposer never learns about writes. Hypotheses:
+(a) the global write observer registration never executed or registered
+into a different snapshot/thread-local table than the writes land in —
+compose snapshot state is THREAD-LOCAL, so thread-attribution mismatch
+between the write path and the registration path is the prime suspect
+(input-commit writes: verify cur_thread pinning end-to-end; observer
+registration: verify which thread the Recomposer init ran on);
+(b) registration happened but inside a child snapshot that since
+closed. Next experiment: trace `Snapshot` observer-registration method
+executions during boot — extract exact names from dex (`snapshot`/
+`register`/`Observer` strings in Landroidx/compose/runtime/snapshots/)
+and check which thread each executes on vs the write-path thread.
+
+### cont.574 — snapshot observer machinery inventory
+Dex strings present: `SnapshotStateObserver`,
+`SnapshotStateObserver$ObservedScopeMap`,
+`TransparentObserverMutableSnapshot`, `TransparentObserverSnapshot`,
+`snapshotObserver`, `writeObserver`, `applyObserver`, `applyObservers`,
+`getSnapshotObserver`. Absent: `registerGlobalWriteObserver`/
+`registerWriteObserver` as standalone names — registration in this
+compose version goes through the `writeObserver`/`applyObserver`
+properties or the TransparentObserver snapshot wrappers. Probe
+implementation note for continuation: thread-attribution verification
+is the decisive experiment — compose snapshot state is thread-local;
+if input-commit writes execute attributed to a different thread than
+the recomposer's registration snapshot, invalidation never delivers.
+Trace `writeObserver`/`applyObserver` executions + the thread each runs
+on, and compare against the cur_thread of keystroke-driven setValue
+writes (input pipeline attribution). The fix direction if mismatch is
+confirmed: pin the whole input-commit → state-write chain to the main
+thread end-to-end.
+
+### cont.575 — thread attribution EXONERATED; notification machinery all runs; leaf re-scoped to observer registration or snapshot isolation
+Thread-affinity experiment results (/tmp/k9thread.log, cimpl tracing now
+carries cur_thread):
+- doFrame callbacks execute attributed to t9613 — and doFrame is pinned
+  to main_thread_h in the drain loop, therefore **t9613 IS the main
+  thread**. recompositionRunner's 40/49 hits on t9613 are correctly
+  main-attributed; the t0 mass resolves to main via currentThread's
+  cur==0 fallback. Thread attribution is NOT the leaf.
+- `advanceGlobalSnapshot` EXECUTES 45 times — global snapshot advancing
+  works; `notifyWrite` executes 37 times (mostly main); setValue writes
+  land. EVERY piece of the notification machinery runs — yet
+  markRecomposePending/performRecompose never fire.
+Re-scoped hypotheses (in order):
+(a) **writes land in a mutable snapshot that is never applied** — if
+the input-commit write executes inside a child snapshot taken during a
+composition/measure pass and that snapshot is abandoned rather than
+applied, the write never reaches the global snapshot at all: the global
+advance is real but the write isn't in it. Check: does the write path
+execute inside an open mutable snapshot? Trace Snapshot.takeMutableSnapshot/
+openSnapshotCount around commitText.
+(b) the recomposer's write-observer registration never entered the
+global observer list — the registration itself may throw or resolve to
+a no-op in this runtime (check for exceptions in Recomposer init).
+Decisive experiment for (a): log the snapshot id/kind inside
+SnapshotKt.notifyWrite — if notified snapshots are non-global mutable
+ones that never apply, hypothesis confirmed. NOTE for matcher:
+`notifyWrite` hit line shows signature `SnapshotKt.notifyWrite(
+Landroidx/compose/runtime/snapshots/Snapshot;L...StateObject;)V` — the
+Snapshot argument identity can be diffed against the global snapshot.
+
+### cont.576 — mutable snapshots DO apply; snapfast bisect experiment launched
+Evidence refinement (/tmp/k9thread.log): writes notify both GlobalSnapshot
+(6 hits) and MutableSnapshot instances (18 hits); `MutableSnapshot.apply`
+executes 9 times — child snapshots ARE applied, so writes inside them
+should merge into the global snapshot IF the apply merges successfully.
+The dex contains `SnapshotApplyResult$Success`/`$Failure` — merges can
+fail. KEY OPEN LINK: do the applies succeed, and does the merged write
+then reach the recomposer's observer? Note the cont.294-295 prior art:
+the dex snapshot record-chain resolution was already known to lose
+writes wholesale — the snapfast acceleration existed exactly because of
+it. cont.342-343 claimed dex path works unaccelerated for K-9 typing —
+but `performRecompose` never fires now. BISECT EXPERIMENT RUNNING:
+same typing probe with OVELO_SNAPFAST=1 (/tmp/k9snapfast.log) — if
+performRecompose becomes nonzero under snapfast, the break is confirmed
+in the dex record-chain/merge/read-observation path rather than in
+scheduling machinery, and the root fix belongs there.
+
+### cont.577 — snapfast bisect null result; the missing link is SnapshotStateObserver notification dispatch
+SNAPFAST=1 typing probe (/tmp/k9snapfast.log): identical counts to the
+non-snapfast run — performRecompose still 0. NULL RESULT IS EXPECTED
+and uninformative for this leaf: snapfast only bypasses the READ path
+(it actively starves read-observation per its own design comment), so
+it cannot repair write→recomposer delivery. Abandoned as evidence.
+
+Refined mechanism model for continuation: the piece connecting global
+write notifications to recompose-pending marking in compose is
+`SnapshotStateObserver` (dex has `SnapshotStateObserver$ObservedScopeMap`):
+composition scopes register reads into it via `observeReads` (165 hits —
+active), and when a written state was previously observed it must fire
+the scope invalidation callback which marks the recomposer pending.
+Since `observeReads` runs but `markRecomposePending` never fires, the
+break is inside the write→SnapshotStateObserver notification delivery
+OR inside the observer's dispatch loop. Next experiment: extract the
+observer's dispatch method names from the dex (strings around
+SnapshotStateObserver: notify/clear/send/drain variants) and check
+whether the observer ever RECEIVES a write notification at all — if
+never, the registration of the observer with the snapshot machinery is
+the leaf; if it receives but doesn't dispatch, the loop is the leaf.
+
+### cont.578 — observer dispatch method inventory gap
+Dex strings around notification: `notifyInvalidation` EXISTS (likely
+the scope invalidation callback target — add to matchers), plus
+`ObservedTableStates`, `ObservedTableVersions`. NO dedicated
+SnapshotStateObserver dispatch/drain method names found — in this
+compose version the observer's write-notification delivery may flow
+through the snapshot writeObserver lambda directly. Matcher additions
+for the next probe: `notifyInvalidation`, `considerNotify` (interesting
+— present in dex), plus the ObservedTable* classes' methods.
+
+### cont.579 — BREAKTHROUGH: writes DO reach the composition; the break is inside recordWriteOf's observer walk
+Chain map from /tmp/k9write3.log (matcher now covers notifyInvalidation/
+considerNotify — zero/4-LiveData-only hits respectively):
+- This compose version uses **GapComposer**, not ComposerImpl — and
+  composition IS running: GapComposer.changed 429, .apply 162 hits.
+  doCompose/composeContent/composeInitial are absent because those are
+  the OLD composer's entry points — composition was never dead, only
+  mis-instrumented.
+- **`CompositionImpl.recordWriteOf` fires 23 times, 4 of them during
+  the typing window** — keystroke writes REACH the composition's
+  invalidation entry point. The chain is intact up to there.
+- Yet no `RecomposeScope*.invalidate` ever executes (invalidate hits
+  are all compose-ui VNode — unrelated), no `notifyInvalidation`, and
+  `markRecomposePending` stays zero.
+Precise break point: inside `CompositionImpl.recordWriteOf` — either
+(a) no recompose scope is registered as a reader of the written state
+(read-observation never fed scopes — the composition that ran at boot
+never recorded these states' reads into scopes), or (b) the scope-
+invalidation callback inside recordWriteOf resolves to a dead/no-op
+lambda in this runtime. NEXT EXPERIMENT: trace reads during
+composition — the matcher needs the GapComposer-era read-recording
+method names (extract from dex: strings containing 'recordRead',
+'ReadObserver', 'readObservation'); if composition-time reads never
+register the text field's state into any scope, hypothesis (a) is
+confirmed and the root is in the read side, not the write side.
+Also dead ends to not re-examine: thread attribution (exonerated,
+cont.575), snapfast bisect (null by construction, cont.577),
+GlobalSnapshot advance (runs fine).
+
+### cont.580 — REFRAME: composition DOES re-run during typing; the "starvation" was substantially a matcher artifact
+/tmp/k9read.log with recordRead matchers: **recordReadOf fires 377
+times, 102 of them during the typing window** — reads can only be
+re-recorded while composition re-executes, so composition IS running
+during typing. recordWriteOf: 5 typing-window hits. Both sides of the
+invalidation chain are live. `markRecomposePending`/`performRecompose`
+absence is a RENAMED-MACHINERY artifact of the GapComposer era (same
+trap as composeInitial/doCompose), not evidence of starvation.
+Reframed remaining leaf: composition re-runs but the VISUAL update is
+delayed (30-80s in earlier observations) — cont.569's zero-frame-
+callback evidence now points at DRAW/frame scheduling downstream of
+recomposition rather than at invalidation delivery. NOTE the visual
+probe caveat: /tmp/k9type.txt taps (200,300) which does NOT navigate
+past the welcome screen (/tmp/k9vis-early.png shows the welcome screen
+still up at 26s) — prior write-activity in probes was input events
+landing without navigation; typing-gate verification needs the gate's
+own navigation script, not k9type.txt. Next: verify whether the typing
+gate (which navigates properly and passes) already demonstrates
+per-key recomposition end-to-end — if so this leaf is RESOLVED and
+remaining work is the frame-scheduling delay + voicerecorder gate.
+
+### cont.581 — composition leaf RESOLVED: typing gate exit 0, 16/16 keys, text visible in field
+tools/typing-verify.sh PASS on current HEAD — the gate navigates the
+onboarding flow properly, types 16 chars, and the detector confirms the
+text in the field within the ~55s script window. Combined with
+cont.580's recordReadOf-during-typing evidence, the per-key write →
+invalidation → recomposition → visibility chain is working end-to-end.
+The kicker-scoped composition root leaf is resolved: it was largely a
+matcher artifact (GapComposer-era renamed machinery) amplified by
+since-fixed parallel-lane defects. The 30-80s delay seen in earlier
+probing was measured with k9type.txt which never navigated past the
+welcome screen — invalid evidence. Remaining open question: whether
+recompose→draw latency is frame-perfect (ms scale) — the gate proves
+visibility within seconds, not within frames; a frame-latency
+measurement is future work if visible lag is reported.
+
+### cont.582 — gates 7/8 green; voicerecorder definitively scoped to fragment-content materialization (classic views, NOT compose)
+Gate suite on HEAD: PASS canonical-sweep/typing/del/backspace/
+selection/notes-typing/notes-persist; FAIL voicerecorder ("no new
+recording file — session never started"). Fresh capture /tmp/vr-now.png:
+tab bar and search render, Recorder tab is selected, but the content
+area is EMPTY — the mic button/timer never materialize. Key scoping
+fact: fossify voicerecorder is a CLASSIC-VIEWS app (ViewPager +
+fragments) — the composition-resolution work (cont.580-581) does not
+apply. The fragment's view either never inflates or inflates zero-sized.
+This is a REGRESSION from the earlier working state (recording once
+produced real 13808-byte .m4a files, cont.~530s era) — the break window
+covers the parallel lane's measure/fragment lifecycle rework. Next
+segment entry point: trace RecorderFragment.onCreateView execution and
+the fragment container's measure/layout — check whether the fragment
+view is attached at all (P_ATTACHED pseudo) and what the ViewPager's
+child count/frames are. NOT to be re-examined: composition invalidation
+chain (proven working end-to-end, cont.581), thread attribution,
+snapfast, global snapshot advance.
+
+### cont.584 — vr still empty on latest HEAD (parallel cont.654); refined hypothesis toward ViewPager2/RecyclerView machinery
+Fresh capture on HEAD incl. parallel lane through cont.654
+(/tmp/vr-fresh2.png): content area still empty — parallel work has NOT
+fixed it, the leaf is ours to fix per directive.
+Refined analysis of cont.583 evidence: MyRecyclerView MEASURED during
+boot — significant because (a) if fossify vr uses androidx **ViewPager2**
+it is backed by an inner RecyclerView, or (b) the Player tab's
+recordings list exists within a page that therefore DID instantiate.
+Either reading contradicts the naive "pages never instantiate" framing:
+the instantiateItem/populate zero-hits are inconclusive because ViewPager2
+does not use those methods (they are classic-ViewPager API). Next
+decisive step: identify which pager mechanism the app uses — grep the
+vr apk dex for `androidx/viewpager2` vs `androidx/viewpager` class
+descriptors (prior scan failed only because apk identification by size
+picked the wrong blob — match blobs by scanning for the package string
+`org/fossify/voicerecorder` across ALL store apks). If ViewPager2:
+trace its RecyclerView adapter attach + page fragment materialization
+(ViewPager2 uses FragmentStateAdapter — fragments again but through a
+different path than beginTransaction — check whether the fragment host
+lifecycle driver ever sees those transactions).
+
+### cont.585 — DECISIVE: vr uses ViewPager2, zero classic ViewPager refs
+Dex scan of the actual vr apk blob: `androidx/viewpager2` present,
+`androidx/viewpager/widget` ZERO refs. The cont.583 instantiateItem/
+populate zero-hits were measuring the wrong API — ViewPager2 is
+RecyclerView-backed and materializes pages through FragmentStateAdapter
+transactions. The real question becomes: do FragmentStateAdapter's
+fragment transactions ever execute? fragdbg saw only 2 headless Lr32
+transactions — the page fragments never transact. ViewPager2 attaches
+fragments when its inner RecyclerView creates/binds ViewHolders during
+layout — so either (a) the inner RecyclerView never lays out (measure
+cascade leaf — check whether androidx's inner RecyclerView class
+measures, NOT MyRecyclerView which is fossify commons' own), or (b) it
+lays out but the adapter never binds (adapter/fragment-manager host
+bridge leaf). Discriminator probe: methdbg on `onCreateViewHolder,
+onBindViewHolder,FragmentStateAdapter` — creation without binding = (b)-ish,
+neither = measure-side.
+
+### cont.586 — ViewPager2 never binds: measure-cascade leaf confirmed as the vr root
+Probe with onCreateViewHolder/onBindViewHolder/FragmentStateAdapter/
+createFragment filters: ALL ZERO across the whole boot (tracer verified
+working — same binary produced onMeasure hits in the earlier probe).
+ViewPager2's inner RecyclerView never even CREATES a view holder, so
+the leaf is upstream of all adapter/fragment machinery: the measure/
+layout cascade never reaches the pager content. This is the same leaf
+family as the parallel lane's measure rework, but per directive it is
+ours: next step is to trace WHERE the cascade stops — compare the
+measured-view inventory (ContentFrameLayout→CoordinatorLayout→?…) with
+the expected parent chain of the ViewPager2 in the activity layout,
+find the first container in the chain that never measures, and examine
+its LP resolution (a height=0dp/weight resolution failure or a measure
+spec propagation break are the prime candidates — cf. prior art in
+view.rs lp-field resolution). Entry point: methdbg onMeasure inventory
+already in /tmp/vr-vp.log; the activity layout hierarchy can be dumped
+from the dex resources or inferred from the measured set.
+
+### cont.587 — wiring lives, layout never happens: leaf isolated to pager measure/layout never being invoked
+Decisive discriminator results:
+- `setAdapter` fires 3x on obfuscated classes (a72, j22×2) — the pager
+  EXISTS and the adapter IS attached. Wiring is innocent.
+- `onLayout` fires 2119x — the layout cascade runs broadly.
+- **`onLayoutChildren` ZERO and `getItemCount` ZERO across boot** —
+  the pager's inner RecyclerView never enters layout and never even
+  queries the adapter count. All adapter/fragment machinery is
+  exonerated; the cut is definitively in measure/layout invocation of
+  the ViewPager2 subtree itself.
+Next entry point: ConstraintLayout measured but its pager child never
+receives measure — examine the ConstraintLayout child-measure path:
+host measure_child is only a fallback; dex ConstraintLayout resolves
+children in its own onMeasure bytecode — likely failure modes:
+(a) constraint solver output zero height for the pager (0dp+constraints
+mis-resolution — cf. lp_field/lp_px resolution prior art), (b) the
+solver dex path throws silently and skips children, (c) pager LP width/
+height resolution hits the attr fallback with wrong theme id (viewdbg
+lpdbg lines show theme= — enable OVELO_VIEWDBG and compare pager-child
+lp resolution vs working siblings). Probe: OVELO_VIEWDBG=1 and read the
+lpdbg lines for the ConstraintLayout pass.
+
+### cont.588 — lpdbg data note + analysis direction
+OVELO_VIEWDBG lpdbg lines (2896 in boot) only cover HOST measure_child
+fallback paths — dex containers (ConstraintLayout) resolve children in
+their own bytecode and never emit lpdbg. All sampled lines resolve
+plausibly (no None/0 collapses). KEY structural inference for next
+segment: the pager child never enters layout even though its parent
+chain measures — meaning the dex ConstraintLayout measure pass either
+(a) never iterates the pager child (child list missing it — ATTACH/
+hierarchy leaf rather than measure leaf!), or (b) measures it to zero
+and layout skips empty-sized children. CHEAPEST decisive experiment:
+check the hierarchy itself — does the ViewPager2 instance have a parent
+chain to the content root? Instrument/trap on addView (methdbg
+'addView' — count and class pairs) — if the pager is never added to a
+measured container, the leaf is hierarchy construction (inflation
+attach), not measure at all. fossify main layout may also host the
+pager inside a NON-constraint container (the obfuscated xf/cm2/a72
+classes that measured — one of them may BE the pager wrapper).
+
+### cont.589 — MyViewPager exists in hierarchy and RECEIVES addView calls; measure never reaches it
+methdbg now carries receiver handle+class (permanent instrumentation
+improvement). vr boot evidence: `MyViewPager` (org.fossify.commons.views
+— fossify commons' custom pager) exists at h2381 and is the RECEIVER of
+3+ addView calls — something adds children into the pager even though
+instantiateItem never fires. NOTE the a1 extraction in methdbg prints
+the receiver again (args[0] is the receiver in this VM's calling
+convention) — child identity needs args[1], fix next time if needed.
+The measured-onMeasure inventory never includes MyViewPager — measure
+cascade never reaches the pager even though it is attached somewhere.
+Next decisive step: identify MyViewPager's PARENT — instrument attach/
+parent assignment or use viewdbg hierarchy dump if one exists; then
+check whether that parent ever measures its children list (the pager's
+siblings: TabLayout and the search bar DO measure). Prime suspect now:
+the pager's parent chain passes through one of the obfuscated measured
+containers (xf/cm2/om/a72) whose dex measure logic skips it — likely
+candidates: a scroll-aware container that defers child measurement on a
+condition this runtime never satisfies (scroll/behavior flags).
+
+### cont.590 — BREAKTHROUGH: all three fragment pages inflate and ARE added into MyViewPager; the pager itself may never be attached to the activity hierarchy
+methdbg args[1] fix: the pager h2381 (MyViewPager) receives addView of
+**RecorderFragment view h3851, PlayerFragment view h4205, TrashFragment
+h5052** — fragments inflate, the adapter works, pages are in the pager.
+The ENTIRE fragment/adapter/populate machinery was innocent all along.
+Zero traces of the pager itself being added as a child anywhere — CAVEAT:
+inflation-time attach may not route through dex ViewGroup.addView, so
+this could be a tracing gap; but combined with the fact that the pager
+never measures, the working leaf is: **the pager is either not attached
+to the measured hierarchy or its immediate parent never measures it**.
+Next decisive step: dump the pager's parent chain at runtime — check
+P_LP/parent pseudofields or instrument attach/vm parent assignment;
+also verify whether inflation attach uses view::attach host-side
+(grep view.rs attach in inflation path) rather than dex addView — if so,
+extend the trace there. If the pager IS attached to a measured parent,
+the leaf is that parent's child-measure iteration (one of the obfuscated
+xf/cm2/om containers) — inspect what container class holds the pager
+and why its measure pass skips it.
+
+### cont.591 — cycle-refusal exonerated; host attach tracing gap confirmed structural
+REFUSED count ZERO under OVELO_VIEWDBG — the attach cycle-guard does
+not eat the pager. Structural note: inflation-time attach goes through
+host `view::attach`/`attach_at` (view.rs:17473), NOT dex addView — so
+"pager never added" in the addView trace is INCONCLUSIVE (tracing gap);
+siblings that measure (Toolbar/TabLayout) attach through the same host
+path. Since the pager is XML-inflated alongside measuring siblings, it
+is probably attached — shifting the prime leaf to: **the pager's parent
+container measures but skips/mis-sizes the pager child**. fossify vr's
+activity layout nests the pager inside CoordinatorLayout possibly with
+a scrolling behavior/anchor — CoordinatorLayout child-measure is DEX
+code; a behavior/constraint mis-resolution there would exactly produce
+"parent measures, child never does". Concrete next instrument: patch
+host measure paths to eprintln every (parent_class, child_class) pair
+passed to measure_child PLUS trace View.measure dex invokes by receiver
+class (methdbg can't filter by receiver — add an env-var receiver-class
+filter OVELO_METHDBG_CLS), then diff which ConstraintLayout/Coordinator
+children receive measure vs which don't. ALSO quick alternate check:
+the fossify layout may nest the pager inside a `NestedScrollView` or
+the obfuscated `xf`/`om` containers — identify their dex classes first.
+
+### cont.592 — measure_child reaches the pager with valid EXACTLY specs, no errors, no cycles — chain dies inside the dex measure invoke itself
+Evidence: parent RelativeLayout measures child MyViewPager repeatedly
+(96 passes), vis=None (NOT GONE), popup=false, no measureChild errors,
+no measure-cycle skips, specs are valid EXACTLY 360x640-class values.
+measure_child therefore invokes `View.measure` on the pager — yet no
+onMeasure for the pager chain ever executes. The break is INSIDE the
+dex measure() invocation for this object. Prime suspect narrowed:
+View.measure dex bytecode early-exits when it judges the specs
+unchanged (mPrivateFlags PFLAG_MEASURED_DIMENSION_SET / spec-equality
+short-circuit) — if the pager object's private flags or old-spec fields
+are host-pseudo-populated inconsistently at construction/inflation, the
+first real measure() believes it already measured and never calls
+onMeasure. fossify MyViewPager is fossify-commons' OWN ViewGroup
+(not androidx — dex scan: zero classic-viewpager refs) so its onMeasure
+would trace as MyViewPager;.onMeasure if it ever ran.
+NEXT concrete step: read host-side View.measure handling — is measure
+a host-intercepted method (view.rs arm) or pure dex? If host arm exists,
+inspect its spec-equality/PFLAG logic against AOSP; the paging evidence
+(96 repeated measure_child passes each producing nothing) is exactly
+the signature of measure() no-op-ing every time. Compare with a working
+sibling (Toolbar) — does ITS onMeasure trace per pass?
+
+### cont.593 — leaf narrowed to the host measure arm's skip conditions (view.rs:7345-7360)
+The host `measure` arm invokes dex onMeasure ONLY when
+`!measuring && !cache_hit && !memo_hit && has_dex_virtual(onMeasure)`.
+The pager never traces onMeasure across 96 measure passes, so at least
+one of these four conditions permanently fails for it:
+(1) `memo_hit`/`cache_hit` — a bad first-pass measurement (pre-attach,
+fallback-adopted spec) may be memoized and cemented, exactly the
+failure mode the cont.336 comment warns about — the 96 repeated passes
+with zero progress fit this signature perfectly;
+(2) `has_dex_virtual(this,"onMeasure",["I","I"])` resolution failing
+for fossify commons classes — chain-resolution leaf;
+(3) measuring flag stuck set (P_MEASURING never cleared if an early
+error path skipped the reset — check: reset happens after
+call_virtual_rt unconditionally, so unlikely).
+DECISIVE next probe: instrument each skip reason at view.rs:7354 —
+eprintln the four booleans for any measure where class contains
+"ViewPager" (or all, volume permitting) under OVELO_MEASDBG. One probe
+identifies the exact failing condition. Then fix at source with a
+failing-first dexrt test (a host-driven measure of a view whose
+onMeasure is dex — assert onMeasure runs when specs repeat, and/or
+that a fallback measurement is never memoized).
+
+### cont.594 — METHODOLOGY CORRECTION: dex onMeasure IS invoked on the pager (215 passes, all skip conditions pass) — the methdbg zero-hits were a 6000-line cap artifact
+skipcheck instrumentation: measuring=false cache_hit=false memo_hit=false
+has_dex=true on 215 of 216 pager measure passes — the host measure arm
+DOES invoke dex onMeasure every time. The earlier "onMeasure never
+traces" conclusion was an artifact of methdbg's 6000-line cap: broad
+filters ('onMeasure' matches every view) exhaust the cap within the
+first seconds of boot, hiding everything later. NARROW-filter zero-hit
+evidence (onLayoutChildren/getItemCount/instantiateItem — 2-token
+filters that cannot hit the cap) remains valid. Corrected chain state:
+- pager measure() + onMeasure() DO execute; errors unknown (check
+  measdbg error lines — none seen in /tmp/vr-skip.log)
+- RecyclerView onLayoutChildren/getItemCount genuinely never run
+  (cap-free filters) — the inner recycler never lays out
+Open possibilities re-ranked: (a) the pager's onMeasure runs but
+measures children to zero (its own fossify logic depends on something
+broken — e.g. child measure inside its onMeasure silently no-ops),
+(b) the pager measures fine but LAYOUT never positions the recycler
+correctly (zero-height frame), (c) the recycler is laid out but its
+own measure/layout invocation path differs (RecyclerView measure is
+dex-side, driven through the pager's child measure — methdbg-class
+evidence needed with CAP RAISED). INSTRUMENTATION FIX NEEDED FIRST:
+raise or remove the methdbg 6000 cap (or make it per-filter-token) —
+it has poisoned an entire investigation thread. Then re-probe the
+onMeasure/onLayout inventory cleanly.
+
+### cont.595 — MEASURE EXONERATED COMPLETELY: a72.onMeasure (the R8-obfuscated MyViewPager implementation) runs 215x on the pager receiver
+Decisive per-boot handle analysis: the pager's onMeasure executes every
+pass — declaring class `a72` is the obfuscated fossify-commons
+implementation class, invisible to name-based greps. The entire
+measure-cascade leaf was a PHANTOM produced by obfuscation invisibility:
+MyViewPager is fossify's own pager managing page views directly (no
+inner RecyclerView — explaining the irrelevant ViewPager2/onLayoutChildren
+evidence). CORRECTED chain: pages inflate ✓, pages added to pager ✓,
+pager measures with valid specs ✓, onMeasure executes ✓. Remaining
+suspects in order: (1) **onLayout never runs or positions children at
+zero/offscreen** — check pager-receiver onLayout hits (same probe
+technique); (2) layout runs but the pager's child-positioning logic
+depends on scroll/state values this runtime mis-serves; (3) DRAW never
+reaches the subtree. Data already collected shows whether a72.onLayout
+runs on the pager receiver — analyze /tmp/vr-clean2.log first before
+new probes.
+
+### cont.596 — THE LEAF: pager measures (215x) but onLayout NEVER runs on it
+Same-boot receiver analysis on /tmp/vr-clean2.log: a72.onMeasure runs
+215x on the pager receiver, but pager-receiver onLayout hits are ZERO —
+the pager is never laid out, so its children (the fully-inflated
+fragment pages) are never positioned: exactly the observed empty content
+with working tab bar. Next investigation step: trace View.layout()
+invocation on the pager — does the RelativeLayout parent's layout pass
+call child.layout() for the pager at all? Layout in this runtime:
+check whether RelativeLayout layout is dex or host-driven, and inspect
+the host layout_child path (view.rs — grep layout_child) for skip
+conditions symmetric to the measure-arm ones (visibility/attach/memo).
+The measure↔layout asymmetry (measure reached, layout not) points at
+either a layout-specific skip condition or the parent layout pass not
+iterating this child — a72's onLayout in fossify positions pages by
+scroll offset, so even if it ran once with zero width it would be a
+no-op visually; first establish whether it runs AT ALL.
+
+### cont.597 — layout architecture analysis: the pager's parent is a PLATFORM RelativeLayout whose layout is host-fallback-driven
+Key structural read of the host `layout` arm (view.rs:7603): layout()
+is host-intercepted; dex onLayout is invoked when present, otherwise
+`group_layout_fallback` positions children generically. The pager's
+parent is `android.widget.RelativeLayout` — a PLATFORM class with no
+dex bytecode in the app — so its child positioning runs through
+group_layout_fallback (or a dedicated host path), NOT dex. Since the
+pager never receives layout() at all, the prime question becomes: does
+the host layout cascade even iterate the pager when laying out the
+RelativeLayout? Inspect group_layout_fallback + whoever calls
+child.layout() host-side for skip conditions (zero-size parent,
+visibility pseudo default, child enumeration gaps). ALSO check: does
+the RelativeLayout itself ever receive layout()? — if the parent chain
+above it (one of the obfuscated measured containers) never lays IT out,
+the whole subtree is dark — matches every observation including
+measure running (measure cascade IS host-driven and reaches it) while
+layout never does. Search next: `fn group_layout_fallback` and the
+layout cascade driver in view.rs/framework guest.rs; check for a
+measured-size-zero skip (pager measured dims may be zero if its
+onMeasure never calls setMeasuredDimension effectively — dex execution
+inside a72.onMeasure may itself be broken — VERIFY measured width/
+height pseudos of the pager after a measure pass: P_MEAS_W/P_MEAS_H —
+if zero, layout may legitimately skip or zero-position it).
+
+### cont.598 — pager measured dims VALID (360x576) yet layout never runs: leaf is purely the layout cascade not reaching it
+skipcheck+dims: measw=360 meash=576 on 120 passes (with a suspicious
+meash=0 oscillation on 96 others — worth a later look but not the leaf:
+even the 576 passes never see layout). Measured size is proper, so no
+zero-size skip excuse exists. THE leaf, precisely: **View.layout() is
+never invoked on the pager**. All upstream exonerated: inflation ✓
+pages ✓ attach-into-pager ✓ measure cascade ✓ onMeasure execution ✓
+measured dims ✓. Next and final step in this chain: find the host
+layout cascade driver — who calls child.layout() when a ViewGroup finishes
+its own layout — and instrument it the same way (parent/child pairs).
+Candidates: framework/src/guest.rs layout driving, view.rs
+group_layout_fallback, or dex ViewGroup.layout bytecode (but platform
+RelativeLayout is host-simulated — the cascade must be host-side).
+Once the driver is found, the skip condition will likely be visible in
+the same shape as the measure arm's (P_LAYOUT_REQ flag never set for
+the pager? the layout pass only walks children flagged requested? —
+check how P_LAYOUT_REQ is set during inflation/measure and whether the
+pager ever gets it).
+
+### cont.599 — MAJOR CORRECTION CASCADE: measure AND layout both fine on the pager (onLayout r23.x 117 hits); the suspicious fact is pages added as FRAGMENT-class objects
+cont.596's "onLayout never runs" leaf was a second instrumentation
+artifact — that probe's filter didn't include 'onLayout'. Corrected
+evidence (per-boot receiver analysis): `r23.onLayout` executes on the
+pager 117 times. EVERYTHING in the measure/layout cascade runs. mcdbg
+child-of-pager emptiness is also a trap: dex containers measure children
+through dex bytecode hitting the host measure ARM, never host
+measure_child — mcdbg only sees host-fallback passes.
+THE SUSPICIOUS FACT needing explanation next: the addView traces show
+children of class `Lorg/fossify/voicerecorder/fragments/RecorderFragment;`
+etc being added into the pager — REAL Android cannot addView a non-View.
+Either (a) the pager adapter's fragment→view resolution returns the
+fragment object itself in this runtime (field-read resolution leaf —
+mView read returns wrong object), or (b) dbg_class_of misreports, or
+(c) fossify's pager genuinely adds fragment views and these objects ARE
+views whose class happens to be misreported. DECISIVE next probe: in
+the addView arm (or methdbg), verify the added object's class hierarchy
+— is it assignable to android.view.View? One-line check via
+vm.assignable_desc. If the added child is genuinely a Fragment (not a
+View), THE LEAF is in Fragment.getView/mView field resolution — the
+pager then holds non-view objects that can't layout or draw, exactly
+matching the empty content with everything-else-working. Also note the
+weird relLayout positions (pager at 0,0 overlapping the toolbar area;
+tab icons rendering mid-screen) — layout positions may be broadly
+displaced in this app, a second cosmetic leaf.
+
+### cont.600 — architecture decode: fossify "fragments" ARE views (custom lightweight fragment system); everything structural works — leaf re-scoped to draw/final-positioning
+Decisive isview evidence: `addView h3853 <- h3940 AudioRecordView;
+isview=true` invoked with owner RecorderFragment — the fossify
+RecorderFragment class ITSELF hosts addView and receives real view
+children (the AudioRecordView visualizer is inside the recorder page!).
+CONCLUSION: fossify commons uses its own lightweight fragment system
+where fragments extend a View class — explains zero androidx pager/frag
+usage. The ENTIRE structural chain is sound: pages inflate, contain
+real content views, are added into the pager, the pager measures with
+valid 360x576 dims AND lays out with onLayout running 117x. The leaf
+therefore is NOT structural at all. Remaining candidates in order:
+(1) **draw never walks the pager subtree** — the host draw traversal
+may skip the pager or clip it (zero-size clip, visibility propagation,
+alpha) — probe: OVELO_DRAWDBG=1 and check whether AudioRecordView/
+pager descendants emit draw ops;
+(2) positions are wrong but nonzero — the relLayout placed the pager
+at 0,0 overlapping everything AND the tab icons render mid-screen —
+the whole layout may be vertically displaced/garbled in a way that
+leaves the pager visually empty in the captured region — compare a
+capture against the frame data (pager frame vs window).
+(3) the pages position OUTSIDE the pager's visible page window (the
+pager scroll-offset logic pages everything offscreen — fossify pager
+positions pages by current-item translation).
+Fastest discriminator: DRAWDBG first — if draw ops exist for the
+recorder page content, the leaf is positioning, not drawing.
+
+### cont.601 — draw analysis: tree walk complete, but leaf content emits nothing; CircularProgressIndicator (loading spinner!) is the only content-area view with ops
+Per-class draw ops over boot (/tmp/vr-draw.log): only MySearchMenu
+(66 ops) and MaterialToolbar (66 ops) — the visible chrome — produce
+ops. The entire pager subtree walks onDraw (pager/fragments/
+AudioRecordView all hit 66x) but every one emits 0 ops. NOTABLE:
+CircularProgressIndicator draws with 10 ops — a LOADING SPINNER is
+rendering in the content area. Hypothesis reframe candidate: fossify vr
+shows a progress loader while recordings load at startup, and content
+visibility is gated on load completion — if the load callback never
+completes (coroutine/db leaf), the content stays hidden FOREVER — the
+"empty content" would then be the app faithfully showing its loading
+state, not a rendering leaf at all! Check next: (a) do leaf TextView/
+ImageView views ANYWHERE in the pager subtree even receive onDraw
+(absent from trace entirely?) — if absent, child-draw recursion into
+the fragment children is the leaf; if present-with-zero-ops, the
+visibility-gating/loading-state hypothesis strengthens; (b) grep the
+boot log for the recordings-load callback path (fossify uses a simple
+background loader, not room) — if the load never finishes, fixing the
+load completion fixes the gate. CAREFUL methodology lessons learned
+this segment: methdbg cap artifact, filter-mismatch artifact (x2),
+mcdbg host-only visibility, cross-boot handle confusion — always
+validate tracer coverage before concluding absence.
+
+### cont.602 — trace-coverage caveat: leaf widgets absent from onDraw trace EVERYWHERE (even visibly-rendering chrome), so zero-op container evidence is inconclusive — need ops-semantics understanding before further probing
+The onDraw trace shows only 16 container-ish classes; no TextView/
+ImageView/Button anywhere — yet chrome text visibly renders. Either
+leaf rendering is recorded through a different (untraced) path or the
+ops attribution differs per view type. BEFORE the next probe: read how
+drawdbg ops are counted/attributed (guest.rs draw recording) so the
+next measurement is interpretable — this segment burned three probes
+on tracer-coverage artifacts. Alternative cheap discriminator that
+avoids the tracing question entirely: capture the window and compare
+pixel content inside the pager frame region vs outside — if the
+CircularProgressIndicator pixels are actually visible in the capture
+center, the app is in a perpetual loading state (app-logic leaf —
+recordings load never completes — a coroutine/db leaf, NOT rendering);
+if no spinner pixels are visible either, content genuinely never
+rasterizes (rendering leaf). Look at /tmp/vr-fresh2.png first — is
+there a spinner visible? (earlier capture showed nothing in the content
+area — leaning rendering-leaf, but verify pixel-level).
+
+### cont.603 — pixel discriminator: no spinner pixels in the capture — mixed evidence, two live hypotheses with exact next steps
+Pixel sampling of /tmp/vr-fresh2.png content area: 3997/4092 samples
+uniform lavender background (238,240,255), black clusters only at the
+tab-label band. NO spinner-colored pixels anywhere — the
+CircularProgressIndicator's 10 draw ops never become visible pixels.
+Combined model: (a) most pager content emits zero ops AND (b) the few
+ops that exist don't rasterize. Two live hypotheses:
+A) visibility-gating: fossify hides content until load completion; the
+   leaf widgets are INVISIBLE (correctly zero-op) and only the spinner
+   should be visible — but the spinner itself doesn't rasterize
+   (position/clip or animation-state leaf). NEXT: read pager-subtree
+   visibility pseudos and the spinner's frame/clip; test whether the
+   recordings-load completion callback ever fires (fossify vr uses a
+   simple background scan — check for its executor completion).
+B) positioning/clip: ops exist but land offscreen or under a zero-clip.
+   NEXT: the draw-op recording path — read guest.rs op recording to
+   interpret ops semantics correctly BEFORE further probes (per
+   cont.602 methodology note), then trace the spinner op coordinates.
+Note the Recorder page in real fossify vr shows content unconditionally
+(mic button etc) — if its leaf widgets are visibility-gated at all that
+itself is runtime-broken behavior, supporting (A)-as-bug rather than
+(A)-as-faithful.
+
+### cont.604 — ROOT LEAF FOUND: vertical layout distribution broken — every content-area view gets full height at top=0, overlapping in one stack
+Frame-instrumented draw trace (/tmp/vr-pos.log) is decisive:
+- EVERY content view is at top=0 with full height: pager 360x576@(0,0),
+  TabLayout 360x576@(0,0), all three fragments at x=0/360/720 (the
+  pager's horizontal paging is CORRECT — pages side by side!),
+  spinner centered horizontally at (156,0)
+- the capture's mid-screen "tab icons" are explained: the TabLayout is
+  576 tall instead of ~48, so its vertically-centered content renders
+  at mid-screen. The lavender empty area is the overlapping full-height
+  stack painting over the pager content.
+- chrome that positions correctly (search 360x64, toolbar 40x48@x284)
+  shows the bug is in the CONTENT-container vertical distribution, not
+  global: relLayout fallback positioned the pager at 0,0 despite its
+  `layout_above=I32(2131296729)` rule — the rule target resolution or
+  vertical-rule application in relative_positions/relative_layout_
+  fallback is the prime suspect (a layout_above against a missing/
+  zero-height target defaults to 0,0 full height). Also examine how
+  the CoordinatorLayout (dex) distributes heights — Toolbar renders
+  right because it's in the appbar, everything below is garbled.
+NEXT concrete step: read relative_positions (view.rs) handling of
+layout_above/layout_below — check whether vertical rules actually
+affect ct/cb or only horizontal rules are implemented; the pager's
+`layout_above` a footer id — if the footer is missing/zero-height the
+pager should still bottom-align above it, not collapse to top-full.
+Then implement the vertical-rule resolution with a failing-first
+dexrt test (two children, one layout_below the other — assert frames
+stack vertically). This also explains the fossify tab-displacement in
+other fossify apps potentially — high-leverage fix.
+
+### cont.605 — reframe: the leaf is in MEASURE after all — children adopt full offered height (cont.336 spec-adoption pattern) rather than sizing to content
+vertical rules ARE implemented in relative_positions (below/above/
+alignParent edges with GONE-chain resolution) — positions are a
+downstream symptom. The upstream defect: TabLayout/pager/fragments all
+MEASURE to the full 576/640 parent height instead of content height
+(TabLayout should be ~48). This is exactly the cont.336 pattern the
+measure-arm comment warns about: "fallback/reentrant-skip values adopt
+the offered spec wholesale (AT_MOST 640 -> height 640 for a toolbar
+whose real content is 64)". Working chrome (search 64, toolbar 48)
+sizes correctly — those are measured through a path where dex measure
+completes. The content-area children either (a) measure through the
+spec-adopting fallback because their dex onMeasure errors/never
+completes (silent throw inside onMeasure chain — the measdbg error
+print path exists: check for it), or (b) hit the reentrant-skip path
+(measure CYCLE) which also adopts specs, or (c) are match_parent height
+in LP and correctly fill — but a TabLayout is wrap_content in fossify,
+so full-height means the measure chain is broken for it specifically.
+NEXT concrete probe: measdbg already prints errors — grep vr logs for
+measure error/throw lines on TabLayout/pager classes; and re-verify
+with per-boot handles whether a72.onMeasure COMPLETES (reaches
+setMeasuredDimension) vs throws mid-way. If dex onMeasure throws inside
+(e.g. on a text/span call — the text_height_floor comment hints this
+exact failure), the fix is in whatever it throws on, and the measure
+height adoption is correct fallback behavior.
+
+### cont.606 — SMOKING GUN: spec-clamp inflates correctly-measured children — `48 -> 576 (spec EXACTLY)` and `48 -> 0 (spec AT_MOST 0)`
+Direct evidence from measdbg: children that measured their CORRECT
+content height (48) get forcibly re-sized by the spec-contract clamp:
+`spec-clamp h5220 48 -> 576 (spec 0x40000240)` (EXACTLY 576),
+`spec-clamp h4602 48 -> 640`, and worse `48 -> 0 (spec 0x80000000)`
+(AT_MOST zero!). The clamp is behaving per-AOSP for its inputs — the
+INPUT SPECS are the defect: children receive EXACTLY full-height or
+AT_MOST-zero specs. Prime suspect: the re-measure pass inside
+relative_layout_fallback — it re-measures children whose rule-resolved
+size differs from first-pass using `EXACTLY | resolved` specs; since
+the vertical rule resolution collapses everything to top-0/full-height
+(the footer anchor id never resolving), the re-measure then BAKES the
+wrong heights in through the EXACTLY clamp. Chain: rules unresolvable
+-> resolved rects wrong/full -> re-measure EXACTLY-forces wrong heights
+-> everything stacks full-height at top 0. The upstream root is WHY the
+rule anchors don't resolve: the pager's layout_above target id
+(2131296729) presumably never exists as a sibling — verify whether the
+footer/bottom view inflates into the same RelativeLayout, or whether
+fossify vr's layout structure differs from the assumption (the search
+bar etc may live in a different container, leaving rules dangling).
+FIX DIRECTION (not yet applied): (a) rule targets that don't resolve
+to a sibling should be IGNORED per AOSP (they are — but then positions
+default to top-0 and match_parent children still fill — the fossil
+layout NEEDS the footer to exist); (b) check whether the footer view
+inflates at all — if it fails to inflate, THAT is the leaf (inflation
+leaf, not measure!); (c) the AT_MOST-zero spec is a separate real
+defect worth a failing-first test regardless.
+
+### cont.607 — the collapse mechanism fully decoded: inflated measurement drives misplacement (not vice versa)
+The "footer" anchor 0x7f0901d9 IS the TabLayout itself (h2408) with
+rule layout_alignParentBottom — it exists as a sibling and its rule is
+readable. Yet it lands at 0,0: the (None, Some(trail)) arm computes
+top = trail - size = 576 - 576 = 0 BECAUSE its measured height is
+already inflated to 576. With a correct 48 height it would place at
+(528, 576) correctly. THE INFLATED MEASUREMENT IS THE PRIME DEFECT —
+positions are downstream. The inflation is the EXACTLY-spec forcing
+captured in cont.606 (`48 -> 576 spec 0x40000240`): SOMEONE calls
+measure() on these children with EXACTLY full-height specs. Candidates
+in order: (a) the re-measure block in relative_layout_fallback — note
+it uses `EXACTLY | rw` for the UNCHANGED axis too, so any trigger
+bakes both axes — but it only fires when resolved != measured, so it
+can't be the first cause; (b) the host measure_child spec computation
+for match_parent-height children — correct per AOSP but only for
+match_parent — CHECK whether the TabLayout lp height is being READ as
+match_parent (-1) when it should be wrap_content (-2) — a sign
+confusion in lp_dim/lp_px reading would produce EXACTLY-full specs on
+first measure and explains EVERYTHING (inflation at first measure, no
+chicken-and-egg); (c) generic group_measure_fallback measuring all
+children EXACTLY regardless of lp. NEXT probe (designed): instrument
+the measure entry for classes TabLayout/CircularProgress printing the
+lp height value read + the incoming spec — one probe decides which of
+(a)/(b)/(c). NOTE the lp field read path: lp_dim reads lp width/height
+fields — R8 field-name keys canon issue possible — if the lp fields
+never materialize, unwrap_or(-2) defaults to WRAP (safe direction) so
+(b) would need a wrong positive or -1 value specifically.
+
+### cont.608 — experimental wrap_spec fix (no visual change) + narrowed hypothesis space
+EXPERIMENT: relative_layout_fallback re-measure no longer EXACTLY-forces
+wrap_content axes (committed — more AOSP-faithful regardless). Result:
+no visual change — the re-measure path is NOT the inflation source (or
+not the only one). measure-err count zero across boot (first error would
+print at n=0) — dex measure does NOT error for these classes. Remaining
+hypotheses: (a) dex measure never gets invoked for them — the preseeded
+raw-spec values then stick (THE preseed mechanism confirmed in the
+measure arm: host preseeds P_MEAS_W/H with the spec offer before dex
+measure) — CHECK has_dex_virtual resolution for TabLayout/cm2 classes
+specifically: extend the measdbg skipcheck print beyond ViewPager-
+containing classes or add a one-off print in the measure arm; (b) dex
+measure runs but computes spec-offer height itself (dex logic reading
+MeasureSpec.getSize and using it directly — fossify/material internals).
+NOTE the AT_MOST-zero spec (`48 -> 0`) is a separate live defect —
+children measured with AT_MOST 0 get crushed — visible in the same
+evidence set, likely the measureChildWithMargins used-space accounting
+subtracting the full height for later siblings.
+
+### cont.609 — measure instability quantified: dex measure runs (has_dex=true, zero errors) but heights flap between 0 and full — never content-correct
+Final-pass measurements (/tmp/vr-all.log): TabLayout 360x576 (inflated),
+MyViewPager 360x0 (crushed!), RecorderFragment 360x0, cm2 120x576. The
+same classes oscillate between zero and full-height across passes —
+measure never converges. Since dex measure runs without errors, the
+instability is endogenous: containers measure children mid-pass,
+children flap, parents recompute — circular measure dependency never
+settles (the exact pathology OVELO_MEAS_SECOND_PASS was built to test —
+cont-era comment in guest.rs: "circular-measure-ordering convergence
+pass: dex layout math reads child dimensions mid-pass before they are
+final, collapsing rows"). NEXT CONCRETE EXPERIMENT (cheap, designed,
+not yet run): boot vr with OVELO_MEAS_SECOND_PASS=1 and compare the
+capture — if the convergence pass stabilizes heights, the leaf is
+measure-ordering convergence and the fix is making the second pass
+targeted/cheap rather than fixing individual measures. Also worth
+testing in the same run: whether memo/spec-cache key confusion
+contributes (spec cache keyed by spec pair — the AT_MOST-0 specs from
+the used-space accounting may poison later legitimate passes). Both
+experiments need only env vars + capture comparison — no new code.
+
+### cont.610 — experiment results: OVELO_MEAS_SECOND_PASS no change (pixel-identical capture) — convergence-pass hypothesis excluded
+The second-pass convergence experiment produced a pixel-identical
+capture (3997 lavender / 79 black — same as baseline) — measure-ordering
+convergence is NOT sufficient, or the pass doesn't reach the failing
+subtree. Combined with cont.608 (re-measure EXACTLY-forcing excluded),
+the narrowed hypothesis space: (a) dex measure logic itself computes
+wrong heights because the leaf text/content measurement primitives it
+depends on return garbage (text measurement is a documented fragile
+area — the text_height_floor error-path fixups exist precisely because
+text measuring breaks dex onMeasure chains — but here nothing THROWS,
+it may instead return plausible-but-wrong values that don't error);
+(b) the AT_MOST-0/zero-crush specs and the EXACTLY-inflation are two
+ends of the same flap and BOTH are symptoms of one upstream wrong-value
+source. NEXT: trace what a72/cm2 dex measure actually READS — method
+trace inside onMeasure receiver-scoped per-boot (the machinery exists —
+methdbg with per-boot handle) — specifically which child measure reads
+or MeasureSpec calls it makes and what values come back. That is one
+probe with the existing instrumentation, carefully receiver-filtered.
+
+### cont.611 — third experiment excluded: platform-child re-drive exclusion (OVELO_NO_PLATFORM_CHILD_REDRIVE) pixel-identical
+Even with children of platform containers excluded from the host root
+re-drive, the capture is pixel-identical — either the re-drive isn't
+the active stomper or needs_layout never gates it in anyway. THREE
+mechanism-level experiments now excluded (re-measure EXACTLY, second
+pass, platform-child redrive). REMAINING strongest lead: measure_passes
+host instrumentation — instrument WHO calls measure with EXACTLY full
+specs on the inflated classes directly (print caller context in the
+measure arm when class matches and spec is EXACTLY with large offer —
+the call sites are few: guest drive, relLayout re-measure, measureChild,
+dex-side calls). One probe with a caller-tagged print discriminates
+exhaustively. Alternatively the dex measure itself inflates — verify by
+reading what meash the TabLayout has IMMEDIATELY after its dex measure
+returns (pre-clamp) vs the spec — the skipcheck print already carries
+meash — compare first-pass values: if the FIRST measurement of a boot
+is already inflated before any re-measure could run, the inflation is
+endogenous to dex measure and all host-side suspects are excluded.
+
+### cont.612 — DECISIVE: the inflation is endogenous to dex measure — TabLayout under CORRECT AT_MOST-576 spec returns 576; all host machinery exonerated
+`builtin measure h2408 onMeasure=true meas=360x576 spec=40000168/80000240`:
+the TabLayout receives the CORRECT AT_MOST-576 spec, dex onMeasure runs
+to completion (onMeasure=true, no error), yet stores the full 576 instead
+of content height ~48. EVERY host-side mechanism is now exonerated by
+direct evidence (spec computation correct, clamp correct for inputs,
+re-measure irrelevant, re-drive irrelevant, convergence irrelevant).
+THE LEAF IS INSIDE THE DEX MEASURE MATH: it computes height from child
+measurements / text metrics — the primitives it reads must be returning
+wrong-but-non-erroring values (hypothesis (a) of cont.610 confirmed).
+For TabLayout specifically the height derives from tab content — TEXT
+measurement (Paint.getTextBounds / FontMetrics / Layout heights). The
+fossify text-measurement path is a documented fragile area (the
+text_height_floor fixups exist because dex measure chains break on
+text/span calls). NEXT concrete step — now finally a unit-testable
+target: measure what Paint/FontMetrics/getTextBounds return for a
+typical string in dexrt and compare against correct Android values —
+if font metrics are inflated/zero/mirrored, fix the primitive and the
+whole cascade heals. A failing-first dexrt test: measure text height
+of a single-line string — assert it approximates font size (e.g. 14-20px
+for 14sp), not 0 or huge. This also explains why K-9 and other apps
+render CORRECTLY: they may measure text through different primitives
+or their layouts don't depend on text-height-driven container math the
+way TabLayout/fossify content does.
+
+### cont.613 — THE LEAF, FINAL: TabLayout dex measure completes without EVER calling setMeasuredDimension — the preseeded full-height spec value sticks
+grep evidence: zero `setMeasured h2408` lines across entire boots, while
+onMeasure=true (returns without error) and the result is exactly the
+preseed 360x576. In AOSP, measure chains bottom out at View.onMeasure
+which calls setMeasuredDimension(getDefaultSize(...)) — and even custom
+layouts that override onMeasure MUST call setMeasuredDimension or the
+framework throws. Here the chain silently completes without it.
+MECHANISM: the host preseeds P_MEAS_W/H from the raw spec BEFORE dex
+measure; when the dex chain never invokes setMeasuredDimension (either
+because a super.onMeasure resolution to a platform/host class is a no-op
+missing the default-size logic, or because an internal divergence exits
+the chain early-but-cleanly), the preseed — the full AT_MOST offer —
+becomes the measured dim. Explains EVERYTHING observed: correct specs
+in, inflated dims out, no errors, positions collapsing downstream,
+oscillation (some passes DO reach setMeasuredDimension e.g. the pager
+h2382 0x168x0x240 — itself inflated but at least calling it).
+FIX DIRECTION (concrete): implement the View.onMeasure default in the
+host measure path — when a dex measure completes without any
+setMeasuredDimension call (track per-measure-entry depth), apply
+getDefaultSize semantics: AT_MOST/EXACTLY -> the spec size... WAIT —
+that IS the full offer for AT_MOST — hmm — AOSP getDefaultSize for
+AT_MOST also returns the spec size! The correct heights must come from
+the dex math itself. SO the real fix: find WHY the dex chain never
+calls it — likely the chain diverges inside (e.g. HorizontalScrollView
+superchain resolution, or an early-return because a child measure loop
+reads zero/garbage and skips). TRACE NEXT: receiver-scoped invocation
+trace inside the TabLayout measure (the cont.610-designed probe, now
+with exact target) — which methods it calls in-order and where the
+chain stops before setMeasuredDimension. The setMeasured tracing is
+already in place — the missing piece is an invocation-order trace of
+the measure-pass interior.
+
+### cont.614 — mechanism refined: host View.onMeasure leaf fills full offer via pseudo_set DIRECTLY (bypassing the setMeasuredDimension trace) — explains zero setMeasured lines without any divergence
+The host leaf for View.onMeasure (view.rs:7704) exists and correctly
+implements AOSP semantics — but writes P_MEAS_W/H by direct pseudo_set,
+never through the setMeasuredDimension arm — so the zero-setMeasured
+evidence is NOT proof of divergence after all (tracer artifact again).
+Revised mechanism: the dex chain bottoms out at this host leaf which
+fills the FULL AT_MOST offer (correct for a plain View) — but for
+TabLayout that means the dex measure's own content math either never
+runs, runs-before-super-and-gets-overwritten (super call ordering), or
+aborts mid-method silently. KEY discriminator now narrow and singular:
+does the dex TabLayout.onMeasure interior execute its child-measure
+loop AT ALL — the methdbg receiver-scoped interior trace (filter
+'measure' would cap — use the invocation-order trace with a tight
+class+method filter e.g. 'onMeasure,measureChildWithMargins,getChildAt'
+receiver-matched post-hoc by handle). If the interior never runs:
+silent mid-method abort is the leaf -> then trace WHY (the first
+failing interior instruction — OVELO_TRACE_THROW or the interpreter's
+missing-method/field path). If the interior runs but super is called
+after: ordering artifact of the dex chain — different fix.
+
+### cont.615 — interior trace DECIDES: dex TabLayout.onMeasure aborts mid-method after exactly two getChildAt(0) reads — silent divergence confirmed, the child-0 processing kills it
+Receiver-scoped interior trace (h2408, /tmp/vr-int.log): onMeasure
+begins, calls ViewGroup.getChildAt(0) TWICE — then nothing. No
+measureChildWithMargins, no measure on the child, no
+setMeasuredDimension. The method silently evaporates inside the
+child-0 processing. Combined with cont.614 (super/host leaf fills the
+full offer) the complete mechanism is now certain: dex measure calls
+super.onMeasure early (host leaf fills AT_MOST offer), begins its
+content loop, reads child 0, then hits something that silently aborts
+the dex method — the preseeded/super-set full offer remains. NEXT
+probe (exactly designed): widen the filter to include the methods
+TabLayout plausibly calls next on the child — 'getLayoutParams,
+getMeasuredWidth,isMeasureCacheValid,updateLayoutParams' plus
+TRACE_THROW to catch a silent exception on the path — OR simpler:
+trace with the full unfiltered methdbg but count-capped high and grep
+the 20 invocations following the second getChildAt(0) in boot order
+(regardless of receiver) — whatever comes next-or-missing IS the
+abort site. The silent-abort mechanism itself (why no error surfaces)
+is a second-order runtime defect worth its own failing-first test: a
+dex method that dies mid-execution must not leave the caller believing
+it completed.
+
+### cont.616 — measure interior decoded: reads child(0), reads child's measuredWidth (never measured first!), reads own width, then RETURNS — no child measure pass, no loop over the 3 tabs, no setMeasuredDimension
+The exact post-getChildAt sequence (/tmp/vr-broad2.log): getMeasuredWidth
+on the child (h2419 yl2 — a tab view) -> getMeasuredWidth on self ->
+chain returns to parent. KEY anomalies: (1) the child tab is NEVER
+measured before its measuredWidth is read — in real AOSP TabLayout
+measure, the parent measures children first, so the width read happens
+on a never-measured child yielding 0/garbage; (2) the 3-tab loop never
+materializes — only child 0 is touched (either getChildCount-equivalent
+reads 1, or the iteration state is broken); (3) the method completes
+without setMeasuredDimension — the super-chain host leaf already filled
+the full offer. Next micro-step: trace whether the child measure calls
+happen AT ALL anywhere for the tab children — if yl2 children never
+receive measure() calls from the dex side, the leaf is the dex
+measureChild dispatch resolution failing silently for this class family
+(invoke resolution on obfuscated subclass chains — yl2 is R8-obfuscated;
+a failed virtual resolution would silently skip the measure call AND
+continue — matching everything observed: no error, no measure, garbage
+reads, early completion). VERIFY: does a yl2 instance ever appear as
+measure receiver or in measureChild lines? If never — invoke-resolution
+leaf confirmed, target the resolver for obfuscated override chains.
