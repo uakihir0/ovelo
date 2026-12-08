@@ -19548,3 +19548,33 @@ stability-gated pair capture — two consecutive frames 3s apart byte-identical 
 comparing to canonical (5 iterations max). Load-contention retries should no longer be
 needed because the capture waits for the boot render to settle rather than trusting
 wall-clock phase.
+
+## cont.798 — WorkManager loop mechanism solved + db path-doubling fix
+
+Two independent defects separated by direct evidence:
+
+1. **db path doubling (FIXED, this commit)** — tasks.org's main database
+   opened at `/data/local/ovelo/databases//data/local/ovelo/databases/database`
+   — a doubled path — because `getDatabasePath`/`getPath` re-prefixed names
+   that already were absolute logical paths (AOSP validateFilePath uses them
+   as-is). The bundled sqlite driver's nativeOpen then targeted a different
+   host file than the framework path — the database was split into two
+   divergent copies. Fixed both call sites; failing-first test
+   `get_path_does_not_double_absolute_open_names` added; live probe confirms
+   the clean single path. sqlite temp-trigger round trip also locked in
+   (`sqlite_temp_trigger_round_trip_through_modification_log`) — Room's
+   InvalidationTracker trigger layer verified working natively.
+
+2. **The "reschedule loop" is not a reschedule loop.** Param-level tracing
+   of the UPDATE traffic shows: the four permanent ENQUEUED specs are marked
+   scheduled exactly ONCE per boot (correct); the ~1.5Hz churn is a stream
+   of fresh `schedule_requested_at=-1` writes for NEW UUIDs — the app
+   endlessly enqueues new one-shot NotificationSchedulerWork specs (the
+   ever-growing SUCCEEDED pile in the workdb). Each enqueue/execution cycle
+   writes the workdb, fires invalidation, and the observer cascade enqueues
+   again. Whether the cascade is legitimate (a notification schedule that
+   never settles because task/dirty state never converges) or a fidelity
+   defect in some observer input remains open — the next probe is the
+   tasks.db write traffic feeding the cascade (task_dirty/task tables),
+   not the workdb. tx accounting verified balanced (389 returns to depth 0);
+   autocommit writes land (changes()=1 within the writing connection).

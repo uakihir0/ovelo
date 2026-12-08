@@ -13837,7 +13837,14 @@ fn context_call(
         "getDatabasePath" => {
             let name = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                 .unwrap_or_else(|| "db".to_string());
-            let logical = format!("/data/local/ovelo/databases/{name}");
+            // AOSP validateFilePath: an absolute path is used as-is —
+            // re-prefixing it doubles the path and every downstream
+            // open silently targets a divergent host file.
+            let logical = if name.contains('/') {
+                name
+            } else {
+                format!("/data/local/ovelo/databases/{name}")
+            };
             if let Some(parent) = io::fspath(vm, &logical).parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
