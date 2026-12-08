@@ -2906,3 +2906,24 @@ presence for ImageButtons — decisive. ANALYSIS NOTE: closure `return`
 in Rust returns from the closure — the termination logic is correct.
 Watch for: seed lines for toolbarNavigationButtonStyle attr 0x7f0404f4
 versus extract lines showing seed=None for the toolbar children.
+
+### cont.803 — bottom bars + top whites IDENTIFIED from kp771 tree
+(a) BOTTOM WHITE BARS + mid-screen stray icons: h16805460 TabLayout
+frame=(0,12,360,628) — a tab strip measured to FULL SCREEN HEIGHT
+(should be ~48px wrap). TabViews (0,0,180,616)/(180,0,360,616) — the
+white vertical bars are tab-view fragments and the mid-screen white
+icons are h16805272/h16805157 ImageViews centered inside the giant tab
+views. This is the SAME measure-starvation family as TIL collapse:
+wrap_content height inflating to full parent height. The entry screen
+should not even show tabs — either visibility or the measure is wrong.
+(b) TOP WHITE BLOCKS: h79041/h79042 LinearLayout (6,20,354,82) with
+TextViews "Passwords (V2 - " and "Lock" — the HOST-SYNTHESIZED LEGACY
+ACTION BAR rendering on top of KeePassDX's real dex Toolbar — double
+chrome. bg=Some(-299884512). KeePassDX shows a database-lock menu entry
+as legacy action items. The legacy action bar must NOT materialize when
+the activity uses an appcompat dex Toolbar (window feature/actionbar
+heuristic wrong) — OR it is fine but mispositioned/misstyled.
+NEXT: (1) why TabLayout measures full height — wrap_content spec
+starvation in measure chain (same leaf as unlock TIL collapse?);
+(2) legacy action bar suppression when real toolbar exists;
+(3) kp774 CTORDBG analysis for the nav-button white.
