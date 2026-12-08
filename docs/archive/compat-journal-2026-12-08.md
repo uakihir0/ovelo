@@ -19215,3 +19215,29 @@ attachment/translation leaf; (2) returns true but updateSelection
 never fires → state.layoutResult null in the manager; (3) both fire
 but no onValueChange with a non-collapsed selection → word-boundary
 adjustment returns collapsed (selection-layout computation leaf).
+
+cont.730 — updateSelection RUNS and selection state propagates to
+the IME (k9-sel7.log): isPositionOnText returns TRUE (I32(1)) — the
+word-selection path is taken; enterSelectionMode and
+access$updateSelection fire; InputMethodManager.updateSelection
+fires twice via PlatformTextInputService.updateState — the field
+state machine is pushing selection updates to the input-method
+channel. Yet the X edit still inserts at caret rather than replacing
+— so either (a) the selection being committed is COLLAPSED despite
+the word-adjustment path running — prime suspect now the word-boundary
+computation inside SelectionAdjustment.Word.adjust: compose computes
+word boundaries through the text layout's segmentation (dex references
+getWordBoundary--jx7JFs and java.text.BreakIterator; ovelo HAS a
+BreakIterator implementation in text.rs and getTextLocale is wired
+in gfx.rs — but the actual boundary values the chain produces for
+"hello world" at offset 8 are unverified); or (b) the committed
+selection is correct but the hard-key edit path ignores selection
+state entirely — the key-input editing implementation may insert at
+caret without consulting the selection range (host-side edit path
+defect, independent of compose). Discriminator: capture the
+InputMethodManager.updateSelection ARGUMENTS (selStart/selEnd) in
+the hold window — non-equal non-collapsed values exonerate (a) and
+convict the edit path; equal values convict word boundaries.
+MTRACERET on updateSelection alone cannot see args — needs an
+argument-printing trace point or METHDBG with argument capture on
+InputMethodManager.updateSelection.
