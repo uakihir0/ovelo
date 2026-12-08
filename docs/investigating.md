@@ -2628,3 +2628,29 @@ Residual: wikipedia feed area still renders empty — that residue is the
 parallel-owned composition leaf, not parsing. j$.time-dependent content
 (dates in fossify gallery/messages grouping, complica4) should be
 re-verified on sweep.
+
+## cont.751 — tink registry excavation: same-instance confirmed; hash-chain partial fix
+
+Deep trace evidence on the "No Key Parser for AesSivKey" leaf
+(cont.738): registration is NOT missing — registerKeyParser fires 290x
+per boot and completes; register and parseKey hit the SAME registry
+instance (h586 both ways) — the statics-visibility theory is dead. The
+miss is inside the HashMap lookup mechanics for composite keys. Chain:
+parseKey builds a fresh ParserIndex(Class, Bytes) per lookup;
+ParserIndex.hashCode = Objects.hash(class, bytes); Bytes equality is
+content-based. FIXED this window: Objects.hash used the structural
+identity fallback for dex-instance elements (Bytes) — now invokes guest
+hashCode overrides (Bytes.hashCode fires 1390x/boot, was zero). Leaf
+NOT yet cured: parse still misses. Open suspects, in order:
+(1) ParserIndex.hashCode top-level invocation never appears in the
+tracer even though key_hash should invoke it per unique handle —
+verify whether call_virtual_rt for it silently fails (Object.getClass
+null-check intrinsic inside? filled-new-array in its body?);
+(2) Bytes.equals invocation during map_key_eq — untraced so far;
+(3) the keyParserMap iget in parseKey (regs=[3,3]) — verify the field
+read returns the same map object registration wrote into (field-index
+resolution across the check-cast). Next concrete probe: unit-test repro
+of composite-key lookup (dex class with Objects.hash-based hashCode +
+member equals) — iterating in the harness is 100x faster than app
+probes. ALSO NOTE: the Objects.hash fix is correct on its own merits
+regardless of the tink outcome.
