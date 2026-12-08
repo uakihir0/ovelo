@@ -64,6 +64,35 @@ fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
     tf
 }
 
+/// Typeface.create(Typeface, style): reuse the family object when the
+/// requested style already matches, and carry its exact weight into any
+/// derived object. Ovelo has one backing family, but these identity and
+/// weight bits are observable by guests.
+pub(crate) fn typeface_create_with_style(vm: &mut Vm, family: V, style: i32) -> V {
+    let style = if (style & !3) != 0 { 0 } else { style };
+    let V::Ref(fh) = family else {
+        return typeface_with_style(vm, style);
+    };
+    if fh == 0 {
+        return typeface_with_style(vm, style);
+    }
+    let old_style = pseudo_get(vm, fh, P_TYPEFACE_STYLE).map(i32v).unwrap_or(0);
+    if old_style == style {
+        return family;
+    }
+    let old_weight = pseudo_get(vm, fh, P_TYPEFACE_WEIGHT).map(i32v).unwrap_or(400);
+    let weight = if style & 1 != 0 {
+        if old_style & 1 != 0 {
+            old_weight
+        } else {
+            (old_weight + 300).clamp(1, 1000)
+        }
+    } else {
+        old_weight
+    };
+    typeface_with_style_weight(vm, style, weight)
+}
+
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
@@ -18217,7 +18246,12 @@ fn graphics_call(
                 Some(Some(typeface_with_style_weight(vm, style, weight)))
             } else {
                 let style = args.last().copied().map(i32v).unwrap_or(0);
-                Some(Some(typeface_with_style(vm, style)))
+                let family = if name == "create" {
+                    args.first().copied().unwrap_or(V::Ref(0))
+                } else {
+                    V::Ref(0)
+                };
+                Some(Some(typeface_create_with_style(vm, family, style)))
             }
         }
         ("Landroid/graphics/Typeface;", "getWeight") => Some(Some(V::I32(
@@ -22013,6 +22047,40 @@ mod host_field_tests {
         let got = call(&mut vm, "Landroid/graphics/Typeface;", "getStyle", "()I", &[V::Ref(tf)]);
         assert!(matches!(got, Ok(Some(Some(V::I32(2))))), "style overload unchanged");
     }
+    #[test]
+    fn typeface_style_create_reuses_same_styled_family_and_preserves_weight() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let base = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;",
+            &[V::Ref(0), V::I32(800), V::I32(0)],
+        )
+        .ok().flatten().flatten().expect("weight 800 typeface");
+        let V::Ref(base_h) = base else { panic!("base ref") };
+        let derived = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+            &[base, V::I32(1)],
+        )
+        .ok().flatten().flatten().expect("styled typeface");
+        assert!(matches!(derived, V::Ref(h) if h == base_h), "same style must reuse the family object");
+        let weight = call(&mut vm, "Landroid/graphics/Typeface;", "getWeight", "()I", &[V::Ref(base_h)]);
+        assert!(matches!(weight, Ok(Some(Some(V::I32(800))))), "weight survives same-style create");
+    }
+
     unsafe fn libc_close(fd: i32) {
         extern "C" {
             #[link_name = "close"]
