@@ -2274,3 +2274,95 @@ populated. DECISIVE PROBE kp739: EXDBG=putField,getFieldValue,
 readProtectedString,decodeRefKey,decodeUsernameKey,decodeTitleKey —
 if decodeUsernameKey fires and putField had correct args, compare
 enter/exit balance and argdescs.
+||||||| 307e6f94
+enter/exit balance and argdescs.
+
+enter/exit balance and argdescs.
+
+## cont.736 — window handoff: probe variance is the bottleneck; decisive experiment defined
+
+kp739 (EXDBG=putField,getFieldValue,readProtectedString,decodeRefKey,
+decodeUsernameKey + kpscript5, timeout 620) — boot never completed unlock
+in 10min (34 lines, boot variance), zero evidence. TWO of three EXDBG
+probes this window died to boot variance/marathon — probe cost is the
+dominant bottleneck. kp737-style boots (fast) DO happen ~1/3 of the time.
+
+SHARPENED THEORIES for the empty credential values:
+- The tree dump shows the TEMPLATE's own Title-row value empty TOO (7
+  empty values across the standard fields), while the toolbar/group-list
+  titles render. Two readings: (a) group-list titles come from fields[]
+  proving the chain works and ONLY non-first commits fail; (b) NOTHING
+  from fields[] ever renders — the commit fails universally — and
+  group-list titles come from a DIFFERENT object/path than the opened
+  entry (binding reads a different instance, or entries in the list are
+  shallow copies with title but without fields).
+- DECISIVE EXPERIMENT (cheap, defined): EXDBG filter `putField` ONLY —
+  minimal instrumentation cost, fires during unlock parse (no entry
+  navigation needed — evidence arrives ~2-3min in on a good boot).
+  Count enters and read argdescs: if putField fires 3+ times with
+  Title/UserName/Password label args, the commit is exonerated and the
+  leaf is retrieval/binding-instance. If it never fires or fires only
+  once (Title), the dex commit logic is the leaf — then trace
+  readProtectedString enter/exit balance to find where it dies.
+- NOTE the input script is irrelevant for the putField evidence — a boot
+  that reaches unlock suffices; consider kpscript6 (welcome-first) or a
+  shorter script to increase the chance of reaching unlock in time.
+
+OTHER QUEUE (unchanged): white bars, title overlap, [icon] span, unlock
+TIL collapse, AlertDialog NPE, kp239/248, tests 341+.
+
+## cont.737 — map multi-key exonerated; script-timing/boot coupling theory
+
+Unit test `hashmap_two_string_keys_both_survive` PASSES for both
+LinkedHashMap and HashMap — three string keys all survive and read back
+through full dispatch. The map is definitively exonerated. Remaining leaf
+candidates for empty credential values, ranked:
+1. the putField commit never fires after the first String (dex-logic leaf
+   in the parse state machine — context transitions)
+2. binding/retrieval reads a different entry object or conversion copy
+3. ProtectedString construction from the parsed string — the ONLY
+   remaining untested conversion — `ProtectedString(false, readString(xpp))`
+   constructs with a dex string through a dex constructor — pure dex code
+   that SHOULD work — but if the dex constructor throws silently the value
+   is null and the commit skips (ctxStringValue null check!). THEORY:
+   ProtectedString constructor calls value.toCharArray() — a VIRTUAL call
+   on the string — if virtual dispatch of toCharArray on a host string
+   receiver from DEX code fails/returns null (vs the host-dispatch path
+   my unit test exercised), the constructor throws NPE, readProtectedString
+   dies, ctxStringValue stays null, commit skipped — and the SAME failure
+   for Title is avoided because... hmm — no — Title uses the same path.
+   WEAK — order-dependent failure needs another explanation.
+
+META — BOOT VARIANCE ROOT THEORY: the input script clock starts at launch
+but boot completion varies 2-10min; `waitidle` gates fire relative to a
+clock that pays no attention to boot progress, and EXDBG instrumentation
+slows boot further. Most probe failures this window were input misfiring
+into a not-ready UI. FIX NEEDED: boot-aware scripts — either much longer
+initial waitidle windows or a wait-for-text primitive. This is now the
+highest-leverage probe-infrastructure fix — it multiplies the value of
+every future probe.
+
+## cont.738 — handoff: robust retry script written; probe marathon analysis
+
+NEW INFRA: ~/ovelo-probes/kpscript7.txt — retry-hardened version of
+kpscript5 (clickview nested1/unlock/Sub/NestedEntry each retried 2-3x
+with waitidle gaps). Untested as of this writing — kp741 is its first
+run (EXDBG=putField,readProtectedString,decodeUsernameKey).
+
+kp741 status at ~6min: 100% CPU but stuck in the welcome-screen
+UriUtil-permission-check grind — THE boot marathon. IMPORTANT: this
+grind persists AFTER the equals fix, so the marathon is NOT
+lifecycle-related — it is the interpreter churning recents/boot work.
+The marathon remains the single largest probe-productivity killer and
+deserves its own investigation: next window should seriously consider
+profiling WHAT the interpreter executes during the UriUtil grind
+(METHDBG or a sampling approach) — fixing the marathon would multiply
+all subsequent verification throughput.
+
+putField evidence still outstanding — the decisive question (does the
+parse commit fire for UserName/Password) is unanswered as of this
+writing; kp741 may still deliver if the input chain completes. Check
+/tmp/kp741-full.log FIRST next window: if putField enter lines appear
+with argdescs showing the label strings, the commit is exonerated and
+the leaf is retrieval-side; if zero putField lines despite unlock
+completing (check for "Database file saved"), the commit is the leaf.

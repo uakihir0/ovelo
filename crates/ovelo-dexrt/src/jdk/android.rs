@@ -48,11 +48,18 @@ const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
 const P_TYPEFACE_STYLE: u32 = u32::MAX - 969;
+const P_TYPEFACE_WEIGHT: u32 = u32::MAX - 970;
 
 pub(crate) fn typeface_with_style(vm: &mut Vm, style: i32) -> V {
+    let weight = if style & 1 != 0 { 700 } else { 400 };
+    typeface_with_style_weight(vm, style, weight)
+}
+
+fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
     let tf = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
     if let V::Ref(h) = tf {
         pseudo_set(vm, h, P_TYPEFACE_STYLE, V::I32(style));
+        pseudo_set(vm, h, P_TYPEFACE_WEIGHT, V::I32(weight));
     }
     tf
 }
@@ -18207,9 +18214,28 @@ fn graphics_call(
         }
         ("Landroid/graphics/Typeface;", "create")
         | ("Landroid/graphics/Typeface;", "defaultFromStyle") => {
-            let style = args.last().copied().map(i32v).unwrap_or(0);
-            Some(Some(typeface_with_style(vm, style)))
+            if sig == "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;" {
+                let weight = i32v(args.get(1).copied().unwrap_or(V::I32(400))).clamp(1, 1000);
+                let italic = i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0;
+                // Skia's API-style derivation: semibold and heavier read
+                // as BOLD; italic is the independent ITALIC bit.
+                let style = if weight >= 600 { 1 } else { 0 } | if italic { 2 } else { 0 };
+                Some(Some(typeface_with_style_weight(vm, style, weight)))
+            } else {
+                let style = args.last().copied().map(i32v).unwrap_or(0);
+                Some(Some(typeface_with_style(vm, style)))
+            }
         }
+        ("Landroid/graphics/Typeface;", "getWeight") => Some(Some(V::I32(
+            args.first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_TYPEFACE_WEIGHT),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(400),
+        ))),
         ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(
             args.first()
                 .copied()
@@ -21937,6 +21963,62 @@ pub(crate) fn drain_frag_tx(vm: &mut Vm) {
 #[cfg(test)]
 mod host_field_tests {
     use super::*;
+
+    #[test]
+    fn typeface_weight_overload_derives_style_bits_and_weight() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (italic, want_style) in [(0, 1), (1, 3)] {
+            let created = call(
+                &mut vm,
+                "Landroid/graphics/Typeface;",
+                "create",
+                "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;",
+                &[V::Ref(0), V::I32(700), V::I32(italic)],
+            )
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("weighted typeface");
+            let tf = match created {
+                V::Ref(h) if h != 0 => h,
+                _ => panic!("weighted create must never return null"),
+            };
+            for (name, want) in [("getStyle", want_style), ("getWeight", 700), ("isBold", 1), ("isItalic", italic)] {
+                let got = call(
+                    &mut vm,
+                    "Landroid/graphics/Typeface;",
+                    name,
+                    if name == "getStyle" || name == "getWeight" { "()I" } else { "()Z" },
+                    &[V::Ref(tf)],
+                );
+                assert!(matches!(got, Ok(Some(Some(V::I32(v)))) if v == want), "{name} italic={italic}");
+            }
+        }
+        // The style overload keeps treating its integer as style bits.
+        let created = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+            &[V::Ref(0), V::I32(2)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("styled typeface");
+        let V::Ref(tf) = created else { panic!("styled create ref") };
+        let got = call(&mut vm, "Landroid/graphics/Typeface;", "getStyle", "()I", &[V::Ref(tf)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(2))))), "style overload unchanged");
+    }
     unsafe fn libc_close(fd: i32) {
         extern "C" {
             #[link_name = "close"]
