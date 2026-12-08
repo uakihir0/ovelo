@@ -2233,3 +2233,15 @@ confirmation of populated entry fields.
   protected/template field types. NEXT PROBE: EXDBG findViewWithTag +
   setValue + TextFieldView methods, or read KeePassDX TemplateAbstractView
   source for the exact value-write chain and instrument each step.
+
+### cont.753 — value-write chain statically confirmed (KeePassDX source)
+- populateEntryFieldView String overload is just a wrapper: toCharArray then
+  the [CZ overload — ALL field values funnel through char arrays.
+- TextFieldView.value setter = `valueView.setCharArray(value)` then
+  changeProtectedValueParameters — exactly the instrumented chain.
+- Therefore the ONLY remaining question: does the char array arriving at
+  setCharArray carry content. kp758 (launched) prints [C contents in EXDBG
+  args — decisive. If arrays are populated yet setText extracts empty, the
+  production builder path diverges from the test in some resolution detail;
+  if arrays are EMPTY, the leaf moves upstream to toCharArray or the string
+  overload's dex execution.
