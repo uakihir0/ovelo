@@ -19048,7 +19048,12 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
-        pseudo_set(vm, ab, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        // The action bar paints in the theme's colorPrimary — the
+        // hard-coded dark grey made every legacy-decor app bar black
+        // regardless of theme (gmdice's bar should be GMTheme green).
+        let ab_bg = theme_color_for(vm, theme, "colorPrimary")
+            .unwrap_or(0xff22_2222);
+        pseudo_set(vm, ab, P_BGCOLOR, V::I32(ab_bg as i32));
         let ab_lp = frame_layout_params(vm, -1, 56, 0);
         pseudo_set(vm, ab, P_LP, ab_lp);
         pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
@@ -19094,6 +19099,49 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         eprintln!("[viewdbg] decor_of window=h{window} owner=h{owner} -> d=h{d} cf=h{cf}");
     }
     Some(d)
+}
+
+/// Resolve a named theme attribute to ARGB against a SPECIFIC theme id
+/// (unlike `theme_color_named`, which reads the VM-global `theme_id` —
+/// wrong for per-activity themes during decor construction).
+pub(crate) fn theme_color_for(vm: &Vm, theme: u32, attr_name: &str) -> Option<u32> {
+    let res = vm.apk_res.as_ref()?;
+    // App-namespace attr first; legacy themes write the material color
+    // attrs under the PLATFORM namespace instead (GMTheme colorPrimary
+    // sits at android 0x01010433 — missing that made the bar fall back
+    // to hard-coded grey), so fall back to the framework ids.
+    let android_attr = match attr_name {
+        "colorPrimary" => Some(0x0101_0433),
+        "colorPrimaryDark" => Some(0x0101_0434),
+        "colorAccent" => Some(0x0101_0435),
+        "windowBackground" => Some(0x0101_0054),
+        _ => None,
+    };
+    let mut cur = res
+        .attr_id_named(attr_name)
+        .or(android_attr)?;
+    for _ in 0..8 {
+        let ev = res.style_item(theme, cur)?.clone();
+        match ev.data_type {
+            0x02 => cur = ev.data,
+            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+            0x01 => {
+                return crate::jdk::vector::resolve_ref_color(
+                    crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                    ev.data,
+                )
+                .or_else(|| {
+                    crate::jdk::vector::drawable_flat_color(
+                        crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                        ev.data,
+                    )
+                });
+            }
+            0x03 => return ev.string.as_deref().and_then(crate::jdk::vector::parse_color),
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// `android.R.id.content` — the framework content frame's res id.
