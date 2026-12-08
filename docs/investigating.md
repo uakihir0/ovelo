@@ -2631,7 +2631,30 @@ if it never enters, the host fallback shadowing is the leaf.
 EXDBG=Toolbar;.onLayout,.onMeasure — decisive for cont.788's fork: does
 appcompat Toolbar dex layout execute. Log /tmp/kp764-full.log.
 
-## cont.790 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.790 — Toolbar dex onLayout DOES run — fork resolved
+kp764: androidx.appcompat.widget.Toolbar.onLayout enters with correct
+dims (i360,i64). The host fallback is NOT the leaf — the dex layout logic
+executes and still produces the overflowing title frame. The divergence
+is therefore inside the Toolbar's measure→layout arithmetic inputs: child
+measured widths. Prime suspect: the title child is measured with the full
+360 width because the measure pass doesn't subtract consumed left content
+(the nav-icon width computation depends on drawable intrinsic sizes —
+icon drawables may measure 0 or full-width in ovelo, corrupting the
+subtraction). NEXT: trace measureChild/child measured widths inside the
+toolbar measure — or examine drawable intrinsic width answers for the
+hamburger/back icon (getIntrinsicWidth on vector drawables).
+
+### cont.791 — intrinsic-size machinery exists but vector resolution unverified
+gfx.rs:5141 — intrinsic() returns -1 unless the dex class overrides the
+method, then calls it. Vector drawables depend on dex-side width/height
+attrs parsing — if the vector XML intrinsic dims don't parse, icons
+measure 0 or -1 and the Toolbar's left-content subtraction corrupts
+exactly as the title overflow shows. Resume: probe getIntrinsicWidth
+answers for nav icons — but honestly the CTL visual leaf has consumed
+large budget for cosmetic impact; consider deprioritizing vs AlertDialog
+NPE / other-app verification per cont.780.
+
+## cont.792 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
 
@@ -2683,7 +2706,7 @@ the tink registry leaf (cont.751 series). No writeback bug exists; the
 tink leaf is the sole blocker. The ffdbg filter instrumentation is
 generic (env substring over field names) and stays.
 
-## cont.791 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+## cont.793 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
 
 The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
 instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
