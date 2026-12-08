@@ -19241,3 +19241,24 @@ convict the edit path; equal values convict word boundaries.
 MTRACERET on updateSelection alone cannot see args — needs an
 argument-printing trace point or METHDBG with argument capture on
 InputMethodManager.updateSelection.
+
+cont.731 — word-boundary computation never fires in the entire
+session (k9-sel9.log): zero getWordBoundary hits across boot,
+typing, and the hold; BreakIterator appears only as getLineInstance
+inside AndroidParagraphIntrinsics.getMinIntrinsicWidth (line-break
+iteration for intrinsic measurement — working). The Word adjustment
+path never reaches any boundary computation, consistent with the
+committed selection being collapsed — but note a probe-design
+caveat: this compose version's SelectionAdjustment.Word may not
+route through the method literally named getWordBoundary at all
+(the selection-layout positional logic path). The next probe must
+trace inside the adjustment itself: MTRACE on
+selection/SelectionAdjustment and the selection-layout computation
+(getTextFieldSelectionLayout) with argument capture, or decompile
+the K-9 dex SelectionAdjustment$Word.adjust implementation directly
+to enumerate the exact methods it invokes, then trace those.
+Cheaper alternative discriminator first: read the K-9 dex bytecode
+of SelectionAdjustment word-adjust — if it invokes
+MultiParagraph.getWordBoundary or TextLayoutResult methods that
+bottom out in host-unimplemented surface, the collapse mechanism is
+confirmed statically.
