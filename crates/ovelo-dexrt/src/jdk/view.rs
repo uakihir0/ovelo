@@ -10902,10 +10902,25 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
 /// own res id, but the theme-binding step is supposed to rewrite them —
 /// chase those through the bound theme, then follow @ref hops to the
 /// final entry. Returns `(resolved res_id, final entry value)`.
+fn framework_color_entry(id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
+    crate::res::framework_color(id).map(|color| ovelo_apk::arsc::EntryValue {
+        data_type: 0x1c,
+        data: color,
+        string: None,
+    })
+}
+
 pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::arsc::EntryValue)> {
     let mut ev = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
         Some("attr") => theme_attr_entry(vm, id)?,
-        _ => vm.apk_res.as_ref()?.entry_value(id)?.clone(),
+        _ => match vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
+            Some(ev) => ev.clone(),
+            // Framework colors live outside the app's arsc, but TypedArray
+            // resolution must still expose them as simple color values.
+            // Leaving the id as TYPE_REFERENCE makes androidx complex-color
+            // inflation try to parse `android.R.color.white` as XML.
+            None => framework_color_entry(id)?,
+        },
     };
     let mut rid = id;
     for _ in 0..8 {
@@ -10916,12 +10931,8 @@ pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::ars
         match vm.apk_res.as_ref().and_then(|r| r.entry_value(rid)) {
             Some(next) => ev = next.clone(),
             None => {
-                if let Some(color) = crate::res::framework_color(rid) {
-                    ev = ovelo_apk::arsc::EntryValue {
-                        data_type: 0x1c,
-                        data: color,
-                        string: None,
-                    };
+                if let Some(entry) = framework_color_entry(rid) {
+                    ev = entry;
                 }
                 break;
             }
@@ -24961,6 +24972,60 @@ mod tests {
         // padding reduces the offer.
         let padded = child_measure_spec(at_most_304, 24, -1);
         assert_eq!(padded & 0x3FFF_FFFF, 280);
+    }
+
+    #[test]
+    fn typed_array_value_resolves_framework_color_reference_as_color() {
+        // Wikipedia's vector painter chain reads `@android:color/white`
+        // through TypedArray.getValue. Android resolves the reference to a
+        // simple TYPE_FIRST_COLOR_INT; leaving it as TYPE_REFERENCE sends
+        // AndroidX ComplexColorCompat down an impossible XML inflation path.
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/util/TypedValue;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[
+                    ("I", "type"),
+                    ("I", "data"),
+                    ("I", "resourceId"),
+                    ("Ljava/lang/CharSequence;", "string"),
+                ],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const WHITE: u32 = 0x0106_000b;
+        let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+        let items = arr(&mut vm, OBJ, vec![V::I32(WHITE as i32)]);
+        pseudo_set(&mut vm, ta, P_TA_ITEMS, items);
+        let tv = vm.alloc_instance_raw("Landroid/util/TypedValue;").unwrap();
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/TypedArray;",
+            "getValue",
+            "(ILandroid/util/TypedValue;)Z",
+            &[V::Ref(ta), V::I32(0), V::Ref(tv)],
+        );
+        assert!(matches!(out, Ok(Some(Some(V::I32(1))))), "getValue resolves");
+        let cls = "Landroid/util/TypedValue;";
+        assert_eq!(vm.get_object_field(tv, cls, "type"), Some(V::I32(0x1c)));
+        assert_eq!(vm.get_object_field(tv, cls, "data"), Some(V::I32(-1)));
+        assert_eq!(
+            vm.get_object_field(tv, cls, "resourceId"),
+            Some(V::I32(WHITE as i32))
+        );
     }
 
     #[test]
