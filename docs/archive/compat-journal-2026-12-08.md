@@ -19636,3 +19636,14 @@ because four mechanism-level fixes landed without effect and the next step
 is a leaf-level instrumentation unit, not a permission. If a human wanted
 to accelerate it, the only useful input is a real-device capture of the
 voicerecorder measure tree for comparison — not required.
+
+## cont.802 — PointerInputReset probe ready (execute post-gates)
+
+No new instrumentation needed: resetPointerInputHandler and its four
+entry points (onDetach, onDensityChange, onViewConfigurationChange, and
+the update() key-compare path) are dex-visible to METHDBG. Probe:
+boot K-9 with OVELO_METHDBG=resetPointerInputHandler,onDensityChange,onViewConfigurationChange
+and count which entry fires per keystroke. Density/viewConfiguration are
+host-fed — if either fires per keystroke, the owner recomposition is
+reporting spurious config changes; if only update() fires, the key
+comparison is the defect (referential inequality of re-minted keys).
