@@ -1297,3 +1297,27 @@ BASELINE for the opt comparison (debug opt-0, kpscript5): unlock types
 ~4min, full script completes ~6min, entry marathon never finished in
 15+min. If opt-2 collapses these proportionally (3-10x), the entire
 verification pipeline unblocks.
+
+## cont.700 — BREAKTHROUGH: entry screen RENDERS; marathon was unoptimized-interpreter artifact
+
+kp702 (opt-level 2 dev profile): full input script completed in ~3
+minutes (vs ~6+ on opt-0) and — the decisive result — THE ENTRY SCREEN
+RENDERED for the first time in project history ~3 minutes after the
+NestedEntry tap: field labels (Username/Password/URL/Expires/Notes)
+visible in correct positions, NestedEntry title, edit FAB and lock
+button correct. Tree dump confirms: CoordinatorLayout (0,0,360,640),
+NestedScrollView framed, TemplateView framed, TextFieldView rows with
+real frames (0,0,332,44)/(14,14,326,58). CONCLUSION: the entire
+frame=None saga was the unoptimized interpreter starving measure passes
+— the marathon was build-mode artifact, not a logic bug. The fragment
+machinery, composition switching, tree construction were all correct
+(cont.690-696 leaves CLOSED). Evidence: docs/evidence/keepassdx-entry-
+RENDERS-opt2-kp702.png. Speedup on compute portions ~3-4x wall (fixed
+waitidle windows mask the true ratio). REMAINING VISUAL DEFECTS (now
+the real frontier): (a) title text overlap/double-draw in toolbar
+(text extends past 360px — frame (159,22,519,86) wider than screen);
+(b) field VALUES not visible (labels render, values empty — the
+SpannableStringBuilder-fixed chain populates 'u' but rendering absent);
+(c) white vertical bar artifacts flanking the FABs. ALSO: kp700's
+NO_MEAS_MEMO probe never completing is explained — memo-off doubles+
+the cost; memo is fine.
