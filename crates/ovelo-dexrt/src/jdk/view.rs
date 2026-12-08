@@ -24789,5 +24789,25 @@ mod tests {
         assert_eq!(padded & 0x3FFF_FFFF, 280);
     }
 
+    #[test]
+    fn add_rule_stores_anchor_per_verb_and_zero_clears() {
+        // Regression pin for programmatic RelativeLayout rules (KeePassDX
+        // entry-field rows are built entirely through addRule): the anchor
+        // lands in the per-verb pseudo slot, the one-arg form means TRUE
+        // (-1), and addRule(verb, 0) clears the rule.
+        let mut vm = test_vm();
+        let lp = vm.alloc_host("Landroid/widget/RelativeLayout$LayoutParams;", HostState::Empty);
+        let cls = "Landroid/widget/RelativeLayout$LayoutParams;";
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(6), V::I32(4200)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 6), Some(V::I32(4200)));
+        let _ = call(&mut vm, cls, "addRule", "(I)V", &[V::Ref(lp), V::I32(9)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 9), Some(V::I32(-1)));
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(6), V::I32(0)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 6), Some(V::I32(0)));
+        // out-of-range verbs never write.
+        let _ = call(&mut vm, cls, "addRule", "(II)V", &[V::Ref(lp), V::I32(23), V::I32(99)]);
+        assert_eq!(pseudo_get(&vm, lp, P_RULE_BASE + 23), None);
+    }
+
 
 }
