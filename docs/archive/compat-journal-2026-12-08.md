@@ -17323,3 +17323,20 @@ evidence needed with CAP RAISED). INSTRUMENTATION FIX NEEDED FIRST:
 raise or remove the methdbg 6000 cap (or make it per-filter-token) —
 it has poisoned an entire investigation thread. Then re-probe the
 onMeasure/onLayout inventory cleanly.
+
+### cont.595 — MEASURE EXONERATED COMPLETELY: a72.onMeasure (the R8-obfuscated MyViewPager implementation) runs 215x on the pager receiver
+Decisive per-boot handle analysis: the pager's onMeasure executes every
+pass — declaring class `a72` is the obfuscated fossify-commons
+implementation class, invisible to name-based greps. The entire
+measure-cascade leaf was a PHANTOM produced by obfuscation invisibility:
+MyViewPager is fossify's own pager managing page views directly (no
+inner RecyclerView — explaining the irrelevant ViewPager2/onLayoutChildren
+evidence). CORRECTED chain: pages inflate ✓, pages added to pager ✓,
+pager measures with valid specs ✓, onMeasure executes ✓. Remaining
+suspects in order: (1) **onLayout never runs or positions children at
+zero/offscreen** — check pager-receiver onLayout hits (same probe
+technique); (2) layout runs but the pager's child-positioning logic
+depends on scroll/state values this runtime mis-serves; (3) DRAW never
+reaches the subtree. Data already collected shows whether a72.onLayout
+runs on the pager receiver — analyze /tmp/vr-clean2.log first before
+new probes.
