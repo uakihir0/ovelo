@@ -2507,3 +2507,11 @@ i-21 as a dimension arg — specs should never be negative; either sign-
 extension corruption in int extraction or negative sizes propagating.
 Worth a targeted look independent of the CTL thread. CTL-phase
 setMeasuredDimension evidence lands later in the log.
+
+### cont.777 — kp762 note: plain setMeasuredDimension never traced
+60 onMeasure enters but zero plain setMeasuredDimension hits — the dex
+measured-dimension write either dispatches through a path EXDBG doesn't
+cover (host-intercepted View method) or the CTL logic collapses earlier.
+NEXT WINDOW: instrument the measured-width/height pseudo writes directly
+(P_MEAS_W/P_MEAS_H pseudo_set sites) instead of the method trace, or grep
+the pseudo-dbg stream. kp762 may still be running — check its tail first.
