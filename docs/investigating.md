@@ -6084,3 +6084,13 @@ C31WidgetConfigureActivity is a widget configure activity: launched
 directly without EXTRA_APPWIDGET_ID it finishes immediately, which is
 correct Android behavior. Not a bug — widget host launching is the
 missing feature, not lifecycle.
+
+## cont.701 countaway save — input exonerated, coroutine leaf confirmed
+touchdbg evidence: Add event tap performClick listener=Some(319) invoke
+result=ok; form Save-region tap performClick listener=Some(3003) invoke
+result=ok. Both click listeners FIRE correctly — input pipeline fully
+exonerated for countaway. Yet zero files written and no exception: the
+save work launched from the onclick coroutine never completes — the
+known coroutine leaf (parallel-owned). NOTE: probe variance — hit-test
+sometimes shows the tap landing before layout settles (cold boot), so
+single negative probes are meaningless; use >=6s first-tap delay.
