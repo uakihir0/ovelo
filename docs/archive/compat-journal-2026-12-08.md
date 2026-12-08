@@ -19072,3 +19072,30 @@ Next probe: trace the selection handler attachment —
 TextFieldSelectionManager/selection-registrar methods during field
 composition — or compare against the tap path: does the hit chain
 for the text area include the selection input node at all.
+
+cont.724 — coroutine-timeout starvation EXONERATED for real; the
+selection chain engages deep but never updates the selection
+(k9-sel3/sel4.log, MTRACE class-level attribution): during the hold
+window the full detection sequence runs to completion BEFORE the up
+dispatch — awaitLongPressOrCancellation, its timeout continuation
+invokeSuspend, the drag transition (drag/awaitTouchSlopOrCancellation/
+awaitDragOrCancellation) — with no other event sources active, any
+resume before the up proves the timeout machinery pumps during idle
+holds. The selection observer chain fires: TextDragObserver.onStart
+executes, TextFieldSelectionManager.getValue reads the current text,
+onStop/onEnd fire. BUT two anomalies localize the leaf: (a) the path
+is touchSelectionSubsequentPress, not FirstPress — the down is
+treated as a subsequent press of a multi-press sequence, so the
+first-press word-selection logic never runs on this code path;
+(b) no selection-mutating manager method (updateSelection/selectWord/
+setSelection family) ever fires — the manager reads state but never
+sets a selection. Prime suspects in order: (1) the first/subsequent
+press discrimination is stateful — if a stale interaction token or
+the consumption state makes every down look non-first, word
+selection never arms (matches the cont.706 PointerInputReset
+evidence — reset-per-keystroke may corrupt the press-sequence
+tracking); (2) position-to-text-offset mapping inside the selection
+update failing silently (would not explain the subsequent-press
+routing). Next probe: read compose foundation SelectionGestures.kt
+touchSelection first/subsequent discrimination logic and trace the
+discriminating inputs across down events.
