@@ -18765,3 +18765,45 @@ walk. This narrows the runtime defect to the attach/placement side
 of recomposition: nodes draw (so they are placed enough for the draw
 pass) but fail whatever gate hit-testing applies (isPlaced/
 isAttached/coordinate validity in the dex-side hit path).
+
+cont.708 — measure-pass refutation + hit descent activity
+(k9-measure.log / k9-ht.log):
+
+* Layout passes DO re-run during typing: per-keystroke remeasure
+  activity is present (61x remeasure, 34x remeasureIfNeeded, 23x
+  remeasureAndRelayoutIfNeeded, 14x measureAndLayout in the typing
+  window) — the 'layout never re-runs' branch is REFUTED for the
+  typing window itself.
+* Hit-test descent machinery is active post-typing too (104x
+  hitTestChild in the mid-tap window vs 90x pre-typing; isPlaced
+  returns I32(1) almost universally) — yet the field nodes never
+  receive the event. The rejection happens at the per-node hit
+  predicate level, not the descent level.
+* Remaining candidates narrowed to: (i) the coordinate transform
+  chain feeding the field nodes' bounds check is stale/wrong in the
+  dex-side layout coordinates (drawing is host-side composited and
+  immune, explaining the draw/hit paradox); (ii) a parent clip or
+  minimum-touch-target inflation miscalculation rejecting the
+  descent into the field's layout node; (iii) the hit-test walk
+  visits the field node but the pointer-input entity chain inside it
+  is broken (entity list desync after the reset-per-keystroke
+  churn — recall 16x PointerInputResetException in the typing
+  window). Candidate (iii) is the current prime suspect: resets may
+  leave the node placed/drawable but its pointer-input entity
+  detached from the hit walk.
+
+cont.709 — hit-test descent is NOT truncated (k9-htc.log, METHDBG
+receiver-tagged hitTestChild trace): the post-typing mid-tap descent
+sequence is handle-for-handle IDENTICAL to the pre-typing one — same
+nodes, same order, same depth through the whole field chain. The
+walk reaches the field nodes; the per-node hit ACCEPTANCE is what
+fails post-typing. Combined with cont.707 (nodes absent from
+onPointerEvent dispatch) this pins the leaf exactly: the pointer
+position bounds check at the field's pointer-input entities rejects
+the event. Prime suspect: entity/node measured SIZE or minimum
+touch target inflation state is broken post-recomposition (zero or
+stale), consistent with the measure fragility theme — drawing is
+unaffected because ovelo composites host-side. Next: read back the
+acceptance predicate directly — trace hitInMinimumTouchTarget /
+withinLayerBounds returns per receiver, and the entity sizes
+(width/height ints feeding the bounds check) pre vs post typing.
