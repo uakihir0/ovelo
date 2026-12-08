@@ -8520,7 +8520,7 @@ pub(crate) fn call(
                     // falls back to defaultFromStyle when the family is
                     // null. Ovelo renders one host font family, but the
                     // object identity and style bits are observable.
-                    tf = android::typeface_with_style(vm, style);
+                    tf = android::typeface_create_with_style(vm, tf, style);
                 }
             }
             pseudo_set(vm, this, P_TYPEFACE, tf);
