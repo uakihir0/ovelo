@@ -4431,6 +4431,10 @@ pub(crate) fn call(
                     let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
                     let mut out = if name == "openFileDescriptor" {
                         None
+                    } else if name == "openTypedAssetFileDescriptor" {
+                        let mime = args.get(2).copied().unwrap_or(V::Ref(0));
+                        let opts = args.get(3).copied().unwrap_or(V::Ref(0));
+                        vm.call_virtual_rt(ph, "openTypedAssetFile", &[uri_v, mime, opts])?
                     } else {
                         vm.call_virtual_rt(ph, "openAssetFile", &[uri_v, mode])?
                     };
@@ -20722,12 +20726,13 @@ fn imagedecoder_decode_android_resource(vm: &mut Vm, uri: &str) -> Option<V> {
         }
         resources_for_package(vm, pkg)?.typed_id_named(&name, &ty)?
     };
-    let resources = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
-    if let V::Ref(rh) = resources {
-        let pkg_v = jstr(vm, pkg);
-        pseudo_set(vm, rh, P_PACKAGE, pkg_v);
-    }
-    bitmap_decode_resource(vm, resources, id, true)
+    // Unlike createSource(Resources, id), the resolver/URI contract exposes
+    // the resource as encoded file bytes. Decode them at intrinsic pixel
+    // dimensions instead of applying Resources' density-bucket scaling.
+    let bytes = resources_for_package(vm, pkg)
+        .and_then(|r| r.file_path(id).and_then(|path| r.read(path)))
+        .unwrap_or_default();
+    bitmap_decode_oriented(vm, &bytes)
 }
 
 /// Decode the current ImageDecoder source representation. Sources are
@@ -20866,7 +20871,12 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Result<Option<V>, E> {
                     )?;
                     match stream.flatten() {
                         Some(V::Ref(h)) if h != 0 => stream_bytes(vm, h),
-                        _ => Vec::new(),
+                        _ => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/io/FileNotFoundException;",
+                                &uri_text,
+                            ));
+                        }
                     }
                 }
             };
@@ -23760,6 +23770,48 @@ mod host_field_tests {
     }
 
     #[test]
+    fn typed_asset_provider_receives_mime_and_options() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Provider;",
+            sup: Some("Landroid/content/ContentProvider;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "openTypedAssetFile",
+                ret: "Landroid/content/res/AssetFileDescriptor;",
+                params: &["Landroid/net/Uri;", "Ljava/lang/String;", "Landroid/os/Bundle;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x0211], // return-object v2 (the mime filter)
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ph = vm.alloc_instance_raw("Ltest/Provider;").unwrap();
+        vm.provider_authorities.insert("test.auth".into(), ph);
+        let resolver = vm.alloc_host("Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = jstr(&mut vm, "content://test.auth/image");
+        let mime = jstr(&mut vm, "image/*");
+        let opts = host(&mut vm, "Landroid/os/Bundle;", HostState::Empty);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "openTypedAssetFileDescriptor",
+            "(Landroid/net/Uri;Ljava/lang/String;Landroid/os/Bundle;)Landroid/content/res/AssetFileDescriptor;",
+            &[V::Ref(resolver), uri, mime, opts],
+        );
+        assert!(
+            matches!(out, Ok(Some(Some(v))) if v == mime),
+            "typed provider override must be invoked before untyped fallbacks"
+        );
+    }
+
+    #[test]
     fn manifest_meta_data_bundle_per_owner() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -25592,13 +25644,18 @@ mod image_decoder_tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
-    fn png1x1(rgba: [u8; 4]) -> Vec<u8> {
+    fn png_rgba(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
         let mut png = Vec::new();
+        let pixels: Vec<u8> = rgba.iter().copied().cycle().take((w * h * 4) as usize).collect();
         use image::ImageEncoder;
         image::codecs::png::PngEncoder::new(&mut png)
-            .write_image(&rgba, 1, 1, image::ExtendedColorType::Rgba8)
+            .write_image(&pixels, w, h, image::ExtendedColorType::Rgba8)
             .expect("png encode");
         png
+    }
+
+    fn png1x1(rgba: [u8; 4]) -> Vec<u8> {
+        png_rgba(1, 1, rgba)
     }
 
     #[test]
@@ -25848,11 +25905,11 @@ mod image_decoder_tests {
     fn android_resource_uri_source_decodes_package_resource() {
         let mut vm = test_vm();
         vm.guest_package = Some("com.test.app".into());
-        let png = png1x1([0, 255, 255, 255]);
+        let png = png_rgba(2, 2, [0, 255, 255, 255]);
         const RES_ID: u32 = 0x7f0f_0002;
         vm.apk_res = Some(Box::new(crate::res::ApkResources::test_with_file(
             RES_ID,
-            "res/drawable/resource-uri.png",
+            "res/drawable-xhdpi/resource-uri.png",
             &png,
         )));
         let resolver = host(&mut vm, "Landroid/content/ContentResolver;", HostState::Empty);
@@ -25878,8 +25935,8 @@ mod image_decoder_tests {
         );
         let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
         assert!(
-            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
-            "android.resource numeric URI decodes through the package resource table"
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (2, 2)),
+            "android.resource numeric URI keeps intrinsic pixels rather than Resources density scaling"
         );
     }
 
