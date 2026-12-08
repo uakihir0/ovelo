@@ -59,10 +59,12 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **KeePassDX visual defects are now render/data-binding leaves, not overlay
   persistence or the old probe freeze.** Entry fields have real geometry, group
   rows are stable at 56px, popup/toolbar double-compositing is fixed, and the
-  kp201 TLS freeze is fixed, and the data layer is fixed end-to-end. The entry
-  field row collapse is root-caused: programmatic `RelativeLayout.addRule`
-  rules are never intercepted by the host resolver. TIL box outlines, white
-  bars, unlock-card collapse, and unresolved FAB activation remain.
+  kp201 TLS freeze is fixed, and the data layer is fixed end-to-end. Entry
+  rows lay out correctly after programmatic `RelativeLayout.addRule`
+  interception plus lp-aware measure specs (empty wrap_content containers no
+  longer inflate to row width, which had pushed field values off-screen).
+  Entry field value population, TIL box outlines, white bars, and
+  unlock-card collapse remain.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
   corresponding product-code regression; treat single gate failures as signals
@@ -120,7 +122,7 @@ as pre-tap composition collapse in a 7/8-green gate run.
 | Privacy Friendly 2048 | `org.secuso.privacyfriendly2048` | 🟢 | Main menu and animated content render after the alpha/resource fixes; in-game interaction is unverified. |
 | Privacy Friendly Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Main menu renders fully with onboarding bypassed. |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Main screen, empty state, and FAB render with onboarding bypassed; some icons are imperfect. |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation verified. Data layer fixed end-to-end; entry row collapse root-caused to unintercepted programmatic `RelativeLayout.addRule` rules. Remaining caveats: TIL box outlines, unlock-card collapse, white-bar artifacts, unresolved FAB activation, incomplete edit/save coverage. |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Vault creation, write/read roundtrip, unlock, database parse, group/entry-list display, and entry navigation verified. Data layer fixed end-to-end; entry screen renders with correct row structure after programmatic `RelativeLayout.addRule` interception and lp-aware measure specs (empty wrap_content containers no longer inflate to row width). Remaining caveats: entry field values not yet populated visually, TIL box outlines, unlock-card collapse, white-bar artifacts, incomplete edit/save coverage. |
 | OpenKeychain | `org.sufficientlysecure.keychain` | 🟡 | The intermittent fastadapter startup crash is closed by correct SparseArray key ordering and bitwise-complement `indexOfKey` semantics (0/6 crashes in verification). No dependable key-management UI/data-flow milestone is recorded yet. |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real directory listing, breadcrumb, filter box, and storage statistics render. |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders but the file-manager content area is black. |
