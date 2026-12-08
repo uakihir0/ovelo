@@ -2327,3 +2327,16 @@ compose hit-acceptance path, consistent with the parallel-owned leaf;
 if it is classic views it weakens the measure-mismatch theory of
 cont.761. Either way a useful contrast case: large correctly-positioned
 tap target, inert.
+
+## cont.764a — ethicnotes is NOT compose: classic-view hit failure confirmed
+
+dex inspection: zero androidx.compose AND zero androidx.appcompat strings
+— ethicnotes is plain classic views. Its inert note-card taps are
+therefore a genuine classic-view hit-acceptance failure on a large,
+visually well-positioned target. This weakens the pure measure-mismatch
+theory of cont.761 for this case and strengthens the parallel-owned
+hit-acceptance leaf. The working classic-view taps (calendar cells/FAB,
+sudoku pad, 2048 start button) vs the inert ones (ethicnotes cards,
+alarmklock FAB, gmdice buttons) need a discriminating excavation —
+candidate axes: listener registration style (OnClickListener vs
+onTouchEvent), adapter-row recycling, or clickable-bit timing.
