@@ -663,3 +663,23 @@ cont.668 — TIMING LEAF ISOLATED (kp631 content-resolve): content registration 
 NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs — where `this` updates — likely tied to onResume/lifecycle completion or window focus); the 40s stall smells like the KDF/argon2 workers starving the main thread OR a lifecycle callback never completing (onCreate of entry hanging on something — measure passes?); (2) EXDBG trace on EntryActivity lifecycle methods (onCreate/onResume/onWindowFocusChanged) with timestamps — see WHEN each fires relative to tap; (3) check whether the entry's first layout pass (drive_dex_layout_pass) is the bottleneck — measure passes through the interpreter are slow and rate-limited 33ms; a huge entry tree could take many seconds per pass. ALSO: verify whether entry foregrounding actually completes within a longer probe — extend timeout to 420s and capture t400 — the entry screen may finally render correctly with all fixes in place!
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
+
+## cont.670 — content-resolve DOES switch; end-state is group+spinner (2026-12-08)
+
+kp633 final dump analysis overturns the "never switches" theory:
+`content-resolve activity=60973 root=h64502` — the composed activity DID
+switch away from 18241 (group), and keys list six registrations. The
+h64502 tree at t450 is group-structured (DrawerLayout, "Passwords"
+title, Root/Sub breadcrumb) AND `h63944 ProgressBar vis=1
+frame=(180,320,540,960)` — the loading spinner visible again.
+Interpretation fork: (a) EntryActivity finished/crashed and the host
+fell back to the group activity whose views are reloading (spinner
+visible = group reload), or (b) activity 60973 IS the entry activity
+but its content registration is cross-contaminated with the group
+tree. Discriminator: trace Activity.finish / onDestroy for the entry
+activity around the NestedEntry tap (~253s) and correlate with when
+60973 became the composed activity. If the entry finished without user
+back-press, find what killed it (exception in entry inflation is the
+prime suspect — remember launch is interpreter-slow, ~30 template
+fields). NOTE: jadx-kp decompile was deleted for disk space —
+re-decompile from ~/.ovelo/store/apks/8ecc3ec7... if source needed.
