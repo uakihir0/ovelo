@@ -2181,3 +2181,32 @@ machinery divergence, same family as the TIL collapse.
 ALSO banked this window: THE EMPTY-VALUES ROOT FIX (strbuf P_DATA lane,
 commit in-tree) — kp755 verification probe running to capture visual
 confirmation of populated entry fields.
+
+### cont.750 — treedump panic fix + strbuf root fix verification pending (2026-12-09)
+- guest.rs treedbg/textdbg truncation sliced at byte indexes — multibyte
+  titles ('…') panicked the whole runtime mid-probe. chars().take() fix
+  committed. kp755 died to this panic after unlock; relaunched as kp756.
+- THE strbuf root fix (P_DATA lane for dex-instance builders) is
+  committed with regression test (366/366); kp756 is the end-to-end
+  verification probe (TEXTDBG + kpscript12) — expect entry-field value
+  views to receive "u"/"p" in textdbg lines and visible values in the
+  capture. Evidence target: docs/evidence/keepassdx-entry-values-kp756.png.
+
+### cont.751 — kp756: strbuf fix VERIFIED at data layer; two narrower leaves remain (2026-12-09)
+- setText interception logged `= "u"` — the dex-instance SpannableStringBuilder
+  now accumulates and extracts correctly. ROOT FIX CONFIRMED WORKING.
+- Entry tree dump: Expires="Never" (h16802279, 312x20, vis=1) and the
+  Modified/Created/Accessed date rows are POPULATED and VISIBLE in the entry
+  screen — plain-string field binding works end-to-end in EntryActivity.
+- REMAINING LEAF A: username/password use the PROTECTED char-array populate
+  overload — no "u" ever lands on generation-168 (the displayed tree). The
+  "u" hit h117489228 BEFORE EntryActivity started — that was the LIST ROW
+  binding (title+username per RecyclerView row), which works. The entry
+  fragment's protected-field populate chain is unverified on the fixed binary.
+- REMAINING LEAF B: the entry-load task spins in "Executing the command…"
+  (47 progress texts, never clears) — a coroutine/task-completion leaf in
+  EntryActivity that may gate the protected-field populate.
+- NEXT PROBE: kp757 = EXDBG populateEntryFieldView,setCharArray + TEXTDBG on
+  the fixed binary — decisive for whether the protected overload fires in
+  EntryActivity and what the builder extraction yields.
+- ALSO FIXED THIS WINDOW: treedbg/textdbg byte-slice panic on multibyte text.
