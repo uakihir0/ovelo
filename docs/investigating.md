@@ -1264,3 +1264,19 @@ Two corrections to cont.696's hypothesis space:
    ConstraintLayout, the failure is real and steady-state; if frames
    appear, the whole "broken entry" saga was measurement-of-a-transient
    and the only real problem is the marathon's duration.
+
+## cont.698 — THE构建-macro insight: all probing has used opt-level=0 debug builds
+
+Every probe in this project has run target/debug/ovelo — cargo dev
+profile, opt-level 0, debug assertions on. The dex interpreter is a
+dispatch-heavy match loop — exactly the workload that suffers most
+from unoptimized codegen (typically 3-10x). The multi-minute entry
+construction marathon may be largely an artifact of unoptimized
+interpretation rather than intrinsic cost. Release build (opt-level 3)
+started — if the marathon collapses proportionally, verification cost
+drops from 15-20min per experiment to a few minutes, AND the perf
+correctness data changes qualitatively (the "intrinsic interpretation
+volume" conclusion of cont.683 needs re-evaluation — it was measured
+on unoptimized code). Next: rerun kpscript5 on release, compare wall
+time to first-clickview/unlock/NestedEntry milestones vs the debug
+baselines (unlock ~4min, full script ~6min, marathon-never-ends).
