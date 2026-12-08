@@ -659,6 +659,35 @@ pub(crate) fn call(
         string_call(vm, name, sig, args)?
     } else if desc_is_a(class, "Ljava/lang/AbstractStringBuilder;") {
         strbuf(vm, name, sig, args)?
+    } else if class == UNICODE_BLOCK_CLASS {
+        match name {
+            "of" => {
+                let raw = i32v(args.first().copied().unwrap_or(V::I32(0)));
+                let cp = if sig.starts_with("(C") {
+                    raw as u32 & 0xffff
+                } else {
+                    if !(0..=0x10ffff).contains(&raw) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("Not a valid Unicode code point: 0x{raw:X}"),
+                        ));
+                    }
+                    raw as u32
+                };
+                Some(Some(match unicode_block_name_for_cp(cp) {
+                    Some(name) => unicode_block_obj(vm, name),
+                    None => V::Ref(0),
+                }))
+            }
+            "toString" => {
+                let text = match args.first().copied() {
+                    Some(V::Ref(h)) => s(vm, h).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                Some(Some(jstr(vm, &text)))
+            }
+            _ => None,
+        }
     } else if boxed(class) {
         boxed_call(vm, class, name, sig, args)?
     } else if desc_is_a(class, "Ljava/lang/Number;") || class == "Ljava/lang/Comparable;" {
@@ -8589,6 +8618,135 @@ mod type_variable_tests {
         sig.push('I');
         let mut pos = 0usize;
         let _ = generic_type_value(&mut vm, &sig, &mut pos);
+    }
+}
+
+#[cfg(test)]
+mod unicode_block_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::DexFile;
+
+    fn vm() -> crate::Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn of(vm: &mut crate::Vm, sig: &str, cp: i32) -> Rt<Option<Option<V>>> {
+        crate::jdk::call(
+            vm,
+            UNICODE_BLOCK_CLASS,
+            "of",
+            sig,
+            &[V::I32(cp)],
+        )
+    }
+
+    // OsmAnd repeatedly asks Character.UnicodeBlock.of for shaping input.
+    // Results must be the same identity as the static constants guests
+    // compare them against.
+    #[test]
+    fn unicode_block_of_matches_static_constant_identity() {
+        let mut vm = vm();
+        let got = of(&mut vm, "(C)Ljava/lang/Character$UnicodeBlock;", 'A' as i32);
+        let want = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "BASIC_LATIN",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(matches!((got, want), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b));
+
+        let got = of(&mut vm, "(C)Ljava/lang/Character$UnicodeBlock;", 0x3a9);
+        let want = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "GREEK",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(
+            matches!((got, want), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b),
+            "Greek and Coptic must use Java's historical GREEK constant"
+        );
+    }
+
+    #[test]
+    fn unicode_block_handles_surrogates_and_supplementary_codepoints() {
+        let mut vm = vm();
+        let high = of(&mut vm, "(C)Ljava/lang/Character$UnicodeBlock;", 0xd800);
+        let high_static = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "HIGH_SURROGATES",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(matches!((high, high_static), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b));
+
+        let emoji = of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x1f600);
+        let Ok(Some(Some(emoji))) = emoji else { panic!("emoji block unresolved") };
+        let text = crate::jdk::call(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "toString",
+            "()Ljava/lang/String;",
+            &[emoji],
+        );
+        match text {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("EMOTICONS")),
+            _ => panic!("UnicodeBlock.toString unresolved"),
+        }
+    }
+
+    // Devin Review regression: the runtime advertises Android 15. Unicode
+    // 17 data re-divides Tangut Supplement and fills the 0870..089F gap,
+    // so the lookup table must be API-35's table rather than latest Unicode.
+    #[test]
+    fn unicode_block_lookup_matches_android15_boundaries() {
+        let mut vm = vm();
+        let tangut = of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x18d80);
+        let tangut_static = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "TANGUT_SUPPLEMENT",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(
+            matches!((tangut, tangut_static), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b),
+            "U+18D80 is TANGUT_SUPPLEMENT on Android 15"
+        );
+
+        assert!(matches!(
+            of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x0870),
+            Ok(Some(Some(V::Ref(0))))
+        ));
+        assert!(matches!(
+            of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x089f),
+            Ok(Some(Some(V::Ref(0))))
+        ));
+
+        let arabic = of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x08a0);
+        let arabic_static = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "ARABIC_EXTENDED_A",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(matches!((arabic, arabic_static), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b));
+    }
+
+    #[test]
+    fn unicode_block_of_int_rejects_invalid_codepoints() {
+        let mut vm = vm();
+        assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", -1).is_err());
+        assert!(of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x110000).is_err());
     }
 }
 
