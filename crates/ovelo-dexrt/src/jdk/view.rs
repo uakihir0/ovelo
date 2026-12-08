@@ -276,13 +276,17 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
     vm.view_gen = vm.view_gen.wrapping_add(1);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("OVELO_GENDBG").is_some()) {
-        let n = GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        if n % 2000 == 0 {
-            let mut counts = [0u32; 16];
-            for (i, c) in GEN_BUMPS.iter().enumerate() {
-                counts[i] = c.load(std::sync::atomic::Ordering::Relaxed);
-            }
-            eprintln!("[gendbg] site{site} hit {n}; totals={counts:?}");
+        GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut counts = [0u32; 16];
+        let mut total = 0u32;
+        for (i, c) in GEN_BUMPS.iter().enumerate() {
+            counts[i] = c.load(std::sync::atomic::Ordering::Relaxed);
+            total += counts[i];
+        }
+        if total % 2000 < 12 {
+            // Bumps spread across sites would never trip a per-site
+            // threshold, so report on the aggregate crossing instead.
+            eprintln!("[gendbg] total~{total} view_gen={} totals={counts:?}", vm.view_gen);
         }
     }
 }
@@ -3421,6 +3425,35 @@ fn new_window_attributes(vm: &mut Vm) -> V {
     attrs
 }
 
+// OVELO_BUILTINDBG: per-name call frequency histogram — cont.676 showed
+// ~40% of hot-thread time inside host view methods; this names them.
+static BUILTIN_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub(crate) fn builtin_histogram_tick(class: &str, name: &str) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("OVELO_BUILTINDBG").is_some()) {
+        return;
+    }
+    use std::sync::{Mutex, OnceLock};
+    static MAP: OnceLock<Mutex<hashbrown::HashMap<(String, String), u32>>> = OnceLock::new();
+    let map = MAP.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
+    let total = BUILTIN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if let Ok(mut m) = map.try_lock() {
+        *m.entry((class.to_string(), name.to_string())).or_insert(0) += 1;
+        if total % 20000 == 0 {
+            let mut v: Vec<_> = m.iter().map(|(k, n)| (*n, k.clone())).collect();
+            v.sort();
+            v.reverse();
+            let top: Vec<String> = v
+                .iter()
+                .take(10)
+                .map(|(n, (c, nm))| format!("{c}::{nm}x{n}"))
+                .collect();
+            eprintln!("[builtindbg] total={total} top: {}", top.join(" "));
+        }
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -3428,6 +3461,7 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    builtin_histogram_tick(class, name);
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
