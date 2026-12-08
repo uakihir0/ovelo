@@ -471,13 +471,21 @@ pub(crate) fn call(
                 // be opened — silently yielding an empty stream made
                 // missing-resource detection impossible for guests.
                 if let Some(p) = stream_arg_path(vm, arg) {
-                    match std::fs::read(fspath(vm, &p)) {
-                        Ok(b) => b,
-                        Err(e) => {
-                            return Err(vm.throw_builtin(
-                                "Ljava/io/FileNotFoundException;",
-                                &format!("{p}: {e}"),
-                            ));
+                    // Linux proc-fs entries apps probe: serve synthetic
+                    // content rather than failing with FNFE — /proc does
+                    // not exist on macOS hosts, and guests use cmdline to
+                    // decide their process identity (myexpenses et al).
+                    if let Some(synth) = procfs_synthetic(vm, &p) {
+                        synth
+                    } else {
+                        match std::fs::read(fspath(vm, &p)) {
+                            Ok(b) => b,
+                            Err(e) => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/io/FileNotFoundException;",
+                                    &format!("{p}: {e}"),
+                                ));
+                            }
                         }
                     }
                 } else {
@@ -3614,6 +3622,27 @@ fn canon_guest_path(path: &str) -> String {
         }
     }
     format!("/{}", out.join("/"))
+}
+
+/// Synthetic /proc-fs content for paths Linux apps probe. Returns None
+/// for anything unimplemented — the caller falls back to the real fs
+/// (which fails with FNFE, as on a genuine missing file).
+fn procfs_synthetic(vm: &Vm, path: &str) -> Option<Vec<u8>> {
+    match path {
+        // cmdline is the process's argv[0] NUL-terminated — Android apps
+        // read it to learn their own package name (or a ":process" suffix
+        // for secondary processes).
+        "/proc/self/cmdline" => {
+            let name = vm
+                .guest_package
+                .clone()
+                .unwrap_or_else(|| "ovelo.guest".to_string());
+            let mut v = name.into_bytes();
+            v.push(0);
+            Some(v)
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
