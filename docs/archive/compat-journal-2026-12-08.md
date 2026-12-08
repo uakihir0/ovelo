@@ -19336,3 +19336,39 @@ typing (cont.390 regression shape). Open leaf: WHICH snapshot primitive (snapsho
 comparison, SnapshotIdSet bit ops, or record-chain traversal) misresolves specifically
 when the recomposition follows the gesture write — thread-locality of the snapshot system
 (ThreadLocal keyed to vm.cur_thread) is the prime suspect given coroutine resumption hops.
+
+## cont.754 — collapse leaf narrowed to two theories; probe designs banked
+
+Object-identity evidence recap (cont.752): the wrapper state object survives the
+structural change — writes continue to the SAME state handle before/after collapse —
+so `remember` re-initialization is dead. The (0,0) therefore originates either in:
+(A) SNAPSHOT RECORD-CHAIN fall-through: the recomposition read resolves through the
+record chain to the INITIAL record (created at first composition with default
+TextRange.Zero) instead of the latest write — same family as the cont.294-295 dex
+record-chain defect, supposedly fixed by the coroutine machinery but possibly only
+for the typing path's snapshot shape. Corroborating: the initial record's selection
+IS (0,0); typing reads resolve correctly only while the recomposition snapshot shape
+matches the typing write shape.
+(B) INLINE-CLASS (value class) corruption: TextRange is a value class packing two
+ints in a Long; TextFieldValue.copy/selection access boxes/unboxes it. If unboxing
+misreads, selection reads back (0,0) regardless of snapshot health. Corroborating:
+nothing — typing caret insertion positions are correct, which argues AGAINST (B)
+for the common path; but the selection commit path constructs TextFieldValue through
+different copy/default-arg shapes that typing never exercises.
+Eliminated this round: AOT miscompilation (collapse reproduces with OVELO_NO_AOT=1),
+composer reentrancy skip (zero reenter-skip events in a full probe), popup attach
+correctness, thread identity of the IME-write path (all t9613), ThreadLocal divergence
+(183/186 tls ops on t9613; the 3 foreign-thread writes are fresh-worker one-shots),
+arraycopy overlap semantics, identityHashCode stability.
+Banked probe designs (next segment, in order):
+1. selection-field readback tracer — extend keydbg to dump the TextFieldValue
+   selection field content at the moment of the gesture write AND at the
+   recomposition read (same object, two timepoints): if write-side stores (6,11)
+   and read-side reads (0,0) from the SAME object generation, (A) confirmed;
+   if write-side already stores (0,0), (B) confirmed.
+2. SnapshotIdSet/long-bit-op primitive audit — the resolution algorithm in compose
+   1.8+ uses snapshot-id comparison and bitset membership; cmp-long verified correct
+   (0x31 arm), but the inline-value-class snapshot id representation is unexamined.
+3. R8-minified dex means name-based static analysis is dead — dynamic only.
+NOTE parallel sessions own KeePassDX (cont.747-753 are all kp-series) — the K-9
+selection collapse leaf is exclusively this session's; no duplication.

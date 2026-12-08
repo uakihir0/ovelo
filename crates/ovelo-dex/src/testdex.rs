@@ -92,6 +92,15 @@ thread_local! {
     /// the test before calling `build`; consumed (cleared) by it.
     static EXTRA_FREFS: std::cell::RefCell<Vec<(String, String, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// Access-flag overrides keyed by class descriptor. The compact
+    /// declarative structs deliberately default to public classes; flag-
+    /// sensitive reflection tests register the real bits here.
+    static CLASS_FLAGS: std::cell::RefCell<Vec<(String, u32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// Access-flag overrides keyed by `(class, method name)`. As above,
+    /// consumed by the next `build` call.
+    static METHOD_FLAGS: std::cell::RefCell<Vec<(String, String, u32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Register an undeclared field reference for the next `build` call.
@@ -99,6 +108,19 @@ pub fn extra_fref(class: &str, ty: &str, name: &str) {
     EXTRA_FREFS.with(|e| {
         e.borrow_mut()
             .push((class.to_string(), ty.to_string(), name.to_string()))
+    });
+}
+
+/// Override the next-built class's access flags (interface/abstract/etc.).
+pub fn class_flags(class: &str, flags: u32) {
+    CLASS_FLAGS.with(|e| e.borrow_mut().push((class.to_string(), flags)));
+}
+
+/// Override the next-built method's access flags.
+pub fn method_flags(class: &str, name: &str, flags: u32) {
+    METHOD_FLAGS.with(|e| {
+        e.borrow_mut()
+            .push((class.to_string(), name.to_string(), flags))
     });
 }
 
@@ -141,6 +163,17 @@ impl Ix {
 
 /// Build a DEX image; returns `(bytes, index lookups)`.
 pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
+    let class_flag_overrides =
+        CLASS_FLAGS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let method_flag_overrides =
+        METHOD_FLAGS.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    let method_flags = |class: &str, name: &str| {
+        method_flag_overrides
+            .iter()
+            .find(|(c, n, _)| c == class && n == name)
+            .map(|(_, _, f)| *f)
+            .unwrap_or(0)
+    };
     let mut strings: Vec<String> = Vec::new();
     let mut types: Vec<String> = Vec::new();
     let mut protos: Vec<(String, String, Vec<String>)> = Vec::new();
@@ -370,7 +403,7 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             let idx = midx(c.class, m.name);
             b.extend(uleb(idx - *prev));
             *prev = idx;
-            b.extend(uleb(0));
+            b.extend(uleb(method_flags(c.class, m.name)));
             code_patch.push(b.len());
             b.extend([0, 0, 0]); // 3-byte code_off patch (aligned uleb)
         };
@@ -452,7 +485,14 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
     for (i, c) in defs.iter().enumerate() {
         let o = class_defs_off + i * 32;
         patch!(o, tidx(c.class));
-        patch!(o + 4, 1u32);
+        patch!(
+            o + 4,
+            class_flag_overrides
+                .iter()
+                .find(|(desc, _)| desc == c.class)
+                .map(|(_, flags)| *flags)
+                .unwrap_or(1u32)
+        );
         patch!(o + 8, c.sup.map(tidx).unwrap_or(u32::MAX));
         patch!(o + 12, iface_offs[i]);
         patch!(o + 16, u32::MAX);

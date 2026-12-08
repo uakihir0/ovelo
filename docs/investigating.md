@@ -2324,110 +2324,131 @@ plaintext "p" render means applyHiddenStyle's mechanism (likely
 PasswordTransformationMethod or hidden font) doesn't execute/apply.
 Minor cosmetic leaf — the underlying protection logic itself works.
 
-## cont.768 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.759 — handoff note
+Mirror-generation machinery: dex_draw_gen_seen at guest.rs:1917-2031 —
+the title-duplicate investigation resumes here: check whether a replaced
+title view leaves its mirror drawing across a generation boundary. All
+other state through cont.758. Tests 384/384 green at handoff.
 
-Chain of evidence, felicity @ 8811224e:
+### cont.760 — stale-mirror theory dead for title duplicate
+guest.rs:2045-2070 removes detached-generation host views every refresh —
+no stale mirror retention. Title overlap therefore NOT mirror staleness.
+Remaining suspect: host text layout of the 519px-wide (offscreen) frame,
+or double-draw within a single generation (view mounted in two parents?).
+Resume by checking how a 519-wide frame clips/scrolls in the mirror and
+whether the title view is attached under both toolbar and content roots.
 
-1. `attachBaseContext` throws `NullPointerException: null receiver calling
-   Ljava/lang/Object;.getClass() arg=Ref(0)`, thrown in BaseActivity's own frame.
-2. Full disassembly (mtdbg): the NPE is at offset 0015 —
-   `sget-object v0, Landroidx/core/os/BundleCompat;.sharedPreferences` then
-   `invoke-virtual {v0} getClass`. v0 is null, i.e. **the static field is null
-   when read back**.
-3. Three instructions earlier: `invoke-virtual {v4,v0,v1}
-   Context.getSharedPreferences("Preferences",0)` → `move-result-object v0` →
-   `sput-object v0 -> sharedPreferences`. So the sput either stored null
-   (move-result never delivered) or the write vanished.
-4. Instrumented probe: the host `getSharedPreferences` arm DOES run and DOES
-   return a valid handle — `prefdbg getSharedPreferences file=Preferences
-   ret=Ref(437)`. Non-null leaves the host.
-5. The receiver is `recv=h1I` — a dex **Instance** of FelicityApplication
-   (a Hilt subclass chain ending in mirrored framework Context). Apps whose
-   prefs work (ethicnotes write loop verified end-to-end) typically call
-   through host ContextWrapper receivers or the static
-   PreferenceManager.getDefaultSharedPreferences helper.
+### cont.761 — title duplicate most likely = content title row collapsed INTO toolbar area
+treedbg frames are PARENT-RELATIVE (the "u" value frame (8,24,288,44)
+renders at absolute ~(31,155)). h67147944 — the entry content's TITLE
+field row — has frame (8,24,308,44); if its parent chain collapses upward
+into the toolbar region (same CTL/TIL measure-collapse family as the
+unlock screen leaf), BOTH it and the toolbar title h134261838 draw
+"NestedEntry" a few px apart — exactly the observed overlap. So the title
+duplicate is not a rendering bug at all but the CTL measure collapse
+mispositioning real content. NEXT: verify by tracing h67147944's parent
+chain absolute offsets in a fresh dump (walk up the treedbg indentation),
+then fix the CTL measure leaf — which also covers queue item 5.
 
-Prime suspect: return-value writeback (or resolution) for inherited
-framework methods invoked on dex-instance receivers — the virtual
-resolution walks into the mirrored framework hierarchy and the result of
-the host dispatch never lands in the move-result-object destination.
-Secondary suspect: sput-object on dex static fields silently dropping
-(less likely — static field mechanics are universal).
+### cont.762 — title row chain mapped
+h67147944 sits inside TextFieldView h67148115 → FrameLayout h134266492 —
+properly nested in entry content, NOT a stray. BUT the capture shows NO
+Title row above Username in the content area while the title text overlaps
+the toolbar — meaning the content rows ARE collapsed upward (the whole
+content column is compressed to the top — consistent with the visible
+layout: Username starts at y~130 immediately under the toolbar with no
+Title row above it). So the title overlap = the title row drawing in the
+toolbar region because the NestedScrollView content is mispositioned/
+collapsed upward — CTL measure family confirmed as the leaf. Resume:
+measure audit of the entry content column top offsets.
 
-Repro: `OVELO_PICKER_CANCEL=1 OVELO_PREFDBG=1 ovelo run app.simple.felicity`
-— watch `prefdbg getSharedPreferences file=Preferences ret=Ref(N)` non-null
-immediately followed by the attachBaseContext NPE. Core exec-semantics
-territory — recorded for the dispatch-owner session. Same shape may
-explain other "result never arrived" mysteries (tink registry lookup
-misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
-upstream of the lookup!).
+### cont.763 — title overlap geometry SOLVED (no rendering bug)
+Dump frames: AppBarLayout (0,0,360,64) COLLAPSED to 64px; NestedScrollView
+correctly starts at y=64 — no overlap there. But the toolbar title view
+frame (159,22,519,86) extends to y=86 — 22px BELOW the 64px toolbar into
+the content region, where the content's own title row value (starting at
+the content top y=64) also draws. Both carry "NestedEntry" → the overlap
+is two correct draws colliding because the CTL is COLLAPSED (64px) while
+its title view retains EXPANDED-mode geometry (the big-title position).
+THE LEAF = CTL expansion-state machinery: on entry open the appbar should
+be expanded (~200px, big title bottom-left, NO overlapping content) — the
+expansion never happens in ovelo. Same family as the unlock TIL collapse.
+FIX DIRECTION: audit CollapsingToolbarLayout/AppBarLayout measure+layout —
+the expanded height computation and the expanded-title positioning both
+depend on CTL scroll/state the host side doesn't model.
 
-CORRECTION (cont.768 closed, misattributed): the writeback theory is
-DEAD. A field-level trace (OVELO_FFDBG_FILTER=sharedPreferences, newly
-added) shows the full correct sequence: sget=None, sput<-Some(Ref(437)),
-later sgets=Some(Ref(437)) — move-result writeback AND static storage
-both work perfectly, including on the dex-instance receiver path. The
-actual NPE is three instructions later at offset 001d:
-`sget encryptedSharedPreferences` + `getClass` — initEncrypted's
-EncryptedSharedPreferences.create throws the known tink-registry leaf,
-its catch swallows it, the field stays null, and the unconditional
-getClass on it NPEs. So felicity attachBaseContext reduces entirely to
-the tink registry leaf (cont.751 series). No writeback bug exists; the
-tink leaf is the sole blocker. The ffdbg filter instrumentation is
-generic (env substring over field names) and stays.
+### cont.764 — CTL leaf narrowed to collapsed-title geometry
+The 64px appbar may be legitimately collapsed-height; the actual defect is
+the title view geometry within it: frame (159,22,519,86) = x159 (should
+be ~72 after the back affordance), width 360 overflowing offscreen right,
+bottom y86 exceeding the 64px bar by 22px. The collapsed title should be
+vertically centered inside the 64px bar and clipped to it. The CTL's
+collapsed-title layout (dex CollapsingTextHelper positioning or the host
+layout pass) miscomputes both offset and width. Existing CTL/AppBar
+special cases live at view.rs:11814-11960 + generic onLayout 13134 (lp_h rewriting, Coordinator
+scrolling-view behavior) — resume the audit there, focusing on where the
+title child gets its frame during the CTL layout pass.
 
-## cont.769 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+### cont.765 — CTL layout is dex-driven, not host
+The generic host onLayout (FrameLayout/LinearLayout semantics) only covers
+skeleton framework containers; CollapsingToolbarLayout is real androidx
+bytecode, so its title positioning executes in dex and depends on
+collapsed/expanded scroll state, insets, and the CollapsingTextHelper's
+fraction calculations — inputs the host side partially models. The mis-
+positioned collapsed title therefore likely traces to missing/incorrect
+scroll-state or inset propagation into the dex CTL logic rather than the
+layout pass itself. Resume: instrument the CTL layout inputs (scroll
+offset, expanded fraction) with EXDBG on the next probe cycle.
 
-The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
-instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
-while map key hashing calls guest hashCode host-side via call_virtual_rt.
-With direct instrumentation (OVELO_KEYHASHDBG=1, new — key_hash branch
-attribution plus map_key_pos per-entry hash/eq verdicts):
+### cont.766 — kp760 probe running
+EXDBG=CollapsingToolbarLayout,AppBarLayout + EXEXIT, kpscript12, log at
+/tmp/kp760-full.log — read which CTL/AppBar methods fire, their args and
+the scroll/expanded-state inputs when the window resumes. If dex CTL
+logic never runs measure/layout methods with real fractions, the input
+model gap is confirmed; if it runs with wrong values, trace them.
 
-- ParserIndex/SerializerIndex guest hashCode DOES execute — 695 hashes,
-  content-consistent (same key content hashes identically across distinct
-  instances, e.g. 20705 x24).
-- map_key_eq reaches `eq=true` for content-equal distinct instances —
-  class-mirror interning AND Bytes.equals both work.
-- Most parseKey lookups HIT. The map machinery is fully working post
-  Objects.hash fix.
+### cont.767 — CTL machinery RUNS with real inputs (kp760 evidence)
+65MB log: CTL/AppBar methods fire constantly — getTotalScrollRange x14534,
+setLiftedState/shouldLift x~5000, setScrimsShown x9672 — the appbar scroll
+machinery is NOT dead; scroll state propagates into the dex logic. The
+heat itself is suspicious: constant re-evaluation suggests scroll offset
+or range values churn (possibly a measure<->scroll feedback loop through
+the host refresh). The mispositioned title therefore traces to WRONG input
+values (total scroll range = 0? offsets resetting?) rather than missing
+propagation. NEXT: sample the actual values — the getTotalScrollRange
+return values in exit lines, and whether setScrimsShown's boolean arg
+flaps. If totalScrollRange is 0 the CTL thinks it's always fully collapsed
+— matching the 64px appbar. AppBarLayout.getTotalScrollRange sums child
+heights of liftable children — if the CTL child measures 64px (toolbar
+only) the range IS ~0 — circular: the CTL's own measure height is the
+input. Root question shifts to: why does the CTL measure at 64px instead
+of its expanded height — back to the measure pass after all (cont.764).
 
-Residual leaf, recharacterized: specific key types never register.
-felicity's EncryptedSharedPreferences needs `AesSivKey`
-(type.googleapis.com/google.crypto.tink.AesSivKey) — its parser lookup
-misses reproducibly while sibling types hit. So the blocker is upstream
-in tink's registration chain: some key-type registration never executes
-or throws partway (clinit coverage / registration-order leaf in the
-DeterministicAead config path), NOT a runtime collections defect.
-Next probe: trace registerKeyParser calls keyed by the AesSiv identifier
-bytes and find where its registration chain dies.
+### cont.768 — CTL height contract identified (layout XML evidence)
+activity_entry.xml: AppBarLayout wrap_content + CTL match_parent with
+scrollFlags scroll|exitUntilCollapsed|snap, expandedTitleGravity
+center_horizontal|bottom. getTotalScrollRange returns ~64-77px in ovelo —
+the CTL measures at toolbar-height only. In real Android the CTL's height
+includes the expanded-title space (the big title needs vertical room);
+the expanded title gravity bottom + marginBottom 24dp means the collapsed
+title view geometry observed (y22-86, overflowing) matches the EXPANDED
+layout positioned as if expanded while the container stays collapsed.
+RESUME: the CTL dex onMeasure computes its desired height from children +
+expanded title requirements; check whether the host measure pass offers
+it the right spec and whether its match_parent-inside-wrap_content
+resolution (the circular case) is handled — view.rs lp_h rewriting at
+11919 (parent_is_collapsing forces -2/wrap) is exactly this logic — audit
+whether it fires for the real class hierarchy here.
 
-UPDATE — the coverage theory is wrong too, and the real shape is stranger:
-the SAME key hash (e.g. 20705) both HITS (eq=true, 46x) and MISSES (2319x)
-within one run. So the parser IS registered, yet later lookups miss it.
-Mechanism per bytecode: every registerKeyParser REBUILDS the registry —
-copies the current SerializationRegistry into a builder
-(`Lokhttp3/Dispatcher;.<init>(SerializationRegistry)` — the R8-relocated
-builder), puts the one new parser, then atomic-swaps a fresh
-SerializationRegistry. 54k puts for ~290 registrations is the O(n^2)
-copy churn. If the builder copy constructor loses entries (host HashMap
-entrySet/keySet iteration or putAll on host-backed maps dropping
-content), each generation keeps only a shrinking/ shifting subset and
-lookup hit-ness depends on which generation the atomic read lands in —
-exactly matching the hit-and-miss pattern. Next probe: verify whether
-HashMap entrySet/keySet iteration or putAll over host-backed maps drops
-entries — a unit repro is trivial (put N entries, copy via putAll or
-entry iteration, count). If confirmed this is a small high-value host
-collections fix unblocking every copy-on-write registry in existence.
+### cont.769 — CTL dex onMeasure RUNS
+kp760: CollapsingToolbarLayout.onMeasure enters repeatedly — the dex
+measure logic executes. Leaf narrows to the spec inputs it receives.
+Check the arg spec values in kp760-full.log (the enter lines carry args
+when EXEXIT set) — the width/height spec ints decode as mode<<30|size.
 
-UPDATE 2: unit repro added (hashmap_copy_ctor_preserves_entries) — copy
-constructor AND putAll over host-backed maps are BOTH faithful. The
-generation-loss-via-bad-copy theory is dead for the direct host path.
-Residual possibilities, in order: (a) the dex-side builder constructor
-does not route through the host copy ctor at all (dispatch-level miss —
-untested by the direct call), (b) the Bytes objectIdentifier content
-differs between registration and lookup generations (proto parse
-asymmetry), (c) hits observed are self-hits during re-registration puts,
-never true lookups. The tink investigation is banked here pending a
-fresh angle; the machinery exoneration (hashing, equals, interning,
-copy fidelity) is solid and documented.
+### cont.770 — kp761 running with int-spec instrumentation
+EXDBG=CollapsingToolbarLayout;.onMeasure,.onLayout + EXEXIT, int args now
+print (i<num>): decode spec as mode<<30|size (0=UNSPEC 1=EXACTLY 2=AT_MOST).
+The height spec offered to the CTL in the entry screen is the decisive
+input — if AT_MOST 64 the host starves it; if larger and it still measures
+64 the dex logic diverges. Log: /tmp/kp761-full.log.
