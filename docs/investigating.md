@@ -863,3 +863,21 @@ white card artifacts bottom — identify via TREEDBG correlation.
 METHODOLOGY BANKED: input scripts must use ~2x stretched timings vs
 nominal because composition lags wall-clock; kpscript3.txt is the new
 baseline.
+
+## cont.680 — waitidle scripts work but main-loop blocking dominates
+
+kp688 (kpscript4 state-driven): the vault clickview fired correctly
+(waitidle released, tapview matched, clickview "nested1" fired) and
+MainCredentialActivity started — then the WHOLE SCRIPT stalled: the
+second waitidle never even reached its release print despite the 20s
+cap. Diagnosis: the cap can only release when the frame loop iterates;
+MainCredentialActivity's inflation blocks the main thread for minutes
+(interpreter-speed dex inflation of the unlock screen), so script
+processing, input, and composition all freeze behind it. CONSEQUENCE:
+wall-clock probe durations must budget 3-8 minutes for the unlock
+screen alone; waitidle caps don't help because they need loop
+iterations. The verification bottleneck is CONFIRMED as single-threaded
+inflation throughput — every experiment costs ~10 minutes wall.
+Pragmatic adaptation: probes should use 900s+ timeouts and expect only
+one experiment per probe; batch instrumentation (EXDBG+BUILTINDBG+
+screenshots) into single runs.
