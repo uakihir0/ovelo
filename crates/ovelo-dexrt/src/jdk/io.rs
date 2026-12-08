@@ -9892,6 +9892,11 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     *e = encrypt;
                     buffer.clear();
                 }
+                // Cipher.init starts a new encryption/decryption operation.
+                // AAD belongs to that operation, not to the reusable Cipher
+                // object; stale authentication data must not leak into the
+                // next initialization.
+                pseudo_remove(vm, *h, P_CIPHER_AAD);
             }
             None
         }
@@ -13524,6 +13529,39 @@ mod crypto_tests {
 
         let stored = pseudo_get(&vm, ch, P_CIPHER_AAD).expect("stored aad");
         assert_eq!(array_bytes(&vm, stored, 0, None), b"aabbcc");
+    }
+
+    #[test]
+    fn cipher_init_resets_aad_state() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/GCM/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let V::Ref(ch) = cipher else {
+            panic!("cipher instance must be a ref");
+        };
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 12]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        let aad = byte_input(&mut vm, b"header-1");
+        assert!(cipher_call(&mut vm, "updateAAD", &[cipher, aad]).is_ok());
+        assert!(pseudo_get(&vm, ch, P_CIPHER_AAD).is_some());
+
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        assert!(
+            pseudo_get(&vm, ch, P_CIPHER_AAD).is_none(),
+            "reinitializing a cipher must start a fresh AAD transcript"
+        );
     }
 
     #[test]
