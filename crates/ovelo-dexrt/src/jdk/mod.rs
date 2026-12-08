@@ -3625,6 +3625,10 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
             )))
         }
+        "naturalOrder" | "reverseOrder" | "comparing" | "comparingInt" | "comparingLong"
+        | "comparingDouble" if class == "Ljava/util/Comparator;" => {
+            collect::comparator_static(vm, name, args).map(Some)
+        }
         "reversed" if class == "Ljava/util/Comparator;" => {
             // Wrap in the reversing mode: Ref-mode comparators dispatch
             // with the operands swapped.
@@ -3643,6 +3647,9 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 }
                 if let Some(f) = pseudo_get(vm, src, collect::P_CMP_KEYFN) {
                     pseudo_set(vm, ch, collect::P_CMP_KEYFN, f);
+                }
+                if let Some(kcmp) = pseudo_get(vm, src, collect::P_CMP_KEYCMP) {
+                    pseudo_set(vm, ch, collect::P_CMP_KEYCMP, kcmp);
                 }
                 if let Some(next) = args.get(1).copied() {
                     pseudo_set(vm, ch, collect::P_CMP_CHAIN, next);
