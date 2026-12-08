@@ -3989,16 +3989,42 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                     &format!("{owner}.{mname}"),
                 ));
             }
-            // Missing method → NoSuchMethodException: reflective
-            // serializer lookup branches on the throw.
-            if !mname.is_empty()
+            // Resolve the exact name+parameters before minting the
+            // mirror. `getDeclaredMethod` is declaring-class-only;
+            // `getMethod` additionally traverses the superclass and
+            // inherited-interface hierarchy. A dex class that merely has
+            // an unrelated overload must throw rather than hand back a
+            // mirror whose reflective properties describe nothing.
+            let params: Vec<String> = match args.get(2) {
+                Some(V::Ref(a)) => match vm.heap.get(*a) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|e| match e {
+                            V::Ref(ch) => class_desc_of(vm, *ch).unwrap_or_default(),
+                            _ => String::new(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let param_refs: Vec<&str> = params.iter().map(String::as_str).collect();
+            let exact = if name == "getDeclaredMethod" {
+                vm.find_method_by_sig(&owner, &mname, &param_refs)
+                    .ok()
+                    .flatten()
+            } else {
+                vm.type_index_of(&owner).and_then(|ci| {
+                    vm.find_method_in_hierarchy_sig(ci, &mname, &param_refs)
+                        .ok()
+                        .flatten()
+                })
+            };
+            if exact.is_none()
+                && !mname.is_empty()
                 && !mname.starts_with('<')
                 && vm.is_dex_class(&owner)
-                && !vm.has_method_named(&owner, &mname)
             {
-                if crate::dbg_flag("OVELO_REFDBG") {
-                    eprintln!("[refdbg] NoSuchMethod {owner}.{mname}");
-                }
                 let t = vm.throw_builtin(
                     "Ljava/lang/NoSuchMethodException;",
                     &format!("{owner}.{mname}"),
@@ -4013,35 +4039,6 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             );
             if let V::Ref(h) = hv {
                 pseudo_set(vm, h, P_COMPONENT, cv);
-                // Keep the exact dex method on singular lookups too —
-                // `getDeclaredMethods` mirrors already carry it, and
-                // members such as `isDefault` cannot be answered from
-                // just a name when overloads exist.
-                let params: Vec<String> = match args.get(2) {
-                    Some(V::Ref(a)) => match vm.heap.get(*a) {
-                        Some(Obj::Array { data, .. }) => data
-                            .iter()
-                            .map(|e| match e {
-                                V::Ref(ch) => class_desc_of(vm, *ch).unwrap_or_default(),
-                                _ => String::new(),
-                            })
-                            .collect(),
-                        _ => Vec::new(),
-                    },
-                    _ => Vec::new(),
-                };
-                let param_refs: Vec<&str> = params.iter().map(String::as_str).collect();
-                let exact = if name == "getDeclaredMethod" {
-                    vm.find_method_by_sig(&owner, &mname, &param_refs)
-                        .ok()
-                        .flatten()
-                } else {
-                    vm.type_index_of(&owner).and_then(|ci| {
-                        vm.find_method_on_chain_sig(ci, &mname, &param_refs)
-                            .ok()
-                            .flatten()
-                    })
-                };
                 if let Some(m) = exact {
                     pseudo_set(vm, h, P_METH, V::I64(m as i64));
                 }
@@ -7161,6 +7158,89 @@ mod strbuf_utf16_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("singular method mirror lost the default-method bit"),
         }
+    }
+
+    #[test]
+    fn getmethod_resolves_inherited_interface_default_exactly() {
+        use ovelo_dex::testdex::{class_flags, method_flags, M};
+
+        // A child interface that does not redeclare a parent default still
+        // reflects that method through Class.getMethod. The mirror must carry
+        // the parent's exact method index or isDefault degrades to false.
+        class_flags("Ltest/Parent;", 0x601);
+        class_flags("Ltest/Child;", 0x601);
+        method_flags("Ltest/Parent;", "reset", 0x1);
+        let reset = M {
+            name: "reset",
+            lits: &[],
+            ret: "V",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        };
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/Parent;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![reset],
+            },
+            C {
+                ext: false,
+                class: "Ltest/Child;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &["Ltest/Parent;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cls = class_obj(&mut vm, "Ltest/Child;".to_string());
+        let empty_params = arr(&mut vm, "Ljava/lang/Class;", vec![]);
+        let mname = jstr(&mut vm, "reset");
+        let mirror = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getMethod",
+            "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+            &[cls, mname, empty_params],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("inherited interface method unresolved"),
+        };
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "isDefault",
+            "()Z",
+            &[mirror],
+        ) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("inherited interface default was not exact"),
+        }
+
+        // getDeclaredMethod remains declaring-class-only and must throw for
+        // the child interface rather than returning a mirror with no exact
+        // dex method behind it.
+        let cls = class_obj(&mut vm, "Ltest/Child;".to_string());
+        let empty_params = arr(&mut vm, "Ljava/lang/Class;", vec![]);
+        let mname = jstr(&mut vm, "reset");
+        let declared = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getDeclaredMethod",
+            "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+            &[cls, mname, empty_params],
+        );
+        assert!(declared.is_err(), "undeclared child method must throw");
     }
 
 // Regression for the reflect.Array receiverless-static off-by-one:
