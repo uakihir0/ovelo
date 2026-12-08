@@ -726,6 +726,104 @@ impl ApkResources {
         read_entry(&self.bytes, e).ok()
     }
 
+    /// Minimal file-backed resource index for unit tests: one stored ZIP
+    /// entry plus a synthetic res-id mapping, without requiring a binary
+    /// `resources.arsc` fixture.
+    #[cfg(test)]
+    pub(crate) fn test_with_file(res_id: u32, path: &str, data: &[u8]) -> Self {
+        fn w16(out: &mut Vec<u8>, v: u16) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        fn w32(out: &mut Vec<u8>, v: u32) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        fn crc32(data: &[u8]) -> u32 {
+            let mut crc = !0u32;
+            for b in data {
+                crc ^= u32::from(*b);
+                for _ in 0..8 {
+                    crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+                }
+            }
+            !crc
+        }
+        let crc = crc32(data);
+        let name = path.as_bytes();
+        let mut bytes = Vec::new();
+        let local_off = bytes.len() as u32;
+        w32(&mut bytes, 0x0403_4b50);
+        w16(&mut bytes, 20);
+        w16(&mut bytes, 0x0800);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w32(&mut bytes, crc);
+        w32(&mut bytes, data.len() as u32);
+        w32(&mut bytes, data.len() as u32);
+        w16(&mut bytes, name.len() as u16);
+        w16(&mut bytes, 0);
+        bytes.extend_from_slice(name);
+        bytes.extend_from_slice(data);
+
+        let cd_off = bytes.len() as u32;
+        w32(&mut bytes, 0x0201_4b50);
+        w16(&mut bytes, 20);
+        w16(&mut bytes, 20);
+        w16(&mut bytes, 0x0800);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w32(&mut bytes, crc);
+        w32(&mut bytes, data.len() as u32);
+        w32(&mut bytes, data.len() as u32);
+        w16(&mut bytes, name.len() as u16);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w32(&mut bytes, 0);
+        w32(&mut bytes, local_off);
+        bytes.extend_from_slice(name);
+        let cd_size = bytes.len() as u32 - cd_off;
+
+        w32(&mut bytes, 0x0605_4b50);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 0);
+        w16(&mut bytes, 1);
+        w16(&mut bytes, 1);
+        w32(&mut bytes, cd_size);
+        w32(&mut bytes, cd_off);
+        w16(&mut bytes, 0);
+
+        let entry = CentralEntry {
+            name: path.to_string(),
+            method: 0,
+            crc32: crc,
+            compressed_size: data.len() as u64,
+            uncompressed_size: data.len() as u64,
+            local_header_offset: u64::from(local_off),
+            has_data_descriptor: false,
+            utf8_name: true,
+        };
+        let mut file_paths = HashMap::new();
+        file_paths.insert(res_id, path.to_string());
+        Self {
+            bytes,
+            entries: vec![entry],
+            layout_paths: HashMap::new(),
+            file_paths,
+            entry_names: HashMap::new(),
+            id_by_name: HashMap::new(),
+            type_names: HashMap::new(),
+            package_name: String::new(),
+            entry_values: HashMap::new(),
+            styles: HashMap::new(),
+            style_by_name: HashMap::new(),
+            plurals: HashMap::new(),
+            documents: RefCell::new(HashMap::new()),
+        }
+    }
+
     /// Parse a layout's binary XML into flat start-elements (depth-sorted).
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
