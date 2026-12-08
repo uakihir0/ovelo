@@ -2323,3 +2323,9 @@ masking is a transformation-method/typeface concern in the value view; the
 plaintext "p" render means applyHiddenStyle's mechanism (likely
 PasswordTransformationMethod or hidden font) doesn't execute/apply.
 Minor cosmetic leaf — the underlying protection logic itself works.
+
+### cont.759 — handoff note
+Mirror-generation machinery: dex_draw_gen_seen at guest.rs:1917-2031 —
+the title-duplicate investigation resumes here: check whether a replaced
+title view leaves its mirror drawing across a generation boundary. All
+other state through cont.758. Tests 384/384 green at handoff.
