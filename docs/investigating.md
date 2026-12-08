@@ -1244,3 +1244,23 @@ tree and the failure is sticky (layout_gen_done marked anyway).
 NEXT: probe post-marathon with MEASDBG/FRAMEDBG grepping the h48391
 subtree range — do passes touch it? Also verify P_ATTACHED on h48490
 root. Evidence log saved to docs/evidence/kp699-entry-tree-framenone.log.
+
+## cont.697 — CONSTRAINTLAYOUT IS NOT GENERALLY BROKEN + dump-timing flaw found
+
+Two corrections to cont.696's hypothesis space:
+1. Dex ConstraintLayout measure/layout WORKS in the group screen —
+   kp693 treedbg shows nav-header ConstraintLayout frame=(18,18,262,106)
+   with children correctly framed (142,0,244,14 etc). The entry failure
+   is circumstance-specific, not generic solver breakage.
+2. The kp699 dump may be TRANSIENT: the dump file was consumed the
+   moment the loop resumed post-marathon — possibly before any measure
+   pass covered the new tree. Frames=None at that instant proves
+   nothing about the steady state. The final kp699 state was never
+   captured (scheduled screenshot fired mid-marathon). NEW PROBE
+   METHODOLOGY: touch /tmp/ovelo-dump-now every 75s throughout the run
+   — a time series of tree dumps; the LAST dump before probe end is
+   the steady state. kp700 (also tests OVELO_NO_MEAS_MEMO=1) running
+   with this series. If the final dump still shows frame=None below
+   ConstraintLayout, the failure is real and steady-state; if frames
+   appear, the whole "broken entry" saga was measurement-of-a-transient
+   and the only real problem is the marathon's duration.
