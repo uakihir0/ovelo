@@ -1,0 +1,1 @@
+org.secuso.privacyfriendly2048 at 3bd86f6e584deb79dd85514237a03600cf159cf3 — tapping Start New Game navigates to game screen: 2048 title, Points/Record scoreboard, first tile (2) spawned. Grid horizontally collapsed (measure leaf) but game logic + navigation verified working

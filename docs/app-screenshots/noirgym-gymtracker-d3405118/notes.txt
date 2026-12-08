@@ -1,0 +1,1 @@
+com.noirgym.app at d3405118942cb8a66a527aa7cf92eb70a60d40bb — NOIR GYM fitness tracker — gradient stat cards (Today/Max weight 80kg/Total volume 2400kg), muscle group chips, bottom nav Home/Log/Progress/Profile — near pixel-perfect premium compose UI

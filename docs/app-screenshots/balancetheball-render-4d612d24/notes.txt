@@ -1,0 +1,1 @@
+balancetheball tilt game: instruction text, white ball, black target circle, Tap to reset footer all rendering. Accelerometer absent on macOS host is the inherent input leaf.

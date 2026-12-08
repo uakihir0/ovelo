@@ -1,0 +1,1 @@
+me.zakharenka.sudoku at 962c42912b3360f66b425b1923b122869a719ed7 — in-game puzzle: timer running, mistake counter x0. After tapping 5 in selected empty cell: digit placed RED (wrong entry per puzzle validation), mistake counter x1, all same-number cells highlighted gold, digit count 5:3->2. Full input->validate->render loop working.

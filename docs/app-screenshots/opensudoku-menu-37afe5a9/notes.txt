@@ -1,0 +1,1 @@
+org.moire.opensudoku at 37afe5a99fd453bc9de57ba125c9561984bd6ddd — OpenSudoku menu — preview puzzle card, Continue Game Puzzle #90 teal card, Play random puzzle, Browse Puzzles — near pixel-perfect material design

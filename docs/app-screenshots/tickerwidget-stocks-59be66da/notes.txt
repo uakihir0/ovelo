@@ -1,0 +1,1 @@
+tickerwidget stocks app: bottom nav (Watchlist/Trending/Widgets/Settings) + fetch timestamp render. Network stock tracker substantially working; top-of-screen text overlap (measure leaf) remains.

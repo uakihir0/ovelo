@@ -1,0 +1,1 @@
+org.moire.opensudoku at 90d462acc2a6e9f7375cb97a80a00b8239434762 — tapping Continue Game resumes persisted Puzzle #90: full grid with givens, running timer 00:19, Mistakes:2 counter with red wrong cells, cyan selected cell, full number pad with active digit highlight, pencil-mode toggle — essentially fully playable

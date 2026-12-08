@@ -1,0 +1,1 @@
+org.jpi59.ethicnotes at 1d8c298cadcf2c087a46ae7e026357fd059b7853 — note card tap opens full editor: title/body fields with persisted content, chars/words counter, share/lock/delete/save actions — fully interactive (after removing occluding SecurityAgent windows)

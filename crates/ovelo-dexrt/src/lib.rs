@@ -559,10 +559,23 @@ pub struct Vm {
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
     pub(crate) view_roots: Vec<u32>,
+    /// LayoutInflater Factory/Factory2 consulted per-node while an
+    /// inflate is in flight (appcompat substitutes its widgets and wires
+    /// VectorDrawableCompat through exactly this hook). Stacked around
+    /// `inflate_res` so nested inflates restore the outer factory.
+    pub(crate) inflate_factory: Option<V>,
     /// `SharedPreferences` are file-backed: every `getSharedPreferences`
     /// call for the same file must see the same map, so intern the host
     /// objects per file name.
     pub(crate) prefs_files: HashMap<String, u32>,
+    /// Parsed arsc packages behind a host ResourcesProvider handle —
+    /// `ResourcesProvider.loadFromTable` stores them here; resolution
+    /// itself stays static (loader registration is plumbing-only).
+    pub(crate) provider_tables: HashMap<u32, std::rc::Rc<Vec<ovelo_apk::arsc::ResourcePackage>>>,
+    /// Context handle → its LayoutInflater — AOSP interns the inflater
+    /// per context (system service), so a factory installed through one
+    /// `LayoutInflater.from(ctx)` must be visible on the next.
+    pub(crate) inflaters: HashMap<u32, u32>,
     /// SharedPreferences object handle → registered change listeners.
     pub(crate) pref_listeners: HashMap<u32, Vec<u32>>,
     /// Activity currently being dispatched — owns any content/decor
@@ -1617,7 +1630,10 @@ impl Vm {
             trace_from: std::env::var("OVELO_TRACE_FROM").ok(),
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
+            inflate_factory: None,
             prefs_files: HashMap::new(),
+            provider_tables: HashMap::new(),
+            inflaters: HashMap::new(),
             pref_listeners: HashMap::new(),
             cur_activity: 0,
             content_views: HashMap::new(),
@@ -13150,6 +13166,16 @@ impl Vm {
                 {
                     eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
                 }
+                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
+                    if self.dbg_field_name(f).contains(&flt) {
+                        eprintln!(
+                            "[ffdbg] sget {} = {:?} in {}",
+                            self.dbg_field_name(f),
+                            stored,
+                            self.describe_method(fr.loc.midx)
+                        );
+                    }
+                }
                 if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)
                 {
                     let fd = self.dexes[di].field(fl).map_err(E::Vm)?;
@@ -13217,6 +13243,28 @@ impl Vm {
                         self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
                     });
                 self.ensure_init(owner)?;
+                if self
+                    .trace_field
+                    .as_deref()
+                    .is_some_and(|t| self.describe_field(gi(fl)).contains(t))
+                {
+                    eprintln!(
+                        "[ftrace] sput {} <- {:?} in {}",
+                        self.describe_field(gi(fl)),
+                        r(0).ok(),
+                        self.describe_method(fr.loc.midx)
+                    );
+                }
+                if let Some(flt) = std::env::var("OVELO_FFDBG_FILTER").ok().filter(|v| !v.is_empty()) {
+                    if self.describe_field(gi(fl)).contains(&flt) {
+                        eprintln!(
+                            "[ffdbg] sput {} <- {:?} in {}",
+                            self.describe_field(gi(fl)),
+                            r(0).ok(),
+                            self.describe_method(fr.loc.midx)
+                        );
+                    }
+                }
                 self.classes
                     .entry(owner)
                     .or_default()

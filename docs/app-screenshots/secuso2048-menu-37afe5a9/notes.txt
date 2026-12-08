@@ -1,0 +1,1 @@
+org.secuso.privacyfriendly2048 at 37afe5a99fd453bc9de57ba125c9561984bd6ddd — 2048 menu — animated preview tiles with correct number styling, page dots, Start/Continue buttons

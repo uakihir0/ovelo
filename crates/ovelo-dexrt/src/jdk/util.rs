@@ -266,10 +266,16 @@ pub(crate) fn call(
                             items.push(V::Ref(wrapper_h));
                         }
                     }
+                    if crate::dbg_flag("OVELO_TIMERDBG") {
+                        eprintln!("[timerdbg] schedule delay={delay} period={period} wrapper={wrapper_h}");
+                    }
                     vm.enqueue_runnable_delayed(wrapper_h, false, delay);
                     Some(None)
                 }
                 "run" if class == "Ljava/util/TimerTask;" => {
+                    if crate::dbg_flag("OVELO_TIMERDBG") {
+                        eprintln!("[timerdbg] run fired");
+                    }
                     let this = match args.first().copied() {
                         Some(V::Ref(h)) => h,
                         _ => 0,

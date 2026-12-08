@@ -1,0 +1,4 @@
+tally real-click interaction: tapping the currency dropdown opened the
+bottom-sheet currency picker (search field + Popular list GBP/USD/EUR/JPY...
+with symbols, pixel-faithful). Second confirmation that WKWebView-overlay
+apps are natively interactive with real mouse input.

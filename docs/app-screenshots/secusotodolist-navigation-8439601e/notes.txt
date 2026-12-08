@@ -1,0 +1,1 @@
+org.secuso.privacyfriendlytodolist at 8439601e57ecbaa05acbceec015d704d59a7f303 — tapping Skip on onboarding dismisses to main screen: Search/New To-Do list header, No tasks available empty state, + FAB — onboarding navigation interactive

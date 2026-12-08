@@ -1,0 +1,1 @@
+org.fossify.calendar at 7af0cd9b4f9c5bcf54ef555a611b8ba167e28238 — tapping + FAB opens New Event form: Title/Location/Description fields, All-day checkbox, date/time rows, reminder row — full form rendering after interactive navigation
