@@ -2823,6 +2823,82 @@ fn boxed_call(
                     .unwrap_or(-1),
             )))
         }
+        // Character.codePointAt/codePointBefore(CharSequence, int) — the
+        // two-arg static overloads. compose's WordIterator reads every
+        // letter/digit/punctuation test through them; unimplemented they
+        // stubbed to 0, making isLetterOrDigit false everywhere, so word
+        // selection collapsed to a caret (long-press selected nothing —
+        // k9-sel20: every codePointAt returned I32(0) during the hold).
+        "codePointAt" | "codePointBefore" if class == "Ljava/lang/Character;" => {
+            let t = super::cs_text_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            let units: Vec<u16> = ovelo_dex::utf16_units(&t);
+            let n = units.len() as i32;
+            let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if name == "codePointAt" {
+                if idx < 0 || idx >= n {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {idx}, length {n}"),
+                    ));
+                }
+                let u = units[idx as usize];
+                let cp = if (0xD800..0xDC00).contains(&u)
+                    && units.get(idx as usize + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
+                {
+                    let l = units[idx as usize + 1] as u32;
+                    0x10000 + (((u as u32) - 0xD800) << 10) + (l - 0xDC00)
+                } else {
+                    u as u32
+                };
+                Some(Some(V::I32(cp as i32)))
+            } else {
+                if idx <= 0 || idx > n {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {idx}, length {n}"),
+                    ));
+                }
+                let u = units[idx as usize - 1];
+                let cp = if (0xDC00..0xE000).contains(&u)
+                    && idx >= 2
+                    && (0xD800..0xDC00).contains(&units[idx as usize - 2])
+                {
+                    let hh = units[idx as usize - 2] as u32;
+                    0x10000 + ((hh - 0xD800) << 10) + ((u as u32) - 0xDC00)
+                } else {
+                    u as u32
+                };
+                Some(Some(V::I32(cp as i32)))
+            }
+        }
+        // Character.getType(int) — general-category constants. Needed for
+        // compose's punctuation detection in word selection; approximate
+        // but category-correct for ASCII and common ranges.
+        "getType" if class == "Ljava/lang/Character;" => {
+            let cp = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+            let ty = match char::from_u32(cp) {
+                Some(c) if c.is_uppercase() => 1,        // UPPERCASE_LETTER
+                Some(c) if c.is_lowercase() => 2,        // LOWERCASE_LETTER
+                Some(c) if c.is_alphabetic() => 5,       // OTHER_LETTER
+                Some(c) if c.is_numeric() => 9,          // DECIMAL_DIGIT_NUMBER
+                Some(' ') => 12,                         // SPACE_SEPARATOR
+                Some(c) if c.is_control() => 15,         // CONTROL
+                Some(c) if c.is_whitespace() => 12,
+                Some('_') => 23,                         // CONNECTOR_PUNCTUATION
+                Some('-') | Some('\u{2010}') | Some('\u{2011}') | Some('\u{2012}')
+                | Some('\u{2013}') | Some('\u{2014}') => 20, // DASH_PUNCTUATION
+                Some('(') | Some('[') | Some('{') => 21, // START_PUNCTUATION
+                Some(')') | Some(']') | Some('}') => 22, // END_PUNCTUATION
+                Some(c) if c.is_ascii_punctuation() => 24, // OTHER_PUNCTUATION
+                Some('+') | Some('<') | Some('=') | Some('>') | Some('|') | Some('~')
+                | Some('^') | Some('`') => 25,           // MATH_SYMBOL-ish
+                Some('$') | Some('€') | Some('£') | Some('¥') => 26, // CURRENCY_SYMBOL
+                Some(_) => 24,                           // default: OTHER_PUNCTUATION
+                None => 0,                               // UNASSIGNED
+            };
+            let _ = ty;
+            Some(Some(V::I32(ty)))
+        }
         "isDigit"
         | "isLetter"
         | "isLetterOrDigit"
@@ -6960,6 +7036,62 @@ mod strbuf_utf16_tests {
             _ => panic!("toString failed"),
         }
     }
+    // Probe-exposed defect (k9-sel20): Character.codePointAt/codePointBefore
+    // (CharSequence, int) statics were unimplemented and stubbed to 0 — every
+    // letter/digit test in compose's WordIterator answered false, so
+    // long-press word selection collapsed to a caret instead of the word
+    // (TextRange(8,8) instead of TextRange(6,11) for "world").
+    #[test]
+    fn character_codepoint_statics_read_charsequence() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let s = crate::jdk::jstr(&mut vm, "hello world");
+        let at = call(
+            &mut vm,
+            "Ljava/lang/Character;",
+            "codePointAt",
+            "(Ljava/lang/CharSequence;I)I",
+            &[s, V::I32(8)],
+        );
+        assert!(
+            matches!(at, Ok(Some(Some(V::I32(114))))),
+            "codePointAt('hello world', 8) must be 'r' (114)"
+        );
+        let before = call(
+            &mut vm,
+            "Ljava/lang/Character;",
+            "codePointBefore",
+            "(Ljava/lang/CharSequence;I)I",
+            &[s, V::I32(8)],
+        );
+        assert!(
+            matches!(before, Ok(Some(Some(V::I32(111))))),
+            "codePointBefore('hello world', 8) must be 'o' (111)"
+        );
+        // getType: lowercase letter -> 2, digit -> 9, space -> 12.
+        for (cp, expect) in [(97i32, 2i32), (65, 1), (57, 9), (32, 12)] {
+            let g = call(
+                &mut vm,
+                "Ljava/lang/Character;",
+                "getType",
+                "(I)I",
+                &[V::I32(cp)],
+            );
+            assert!(
+                matches!(g, Ok(Some(Some(V::I32(v)))) if v == expect),
+                "getType mismatch"
+            );
+        }
+    }
+
 // Regression for the reflect.Array receiverless-static off-by-one:
     // getLength/get/set read args[1..] as if a receiver padded the front,
     // but dex invoke-static passes receiverless args — getLength always
