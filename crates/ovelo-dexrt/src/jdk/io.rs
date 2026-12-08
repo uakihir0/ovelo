@@ -9923,10 +9923,17 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             Some(byte_arr(vm, &iv))
         }
         "updateAAD" => {
-            // GCM additional authenticated data — tag verification fails
-            // without it, so it must feed into doFinal's Payload.
+            // GCM additional authenticated data — repeated updateAAD calls
+            // append one stream, and the offset/length overload selects a
+            // slice of the caller's array. Replacing prior AAD makes split
+            // feeds authenticate the wrong transcript.
             if let (Some(V::Ref(h)), Some(input)) = (args.first().copied(), args.get(1).copied()) {
-                let bytes = array_bytes(vm, input, 0, None);
+                let off = args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+                let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                let mut bytes = pseudo_get(vm, h, P_CIPHER_AAD)
+                    .map(|v| array_bytes(vm, v, 0, None))
+                    .unwrap_or_default();
+                bytes.extend_from_slice(&array_bytes(vm, input, off, len));
                 let arr = byte_arr(vm, &bytes);
                 pseudo_set(vm, h, P_CIPHER_AAD, arr);
             }
@@ -13467,6 +13474,58 @@ mod stream_forward_tests {
 
 #[cfg(test)]
 mod crypto_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn byte_input(vm: &mut Vm, bytes: &[u8]) -> V {
+        arr(
+            vm,
+            "B",
+            bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        )
+    }
+
+    #[test]
+    fn gcm_update_aad_appends_and_honors_offsets() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/GCM/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let V::Ref(ch) = cipher else {
+            panic!("cipher instance must be a ref");
+        };
+
+        let first = byte_input(&mut vm, b"xxaabbzz");
+        assert!(
+            cipher_call(
+                &mut vm,
+                "updateAAD",
+                &[cipher, first, V::I32(2), V::I32(4)],
+            )
+            .is_ok()
+        );
+        let second = byte_input(&mut vm, b"cc");
+        assert!(cipher_call(&mut vm, "updateAAD", &[cipher, second]).is_ok());
+
+        let stored = pseudo_get(&vm, ch, P_CIPHER_AAD).expect("stored aad");
+        assert_eq!(array_bytes(&vm, stored, 0, None), b"aabbcc");
+    }
+
     #[test]
     fn aes_cbc_roundtrip_pkcs7() {
         let key = vec![7u8; 32];
