@@ -2253,6 +2253,32 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             None
         }
     });
+    // `drawable.setColorFilter(color, MULTIPLY)` tinting — legacy apps
+    // recolor stock backgrounds this way (gmdice's pastel dice buttons).
+    // Android multiplies each channel: out = base*tint/255.
+    let bg_color = match (
+        bg_color,
+        pseudo_get(vm, h, P_BACKGROUND_DRAWABLE)
+            .and_then(|v| match v {
+                V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_DRAW_CFILTER),
+                _ => None,
+            })
+            .and_then(|v| match v {
+                V::I32(c) if c != 0 => Some(c as u32),
+                _ => None,
+            }),
+    ) {
+        (Some(base), Some(tint)) => {
+            let mul = |a: u32, b: u32| ((a * b) / 255) & 0xff;
+            let b32 = base as u32;
+            let out = (b32 & 0xff00_0000)
+                | (mul((b32 >> 16) & 0xff, (tint >> 16) & 0xff) << 16)
+                | (mul((b32 >> 8) & 0xff, (tint >> 8) & 0xff) << 8)
+                | mul(b32 & 0xff, tint & 0xff);
+            Some(out as i32)
+        }
+        (c, _) => c,
+    };
     let lp_obj = match pseudo_get(vm, h, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => Some(lp),
         _ => None,

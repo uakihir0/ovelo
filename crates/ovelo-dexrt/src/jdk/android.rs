@@ -19194,6 +19194,19 @@ fn graphics_call(
                     pseudo_set(vm, h, 0xFFFD_FE40u64, V::I32(vis));
                     Some(Some(V::I32((vis != old) as i32)))
                 }
+                "setColorFilter" => {
+                    // (int color, PorterDuff.Mode) carries the tint as
+                    // arg1; the (ColorFilter) overload stores the ref.
+                    // Resolution multiplies this against the base color.
+                    pseudo_set(vm, h, P_DRAW_CFILTER, args.get(1).copied().unwrap_or(V::I32(0)));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "clearColorFilter" => {
+                    pseudo_set(vm, h, P_DRAW_CFILTER, V::I32(0));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 _ => Some(None),
             }
         }
