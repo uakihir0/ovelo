@@ -1083,7 +1083,7 @@ pub(crate) fn call(
             }
             "eglGetError" => Some(V::I32(0x3000)), // EGL_SUCCESS
             "eglGetProcAddress" => Some(V::I32(0)),
-            "eglQuerySurface" | "eglQueryContext" | "eglQueryDisplay" => {
+            "eglQuerySurface" | "eglQueryDisplay" => {
                 // EGL_WIDTH/HEIGHT — guests reshape their projection
                 // from these; reporting 0 divides a matrix by zero and
                 // NaNs every vertex (Korgw `setSize(0,0)` -> ortho).

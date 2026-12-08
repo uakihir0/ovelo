@@ -24,7 +24,7 @@ fn bi_len(vm: &Vm, this: u32) -> i64 {
     // char against the guest's own string indices.
     pseudo_get(vm, this, P_DATA)
         .and_then(|v| sv(vm, v))
-        .map(|s| ovelo_dex::read::utf16_units(&s).len() as i64)
+        .map(|s| ovelo_dex::utf16_units(&s).len() as i64)
         .unwrap_or(0)
 }
 
@@ -567,17 +567,17 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(None)
         }
         "length" => Some(Some(
-            V::I32(ovelo_dex::read::utf16_units(&cs_text(vm, this)).len() as i32),
+            V::I32(ovelo_dex::utf16_units(&cs_text(vm, this)).len() as i32),
         )),
         "charAt" => {
             let t = cs_text(vm, this);
             let ix = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize;
             Some(Some(V::I32(
-                ovelo_dex::read::utf16_units(&t).get(ix).map(|u| *u as i32).unwrap_or(0),
+                ovelo_dex::utf16_units(&t).get(ix).map(|u| *u as i32).unwrap_or(0),
             )))
         }
         "subSequence" => {
-            let t: Vec<u16> = ovelo_dex::read::utf16_units(&cs_text(vm, this));
+            let t: Vec<u16> = ovelo_dex::utf16_units(&cs_text(vm, this));
             let (a, b) = (
                 args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as usize,
                 args.get(2)
@@ -732,7 +732,7 @@ fn getchars_call(vm: &mut Vm, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
-    let units: Vec<u16> = ovelo_dex::read::utf16_units(&cs_text(vm, this));
+    let units: Vec<u16> = ovelo_dex::utf16_units(&cs_text(vm, this));
     let start = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
     let end = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
     let dst_start = args.get(4).map(|v| i32v(*v)).unwrap_or(0);
@@ -1321,7 +1321,7 @@ fn bi_word_boundaries(vm: &Vm, this: u32) -> Vec<i64> {
     let mut first = true;
     for ch in text.chars() {
         let lead = units;
-        units += ovelo_dex::read::char_unit_len(ch) as i64;
+        units += ovelo_dex::char_unit_len(ch) as i64;
         let alnum = ch.is_alphanumeric();
         if !first && alnum != prev_alnum {
             out.push(lead);
@@ -1470,8 +1470,8 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         // inside a surrogate pair.
                         let mut w = Vec::new();
                         for ch in text.chars() {
-                            w.push(ovelo_dex::read::char_unit_len(ch) as i64);
-                            if ovelo_dex::read::char_unit_len(ch) == 2 {
+                            w.push(ovelo_dex::char_unit_len(ch) as i64);
+                            if ovelo_dex::char_unit_len(ch) == 2 {
                                 w.push(0);
                             }
                         }
@@ -1503,8 +1503,8 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     {
                         let mut u = 0i64;
                         for ch in text.chars() {
-                            widths.insert(u, ovelo_dex::read::char_unit_len(ch) as i64);
-                            u += ovelo_dex::read::char_unit_len(ch) as i64;
+                            widths.insert(u, ovelo_dex::char_unit_len(ch) as i64);
+                            u += ovelo_dex::char_unit_len(ch) as i64;
                         }
                     }
                     // find the lead-unit position preceding pos

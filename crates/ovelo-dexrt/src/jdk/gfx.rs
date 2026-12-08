@@ -2306,7 +2306,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
             // Paint.breakText counts UTF-16 units like every text API.
-            let mut len = ovelo_dex::read::utf16_units(&text).len() as i32;
+            let mut len = ovelo_dex::utf16_units(&text).len() as i32;
             // char[] overload: explicit count at args[3].
             if len == 0 {
                 if let Some(V::I32(c)) = args.get(3) {
@@ -2332,7 +2332,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // slices at the returned index and a split yields malformed
             // text. Units are UTF-16; a low surrogate at the boundary
             // means the pair started one unit earlier.
-            let total_units = ovelo_dex::read::utf16_units(&text).len();
+            let total_units = ovelo_dex::utf16_units(&text).len();
             if count > 0 && (count as usize) < total_units {
                 // measureForwards=false measures from the end: the span
                 // boundary sits at len-count, not count.
@@ -2344,13 +2344,13 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => true,
                 };
                 if forwards {
-                    let at_boundary = ovelo_dex::read::utf16_units(&text).get(count as usize).copied().unwrap_or(0);
+                    let at_boundary = ovelo_dex::utf16_units(&text).get(count as usize).copied().unwrap_or(0);
                     if (0xDC00..0xE000).contains(&at_boundary) {
                         count -= 1;
                     }
                 } else {
                     let start = total_units - count as usize;
-                    let at_start = ovelo_dex::read::utf16_units(&text).get(start as usize).copied().unwrap_or(0);
+                    let at_start = ovelo_dex::utf16_units(&text).get(start as usize).copied().unwrap_or(0);
                     if (0xDC00..0xE000).contains(&at_start) {
                         count -= 1;
                     }
@@ -2397,7 +2397,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 .last()
                 .copied()
                 .map(|o| o.max(0) as usize)
-                .unwrap_or_else(|| ovelo_dex::read::utf16_units(&text).len());
+                .unwrap_or_else(|| ovelo_dex::utf16_units(&text).len());
             let mut units = 0usize;
             let mut span = String::new();
             for ch in text.chars() {
@@ -2407,7 +2407,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 if units >= start {
                     span.push(ch);
                 }
-                units += ovelo_dex::read::char_unit_len(ch);
+                units += ovelo_dex::char_unit_len(ch);
             }
             let w = measure_text(&span, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
@@ -2438,7 +2438,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     _ => None,
                 })
                 .collect();
-            let total_units = ovelo_dex::read::utf16_units(&text).len();
+            let total_units = ovelo_dex::utf16_units(&text).len();
             // char[] overloads take (index,count); String/CharSequence
             // overloads take (start,end) — distinguishable by the text
             // argument's shape.
@@ -2472,11 +2472,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                             let w = measure_text(&ch.to_string(), size);
                             let u = (units - lo) as i32;
                             let _ = vm.aput(*mh, u, V::F32(w));
-                            if ovelo_dex::read::char_unit_len(ch) == 2 {
+                            if ovelo_dex::char_unit_len(ch) == 2 {
                                 let _ = vm.aput(*mh, u + 1, V::F32(0.0));
                             }
                         }
-                        units += ovelo_dex::read::char_unit_len(ch);
+                        units += ovelo_dex::char_unit_len(ch);
                     }
                 }
             }

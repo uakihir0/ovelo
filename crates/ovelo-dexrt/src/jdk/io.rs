@@ -570,7 +570,7 @@ pub(crate) fn call(
                             );
                         });
                 }
-                Some(ovelo_dex::read::utf16_units(&s))
+                Some(ovelo_dex::utf16_units(&s))
             } else if class == "Ljava/io/CharArrayReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
@@ -585,13 +585,13 @@ pub(crate) fn call(
                 stream_arg_path(vm, arg).and_then(|p| {
                     std::fs::read(fspath(vm, &p))
                         .ok()
-                        .map(|b| ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&b)))
+                        .map(|b| ovelo_dex::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class.ends_with("FileReader;") {
                 stream_arg_path(vm, arg).and_then(|p| {
                     std::fs::read(fspath(vm, &p))
                         .ok()
-                        .map(|b| ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&b)))
+                        .map(|b| ovelo_dex::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
@@ -617,7 +617,7 @@ pub(crate) fn call(
                                         );
                                     });
                             }
-                            Some(ovelo_dex::read::utf16_units(&s))
+                            Some(ovelo_dex::utf16_units(&s))
                         }
                         _ => None,
                     },
@@ -1431,7 +1431,7 @@ fn utf16_span(t: &str, lo: usize, hi: usize) -> String {
         if units >= lo {
             out.push(ch);
         }
-        units += ovelo_dex::read::char_unit_len(ch);
+        units += ovelo_dex::char_unit_len(ch);
     }
     out
 }
@@ -1470,7 +1470,7 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
         _ => {
             let t = v_to_s(vm, v);
             // write/append bounds are Java UTF-16 units.
-            let n = ovelo_dex::read::utf16_units(&t).len();
+            let n = ovelo_dex::utf16_units(&t).len();
             let lo = lo_v.map(|v| i64v(v).max(0) as usize).unwrap_or(0).min(n);
             let hi = if len_mode {
                 hi_v.map(|v| lo + i64v(v).max(0) as usize)
@@ -1786,7 +1786,7 @@ fn java_mutf8_decode(bytes: &[u8]) -> String {
     // as the dex decoder represents them — from_utf16_lossy destroyed
     // them to U+FFFD and DataOutputStream-serialized keys/protobuf data
     // came back corrupted.
-    ovelo_dex::read::utf16_units_to_string(&units)
+    ovelo_dex::utf16_units_to_string(&units)
 }
 
 /// Universal byte-array write to a stream that may be host-modeled or
@@ -1873,7 +1873,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     {
                         // write(String, off, len) indexes UTF-16 units —
                         // scalar counting truncated non-BMP text.
-                        let len = ovelo_dex::read::utf16_units(&text).len() as i32;
+                        let len = ovelo_dex::utf16_units(&text).len() as i32;
                         vm.invoke_no_host(
                             midx,
                             vec![V::Ref(this), V::Ref(text_h), V::I32(0), V::I32(len)],
@@ -2043,7 +2043,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
         let mut body: Vec<u8> = Vec::with_capacity(text.len() + 2);
     {
-        let units_v = ovelo_dex::read::utf16_units(&text);
+        let units_v = ovelo_dex::utf16_units(&text);
         for u in units_v.iter() {
                 let u = *u;
                 if u != 0 && u < 0x80 {
@@ -2933,7 +2933,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             let hi = args
                                 .get(3)
                                 .map(|v| lo + i64v(*v).max(0) as usize)
-                                .unwrap_or(ovelo_dex::read::utf16_units(&t).len());
+                                .unwrap_or(ovelo_dex::utf16_units(&t).len());
                             utf16_span(&t, lo, hi.max(lo))
                         }
                     },
@@ -2983,7 +2983,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 };
                 if name == "toCharArray" {
                     // char[] is UTF-16 units, not scalar values.
-                    let cs: Vec<V> = ovelo_dex::read::utf16_units(&t).into_iter().map(|u| V::I32(u as i32)).collect();
+                    let cs: Vec<V> = ovelo_dex::utf16_units(&t).into_iter().map(|u| V::I32(u as i32)).collect();
                     return Ok(Some(Some(arr(vm, "C", cs))));
                 }
                 return Ok(Some(Some(jstr(vm, &t))));
@@ -4446,10 +4446,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     let mut units = 0usize;
                     let mut idx = 0usize;
                     for c in text.chars() {
-                        if units + ovelo_dex::read::char_unit_len(c) > u {
+                        if units + ovelo_dex::char_unit_len(c) > u {
                             break;
                         }
-                        units += ovelo_dex::read::char_unit_len(c);
+                        units += ovelo_dex::char_unit_len(c);
                         idx += 1;
                     }
                     idx
@@ -4535,7 +4535,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if text.is_ascii() {
                         scalar as i32
                     } else {
-                        text.chars().take(scalar).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
+                        text.chars().take(scalar).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
                     }
                 }
                 _ => -1,
@@ -4553,10 +4553,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let mut units = 0usize;
                 let mut idx = 0usize;
                 for c in text.chars() {
-                    if units + ovelo_dex::read::char_unit_len(c) > u {
+                    if units + ovelo_dex::char_unit_len(c) > u {
                         break;
                     }
-                    units += ovelo_dex::read::char_unit_len(c);
+                    units += ovelo_dex::char_unit_len(c);
                     idx += 1;
                 }
                 idx
@@ -4569,7 +4569,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 lo as i32
             } else {
-                text.chars().take(lo).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
+                text.chars().take(lo).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -4577,7 +4577,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let v = if text.is_ascii() {
                 hi as i32
             } else {
-                text.chars().take(hi).map(|c| ovelo_dex::read::char_unit_len(c)).sum::<usize>() as i32
+                text.chars().take(hi).map(|c| ovelo_dex::char_unit_len(c)).sum::<usize>() as i32
             };
             Some(Some(V::I32(v)))
         }
@@ -5122,7 +5122,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 let clen = if t.is_ascii() {
                     t.len()
                 } else {
-                    ovelo_dex::read::utf16_units(&t).len()
+                    ovelo_dex::utf16_units(&t).len()
                 };
                 if width > clen {
                     let pad = width - clen;
@@ -7000,7 +7000,7 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
         };
         // Java CharBuffer storage is UTF-16. Supplementary scalars take
         // two units and must never be split by an output-buffer boundary.
-        let units: Vec<u16> = ovelo_dex::read::utf16_units(&text);
+        let units: Vec<u16> = ovelo_dex::utf16_units(&text);
         let mut wrote = units.len().min(cap);
         if wrote < units.len() && wrote > 0 && (0xD800..0xDC00).contains(&units[wrote - 1]) {
             wrote -= 1;
@@ -7022,7 +7022,7 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
             let mut used_units = 0usize;
             let mut used_bytes = 0usize;
             for ch in text.chars() {
-                let char_units = ovelo_dex::read::char_unit_len(ch);
+                let char_units = ovelo_dex::char_unit_len(ch);
                 if used_units + char_units > wrote {
                     break;
                 }
@@ -7051,7 +7051,7 @@ fn charset_decode(vm: &mut Vm, args: &[V]) -> V {
     pseudo_set(vm, in_h, P_BBUF_POS, V::I32((in_pos + consumed) as i32));
     let arr = vm.heap.alloc(Obj::Array {
         elem: "C".into(),
-        data: ovelo_dex::read::utf16_units(&text)
+        data: ovelo_dex::utf16_units(&text)
             .into_iter()
             .map(|u| V::I32(u as i32))
             .collect(),
@@ -9934,21 +9934,6 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             None
         }
-        "update" => {
-            // Buffered streaming: append input into the cipher buffer and
-            // answer an empty array (output arrives at doFinal).
-            if let (Some(V::Ref(h)), Some(input)) = (args.first().copied(), args.get(1).copied()) {
-                let bytes = array_bytes(vm, input, 0, None);
-                if let Some(Obj::Host {
-                    state: HostState::Cipher { buffer, .. },
-                    ..
-                }) = vm.heap.get_mut(h)
-                {
-                    buffer.extend_from_slice(&bytes);
-                }
-            }
-            Some(byte_arr(vm, &[]))
-        }
 "doFinal" => {
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(input) = args.get(1) {
@@ -11909,7 +11894,7 @@ fn xml_stream_ctor(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
     let Ok(bytes) = std::fs::read(fspath(vm, &path)) else {
         return Ok(None);
     };
-    let chars: Vec<u16> = ovelo_dex::read::utf16_units(&String::from_utf8_lossy(&bytes));
+    let chars: Vec<u16> = ovelo_dex::utf16_units(&String::from_utf8_lossy(&bytes));
     let state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
     let instance = match vm.heap.get(this) {
         Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),
@@ -14781,11 +14766,6 @@ mod sdf_tests {
         }
     }
 
-    // ByteBuffer.get(dst) with no length argument passed usize::MAX as
-    // the count, read_at's bounds check rejected it, and the copy loop
-    // never ran — bulk reads yielded zero-filled destination arrays
-    // (keepassdx hashed eight zero bytes instead of the password).
-    #[test]
     #[test]
     fn bytebuffer_tink_wire_assembly_roundtrip() {
         let c = ovelo_dex::testdex::C {
@@ -14823,6 +14803,11 @@ mod sdf_tests {
         assert_eq!(got[37], 125u8);
     }
 
+    // ByteBuffer.get(dst) with no length argument passed usize::MAX as
+    // the count, read_at's bounds check rejected it, and the copy loop
+    // never ran — bulk reads yielded zero-filled destination arrays
+    // (keepassdx hashed eight zero bytes instead of the password).
+    #[test]
     fn bytebuffer_bulk_get_copies_into_the_destination() {
         let c = ovelo_dex::testdex::C {
             ext: false,
@@ -15560,13 +15545,12 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             }
             None
         }
-        "getKey"
-        | "getCertificate"
+        "getCertificate"
         | "getEntry"
         | "getCertificateAlias"
         | "getCreationDate"
         | "getCertificateChain" => Some(V::Ref(0)),
-        "store" | "setKeyEntry" | "setCertificateEntry" | "deleteEntry" => None,
+        "store" | "setCertificateEntry" => None,
         _ => return Ok(None),
     }))
 }

@@ -1031,8 +1031,7 @@ pub(crate) fn call(
             // Pool policy configuration — the host executor has no
             // queue bounds, so rejection never triggers; the handler
             // only matters for saturation policy guests can't observe.
-            "setRejectedExecutionHandler" | "setThreadFactory" | "setCorePoolSize"
-            | "setMaximumPoolSize" | "setKeepAliveTime" | "allowCoreThreadTimeOut" => Some(None),
+            "setRejectedExecutionHandler" | "setThreadFactory" => Some(None),
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {
                     Some(Some(V::Ref(0)))
@@ -1580,8 +1579,8 @@ pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
     if a.is_ascii() && b.is_ascii() {
         return a.cmp(b) as i32;
     }
-    let x: Vec<u16> = ovelo_dex::read::utf16_units(&a);
-    let y: Vec<u16> = ovelo_dex::read::utf16_units(&b);
+    let x: Vec<u16> = ovelo_dex::utf16_units(&a);
+    let y: Vec<u16> = ovelo_dex::utf16_units(&b);
     x.cmp(&y) as i32
 }
 
@@ -4878,7 +4877,7 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 if let Some(hit) = memo.lock().unwrap().get(&h) {
                     return V::I32(*hit);
                 }
-                let hv = ovelo_dex::read::utf16_units(&t)
+                let hv = ovelo_dex::utf16_units(&t)
                     .iter()
                     .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(*c as i32));
                 let mut guard = memo.lock().unwrap();
@@ -4960,7 +4959,7 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
             let sa = s(vm, x);
             let sb = s(vm, y);
             match (sa, sb) {
-                (Some(pa), Some(pb)) => ovelo_dex::read::utf16_units(&pa).iter().cmp(ovelo_dex::read::utf16_units(&pb).iter()) as i32,
+                (Some(pa), Some(pb)) => ovelo_dex::utf16_units(&pa).iter().cmp(ovelo_dex::utf16_units(&pb).iter()) as i32,
                 _ => {
                     // Guest objects with a real `compareTo` (okio
                     // ByteString, HttpUrl, …) must order by it —

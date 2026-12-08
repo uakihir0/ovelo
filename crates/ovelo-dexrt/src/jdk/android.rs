@@ -9945,8 +9945,8 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 i32v(args[4]) as usize,
                 i32v(args[5]) as usize,
             );
-            let au: Vec<u16> = ovelo_dex::read::utf16_units(&a);
-            let bu: Vec<u16> = ovelo_dex::read::utf16_units(&b);
+            let au: Vec<u16> = ovelo_dex::utf16_units(&a);
+            let bu: Vec<u16> = ovelo_dex::utf16_units(&b);
             let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
                 && oo.checked_add(len).is_some_and(|e| e <= bu.len());
             let eq = in_range && au[to..to + len] == bu[oo..oo + len];
@@ -19246,11 +19246,6 @@ fn graphics_call(
                 "length" => {
                     let (x, y) = pointf_xy(vm, this);
                     Some(Some(V::F32((x * x + y * y).sqrt())))
-                }
-                "offset" => {
-                    let (x, y) = pointf_xy(vm, this);
-                    pointf_write(vm, this, x + flt32(args[1]), y + flt32(args[2]));
-                    Some(None)
                 }
                 "set" => {
                     if args.len() >= 3 {

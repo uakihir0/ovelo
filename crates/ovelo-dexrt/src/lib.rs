@@ -7667,7 +7667,7 @@ impl Vm {
                         return Ok(Some(V::I32(if s.is_ascii() {
                             s.len() as i32
                         } else {
-                            ovelo_dex::read::utf16_units(&s).len() as i32
+                            ovelo_dex::utf16_units(&s).len() as i32
                         })));
                     }
                 }
@@ -13404,12 +13404,6 @@ mod tests {
     }
 
     #[test]
-    // Failing-first regression for cont.520: android.text.format.DateFormat
-    // .format must pattern-format the instant. Pre-fix it fell through to
-    // stub_ret, which fabricates a contentless host shell typed by the
-    // return type — user-visible as "java/lang/CharSequence@hex" identity
-    // text in fossify voicerecorder's recording rows.
-    #[test]
     fn animator_end_task_defers_until_duration_elapsed() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -13455,6 +13449,11 @@ mod tests {
         );
     }
 
+    // Failing-first regression for cont.520: android.text.format.DateFormat
+    // .format must pattern-format the instant. Pre-fix it fell through to
+    // stub_ret, which fabricates a contentless host shell typed by the
+    // return type — user-visible as "java/lang/CharSequence@hex" identity
+    // text in fossify voicerecorder's recording rows.
     #[test]
     fn android_date_format_format_returns_patterned_text_not_shell() {
         let (bytes, _ix) = build(&[C {
@@ -13486,6 +13485,7 @@ mod tests {
         assert!(text.chars().all(|c| c.is_ascii_digit()), "yyyy must be digits, got {text:?}");
     }
 
+    #[test]
     fn view_setvisibility_bisect_with_dex_instance_receiver() {
         let (bytes, _ix) = build(&[
             C {
@@ -15961,6 +15961,7 @@ fn content_height_estimate_counts_text_leaves() {
     assert!(est > 0, "text-bearing child must yield positive estimate, got {est}");
 }
 
+#[test]
 fn text_height_floor_lifts_zero_measured_text_leaf() {
     let (bytes, _ix) = build(&[C {
         ext: false,

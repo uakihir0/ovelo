@@ -211,7 +211,7 @@ fn writer_write_units(vm: &mut Vm, h: u32, units: &[u16]) {
 }
 
 fn writer_write_str(vm: &mut Vm, h: u32, text: &str) {
-    let units: Vec<u16> = ovelo_dex::read::utf16_units(text);
+    let units: Vec<u16> = ovelo_dex::utf16_units(text);
     writer_write_units(vm, h, &units);
 }
 
@@ -234,7 +234,7 @@ fn escape_json_units(text: &str) -> Vec<u16> {
         }
     }
     out.push('"');
-    ovelo_dex::read::utf16_units(&out)
+    ovelo_dex::utf16_units(&out)
 }
 
 fn register_writer(vm: &mut Vm) {
@@ -577,7 +577,7 @@ fn byte_for_java(text: &str, start_byte: usize, start_java: i32, target: i32) ->
         if java == target {
             return Some(start_byte + off);
         }
-        java = java.checked_add(ovelo_dex::read::char_unit_len(ch) as i32)?;
+        java = java.checked_add(ovelo_dex::char_unit_len(ch) as i32)?;
         if java > target {
             return None;
         }
@@ -628,7 +628,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
         match ch {
             '"' => {
                 if escaped {
-                    units.extend(ovelo_dex::read::utf16_units(&text[start_byte + segment_start..start_byte + off]));
+                    units.extend(ovelo_dex::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 }
                 return Some(ScannedString {
                     end_java: java + 1,
@@ -640,9 +640,9 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
             }
             '\\' => {
                 escaped = true;
-                units.extend(ovelo_dex::read::utf16_units(&text[start_byte + segment_start..start_byte + off]));
+                units.extend(ovelo_dex::utf16_units(&text[start_byte + segment_start..start_byte + off]));
                 let (eoff, esc) = chars.next()?;
-                let mut used = 1 + ovelo_dex::read::char_unit_len(esc) as i32;
+                let mut used = 1 + ovelo_dex::char_unit_len(esc) as i32;
                 let mut next_byte = start_byte + eoff + esc.len_utf8();
                 match esc {
                     '"' => units.push(34),
@@ -657,7 +657,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
                         let mut value = 0u16;
                         for _ in 0..4 {
                             let (doff, digit) = chars.next()?;
-                            used += ovelo_dex::read::char_unit_len(digit) as i32;
+                            used += ovelo_dex::char_unit_len(digit) as i32;
                             next_byte = start_byte + doff + digit.len_utf8();
                             value = (value << 4) | digit.to_digit(16)? as u16;
                         }
@@ -670,7 +670,7 @@ fn scan_json_string(text: &str, start_byte: usize, start_java: i32) -> Option<Sc
             }
             // Java string positions are UTF-16 code units (matching
             // String.length/charAt) — a non-BMP scalar advances two units.
-            _ => java += ovelo_dex::read::char_unit_len(ch) as i32,
+            _ => java += ovelo_dex::char_unit_len(ch) as i32,
         }
     }
     None

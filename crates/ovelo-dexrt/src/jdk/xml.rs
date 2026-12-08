@@ -1265,9 +1265,9 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
                 let chars = arr(
                     vm,
                     "C",
-                    ovelo_dex::read::utf16_units(&text).into_iter().map(|c| V::I32(c as i32)).collect(),
+                    ovelo_dex::utf16_units(&text).into_iter().map(|c| V::I32(c as i32)).collect(),
                 );
-                let len = V::I32(ovelo_dex::read::utf16_units(&text).len() as i32);
+                let len = V::I32(ovelo_dex::utf16_units(&text).len() as i32);
                 vm.call_virtual_rt(handler, "characters", &[chars, V::I32(0), len])?;
             }
             TextXmlEvent::End(el) => {
