@@ -18680,3 +18680,33 @@ HitPathTracker / pointer-input node attach state across the typing-
 driven recomposition; specifically whether the post-typing composed
 field subtree is the SAME layout-node instance as pre-typing or a
 re-created subtree whose pointer-input nodes never attach.
+
+cont.705 — caret leaf: hit-dispatch degradation is global post-typing,
+not text-field-specific. Injection-synchronous dispatch confirmed:
+each touch injection spans its dex dispatch before returning (25-47
+trace lines between 'script touch' and 'touch returned' for healthy
+taps), so event processing is NOT starved/lagged at injection time.
+
+* Post-typing tap on the Back button (112,675): ZERO pointer dispatch
+  lines at all — the event goes nowhere (k9-back.log lines 327-330).
+* Post-typing tap on the Next button (330,675) after typing
+  test@example.com: no navigation, no detector machinery (k9-next2).
+* Post-typing mid-text taps: shallow dispatch only (12x
+  PointerInputModifierNode + 3x DragGestureNode, zero
+  SuspendingPointerInputModifierNodeImpl — healthy pre-typing field
+  taps show 36/6/3).
+* Visual: typed text + caret render correctly post-typing; layout
+  looks stable across pre/post; no overlays.
+
+Synthesis: drawing stays correct while hit-testing degrades — the
+hit-test path uses layout-node coordinates/structure that diverge
+from the drawn state after typing-driven recomposition. Consistent
+with the earlier caret-investigation finding that layout rebuilds
+only flush when a measure pass actually runs: if post-typing
+recomposition updates the draw tree without re-running measure/
+layout for the mutated subtree, hit-test walks stale or missing
+node positions. Next: probe LayoutNode measure/layout pass activity
+(measurePassDelegate / remeasure) across the typing window vs the
+pre-typing baseline, and check hit-test coordinate transforms
+post-typing vs the verified pre-typing chain (proxy = logical -
+(32,407); inner = proxy - (16,20)).
