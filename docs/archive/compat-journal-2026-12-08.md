@@ -18284,3 +18284,21 @@ selection part never happens — in compose the selection is formed by
 the TextFieldSelectionManager coroutine — check whether that coroutine
 is even started (methdbg on TextFieldSelectionManager/
 SelectionManager methods during the probe).
+
+### cont.635 — long-press delivery machinery verified: input script hold/holdms primitives inject down+up 1400ms apart; poll_long_press fires a synthetic touch after the 500ms timeout (driven by the CLI supervise loop); caret movement works in practice (cont.563) proving touch delivery to compose text fields is functional
+Therefore the selection leaf is EXACTLY the compose gesture detector's
+delay()-based timeout: compose detects long-press inside its own
+coroutine via delay — the detector coroutine must suspend on delay and
+resume after the timeout. The pump chain being verified-correct
+(cont.634) means the failure is one of: (a) the detector coroutine
+never starts (compose input pipeline doesn't create it — the pointer
+input handler coroutine itself may never launch because ITS
+suspension shape isn't tracked), (b) it suspends but the suspension
+isn't registered as a coroutine_sleeper (the delay implementation in
+kotlinx for this build uses a different mechanism than the tracked
+paths — e.g. the Delay interface resolution or the
+DefaultExecutor/event-loop path), (c) it resumes but the state read
+is wrong. PROBE (once gates free the window): OVELO_DRAINDBG +
+methdbg on delay/suspend shapes during hold reproduction — count
+coroutine_sleepers entries appearing during a long-press; zero means
+(a)/(b), nonzero means (c).
