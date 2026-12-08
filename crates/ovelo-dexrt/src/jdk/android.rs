@@ -1812,7 +1812,40 @@ pub(crate) fn call(
     }
     // Runtime resource-loader plumbing — ovelo's resources resolve
     // statically, so loader/provider registration has no observable
-    // effect; loadFromTable answering null means "no table here".
+    // effect. loadFromTable must still answer truthfully: parse the
+    // descriptor bytes into a real table-carrying provider when they
+    // are valid (callers NPE on void where a null/object is legal —
+    // myexpenses onCreate died exactly there), null when they are not.
+    if class == "Landroid/content/res/loader/ResourcesProvider;" && name == "loadFromTable" {
+        let bytes = match args.get(1).copied() {
+            Some(V::Ref(fd)) if fd != 0 => match vm.heap.get(fd) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) => b[*pos..].to_vec(),
+                Some(Obj::Host {
+                    state: HostState::Path(p),
+                    ..
+                }) => std::fs::read(p).unwrap_or_default(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let parsed = (!bytes.is_empty())
+            .then(|| ovelo_apk::arsc::parse_arsc(&bytes))
+            .and_then(|r| r.ok());
+        return Ok(Some(Some(match parsed {
+            Some(table) => {
+                let out = host(vm, class, HostState::Empty);
+                if let V::Ref(ph) = out {
+                    pseudo_set(vm, ph, P_DATA, V::I32(1));
+                    vm.provider_tables.insert(ph, std::rc::Rc::new(table));
+                }
+                out
+            }
+            None => V::Ref(0),
+        })));
+    }
     if class.starts_with("Landroid/content/res/loader/")
         || name == "addLoaders" && class == "Landroid/content/res/Resources;"
     {

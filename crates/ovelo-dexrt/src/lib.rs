@@ -568,6 +568,10 @@ pub struct Vm {
     /// call for the same file must see the same map, so intern the host
     /// objects per file name.
     pub(crate) prefs_files: HashMap<String, u32>,
+    /// Parsed arsc packages behind a host ResourcesProvider handle —
+    /// `ResourcesProvider.loadFromTable` stores them here; resolution
+    /// itself stays static (loader registration is plumbing-only).
+    pub(crate) provider_tables: HashMap<u32, std::rc::Rc<Vec<ovelo_apk::arsc::ResourcePackage>>>,
     /// Context handle → its LayoutInflater — AOSP interns the inflater
     /// per context (system service), so a factory installed through one
     /// `LayoutInflater.from(ctx)` must be visible on the next.
@@ -1628,6 +1632,7 @@ impl Vm {
             view_roots: Vec::new(),
             inflate_factory: None,
             prefs_files: HashMap::new(),
+            provider_tables: HashMap::new(),
             inflaters: HashMap::new(),
             pref_listeners: HashMap::new(),
             cur_activity: 0,
