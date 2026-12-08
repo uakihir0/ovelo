@@ -2471,3 +2471,18 @@ attribute which handle gets EXACTLY-64 (ctl vs appbar vs content), then
 trace why the measure driver produces 64 — the lp-aware driver height
 computation for wrap_content appbar + match_parent ctl is the audit site
 (view.rs 11919 region and the driver itself in guest.rs/cli main.rs).
+
+### cont.773 — CTL spec pairing decisive (kp761)
+CTL receives width EXACTLY-360 with heights: UNSPECIFIED x10 (correct
+wrap-resolution pass!), EXACTLY 136/141/64. The host is NOT starving it —
+UNSPEC offers dominate. LEAF NARROWS TO: what height the CTL measures
+ITSELF under UNSPEC — if small, the dex natural-height logic diverges
+(the expanded-title space is not added — CollapsingTextHelper text height
+computation depends on typeface/font metrics the host may zero out!). If
+large, the appbar's final EXACTLY-64 pass is the divergence. FONT METRICS
+IS THE PRIME SUSPECT: CTL height = toolbar + expanded title height, and
+expanded title height comes from text measurement — host font metrics
+returning ~0 collapses the expansion exactly as observed. This also
+explains TIL collapse on the unlock screen — same root family. NEXT:
+check what the host returns for Paint.getTextBounds/FontMetrics used by
+CollapsingTextHelper — likely zeros.
