@@ -881,3 +881,23 @@ inflation throughput — every experiment costs ~10 minutes wall.
 Pragmatic adaptation: probes should use 900s+ timeouts and expect only
 one experiment per probe; batch instrumentation (EXDBG+BUILTINDBG+
 screenshots) into single runs.
+
+## cont.681 — MEASURE STORM FOUND: the perf root is self-starvation, debounce shipped
+
+kp689 MEASDBG census (~10min unlock-phase): 118129 measure invocations,
+1737 full layout passes (~3/sec sustained!), 64811 measured-dim reads.
+Cross-checked with GENDBG (bumps rare) — passes are not driven by host
+gen logic but by CONTINUOUS mutation during parse: progress updates
+bump view_gen many times/sec, each triggering a whole-tree interpreter
+measure pass (300ms+ each), which starves the very inflation/parse work
+being measured — a self-reinforcing stall explaining minutes-long
+unlock-screen inflation. FIX SHIPPED (ovelo-cli main.rs): mutation-storm
+debounce — layout passes now require gen quiet for 120ms OR force after
+1s of continuous storming; interactive latency unaffected (settled UI
+passes run immediately), storm-phase passes drop from back-to-back to
+~1/sec. Verification probe kp690 running: success criteria — unlock
+screen completes inflation in seconds-to-tens-of-seconds not minutes,
+script reaches entry within the 700s window with time to spare.
+NOTE: layout_gen_done update path audited — do_layout is hardcoded
+true so the gen always marks when passes complete; the storm was never
+a gate bug, it is genuine continuous-mutation pressure.
