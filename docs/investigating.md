@@ -2574,3 +2574,22 @@ use waitidle ONCE for boot sync, then plain fixed-time events (they
 fire regardless of frame churn). kpscript10 embodies this. This likely
 explains a share of historical probe flakiness attributed to "boot
 variance".
+
+## cont.742 — j$.time leaf re-narrowed: parse loop COMPLETES, failure is post-loop
+
+Tracer arg-capture analysis (wikipedia, LocalDateTime parse of
+'2026-12-01T12:05:00'): the parse loop runs to completion — printer-
+parsers consume positions 16, 17 through end-of-string 19, seconds value
+commits correctly (I64(0) for '00'). In one boot census 84 parses reach
+the final value-commit while only 8 ParseExceptions throw — success and
+failure interleave on the SAME input text. The exception message "index
+0" is misdirection: java.time reports errorIndex 0 when parseUnresolved
+returns null with errorIndex unset — i.e. the composite parser's final
+result is negative despite sub-parsers running. Reads as: state-dependent
+post-loop or composite-result computation defect (per-parse context
+object state, or long-register handling in the composite return path).
+CAVEAT for future analysis: the tracer prints long arguments as TWO
+register entries (I64 then its pair register as a separate I32-looking
+entry) — positional args after longs are misaligned in the display.
+Builder construction verified CORRECT (appendValue year width 4/10,
+literal '-'=45, month width 2 — exact ISO shape).
