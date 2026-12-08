@@ -5463,22 +5463,12 @@ pub(crate) fn call(
                     let owner = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
                     pseudo_set(vm, ch, P_WIN_OWNER, owner);
                     pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(ch));
-                    // Full-window frame: compose PopupLayout positions
-                    // and sizes its content internally from the params.
-                    let (ww, wh) = vm.window_size;
-                    let spec_w = 0x8000_0000u32 as i32 | ww;
-                    let spec_h = 0x8000_0000u32 as i32 | wh;
-                    let _ = vm.call_virtual(ch, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
-                    let mw = pint(vm, ch, P_MEAS_W) & 0x00ff_ffff;
-                    let mh = pint(vm, ch, P_MEAS_H) & 0x00ff_ffff;
-                    let w = if mw > 0 { mw.min(ww) } else { ww };
-                    let h = if mh > 0 { mh.min(wh) } else { wh };
-                    let _ = vm.call_virtual(
-                        ch,
-                        "layout",
-                        &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
-                    );
-                    frame_set(vm, ch, 0, 0, w, h);
+                    // AOSP WindowManager.addView only attaches — the
+                    // measure/layout pass runs in the next traversal.
+                    // Measuring synchronously here is re-entrant: addView
+                    // is called from inside composition, and dex measure
+                    // code must not run mid-compose. The frame pump picks
+                    // the root up and measures it on the next pass.
                     if crate::dbg_flag("OVELO_VTDBG") {
                         eprintln!("[vtdbg] wm.addView h{ch} {} owner={owner:?}", vm.dbg_class_of(ch));
                     }
