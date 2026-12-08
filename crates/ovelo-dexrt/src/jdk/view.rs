@@ -483,6 +483,8 @@ const P_SECPROGRESS: u32 = u32::MAX - 5080;
 const P_THUMB: u32 = u32::MAX - 5081;
 const P_THUMBOFF: u32 = u32::MAX - 5082;
 const P_OVERLAY: u32 = u32::MAX - 5083;
+const P_THRESHOLD: u32 = u32::MAX - 5084;
+const P_DROPANCHOR: u32 = u32::MAX - 5085;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 pub(crate) const P_ALPHA: u32 = u32::MAX - 5037;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -8612,6 +8614,30 @@ pub(crate) fn call(
         "getThumbOffset" => Some(Some(
             pseudo_get(vm, this, P_THUMBOFF).unwrap_or(V::I32(0)),
         )),
+        "getThreshold" => Some(Some(
+            pseudo_get(vm, this, P_THRESHOLD).unwrap_or(V::I32(2)),
+        )),
+        "setThreshold" => {
+            pseudo_set(
+                vm,
+                this,
+                P_THRESHOLD,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
+        "getDropDownAnchor" => Some(Some(
+            pseudo_get(vm, this, P_DROPANCHOR).unwrap_or(V::I32(0)),
+        )),
+        "setDropDownAnchor" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DROPANCHOR,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+            );
+            Some(None)
+        }
         "getOverlay" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
             let ov = match pseudo_get(vm, this, P_OVERLAY) {
                 Some(v) => v,
