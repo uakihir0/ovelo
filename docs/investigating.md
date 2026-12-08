@@ -1812,3 +1812,23 @@ NEXT WINDOW — concrete steps:
    dependency of that path in ovelo statically.
 3. Then the rest of the queue: white bars, title overlap, [icon] span,
    unlock TIL collapse, AlertDialog NPE, kp239/248, tests 332+.
+
+## cont.732 — GROUND TRUTH: username is PLAINTEXT 'u' in nested1.kdbx
+
+pykeepass parse of nested1.kdbx (outside ovelo): NestedEntry has
+username='u' password='p' url=None notes=''. XML structure:
+`<Value>u</Value>` plaintext for UserName; `<Value Protected="True">p</Value>`
+for Password; Title plaintext. CRITICAL CONCLUSION: username needs NO
+crypto — it is a plain XML text node with the exact same String/Key/Value
+structure as Title, which DOES populate. The leaf is therefore in the
+binding/conversion chain (entry → EntryInfo → template field assignment),
+NOT the kdbx parse of the XML nodes themselves and NOT the protected-value
+cipher for username. Strong suspect: KeePassDX converts entries to
+EntryInfo objects through Kotlin property/reflection copying — a
+reflection-interop defect would zero exactly the credential fields while
+computed values (Modified timestamp, Expires-Never) still render because
+they bind through direct getters.
+NEXT: EXDBG probe on the binding chain — filter
+`EntryInfo,setUsername,getUsername,TemplateView,bind,assignField` — needs
+a boot reaching the entry screen; use kpscript5 + timeout 620 and verify
+the entry screen via capture before trusting negative evidence.
