@@ -3076,7 +3076,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         if interop_zero {
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
+        // EXPERIMENT: children of platform (non-dex) containers are
+        // measured by the parent's own host measure pass — re-driving
+        // them here as roots stomps the correct child measurement with
+        // an EXACTLY full-extent spec (fossify vr: TabLayout 48 -> 576).
+        let platform_child_skip = std::env::var_os("OVELO_NO_PLATFORM_CHILD_REDRIVE").is_some()
+            && !parent_is_dex
+            && depth != 0
+            && info.parent != 0;
+        if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);

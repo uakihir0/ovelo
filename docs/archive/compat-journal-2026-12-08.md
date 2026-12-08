@@ -17598,3 +17598,227 @@ layout NEEDS the footer to exist); (b) check whether the footer view
 inflates at all — if it fails to inflate, THAT is the leaf (inflation
 leaf, not measure!); (c) the AT_MOST-zero spec is a separate real
 defect worth a failing-first test regardless.
+
+### cont.607 — the collapse mechanism fully decoded: inflated measurement drives misplacement (not vice versa)
+The "footer" anchor 0x7f0901d9 IS the TabLayout itself (h2408) with
+rule layout_alignParentBottom — it exists as a sibling and its rule is
+readable. Yet it lands at 0,0: the (None, Some(trail)) arm computes
+top = trail - size = 576 - 576 = 0 BECAUSE its measured height is
+already inflated to 576. With a correct 48 height it would place at
+(528, 576) correctly. THE INFLATED MEASUREMENT IS THE PRIME DEFECT —
+positions are downstream. The inflation is the EXACTLY-spec forcing
+captured in cont.606 (`48 -> 576 spec 0x40000240`): SOMEONE calls
+measure() on these children with EXACTLY full-height specs. Candidates
+in order: (a) the re-measure block in relative_layout_fallback — note
+it uses `EXACTLY | rw` for the UNCHANGED axis too, so any trigger
+bakes both axes — but it only fires when resolved != measured, so it
+can't be the first cause; (b) the host measure_child spec computation
+for match_parent-height children — correct per AOSP but only for
+match_parent — CHECK whether the TabLayout lp height is being READ as
+match_parent (-1) when it should be wrap_content (-2) — a sign
+confusion in lp_dim/lp_px reading would produce EXACTLY-full specs on
+first measure and explains EVERYTHING (inflation at first measure, no
+chicken-and-egg); (c) generic group_measure_fallback measuring all
+children EXACTLY regardless of lp. NEXT probe (designed): instrument
+the measure entry for classes TabLayout/CircularProgress printing the
+lp height value read + the incoming spec — one probe decides which of
+(a)/(b)/(c). NOTE the lp field read path: lp_dim reads lp width/height
+fields — R8 field-name keys canon issue possible — if the lp fields
+never materialize, unwrap_or(-2) defaults to WRAP (safe direction) so
+(b) would need a wrong positive or -1 value specifically.
+
+### cont.608 — experimental wrap_spec fix (no visual change) + narrowed hypothesis space
+EXPERIMENT: relative_layout_fallback re-measure no longer EXACTLY-forces
+wrap_content axes (committed — more AOSP-faithful regardless). Result:
+no visual change — the re-measure path is NOT the inflation source (or
+not the only one). measure-err count zero across boot (first error would
+print at n=0) — dex measure does NOT error for these classes. Remaining
+hypotheses: (a) dex measure never gets invoked for them — the preseeded
+raw-spec values then stick (THE preseed mechanism confirmed in the
+measure arm: host preseeds P_MEAS_W/H with the spec offer before dex
+measure) — CHECK has_dex_virtual resolution for TabLayout/cm2 classes
+specifically: extend the measdbg skipcheck print beyond ViewPager-
+containing classes or add a one-off print in the measure arm; (b) dex
+measure runs but computes spec-offer height itself (dex logic reading
+MeasureSpec.getSize and using it directly — fossify/material internals).
+NOTE the AT_MOST-zero spec (`48 -> 0`) is a separate live defect —
+children measured with AT_MOST 0 get crushed — visible in the same
+evidence set, likely the measureChildWithMargins used-space accounting
+subtracting the full height for later siblings.
+
+### cont.609 — measure instability quantified: dex measure runs (has_dex=true, zero errors) but heights flap between 0 and full — never content-correct
+Final-pass measurements (/tmp/vr-all.log): TabLayout 360x576 (inflated),
+MyViewPager 360x0 (crushed!), RecorderFragment 360x0, cm2 120x576. The
+same classes oscillate between zero and full-height across passes —
+measure never converges. Since dex measure runs without errors, the
+instability is endogenous: containers measure children mid-pass,
+children flap, parents recompute — circular measure dependency never
+settles (the exact pathology OVELO_MEAS_SECOND_PASS was built to test —
+cont-era comment in guest.rs: "circular-measure-ordering convergence
+pass: dex layout math reads child dimensions mid-pass before they are
+final, collapsing rows"). NEXT CONCRETE EXPERIMENT (cheap, designed,
+not yet run): boot vr with OVELO_MEAS_SECOND_PASS=1 and compare the
+capture — if the convergence pass stabilizes heights, the leaf is
+measure-ordering convergence and the fix is making the second pass
+targeted/cheap rather than fixing individual measures. Also worth
+testing in the same run: whether memo/spec-cache key confusion
+contributes (spec cache keyed by spec pair — the AT_MOST-0 specs from
+the used-space accounting may poison later legitimate passes). Both
+experiments need only env vars + capture comparison — no new code.
+
+### cont.610 — experiment results: OVELO_MEAS_SECOND_PASS no change (pixel-identical capture) — convergence-pass hypothesis excluded
+The second-pass convergence experiment produced a pixel-identical
+capture (3997 lavender / 79 black — same as baseline) — measure-ordering
+convergence is NOT sufficient, or the pass doesn't reach the failing
+subtree. Combined with cont.608 (re-measure EXACTLY-forcing excluded),
+the narrowed hypothesis space: (a) dex measure logic itself computes
+wrong heights because the leaf text/content measurement primitives it
+depends on return garbage (text measurement is a documented fragile
+area — the text_height_floor error-path fixups exist precisely because
+text measuring breaks dex onMeasure chains — but here nothing THROWS,
+it may instead return plausible-but-wrong values that don't error);
+(b) the AT_MOST-0/zero-crush specs and the EXACTLY-inflation are two
+ends of the same flap and BOTH are symptoms of one upstream wrong-value
+source. NEXT: trace what a72/cm2 dex measure actually READS — method
+trace inside onMeasure receiver-scoped per-boot (the machinery exists —
+methdbg with per-boot handle) — specifically which child measure reads
+or MeasureSpec calls it makes and what values come back. That is one
+probe with the existing instrumentation, carefully receiver-filtered.
+
+### cont.611 — third experiment excluded: platform-child re-drive exclusion (OVELO_NO_PLATFORM_CHILD_REDRIVE) pixel-identical
+Even with children of platform containers excluded from the host root
+re-drive, the capture is pixel-identical — either the re-drive isn't
+the active stomper or needs_layout never gates it in anyway. THREE
+mechanism-level experiments now excluded (re-measure EXACTLY, second
+pass, platform-child redrive). REMAINING strongest lead: measure_passes
+host instrumentation — instrument WHO calls measure with EXACTLY full
+specs on the inflated classes directly (print caller context in the
+measure arm when class matches and spec is EXACTLY with large offer —
+the call sites are few: guest drive, relLayout re-measure, measureChild,
+dex-side calls). One probe with a caller-tagged print discriminates
+exhaustively. Alternatively the dex measure itself inflates — verify by
+reading what meash the TabLayout has IMMEDIATELY after its dex measure
+returns (pre-clamp) vs the spec — the skipcheck print already carries
+meash — compare first-pass values: if the FIRST measurement of a boot
+is already inflated before any re-measure could run, the inflation is
+endogenous to dex measure and all host-side suspects are excluded.
+
+### cont.612 — DECISIVE: the inflation is endogenous to dex measure — TabLayout under CORRECT AT_MOST-576 spec returns 576; all host machinery exonerated
+`builtin measure h2408 onMeasure=true meas=360x576 spec=40000168/80000240`:
+the TabLayout receives the CORRECT AT_MOST-576 spec, dex onMeasure runs
+to completion (onMeasure=true, no error), yet stores the full 576 instead
+of content height ~48. EVERY host-side mechanism is now exonerated by
+direct evidence (spec computation correct, clamp correct for inputs,
+re-measure irrelevant, re-drive irrelevant, convergence irrelevant).
+THE LEAF IS INSIDE THE DEX MEASURE MATH: it computes height from child
+measurements / text metrics — the primitives it reads must be returning
+wrong-but-non-erroring values (hypothesis (a) of cont.610 confirmed).
+For TabLayout specifically the height derives from tab content — TEXT
+measurement (Paint.getTextBounds / FontMetrics / Layout heights). The
+fossify text-measurement path is a documented fragile area (the
+text_height_floor fixups exist because dex measure chains break on
+text/span calls). NEXT concrete step — now finally a unit-testable
+target: measure what Paint/FontMetrics/getTextBounds return for a
+typical string in dexrt and compare against correct Android values —
+if font metrics are inflated/zero/mirrored, fix the primitive and the
+whole cascade heals. A failing-first dexrt test: measure text height
+of a single-line string — assert it approximates font size (e.g. 14-20px
+for 14sp), not 0 or huge. This also explains why K-9 and other apps
+render CORRECTLY: they may measure text through different primitives
+or their layouts don't depend on text-height-driven container math the
+way TabLayout/fossify content does.
+
+### cont.613 — THE LEAF, FINAL: TabLayout dex measure completes without EVER calling setMeasuredDimension — the preseeded full-height spec value sticks
+grep evidence: zero `setMeasured h2408` lines across entire boots, while
+onMeasure=true (returns without error) and the result is exactly the
+preseed 360x576. In AOSP, measure chains bottom out at View.onMeasure
+which calls setMeasuredDimension(getDefaultSize(...)) — and even custom
+layouts that override onMeasure MUST call setMeasuredDimension or the
+framework throws. Here the chain silently completes without it.
+MECHANISM: the host preseeds P_MEAS_W/H from the raw spec BEFORE dex
+measure; when the dex chain never invokes setMeasuredDimension (either
+because a super.onMeasure resolution to a platform/host class is a no-op
+missing the default-size logic, or because an internal divergence exits
+the chain early-but-cleanly), the preseed — the full AT_MOST offer —
+becomes the measured dim. Explains EVERYTHING observed: correct specs
+in, inflated dims out, no errors, positions collapsing downstream,
+oscillation (some passes DO reach setMeasuredDimension e.g. the pager
+h2382 0x168x0x240 — itself inflated but at least calling it).
+FIX DIRECTION (concrete): implement the View.onMeasure default in the
+host measure path — when a dex measure completes without any
+setMeasuredDimension call (track per-measure-entry depth), apply
+getDefaultSize semantics: AT_MOST/EXACTLY -> the spec size... WAIT —
+that IS the full offer for AT_MOST — hmm — AOSP getDefaultSize for
+AT_MOST also returns the spec size! The correct heights must come from
+the dex math itself. SO the real fix: find WHY the dex chain never
+calls it — likely the chain diverges inside (e.g. HorizontalScrollView
+superchain resolution, or an early-return because a child measure loop
+reads zero/garbage and skips). TRACE NEXT: receiver-scoped invocation
+trace inside the TabLayout measure (the cont.610-designed probe, now
+with exact target) — which methods it calls in-order and where the
+chain stops before setMeasuredDimension. The setMeasured tracing is
+already in place — the missing piece is an invocation-order trace of
+the measure-pass interior.
+
+### cont.614 — mechanism refined: host View.onMeasure leaf fills full offer via pseudo_set DIRECTLY (bypassing the setMeasuredDimension trace) — explains zero setMeasured lines without any divergence
+The host leaf for View.onMeasure (view.rs:7704) exists and correctly
+implements AOSP semantics — but writes P_MEAS_W/H by direct pseudo_set,
+never through the setMeasuredDimension arm — so the zero-setMeasured
+evidence is NOT proof of divergence after all (tracer artifact again).
+Revised mechanism: the dex chain bottoms out at this host leaf which
+fills the FULL AT_MOST offer (correct for a plain View) — but for
+TabLayout that means the dex measure's own content math either never
+runs, runs-before-super-and-gets-overwritten (super call ordering), or
+aborts mid-method silently. KEY discriminator now narrow and singular:
+does the dex TabLayout.onMeasure interior execute its child-measure
+loop AT ALL — the methdbg receiver-scoped interior trace (filter
+'measure' would cap — use the invocation-order trace with a tight
+class+method filter e.g. 'onMeasure,measureChildWithMargins,getChildAt'
+receiver-matched post-hoc by handle). If the interior never runs:
+silent mid-method abort is the leaf -> then trace WHY (the first
+failing interior instruction — OVELO_TRACE_THROW or the interpreter's
+missing-method/field path). If the interior runs but super is called
+after: ordering artifact of the dex chain — different fix.
+
+### cont.615 — interior trace DECIDES: dex TabLayout.onMeasure aborts mid-method after exactly two getChildAt(0) reads — silent divergence confirmed, the child-0 processing kills it
+Receiver-scoped interior trace (h2408, /tmp/vr-int.log): onMeasure
+begins, calls ViewGroup.getChildAt(0) TWICE — then nothing. No
+measureChildWithMargins, no measure on the child, no
+setMeasuredDimension. The method silently evaporates inside the
+child-0 processing. Combined with cont.614 (super/host leaf fills the
+full offer) the complete mechanism is now certain: dex measure calls
+super.onMeasure early (host leaf fills AT_MOST offer), begins its
+content loop, reads child 0, then hits something that silently aborts
+the dex method — the preseeded/super-set full offer remains. NEXT
+probe (exactly designed): widen the filter to include the methods
+TabLayout plausibly calls next on the child — 'getLayoutParams,
+getMeasuredWidth,isMeasureCacheValid,updateLayoutParams' plus
+TRACE_THROW to catch a silent exception on the path — OR simpler:
+trace with the full unfiltered methdbg but count-capped high and grep
+the 20 invocations following the second getChildAt(0) in boot order
+(regardless of receiver) — whatever comes next-or-missing IS the
+abort site. The silent-abort mechanism itself (why no error surfaces)
+is a second-order runtime defect worth its own failing-first test: a
+dex method that dies mid-execution must not leave the caller believing
+it completed.
+
+### cont.616 — measure interior decoded: reads child(0), reads child's measuredWidth (never measured first!), reads own width, then RETURNS — no child measure pass, no loop over the 3 tabs, no setMeasuredDimension
+The exact post-getChildAt sequence (/tmp/vr-broad2.log): getMeasuredWidth
+on the child (h2419 yl2 — a tab view) -> getMeasuredWidth on self ->
+chain returns to parent. KEY anomalies: (1) the child tab is NEVER
+measured before its measuredWidth is read — in real AOSP TabLayout
+measure, the parent measures children first, so the width read happens
+on a never-measured child yielding 0/garbage; (2) the 3-tab loop never
+materializes — only child 0 is touched (either getChildCount-equivalent
+reads 1, or the iteration state is broken); (3) the method completes
+without setMeasuredDimension — the super-chain host leaf already filled
+the full offer. Next micro-step: trace whether the child measure calls
+happen AT ALL anywhere for the tab children — if yl2 children never
+receive measure() calls from the dex side, the leaf is the dex
+measureChild dispatch resolution failing silently for this class family
+(invoke resolution on obfuscated subclass chains — yl2 is R8-obfuscated;
+a failed virtual resolution would silently skip the measure call AND
+continue — matching everything observed: no error, no measure, garbage
+reads, early completion). VERIFY: does a yl2 instance ever appear as
+measure receiver or in measureChild lines? If never — invoke-resolution
+leaf confirmed, target the resolver for obfuscated override chains.
