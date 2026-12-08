@@ -2471,3 +2471,26 @@ tracer to sput/sget is the cheap next instrumentation step). Hilt
 injection of playerManager still never fires either — both leaves sit
 downstream of app-startup class initialization ordering, worth one
 combined look. NPE counts unchanged.
+
+## cont.738 — felicity crypto chain excavated to the registry leaf
+
+After the Conscrypt.newProvider fix the create chain runs much deeper
+and the remaining failure is pure-dex tink registry machinery:
+`GeneralSecurityException: No Key Parser for requested key type
+type.googleapis.com/google.crypto.tink.AesSivKey` thrown inside
+`AesGcmSiv.constructPrimitive` <- `LegacyKeyManagerImpl.getPrimitive` <-
+`MutableSerializationRegistry.parseKey` <- KeysetHandle read path. On a
+FRESH install (data wiped) — so keyset generation happens in-process and
+the parse-back cannot find the parser that registration should have
+installed. Reads as a static-initialization-ordering or registry-mutation
+visibility defect in the runtime core (ensure_init ordering or statics
+visibility across threads), NOT a crypto-surface gap — core-runtime
+territory, coordinate. Static writes are now traceable: OVELO_TRACE_FIELD
+covers sput (added this window) — `encryptedSharedPreferences` confirms
+ZERO sput in a full boot: the create throws before assignment, consistent
+with the registry exception being fatal to the chain. Chain so far:
+newProvider fixed -> master key + keyset files created -> parse-back fails
+in tink registry -> static never assigned -> every activity NPEs at first
+use -> white screen. playerManager Hilt injection leaf is downstream of
+the same startup breakage (injection code itself is fine — it never gets
+a chance because the service/app startup dies first? unverified).

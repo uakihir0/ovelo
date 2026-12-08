@@ -12682,6 +12682,18 @@ impl Vm {
                         self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
                     });
                 self.ensure_init(owner)?;
+                if self
+                    .trace_field
+                    .as_deref()
+                    .is_some_and(|t| self.describe_field(gi(fl)).contains(t))
+                {
+                    eprintln!(
+                        "[ftrace] sput {} <- {:?} in {}",
+                        self.describe_field(gi(fl)),
+                        r(0).ok(),
+                        self.describe_method(fr.loc.midx)
+                    );
+                }
                 self.classes
                     .entry(owner)
                     .or_default()
