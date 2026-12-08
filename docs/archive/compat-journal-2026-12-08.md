@@ -19527,3 +19527,24 @@ OVELO_SQLDBG probe of the reschedule loop (/tmp/tasks-sql.log, 65s boot capture)
   to the scheduler's LiveData/query re-runs, (c) CASE-expression UPDATE semantics.
 - Impact is invisible to the user (canonical-sweep passes; background CPU burn only),
   so this leaf is fidelity-grade, not blocker-grade.
+
+## cont.797 — WorkManager loop: self-sustaining invalidation-circle hypothesis + sweep de-flake
+
+Mechanism hypothesis sharpened (evidence: cont.796 SQL traffic): the loop is plausibly
+self-sustaining through Room's invalidation tracker itself — every `UPDATE workspec SET
+schedule_requested_at` write fires the modification trigger, the tracker notifies the
+eligible-specs observer, the observer re-queries and GreedyScheduler re-schedules, the
+reschedule writes schedule_requested_at again — circular. On real Android the circle
+terminates because scheduling is idempotent for already-tracked ids (GreedyScheduler's
+tracked-set / Processor dedup). Suspect runtime defects in order: (a) the tracked-set
+or dedup check diverging so every re-query produces fresh schedule writes, (b) worker
+completion signals mis-propagating so tracked state is torn down spuriously, (c)
+stopWork/cancel chains re-firing. DELETE+state=5 (CANCELLED) sequences in the trace
+are consistent with (b)/(c). Probe design: METHDBG on the scheduler/processor method
+surface during the churn, discriminate whether dedup paths execute.
+
+canonical-sweep de-flake (this commit): the fixed-delay capture is replaced with a
+stability-gated pair capture — two consecutive frames 3s apart byte-identical before
+comparing to canonical (5 iterations max). Load-contention retries should no longer be
+needed because the capture waits for the boot render to settle rather than trusting
+wall-clock phase.
