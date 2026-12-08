@@ -19400,3 +19400,33 @@ methdbg TextFieldValue packed-selection decode (the cont.754 probe 1 instrumenta
   NEXT PROBE: return-value tracer for getValue on the two state handles — capture the
   read result during the collapse recomposition directly; alternatively diff the
   snapshot shape (nested vs global) of the typing recompose vs the gesture recompose.
+
+## cont.756 — DECISIVE: corruption origin is a gesture-coroutine write, not the recomposition; read-side fully exonerated
+
+Return-value tracer (methdbg-ret on getValue, cont.754 probe 2) — the collapse window:
+- Reads of the wrapper state h72784 resolve CORRECTLY (11,6) dozens of times through
+  the whole post-commit recomposition window, right up to 4 lines before the first
+  corrupt write. The dex snapshot record-chain resolution is HEALTHY — theory A
+  (read fall-through) is DEAD. cont.294-295's defect stays fixed.
+- The first corruption is a genuine WRITE: setValue of a TextFieldValue carrying
+  selection (0,0) into h72590/h72594 (the first-touched state of the typing pair),
+  AFTER which h72784 is corrupted in the same pairing order and the IME collapse
+  write follows.
+- corruptwrite-stack capture (armed only after a real range selection lands, killing
+  the initial-state noise): the ORIGIN write runs inside a coroutine resumption —
+  `BaseContinuationImpl.resumeWith <- CoreTextFieldKt$$ExternalSyntheticLambda1.invoke`
+  on the AndroidUiDispatcher trampoline — BEFORE any recomposition. The second write
+  (into the paired state) is the recomposition merge write-back — downstream, as predicted.
+- compose source cross-reference (TextFieldSelectionManager.kt): the only in-gesture
+  constructions of a zero-selection value are (a) line 231 `value.copy(selection =
+  TextRange.Zero)` — the selection-reset idiom passed as INPUT to updateSelection in
+  onStart, never written back in correct flow; (b) `deselect()` line 576-589 —
+  `value.copy(selection = TextRange(newCursorOffset))` on focus loss / exit paths.
+  The (0,0) write is consistent with EITHER the reset-idiom value escaping into
+  onValueChange through a broken internal path OR deselect/exitSelectionMode firing
+  spuriously mid-gesture (cont.706's PointerInputResetException churn is the prime
+  environmental suspect — a reset gesture coroutine restart would re-run gesture
+  machinery against state snapshots in incoherent order).
+- NEXT LEAF (surgical): trace updateSelection/deselect/exitSelectionMode entry in the
+  collapse window (methdbg filter on those names) — whichever fires first after the
+  commit is the corruption writer; then examine why. dexrt 384/384 green throughout.
