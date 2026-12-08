@@ -910,14 +910,23 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
             }
             return r.ok().flatten().flatten();
         }
-        let res = if is_static {
-            v.call_static_named(&owner, &name, args.to_vec())
-        } else {
-            v.call_virtual(obj as u32, &name, args)
-        };
+        if is_static {
+            // A named static id exists only because no exact dex method
+            // resolved for this signature. Static calls do not dispatch
+            // dynamically, so the signature-exact builtin surface is the
+            // correct target; by-name fallback conflates overloads.
+            let r = jdk::call(&mut v, &owner, &name, &sig, args);
+            if crate::dbg_flag("OVELO_JNIDBG") {
+                eprintln!("[jni] static {owner}::{name}{sig} -> {:?}", r.as_ref().map(|x| x.is_some()).map_err(|_| "err"));
+            }
+            return r.ok().flatten().flatten();
+        }
+        let params = split_params(&sig);
+        let pref: Vec<&str> = params.iter().map(String::as_str).collect();
+        let res = v.call_virtual_sig_exact(obj as u32, &name, &pref, &sig, args);
         if crate::dbg_flag("OVELO_JNIDBG") {
             eprintln!(
-                "[jni] call {owner}::{name} obj={obj:#x} -> {:?}",
+                "[jni] call {owner}::{name}{sig} obj={obj:#x} -> {:?}",
                 res.as_ref().map(|x| x.is_some())
             );
         }
@@ -2694,6 +2703,41 @@ pub(crate) fn dispatch_native(
         "D" => V::F64(f64::from_bits(d0)),
         _ => V::Ref(x0 as u32),
     }))
+}
+
+#[test]
+fn named_static_jni_call_preserves_exact_signature() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    with_vm(&mut host_vm, |_v| {
+        let sig = "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;";
+        let mut v = vm();
+        v.jni_named.push(("Landroid/graphics/Typeface;".into(), "create".into(), sig.into()));
+        v.jni_mids.push(GX_NAMED);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let created = call_obj(0, mid, &[V::Ref(0), V::I32(800), V::I32(0)], true)
+            .expect("weighted Typeface through JNI");
+        let V::Ref(tf) = created else { panic!("typeface ref") };
+        let mut v = vm();
+        let weight = jdk::call(
+            &mut v,
+            "Landroid/graphics/Typeface;",
+            "getWeight",
+            "()I",
+            &[V::Ref(tf)],
+        );
+        assert!(matches!(weight, Ok(Some(Some(V::I32(800))))), "exact weight overload survived JNI");
+    });
 }
 
 /// Regression for the kp476/477 mutex starvation: with the interpreter
