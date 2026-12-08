@@ -19660,3 +19660,38 @@ either the read lands on a different connection/database than the writes
 or the parameterized SELECT path diverges from the verified-working UPDATE
 bind path. That is now THE sharpest leaf in the WorkManager unit: one
 probe with sqldbg on the SELECT-by-id path, checking row counts returned.
+
+## cont.804 — the editing-gate "regression" was detector staleness, not behavior
+
+Morning regression run showed del/backspace/selection/longpress all FAIL
+while typing/caret/dpad passed. Isolation evidence: the keydbg log of the
+failing backspace run shows deleteSurroundingText handled=true five times
+and imm.updateSelection converging on sel=11 — exactly the correct
+16-minus-5 deletion result. Visual inspection of the captures confirms
+correct behavior in every case: backspace renders "test@exampl", sel
+renders "aaaaaX" with cursor, dpad renders "abcdX|ef" exactly.
+
+Root cause: the theme-fidelity work (widget default styles, constructor
+defStyleAttr backgrounds) moved apps to their correct light rendering.
+Every bright-pixel detector (>400/420 channel-sum thresholds) went
+vacuous — the light background alone exceeds the threshold, so the
+metrics measured noise floor instead of text. The detectors were
+calibrated when the apps incorrectly rendered dark. Behavior was never
+broken; the measurement was.
+
+Resolution: migrated all editing-gate detectors to Vision OCR, which is
+theme-independent — new tools/ocrfield.py shared helper (field-band
+extraction, cursor-artifact-tolerant matching since the caret misreads
+as trailing l/1/i/|, Cyrillic/Greek homoglyph folding since Vision read
+"aaaa" as Cyrillic U+0430). ocr.swift now upscales 2x before recognition
+— Vision misses short mixed-case strings entirely at the native 14px
+glyph height ("aaaaaX" went undetected at 1x). All six detectors pass
+offline against the regression-run captures. caret/dpad were already
+OCR-based (cont.743) — their passes were never vacuous.
+
+The same staleness hits canonical-sweep: stable repeated captures hash
+differently from the pins because the pinned canon was recorded under
+the old rendering. Visual verification of the new captures shows correct
+rendering for k9 (welcome screen complete), opensudoku (full menu),
+fossify.math (complete calculator) — the pins need re-recording, tracked
+in this unit's next entry.
