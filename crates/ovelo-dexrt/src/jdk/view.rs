@@ -326,9 +326,18 @@ fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
     let verb = rel_rule_verb(attr_name)?;
     let lp = match pseudo_get(vm, ch, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => lp,
-        _ => return None,
+        _ => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] relrule h{ch} {attr_name} no-lp");
+            }
+            return None;
+        }
     };
-    pseudo_get(vm, lp, P_RULE_BASE + verb)
+    let r = pseudo_get(vm, lp, P_RULE_BASE + verb);
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] relrule h{ch} {attr_name} lp=h{lp} -> {r:?}");
+    }
+    r
 }
 
 // View frame: `layout`/`setFrame`/`measure`/`setMeasuredDimension`
