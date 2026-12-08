@@ -1221,3 +1221,26 @@ one-shot tree dump (touch the file, next refresh dumps once — replaces
 whole-run TREEDBG which is probe-killing). kp699 probe running with
 ACTDBG to answer: does composition switch to the entry activity at all,
 and what does the composed tree contain post-tap.
+
+## cont.696 — BREAKTHROUGH: entry tree fully built, frames never assigned below ConstraintLayout
+
+kp699 tree dump (via /tmp/ovelo-dump-now — mechanism validated): the
+entry activity composition DOES switch (actdbg content-resolve
+activity=48920 root=h48490) and the ENTIRE entry content tree exists —
+CollapsingToolbarLayout, MaterialToolbar with "NestedEntry" title,
+TemplateView → TextFieldView/SectionView rows with real labels
+("Title"). The marathon DOES end (loop resumed, dump file consumed).
+ROOT CAUSE NARROWED TO ONE FACT: the outer containers have correct
+frames (root/ContentFrame/Frame/ConstraintLayout all (0,0,360,640))
+but CoordinatorLayout h48391 and EVERYTHING below it: frame=None —
+layout never propagates into the entry content subtree. Group screen
+works (so dex ConstraintLayout measure works generally). Hypotheses:
+(a) the entry subtree never gets marked ATTACHED (built during the
+marathon when attach dispatch couldn't run — attach_pending logic may
+have missed it), so layout passes skip it; (b) the measure pass skips
+the entry tree because the loop's per-activity iteration doesn't cover
+the new activity; (c) dex ConstraintLayout solver crashed once for this
+tree and the failure is sticky (layout_gen_done marked anyway).
+NEXT: probe post-marathon with MEASDBG/FRAMEDBG grepping the h48391
+subtree range — do passes touch it? Also verify P_ATTACHED on h48490
+root. Evidence log saved to docs/evidence/kp699-entry-tree-framenone.log.
