@@ -9177,7 +9177,7 @@ pub(crate) fn call(
         | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(host(vm, "Landroid/graphics/Insets;", HostState::Empty)))
+            Some(Some(super::android::insets_none(vm)))
         }
         "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
         | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
@@ -9220,7 +9220,7 @@ pub(crate) fn call(
             Some(Some(match ret(sig) {
                 "Z" => V::I32(0),
                 "Landroid/graphics/Insets;" => {
-                    host(vm, "Landroid/graphics/Insets;", HostState::Empty)
+                    super::android::insets_none(vm)
                 }
                 _ => V::I32(0),
             }))
