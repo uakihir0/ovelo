@@ -106,36 +106,6 @@ fn rounding_mode(vm: &Vm, v: V) -> i32 {
     }
 }
 
-fn round_unit(x: f64, mode: i32) -> f64 {
-    match mode {
-        ROUND_UP => x.signum() * x.abs().ceil(),
-        ROUND_DOWN => x.trunc(),
-        ROUND_CEILING => x.ceil(),
-        ROUND_FLOOR => x.floor(),
-        ROUND_HALF_DOWN => {
-            if (x.fract().abs() - 0.5).abs() < 1e-12 {
-                x.trunc()
-            } else {
-                x.round()
-            }
-        }
-        ROUND_HALF_EVEN => {
-            let floor = x.floor();
-            let diff = x - floor;
-            if diff < 0.5 {
-                floor
-            } else if diff > 0.5 {
-                floor + 1.0
-            } else if (floor / 2.0).fract() == 0.0 {
-                floor
-            } else {
-                floor + 1.0
-            }
-        }
-        _ => x.round(),
-    }
-}
-
 fn round_scale_mode(f: f64, scale: i32, mode: i32) -> f64 {
     let scale = scale.clamp(-300, 300);
     round_decimal(f, scale, mode)

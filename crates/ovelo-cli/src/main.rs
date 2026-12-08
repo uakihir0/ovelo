@@ -281,7 +281,7 @@ mod rustzone {
         ALLOC_BINS[bin_of(size)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ALLOC_LIVE_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
         let t = SAMPLE_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if t % 997 == 0 {
+        if t.is_multiple_of(997) {
             let ring = match size {
                 17..=32 => &SAMPLE32,
                 129..=256 if size > 128 => &SAMPLE256,
@@ -291,7 +291,7 @@ mod rustzone {
         }
         if matches!(size, 17..=32) || matches!(size, 129..=256) {
             let bt = BT_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if bt % 4093 == 0 && !IN_BT.with(|c| c.replace(true)) {
+            if bt.is_multiple_of(4093) && !IN_BT.with(|c| c.replace(true)) {
                 let trace = format!("{:?}", std::backtrace::Backtrace::force_capture());
                 if let Ok(mut g) = BT_RING.try_lock() {
                     if g.len() >= 4 {
@@ -395,6 +395,14 @@ mod rustzone {
             }
             np
         }
+    }
+
+    /// Copy a fixed-size diagnostic sample from a pointer captured by the
+    /// allocator ring. Only used by opt-in memory-leak diagnostics.
+    pub(crate) fn sample24(p: usize) -> [u8; 24] {
+        let mut bytes = [0u8; 24];
+        unsafe { std::ptr::copy_nonoverlapping(p as *const u8, bytes.as_mut_ptr(), 24) };
+        bytes
     }
 
     #[global_allocator]
@@ -2530,7 +2538,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         let boot_theme = v.theme_id;
                         if boot_theme != 0 {
                             ovelo_dexrt::pseudo_set(
-                                &mut *v,
+                                &mut v,
                                 h,
                                 ovelo_dexrt::P_THEME_ID,
                                 ovelo_dexrt::V::I32(boot_theme as i32),
@@ -3132,8 +3140,8 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
-                if cli_dbg_flag("OVELO_MEMDBG") {
-                    if dex_frame % 60 == 0 {
+                if cli_dbg_flag("OVELO_MEMDBG")
+                    && dex_frame.is_multiple_of(60) {
                         let c = vm.memdbg_counts();
                         let extra: String = vm
                             .memdbg_counts2()
@@ -3166,9 +3174,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                                 for slot in ring.iter().rev().take(2) {
                                     let p = slot.load(Relaxed);
                                     if p == 0 { continue; }
-                                    let bytes = unsafe {
-                                        std::slice::from_raw_parts(p as *const u8, 24)
-                                    };
+                                    let bytes = rustzone::sample24(p);
                                     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
                                     let ascii: String = bytes.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }).collect();
                                     eprintln!("[memsample{tag}] @{p:x} {hex} |{ascii}|");
@@ -3192,7 +3198,6 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             }
                         }
                     }
-                }
                 if vm.heap.occupied() >= vm.gc_mark && std::env::var_os("OVELO_NOGC").is_none() {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
                     vm.collect_garbage(&mut roots);
@@ -3225,21 +3230,36 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // reinforcing stall. Skip the pass while the generation is
                 // still moving, but force one after a second of continuous
                 // mutation so interactive feedback never freezes.
+                let quiet_ms: u128 = std::env::var("OVELO_DEBOUNCE_QUIET_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(120);
+                let storm_ms: u128 = std::env::var("OVELO_DEBOUNCE_STORM_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1000);
                 let gen_now = vm.view_gen;
                 if gen_now != layout_gen_seen {
                     // A move after a quiet spell opens a new storm window.
-                    if layout_gen_last_move.elapsed().as_millis() >= 120 {
+                    if layout_gen_last_move.elapsed().as_millis() >= quiet_ms {
                         layout_gen_storm_start = std::time::Instant::now();
                     }
                     layout_gen_seen = gen_now;
                     layout_gen_last_move = std::time::Instant::now();
                 }
-                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
-                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
-                let no_debounce = std::env::var("OVELO_NO_DEBOUNCE").is_ok();
+                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= quiet_ms;
+                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= storm_ms;
+                // Debounce is opt-in (cont.ab: fdroid startup PROGRESS depends on
+                // layout passes executing — gating them at any rate leaves the
+                // window solid gray, while keepassdx parse-storms need the
+                // opposite. Correctness wins by default; perf investigations
+                // opt in with OVELO_DEBOUNCE=1. OVELO_NO_DEBOUNCE forces it off
+                // even then, for A/B probes.)
+                let debounce_off = std::env::var_os("OVELO_DEBOUNCE").is_none()
+                    || std::env::var_os("OVELO_NO_DEBOUNCE").is_some();
                 let measure_gate = vm.view_gen != vm.layout_gen_done.get()
                     && layout_due
-                    && (no_debounce || gen_settled || storm_long);
+                    && (debounce_off || gen_settled || storm_long);
                 if measure_gate
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
@@ -3529,9 +3549,10 @@ fn cmd() -> Result<(), OveloError> {
 /// process, dump a backtrace of the aborting thread to stderr, then
 /// re-raise the default disposition so the exit status is unchanged.
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 fn install_abort_tracer() {
     extern "C" {
-        fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+        fn write(fd: i32, buf: *const std::ffi::c_void, n: usize) -> isize;
         fn signal(sig: i32, f: usize) -> usize;
         fn raise(sig: i32) -> i32;
     }
@@ -3547,7 +3568,7 @@ fn install_abort_tracer() {
         }
     }
     unsafe {
-        signal(SIGABRT, on_abrt as usize);
+        signal(SIGABRT, on_abrt as *const () as usize);
     }
 }
 

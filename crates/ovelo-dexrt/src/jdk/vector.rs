@@ -408,6 +408,14 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
 /// cross-package icon/typeface lookups must not read the guest's own
 /// resources when the caller carries a different package identity.
 pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V {
+    if crate::dbg_flag("OVELO_VECDBG") {
+        let tn = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.type_name(res_id))
+            .unwrap_or_default();
+        eprintln!("[vecdbg-req] getDrawable res #{res_id:08x} ({tn}) pkg={pkg:?}");
+    }
     // All `&vm.apk_res` reads finish before any `&mut vm` host alloc.
     let (bitmap, color, is_vector, is_layer) = match rctx_pkg(vm, pkg) {
         Some(rv) => (
@@ -431,20 +439,44 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     HostState::Empty,
                 )
             } else if is_vector {
+                if std::env::var("OVELO_VECFORCEHOST").is_ok() {
+                    host(
+                        vm,
+                        "Landroid/graphics/drawable/VectorDrawable;",
+                        HostState::Empty,
+                    )
+                } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
                 ]
                 .into_iter()
                 .chain(vm.vector_compat_class())
-                .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
+                .find_map(|c| match vm.instantiate(&c) {
+                    Ok(v) => {
+                        if crate::dbg_flag("OVELO_VECDBG") {
+                            eprintln!("[vecdbg] res #{res_id:08x} instantiated {c}");
+                        }
+                        Some(V::Ref(v))
+                    }
+                    Err(e) => {
+                        if crate::dbg_flag("OVELO_VECDBG") {
+                            eprintln!("[vecdbg] res #{res_id:08x} instantiate {c} FAILED: {e}");
+                        }
+                        None
+                    }
+                })
                 .unwrap_or_else(|| {
+                    if crate::dbg_flag("OVELO_VECDBG") {
+                        eprintln!("[vecdbg] res #{res_id:08x} FALLBACK bitmapdrawable");
+                    }
                     host(
                         vm,
                         "Landroid/graphics/drawable/BitmapDrawable;",
                         HostState::Empty,
                     )
                 })
+                }
             } else {
                 host(
                     vm,

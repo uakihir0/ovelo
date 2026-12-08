@@ -8432,7 +8432,7 @@ pub(crate) mod excport {
             return;
         }
         extern "C" {
-            fn thread_get_state(t: u32, flavor: u32, state: *mut u32, cnt: *mut u32) -> i32;
+            fn thread_get_state(t: u32, flavor: i32, state: *mut u32, cnt: *mut u32) -> i32;
         }
         std::thread::Builder::new()
             .name("exc-watch".into())
@@ -8589,7 +8589,7 @@ pub(crate) mod excport {
                             fn thread_suspend(t: u32) -> i32;
                             fn thread_get_state(
                                 t: u32,
-                                flavor: u32,
+                                flavor: i32,
                                 state: *mut u32,
                                 cnt: *mut u32,
                             ) -> i32;

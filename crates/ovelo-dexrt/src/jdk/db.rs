@@ -1438,9 +1438,14 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None => V::Ref(0),
         })),
         "openOrCreateDatabase" | "openDatabase" => {
+            // Static `SQLiteDatabase.openDatabase(path, …)` has no
+            // receiver in args, so skipping index 0 dropped the path
+            // itself — the empty name resolved to the bare databases/
+            // directory and every open failed (OsmDroid tile cache
+            // exception storm). The receiver in the instance variant is
+            // never a string, so scanning all args is safe for both.
             let n = args
                 .iter()
-                .skip(1)
                 .find_map(|a| sv(vm, *a))
                 .unwrap_or_default();
             Some(Some(open_or_create(vm, &n)?))

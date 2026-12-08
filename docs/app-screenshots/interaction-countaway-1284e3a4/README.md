@@ -1,0 +1,1 @@
+- typed-title.png — compose TEXT INPUT verified: 'Examen Final' typed into Title field end-to-end

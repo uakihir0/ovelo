@@ -1364,6 +1364,43 @@ already have. kp705 probe (dump at +400s) prints id/meas/lp per child —
 will pin whether the container's meas width is wrong (measure-in-context
 bug), or meas is small but frame wrong (layout bug), or lp wrong.
 
+## cont.703 — accordion touch leaf: dex onTouch FIRES, false comes from native midi
+
+Input pipeline fully exonerated for classic custom-view audio apps:
+setOnTouchListener registrations land (44x on the accordion buttons),
+hit-test finds the button, the OnTouchListener (MainActivity itself)
+is invoked — the dispatch chain works end-to-end. The dex
+`MainActivity.onTouch` returns false because it returns the result of
+`onButtonDown` → `writeNote` → `MidiDriver.write([B)` — a JNI-native
+midi synthesizer method that cannot run, so the note never plays and
+the gesture reports unconsumed. Leaf = native midi (JNI leaf, parallel
+owned). Debuggability added: setOnTouchListener registration trace and
+per-view P_TOUCH_L resolution trace behind OVELO_TOUCHDBG.
+
+## cont.704 — post-shadowing-repair re-verification
+
+37fcba7a (dispatch shadowing repair + restored regression tests, 334
+green) re-verified: fossify filemanager/clock bottom tab bars now render
+with correct icons (content area still empty — composition leaf);
+uturn/rpn/chessclock/bouncy unchanged (no regressions); F-Droid feed
+area still solid at 38s+ wait — composition leaf unaffected by the
+shadowing repair.
+
+## cont.705 — kingpong landscape misposition narrowed: stale portrait measure
+
+kingpong is a WebView-based game. Tree dump: root 0,0,640,360 (correct
+landscape) but the content FrameLayout h103 and the WebView h64 are both
+framed 0,0,360,640 — PORTRAIT dims inside the landscape root, while the
+sibling FrameLayout h98 is correct at 0,0,640,360. The window is created
+orientation-aware (1280x720 landscape attach, cli main.rs ~2605), so the
+portrait measure must come from a stale/first-pass measure that is never
+re-driven when the landscape root applies. RESUME: find where the decor
+content parent first measures with portrait specs (initial default
+before orientation application) and why the landscape correct pass does
+not invalidate it — check measure invalidation on the window-size/rotation
+application path. Affects all landscape WebView/custom-measure apps.
+||||||| 27726a6d
+
 ## cont.703 — container meas=312x44 with lp=-2x-2: measure produces spec-size in production
 
 kp705 RULEDBG evidence: the empty containers carry correct wrap lp
@@ -1385,6 +1422,33 @@ will pin the exact gate. NOTE the structural find stands regardless:
 group_measure_fallback's relative branch contains NO measure_child for
 relative positioning passes — children measured only in the generic
 pre-pass.
+
+## cont.706 — bouncy pinball: menu-to-game transition works, in-game GL black
+
+Control probe: menu renders unchanged (variety 304) without input.
+With taps at the menu the window goes black — the tap starts the game
+(input pipeline fine) but the in-game GL surface renders black. Leaf:
+game-loop GL rendering (GL leaf family), not input, not the menu.
+
+## cont.707 — tally compose onboarding renders; Add-first-account tap inconclusive
+
+tally expenses onboarding renders near pixel-perfect (evidence in
+docs/app-screenshots/tally-onboarding-*). Tap at logical (180,430) on the
+Add-first-account button produced no visual change at +3s — either the
+hit missed or compose navigation downstream incomplete. RESUME: verify
+with touchdbg whether the tap hits a clickable node; compare countaway
+(compose clicks proven working) hit chains.
+
+## cont.708 — tally onboarding UI is WebView-rendered; input leaf is webview forwarding
+
+touchdbg: the tally tap hits h14 Landroid/webkit/WebView and is
+unhandled — tally's onboarding UI is web-rendered, and taps never reach
+the page because WebView input forwarding into the web content is
+unimplemented/incomplete. RESUME: WebView hit-forwarding — the tap
+should inject into the webview input pipeline (compare the
+javascript-eval / ovelo-html request drain path in cli main.rs ~3300).
+Same leaf likely covers other webview-ui apps.
+||||||| 0eaafa4b
 
 ## cont.704 — EXACTLY spec sweep identified as the corruption measure
 

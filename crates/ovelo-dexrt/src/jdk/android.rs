@@ -52,6 +52,7 @@ fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
 
+
 pub(crate) fn async_task_cancelled(vm: &Vm, this: u32) -> bool {
     pseudo_get(vm, this, P_TASK_CANCELLED)
         .map(i32v)
@@ -1278,7 +1279,20 @@ pub(crate) struct AnimState {
 fn float_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
     match vm.heap.get(h) {
         Some(Obj::Array { data, .. }) => {
-            let out: Vec<f32> = data.iter().map(|v| f64v(*v) as f32).collect();
+            let out: Vec<f32> = data.iter().map(|v| flt_bits(*v)).collect();
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+/// Read a guest int[] array as numeric values — ofInt/setIntValues/
+/// ofArgb arrays carry logical INTEGERS, so the flt_bits reinterpretation
+/// used for float[] would collapse them (100 reads as ~1e-43).
+fn int_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
+    match vm.heap.get(h) {
+        Some(Obj::Array { data, .. }) => {
+            let out: Vec<f32> = data.iter().map(|v| i32v(*v) as f32).collect();
             Some(out)
         }
         _ => None,
@@ -1532,7 +1546,7 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 _ => (0, 0),
             };
             let qv: Vec<f32> = match vm.heap.get(q) {
-                Some(Obj::Array { data, .. }) => data.iter().map(|v| f64v(*v) as f32).collect(),
+                Some(Obj::Array { data, .. }) => data.iter().map(|v| flt_bits(*v)).collect(),
                 _ => Vec::new(),
             };
             let (x, y, z) = (
@@ -3040,10 +3054,8 @@ pub(crate) fn call(
         match name {
             "<init>" => {
                 if class.ends_with("$Builder;") {
-                    if let Some(o) = vm.heap.get_mut(this) {
-                        if let Obj::Host { state, .. } = o {
-                            *state = HostState::Map(Vec::new());
-                        }
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                        *state = HostState::Map(Vec::new());
                     }
                 }
                 Some(None)
@@ -3095,10 +3107,8 @@ pub(crate) fn call(
                     !matches!(ek, V::Ref(h2) if *h2 != 0 && crate::jdk::s(vm, *h2) == crate::jdk::s(vm, khh))
                 });
                 m.push((kh, v));
-                if let Some(o) = vm.heap.get_mut(this) {
-                    if let Obj::Host { state, .. } = o {
-                        *state = HostState::Map(m);
-                    }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Map(m);
                 }
                 Some(Some(V::Ref(this)))
             }
@@ -4964,7 +4974,7 @@ pub(crate) fn call(
             | "Landroid/view/animation/PathInterpolator;"
     ) {
         fn fv(v: Option<&V>) -> f32 {
-            v.map(|v| f64v(*v) as f32).unwrap_or(0.0)
+            v.map(|v| flt_bits(*v)).unwrap_or(0.0)
         }
         if name == "<init>" {
             if let Some(&V::Ref(this)) = args.first() {
@@ -7074,10 +7084,16 @@ pub(crate) fn call(
                     started_at: 0,
                     duration: 300,
                 };
+                let int_vals = matches!(name, "ofInt" | "ofArgb");
                 for a in args {
                     match a {
                         V::Ref(r) if *r != 0 => {
-                            if let Some(f) = float_array_values(vm, *r) {
+                            let arr = if int_vals {
+                                int_array_values(vm, *r)
+                            } else {
+                                float_array_values(vm, *r)
+                            };
+                            if let Some(f) = arr {
                                 if !f.is_empty() {
                                     st.values = f;
                                     continue;
@@ -7127,7 +7143,11 @@ pub(crate) fn call(
                     };
                     let vals_v = if matches!(name, "setFloatValues" | "setIntValues") {
                         match args.get(1) {
-                            Some(V::Ref(a)) => float_array_values(vm, *a),
+                            Some(V::Ref(a)) => if name == "setIntValues" {
+                                int_array_values(vm, *a)
+                            } else {
+                                float_array_values(vm, *a)
+                            },
                             _ => None,
                         }
                     } else {
@@ -8467,10 +8487,8 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         return Ok(match name {
             "<init>" => {
-                if let Some(o) = vm.heap.get_mut(this) {
-                    if let Obj::Host { state, .. } = o {
-                        *state = HostState::Map(Vec::new());
-                    }
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Map(Vec::new());
                 }
                 Some(None)
             }
@@ -8491,10 +8509,8 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     let v = args.get(2).copied().unwrap_or(V::Ref(0));
                     m.retain(|(ek, _)| *ek != k);
                     m.push((k, v));
-                    if let Some(o) = vm.heap.get_mut(this) {
-                        if let Obj::Host { state, .. } = o {
-                            *state = HostState::Map(m);
-                        }
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                        *state = HostState::Map(m);
                     }
                     Some(Some(V::Ref(this)))
                 } else {
@@ -9921,8 +9937,8 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 i32v(args[4]) as usize,
                 i32v(args[5]) as usize,
             );
-            let au: Vec<u16> = a.encode_utf16().collect();
-            let bu: Vec<u16> = b.encode_utf16().collect();
+            let au: Vec<u16> = ovelo_dex::utf16_units(&a);
+            let bu: Vec<u16> = ovelo_dex::utf16_units(&b);
             let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
                 && oo.checked_add(len).is_some_and(|e| e <= bu.len());
             let eq = in_range && au[to..to + len] == bu[oo..oo + len];
@@ -11198,8 +11214,36 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         }
                     }
                     None => {
-                        let target = args.get(2).copied().unwrap_or(*a);
-                        pseudo_set(vm, h, P_COMPONENT, target);
+                        // Intent(Intent) copy constructor — androidx
+                        // TaskStackBuilder copies every back-stack intent.
+                        // Copy the fields across; treating the source as the
+                        // component nests intents and loses the extras.
+                        let src_h = match a {
+                            V::Ref(sh) if *sh != 0 => *sh,
+                            _ => 0,
+                        };
+                        let src_is_intent = src_h != 0
+                            && matches!(
+                                vm.heap.get(src_h),
+                                Some(Obj::Host { desc, .. }) if desc == "Landroid/content/Intent;"
+                            )
+                            && args.get(2).copied().unwrap_or(V::Ref(0)) == V::Ref(0);
+                        if src_is_intent {
+                            for k in [P_ACTION, P_DATA, P_TYPE, P_PACKAGE, P_FLAGS, P_COMPONENT] {
+                                if let Some(v) = pseudo_get(vm, src_h, k) {
+                                    pseudo_set(vm, h, k, v);
+                                }
+                            }
+                            let pairs = intent_map_pairs(vm, src_h);
+                            if !pairs.is_empty() {
+                                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                                    *state = HostState::Map(pairs);
+                                }
+                            }
+                        } else {
+                            let target = args.get(2).copied().unwrap_or(*a);
+                            pseudo_set(vm, h, P_COMPONENT, target);
+                        }
                     }
                 }
             }
@@ -13583,7 +13627,36 @@ fn context_call(
                     });
                 eprintln!("[actdbg] {name} fired action={act:?} comp={comp:?}");
             }
-            if let Some(V::Ref(ih)) = args.get(1).copied() {
+            // startActivities (plural — androidx TaskStackBuilder) passes an
+            // ARRAY of intents: back-stack parents then the target. The
+            // single-window runtime cannot represent an activity stack, so
+            // launching the final (target) intent is the faithful
+            // approximation; the parents only shape up-navigation.
+            let intent_h = match args.get(1).copied() {
+                Some(V::Ref(r)) if r != 0 => match vm.heap.get(r) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .rev()
+                        .find_map(|v| match v {
+                            V::Ref(e) if *e != 0 => Some(*e),
+                            _ => None,
+                        })
+                        .unwrap_or(r),
+                    _ => r,
+                },
+                _ => 0,
+            };
+            if intent_h != 0 {
+                let ih = intent_h;
+                if crate::dbg_flag("OVELO_ACTDBG") {
+                    let comp = pseudo_get(vm, ih, P_COMPONENT);
+                    let cls = vm
+                        .heap
+                        .get(ih)
+                        .map(|o| format!("{o:?}"))
+                        .unwrap_or_default();
+                    eprintln!("[actdbg]   unwrapped ih={ih} comp={comp:?} obj={}", &cls[..cls.len().min(120)]);
+                }
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
                 if name == "startActivityForResult"
                     && action.as_deref() == Some("android.intent.action.CREATE_DOCUMENT")
@@ -13710,7 +13783,35 @@ fn context_call(
                 }
                 let mut desc = None;
                 let mut target_package = None;
-                if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
+                // androidx TaskStackBuilder back-stack intents can nest: the
+                // component slot of the outer intent holds ANOTHER Intent
+                // whose own component slot carries the real target. Unwrap
+                // the chain before class resolution (2048 game launch).
+                let mut comp_v = pseudo_get(vm, ih, P_COMPONENT);
+                for _ in 0..4 {
+                    let nested = match comp_v {
+                        Some(V::Ref(ch)) if ch != 0 => {
+                            let is_intent = matches!(
+                                vm.heap.get(ch),
+                                Some(Obj::Host { desc, .. }) if desc == "Landroid/content/Intent;"
+                            );
+                            if is_intent {
+                                pseudo_get(vm, ch, P_COMPONENT).filter(|inner| match inner {
+                                    V::Ref(r) => *r != 0 && *r != ch,
+                                    _ => false,
+                                })
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    };
+                    match nested {
+                        Some(inner) => comp_v = Some(inner),
+                        None => break,
+                    }
+                }
+                if let Some(c) = comp_v {
                     if let V::Ref(ch) = c {
                         if ch != 0 {
                             target_package =
@@ -13738,6 +13839,18 @@ fn context_call(
                 }
                 if desc.is_none() {
                     desc = resolve_implicit_activity(vm, ih);
+                }
+                if crate::dbg_flag("OVELO_ACTDBG") {
+                    if let Some(V::Ref(ch)) = pseudo_get(vm, ih, P_COMPONENT) {
+                        let pd = pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v));
+                        let cd = vm.class_descriptor_of(ch);
+                        let objdesc = vm
+                            .heap
+                            .get(ch)
+                            .map(|o| format!("{o:?}"))
+                            .unwrap_or_default();
+                        eprintln!("[actdbg]   comp ch={ch} pdata={pd:?} classdesc={cd:?} obj={} -> desc={desc:?}", &objdesc[..objdesc.len().min(100)]);
+                    }
                 }
                 if crate::dbg_flag("OVELO_INTENTDBG") {
                     eprintln!(
@@ -18137,6 +18250,9 @@ fn graphics_call(
         ("Landroid/graphics/drawable/Drawable;", "isStateful") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
+            if crate::dbg_flag("OVELO_COLORDBG") && name == "argb" {
+                eprintln!("[colordbg] argb args={:?}", args);
+            }
             let (a, r, g, b) = if name == "argb" && args.len() >= 4 {
                 (i32v(args[0]), i32v(args[1]), i32v(args[2]), i32v(args[3]))
             } else {
@@ -18206,7 +18322,7 @@ fn graphics_call(
             let (h, s, v) = match args.get(arr_i) {
                 Some(V::Ref(ah)) => match vm.heap.get(*ah) {
                     Some(Obj::Array { data, .. }) => {
-                        let f = |i: usize| data.get(i).map(|x| f64v(*x) as f32).unwrap_or(0.0);
+                        let f = |i: usize| data.get(i).map(|x| flt_bits(*x)).unwrap_or(0.0);
                         (f(0), f(1), f(2))
                     }
                     _ => (0.0, 0.0, 0.0),
@@ -18227,6 +18343,9 @@ fn graphics_call(
             };
             let ch = |w: f32| ((w + m) * 255.0 + 0.5) as u32 & 0xff;
             let out = (alpha << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b);
+            if crate::dbg_flag("OVELO_COLORDBG") {
+                eprintln!("[colordbg] HSVToColor h={h} s={s} v={v} alpha={alpha} -> {out:#x}");
+            }
             Some(Some(V::I32(out as i32)))
         }
         ("Landroid/graphics/Color;", "colorToHSV") => {
@@ -19117,11 +19236,6 @@ fn graphics_call(
                 "length" => {
                     let (x, y) = pointf_xy(vm, this);
                     Some(Some(V::F32((x * x + y * y).sqrt())))
-                }
-                "offset" => {
-                    let (x, y) = pointf_xy(vm, this);
-                    pointf_write(vm, this, x + flt32(args[1]), y + flt32(args[2]));
-                    Some(None)
                 }
                 "set" => {
                     if args.len() >= 3 {
@@ -20246,12 +20360,30 @@ fn save_prefs(vm: &mut Vm, file: &str, h: u32) {
     for (k, v) in m.clone() {
         let Some(key) = sv(vm, k) else { continue };
         let key = xml_escape(&key);
-        // Values are boxed in the map (getAll type-check contract) —
-        // unwrap slot-backed Integer/Long/Float/Boolean for serialization.
+        // Values are boxed in the map (getAll type-check contract) — the
+        // box CLASS is the type witness: Boolean must serialize as
+        // <boolean>, not the int its slot unwraps to, or the preference
+        // reads back with the wrong type (signboard inverted flag).
+        let box_class = match v {
+            V::Ref(rh) if rh != 0 => match vm.heap.get(rh) {
+                Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
         let v = match v {
             V::Ref(rh) if rh != 0 => slot_of(vm, rh).unwrap_or(v),
             _ => v,
         };
+        if box_class.as_deref() == Some("Ljava/lang/Boolean;") {
+            if let V::I32(x) = v {
+                out.push_str(&format!(
+                    "<boolean name=\"{key}\" value=\"{}\" />\n",
+                    if x != 0 { "true" } else { "false" }
+                ));
+                continue;
+            }
+        }
         match v {
             V::I32(x) => out.push_str(&format!("<int name=\"{key}\" value=\"{x}\" />\n")),
             V::I64(x) => out.push_str(&format!("<long name=\"{key}\" value=\"{x}\" />\n")),

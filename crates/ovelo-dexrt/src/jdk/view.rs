@@ -3471,7 +3471,7 @@ pub(crate) fn builtin_histogram_tick(class: &str, name: &str) {
     let total = BUILTIN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     if let Ok(mut m) = map.try_lock() {
         *m.entry((class.to_string(), name.to_string())).or_insert(0) += 1;
-        if total % 20000 == 0 {
+        if total.is_multiple_of(20000) {
             let mut v: Vec<_> = m.iter().map(|(k, n)| (*n, k.clone())).collect();
             v.sort();
             v.reverse();
@@ -3959,7 +3959,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             // Android default: selection tracks the end of the text.
             Some(Some(match pseudo_get(vm, this, key) {
@@ -3971,7 +3971,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(0));
             pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(len));
@@ -3981,7 +3981,7 @@ pub(crate) fn call(
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
                 .and_then(|v| text_value_string(vm, v))
-                .map(|t| t.encode_utf16().count() as i32)
+                .map(|t| ovelo_dex::utf16_units(&t).len() as i32)
                 .unwrap_or(0);
             let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
             let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
@@ -6271,6 +6271,9 @@ pub(crate) fn call(
         }
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!("[touchdbg] setOnTouchListener h{this} class={class} arg={:?}", args.get(1));
+            }
             pseudo_set(
                 vm,
                 this,
@@ -7493,14 +7496,13 @@ pub(crate) fn call(
                 // cont.613). AOSP throws IllegalStateException here; surfacing
                 // it beats silent corruption, and the offending class name is
                 // the exact divergence site.
-                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1) {
-                    if crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some() {
+                if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1)
+                    && (crate::dbg_flag("OVELO_MEASDBG") || std::env::var_os("OVELO_MEAS_STRICT").is_some()) {
                         eprintln!(
                             "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
                             class_of(vm, V::Ref(this))
                         );
                     }
-                }
                 // A dex measure that aborts mid-way (unsupported text/span
                 // call inside TextView.onMeasure) never reaches
                 // setMeasuredDimension — the height stays zero and the
@@ -15467,7 +15469,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
     if bs >= be {
         // Empty line (e.g. a trailing newline) — caret goes to its byte
         // position.
-        return Some(text[..bs.min(text.len())].encode_utf16().count() as i32);
+        return Some(ovelo_dex::utf16_units(&text[..bs.min(text.len())]).len() as i32);
     }
     // Walk the line's chars, snapping to the nearest advance boundary.
     let chars: Vec<(usize, char)> = text.char_indices().collect();
@@ -15497,7 +15499,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         // line): the caret lands at the line's end byte.
         byte_pos = be;
     }
-    let out = text[..byte_pos.min(text.len())].encode_utf16().count() as i32;
+    let out = ovelo_dex::utf16_units(&text[..byte_pos.min(text.len())]).len() as i32;
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] tapoff result byte={byte_pos} utf16={out}");
     }
@@ -16114,6 +16116,9 @@ fn dispatch_touch_inner(
             // Material/Fossify widgets generally call `super`, whose host
             // view implementation is the fallback below; skipping it makes
             // visibly clickable widgets such as FABs swallow the gesture.
+        }
+        if dbg {
+            eprintln!("[touchdbg] h{v} touchL-check pseudo={:?}", pseudo_get(vm, v, P_TOUCH_L));
         }
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {
@@ -17158,7 +17163,7 @@ fn dispatch_key_inner(
                 let len = pseudo_get(vm, view, P_TEXT)
                     .or_else(|| attr_find(vm, view, "text"))
                     .and_then(|v| text_value_string(vm, v))
-                    .map(|t| t.encode_utf16().count() as i32)
+                    .map(|t| ovelo_dex::utf16_units(&t).len() as i32)
                     .unwrap_or(0);
                 pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(0));
                 pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(len));
@@ -17175,7 +17180,7 @@ fn dispatch_key_inner(
             // Selection is tracked in utf16 offsets (P_EDIT_SEL_*),
             // defaulting to end-of-text like a fresh Android EditText.
             let mut chars: Vec<char> = text.chars().collect();
-            let utf16_len = text.encode_utf16().count() as i32;
+            let utf16_len = ovelo_dex::utf16_units(&text).len() as i32;
             let sel_u16 = |key: u32| {
                 pseudo_get(vm, view, key)
                     .map(i32v)
@@ -17193,7 +17198,7 @@ fn dispatch_key_inner(
                     if acc >= target {
                         return i;
                     }
-                    acc += c.len_utf16() as i32;
+                    acc += ovelo_dex::char_unit_len(c) as i32;
                     if acc > target {
                         return i + 1;
                     }
@@ -17213,8 +17218,8 @@ fn dispatch_key_inner(
                 unicode
             };
             let mut lo = u16_to_char(ss.min(se));
-            let mut hi = u16_to_char(ss.max(se));
-            let utf16_of = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as i32).sum::<i32>();
+            let hi = u16_to_char(ss.max(se));
+            let utf16_of = |cs: &[char]| cs.iter().map(|c| ovelo_dex::char_unit_len(*c) as i32).sum::<i32>();
             // Notification positions are tracked in original-text char
             // units and converted to utf16 after the mutation — the
             // removed span differs per edit kind (selection range, the
@@ -17236,7 +17241,6 @@ fn dispatch_key_inner(
                         chars.remove(lo);
                         changed = true;
                     }
-                    hi = lo;
                     cursor_char = lo;
                     pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
                 } else if ctrl {
@@ -17261,18 +17265,15 @@ fn dispatch_key_inner(
                             lo -= 1;
                         }
                     }
-                    hi = lo;
                     cursor_char = lo;
                     changed = chars.len() != before;
                 } else if hi > lo {
                     chars.drain(lo..hi);
-                    hi = lo;
                     cursor_char = lo;
                     changed = true;
                 } else if lo > 0 {
                     chars.remove(lo - 1);
                     lo -= 1;
-                    hi = lo;
                     cursor_char = lo;
                     changed = true;
                 }
@@ -17319,7 +17320,6 @@ fn dispatch_key_inner(
                             crate::jdk::android::clipboard_set_plain_text(vm, &sel);
                             if keycode == 52 {
                                 chars.drain(lo..hi);
-                                hi = lo;
                                 cursor_char = lo;
                                 notif_start = lo;
                                 notif_removed = orig.len() - chars.len();
@@ -17360,7 +17360,7 @@ fn dispatch_key_inner(
                 // collapses to its near edge instead of moving.
                 let len_chars = chars.len();
                 let u16_pos = |ci: usize, cs: &[char]| {
-                    cs[..ci].iter().map(|c| c.len_utf16() as i32).sum::<i32>()
+                    cs[..ci].iter().map(|c| ovelo_dex::char_unit_len(*c) as i32).sum::<i32>()
                 };
                 let collapsed = hi == lo;
                 let pos = match keycode {
@@ -24128,7 +24128,7 @@ mod tests {
         let r2 = call(&mut vm, "Landroid/view/View;", "getUniqueDrawingId", "()J", &[V::Ref(view2)]);
         match (r1, r2) {
             (Ok(Some(Some(V::I64(a)))), Ok(Some(Some(V::I64(b))))) => assert_ne!(a, b),
-            other => panic!("drawing ids must be i64"),
+            _other => panic!("drawing ids must be i64"),
         }
         // MotionEvent surface
         let me = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
@@ -24144,7 +24144,7 @@ mod tests {
         let r = call(&mut vm, "Landroid/view/MotionEvent;", "obtainNoHistory", "(Landroid/view/MotionEvent;)Landroid/view/MotionEvent;", &[V::Ref(me), V::Ref(me)]);
         let copy = match r {
             Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
-            other => panic!("obtainNoHistory must mint a copy"),
+            _other => panic!("obtainNoHistory must mint a copy"),
         };
         assert_eq!(pseudo_get(&vm, copy, P_ME_ACTION), Some(V::I32(1)));
     }
@@ -24174,7 +24174,7 @@ mod tests {
                 assert!(a != 0, "autofill id non-null");
                 assert_eq!(a, b, "memoized identity");
             }
-            other => panic!("autofill id must be a ref"),
+            _other => panic!("autofill id must be a ref"),
         }
         // consume* returns the receiver so chained insets flows survive
         let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);

@@ -4,6 +4,8 @@
 use super::*;
 use crate::value::{HostState, Obj, V};
 
+/// Pending high-surrogate pseudo key for StringBuilder append(char):
+/// the half is parked here until its low half arrives (see append).
 const P_REFQ_DEADLINE: u32 = u32::MAX - 402;
 const P_REF_QUEUE: u32 = u32::MAX - 1068;
 const P_ENQUEUED: u32 = u32::MAX - 1069;
@@ -722,7 +724,8 @@ fn v_hash(v: V) -> V {
 fn java_str_hash(t: &str) -> i32 {
     // Java hashes UTF-16 code units — must match the memoized
     // collections-side hash or non-BMP keys fracture lookups.
-    t.encode_utf16()
+    ovelo_dex::utf16_units(t)
+        .into_iter()
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
@@ -732,7 +735,7 @@ fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) -> Rt<()> {
         i32v(args.get(2).copied().unwrap_or(V::I32(0))),
         i32v(args.get(4).copied().unwrap_or(V::I32(0))),
     );
-    let units: Vec<u16> = t.encode_utf16().collect();
+    let units: Vec<u16> = ovelo_dex::utf16_units(t);
     let ulen = units.len();
     let arr_len = match args.get(3).copied() {
         Some(V::Ref(ah)) => match vm.heap.get(ah) {
@@ -859,7 +862,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // Non-ASCII falls back to counting UTF-16 code units.
             t.len() as i32
         } else {
-            t.encode_utf16().count() as i32
+            ovelo_dex::utf16_units(&t).len() as i32
         })),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => {
@@ -882,7 +885,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[cii as usize] as i32))));
             }
-            let u16len = t.encode_utf16().count();
+            let u16len = ovelo_dex::utf16_units(&t).len();
             if cii < 0 || cii as usize >= u16len {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -890,7 +893,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 ));
             }
             let ci = cii as usize;
-            let r = t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0);
+            // PUA-mapped isolated surrogates (protobuf info strings)
+            // must yield their original dex units, not the PUA scalar.
+            let r = ovelo_dex::utf16_units(&t).get(ci).map(|u| *u as i32).unwrap_or(0);
             if crate::dbg_flag("OVELO_STRDBG") && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
@@ -913,7 +918,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[idx as usize] as i32))));
             }
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::utf16_units(&t);
             if idx < 0 || idx as usize >= units.len() {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
@@ -942,7 +947,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 return Ok(Some(Some(V::I32(t.as_bytes()[i as usize - 1] as i32))));
             }
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::utf16_units(&t);
             if i <= 0 || i as usize > units.len() {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
@@ -978,7 +983,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         byte = bi;
                         break;
                     }
-                    units += c.len_utf16();
+                    units += ovelo_dex::char_unit_len(c);
                 }
                 byte
             };
@@ -996,7 +1001,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     (if ascii {
                         from + i
                     } else {
-                        t[..start + i].encode_utf16().count()
+                        ovelo_dex::utf16_units(&t[..start + i]).len()
                     }) as i32
                 })
                 .unwrap_or(-1),
@@ -1014,8 +1019,8 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // ASCII fast path: unit index == byte index throughout, so
             // neither encode pass nor the scalar walk runs.
             let ascii = t.is_ascii() && n.is_ascii();
-            let nunits = if ascii { n.len() } else { n.encode_utf16().count() };
-            let tunits = if ascii { t.len() } else { t.encode_utf16().count() };
+            let nunits = if ascii { n.len() } else { ovelo_dex::utf16_units(&n).len() };
+            let tunits = if ascii { t.len() } else { ovelo_dex::utf16_units(&t).len() };
             // UTF-16 unit space throughout, matching indexOf/charAt.
             let u2b = |uidx: usize| {
                 if ascii {
@@ -1026,7 +1031,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     if units >= uidx {
                         return bi;
                     }
-                    units += c.len_utf16();
+                    units += ovelo_dex::char_unit_len(c);
                 }
                 t.len()
             };
@@ -1048,7 +1053,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         if ascii {
                             i as i32
                         } else {
-                            hay[..i].encode_utf16().count() as i32
+                            ovelo_dex::utf16_units(&hay[..i]).len() as i32
                         }
                     })
                     .unwrap_or(-1),
@@ -1071,7 +1076,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(V::I32(hit as i32))
         }
         "codePointCount" => {
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::utf16_units(&t);
             let (a, b) = (i32v(args[1]), i32v(args[2]));
             if a < 0 || b < a || b as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -1096,7 +1101,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(V::I32(count))
         }
         "offsetByCodePoints" => {
-            let units: Vec<u16> = t.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::utf16_units(&t);
             let (idx, cnt) = (i32v(args[1]), i32v(args[2]));
             if idx < 0 || idx as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -1226,8 +1231,8 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // Offsets and len are UTF-16 code units — compare on the
             // encoded units (BMP case folding per unit, like Java's
             // char-level comparison).
-            let au: Vec<u16> = t.encode_utf16().collect();
-            let bu: Vec<u16> = n.encode_utf16().collect();
+            let au: Vec<u16> = ovelo_dex::utf16_units(&t);
+            let bu: Vec<u16> = ovelo_dex::utf16_units(&n);
             let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
                 && oo.checked_add(len).is_some_and(|e| e <= bu.len());
             let eq = in_range && {
@@ -1248,7 +1253,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let total = if t.is_ascii() {
                 t.len()
             } else {
-                t.encode_utf16().count()
+                ovelo_dex::utf16_units(&t).len()
             };
             let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
             // StringIndexOutOfBoundsException on negative, reversed or
@@ -1278,7 +1283,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             if units >= uidx {
                                 return bi;
                             }
-                            units += c.len_utf16();
+                            units += ovelo_dex::char_unit_len(c);
                         }
                         t.len()
                     };
@@ -1383,7 +1388,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(arr(vm, "B", bs))
         }
         "toCharArray" => {
-            let cs: Vec<V> = t.encode_utf16().map(|c| V::I32(c as i32)).collect();
+            // PUA-mapped isolated surrogates must surface as their
+            // original dex units — protobuf info-string arithmetic
+            // depends on the exact values.
+            let cs: Vec<V> = ovelo_dex::utf16_units(&t).into_iter().map(|c| V::I32(c as i32)).collect();
             Some(arr(vm, "C", cs))
         }
         "getChars" => {
@@ -1520,11 +1528,11 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
         "usascii" | "ascii" => t.chars().map(|c| {
             if c.is_ascii() { c as u8 } else { b'?' }
         }).collect(),
-        "utf16be" => t.encode_utf16().flat_map(|u| u.to_be_bytes()).collect(),
-        "utf16le" => t.encode_utf16().flat_map(|u| u.to_le_bytes()).collect(),
+        "utf16be" => ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()).collect(),
+        "utf16le" => ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_le_bytes()).collect(),
         "utf16" => {
             let mut out = vec![0xFE, 0xFF];
-            out.extend(t.encode_utf16().flat_map(|u| u.to_be_bytes()));
+            out.extend(ovelo_dex::utf16_units(t).into_iter().flat_map(|u| u.to_be_bytes()));
             out
         }
         _ => t.as_bytes().to_vec(),
@@ -1569,7 +1577,7 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
 fn u16_lower(u: u16) -> u16 {
     char::from_u32(u as u32)
         .and_then(|c| c.to_lowercase().next())
-        .map(|c| if c.len_utf16() == 1 { c as u16 } else { u })
+        .map(|c| if ovelo_dex::char_unit_len(c) == 1 { c as u16 } else { u })
         .unwrap_or(u)
 }
 
@@ -1582,7 +1590,7 @@ fn utf16_byte(t: &str, uidx: usize) -> usize {
         if units >= uidx {
             return bi;
         }
-        units += c.len_utf16();
+        units += ovelo_dex::char_unit_len(c);
     }
     t.len()
 }
@@ -1630,9 +1638,41 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             let p = params(sig);
             let add = match p.first().copied().unwrap_or("") {
                 "Z" => (i32v(args[1]) != 0).to_string(),
-                "C" => char::from_u32(i32v(args[1]) as u32)
-                    .map(|c| c.to_string())
-                    .unwrap_or_default(),
+                "C" => {
+                    // Surrogate halves arrive as separate append(char)
+                    // calls from UTF-8 decoders (okio/kotlinx read 4-byte
+                    // sequences as code point pairs). A Rust String can't
+                    // carry an unpaired surrogate, so the high half is
+                    // parked in a pseudo-field until the low half shows up
+                    // — dropping it (char::from_u32 → None) lost every
+                    // non-BMP char and desynced lexer positions.
+                    let u = i32v(args[1]) as u32;
+                    let pending = crate::jdk::pseudo_get(vm, h, u32::MAX - 401)
+                        .map(|v| i32v(v) as u32)
+                        .unwrap_or(0);
+                    if (0xD800..0xDC00).contains(&u) {
+                        crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(u as i32));
+                        String::new()
+                    } else if (0xDC00..0xE000).contains(&u) {
+                        if pending != 0 {
+                            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
+                            let cp = 0x10000 + ((pending - 0xD800) << 10) + (u - 0xDC00);
+                            char::from_u32(cp).unwrap_or('\u{FFFD}').to_string()
+                        } else {
+                            '\u{FFFD}'.to_string()
+                        }
+                    } else {
+                        let mut out = String::new();
+                        if pending != 0 {
+                            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
+                            out.push('\u{FFFD}');
+                        }
+                        if let Some(c) = char::from_u32(u) {
+                            out.push(c);
+                        }
+                        out
+                    }
+                }
                 "I" | "B" | "S" => i32v(args[1]).to_string(),
                 "J" => i64v(args[1]).to_string(),
                 "F" => fmt_f32(f64v(args[1]) as f32),
@@ -1679,7 +1719,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     // are UTF-16 units per the CharSequence contract.
                     let t = sv(vm, args[1]).unwrap_or_default();
                     let (loi, hii) = (i32v(args[2]), i32v(args[3]));
-                    let ulen = t.encode_utf16().count();
+                    let ulen = ovelo_dex::utf16_units(&t).len();
                     if loi < 0 || hii < loi || hii as usize > ulen {
                         return Err(vm.throw_builtin(
                             "Ljava/lang/IndexOutOfBoundsException;",
@@ -1708,7 +1748,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 // insert offset must be within 0..=length — negative or
                 // over-length offsets throw instead of silently clamping.
                 if off < 0 || off as usize > ulen {
@@ -1729,7 +1769,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 // Java clamps end to length but throws on negative start
                 // or start > end-after-clamping.
                 let z = (zi.max(0) as usize).min(ulen);
@@ -1751,7 +1791,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1779,7 +1819,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || ai as usize >= ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1793,6 +1833,9 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(None)
         }
         "setLength" => {
+            // Truncating discards any parked surrogate half too — otherwise
+            // the next append(char) resurrected it as U+FFFD.
+            crate::jdk::pseudo_set(vm, h, u32::MAX - 401, V::I32(0));
             let ni = i32v(args[1]);
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
@@ -1806,7 +1849,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     ));
                 }
                 let n = ni as usize;
-                let cur = b.encode_utf16().count();
+                let cur = ovelo_dex::utf16_units(b).len();
                 if n < cur {
                     let at = utf16_byte(b, n);
                     b.truncate(at);
@@ -1821,32 +1864,32 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(jdynstr(vm, &t)))
         }
         "length" => {
-            let n = s(vm, h).map(|t| t.encode_utf16().count() as i32).unwrap_or(0);
+            let n = s(vm, h).map(|t| ovelo_dex::utf16_units(&t).len() as i32).unwrap_or(0);
             Some(Some(V::I32(n)))
         }
         "capacity" => {
             let n = s(vm, h)
-                .map(|t| t.encode_utf16().count().max(16) as i32)
+                .map(|t| ovelo_dex::utf16_units(&t).len().max(16) as i32)
                 .unwrap_or(16);
             Some(Some(V::I32(n)))
         }
         "charAt" => {
             let t = s(vm, h).unwrap_or_default();
             let ci = i32v(args[1]);
-            let ulen = t.encode_utf16().count();
+            let ulen = ovelo_dex::utf16_units(&t).len();
             if ci < 0 || ci as usize >= ulen {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/StringIndexOutOfBoundsException;",
                     &format!("charAt index {ci}, length {ulen}"),
                 ));
             }
-            let c = t.encode_utf16().nth(ci as usize).map(|u| u as i32).unwrap_or(0);
+            let c = ovelo_dex::utf16_units(&t).get(ci as usize).map(|u| *u as i32).unwrap_or(0);
             Some(Some(V::I32(c)))
         }
         "substring" | "subSequence" => {
             let t = s(vm, h).unwrap_or_default();
             let bi = i32v(args[1]);
-            let ulen = t.encode_utf16().count();
+            let ulen = ovelo_dex::utf16_units(&t).len();
             let ei = if args.len() > 2 { i32v(args[2]) } else { ulen as i32 };
             if bi < 0 || ei < bi || ei as usize > ulen {
                 return Err(vm.throw_builtin(
@@ -1866,14 +1909,14 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 t.rfind(&n)
             };
             // Reported index in UTF-16 units, consistent with length.
-            Some(Some(V::I32(i.map(|x| t[..x].encode_utf16().count() as i32).unwrap_or(-1))))
+            Some(Some(V::I32(i.map(|x| ovelo_dex::utf16_units(&t[..x]).len() as i32).unwrap_or(-1))))
         }
         "ensureCapacity" => Some(None),
         "codePointAt" | "codePointBefore" | "codePointCount" | "offsetByCodePoints" => {
             // Same UTF-16 unit semantics as the String surface — the
             // buffer content decides, surrogate pairs combine.
             let b = s(vm, h).unwrap_or_default();
-            let units: Vec<u16> = b.encode_utf16().collect();
+            let units: Vec<u16> = ovelo_dex::utf16_units(&b);
             let n = units.len();
             let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             match name {
@@ -2007,7 +2050,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let ulen = b.encode_utf16().count();
+                let ulen = ovelo_dex::utf16_units(b).len();
                 if ai < 0 || zi < ai || zi as usize > ulen {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -3023,8 +3066,24 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if r == 0.0 { r.copysign(x) } else { r }
             })
         }
-        "copySign" => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
-        "scalb" => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
+        // Both copySign and scalb carry float/double overloads; the
+        // argument's value kind already encodes which one the dex call
+        // resolved to, and the result must match — an F64 returned for
+        // the float overload poisons every downstream f32v read
+        // (androidx WorkSpec.calculateNextRunTime crashes exactly here,
+        // which silently killed the whole SystemJobScheduler chain).
+        "copySign" => match (args[0], args[1]) {
+            (V::F32(a), V::F32(b)) => V::F32(a.copysign(b)),
+            _ => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
+        },
+        "scalb" => match args[0] {
+            // f64 intermediate: 2f32.powi(n) overflows to infinity for
+            // n > 127 even when the scaled result is finite
+            // (scalb(0.5f, 128) = 2^127 exactly). f32 inputs are exact
+            // in f64, so the single final rounding is correct.
+            V::F32(f) => V::F32((f as f64 * 2f64.powi(i32v(args[1]))) as f32),
+            _ => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
+        },
         "ulp" => {
             // Distance to the next representable value — exponent of
             // the magnitude minus 52 (double) or 23 (float) bits.
@@ -3372,6 +3431,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // ("boolean", not "Z") — kotlin's type switch keys on
             // exactly these names.
             let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
+            if crate::dbg_flag("OVELO_VECDBG") && out.contains("rawable") {
+                eprintln!("[vecdbg-name] getName -> {out} (desc {d})");
+            }
             Some(Some(jstr(vm, &out)))
         }
         "getSimpleName" => {
@@ -3703,9 +3765,59 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // the constants back out of it.
             Some(Some(enum_values(vm, &d)))
         }
-        "getConstructors"
-        | "getDeclaredConstructors"
-        | "getPermittedSubclasses"
+        "getConstructors" | "getDeclaredConstructors" => {
+            // Spec split: getConstructors returns PUBLIC constructors only;
+            // the declared variant returns all. Non-public candidates in the
+            // public list make androidx's signature matcher select ctors that
+            // newInstance then cannot legally invoke.
+            // androidx SavedStateViewModelFactory matches ViewModel
+            // constructors by parameter types over this array — a stubbed
+            // empty array makes every SavedStateHandle-injected view model
+            // uninstantiable and the whole chain falls through to the
+            // no-arg reflection fallback ("Cannot create an instance").
+            let owner = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let public_only = name == "getConstructors";
+            let ctors: Vec<_> = vm
+                .ctor_list_flags(&owner)
+                .into_iter()
+                .filter(|(_, _, flags)| !public_only || flags & 0x1 != 0)
+                .map(|(g, p, _)| (g, p))
+                .collect();
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!(
+                    "[refdbg] getConstructors {owner} -> {} ctors",
+                    ctors.len()
+                );
+            }
+            let mut items = Vec::new();
+            for (midx, _params) in ctors {
+                let cv = jstr(vm, &owner);
+                let hv = host(
+                    vm,
+                    "Ljava/lang/reflect/Constructor;",
+                    HostState::StrBuf(String::new()),
+                );
+                if let V::Ref(h) = hv {
+                    pseudo_set(vm, h, P_COMPONENT, cv);
+                    pseudo_set(vm, h, P_CTOR, V::I64(midx as i64));
+                    // getParameterTypes resolves the mirror through P_METH —
+                    // without it the constructor reports zero parameters and
+                    // androidx's SavedStateHandle signature match always
+                    // misses, falling through to the no-arg fallback.
+                    pseudo_set(vm, h, P_METH, V::I64(midx as i64));
+                }
+                items.push(hv);
+            }
+            Some(Some(arr(vm, "Ljava/lang/reflect/Constructor;", items)))
+        }
+        "getPermittedSubclasses"
         | "getSigners"
         | "getRecordComponents"
         | "getNestMembers" => Some(Some(arr(vm, OBJ, vec![]))),
@@ -3744,6 +3856,17 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             );
             if let V::Ref(h) = hv {
                 pseudo_set(vm, h, P_COMPONENT, cv);
+                // Carry the canonical field index like the plural path:
+                // getType/objectFieldOffset read P_DATA — without it every
+                // reflectively-resolved field degenerated to Object.class
+                // (protobuf message-field schema lookup collapse).
+                if let Some(g) = vm.field_index_of(&owner, &fname) {
+                    let cf = vm.canon_field(g);
+                    pseudo_set(vm, h, P_DATA, V::I64(cf as i64));
+                    if let Some(flags) = vm.field_access_flags(cf) {
+                        pseudo_set(vm, h, P_FLAGS, V::I32(flags as i32));
+                    }
+                }
             }
             Some(Some(hv))
         }
@@ -3764,6 +3887,26 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             if (owner == "Landroid/database/sqlite/SQLiteDatabase;" && mname == "getThreadSession")
                 || (owner == "Landroid/database/sqlite/SQLiteSession;"
                     && mname == "beginTransaction")
+            {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NoSuchMethodException;",
+                    &format!("{owner}.{mname}"),
+                ));
+            }
+            // kotlin-reflect's Java16SealedRecordLoader reflectively probes
+            // java.lang.Class for the Java-16 sealed/record methods. Method
+            // mirrors over host-only classes cannot be invoked by this
+            // runtime (no dex body to dispatch), so answering the probe
+            // with a mirror NPEs inside the loader on EVERY class load —
+            // kotlin-reflect's intended fallback is the
+            // NoSuchMethodException branch, which nulls the probe once and
+            // treats every class as non-sealed/non-record. Dex classes
+            // carry sealedness in kotlin metadata, so nothing is lost.
+            if owner == "Ljava/lang/Class;"
+                && matches!(
+                    mname.as_str(),
+                    "isSealed" | "getPermittedSubclasses" | "isRecord" | "getRecordComponents"
+                )
             {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/NoSuchMethodException;",
@@ -3852,6 +3995,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 pseudo_set(vm, h, P_COMPONENT, cv);
                 if let Some(m) = midx {
                     pseudo_set(vm, h, P_CTOR, V::I64(m as i64));
+                    // Same mirror-contract as the plural path: parameter
+                    // queries resolve through P_METH.
+                    pseudo_set(vm, h, P_METH, V::I64(m as i64));
                 }
             }
             Some(Some(hv))
@@ -4799,7 +4945,7 @@ fn stack_frames(vm: &mut Vm) -> V {
 
 const P_THROW_STACK: u32 = u32::MAX - 1400;
 
-fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
@@ -4808,19 +4954,44 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             // Throwable(msg) / Throwable(cause) / Throwable(msg, cause):
             // host classes have no dex <init> — store the args on pseudo
             // fields so getMessage/getCause and crash reporting see them.
-            for &a in args.iter().skip(1) {
-                match a {
-                    V::Ref(fh) if fh != 0 => match vm.heap.get(fh) {
-                        Some(Obj::Str(_)) => {
-                            pseudo_set(vm, h, P_DATA, a);
-                            field_set(vm, h, THROWABLE, "detailMessage", a);
+            // Constructor overloads are distinguished by the dex signature,
+            // not by resolving the runtime value: a cause Throwable carries
+            // its own message in P_DATA, so sv() resolution misclassified
+            // causes as message strings (getCause lost, message duplicated).
+            let ps = params(sig);
+            // AssertionError's sole distinct constructor takes Object and
+            // treats it as the detail MESSAGE (String.valueOf semantics),
+            // never as a cause — unlike every other throwable.
+            let assertion_error = vm
+                .heap
+                .class_of(h)
+                .and_then(|ci| vm.type_desc_of(ci).ok())
+                .is_some_and(|d| d.contains("AssertionError"));
+            for (i, &a) in args.iter().skip(1).enumerate() {
+                let is_message = assertion_error
+                    || matches!(ps.get(i).copied(), Some("Ljava/lang/String;") | Some("Ljava/lang/CharSequence;"));
+                if !is_message {
+                    if matches!(a, V::Ref(h2) if h2 != 0) {
+                        field_set(vm, h, THROWABLE, "cause", a);
+                        pseudo_set(vm, h, P_TARGET, a);
+                    }
+                    continue;
+                }
+                if !matches!(a, V::Ref(h2) if h2 != 0) {
+                    continue;
+                }
+                pseudo_set(vm, h, P_DATA, a);
+                field_set(vm, h, THROWABLE, "detailMessage", a);
+                // Mirror into the host representation's detail slot so
+                // crash reporting (describe_throw) prints constructor
+                // messages — previously every guest-built exception
+                // reported an empty detail.
+                if let Some(text) = sv(vm, a) {
+                    if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+                        if detail.is_empty() {
+                            *detail = text;
                         }
-                        _ => {
-                            field_set(vm, h, THROWABLE, "cause", a);
-                            pseudo_set(vm, h, P_TARGET, a);
-                        }
-                    },
-                    _ => {}
+                    }
                 }
             }
             Some(None)
@@ -5476,12 +5647,13 @@ fn reflect_call(
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
         "getParameterTypes" | "getGenericParameterTypes" => {
-            let items = meth_idx(vm, h)
+            let descs = meth_idx(vm, h)
                 .map(|m| vm.method_param_descs(m))
-                .unwrap_or_default()
-                .into_iter()
-                .map(|d| class_obj(vm, d))
-                .collect();
+                .unwrap_or_default();
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getParameterTypes -> {descs:?}");
+            }
+            let items = descs.into_iter().map(|d| class_obj(vm, d)).collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
         "getExceptionTypes"
@@ -6030,7 +6202,11 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "putObject" | "putObjectVolatile" => {
             if let Some((o, k)) = unsafe_key(args) {
-                unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::Ref(0)));
+                let v = args.get(3).copied().unwrap_or(V::Ref(0));
+                if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                    eprintln!("[ftrace] {name} obj={o} off={k:#x} <- {v:?}");
+                }
+                unsafe_write(vm, o, k, v);
             }
             None
         }
@@ -6070,6 +6246,9 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             let (o, k) = unsafe_key(args).unwrap_or((0, 0));
             let old = unsafe_read_width(vm, o, k, width);
+            if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                eprintln!("[ftrace] {name} obj={o} off={k:#x} -> {old:?}");
+            }
             let old = match (old, wide) {
                 (V::I32(0), true) | (V::I64(0), false) => {
                     if wide {
@@ -6112,7 +6291,11 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 } else {
                     4
                 };
-                unsafe_write_width(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
+                let wv = args.get(3).copied().unwrap_or(V::I32(0));
+                if crate::dbg_flag("OVELO_TRACE_FIELD") {
+                    eprintln!("[ftrace] {name} obj={o} off={k:#x} <- {wv:?}");
+                }
+                unsafe_write_width(vm, o, k, wv, width);
             }
             None
         }

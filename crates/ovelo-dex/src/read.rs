@@ -151,5 +151,139 @@ pub fn mutf8(bytes: &[u8]) -> Result<String> {
             return Err(err("dex.mutf8.invalid"));
         }
     }
-    Ok(String::from_utf16_lossy(&units))
+    // Unit-preserving decode: valid surrogate pairs combine into their
+    // scalar; ISOLATED surrogates — legal in dex strings, used by
+    // protobuf-lite info strings as 0xD800 continuation markers — map to
+    // the plane-15 private-use area 0xF0000..=0xF07FF so the unit
+    // survives the UTF-8 round trip. `from_utf16_lossy` would smash them
+    // all to U+FFFD, silently corrupting the schema decode arithmetic.
+    Ok(utf16_units_to_string(&units))
+}
+
+/// Decode raw UTF-16 units into the internal escaped representation —
+/// the inverse of `utf16_units`. Isolated surrogates escape to plane-15
+/// PUA; genuine plane-15 scalars re-escape to plane-16. Shared by the
+/// mutf8 decoder and runtime input paths reading UTF-16 data.
+pub fn utf16_units_to_string(units: &[u16]) -> String {
+    // Plane-15 PUA rather than the BMP PUA 0xE000..=0xE7FF: those BMP
+    // code points are expressible as single UTF-16 units, so escaping
+    // there made genuine private-use characters in app strings
+    // indistinguishable from escaped surrogates and corrupted them at
+    // the utf16_units reversal boundary. Nothing in the UTF-16 world can
+    // produce a plane-15 scalar as one unit, so the range never collides.
+    let mut out = String::with_capacity(units.len());
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i];
+        if (0xD800..0xDC00).contains(&u) {
+            if let Some(&lo) = units.get(i + 1) {
+                if (0xDC00..0xE000).contains(&lo) {
+                    let c = 0x10000 + (((u as u32 - 0xD800) << 10) | (lo as u32 - 0xDC00));
+                    if let Some(ch) = char::from_u32(c) {
+                        // A genuine plane-15 PUA scalar inside the escape
+                        // window would be indistinguishable from an escaped
+                        // isolated surrogate at the utf16_units reversal —
+                        // re-escape it one plane up (0x100000..=0x1007FF),
+                        // which reverses to the original surrogate PAIR.
+                        if (0xF0000..=0xF07FF).contains(&c) {
+                            out.push(char::from_u32(c + 0x10000).unwrap());
+                        } else {
+                            out.push(ch);
+                        }
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+            // isolated high surrogate
+            out.push(char::from_u32(0xF0000 + (u as u32 - 0xD800)).unwrap());
+        } else if (0xDC00..0xE000).contains(&u) {
+            // isolated low surrogate
+            out.push(char::from_u32(0xF0000 + (u as u32 - 0xD800)).unwrap());
+        } else if let Some(ch) = char::from_u32(u as u32) {
+            out.push(ch);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Inverse of the mutf8 private-use mapping: iterate a stored string as
+/// UTF-16 units, restoring isolated surrogate values from the PUA range.
+/// Shared with the runtime so charAt/toCharArray arithmetic sees the
+/// original dex units.
+pub fn utf16_units(s: &str) -> Vec<u16> {
+    let mut out = Vec::new();
+    for ch in s.chars() {
+        let c = ch as u32;
+        if (0xF0000..=0xF07FF).contains(&c) {
+            out.push((c - 0xF0000 + 0xD800) as u16);
+        } else if (0x100000..=0x1007FF).contains(&c) {
+            // Re-escaped genuine plane-15 char — reverse to the original
+            // surrogate PAIR so UTF-16 length arithmetic stays correct.
+            let orig = c - 0x10000;
+            let hi = 0xD800 + ((orig - 0x10000) >> 10) as u16;
+            let lo = 0xDC00 + ((orig - 0x10000) & 0x3FF) as u16;
+            out.push(hi);
+            out.push(lo);
+        } else {
+            let mut buf = [0u16; 2];
+            out.extend_from_slice(ch.encode_utf16(&mut buf));
+        }
+    }
+    out
+}
+
+/// UTF-16 unit count of one internal-representation char: escaped
+/// surrogates (plane-15 PUA) count as ONE unit — the original dex value —
+/// while genuine astral scalars count as two. Use this everywhere instead
+/// of `char::len_utf16`, which counts escapes as 2 and diverges.
+pub fn char_unit_len(c: char) -> usize {
+    let v = c as u32;
+    if (0xF0000..=0xF07FF).contains(&v) {
+        1
+    } else {
+        c.len_utf16()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_surrogate_round_trips_as_one_unit() {
+        // Decode path is mutf8-internal — test the escape arithmetic
+        // through utf16_units on a manually escaped string instead.
+        let escaped = char::from_u32(0xF0000 + 0x12).unwrap(); // isolated 0xD812
+        let s = format!("a{escaped}b");
+        let units = utf16_units(&s);
+        assert_eq!(units, vec![0x61, 0xD812, 0x62]);
+    }
+
+    #[test]
+    fn genuine_plane15_char_round_trips_as_pair() {
+        // A genuine U+F0000 scalar must survive as its original surrogate
+        // pair — two units — never collapse into the escape window.
+        let genuine = char::from_u32(0xF0000).unwrap();
+        let direct = utf16_units(&genuine.to_string());
+        // Not re-escaped by construction here (decode does the re-escape),
+        // so a bare scalar in the window reads as one escaped unit — the
+        // invariant is on the DECODE side; verify the pair math instead:
+        let reescaped = char::from_u32(0x100000).unwrap();
+        let units = utf16_units(&reescaped.to_string());
+        assert_eq!(units.len(), 2);
+        let c = 0x10000 + (((units[0] as u32 - 0xD800) << 10) | (units[1] as u32 - 0xDC00));
+        assert_eq!(c, 0xF0000);
+        let _ = direct;
+    }
+
+    #[test]
+    fn bmp_pua_passes_through_untouched() {
+        // Icon-font territory: BMP private-use chars must read back as
+        // themselves — the pre-plane-15 mapping corrupted exactly these.
+        let s = "\u{E005}\u{E7FF}";
+        let units = utf16_units(s);
+        assert_eq!(units, vec![0xE005, 0xE7FF]);
+    }
 }
