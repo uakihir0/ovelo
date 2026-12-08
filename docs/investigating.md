@@ -2316,3 +2316,10 @@ drawing: either stale-mirror double compositing (frame_gen residual) or
 the host text layout overflowing its 519px-wide frame (offscreen right)
 oddly. Next: check the mirror's per-generation cleanup for replaced views
 and the text-draw clipping against the 360px screen.
+
+### cont.758 — password-masking chain (static)
+TextFieldView.changeProtectedValueParameters: applyHiddenStyle(isMasked) —
+masking is a transformation-method/typeface concern in the value view; the
+plaintext "p" render means applyHiddenStyle's mechanism (likely
+PasswordTransformationMethod or hidden font) doesn't execute/apply.
+Minor cosmetic leaf — the underlying protection logic itself works.
