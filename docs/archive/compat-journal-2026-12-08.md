@@ -17545,3 +17545,28 @@ Then implement the vertical-rule resolution with a failing-first
 dexrt test (two children, one layout_below the other — assert frames
 stack vertically). This also explains the fossify tab-displacement in
 other fossify apps potentially — high-leverage fix.
+
+### cont.605 — reframe: the leaf is in MEASURE after all — children adopt full offered height (cont.336 spec-adoption pattern) rather than sizing to content
+vertical rules ARE implemented in relative_positions (below/above/
+alignParent edges with GONE-chain resolution) — positions are a
+downstream symptom. The upstream defect: TabLayout/pager/fragments all
+MEASURE to the full 576/640 parent height instead of content height
+(TabLayout should be ~48). This is exactly the cont.336 pattern the
+measure-arm comment warns about: "fallback/reentrant-skip values adopt
+the offered spec wholesale (AT_MOST 640 -> height 640 for a toolbar
+whose real content is 64)". Working chrome (search 64, toolbar 48)
+sizes correctly — those are measured through a path where dex measure
+completes. The content-area children either (a) measure through the
+spec-adopting fallback because their dex onMeasure errors/never
+completes (silent throw inside onMeasure chain — the measdbg error
+print path exists: check for it), or (b) hit the reentrant-skip path
+(measure CYCLE) which also adopts specs, or (c) are match_parent height
+in LP and correctly fill — but a TabLayout is wrap_content in fossify,
+so full-height means the measure chain is broken for it specifically.
+NEXT concrete probe: measdbg already prints errors — grep vr logs for
+measure error/throw lines on TabLayout/pager classes; and re-verify
+with per-boot handles whether a72.onMeasure COMPLETES (reaches
+setMeasuredDimension) vs throws mid-way. If dex onMeasure throws inside
+(e.g. on a text/span call — the text_height_floor comment hints this
+exact failure), the fix is in whatever it throws on, and the measure
+height adoption is correct fallback behavior.
