@@ -19482,3 +19482,26 @@ captures start/end/text in pseudo slots, build() mints a Request carrying them,
 generateSelection/suggestSelection echo the request indices into the minted TextSelection,
 getters return the slots. classifyText returns an empty host TextClassification;
 TextClassificationManager.getTextClassifier mints a real classifier host object.
+
+## cont.795 — boot census mined: tasks.org WorkManager reschedule loop is the next census-driven leaf
+
+boot-census.sh (8 apps x 75s, MCOUNT+STUBDBG) completed; per-app logs mined:
+- ZERO [stub] lines in every app — the implementable framework surface for cold boot
+  is fully covered; the remaining defects are behavioral, not missing-method.
+- tasks.org: heavy Room/SQLite churn (SupportSQLiteStatement.throwIfClosed 37792x,
+  Cursor.getColumnCount 36816x per 1M-method window) plus a visible WorkManager
+  reschedule loop in the log tail — GreedyScheduler cancels work ids,
+  SystemJobScheduler skips scheduling "because it's no longer in the DB",
+  WM-Processor "Didn't find WorkSpec", then re-enqueues — repeating indefinitely.
+  Mechanism hypothesis: work specs are not round-tripping through the Room/SQLite
+  layer (insert then select misses the row), so every scheduled job is instantly
+  orphaned and re-enqueued — a live database-fidelity defect burning CPU.
+- K-9: kotlin-reflect machinery hot in the ktor TLS path
+  (ClassBasedDeclarationContainer.getJClass 5088x, Class.isPrimitive 4562x,
+  getJavaObjectType 4545x per 500k window) — reflection fidelity/perf leaf, not a crash.
+- compose gapbuffer SlotWriter.groupIndexToAddress is the hottest compose method in
+  K-9 (5805x/500k) — consistent with the known composition churn.
+- voicerecorder: plain View layout machinery dominates (getLayoutParams 16892x) —
+  no surprise for a view-app boot.
+Next census unit (per cont.327): the tasks.org WorkManager/Room round-trip defect —
+reproduce with a targeted probe capturing SQLite insert/select traffic for work specs.
