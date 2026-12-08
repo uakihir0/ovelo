@@ -4970,3 +4970,22 @@ cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-referen
 cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
 
 cont.646 — VALUE FORWARDING PATH FOUND — this is why host setText never fires: KeePassDX TextFieldView.value setter (view/TextFieldView.kt:219) calls `valueView.setCharArray(value)` — a CUSTOM EXTENSION function, NOT android setText! The display widget is an AppCompatTextView (line 108), and the value reaches it through the app's own char-array extension — which internally must assign text via some path the host bridge never intercepts (candidates: direct SpannableStringBuilder/Editable manipulation, or the extension ultimately does call setText but on a dex-internal framework path the host bridge doesn't register — either way the host widget never learns the string). ALSO RESOLVED the empty-screen mystery shape: the value views ARE TextViews (not EditText) — consistent with textdbg showing 27 empty-string AppCompatTextView sets: those ARE the field value/label views being initialized empty, and the real values never follow. NEXT WINDOW: (1) find setCharArray in the dex (1 hit in strings) — identify its class+mechanics via jadx or baksmali; (2) the FIX will likely be intercepting whatever terminal operation the extension uses (probably `setText(CharSequence)` AFTER all — but on a receiver whose bridge binding resolved through inherited View.<init> as Plain — remember the repair-path in the setText handler exists for exactly this — OR the extension uses append()/Editable methods which need their own host bridge handling); (3) verify with TEXTDBG probe that the terminal op fires after fix. NOTE Log.e surfaces fine in ovelo and no 'Unable to populate' appears — exceptions exonerated; the logic path completes normally.
+
+## cont.606 — validation campaign state + EGL/review arc
+
+This window's work: (1) /proc/self/cmdline synthesis; (2) GL probe fixes —
+glGetString GL10-interface arm + GLES10/11 static classes, GL_EXTENSIONS
+constant correction, eglQueryContext implemented with EGL10/EGL14 shape
+discrimination (trailing I32 offset slot), per-context client versions,
+GL_BGRA unswizzling; (3) animator int-array fix (ofInt/ofArgb/setIntValues
+read as integers, not float bits); (4) Devin Review triage — 4 fixed /
+1 rejected (equals mixed-case intentionally conservative). Validation
+captures under docs/app-screenshots/validation-*: compose CAN be
+pixel-faithful (solyto login), custom canvas correct (compass dial),
+worldcup2026/bouncy/chessclock/diceapp/uturn/alarmclock/dodge/rpn working,
+kingpong landscape surface-positioning defect, mastermindy measure leaf.
+OPEN: fdroid empty-feed post-merge regression (cont.604/605 — parallel
+invalidation leaf, kotlin-reflect NPE loop ~29/sec burning ~17% CPU in
+fmt::write); solyto compose text input unverified (tap coordinates didn't
+land text — coordinate calibration needed, or input leaf); game2048
+KorGE ES1 squashed rendering (deeper fixed-pipeline issue, GL arc).
