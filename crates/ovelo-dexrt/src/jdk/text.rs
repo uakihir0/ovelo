@@ -102,7 +102,13 @@ fn date_names_for_locale(tag: &str) -> DateNames {
         .map(|s| s.to_ascii_uppercase())
         .unwrap_or_default();
     let traditional_chinese = lang == "zh"
-        && (script == "hant" || matches!(region.as_str(), "TW" | "HK" | "MO"));
+        && if script == "hant" {
+            true
+        } else if script == "hans" {
+            false
+        } else {
+            matches!(region.as_str(), "TW" | "HK" | "MO")
+        };
     let mut names = english_date_names();
     match lang.as_str() {
         "ja" => {
@@ -2489,6 +2495,11 @@ mod date_format_symbols_tests {
         let sym = dfs(&mut vm, "getInstance", &[tw]);
         let months = dfs(&mut vm, "getMonths", &[sym]);
         assert_eq!(array_strings(&vm, months)[0], "1月");
+
+        let hans_tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-Hans-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[hans_tw]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "一月");
     }
 
     #[test]
