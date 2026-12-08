@@ -4687,3 +4687,18 @@ some degree — plausibly part of the WHITE-BLANK compose leaf (chompass,
 felicity, aegis already render but may have been partially starved too).
 Re-verification of the compose suite follows.
 
+
+## cont.603 — GL capability probes (game2048 squash investigation)
+
+game2048 (KorGE, GLES1 fixed pipeline) rendered squashed into thin
+horizontal strips. Root-caused the version probe chain: KorGE queries
+eglQueryContext (EGL14 static shape — attribute at args[2], value at
+args[3] with trailing offset at args[4], NOT the EGL10 interface shape)
+before any eglCreateContext; the unimplemented query read as version 0.
+Fixed along with glGetString coverage gaps (GL10 interface arm, GLES10/11
+static classes, GL_EXTENSIONS constant). KorGE now detects the version
+correctly (actual: 1/2) but the squashed RENDERING persists unchanged —
+the strips are a deeper fixed-pipeline or viewport-blit issue, not a
+capability-probe artifact. Left for the GL arc; the probe fixes are
+independent correctness wins (mindustry capture sizes are noise — black
+windows scale with window geometry, not content).
