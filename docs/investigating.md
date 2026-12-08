@@ -2027,3 +2027,19 @@ use waitidle ONCE for boot sync, then plain fixed-time events (they
 fire regardless of frame churn). kpscript10 embodies this. This likely
 explains a share of historical probe flakiness attributed to "boot
 variance".
+
+### cont.742 — putField EXONERATED; binding-path mystery deepens (kp749)
+The decisive trace finally landed (kpscript10, no-waitidle brute force):
+`EntryKDBX.putField` fires for ALL THREE of Title, UserName and Password
+on the SAME instance (EntryKDBX#1057026654) during unlock parse, each
+with enter+exit balanced. The parse commit machinery is fully
+exonerated — the fields map receives every key. Yet `decodeUsernameKey`
+NEVER fired in the same run even though Sub and NestedEntry clicks both
+landed (5x each) and the entry screen was navigated to. Either the
+entry-screen binding reads username through a path that is not
+`EntryKDBX.username`/`decodeUsernameKey` (a copy? a different model
+object?), or the entry screen never finished binding before the probe
+died at its 19min timeout. kp750 (37min window, wider filter incl.
+decodeRefKey/getUsername, trailing hold-open taps) is running to
+separate those. NOTE for probe design: unlock→entry-screen pipeline is
+~20+ minutes of interpreter grind; probes need 35min+ budgets.
