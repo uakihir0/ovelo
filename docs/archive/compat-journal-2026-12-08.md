@@ -19010,3 +19010,25 @@ still did not produce "hello X" even at the correct position —
 caret placed but no selection; the gesture-timeout path can now be
 tested validly for the first time; (3) the field outline/box does
 not render (visual anomaly, separate leaf).
+
+cont.721 — text-height inflation EXONERATED as the re-layout driver
+(k9-tm.log, OVELO_TEXTMEAS): typed text lays out at width 264 (not
+tiny — no char-wrap storm), 106 getHeight calls almost all 1-line
+at sizes 12-16px (the 38-45px sizes are the K-9 title, legitimate);
+only a single 2-line measurement in the whole run. The field content
+measure is essentially correct, so the fixed-height constraint
+inflation 73 -> 159/164px (cont.719) is imposed by the PARENT
+chain's redistribution, not by inflated text intrinsics. Since
+compose's layout logic itself is dex-faithful, some measure INPUT
+else in the tree must be wrong: candidates now (a) weighted spacers
+or sibling elements whose measured size collapses/vanishes at typing
+time, redistributing the column; (b) label-float animation state
+mis-measured; (c) an insets/IME-adjacent input changing at focus.
+Note the during-typing constraint sequence has TWO distinct fixed
+heights (159 then 164) — the layout re-distributes repeatedly as
+typing progresses, consistent with incremental measure-input drift
+rather than a one-shot mode switch. Next probe: attribute the parent
+chain's per-child measure outputs across the typing boundary —
+measurePassDelegate remeasure results with receiver attribution,
+comparing each child's measured height pre/post; the child whose
+height change drives the redistribution is the leaf.
