@@ -1438,3 +1438,13 @@ Add-first-account button produced no visual change at +3s — either the
 hit missed or compose navigation downstream incomplete. RESUME: verify
 with touchdbg whether the tap hits a clickable node; compare countaway
 (compose clicks proven working) hit chains.
+
+## cont.708 — tally onboarding UI is WebView-rendered; input leaf is webview forwarding
+
+touchdbg: the tally tap hits h14 Landroid/webkit/WebView and is
+unhandled — tally's onboarding UI is web-rendered, and taps never reach
+the page because WebView input forwarding into the web content is
+unimplemented/incomplete. RESUME: WebView hit-forwarding — the tap
+should inject into the webview input pipeline (compare the
+javascript-eval / ovelo-html request drain path in cli main.rs ~3300).
+Same leaf likely covers other webview-ui apps.
