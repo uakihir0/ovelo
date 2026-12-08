@@ -2234,3 +2234,16 @@ installViewFactory invoked twice — delegate/window factory wiring. Classic
 views, NOT the composition leaf. S.N.A.K.E and anupam.acrylic boot clean
 (window opens, zero exceptions) but render nothing — interaction-gated or
 custom-canvas leaves, unexcavated.
+
+## cont.761 — hit-acceptance data points: calendar works, alarmclock/gmdice don't
+
+Real-mouse taps (cliclick, verified coords): fossify.calendar month-grid
+day cells navigate to day view — hit acceptance WORKS end-to-end in at
+least one classic-view app. But the + FAB in alarmklock and the dice
+strip/"Roll it!" in gmdice are inert under identical harness. In both
+inert cases the target renders at the extreme bottom edge with visible
+layout compression — prime suspect is frame/visual mismatch from the
+measure-collapse family (the hit box is not where the pixels are) rather
+than hit acceptance proper. Useful contrast cases for whoever owns the
+hit/measure leaves: sudoku number pad WORKS (full game logic verified),
+fossify.calendar cells WORK, alarmklock FAB + gmdice buttons INERT.
