@@ -2366,3 +2366,27 @@ writing; kp741 may still deliver if the input chain completes. Check
 with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
+
+## cont.733 — felicity exception mine: tink/keystore crypto chain + androidx.startup
+
+TRACE_THROW census over felicity's 15s boot (post ClassValue/Display fixes,
+crashes at clinit level are gone). Dominant throws, all inside coroutine
+resumes: `InvalidProtocolBufferException$InvalidWireTypeException` ×391,
+`AEADBadTagException` ×253 (thrown BY
+`com.google.crypto.tink.integration.android.AndroidKeystoreAesGcm.decrypt`
+— tag mismatch), `ExecutionException`/`SecurityException`/
+`IllegalStateException` ×132 each, `StartupException` ×88 reaching
+`Thread$UncaughtException` ×42. Reading: felicity (media3/ExoPlayer
+music player) runs tink's AndroidKeystoreAesGcm encrypt+decrypt within
+the SAME process and the round trip fails tag verification — the key
+cannot differ intra-process, so this reads as a GCM/AAD round-trip defect
+in the crypto surface (io.rs GCMParameterSpec/updateAAD region is
+upstream-worked — coordinate before touching), NOT a keystore-persistence
+issue. The keyset then fails protobuf parse (InvalidWireType) because
+decryption yields garbage, androidx.startup's initializer chain dies
+with StartupException, and `FelicityPlayerService.getPlayer()` throws
+late-initialized-property errors — the player service never constructs,
+which is consistent with the white screen despite a healthy compose
+runtime. Repro: `OVELO_TRACE_THROW=1 ovelo run app.simple.felicity`.
+Also present: `FileNotFoundException entitlement.json` — app-handled,
+benign.
