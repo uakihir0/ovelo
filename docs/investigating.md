@@ -2895,3 +2895,31 @@ NEXT: BGDBG probe extended to print P_CTOR_DEF_ATTR presence +
 ctor-resolution outcome for ImageButton handles; check h16807296's
 actual class chain and construction path in the treedbg lineage.
 ALSO unexplained: bottom vertical white bars match no view (cont.800).
+
+### cont.802 thunderbird/k9: XML namespace unimplementation masked deeper leaf
+
+Thunderbird (K-9 rebrand, same codebase) booted to the "Upgrading
+databases..." splash because `org.w3c.dom.Node.getNamespaceURI` was
+unimplemented and the exception aborted XML processing early. Implementing
+proper xmlns-scope resolution (cont.799 commit) lets XML parsing complete —
+execution then advances into androidx datastore serialization, where a NEW
+defect surfaces: `null receiver calling Object.getClass()` inside
+kotlinx-serialization/compose internals (FileWriteScope.writeData path),
+captured in composition, yielding a blank window. The splash was therefore
+a symptom of EARLIER failure, not progress. The serialization NPE is a
+core-runtime leaf: something that should be non-null (a reified type token
+or deserialized instance) is null. Banked here; reproducible with
+`ovelo run net.thunderbird.android` at any time.
+
+### cont.803 thunderbird vs k9 divergence — same codebase, different outcome
+
+K-9 Mail (com.fsck.k9) now boots fully to its welcome screen after the
+getNamespaceURI fix, while Thunderbird (net.thunderbird.android, the same
+codebase rebranded) still blanks with 254 hits of `null receiver calling
+Object.getClass()` inside compose/datastore serialization. The fork point
+is therefore not in the shared XML/startup layer but in a versioned
+serialization path — likely a reified-type or class-interning difference
+in the newer Thunderbird build. Reproducible any time with
+`ovelo run net.thunderbird.android` (OVELO_TRACE_THROW=1). The mass census
+(docs/app-screenshots/census-latest.md) is the regression baseline.
+
