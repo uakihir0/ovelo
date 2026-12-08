@@ -5693,3 +5693,16 @@ produces zero visual change — the failure is inside the app's click
 handler or navigation, not input delivery. INPUT PIPELINE VERDICT:
 fully functional across tap/type/scroll/drag in both classic and
 compose surfaces. Remaining countaway leaf is app-logic level.
+
+## cont.624 — countaway save: write happens but content is empty
+
+clickview Save DOES fire the save path (performClick works) — the app
+navigates back and shows "Saved data needs attention". Evidence chain:
+the write target is countaways.json.new (atomic temp-file pattern);
+exactly ONE write call happens with n=0 bytes — serialization produces
+an empty string, not a write-path failure (file io verified working in
+ethicnotes/shoppinglistcalc persistence). The upstream leaf is the
+kotlinx-serialization producing empty content OR the in-memory event
+list never gaining the entry. App-specific; the generic input+io
+pipelines are exonerated. Repro: /tmp/ca_save4.txt input script
+(tap Add event → tap title → type Examen → swipe up → clickview Save).
