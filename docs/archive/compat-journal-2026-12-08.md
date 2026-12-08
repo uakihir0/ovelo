@@ -19262,3 +19262,22 @@ of SelectionAdjustment word-adjust — if it invokes
 MultiParagraph.getWordBoundary or TextLayoutResult methods that
 bottom out in host-unimplemented surface, the collapse mechanism is
 confirmed statically.
+
+cont.732 — xref scan note: TextLayoutResult.getWordBoundary--jx7JFs
+is method ref 21011 in the K-9 dex with ~155 u16 occurrences of its
+index in the binary — inconclusive crude scan (byte-pattern noise
+dominates); a precise invocation census needs class-data parsing.
+Parked as low-value: the decisive selection probe is the arguments
+of InputMethodManager.updateSelection (collapsed vs non-collapsed)
+which requires argument-capturing trace support beyond METHDBG's
+a1-only output — a small tracer enhancement (print a2/a3 for
+filtered methods) is the concrete next implementation step, then
+the hold probe answers the selection leaf in one run. Separately,
+the re-layout inflation (cont.718/719) remains the higher-impact
+open defect: constraint decode showed the field's fixed height
+inflating 73px -> 159/164px with the first +86 jump at the FIRST
+keystroke and only +5 incremental growth after — a one-shot
+mode-switch signature consistent with the label-float transition,
+not text-length-driven measure. If the label-float height in ovelo
+is inflated (or Android pins the field height regardless), that is
+the re-layout leaf.
