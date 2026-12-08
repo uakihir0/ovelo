@@ -2669,7 +2669,24 @@ set/getTransformationMethod. kp765 verification probe running — expect
 bullets instead of plaintext "p" in the entry capture. Continue queue:
 AlertDialog NPE (cont.783 reframe), remaining visuals, kp239/248 formal.
 
-## cont.794 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.794 — password masking VERIFIED end-to-end (kp765)
+Capture shows "•" under Password instead of plaintext "p" — the
+transformation pipeline works in production. Evidence:
+docs/evidence/keepassdx-password-masked-kp765.png.
+
+### cont.795 — NEXT: visual defects queue
+Remaining from kicker queue: (a) `[icon]` ImageSpan literal — span
+machinery untracked in StrBuf rendering; host-side extraction should
+strip/replace spans; (b) white vertical bars at entry bottom + white
+copy-button squares — vector drawable icons never rasterize; (c) title
+duplicate draw — DEPRIORITIZED cosmetic per cont.780/792. (d) AlertDialog
+installContent/setupView NPE (cont.783 reframe: androidx AlertController
+is dex-side, needs panel subview structure in synthetic decor; repro
+needs dialog-triggering probe). (e) TIL/CollapsingToolbarLayout unlock
+measure collapse. (f) kp239/248 formal rerun — largely covered by
+kp759+kp765 lineage. Session at context limit — banked.
+
+## cont.796 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
 
@@ -2721,7 +2738,7 @@ the tink registry leaf (cont.751 series). No writeback bug exists; the
 tink leaf is the sole blocker. The ffdbg filter instrumentation is
 generic (env substring over field names) and stays.
 
-## cont.795 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+## cont.797 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
 
 The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
 instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
