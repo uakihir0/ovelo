@@ -2445,3 +2445,10 @@ kp760: CollapsingToolbarLayout.onMeasure enters repeatedly — the dex
 measure logic executes. Leaf narrows to the spec inputs it receives.
 Check the arg spec values in kp760-full.log (the enter lines carry args
 when EXEXIT set) — the width/height spec ints decode as mode<<30|size.
+
+### cont.770 — kp761 running with int-spec instrumentation
+EXDBG=CollapsingToolbarLayout;.onMeasure,.onLayout + EXEXIT, int args now
+print (i<num>): decode spec as mode<<30|size (0=UNSPEC 1=EXACTLY 2=AT_MOST).
+The height spec offered to the CTL in the entry screen is the decisive
+input — if AT_MOST 64 the host starves it; if larger and it still measures
+64 the dex logic diverges. Log: /tmp/kp761-full.log.
