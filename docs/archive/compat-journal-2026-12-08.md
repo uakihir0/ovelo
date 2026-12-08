@@ -18485,3 +18485,28 @@ throughput win on the recomposition critical path. At ~170ms per rebuild the
 compose pipeline nearly tracks the 160ms/char typing cadence — the stale-
 layout class of caret/hit-test defects should largely dissolve. The full
 end-to-end caret verification follows in cont.698.
+
+## cont.698 — post-throughput caret leaf precisely isolated: idle-state input-processing starvation
+
+With the shape-cache throughput fix the timing evidence is now exact
+(k9-tap1, all timestamps cross-correlated):
+
+- len1..len11 layouts build nearly per keystroke (~200ms per rebuild);
+  len11 exists 1.4s BEFORE the mid-text tap.
+- Pre-typing nav taps at (181,447) invoke getOffsetForPosition within
+  milliseconds (RET immediately follows the touch lines).
+- The mid-text tap at (115,430) — with the correct len11 layout already
+  built — produces NO getOffsetForPosition invocation at all, ever,
+  despite both down and up dispatching and returning.
+
+Eliminated: coordinates, hit-transforms, MotionEvent delivery, layout
+correctness, build latency. The remaining leaf: input processing for the
+tap never completes once the system is idle. Working hypothesis: compose
+pointer-input continuations ride choreographer frame pulses; pulses are
+only posted while invalidation work exists, so after typing settles there
+is no pulse to dispatch the tap's continuation — matching the earlier
+"waitidle makes things worse" observations and the reverted cont.88-90
+re-arm's original motivation. Pre-typing taps worked because post-
+navigation transitions kept pulses alive. Discriminator probe queued:
+OVELO_REARM=1 — if mid-text taps invoke under re-arm, frame-pulse
+starvation is confirmed as the mechanism.
