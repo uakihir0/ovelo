@@ -791,3 +791,21 @@ content (id lookup mismatch — abc ids are appcompat package ids, not
 android.R). Next window: probe with OVELO_STUBDBG + VIEWDBG filtered
 on the dialog creation window (~150-170s in kpscript2) and read which
 of the three fires.
+
+## cont.676 — interpreter profile breakdown (sample, 8s, unlock-phase)
+
+57827 samples on the hot thread: 46369 in step/dispatch machinery,
+24118 inside jdk::call host builtins of which 22652 in
+jdk::android::call/jdk::view::call, 14875 call_virtual dispatch
+overhead, 10595 framework materialize_dex. Reading: ~40% of hot time
+is inside HOST view-method implementations, not dex stepping — the
+measure/layout resolver and friends are the cost center, amplified by
+call frequency. Next questions in order: (1) how often per second does
+the frame loop drive measure — if measure re-runs unconditionally per
+frame rather than on layout-request dirty bits, that is the multiplier
+to kill (real Android measures only when requested); (2) inside
+view::call which methods dominate — need a builtin-name histogram
+(instrument jdk::view::call entry with a per-name counter, same
+OnceLock pattern as gendbg); (3) materialize_dex at 18% — per-frame
+re-materialization means the gen-change gate is too weak or frames
+rebuild anyway. ALSO: decode caching already done — no win there.
