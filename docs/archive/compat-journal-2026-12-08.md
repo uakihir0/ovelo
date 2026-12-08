@@ -17874,3 +17874,32 @@ fields/methods the loop consumes. Static bytecode reading beats
 another probe round; the loop inputs become visible without tracer
 artifacts. tools/dexdump-ish infrastructure may already exist
 (check tools/).
+
+### cont.619 — BYTECODE-LEVEL DECODE: TabLayout.onMeasure interior is FAITHFUL — the divergence is the super chain resolving to the HOST fallback because HorizontalScrollView is a platform class
+disasmq on the real dex (/tmp/vrdex/classes.dex — extraction tooling
+noted: python zipfile scan of ~/.ovelo/store/apks for the marker
+bytes): the two getChildAt(0) calls match bytecode offsets 003a/0068
+EXACTLY — the method executes faithfully through invoke-super
+HorizontalScrollView.onMeasure (005f) and beyond. NO interior abort —
+the silent-divergence hypothesis family is dead. THE LEAF REFRAMED,
+final form: HorizontalScrollView is a PLATFORM class (no dex) — the
+super call resolves to the host group_measure_fallback instead of real
+HorizontalScrollView measure logic. AOSP HorizontalScrollView measure
+has specific child-measurement semantics (measure child with
+widthUNSPECIFIED/height-AT_MOST-first passes, exact accounting) that
+the generic host fallback does not implement — the strip (yl2) gets
+generically measured with wrong specs, its own dex measure computes
+from wrong inputs, and the height distribution collapses upward. The
+host leaf then fills remaining offers. FIX DIRECTION (concrete,
+host-side, testable): implement HorizontalScrollView/FrameLayout
+measure semantics in the host fallback per AOSP: for a
+HorizontalScrollView-chain class, measure the child with
+MeasureSpec.UNSPECIFIED width when filling viewport is off and height
+per the scrollview rules, then take max(content, spec) per
+resolveSize. Failing-first dexrt test: a HorizontalScrollView subclass
+chain measure with wrap_content child under AT_MOST — assert child
+measured at content height and parent at content not full-offer.
+Verify the same leaf family for vertical LinearLayout chains —
+explains why only SOME app layouts collapse (those whose containers
+bottom out at platform scrolling/layout classes with specific measure
+logic the fallback approximates).
