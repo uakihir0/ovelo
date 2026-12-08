@@ -18635,7 +18635,7 @@ fn graphics_call(
                         .wrapping_mul(31).wrapping_add(r)
                         .wrapping_mul(31).wrapping_add(b),
                 )),
-                _ => Some(jstr(
+                _ => Some(jdynstr(
                     vm,
                     &format!("Insets{{left={l}, top={t}, right={r}, bottom={b}}}"),
                 )),
