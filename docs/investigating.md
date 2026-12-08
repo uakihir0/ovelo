@@ -2515,3 +2515,8 @@ cover (host-intercepted View method) or the CTL logic collapses earlier.
 NEXT WINDOW: instrument the measured-width/height pseudo writes directly
 (P_MEAS_W/P_MEAS_H pseudo_set sites) instead of the method trace, or grep
 the pseudo-dbg stream. kp762 may still be running — check its tail first.
+
+### cont.778 — spec pattern stable across probes
+kp762 confirms kp761 exactly: CTL gets EXACTLY-360 width with UNSPEC(x10),
+EXACTLY-136/141/64 heights — input specs are consistent, not random.
+Measure-leaf investigation continues next window per cont.774-777.
