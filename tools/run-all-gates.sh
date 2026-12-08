@@ -36,6 +36,6 @@ run notes-typing bash tools/notes-typing-verify.sh
 run notes-persist bash tools/notes-persist-verify.sh
 run voicerecorder bash tools/voicerecorder-verify.sh
 echo "=== gate summary ==="
-echo "$results"
-echo "$results" | grep -q FAIL && exit 1
+printf "%b\n" "$results"
+printf "%b\n" "$results" | grep -q FAIL && exit 1
 exit 0
