@@ -6212,9 +6212,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/cert/X509Certificate;" => &["Ljava/security/cert/Certificate;", OBJ],
         "Ljava/security/cert/Certificate;" | "Ljava/security/cert/CertPath;" => &[OBJ],
         "Ljava/security/CodeSigner;" => &["Ljava/io/Serializable;", OBJ],
-        "Ljava/security/DigestException;" | "Ljava/security/NoSuchAlgorithmException;" => {
+        "Ljava/security/DigestException;"
+        | "Ljava/security/NoSuchAlgorithmException;"
+        | "Ljava/security/InvalidAlgorithmParameterException;"
+        | "Ljava/security/KeyException;" => {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
+        "Ljava/security/InvalidKeyException;" => &["Ljava/security/KeyException;", "Ljava/security/GeneralSecurityException;", OBJ],
         // JCA: AEADBadTagException extends BadPaddingException extends
         // GeneralSecurityException — Tink catches the crypto failure at
         // either level, so the chain must be visible to catch matching.

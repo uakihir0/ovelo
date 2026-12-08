@@ -6437,6 +6437,7 @@ impl Vm {
             ],
             "Ljava/security/NoSuchAlgorithmException;"
             | "Ljava/security/NoSuchProviderException;"
+            | "Ljava/security/InvalidAlgorithmParameterException;"
             | "Ljava/security/SignatureException;"
             | "Ljava/security/KeyException;"
             | "Ljava/security/cert/CertificateException;"
@@ -16028,6 +16029,30 @@ fn measure_memo_invalidated_by_layout_request() {
         "unrelated views keep their memo"
     );
 }
+
+
+#[test]
+fn jca_exceptions_match_general_security_catchers() {
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "LD;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    assert!(vm.assignable_desc(
+        "Ljava/security/InvalidAlgorithmParameterException;",
+        "Ljava/security/GeneralSecurityException;"
+    ));
+    assert!(vm.assignable_desc(
+        "Ljava/security/InvalidKeyException;",
+        "Ljava/security/GeneralSecurityException;"
+    ));
+}
+
 
 
 }

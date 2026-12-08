@@ -9765,6 +9765,16 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                     .ok()
             }
         }
+        24 => {
+            if encrypt {
+                Some(cbc::Encryptor::<aes::Aes192>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data))
+            } else {
+                cbc::Decryptor::<aes::Aes192>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
         32 => {
             if encrypt {
                 let ct = cbc::Encryptor::<aes::Aes256>::new(key.into(), iv.into())
@@ -9846,6 +9856,30 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 },
                 _ => Vec::new(),
             };
+            let valid_key = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        if algorithm.starts_with("AES") {
+                            matches!(key.len(), 16 | 24 | 32)
+                        } else if algorithm.to_lowercase().contains("chacha") {
+                            key.len() == 32
+                        } else {
+                            true
+                        }
+                    }
+                    _ => true,
+                },
+                _ => true,
+            };
+            if !valid_key {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    "invalid key size",
+                ));
+            }
             // IvParameterSpec carries its iv in a Key-style host state or a
             // raw byte array — accept either.
             let iv = match args.get(3).copied() {
@@ -9906,6 +9940,37 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 iv
             };
+            let valid_iv = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, .. },
+                        ..
+                    }) => {
+                        if algorithm.starts_with("AES") {
+                            let mode = algorithm.split('/').nth(1).unwrap_or("CBC");
+                            match mode {
+                                "ECB" => true,
+                                // The GCM crate is instantiated with its
+                                // standard 96-bit nonce size.
+                                "GCM" => iv.len() == 12,
+                                _ => iv.len() == 16,
+                            }
+                        } else if algorithm.to_lowercase().contains("chacha") {
+                            iv.len() == 12
+                        } else {
+                            true
+                        }
+                    }
+                    _ => true,
+                },
+                _ => true,
+            };
+            if !valid_iv {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidAlgorithmParameterException;",
+                    "invalid iv size",
+                ));
+            }
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
@@ -10112,7 +10177,22 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             }
                         }
                     } else {
-                        aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default()
+                        match aes_cbc_crypt(&key, &iv, &data, encrypt) {
+                            Some(o) => o,
+                            None if !encrypt && !data.len().is_multiple_of(16) => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/IllegalBlockSizeException;",
+                                    "input length not a multiple of the block size",
+                                ));
+                            }
+                            None if !encrypt && !data.is_empty() => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/BadPaddingException;",
+                                    "pad block corrupted",
+                                ));
+                            }
+                            None => Vec::new(),
+                        }
                     }
                 };
                 return Ok(Some(Some(byte_arr(vm, &out))));
@@ -13712,6 +13792,112 @@ mod crypto_tests {
     }
 
     #[test]
+    fn cipher_init_rejects_invalid_aes_key_length() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![1u8; 15],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_err());
+    }
+
+    #[test]
+    fn cipher_init_rejects_short_cbc_iv() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![1u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 8]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_err());
+    }
+
+    #[test]
+    fn cbc_dofinal_throws_bad_padding_for_corrupt_ciphertext() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        let input = byte_input(&mut vm, b"padding oracle probe");
+        let encrypted = cipher_call(&mut vm, "doFinal", &[cipher, input])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("ciphertext");
+        let mut ciphertext = array_bytes(&vm, encrypted, 0, None);
+        let last = ciphertext.last_mut().expect("nonempty ciphertext");
+        *last ^= 1;
+        let corrupt = byte_input(&mut vm, &ciphertext);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(2), key, iv]).is_ok());
+        assert!(cipher_call(&mut vm, "doFinal", &[cipher, corrupt]).is_err());
+    }
+
+    #[test]
+    fn cbc_dofinal_throws_illegal_block_size_for_truncated_ciphertext() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(2), key, iv]).is_ok());
+        let truncated = byte_input(&mut vm, &[9u8; 15]);
+        match cipher_call(&mut vm, "doFinal", &[cipher, truncated]) {
+            Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                Some(Obj::Throwable { descriptor, .. }) => {
+                    assert_eq!(descriptor, "Ljavax/crypto/IllegalBlockSizeException;")
+                }
+                _ => panic!("throw object missing"),
+            },
+            other => panic!("expected IllegalBlockSizeException, got error={}", other.is_err()),
+        }
+    }
+
+    #[test]
     fn aes_cbc_roundtrip_pkcs7() {
         let key = vec![7u8; 32];
         let iv = vec![3u8; 16];
@@ -13725,6 +13911,10 @@ mod crypto_tests {
         let ct128 = super::aes_cbc_crypt(&key128, &iv, &data, true).expect("encrypt128");
         let pt128 = super::aes_cbc_crypt(&key128, &iv, &ct128, false).expect("decrypt128");
         assert_eq!(pt128, data);
+        let key192 = vec![2u8; 24];
+        let ct192 = super::aes_cbc_crypt(&key192, &iv, &data, true).expect("encrypt192");
+        let pt192 = super::aes_cbc_crypt(&key192, &iv, &ct192, false).expect("decrypt192");
+        assert_eq!(pt192, data);
     }
 }
 

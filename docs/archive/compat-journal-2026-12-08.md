@@ -18870,3 +18870,73 @@ moves uniformly). Next: binary-search the chain — trace placement
 positions (positionInParent/place calls) of the coordinator chain
 from root down to the field across the typing boundary and find the
 first ancestor whose y position diverges by ~85.
+
+cont.714 — coordinate transform chain reads zero positions
+(k9-fpp.log, fromParentPosition return trace decoded as packed
+floats): at every level of the hit-test descent, in BOTH pre-typing
+and post-typing windows, fromParentPosition returns the raw injected
+window coordinates UNCHANGED (181,447)/(115,430) — no per-level
+subtraction ever applies. Per compose 1.9.4 sources the transform is
+`position - this.position` (plus optional layer mapping), so either
+every coordinator's position reads IntOffset.Zero in the hit path,
+or the subtraction result is wrong. Since hit-testing works
+pre-typing at visually-correct positions, acceptance must ride on
+size/bounds tests against untransformed coordinates — meaning the
+whole hit-test coordinate model in ovelo is degenerate (raw window
+coords vs node sizes), and the pre/post divergence must live in a
+size or bounds input rather than the transform chain. Reopens the
+node-SIZE branch as the prime suspect: post-typing the field nodes'
+measured size in the dex-side coordinate model plausibly collapses
+(zero or near-zero), shrinking their bounds so raw-position tests
+fail while the inflated-touch-target path also misses. Next: trace
+measuredSize/width/height reads on the field-chain coordinators pre
+vs post typing.
+
+cont.715 — measured-size reads pre/post typing (k9-size.log,
+unattributed inventory): no zero-size collapse evident in the
+mid-tap window — widths 296/360/264/81/78, heights 640/568/56/40/20
+all present post-typing. Caveat: un-attributed reads mixed across
+the tree plus semantics-hit noise; the 2555-hit fromParentPosition
+volume in cont.714 also implies semantics hit tests dominate the
+samples, so both cont.714 and cont.715 readings are noise-limited.
+Next probe must attribute by receiver (METHDBG form) or isolate the
+pointer-input hit-test path from the semantics path before further
+conclusions — planned filter: layoutNode-tagged hitTest entry +
+coordinator position reads.
+
+cont.716 — hit-test descent byte-identical between working and
+failing taps (k9-htrecv.log, METHDBG hitTest receiver attribution):
+the pre-typing tap (181,447) that WORKS and the post-typing tap
+(115,430) that FAILS descend through the identical ordered handle
+sequence — 24695 25554 24982 35537 35757 35754 35546 35562 35764
+35571 62918 63081 63078 63075 62927 62942 63087 62951 62966 63105
+63102 63099 62975 62990 63118 62999 63014 63023 64984 64993... —
+including the deepest field-chain nodes (129 unique pre-typing, 151
+post-typing — the post-typing tree is LARGER). Child enumeration and
+descent are fully intact post-typing; the failure is isolated to
+hit acceptance (isPointerInBounds against per-node bounds in the
+degenerate raw-coordinate model — cont.711 measured +inf touch-target
+distance post-typing vs finite pre-typing). Since descent is identical
+but acceptance flips, and cont.715 found no zero-size collapse in
+the un-attributed inventory, the next probe must attribute
+measuredWidth/Height reads to the specific field-chain handles
+(63081/63078/63075/62927/63087) across the typing boundary — one of
+these nodes' bounds inputs must change at typing time.
+
+cont.717 — degenerate-position model REFUTED by monotonicity
+argument: in a raw-window-coordinate hit model, acceptance is
+`0<=x<w && 0<=y<h` per node, monotone in the coordinates. The
+failing post-typing tap (115,430) is strictly inside the working
+pre-typing tap (181,447) — smaller in BOTH axes — so any chain that
+accepts the latter must accept the former. Since it does not, the
+positions CANNOT be untransformed raw coordinates in the acceptance
+path: cont.714's identity fromParentPosition returns are a trace
+artifact (overloaded variants or a different code path than the one
+hitTest actually uses, plausibly semantics-hit noise dominating the
+samples). Consequence: positions DO transform per-level in the real
+path, and the cont.713 ancestor-position divergence theory is
+reinstated as the prime explanation — some ancestor's dex-side
+placement position shifts by ~85px at typing time (drawing is
+host-side and immune). Probe design must capture the REAL hitTest
+path's transform values, attributed by receiver handle, at the
+pointer-input dispatch level only — filtering out semantics noise.

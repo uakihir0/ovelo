@@ -2094,3 +2094,100 @@ the overlay. complica4 = WORKING (timer navigation + game render). The
 single visible white piece top-left may be a real defect in the piece
 alpha-init loop — needs gameplay interaction to evaluate. Lesson:
 verify resource identity before suspecting compositing.
+||||||| 85e95031
+
+## cont.730 — values NEVER populate (not a timing artifact); binding-path leaf
+
+kp732 multi-dump (6/8/10min): the 7 empty value slots stay `text=Some("")`
+at 6 AND 8 minutes identically — not a late-population artifact. Meanwhile
+the parse layer is exonerated: entry titles AND the Modified timestamp
+(a String/Key/Value field just like UserName/Password in the kdbx XML)
+both populate — so XML extraction works, and the leaf is the binding of
+credential fields specifically.
+
+NEXT PROBE (concrete): EXDBG trace with correct spelling —
+`OVELO_EXDBG=setCharArray,setValue,getColorizedPassword,ProtectedString,TextFieldView,fillData`
++ OVELO_EXEXIT, kpscript5 input, timeout 640. Questions:
+(1) does the TextFieldView value setter fire for username/password at all;
+(2) with what argument — empty already at the Kotlin layer (parse/protected-
+value decode defect) or non-empty (binding/span conversion defect);
+(3) does ProtectedString.toString/fromCharArray round-trip correctly —
+kdbx protected values use a stream-cipher XOR decode in KeePassDX
+(Salsa20/ChaCha20 via ProtectParameter) — a crypto-interop defect there
+would yield empty/garbled credential values while plain fields stay fine.
+NOTE: title populates but title is typically NOT protected in kdbx;
+password IS protected by default — username protection varies. If the
+protected-decode path is the leaf, the discriminator is whether username
+(probably unprotected in nested1.kdbx) populates when password does not —
+in kp732 BOTH are empty, which weakens the pure-crypto theory and points
+at the binding path instead. Investigate both.
+
+## cont.731 — window handoff: kp733 protected-path probe inconclusive
+
+kp733 (EXDBG=setCharArray,setValue,getColorizedPassword,ProtectedString,
+TextFieldView,fillData + EXEXIT + kpscript5, timeout 620): at ~11min,
+StateFlow setValue fires 54x but setCharArray/TextFieldView/fillData/
+ProtectedString are ALL ZERO. INCONCLUSIVE because the probe log stayed
+tiny (179 lines at 7min — very slow boot this run) and it's unclear the
+entry screen was even reached — boot variance means clickview nested1
+may have missed (unlock-screen boot) or timings drifted. /tmp/kp733-end.png
+is the final capture — check it first next window.
+
+NEXT WINDOW — concrete steps:
+1. Read /tmp/kp733-end.png: if the entry screen is showing, the zeros
+   PROVE the binding path never fires even with correct data — then
+   re-probe with a longer timeout and the capture-verified entry screen.
+   If it's still welcome/unlock, the probe simply never got there.
+2. Stronger probe design: drop EXDBG (it slows the interpreter), use a
+   longer script with generous waits, and dump the tree at 3 times — the
+   empty-string evidence (cont.729/730) is already decisive that binding
+   never delivers; what we need is WHERE the chain breaks. Alternative
+   cheaper path: read the KeePassDX source for exactly how entry fields
+   bind (EntryActivity fillData → TemplateView) and audit each framework
+   dependency of that path in ovelo statically.
+3. Then the rest of the queue: white bars, title overlap, [icon] span,
+   unlock TIL collapse, AlertDialog NPE, kp239/248, tests 332+.
+
+## cont.732 — GROUND TRUTH: username is PLAINTEXT 'u' in nested1.kdbx
+
+pykeepass parse of nested1.kdbx (outside ovelo): NestedEntry has
+username='u' password='p' url=None notes=''. XML structure:
+`<Value>u</Value>` plaintext for UserName; `<Value Protected="True">p</Value>`
+for Password; Title plaintext. CRITICAL CONCLUSION: username needs NO
+crypto — it is a plain XML text node with the exact same String/Key/Value
+structure as Title, which DOES populate. The leaf is therefore in the
+binding/conversion chain (entry → EntryInfo → template field assignment),
+NOT the kdbx parse of the XML nodes themselves and NOT the protected-value
+cipher for username. Strong suspect: KeePassDX converts entries to
+EntryInfo objects through Kotlin property/reflection copying — a
+reflection-interop defect would zero exactly the credential fields while
+computed values (Modified timestamp, Expires-Never) still render because
+they bind through direct getters.
+NEXT: EXDBG probe on the binding chain — filter
+`EntryInfo,setUsername,getUsername,TemplateView,bind,assignField` — needs
+a boot reaching the entry screen; use kpscript5 + timeout 620 and verify
+the entry screen via capture before trusting negative evidence.
+
+## cont.733 — KeePassDX parse machinery mapped (static analysis)
+
+The kdbx parse is a context state machine (DatabaseInputKDBX.kt): on
+START of `<String>` the context becomes EntryString; inside it `<Key>` and
+`<Value>` STARTs trigger `readString(xpp)` with xpp ON that start tag;
+readString checks `attributeCount` — Protected=True means base64+cipher,
+otherwise plain `safeNextText()`; at END of `</String>` the field commits
+only when BOTH key and value are non-null. `switchContext` uses
+`isEmptyElementTag` to skip empty elements. ovelo's isEmptyElementTag
+checks Start-immediately-followed-by-End which handles both `<X/>` and
+`<X></X>` — looks correct. Parse loop uses xpp.next() events. No smoking
+gun found statically in the host parser; need RAFDBG direct evidence of
+what nextText extracts per element (probe kp737).
+NOTE the parse-loop theory predicts: if the FIRST String (Title) commits
+but UserName doesn't, the desync happens inside the first String's
+processing — candidates: safeNextText position after End(Key), next()
+skipping/mangling whitespace Text events, attributeCount nonzero on
+non-protected elements (would divert into the protected branch and
+base64-decode plaintext 'u' — yielding garbage/null!). CHECK FIRST:
+`attributeCount` implementation for namespaced attrs — quick_xml attrs
+include xmlns declarations FILTERED OUT in the tokenizer — but raw_attrs
+keeps xmlns entries for prefix mapping then FILTERS them from attrs — if
+attributeCount reads raw or filtered inconsistently... verify.
