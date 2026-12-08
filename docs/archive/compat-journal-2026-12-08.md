@@ -17155,3 +17155,43 @@ spec propagation break are the prime candidates — cf. prior art in
 view.rs lp-field resolution). Entry point: methdbg onMeasure inventory
 already in /tmp/vr-vp.log; the activity layout hierarchy can be dumped
 from the dex resources or inferred from the measured set.
+
+### cont.587 — wiring lives, layout never happens: leaf isolated to pager measure/layout never being invoked
+Decisive discriminator results:
+- `setAdapter` fires 3x on obfuscated classes (a72, j22×2) — the pager
+  EXISTS and the adapter IS attached. Wiring is innocent.
+- `onLayout` fires 2119x — the layout cascade runs broadly.
+- **`onLayoutChildren` ZERO and `getItemCount` ZERO across boot** —
+  the pager's inner RecyclerView never enters layout and never even
+  queries the adapter count. All adapter/fragment machinery is
+  exonerated; the cut is definitively in measure/layout invocation of
+  the ViewPager2 subtree itself.
+Next entry point: ConstraintLayout measured but its pager child never
+receives measure — examine the ConstraintLayout child-measure path:
+host measure_child is only a fallback; dex ConstraintLayout resolves
+children in its own onMeasure bytecode — likely failure modes:
+(a) constraint solver output zero height for the pager (0dp+constraints
+mis-resolution — cf. lp_field/lp_px resolution prior art), (b) the
+solver dex path throws silently and skips children, (c) pager LP width/
+height resolution hits the attr fallback with wrong theme id (viewdbg
+lpdbg lines show theme= — enable OVELO_VIEWDBG and compare pager-child
+lp resolution vs working siblings). Probe: OVELO_VIEWDBG=1 and read the
+lpdbg lines for the ConstraintLayout pass.
+
+### cont.588 — lpdbg data note + analysis direction
+OVELO_VIEWDBG lpdbg lines (2896 in boot) only cover HOST measure_child
+fallback paths — dex containers (ConstraintLayout) resolve children in
+their own bytecode and never emit lpdbg. All sampled lines resolve
+plausibly (no None/0 collapses). KEY structural inference for next
+segment: the pager child never enters layout even though its parent
+chain measures — meaning the dex ConstraintLayout measure pass either
+(a) never iterates the pager child (child list missing it — ATTACH/
+hierarchy leaf rather than measure leaf!), or (b) measures it to zero
+and layout skips empty-sized children. CHEAPEST decisive experiment:
+check the hierarchy itself — does the ViewPager2 instance have a parent
+chain to the content root? Instrument/trap on addView (methdbg
+'addView' — count and class pairs) — if the pager is never added to a
+measured container, the leaf is hierarchy construction (inflation
+attach), not measure at all. fossify main layout may also host the
+pager inside a NON-constraint container (the obfuscated xf/cm2/a72
+classes that measured — one of them may BE the pager wrapper).
