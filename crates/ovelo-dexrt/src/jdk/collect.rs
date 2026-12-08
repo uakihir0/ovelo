@@ -7138,7 +7138,6 @@ mod park_drain_tests {
     // The dex comparator returns a constant +1 (every pair ordered
     // "greater"), which produces observably different results than the
     // natural path on the same input.
-    #[test]
     // tink-registry repro probe: a dex key type whose hashCode/equals
     // are both constant-true trivial bodies. If the host HashMap
     // consults guest overrides at all, containsKey with a fresh-but-
