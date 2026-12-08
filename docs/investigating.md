@@ -743,3 +743,30 @@ frame; (2) broaden AOT coverage for the hottest inflation/layout
 methods (currently partial); (3) interpreter dispatch micro-opt
 (last resort). Sample again after (1) — if invoke count drops the
 composition lag collapses with it.
+
+## cont.674 — gen-storm DEAD; interpreter does real work; AOT widening = full JIT
+
+GENDBG probe (kp683): after unlock-phase activity, TOTAL view_gen bumps
+across all 12 sites = 11 in the first minute (view_gen=72). No storm —
+composition does not churn on invalidation. The interpreter saturation
+is genuine dex work volume, not waste. Attack lane conclusions:
+- Decode caching already done (code/insn/pcmap caches exist per midx).
+- AOT signature widening gains little: the opcode whitelist (no
+  invokes/fields/arrays/objects) is the real boundary — inflation code
+  is nothing but invokes/fields. Extending it = writing a full JIT,
+  not a quick win. Pragmatic lanes remaining: (a) interpreter dispatch
+  micro-optimization (self-time in exec loop), (b) host-builtin cost
+  reduction inside hot calls (call_builtin was 38/1722 samples — but
+  host work hides inside exec frames), (c) accept the latency and make
+  probes longer-lived instead — correctness verification is slow but
+  not blocked (kp569 reached entry fine).
+- DECISION: pivot back to correctness per kicker ordering; treat perf
+  as background. The AlertDialog NPE is the most concrete open leaf:
+  null receiver on findViewById inside AlertController.installContent —
+  the synthetic decor lacks the appcompat panel structure (parentPanel
+  et al), so appcompat's dex-side lookups chain nulls. Activities work
+  because createSubDecor runs dex-side; for dialogs the same machinery
+  apparently produces no findable panels. Next window: trace which
+  inflation step should have installed the dialog's abc structure
+  (AppCompatDelegate.setContentView path for dialog windows) and why
+  its result is invisible to findViewById.
