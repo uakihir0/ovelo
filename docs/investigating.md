@@ -1622,3 +1622,20 @@ the exact event sequence/properties). RESUME: for harness input, prefer real
 synthetic NSEvents posted to the window (CGEvent/NSEvent injection at the
 host level) over javascript-eval — or accept cliclick-based external clicking
 as the verification harness for webview apps.
+
+## cont.714 — tally deep interaction verified; sheet scroll is the harness gap
+
+Multi-step real-click chain in tally (cliclick at window-position +
+capture coords directly, NO title-bar adjustment needed since osascript
+window position already includes the frame): Add first account -> currency
+auto-flow -> New account sheet (colour grid with selection ring, type chips
+Bank/Mobile wallet/Cash/Credit card) -> clicked Name field and typed
+'MainBank' with cliclick t: — TEXT INPUT WORKS in the webview overlay.
+Enter does not submit; the create/confirm button sits below the 640pt
+viewport fold and neither CGEvent scroll-wheel nor instant dd/du drags
+scrolled the sheet. RESUME: drag with intermediate mouse-move steps
+(cliclick w:/m: sequences) or multi-notch scroll events while the cursor is
+inside the sheet; verify whether real trackpad scrolling reaches the page
+(the pointerType shim covers mouse/touch but scroll routing is untested).
+If the button is reachable for real users, tally onboarding is completable
+end-to-end — the remaining work is harness technique only.
