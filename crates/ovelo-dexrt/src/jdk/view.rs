@@ -2190,7 +2190,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         // builds its navigation button with an explicit
                         // toolbarNavigationButtonStyle defStyleAttr — a
                         // borderless background the class-based guess
-                        // below cannot know.
+                        // below cannot know. When the inputs exist they
+                        // ARE the Android resolution chain: no background
+                        // item means transparent, and the class-based
+                        // guess must not fire (it reintroduced the white
+                        // ripple the real chain never applies).
                         let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
                             Some(V::I32(a)) if a > 0 => a as u32,
                             _ => 0,
@@ -2201,18 +2205,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         };
                         if def_attr != 0 || def_res != 0 {
                             let theme = view_theme(vm, h);
-                            ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme)
+                            return ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme)
                                 .and_then(|ev| match ev.data_type {
                                     0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
                                     0x01 => color_v(vm, V::I32(ev.data as i32)),
                                     0x03 => ev.string.as_deref().and_then(vector::parse_color).map(|c| c as i32),
                                     _ => None,
-                                })
-                        } else {
-                            None
+                                });
                         }
-                    })
-                    .or_else(|| {
                         themed_widget_style_in(vm, &desc, view_theme(vm, h))
                             .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
                     }),
