@@ -1786,3 +1786,29 @@ protected-decode path is the leaf, the discriminator is whether username
 (probably unprotected in nested1.kdbx) populates when password does not —
 in kp732 BOTH are empty, which weakens the pure-crypto theory and points
 at the binding path instead. Investigate both.
+
+## cont.731 — window handoff: kp733 protected-path probe inconclusive
+
+kp733 (EXDBG=setCharArray,setValue,getColorizedPassword,ProtectedString,
+TextFieldView,fillData + EXEXIT + kpscript5, timeout 620): at ~11min,
+StateFlow setValue fires 54x but setCharArray/TextFieldView/fillData/
+ProtectedString are ALL ZERO. INCONCLUSIVE because the probe log stayed
+tiny (179 lines at 7min — very slow boot this run) and it's unclear the
+entry screen was even reached — boot variance means clickview nested1
+may have missed (unlock-screen boot) or timings drifted. /tmp/kp733-end.png
+is the final capture — check it first next window.
+
+NEXT WINDOW — concrete steps:
+1. Read /tmp/kp733-end.png: if the entry screen is showing, the zeros
+   PROVE the binding path never fires even with correct data — then
+   re-probe with a longer timeout and the capture-verified entry screen.
+   If it's still welcome/unlock, the probe simply never got there.
+2. Stronger probe design: drop EXDBG (it slows the interpreter), use a
+   longer script with generous waits, and dump the tree at 3 times — the
+   empty-string evidence (cont.729/730) is already decisive that binding
+   never delivers; what we need is WHERE the chain breaks. Alternative
+   cheaper path: read the KeePassDX source for exactly how entry fields
+   bind (EntryActivity fillData → TemplateView) and audit each framework
+   dependency of that path in ovelo statically.
+3. Then the rest of the queue: white bars, title overlap, [icon] span,
+   unlock TIL collapse, AlertDialog NPE, kp239/248, tests 332+.
