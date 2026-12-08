@@ -1760,3 +1760,29 @@ kp731 tree dump of the entry screen (4min post-launch, input script fired):
   the template builds each field TWICE (header card + main card?) — the
   "NeStedEntry" title overlap artifact may be two overlapping copies of
   the same view rather than a drawing bug.
+
+## cont.730 — values NEVER populate (not a timing artifact); binding-path leaf
+
+kp732 multi-dump (6/8/10min): the 7 empty value slots stay `text=Some("")`
+at 6 AND 8 minutes identically — not a late-population artifact. Meanwhile
+the parse layer is exonerated: entry titles AND the Modified timestamp
+(a String/Key/Value field just like UserName/Password in the kdbx XML)
+both populate — so XML extraction works, and the leaf is the binding of
+credential fields specifically.
+
+NEXT PROBE (concrete): EXDBG trace with correct spelling —
+`OVELO_EXDBG=setCharArray,setValue,getColorizedPassword,ProtectedString,TextFieldView,fillData`
++ OVELO_EXEXIT, kpscript5 input, timeout 640. Questions:
+(1) does the TextFieldView value setter fire for username/password at all;
+(2) with what argument — empty already at the Kotlin layer (parse/protected-
+value decode defect) or non-empty (binding/span conversion defect);
+(3) does ProtectedString.toString/fromCharArray round-trip correctly —
+kdbx protected values use a stream-cipher XOR decode in KeePassDX
+(Salsa20/ChaCha20 via ProtectParameter) — a crypto-interop defect there
+would yield empty/garbled credential values while plain fields stay fine.
+NOTE: title populates but title is typically NOT protected in kdbx;
+password IS protected by default — username protection varies. If the
+protected-decode path is the leaf, the discriminator is whether username
+(probably unprotected in nested1.kdbx) populates when password does not —
+in kp732 BOTH are empty, which weakens the pure-crypto theory and points
+at the binding path instead. Investigate both.
