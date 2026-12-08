@@ -2245,6 +2245,85 @@ confirmation of populated entry fields.
   production builder path diverges from the test in some resolution detail;
   if arrays are EMPTY, the leaf moves upstream to toCharArray or the string
   overload's dex execution.
+
+### cont.754 — EMPTY-FIELD DEFECT CLOSED: values render in EntryActivity (2026-12-09)
+kp759 verification capture (docs/evidence/keepassdx-entry-values-populated-kp759.png):
+- **"u" renders under the Username label; "p" under Password** — the
+  multi-week empty-field defect chain is closed end-to-end.
+- URL/Notes rows correctly HIDDEN (empty + showEmptyFields=false — the
+  isFieldVisible logic works once tags resolve).
+- Full root chain across the arc: (1) parse commits exonerated, (2) copy/
+  parcel layer exonerated, (3) binding reads exonerated, (4) populate
+  receives correct values, (5) char arrays carry content, (6) strbuf
+  P_DATA lane fixed the builder accumulation, (7) findViewWithTag
+  implemented — the write target lookup was the final leaf.
+- textdbg proof: setText h50370267 = "u" on the entry generation (previously
+  only the list-row h1007xxxxx ever received it).
+- Remaining visuals: title duplicate draw, white bars, [icon] literal, copy
+  squares, password shown in plaintext (masking is a separate display leaf).
+
+### cont.755 — session state bank (2026-12-09)
+CLOSED THIS SESSION (all merged):
+- strbuf P_DATA lane for dex-instance builders (366+ tests)
+- treedbg/textdbg multibyte panic fix
+- EXDBG char-array content printing (decisive instrumentation)
+- **findViewWithTag implemented — the empty-field final leaf CLOSED**,
+  verified end-to-end: "u"/"p" render in the entry screen
+  (docs/evidence/keepassdx-entry-values-populated-kp759.png), empty rows
+  correctly hide, compat.md updated. Tests 384/384.
+OPEN QUEUE (priority order):
+1. Title duplicate draw — mechanism banked at cont.749 (CTL canvas
+   drawText replay + toolbar title child both render; fix = suppress one).
+2. White vertical bars at entry bottom + white copy-button squares
+   (icon/vector drawables don't render — deep graphics).
+3. `[icon]` ImageSpan literal — span machinery untracked in StrBuf.
+4. Password renders in plaintext — KeePassDX masking path uninvestigated.
+5. AlertDialog installContent/setupView NPE + async dismiss-chain test
+   (expensive: synthesize appcompat panel hierarchy).
+6. TIL/CollapsingToolbarLayout measure collapse on unlock screen.
+7. kp239+kp248 formal re-run — effectively covered by kp759 lineage.
+8. apkrun PR #227 deferred (needs authenticated gh merge); #91/#92 closure
+   after consecutive green fuzz-nights.
+PROBE HYGIENE: kpscript12.txt + TEXTDBG/EXDBG quoted env; machine clock
+~8h behind JST; probes take ~15min to entry screen post-marathon-fix.
+
+### cont.756 — tree-level confirmation (kp759)
+`h50370267 AppCompatTextView vis=1 frame=(8,24,288,44) text=Some("u")` —
+the username value view is in the displayed tree, visible, with real
+geometry, carrying the value. Every layer closed: data → populate →
+write target → tree → pixels. ALSO: drawText count in kp759 = 0 — the
+title-duplicate mechanism at cont.749 needs re-examination (canvas text
+replay may not be the source; possibly dual-generation view compositing).
+
+### cont.756 — title-duplicate refined (kp759 tree evidence)
+- drawText canvas replay count is ZERO — the CTL-helper duplication theory
+  (cont.749) is WRONG or the helper never reaches canvas ops.
+- Tree holds TWO vis=1 views carrying the title text: the toolbar title
+  h134261838 frame (159,22,519,86) — overflowing offscreen right — AND
+  h67147944 frame (8,24,308,44) — likely the entry content's TITLE field
+  row (which should not be visible as a separate row, or is correct but
+  the toolbar one is the duplicate).
+- "NeStedEntry" overlap pattern = same text at slight x-offset — suspect
+  either stale-mirror compositing residual (frame_gen class) or the
+  toolbar title being laid out twice at different offsets. Next: correlate
+  the exact pixel offsets with the two frames' positions, check whether
+  h67147944's row should be hidden (title shows in toolbar only per
+  KeePassDX design — FIELD_TITLE_TAG row may be suppressed in the template).
+
+### cont.757 — title duplicate is a RENDER-layer artifact, not data
+The tree text is exactly "NestedEntry" (correct). The overlap is purely in
+drawing: either stale-mirror double compositing (frame_gen residual) or
+the host text layout overflowing its 519px-wide frame (offscreen right)
+oddly. Next: check the mirror's per-generation cleanup for replaced views
+and the text-draw clipping against the 360px screen.
+
+### cont.758 — password-masking chain (static)
+TextFieldView.changeProtectedValueParameters: applyHiddenStyle(isMasked) —
+masking is a transformation-method/typeface concern in the value view; the
+plaintext "p" render means applyHiddenStyle's mechanism (likely
+PasswordTransformationMethod or hidden font) doesn't execute/apply.
+Minor cosmetic leaf — the underlying protection logic itself works.
+
 ## cont.768 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
