@@ -6597,4 +6597,54 @@ mod tests {
             "same handle answers identity true"
         );
     }
+    // Regression for the compose-coroutine white-screen fix: kotlinx-
+    // coroutines-android ships HandlerContext with either a 2-arg
+    // (Handler, boolean) or 3-arg (Handler, String, boolean) constructor
+    // depending on version. main_dispatcher picks the arity from
+    // ctor_list because instantiate_with silently skips construction on
+    // an arity mismatch — this test pins the detection input.
+    #[test]
+    fn ctor_list_reports_overload_param_counts() {
+        let ctor2 = M {
+            name: "<init>", ret: "V",
+            params: &["Landroid/os/Handler;", "Z"],
+            is_virtual: false, regs: 3, ins: 3, outs: 0,
+            insns: vec![0x000e], tries: vec![], lits: &[],
+        };
+        let ctor3 = M {
+            name: "<init>", ret: "V",
+            params: &["Landroid/os/Handler;", "Ljava/lang/String;", "Z"],
+            is_virtual: false, regs: 4, ins: 4, outs: 0,
+            insns: vec![0x000e], tries: vec![], lits: &[],
+        };
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lkotlinx/coroutines/android/HandlerContext;",
+            sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![ctor3],
+        }]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arities: Vec<usize> = vm
+            .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+            .iter()
+            .map(|(_, p)| p.len())
+            .collect();
+        assert_eq!(arities, vec![3], "3-arg-only dex reports arity 3");
+
+        let (bytes2, _ix2) = build(&[C {
+            ext: false,
+            class: "Lkotlinx/coroutines/android/HandlerContext;",
+            sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![ctor2],
+        }]);
+        let vm2 = Vm::new(ovelo_dex::DexFile::open(bytes2).unwrap()).unwrap();
+        let max_arity = vm2
+            .ctor_list("Lkotlinx/coroutines/android/HandlerContext;")
+            .iter()
+            .map(|(_, p)| p.len())
+            .max()
+            .unwrap_or(0);
+        assert_eq!(max_arity, 2, "2-arg-only dex reports max arity 2");
+    }
 }
+
