@@ -19372,3 +19372,31 @@ Banked probe designs (next segment, in order):
 3. R8-minified dex means name-based static analysis is dead — dynamic only.
 NOTE parallel sessions own KeePassDX (cont.747-753 are all kp-series) — the K-9
 selection collapse leaf is exclusively this session's; no duplication.
+
+## cont.755 — DECISIVE write-side decode: the (0,0) is written, not mis-stored; read-fall-through is the collapse mechanism
+
+methdbg TextFieldValue packed-selection decode (the cont.754 probe 1 instrumentation):
+- TextRange packing confirmed: start in high 32 bits, end in low 32 — the commit
+  write carries 0x60000000b = start 6, end 11 — CORRECT.
+- TWO state objects receive paired writes per keystroke (h72589 first, h72783 second)
+  throughout typing — the wrapper/manager state pair.
+- THE SMOKING GUN: between the (6,11) commit and the collapse IME write, a TextFieldValue
+  carrying sel=(0,0) is WRITTEN to h72589 (then h72783 in the same pairing order).
+  The write itself is corrupt — nothing is mis-stored in the heap.
+- Theory refinement: the corrupt write is the recomposition merge write-back. The
+  recomposition reads the wrapper state, merges copy(text=value), and the wrapper's
+  divergence re-sync writes the merged value back. For the merged selection to be
+  (0,0), the recomposition's READ of the state must have resolved to the initial
+  record (created with default TextRange.Zero) — the snapshot record-chain
+  read fall-through (theory A) is the mechanism; value-class corruption (theory B)
+  is dead — the write-side packing is correct end-to-end during typing AND the commit.
+- The chain is now fully closed: gesture write correct (6,11) → invalidation →
+  recomposition read falls through to initial record (0,0) → merge copy carries (0,0)
+  → reset() reports it to the IME (the visible collapse) → divergence re-sync writes
+  (0,0) back into both states → handles hide, popups tear down (the downstream flood).
+- Remaining leaf: WHY the recomposition read falls through — the dex record-chain
+  resolution (compose snapshots) — same root family as cont.294-295, supposedly
+  fixed for the typing shape but still broken for the post-gesture recomposition shape.
+  NEXT PROBE: return-value tracer for getValue on the two state handles — capture the
+  read result during the collapse recomposition directly; alternatively diff the
+  snapshot shape (nested vs global) of the typing recompose vs the gesture recompose.

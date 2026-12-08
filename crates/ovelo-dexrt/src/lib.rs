@@ -9067,7 +9067,38 @@ impl Vm {
                                         "?".to_string()
                                     };
                                     let cdesc = args.get(1).map(|v| match v {
-                                        V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
+                                        V::Ref(ch) if *ch != 0 => {
+                                            let cls = self.dbg_class_of(*ch);
+                                            // TextFieldValue args decode packed
+                                            // selection longs inline — write-side
+                                            // vs read-side content discriminates
+                                            // the cont.754 theories.
+                                            if cls.contains("TextFieldValue") {
+                                                if let Some(Obj::Instance { fields, .. }) = self.heap.get(*ch) {
+                                                    let mut longs: Vec<i64> = fields
+                                                        .values()
+                                                        .filter_map(|fv| match fv {
+                                                            V::I64(x) => Some(*x),
+                                                            _ => None,
+                                                        })
+                                                        .collect();
+                                                    longs.sort();
+                                                    let decoded: Vec<String> = longs
+                                                        .iter()
+                                                        .map(|x| {
+                                                            let lo = *x as i32;
+                                                            let hi = (*x >> 32) as i32;
+                                                            format!("{x:#x}=({lo},{hi})")
+                                                        })
+                                                        .collect();
+                                                    format!("h{ch}:TextFieldValue[{}]", decoded.join(","))
+                                                } else {
+                                                    format!("h{ch}:{cls}")
+                                                }
+                                            } else {
+                                                format!("h{ch}:{cls}")
+                                            }
+                                        }
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
                                     // a2/a3 printed for the same filter —
