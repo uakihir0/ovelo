@@ -9475,7 +9475,31 @@ impl Vm {
                             });
                         match loc {
                             Some(l) => l,
-                            None => return self.call_builtin(midx, &args, true),
+                            None => {
+                                // `super.equals(obj)` must bypass a dex
+                                // override even when the override is what
+                                // brought execution here (androidx Fragment
+                                // delegates equals straight to Object). The
+                                // universal fallback intentionally defers in
+                                // that shape so virtual calls reach the dex
+                                // body; invoke-super is already past virtual
+                                // dispatch, so answer Object's identity
+                                // comparison directly rather than recording
+                                // a spurious stub.
+                                if let Ok(ms) = self.method_sig(midx) {
+                                    if ms.0 == "Ljava/lang/Object;"
+                                        && ms.1 == "equals"
+                                        && ms.2 == "(Ljava/lang/Object;)Z"
+                                    {
+                                        let same = matches!(
+                                            (args.first(), args.get(1)),
+                                            (Some(V::Ref(a)), Some(V::Ref(b))) if a == b
+                                        );
+                                        return Ok(Some(V::I32(same as i32)));
+                                    }
+                                }
+                                return self.call_builtin(midx, &args, true);
+                            }
                         }
                     }
                 }
@@ -14287,6 +14311,107 @@ mod tests {
         let hm = jdk::lang::hashcode(&mut vm, &[V::Ref(mirror)]);
         let hs = jdk::lang::hashcode(&mut vm, &[V::Ref(strbuf)]);
         assert_eq!(hm, hs, "cross-form class objects must hash consistently");
+    }
+
+    #[test]
+    fn invoke_super_object_equals_uses_identity() {
+        // androidx Fragment implements `equals` as a plain
+        // `super.equals(other)` delegation. The universal Object.equals
+        // fallback intentionally defers when the receiver has a dex
+        // override; invoke-super must still bypass that override and use
+        // Object identity, or even `fragment.equals(fragment)` is false.
+        let obj = C {
+            ext: true,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "equals",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 0,
+                ins: 0,
+                outs: 0,
+                insns: vec![],
+                tries: vec![],
+            }],
+        };
+        let frag = C {
+            ext: false,
+            class: "Ltest/Frag;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "equals",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x206f, 0x0000, 0x0010, // invoke-super {v0,v1}, Object.equals (patched)
+                    0x010a, // move-result v1
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+            },
+            M {
+                name: "checkSameObjectEquals",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 2,
+                insns: vec![
+                    0x206e, 0x0000, 0x0011, // invoke-virtual {v1,v1}, Object.equals (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        method_flags("Ltest/Frag;", "equals", 0x1);
+        let (mut bytes, ix) = build(&[obj, frag]);
+        let equals = ix.m("Ljava/lang/Object;", "equals") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            if matches!(u16::from_le_bytes([bytes[i], bytes[i + 1]]), 0x206e | 0x206f) {
+                bytes[i + 2..i + 4].copy_from_slice(&equals.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = vm.alloc_instance_raw("Ltest/Frag;").unwrap();
+        let b = vm.alloc_instance_raw("Ltest/Frag;").unwrap();
+        let same = vm.call_virtual_rt(a, "equals", &[V::Ref(a)]);
+        assert!(
+            matches!(same, Ok(Some(V::I32(1)))),
+            "super Object.equals must be identity true for the same handle"
+        );
+        let through_owner = vm.call_virtual_rt(a, "checkSameObjectEquals", &[]);
+        assert!(
+            matches!(through_owner, Ok(Some(V::I32(1)))),
+            "an invoke-virtual typed as Object.equals must still reach the dex override"
+        );
+        vm.stub_trace.clear();
+        let distinct = vm.call_virtual_rt(a, "equals", &[V::Ref(b)]);
+        assert!(
+            matches!(distinct, Ok(Some(V::I32(0)))),
+            "super Object.equals must be identity false for distinct handles"
+        );
+        assert!(
+            !vm.stub_trace.iter().any(|t| t.contains("Ljava/lang/Object;.equals")),
+            "invoke-super Object.equals must be implemented as identity, not recorded as a stub: {:?}",
+            vm.stub_trace
+        );
     }
 
     // Census-unit regression (cont.309): System.arraycopy is not a blind
