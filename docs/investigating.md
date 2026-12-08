@@ -2218,3 +2218,10 @@ territory — recorded for the dispatch-owner session. Same shape may
 explain other "result never arrived" mysteries (tink registry lookup
 misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
 upstream of the lookup!).
+
+Update: clinit-ordering theory REFUTED — OVELO_CLINITDBG shows zero clinit
+failures in felicity boot, sget/sput both ensure_init. Multidex duplicate
+refuted too (single classes.dex). initEncrypted's own try/catch swallows
+the tink-chain failure leaving encryptedSharedPreferences null (separate
+leaf), but the plain sharedPreferences writeback mystery stands: host
+returns Ref(N), the static reads back null three instructions later.
