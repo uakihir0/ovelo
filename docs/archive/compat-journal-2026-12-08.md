@@ -16500,3 +16500,18 @@ own navigation script, not k9type.txt. Next: verify whether the typing
 gate (which navigates properly and passes) already demonstrates
 per-key recomposition end-to-end — if so this leaf is RESOLVED and
 remaining work is the frame-scheduling delay + voicerecorder gate.
+
+### cont.581 — composition leaf RESOLVED: typing gate exit 0, 16/16 keys, text visible in field
+tools/typing-verify.sh PASS on current HEAD — the gate navigates the
+onboarding flow properly, types 16 chars, and the detector confirms the
+text in the field within the ~55s script window. Combined with
+cont.580's recordReadOf-during-typing evidence, the per-key write →
+invalidation → recomposition → visibility chain is working end-to-end.
+The kicker-scoped composition root leaf is resolved: it was largely a
+matcher artifact (GapComposer-era renamed machinery) amplified by
+since-fixed parallel-lane defects. The 30-80s delay seen in earlier
+probing was measured with k9type.txt which never navigated past the
+welcome screen — invalid evidence. Remaining open question: whether
+recompose→draw latency is frame-perfect (ms scale) — the gate proves
+visibility within seconds, not within frames; a frame-latency
+measurement is future work if visible lag is reported.
