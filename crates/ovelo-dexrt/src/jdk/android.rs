@@ -13607,7 +13607,36 @@ fn context_call(
                     });
                 eprintln!("[actdbg] {name} fired action={act:?} comp={comp:?}");
             }
-            if let Some(V::Ref(ih)) = args.get(1).copied() {
+            // startActivities (plural — androidx TaskStackBuilder) passes an
+            // ARRAY of intents: back-stack parents then the target. The
+            // single-window runtime cannot represent an activity stack, so
+            // launching the final (target) intent is the faithful
+            // approximation; the parents only shape up-navigation.
+            let intent_h = match args.get(1).copied() {
+                Some(V::Ref(r)) if r != 0 => match vm.heap.get(r) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .rev()
+                        .find_map(|v| match v {
+                            V::Ref(e) if *e != 0 => Some(*e),
+                            _ => None,
+                        })
+                        .unwrap_or(r),
+                    _ => r,
+                },
+                _ => 0,
+            };
+            if intent_h != 0 {
+                let ih = intent_h;
+                if crate::dbg_flag("OVELO_ACTDBG") {
+                    let comp = pseudo_get(vm, ih, P_COMPONENT);
+                    let cls = vm
+                        .heap
+                        .get(ih)
+                        .map(|o| format!("{o:?}"))
+                        .unwrap_or_default();
+                    eprintln!("[actdbg]   unwrapped ih={ih} comp={comp:?} obj={}", &cls[..cls.len().min(120)]);
+                }
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
                 if name == "startActivityForResult"
                     && action.as_deref() == Some("android.intent.action.CREATE_DOCUMENT")
@@ -13734,7 +13763,35 @@ fn context_call(
                 }
                 let mut desc = None;
                 let mut target_package = None;
-                if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
+                // androidx TaskStackBuilder back-stack intents can nest: the
+                // component slot of the outer intent holds ANOTHER Intent
+                // whose own component slot carries the real target. Unwrap
+                // the chain before class resolution (2048 game launch).
+                let mut comp_v = pseudo_get(vm, ih, P_COMPONENT);
+                for _ in 0..4 {
+                    let nested = match comp_v {
+                        Some(V::Ref(ch)) if ch != 0 => {
+                            let is_intent = matches!(
+                                vm.heap.get(ch),
+                                Some(Obj::Host { desc, .. }) if desc == "Landroid/content/Intent;"
+                            );
+                            if is_intent {
+                                pseudo_get(vm, ch, P_COMPONENT).filter(|inner| match inner {
+                                    V::Ref(r) => *r != 0 && *r != ch,
+                                    _ => false,
+                                })
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    };
+                    match nested {
+                        Some(inner) => comp_v = Some(inner),
+                        None => break,
+                    }
+                }
+                if let Some(c) = comp_v {
                     if let V::Ref(ch) = c {
                         if ch != 0 {
                             target_package =
@@ -13762,6 +13819,20 @@ fn context_call(
                 }
                 if desc.is_none() {
                     desc = resolve_implicit_activity(vm, ih);
+                }
+                if crate::dbg_flag("OVELO_ACTDBG") {
+                    if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
+                        if let V::Ref(ch) = c {
+                            let pd = pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v));
+                            let cd = vm.class_descriptor_of(ch);
+                            let objdesc = vm
+                                .heap
+                                .get(ch)
+                                .map(|o| format!("{o:?}"))
+                                .unwrap_or_default();
+                            eprintln!("[actdbg]   comp ch={ch} pdata={pd:?} classdesc={cd:?} obj={} -> desc={desc:?}", &objdesc[..objdesc.len().min(100)]);
+                        }
+                    }
                 }
                 if crate::dbg_flag("OVELO_INTENTDBG") {
                     eprintln!(

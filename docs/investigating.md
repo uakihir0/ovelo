@@ -5667,3 +5667,16 @@ ruled OUT as mechanism — passes still run via the every-600-frames
 fallback regardless of the gate, so layout passes cannot be starved;
 if regression confirmed, look instead at pass TIMING interacting with
 composition/invalidation scheduling, not pass count.
+
+## cont.622 — startActivities array + nested-intent component — 2048 game launch
+
+privacyfriendly2048 Start New Game click reached MainActivity$3.onClick
+but TaskStackBuilder.startActivities threw ActivityNotFoundException.
+Two runtime gaps: (1) the plural startActivities treated the intent
+ARRAY as a single intent — resolution found no component; (2) after
+unwrapping, the target intent's P_COMPONENT held ANOTHER Intent
+(TaskStackBuilder wraps back-stack intents) whose own component slot
+carries the real class. Both fixed in android.rs — GameActivity now
+launches with counters/FAB/tiles. Board grid layout is the
+measure-collapse leaf (parallel). The nested-component shape is generic
+androidx — every TaskStackBuilder app benefits.
