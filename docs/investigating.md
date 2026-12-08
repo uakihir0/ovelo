@@ -5361,3 +5361,16 @@ inflation throughput — every experiment costs ~10 minutes wall.
 Pragmatic adaptation: probes should use 900s+ timeouts and expect only
 one experiment per probe; batch instrumentation (EXDBG+BUILTINDBG+
 screenshots) into single runs.
+
+## cont.607 — kotlin-reflect exception storm killed
+
+The ~29/sec NPE loop (cont.605) root cause: Java16SealedRecordLoader
+reflectively probing java.lang.Class for Java-16 sealed/record methods.
+Mirrors over host-only classes are uninvokable → NPE inside loader on
+every reflective class load → memoized-retry loop. Fix: getMethod throws
+NoSuchMethodException for the four probes on Ljava/lang/Class;, engaging
+kotlin-reflect's designed null-probe fallback. 722→1 throws/30s in
+fdroid. NOTE: fdroid feed still empty after the fix — the exception
+storm was NOT the feed-emptiness cause (perf/correctness win only);
+invalidation-delivery leaf stands. General follow-up: Method.invoke over
+host-class mirrors is fundamentally broken — needs host-dispatch routing.
