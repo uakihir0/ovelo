@@ -2558,3 +2558,13 @@ triggering probe (KeePassDX delete-confirm or settings dialog) with
 TRACE_THROW, or synthesize the appcompat panel structure directly from
 the androidx layout ids (search kotlinx/appcompat alert_dialog layout
 resources in the apk).
+
+### cont.783 — AlertDialog leaf reframed: androidx is dex-side
+KeePassDX uses androidx.appcompat.app.AlertDialog — bundled dex bytecode —
+so AlertController.setupView executes in dex, and the NPE (null receiver
+on findViewById) is dex code dereferencing a panel subview the synthetic
+decor never inflated. The fix is NOT in dialog_call but in the dialog
+content-view/decor inflation: when an androidx dialog sets its content,
+the host must provide the decor structure androidx expects to find by id
+(androidx.appcompat.R.id.parentPanel and friends). Cheap probe-free first
+step: extract which androidx ids the apk references in alert layouts.
