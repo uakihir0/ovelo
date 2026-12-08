@@ -56,15 +56,16 @@ as pre-tap composition collapse in a 7/8-green gate run.
 - **Coroutine/resumption defects remain a cross-app risk.** Tasks.org, K-9,
   and other Compose apps still have suspension/state-progression leaves even
   though several individual scheduler and dispatch root causes have been fixed.
-- **KeePassDX visual defects are now render/data-binding leaves, not overlay
-  persistence or the old probe freeze.** Entry fields have real geometry, group
-  rows are stable at 56px, popup/toolbar double-compositing is fixed, and the
-  kp201 TLS freeze is fixed, and the data layer is fixed end-to-end. Entry
-  rows lay out correctly after programmatic `RelativeLayout.addRule`
-  interception plus lp-aware measure specs (empty wrap_content containers no
-  longer inflate to row width, which had pushed field values off-screen).
-  Entry field value population, TIL box outlines, white bars, and
-  unlock-card collapse remain.
+- **KeePassDX entry fields populate and render end-to-end.** Username and
+  password values draw in the entry screen (kp759 evidence): the final leaf
+  was `View.findViewWithTag`, which had no host implementation at all —
+  every row lookup returned null and the writes silently no-op'd. Before
+  that, dex-allocated `SpannableStringBuilder` mutations were fixed to
+  carry the buffer in the P_DATA lane. Entry rows lay out correctly after
+  programmatic `RelativeLayout.addRule` interception plus lp-aware measure
+  specs, empty rows hide correctly, and the kp201 TLS freeze is fixed.
+  Title duplicate draw, TIL box outlines, white bars, the `[icon]`
+  ImageSpan placeholder, and unlock-card collapse remain.
 - **Composition/layout state can vary across boots.** Voice Recorder and the
   selection gate have both observed collapsed or stale compositions without a
   corresponding product-code regression; treat single gate failures as signals
