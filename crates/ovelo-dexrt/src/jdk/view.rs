@@ -348,6 +348,29 @@ fn rel_verb_attr(verb: u32) -> Option<&'static str> {
 }
 /// Programmatic rule lookup: the child's live LayoutParams pseudo slot
 /// for this rule verb. Returns the stored anchor/flag when addRule ran.
+/// Diagnostic: all programmatic relative-layout rules set on a view's
+/// LayoutParams, as `verb=anchor` pairs (for the OVELO_RULEDBG tree dump).
+pub fn dump_rel_rules(vm: &Vm, ch: u32) -> String {
+    let lp = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => lp,
+        _ => return String::new(),
+    };
+    let mut out = Vec::new();
+    for verb in 0..22u32 {
+        if let Some(name) = rel_verb_attr(verb) {
+            if let Some(v) = pseudo_get(vm, lp, P_RULE_BASE + verb) {
+                let val = match v {
+                    V::I32(i) => format!("{i}"),
+                    V::Ref(r) => format!("r{r}"),
+                    other => format!("{other:?}"),
+                };
+                out.push(format!("{}={}", name.replace("layout_", ""), val));
+            }
+        }
+    }
+    out.join(",")
+}
+
 fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
     let verb = rel_rule_verb(attr_name)?;
     let lp = match pseudo_get(vm, ch, P_LP) {

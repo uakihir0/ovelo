@@ -1934,6 +1934,12 @@ impl GuestUi {
                     info.text.as_ref().map(|t| &t[..t.len().min(16)]),
                     info.bg_color,
                 );
+                if std::env::var_os("OVELO_RULEDBG").is_some() {
+                    let rules = ovelo_dexrt::dump_rel_rules(vm, h);
+                    if !rules.is_empty() {
+                        eprintln!("[treedbg]{}  rules={rules}", " ".repeat(depth.min(40)));
+                    }
+                }
                 for c in &info.children {
                     if *c != 0 {
                         dump(vm, *c, depth + 1, n);
