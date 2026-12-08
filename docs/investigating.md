@@ -5584,3 +5584,12 @@ content black — two separate GL-arc issues, documented not fixed.
 
 privacyfriendlybattleship — onboarding welcome correct (ship icon art,
 page dots, Skip/Next). roam working-as-designed (no GPS host).
+
+## cont.616 — compose input-verification tooling gap
+
+tapview/clickview resolve targets by classic-view visible text — compose
+apps expose no such views, so interaction verification of compose apps
+(countaway "Add event" tap did nothing) is blocked on a compose-semantics
+targeting mechanism. Input pipeline itself is proven (notepad typing e2e).
+NEXT for tooling: resolve compose semantics nodes (text/contentDescription)
+to screen coords at fire time.
