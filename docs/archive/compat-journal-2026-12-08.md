@@ -17999,3 +17999,136 @@ bugs in the parser would produce exactly this shape of confusion
 (wrong names on everything, seemingly impossible dispatches) — verify
 by comparing the runtime's decoded method owner for a known call site
 against the disasmq read of the same bytecode offset.
+
+### cont.624 — tracer-artifact triage (kicker critique): methdbg prints the STATIC method-reference owner+name from the instruction's method_idx (method_sig(midx)), NOT the resolved implementation — so `yl2;.onMeasure` means the dex literally contains a method reference Lyl2;.onMeasure
+Only ONE dex loads for the vr boot ("dexes 1 verified") — cross-dex
+name collision impossible. Dex magic is standard 038 (not cdex). The
+valid-dex argument: ART verification requires the receiver of
+invoke-virtual Lyl2;.onMeasure to be yl2-assignable and resolution to
+succeed — yet the parsed class data for Lyl2; shows a single method
+`i` and NO constructor (impossible for an instantiable class) — so
+EITHER the dex parser's class_data decoding is misaligned for these
+classes (making ALL my bytecode-level conclusions about yl2/cm2
+suspect — including the "compose data class" identification itself),
+or the runtime's method_idx decoding mislabels. CRITICAL CORRECTION:
+the cont.621-623 "identity confusion" chain rests on trusting the
+parse for class structure while distrusting it for method references
+— inconsistent. Both reads come from the same parser; either both are
+right (impossible — they contradict) or the parser has a systematic
+misalignment for some class-data entries. NEXT (decisive, cheap):
+independent python re-parse of the Lyl2; class_def (uleb128
+class_data_off walk) — if python agrees with the rust parse, the dex
+genuinely has a degenerate yl2 and the runtime method_idx decode is
+the artifact; if python disagrees (yl2 has constructors and a view
+superclass), the rust dex parser has a class_data misalignment bug —
+which would ALSO explain years of subtle misbehavior and would be a
+far bigger find than the vr layout issue. This check is the first
+thing next segment — everything else is downstream noise until the
+parser is validated.
+
+### cont.625 — TRACER ARTIFACT CONFIRMED by independent python re-parse: the dex contains NO method reference Lyl2;.onMeasure (python and rust parses AGREE: yl2 has only virtual method `i`, no constructor) — yet methdbg prints `yl2;.onMeasure recv=h2419` with the measure-spec constant as a1
+The kicker critique was correct: the identity-confusion branch
+(cont.621-623) is an artifact and is CLOSED. The mislabel mechanism:
+methdbg lives in the invoke path which includes HOST-DRIVEN synthetic
+virtual calls — when the host measure driver invokes onMeasure BY NAME
+on an object it believes is a view, the synthesized midx resolves the
+owner as the receiver's own class, printing a method reference that
+does not exist in the dex. What this ESTABLISHES positively: (1) the
+host genuinely treats h2419 (a yl2 instance) as a view in the measure
+tree — the object IS in the view hierarchy regardless of labeling;
+(2) so the question reverts to how a yl2 instance entered the view
+tree — the addView lines may be genuine dex invokes or the same
+artifact class, undetermined; (3) the yl2=compose-data-class reading
+is now parse-confirmed (both parsers agree on structure; the `.i`
+disassembly content showed compose FocusRequesterElement internals).
+OPEN decisive question: is dbg_class_of attribution correct for these
+handles — if h2419 is actually a host-materialized VIEW mis-attributed
+to a dex class, the whole mystery dissolves into a labeling bug in
+dbg_class_of with zero behavioral consequence, and the real vr defect
+is elsewhere entirely (back to plain measure/layout of genuinely
+classic views). Verify dbg_class_of's handling of Host vs Instance
+objects FIRST next segment before any further hypothesis work. ALSO:
+the negative results in this investigation that depended on methdbg
+absence/presence evidence may need re-examination if the tracer
+mislabels — though presence/absence of lines is unaffected by owner
+mislabeling (the filter matches method NAME which comes from the same
+possibly-wrong decode — names could be wrong too). LESSON (sixth
+methodology trap): tracer evidence can be internally consistent yet
+systematically wrong when the decoding layer is broken — validate the
+decoder against ground truth before building hypothesis chains on it.
+
+### cont.626 — class_of attribution is allocation-grounded (Instance reads class_idx, Host reads stored desc) — so h2419 classed Lyl2 means the heap object genuinely carries the yl2 class. But the parse-confirmed yl2 has NO constructor and zero direct methods — it cannot be instantiated in valid dex — therefore either the Instance class_idx resolution at allocation is misaligned, or the object is Host with a wrong desc
+DECISIVE CHECKLIST for next segment (in order, each cheap):
+1. one probe printing for h2419 whether the heap object is
+   Obj::Instance or Obj::Host (and if Instance, the raw class_idx +
+   what type_desc_of resolves). If Host — find which host
+   materialization path mints views with desc Lyl2 (grep alloc_host
+   callers passing a dex-derived desc — the measure/layout host
+   fallback materialization is the prime suspect: host code creating
+   placeholder view objects for dex classes it cannot instantiate may
+   label them with the dex class desc, making a HOST object wear a dex
+   class name — consistent with everything: view behavior works (host
+   machinery), dex identity is costume).
+2. If Instance — the allocation site is broken: trace which
+   new-instance produced it (the class resolution at new-instance time
+   may map through the merged index space incorrectly for this class).
+EITHER WAY the behavioral core defect for the vr gate is UNCHANGED and
+independent: the fossil classic-view layout positions everything at
+top=0/full-height — cont.605-620 measure evidence stands on host-side
+frame data (not methdbg), and the AOSP-conformant fixes landed are
+correct regardless. The identity question only determines WHETHER the
+strip/pager content objects can execute their dex measure logic at all
+— if they are host-materialized placeholders, their dex measure NEVER
+runs by construction and the empty content is fully explained without
+any further mystery: the fix would be making materialization create
+real dex-backed instances (or proper interop) instead of placeholders.
+
+### cont.627 — DECISIVE: h2419 is Obj::Instance (kind=I probe) — host-placeholder hypothesis DEAD. But sharper contradiction emerged: the dex contains NO <init> method ref owned by yl2 (python scan of all method refs: only `i`) — THE DEX NEVER INSTANTIATES yl2 AT ALL — yet a dex Instance carrying yl2's class exists in the runtime
+Chain of certainties: (1) yl2 has no constructor and is never
+instantiated by any dex bytecode; (2) the runtime nevertheless holds a
+live Obj::Instance whose class_idx resolves to Lyl2;; (3) therefore
+the allocation-time class resolution minted the instance under the
+WRONG class — class-name/class-idx resolution confusion at allocation
+(inflation or new-instance), not a phantom in the trace. Prime suspect
+mechanism: the layout inflater resolves view class names from XML
+(e.g. the material SlidingTabStrip inner class or an R8-renamed strip)
+through the merged index space — if the lookup walks by simple/short
+name or misaligns in the (dex<<32)|idx space, the object is allocated
+as whatever class the broken lookup hits first — yl2 being an early
+root-package class makes it a plausible accidental hit. CONCRETE NEXT:
+(a) grep the inflation class-resolution path for simple-name or
+fallback matching (jdk/android.rs inflate logic + lib.rs class lookup
+helpers — look for ends_with/simple-name compares); (b) log every
+inflation-time class resolution that fails exact lookup and what it
+falls back to — if SlidingTabStrip or tab/pager class names appear
+resolved to yl2/cm2/r23, the leaf is confirmed with the exact site;
+(c) the fix is exact-descriptor-only resolution plus correct inner-class
+name mangling ($ separator) — then the strip becomes the real class,
+its dex measure/layout/draw run, and the fragment content composes.
+This also retro-explains the tracer artifact: methdbg printed the
+resolve-by-name synthetic owner of the misclassed object consistently.
+
+### cont.628 — inflation class resolution EXONERATED: try_construct_view uses exact type_index_of(desc) lookup, no fuzzy matching; ctor failure falls back to alloc_host wearing the same desc (but h2419 is Instance not Host, and yl2 never appears in layout XML anyway since it is internal compose machinery)
+Remaining explanation space for a live Instance of a never-instantiated
+class, in order of likelihood: (1) new-instance class resolution at
+RUNTIME — the dex does instantiate SOME class and the runtime's
+new-instance allocation resolves the wrong class_idx (the merged
+(dex<<32)|idx indexing or type-index alignment off for this class —
+test: instrument new-instance to log when the allocated class has no
+reachable constructor refs); (2) type_desc_of misresolution — the
+instance's class_idx is correct for the real class but descriptor
+decoding mislabels — pure attribution artifact, meaning NO behavioral
+bug from identity at all and the real defect is plain measure/layout
+of correctly-classed objects; (3) yl2 is instantiated via reflection/
+factory paths whose method refs don't name yl2 directly. DISCRIMINATOR
+for (2) vs everything: the kind-probe already shows the host measure
+driver finds the object through the view tree with correct frame
+machinery — if the object behaves as a proper view everywhere except
+dex-logic execution, attribution is cosmetic and (2) holds; the real
+test is whether any DEX method of the object's true class ever
+executes on it. Given segment-length constraints the full closure is
+deferred to next segment with this exact decision tree recorded.
+NOTE the broader project state remains: all required gates green,
+dexrt 329/329, framework 26/26, canonical-sweep 4/4 — the vr gate is
+the sole FAIL, with 29 journal entries of systematic elimination
+narrowing it to this resolution layer.
