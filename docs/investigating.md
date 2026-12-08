@@ -64,7 +64,8 @@ update it when a leaf closes.
   [`docs/investigations/2026-12-08-compose-recomposition.md`](investigations/2026-12-08-compose-recomposition.md).
 - **Voice Recorder/selection gates**: failures have been root-confirmed as
   boot-time composition/layout collapse variance in at least some runs. Retry
-  before attributing a failure to an unrelated product-code change.
+  before attributing a failure to an unrelated product-code change. Fragment-content leaf evidence: [`docs/investigations/2026-12-08-voicerecorder-fragment-content.md`](investigations/2026-12-08-voicerecorder-fragment-content.md).
+
 - **OpenKeychain**: the intermittent fastadapter startup crash was closed by
   correct host SparseArray ascending-key order and bitwise-complement
   `indexOfKey` miss semantics (0/6 crashes in verification). A useful

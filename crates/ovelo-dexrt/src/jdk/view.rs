@@ -283,12 +283,12 @@ fn rel_rule_verb(name: &str) -> Option<u32> {
         "layout_centerInParent" => 13,
         "layout_centerHorizontal" => 14,
         "layout_centerVertical" => 15,
-        "layout_toStartOf" => 17,
-        "layout_toEndOf" => 18,
-        "layout_alignStart" => 19,
-        "layout_alignEnd" => 20,
-        "layout_alignParentStart" => 21,
-        "layout_alignParentEnd" => 22,
+        "layout_toStartOf" => 16,
+        "layout_toEndOf" => 17,
+        "layout_alignStart" => 18,
+        "layout_alignEnd" => 19,
+        "layout_alignParentStart" => 20,
+        "layout_alignParentEnd" => 21,
         _ => return None,
     })
 }
@@ -311,12 +311,12 @@ fn rel_verb_attr(verb: u32) -> Option<&'static str> {
         13 => "layout_centerInParent",
         14 => "layout_centerHorizontal",
         15 => "layout_centerVertical",
-        17 => "layout_toStartOf",
-        18 => "layout_toEndOf",
-        19 => "layout_alignStart",
-        20 => "layout_alignEnd",
-        21 => "layout_alignParentStart",
-        22 => "layout_alignParentEnd",
+        16 => "layout_toStartOf",
+        17 => "layout_toEndOf",
+        18 => "layout_alignStart",
+        19 => "layout_alignEnd",
+        20 => "layout_alignParentStart",
+        21 => "layout_alignParentEnd",
         _ => return None,
     })
 }
@@ -4770,6 +4770,9 @@ pub(crate) fn call(
                 Some(v) => i32v(*v),
                 None => -1, // AOSP TRUE
             };
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] addRule h{this} verb={verb} anchor={anchor:#x}");
+            }
             if (0..=22).contains(&verb) {
                 pseudo_set(vm, this, P_RULE_BASE + verb as u32, V::I32(anchor));
             }
