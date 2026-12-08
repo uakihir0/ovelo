@@ -2286,3 +2286,11 @@ OPEN QUEUE (priority order):
    after consecutive green fuzz-nights.
 PROBE HYGIENE: kpscript12.txt + TEXTDBG/EXDBG quoted env; machine clock
 ~8h behind JST; probes take ~15min to entry screen post-marathon-fix.
+
+### cont.756 — tree-level confirmation (kp759)
+`h50370267 AppCompatTextView vis=1 frame=(8,24,288,44) text=Some("u")` —
+the username value view is in the displayed tree, visible, with real
+geometry, carrying the value. Every layer closed: data → populate →
+write target → tree → pixels. ALSO: drawText count in kp759 = 0 — the
+title-duplicate mechanism at cont.749 needs re-examination (canvas text
+replay may not be the source; possibly dual-generation view compositing).
