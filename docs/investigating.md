@@ -2081,3 +2081,16 @@ persists in the surface while the overlay removal never composits
 because layer commits ride along with presentation), or (b) the
 transition blocks the main-thread event loop. Frames keep counting
 (wvdbg) so the loop iterates; suspect (a) — presentation starvation.
+
+RESOLUTION cont.730: FALSE ALARM — complica4 was working all along.
+arsc dump shows the game layout's full-size ImageView src IS
+res/drawable/roleri_logo.png (the same logo the splash banner shows)
+over a black background, with white.png piece images — the post-
+transition screen is GameActivity rendering CORRECTLY, merely looking
+like the splash because both feature the publisher logo. The board
+starts empty (pieces alpha-animated in during play). Evidence chain:
+webview destruction on hide changed nothing because the logo was never
+the overlay. complica4 = WORKING (timer navigation + game render). The
+single visible white piece top-left may be a real defect in the piece
+alpha-init loop — needs gameplay interaction to evaluate. Lesson:
+verify resource identity before suspecting compositing.
