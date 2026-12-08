@@ -245,6 +245,7 @@ const P_JOINER_PREFIX: u32 = u32::MAX - 995;
 const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 pub(crate) const P_CMP_KEYFN: u32 = u32::MAX - 1066;
 pub(crate) const P_CMP_CHAIN: u32 = u32::MAX - 1067;
+pub(crate) const P_CMP_KEYCMP: u32 = u32::MAX - 1103;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -1637,8 +1638,9 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
         V::I32(0) => natural_cmp_rt(vm, a, b)?,
         V::I32(1) => natural_cmp_rt(vm, b, a)?,
         V::I32(3) => {
-            // comparing(keyExtractor): apply the extractor to both sides
-            // and compare the keys naturally.
+            // comparing(keyExtractor): apply the extractor to both sides.
+            // The two-arg overload supplies a key comparator; without one
+            // the keys compare naturally.
             let key = |v: V, vm: &mut Vm| -> Rt<V> {
                 match pseudo_get(vm, cmp, P_CMP_KEYFN) {
                     Some(V::Ref(fh)) if fh != 0 => {
@@ -1649,7 +1651,58 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
             };
             let ka = key(a, vm)?;
             let kb = key(b, vm)?;
-            natural_cmp_rt(vm, ka, kb)?
+            if let Some(V::Ref(kcmp)) = pseudo_get(vm, cmp, P_CMP_KEYCMP) {
+                if kcmp != 0 {
+                    comparator_dispatch(vm, kcmp, ka, kb)?
+                } else {
+                    natural_cmp_rt(vm, ka, kb)?
+                }
+            } else {
+                natural_cmp_rt(vm, ka, kb)?
+            }
+        }
+        V::I32(4) | V::I32(5) | V::I32(6) => {
+            // Primitive comparing factories invoke applyAsInt/Long/Double,
+            // not the object Function.apply method.
+            let method = match mode {
+                V::I32(4) => "applyAsInt",
+                V::I32(5) => "applyAsLong",
+                _ => "applyAsDouble",
+            };
+            let key = |v: V, vm: &mut Vm| -> Rt<V> {
+                match pseudo_get(vm, cmp, P_CMP_KEYFN) {
+                    Some(V::Ref(fh)) if fh != 0 => {
+                        Ok(vm.call_virtual_rt(fh, method, &[v])?.unwrap_or(V::I32(0)))
+                    }
+                    _ => Ok(V::I32(0)),
+                }
+            };
+            let ka = key(a, vm)?;
+            let kb = key(b, vm)?;
+            match mode {
+                V::I32(4) => i32v(ka).cmp(&i32v(kb)) as i32,
+                V::I32(5) => i64v(ka).cmp(&i64v(kb)) as i32,
+                _ => {
+                    // Dalvik return-wide carries raw double bits in I64;
+                    // interpreting them as an integer-valued f64 reverses
+                    // negative key ordering.
+                    let x = match ka { V::I64(bits) => f64::from_bits(bits as u64), v => f64v(v) };
+                    let y = match kb { V::I64(bits) => f64::from_bits(bits as u64), v => f64v(v) };
+                    if x.is_nan() || y.is_nan() {
+                        (x.is_nan() as i32) - (y.is_nan() as i32)
+                    } else if x < y {
+                        -1
+                    } else if x > y {
+                        1
+                    } else {
+                        match (x.is_sign_negative(), y.is_sign_negative()) {
+                            (true, false) => -1,
+                            (false, true) => 1,
+                            _ => 0,
+                        }
+                    }
+                }
+            }
         }
         V::I32(2) => {
             let x = sv(vm, a).unwrap_or_else(|| v_to_s(vm, a)).to_lowercase();
@@ -1673,9 +1726,19 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
     Ok(Some(primary))
 }
 
-fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
+pub(crate) fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
     if let Some(out) = host_comparator_cmp(vm, cmp, a, b)? {
         return Ok(out);
+    }
+    // Host Collators implement compare in the jdk text surface rather
+    // than through a dex virtual method or a comparator slot.
+    let cls = class_of(vm, V::Ref(cmp));
+    if cls == "Ljava/text/Collator;" || cls == "Ljava/text/RuleBasedCollator;" {
+        match crate::jdk::call(vm, &cls, "compare", "", &[V::Ref(cmp), a, b]) {
+            Ok(Some(Some(v))) => return Ok(i32v(v)),
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
     }
     match vm.call_virtual_rt(cmp, "compare", &[a, b])? {
         Some(v) => Ok(i32v(v)),
@@ -3950,6 +4013,32 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // Collections / Arrays / Objects statics
 
+pub(crate) fn comparator_static(vm: &mut Vm, name: &str, args: &[V]) -> Option<V> {
+    let mode = match name {
+        "naturalOrder" => V::I32(0),
+        "reverseOrder" => V::I32(1),
+        "comparing" => V::I32(3),
+        "comparingInt" => V::I32(4),
+        "comparingLong" => V::I32(5),
+        "comparingDouble" => V::I32(6),
+        _ => return None,
+    };
+    let c = host(vm, "Ljava/util/Comparator;", HostState::Slot(mode));
+    if let V::Ref(ch) = c {
+        if matches!(name, "comparing" | "comparingInt" | "comparingLong" | "comparingDouble") {
+            if let Some(f) = args.first().copied() {
+                pseudo_set(vm, ch, P_CMP_KEYFN, f);
+            }
+            if name == "comparing" {
+                if let Some(kcmp) = args.get(1).copied() {
+                    pseudo_set(vm, ch, P_CMP_KEYCMP, kcmp);
+                }
+            }
+        }
+    }
+    Some(c)
+}
+
 fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "emptyList" | "emptySet" | "emptyMap" | "emptyIterator" | "emptyEnumeration"
@@ -4272,23 +4361,6 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 HostState::Slot(mode),
             )))
         }
-        "naturalOrder" => Some(Some(host(
-            vm,
-            "Ljava/util/Comparator;",
-            HostState::Slot(V::I32(0)),
-        ))),
-        "comparing" | "comparingInt" | "comparingLong" | "comparingDouble" => {
-            // The key extractor was silently dropped — comparing() minted
-            // a natural-order comparator, so every ordered-by-key sort
-            // either scrambled or crashed on non-comparable elements.
-            let c = host(vm, "Ljava/util/Comparator;", HostState::Slot(V::I32(3)));
-            if let V::Ref(ch) = c {
-                if let Some(f) = args.first().copied() {
-                    pseudo_set(vm, ch, P_CMP_KEYFN, f);
-                }
-            }
-            Some(Some(c))
-        }
         "newSetFromMap" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
         "synchronizedCollection0" | "unmodifiableCollection0" => Some(Some(V::Ref(0))),
         _ => None,
@@ -4545,14 +4617,12 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                         for i in 1..slice.len() {
                             let mut j = i;
                             while j > 0 {
-                                let ord = vm
-                                    .call_virtual_rt(
-                                        comparator,
-                                        "compare",
-                                        &[slice[j - 1], slice[j]],
-                                    )?
-                                    .map(i32v)
-                                    .unwrap_or(0);
+                                let ord = comparator_dispatch(
+                                    vm,
+                                    comparator,
+                                    slice[j - 1],
+                                    slice[j],
+                                )?;
                                 if ord <= 0 {
                                     break;
                                 }
@@ -6735,11 +6805,7 @@ mod set_tests {
     fn tree_set_nested_reverse_order_uses_host_comparator() {
         let mut vm = tree_vm();
         let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
-        let natural = collections_static(&mut vm, "naturalOrder", &[])
-            .ok()
-            .flatten()
-            .flatten()
-            .unwrap();
+        let natural = comparator_static(&mut vm, "naturalOrder", &[]).unwrap();
         let reverse = collections_static(&mut vm, "reverseOrder", &[natural])
             .ok()
             .flatten()
@@ -7377,7 +7443,7 @@ mod park_drain_tests {
         };
         // comparing(const-null extractor): keys all equal — sort must be
         // STABLE, leaving [bb, a] untouched. Natural order would reorder.
-        let cmp = match crate::jdk::call(&mut vm, cs, "comparing", "", &[V::Ref(f)]) {
+        let cmp = match crate::jdk::call(&mut vm, cc, "comparing", "", &[V::Ref(f)]) {
             Ok(Some(Some(c))) => c,
             _ => panic!("comparing unresolved"),
         };
@@ -7386,7 +7452,7 @@ mod park_drain_tests {
         assert_eq!(first(&mut vm, l), "bb", "equal keys must keep encounter order");
         // comparing + thenComparing(naturalOrder): the chain breaks ties —
         // [bb, a] must sort to [a, bb] through the chain.
-        let nat = match crate::jdk::call(&mut vm, cs, "naturalOrder", "", &[]) {
+        let nat = match crate::jdk::call(&mut vm, cc, "naturalOrder", "", &[]) {
             Ok(Some(Some(c))) => c,
             _ => panic!("naturalOrder unresolved"),
         };
@@ -7405,6 +7471,33 @@ mod park_drain_tests {
         let l3 = mk_list(&mut vm, "a", "bb");
         sort(&mut vm, l3, rev);
         assert_eq!(first(&mut vm, l3), "bb", "reversed must sort descending");
+    }
+
+    // OsmAnd invokes the static interface factory as Comparator.comparingLong.
+    // The implementation used to live only behind java.util.Collections, so
+    // the real call was a stub; it must also invoke applyAsLong rather than
+    // object Function.apply.
+    #[test]
+    fn comparator_comparing_long_invokes_primitive_extractor() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/LongKey;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "applyAsLong", ret: "J", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // const-wide/16 v0,#5; return-wide v0
+                insns: vec![0x0016, 0x0005, 0x0010], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/LongKey;").expect("fn");
+        let cmp = match crate::jdk::call(&mut vm, "Ljava/util/Comparator;", "comparingLong", "", &[V::Ref(f)]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("Comparator.comparingLong unresolved"),
+        };
+        let a = crate::jdk::jstr(&mut vm, "a");
+        let b = crate::jdk::jstr(&mut vm, "b");
+        let out = crate::jdk::call(&mut vm, "Ljava/util/Comparator;", "compare", "", &[cmp, a, b]);
+        assert_eq!(out.ok().flatten(), Some(Some(V::I32(0))));
     }
 
     // compute with a null-returning remapping function must remove the
@@ -8423,6 +8516,96 @@ mod park_drain_tests {
             }
             _ => panic!("empty reduce unresolved"),
         }
+    }
+
+    #[test]
+    fn sorted_stream_order_survives_iterator_concat_and_close_is_inert() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, words: &[&str]| {
+            let items: Vec<V> = words.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        let input = mk(&mut vm, &["b", "a"]);
+        let sorted = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[input]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "iterator", "", &[sorted]) {
+            Ok(Some(Some(V::Ref(ih)))) => ih,
+            _ => panic!("iterator unresolved"),
+        };
+        match vm.heap.get(it) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::Iter(items, _), .. }) => {
+                assert_eq!(items.first().and_then(|v| crate::jdk::sv(&vm, *v)).as_deref(), Some("a"));
+            }
+            _ => panic!("iterator state missing"),
+        }
+
+        let input2 = mk(&mut vm, &["d", "c"]);
+        let sorted2 = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[input2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        let empty = mk(&mut vm, &[]);
+        let cat = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "concat", "", &[sorted2, empty]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("concat unresolved"),
+        };
+        let listed = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "toList", "", &[cat]);
+        let Ok(Some(Some(V::Ref(lh)))) = listed else { panic!("toList unresolved") };
+        match vm.heap.get(lh) {
+            Some(crate::value::Obj::Host { state: crate::value::HostState::List(items), .. }) => {
+                let got: Vec<String> = items.iter().filter_map(|v| crate::jdk::sv(&vm, *v)).collect();
+                assert_eq!(got, vec!["c", "d"]);
+            }
+            _ => panic!("list state missing"),
+        }
+
+        let a = crate::jdk::jstr(&mut vm, "a");
+        let bad = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(vec![a, V::Ref(0)]));
+        let collator = crate::jdk::host(&mut vm, "Ljava/text/Collator;", crate::value::HostState::Empty);
+        let sorted_bad = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "", &[bad, collator]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        assert!(crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "close", "", &[sorted_bad]).is_ok());
+    }
+
+    #[test]
+    fn stream_sorted_defers_comparator_failure_until_consumption() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = crate::jdk::jstr(&mut vm, "a");
+        let st = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            crate::value::HostState::List(vec![a, V::Ref(0)]),
+        );
+        let collator = crate::jdk::host(&mut vm, "Ljava/text/Collator;", crate::value::HostState::Empty);
+        let sorted = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "sorted",
+            "(Ljava/util/Comparator;)Ljava/util/stream/Stream;",
+            &[st, collator],
+        );
+        assert!(sorted.is_ok(), "sorted() itself is lazy and must not throw");
+        let Ok(Some(Some(sorted))) = sorted else { panic!("sorted unresolved") };
+        let consumed = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "toList",
+            "()Ljava/util/List;",
+            &[sorted],
+        );
+        assert!(consumed.is_err(), "terminal consumption must observe the comparator failure");
     }
 
     // Stream.sorted/distinct passed items through untouched; min/max

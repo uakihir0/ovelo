@@ -11,6 +11,8 @@ const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
 const P_FUTURE_DEPS: u32 = u32::MAX - 1072;
 const P_DEP_KIND: u32 = u32::MAX - 1073;
 const P_DEP_FN: u32 = u32::MAX - 1074;
+const P_STREAM_SORTDEF: u32 = u32::MAX - 1104;
+const P_STREAM_SORTCMP: u32 = u32::MAX - 1105;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -55,6 +57,80 @@ fn num_pair(vm: &mut Vm, v: V) -> (i64, f64) {
 
 fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
+}
+
+fn merge_sort_range(
+    vm: &mut Vm,
+    data: &mut [V],
+    scratch: &mut [V],
+    cmp: Option<u32>,
+) -> Rt<()> {
+    if data.len() <= 1 {
+        return Ok(());
+    }
+    let mid = data.len() / 2;
+    let (left, right) = data.split_at_mut(mid);
+    let (sl, sr) = scratch.split_at_mut(mid);
+    merge_sort_range(vm, left, sl, cmp)?;
+    merge_sort_range(vm, right, sr, cmp)?;
+    let mut i = 0;
+    let mut j = 0;
+    let mut out = 0;
+    while i < left.len() || j < right.len() {
+        let take_left = if i == left.len() {
+            false
+        } else if j == right.len() {
+            true
+        } else {
+            let ord = match cmp {
+                Some(ch) => collect::comparator_dispatch(vm, ch, left[i], right[j])?,
+                None => collect::natural_cmp(vm, left[i], right[j]),
+            };
+            ord <= 0
+        };
+        scratch[out] = if take_left {
+            i += 1;
+            left[i - 1]
+        } else {
+            j += 1;
+            right[j - 1]
+        };
+        out += 1;
+    }
+    data.copy_from_slice(&scratch[..data.len()]);
+    Ok(())
+}
+
+fn sort_stream_items(vm: &mut Vm, items: &mut Vec<V>, cmp: Option<u32>) -> Rt<()> {
+    if items.len() <= 1 {
+        return Ok(());
+    }
+    let mut scratch = items.clone();
+    merge_sort_range(vm, items.as_mut_slice(), scratch.as_mut_slice(), cmp)
+}
+
+/// `Stream.sorted` is lazy in Java. Store the comparator as a pending
+/// stage and force it when any downstream operation observes the stream;
+/// this keeps extractor/comparator exceptions at the consumption site.
+fn force_stream_sort(vm: &mut Vm, this: V) -> Rt<()> {
+    let V::Ref(h) = this else { return Ok(()) };
+    let pending = pseudo_get(vm, h, P_STREAM_SORTDEF)
+        .map(|v| i32v(v) != 0)
+        .unwrap_or(false);
+    if !pending {
+        return Ok(());
+    }
+    let cmp = match pseudo_get(vm, h, P_STREAM_SORTCMP) {
+        Some(V::Ref(ch)) if ch != 0 => Some(ch),
+        _ => None,
+    };
+    let mut items = stream_items(vm, this);
+    sort_stream_items(vm, &mut items, cmp)?;
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+        *state = HostState::List(items);
+    }
+    pseudo_set(vm, h, P_STREAM_SORTDEF, V::I32(0));
+    Ok(())
 }
 
 /// Execute one CompletableFuture continuation stage against a source
@@ -605,7 +681,9 @@ pub(crate) fn call(
         {
             match name {
                 "iterator" => {
-                    let items = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    let source = args.first().copied().unwrap_or(V::Ref(0));
+                    force_stream_sort(vm, source)?;
+                    let items = stream_items(vm, source);
                     Some(Some(host(
                         vm,
                         "Ljava/util/Iterator;",
@@ -715,6 +793,9 @@ pub(crate) fn call(
                 | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
+                    if !matches!(name, "close" | "onClose" | "isParallel" | "sequential" | "parallel" | "unordered") {
+                        force_stream_sort(vm, this)?;
+                    }
                     let items = stream_items(vm, this);
                     match name {
                         "forEach" | "forEachOrdered" | "peek" => {
@@ -750,6 +831,7 @@ pub(crate) fn call(
                                 for item in items {
                                     if let Some(mapped) = vm.call_virtual_rt(f, "apply", &[item])? {
                                         if name == "flatMap" {
+                                            force_stream_sort(vm, mapped)?;
                                             out.extend(stream_items(vm, mapped));
                                         } else {
                                             out.push(mapped);
@@ -898,46 +980,18 @@ pub(crate) fn call(
                             Some(Some(args[0]))
                         }
                         "sorted" => {
-                            // Pass-through emitted UNSORTED items —
-                            // every .sorted() pipeline silently kept
-                            // encounter order. Sort stably, consulting
-                            // the comparator argument when present.
-                            let mut out = items;
-                            let cmp = args.get(1).copied();
-                            match cmp {
-                                Some(V::Ref(ch)) if ch != 0 => {
-                                    let mut err = None;
-                                    out.sort_by(|x, y| {
-                                        if err.is_some() {
-                                            return std::cmp::Ordering::Equal;
-                                        }
-                                        match vm.call_virtual_rt(ch, "compare", &[*x, *y]) {
-                                            Ok(Some(v)) => {
-                                                let s = i64num(v).signum();
-                                                match s.cmp(&0) {
-                                                    std::cmp::Ordering::Less => std::cmp::Ordering::Less,
-                                                    std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
-                                                    std::cmp::Ordering::Greater => std::cmp::Ordering::Greater,
-                                                }
-                                            }
-                                            _ => {
-                                                err = Some(());
-                                                std::cmp::Ordering::Equal
-                                            }
-                                        }
-                                    });
-                                }
-                                _ => {
-                                    out.sort_by(|x, y| {
-                                        match collect::natural_cmp(vm, *x, *y).cmp(&0) {
-                                            std::cmp::Ordering::Less => std::cmp::Ordering::Less,
-                                            std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
-                                            std::cmp::Ordering::Greater => std::cmp::Ordering::Greater,
-                                        }
-                                    });
+                            // Defer ordering until a downstream operation
+                            // observes the stream. This preserves the lazy
+                            // exception site while keeping the backing items
+                            // unchanged for an unconsumed pipeline.
+                            let out = stream_obj(vm, items);
+                            if let V::Ref(oh) = out {
+                                pseudo_set(vm, oh, P_STREAM_SORTDEF, V::I32(1));
+                                if let Some(cmp) = args.get(1).copied() {
+                                    pseudo_set(vm, oh, P_STREAM_SORTCMP, cmp);
                                 }
                             }
-                            Some(Some(stream_obj(vm, out)))
+                            Some(Some(out))
                         }
                         "distinct" => {
                             // Pass-through never deduplicated. Equality
@@ -974,10 +1028,7 @@ pub(crate) fn call(
                                         Some(cur) => {
                                             let c = match cmp {
                                                 Some(V::Ref(ch)) if ch != 0 => {
-                                                    match vm.call_virtual_rt(ch, "compare", &[cur, item])? {
-                                                        Some(v) => i64num(v).signum() as i32,
-                                                        None => 0,
-                                                    }
+                                                    collect::comparator_dispatch(vm, ch, cur, item)?.signum()
                                                 }
                                                 _ => collect::natural_cmp(vm, cur, item),
                                             };
@@ -1370,8 +1421,12 @@ pub(crate) fn call(
                             }
                         }
                         "concat" => {
-                            let mut out = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
-                            out.extend(stream_items(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+                            let first = args.first().copied().unwrap_or(V::Ref(0));
+                            let second = args.get(1).copied().unwrap_or(V::Ref(0));
+                            force_stream_sort(vm, first)?;
+                            force_stream_sort(vm, second)?;
+                            let mut out = stream_items(vm, first);
+                            out.extend(stream_items(vm, second));
                             out
                         }
                         _ => {
