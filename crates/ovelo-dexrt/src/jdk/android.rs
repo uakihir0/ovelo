@@ -13420,7 +13420,11 @@ fn context_call(
         }
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
-            Some(Some(prefs_file(vm, &file)))
+            let r = prefs_file(vm, &file);
+            if std::env::var("OVELO_PREFDBG").is_ok() {
+                eprintln!("prefdbg getSharedPreferences file={file} ret={r:?}");
+            }
+            Some(Some(r))
         }
         "getText" if class == "Landroid/app/ActionBar$Tab;" => {
             let this = match args.first() {

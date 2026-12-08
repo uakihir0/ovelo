@@ -2379,3 +2379,41 @@ Another member of the keystore/tink leaf family (cont.751 series) — this
 time the failure is EARLY (application attach, before any activity), so
 myexpenses is a cheap fast repro for the key-chain leaf compared to
 felicity's service-construction path.
+
+## cont.768 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+
+Chain of evidence, felicity @ 8811224e:
+
+1. `attachBaseContext` throws `NullPointerException: null receiver calling
+   Ljava/lang/Object;.getClass() arg=Ref(0)`, thrown in BaseActivity's own frame.
+2. Full disassembly (mtdbg): the NPE is at offset 0015 —
+   `sget-object v0, Landroidx/core/os/BundleCompat;.sharedPreferences` then
+   `invoke-virtual {v0} getClass`. v0 is null, i.e. **the static field is null
+   when read back**.
+3. Three instructions earlier: `invoke-virtual {v4,v0,v1}
+   Context.getSharedPreferences("Preferences",0)` → `move-result-object v0` →
+   `sput-object v0 -> sharedPreferences`. So the sput either stored null
+   (move-result never delivered) or the write vanished.
+4. Instrumented probe: the host `getSharedPreferences` arm DOES run and DOES
+   return a valid handle — `prefdbg getSharedPreferences file=Preferences
+   ret=Ref(437)`. Non-null leaves the host.
+5. The receiver is `recv=h1I` — a dex **Instance** of FelicityApplication
+   (a Hilt subclass chain ending in mirrored framework Context). Apps whose
+   prefs work (ethicnotes write loop verified end-to-end) typically call
+   through host ContextWrapper receivers or the static
+   PreferenceManager.getDefaultSharedPreferences helper.
+
+Prime suspect: return-value writeback (or resolution) for inherited
+framework methods invoked on dex-instance receivers — the virtual
+resolution walks into the mirrored framework hierarchy and the result of
+the host dispatch never lands in the move-result-object destination.
+Secondary suspect: sput-object on dex static fields silently dropping
+(less likely — static field mechanics are universal).
+
+Repro: `OVELO_PICKER_CANCEL=1 OVELO_PREFDBG=1 ovelo run app.simple.felicity`
+— watch `prefdbg getSharedPreferences file=Preferences ret=Ref(N)` non-null
+immediately followed by the attachBaseContext NPE. Core exec-semantics
+territory — recorded for the dispatch-owner session. Same shape may
+explain other "result never arrived" mysteries (tink registry lookup
+misses? — ParserIndex.hashCode-never-fires could be a dropped writeback
+upstream of the lookup!).
