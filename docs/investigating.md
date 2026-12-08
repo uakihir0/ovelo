@@ -1505,3 +1505,18 @@ persisting, (d) white vertical bars flanking the FABs. Next: re-probe
 with longer timeout for the completed-construction capture + RULEDBG
 verification that containers now measure small, then the remaining
 visual defects.
+
+## cont.709 — WebView overlay input architecture + real-click verification notes
+
+The host WebView overlay is a real WKWebView subview of the winit window
+(ovelo-host/src/webview.rs) with a mouse->touch pointerType shim, so REAL
+user clicks on the overlay region reach the page natively — the
+'unhandled' seen in scripted probes is a harness artifact of
+OVELO_INPUT_SCRIPT dispatching only through the dex tree, not a user-facing
+input failure for full-window web apps (kingpong, tally onboarding).
+OPEN: scripted-input forwarding into the webview overlay (evaluate JS
+touch synthesis or synthetic NSEvents) would make the harness able to
+verify webview apps end-to-end. GUI real-click verification attempt hit
+coordinate-scaling mismatches between the computer-tool 1024x768 space
+and the 1600x1200 retina display — needs cursor-position calibration
+before trusting computed coordinates.
