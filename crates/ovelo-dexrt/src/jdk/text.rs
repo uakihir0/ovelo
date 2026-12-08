@@ -731,6 +731,36 @@ strbuf_write(vm, this, next);
 strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
+        // replace(int, int, CharSequence [, int, int]) — the core
+        // Editable mutation everything else funnels through in AOSP;
+        // dex code calls it directly too (myexpenses stub census).
+        "replace" => {
+            let cur = cs_text(vm, this);
+            let (st, en) = match (args.get(1), args.get(2)) {
+                (Some(V::I32(a)), Some(V::I32(b))) => ((*a).max(0) as usize, (*b).max(0) as usize),
+                _ => (0, 0),
+            };
+            let src = cs_arg(vm, args.get(3).copied().unwrap_or(V::Ref(0)));
+            let piece = if args.len() >= 6 {
+                let (ta, tb) = match (args.get(4), args.get(5)) {
+                    (Some(V::I32(a)), Some(V::I32(b))) => ((*a).max(0) as usize, (*b).max(0) as usize),
+                    _ => (0, usize::MAX),
+                };
+                let u16s: Vec<u16> = src.encode_utf16().collect();
+                let tb = tb.min(u16s.len());
+                String::from_utf16_lossy(&u16s[ta.min(tb)..tb])
+            } else {
+                src
+            };
+            let mut u16s: Vec<u16> = cur.encode_utf16().collect();
+            let en = en.min(u16s.len());
+            let st = st.min(en);
+            let ins: Vec<u16> = piece.encode_utf16().collect();
+            u16s.splice(st..en, ins);
+            let next = String::from_utf16_lossy(&u16s);
+            strbuf_write(vm, this, next);
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
         _ => None,
     }
 }
