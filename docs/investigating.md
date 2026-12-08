@@ -1732,3 +1732,16 @@ exit is faithful behavior. The genuine gap is the absence of an
 AppWidgetHost/RemoteViews rendering surface in ovelo — a major feature
 area (RemoteViews inflation, AppWidgetManager bind, host lifecycle)
 rather than a bug. Defer until widget hosting is scheduled.
+
+## cont.719 — tictactoe SEGV is a genuine native leaf (libGDX)
+
+com.emmanuelmess.tictactoe is a libGDX game shipping libgdx.so,
+libgdx-box2d.so and libgdx-freetype.so as Android/Linux ELF shared
+objects. ovelo cannot execute Linux ELF natives (no bionic, JNI binary
+ABI), so every native entry is a null call — the existing segv-heal
+infrastructure already catches pc=0x0, skips the call and returns null
+to the guest, which is why the process survives (timeout exit, no
+crash). The game cannot function without its native engine; the only
+paths are an ARM64 Linux userspace shim (out of scope) or a libGDX API
+reimplementation (multi-session feature). Recorded as a genuine
+native/JNI leaf — no further investigation needed.
