@@ -1363,3 +1363,25 @@ measure_child calls — relative_positions reads whatever P_MEAS_W children
 already have. kp705 probe (dump at +400s) prints id/meas/lp per child —
 will pin whether the container's meas width is wrong (measure-in-context
 bug), or meas is small but frame wrong (layout bug), or lp wrong.
+
+## cont.703 — container meas=312x44 with lp=-2x-2: measure produces spec-size in production
+
+kp705 RULEDBG evidence: the empty containers carry correct wrap lp
+(lp=-2x-2) yet meas=312x44 (exactly the row inner size) — measure itself
+inflates them, NOT layout, NOT lp storage. Measure-arm anatomy mapped:
+preseed writes raw spec size into P_MEAS_W/H; cache_hit restores prior
+values keyed on spec equality; the dex branch runs when has_dex_virtual;
+the `else if !cache_hit && !memo_hit && !measuring` branch runs
+group_measure_fallback for host views; fallback ISN'T memoized
+(memo insert requires dex_ran) so memo can't serve the container. Unit
+test proves lone empty wrap RelativeLayout measures small through
+measure_child — production divergence is contextual. Remaining suspects
+in order: (1) reentrant skip leaves preseed standing (the skip path runs
+NEITHER dex nor fallback — comment admits preseed survives), (2) cache_hit
+serving a preseed-contaminated first measurement, (3) the container's
+spec arriving as EXACTLY through some path. kp706 probe running with
+MEASDBG_ALL — skipcheck prints measuring/cache/memo/has_dex per view,
+will pin the exact gate. NOTE the structural find stands regardless:
+group_measure_fallback's relative branch contains NO measure_child for
+relative positioning passes — children measured only in the generic
+pre-pass.
