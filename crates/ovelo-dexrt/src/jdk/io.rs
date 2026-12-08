@@ -94,6 +94,10 @@ pub(crate) fn call(
         cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/PBEKeySpec;" {
+        pbe_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/SecretKeyFactory;" {
+        secret_key_factory_call(vm, name, args)?
     } else if class == "Ljavax/crypto/KeyGenerator;" {
         keygenerator_call(vm, name, args)?
     } else if class == "Landroid/security/keystore/KeyGenParameterSpec;"
@@ -9469,6 +9473,236 @@ fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => String::new(),
             };
             Some(jstr(vm, &algorithm))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+#[cfg(test)]
+mod pbkdf2_tests {
+    use super::{pbkdf2_hmac_sha1, pbkdf2_hmac_sha256};
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    // RFC 6070 vectors for PBKDF2-HMAC-SHA1.
+    #[test]
+    fn pbkdf2_sha1_rfc6070() {
+        assert_eq!(
+            hex(&pbkdf2_hmac_sha1(b"password", b"salt", 1, 20)),
+            "0c60c80f961f0e71f3a9b524af6012062fe037a6"
+        );
+        assert_eq!(
+            hex(&pbkdf2_hmac_sha1(b"password", b"salt", 2, 20)),
+            "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957"
+        );
+        assert_eq!(
+            hex(&pbkdf2_hmac_sha1(b"password", b"salt", 4096, 20)),
+            "4b007901b765489abead49d926f721d065a429c1"
+        );
+    }
+
+    // RFC 7677-style vector for SHA256 (widely published test vector).
+    #[test]
+    fn pbkdf2_sha256_known_vector() {
+        assert_eq!(
+            hex(&pbkdf2_hmac_sha256(b"password", b"salt", 1, 32)),
+            "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
+        );
+    }
+}
+
+/// PBEKeySpec: password-based-encryption key specification. The mirrored
+/// class has no dex fields (`&[OBJ]`), so the spec is carried in pseudo
+/// slots — the exact trap that silently dropped ParsePosition writes.
+const P_PBE_PASSWORD: u32 = u32::MAX - 986;
+const P_PBE_SALT: u32 = u32::MAX - 987;
+const P_PBE_ITER: u32 = u32::MAX - 988;
+const P_PBE_KEYLEN: u32 = u32::MAX - 989;
+
+fn pbe_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            // (char[] password, byte[] salt, int iterationCount, int keyLength)
+            // — trailing parameters are optional in the shorter overloads.
+            if let Some(V::Ref(h)) = args.first() {
+                let h = *h;
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, h, P_PBE_PASSWORD, v);
+                }
+                if let Some(v) = args.get(2).copied() {
+                    pseudo_set(vm, h, P_PBE_SALT, v);
+                }
+                if let Some(v) = args.get(3).copied() {
+                    pseudo_set(vm, h, P_PBE_ITER, v);
+                }
+                if let Some(v) = args.get(4).copied() {
+                    pseudo_set(vm, h, P_PBE_KEYLEN, v);
+                }
+            }
+            None
+        }
+        "getPassword" => match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_PBE_PASSWORD).or(Some(V::Ref(0))),
+            _ => Some(V::Ref(0)),
+        },
+        "getSalt" => match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_PBE_SALT).or(Some(V::Ref(0))),
+            _ => Some(V::Ref(0)),
+        },
+        "getIterationCount" => match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_PBE_ITER).or(Some(V::I32(0))),
+            _ => Some(V::I32(0)),
+        },
+        "getKeyLength" => match args.first() {
+            Some(V::Ref(h)) => pseudo_get(vm, *h, P_PBE_KEYLEN).or(Some(V::I32(0))),
+            _ => Some(V::I32(0)),
+        },
+        _ => return Ok(None),
+    }))
+}
+
+/// PBKDF2 per RFC 2898: repeated HMAC blocks, password as key.
+/// `dklen` in bytes; single-pass over the needed blocks.
+fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
+    use hmac::Mac;
+    let mut out = Vec::new();
+    let mut block: u32 = 1;
+    while out.len() < dklen {
+        let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(password).unwrap();
+        mac.update(salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+        let mut t = u.clone();
+        for _ in 1..iterations {
+            let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(password).unwrap();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().to_vec();
+            for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                *tb ^= ub;
+            }
+        }
+        out.extend_from_slice(&t);
+        block += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
+fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, dklen: usize) -> Vec<u8> {
+    use hmac::Mac;
+    let mut out = Vec::new();
+    let mut block: u32 = 1;
+    while out.len() < dklen {
+        let mut mac = hmac::Hmac::<sha1::Sha1>::new_from_slice(password).unwrap();
+        mac.update(salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+        let mut t = u.clone();
+        for _ in 1..iterations {
+            let mut mac = hmac::Hmac::<sha1::Sha1>::new_from_slice(password).unwrap();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().to_vec();
+            for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                *tb ^= ub;
+            }
+        }
+        out.extend_from_slice(&t);
+        block += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
+const P_SKF_ALGO: u32 = u32::MAX - 985;
+
+/// SecretKeyFactory: PBKDF2 key derivation. Unimplemented shells made
+/// generateSecret return dex garbage, and Cipher.init then read zero key
+/// bytes — "invalid key size" killed apps deriving database keys
+/// (myexpenses attachBaseContext died exactly there).
+fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let algo = args
+                .get(1)
+                .and_then(|v| sv(vm, *v))
+                .unwrap_or_default();
+            let h = host(vm, "Ljavax/crypto/SecretKeyFactory;", HostState::Empty);
+            if let V::Ref(hh) = h {
+                let av = jstr(vm, &algo);
+                pseudo_set(vm, hh, P_SKF_ALGO, av);
+            }
+            Some(h)
+        }
+        "generateSecret" => {
+            let this_algo = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_SKF_ALGO)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let spec = args.get(1).copied().unwrap_or(V::Ref(0));
+            let spec_h = match spec {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let password_chars: Vec<u8> = match pseudo_get(vm, spec_h, P_PBE_PASSWORD) {
+                Some(arr) => {
+                    // char[] — each element is a UTF-16 unit; password
+                    // bytes for PBKDF2 are the low byte per char on
+                    // Android (ASCII passwords dominate in practice).
+                    if let V::Ref(ah) = arr {
+                        match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => data
+                                .iter()
+                                .map(|v| (i32v(*v) as u32) as u8)
+                                .collect(),
+                            _ => Vec::new(),
+                        }
+                    } else {
+                        Vec::new()
+                    }
+                }
+                _ => Vec::new(),
+            };
+            let salt = array_bytes(
+                vm,
+                pseudo_get(vm, spec_h, P_PBE_SALT).unwrap_or(V::Ref(0)),
+                0,
+                None,
+            );
+            let iterations = match pseudo_get(vm, spec_h, P_PBE_ITER) {
+                Some(V::I32(i)) if i > 0 => i as u32,
+                _ => 1,
+            };
+            let key_bits = match pseudo_get(vm, spec_h, P_PBE_KEYLEN) {
+                Some(V::I32(i)) if i > 0 => i as usize,
+                _ => 256,
+            };
+            let dklen = key_bits.div_ceil(8);
+            let upper = this_algo.to_uppercase();
+            let bytes = if upper.contains("SHA256") || upper.contains("SHA-256") {
+                pbkdf2_hmac_sha256(&password_chars, &salt, iterations, dklen)
+            } else {
+                // PBKDF2WithHmacSHA1 and every unknown alias — SHA1 is
+                // the historical default on Android.
+                pbkdf2_hmac_sha1(&password_chars, &salt, iterations, dklen)
+            };
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!(
+                    "[cryptodbg] generateSecret algo={this_algo:?} iters={iterations} dklen={dklen} pwlen={}",
+                    password_chars.len()
+                );
+            }
+            Some(host(
+                vm,
+                "Ljavax/crypto/spec/SecretKeySpec;",
+                HostState::Key {
+                    algorithm: this_algo.clone(),
+                    bytes,
+                },
+            ))
         }
         _ => return Ok(None),
     }))
