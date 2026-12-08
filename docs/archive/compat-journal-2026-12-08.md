@@ -17177,3 +17177,21 @@ height resolution hits the attr fallback with wrong theme id (viewdbg
 lpdbg lines show theme= — enable OVELO_VIEWDBG and compare pager-child
 lp resolution vs working siblings). Probe: OVELO_VIEWDBG=1 and read the
 lpdbg lines for the ConstraintLayout pass.
+
+### cont.588 — lpdbg data note + analysis direction
+OVELO_VIEWDBG lpdbg lines (2896 in boot) only cover HOST measure_child
+fallback paths — dex containers (ConstraintLayout) resolve children in
+their own bytecode and never emit lpdbg. All sampled lines resolve
+plausibly (no None/0 collapses). KEY structural inference for next
+segment: the pager child never enters layout even though its parent
+chain measures — meaning the dex ConstraintLayout measure pass either
+(a) never iterates the pager child (child list missing it — ATTACH/
+hierarchy leaf rather than measure leaf!), or (b) measures it to zero
+and layout skips empty-sized children. CHEAPEST decisive experiment:
+check the hierarchy itself — does the ViewPager2 instance have a parent
+chain to the content root? Instrument/trap on addView (methdbg
+'addView' — count and class pairs) — if the pager is never added to a
+measured container, the leaf is hierarchy construction (inflation
+attach), not measure at all. fossify main layout may also host the
+pager inside a NON-constraint container (the obfuscated xf/cm2/a72
+classes that measured — one of them may BE the pager wrapper).
