@@ -30,6 +30,110 @@ use crate::{gl, E, GIdx, Rt, Vm};
 static VM_DEPTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static FALLBACK_VM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+// JNI pending exceptions are thread-local in the spec, but one host
+// thread runs many cooperative Java threads and long natives can be
+// offloaded onto the dedicated worker while the original invoke is
+// suspended. A plain host-thread key is therefore too coarse: an
+// offloaded native's exception could be consumed by whichever unrelated
+// native invocation happened to resume first on the shared interpreter
+// thread. Every native invocation receives a process-unique context;
+// the executing native thread activates it for the duration of guest
+// code. Threads that use JNI outside such an invocation (typically
+// pthreads attached by the library) lazily receive their own stable
+// fallback context. Values live in `Vm::jni_pending_excs` so GC roots
+// every pending throwable handle.
+static NEXT_EXC_CTX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+thread_local! {
+    static JNI_ACTIVE_EXC_CTX: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static JNI_THREAD_EXC_CTX: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn new_exc_ctx() -> u64 {
+    loop {
+        let ctx = NEXT_EXC_CTX.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if ctx != 0 {
+            return ctx;
+        }
+    }
+}
+
+struct ExcCtxGuard {
+    prev: u64,
+}
+
+impl Drop for ExcCtxGuard {
+    fn drop(&mut self) {
+        JNI_ACTIVE_EXC_CTX.with(|c| c.set(self.prev));
+    }
+}
+
+fn activate_exc_ctx(ctx: u64) -> ExcCtxGuard {
+    let prev = JNI_ACTIVE_EXC_CTX.with(|c| {
+        let prev = c.get();
+        c.set(ctx);
+        prev
+    });
+    ExcCtxGuard { prev }
+}
+
+fn thread_exc_ctx() -> u64 {
+    JNI_THREAD_EXC_CTX.with(|c| {
+        let existing = c.get();
+        if existing != 0 {
+            return existing;
+        }
+        let ctx = new_exc_ctx();
+        c.set(ctx);
+        ctx
+    })
+}
+
+fn current_exc_ctx() -> u64 {
+    let active = JNI_ACTIVE_EXC_CTX.with(|c| c.get());
+    if active != 0 {
+        active
+    } else {
+        thread_exc_ctx()
+    }
+}
+
+fn pending_exc_at(vm: &Vm, ctx: u64) -> u32 {
+    vm.jni_pending_excs.get(&ctx).copied().unwrap_or(0)
+}
+
+fn take_pending_exc_at(vm: &mut Vm, ctx: u64) -> Option<u32> {
+    vm.jni_pending_excs.remove(&ctx)
+}
+
+fn current_pending_exc(vm: &Vm) -> u32 {
+    pending_exc_at(vm, current_exc_ctx())
+}
+
+fn set_current_pending_exc(vm: &mut Vm, h: u32) {
+    let ctx = current_exc_ctx();
+    if h == 0 {
+        vm.jni_pending_excs.remove(&ctx);
+    } else {
+        vm.jni_pending_excs.insert(ctx, h);
+    }
+}
+
+fn clear_current_pending_exc(vm: &mut Vm) {
+    let ctx = current_exc_ctx();
+    vm.jni_pending_excs.remove(&ctx);
+}
+
+fn clear_thread_pending_exc(vm: &mut Vm) {
+    let ctx = JNI_THREAD_EXC_CTX.with(|c| {
+        let ctx = c.get();
+        c.set(0);
+        ctx
+    });
+    if ctx != 0 {
+        vm.jni_pending_excs.remove(&ctx);
+    }
+}
+
 // All Vm access from JNI entry points serializes on a recursive mutex:
 // a guest thread that AttachCurrentThread's and calls FindClass/etc.
 // would otherwise hold a second live &mut Vm and corrupt the heap
@@ -657,7 +761,7 @@ pub(crate) fn init_tables() {
 
         JAVAVM_TABLE[3] = ef!(ret0 as *const ()); // DestroyJavaVM
         JAVAVM_TABLE[4] = ef!(vm_attach as *const ());
-        JAVAVM_TABLE[5] = ef!(ret0 as *const ()); // DetachCurrentThread
+        JAVAVM_TABLE[5] = ef!(vm_detach as *const ()); // DetachCurrentThread
         JAVAVM_TABLE[6] = ef!(vm_get_env as *const ());
         JAVAVM_TABLE[7] = ef!(vm_attach as *const ());
 
@@ -900,7 +1004,7 @@ fn jni_rt<T>(v: &mut Vm, r: Rt<T>) -> Option<T> {
     match r {
         Ok(x) => Some(x),
         Err(E::Throw(h)) => {
-            v.jni_pending_exc = h;
+            set_current_pending_exc(v, h);
             None
         }
         Err(E::Vm(_)) => None,
@@ -967,13 +1071,22 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
 fn call_obj_direct(obj: u64, mid: u64, args: &[V]) -> Option<V> {
     let g = mid_of(mid)?;
     let mut v = vm();
-    if let Some((_, name, _)) = named_of(g) {
-        return v.call_virtual(obj as u32, &name, args).ok().flatten();
+    if let Some((owner, name, sig)) = named_of(g) {
+        // A named id means no exact dex implementation resolved when the
+        // id was registered, so CallNonvirtual targets the builtin surface
+        // directly. In particular it must not re-dispatch virtually to an
+        // override on the receiver's subclass.
+        let mut a = Vec::with_capacity(args.len() + 1);
+        a.push(V::Ref(obj as u32));
+        a.extend_from_slice(args);
+        let r = jdk::call(&mut v, &owner, &name, &sig, &a);
+        return jni_rt(&mut v, r).flatten().flatten();
     }
     let mut a = Vec::with_capacity(args.len() + 1);
     a.push(V::Ref(obj as u32));
     a.extend_from_slice(args);
-    v.invoke_pub(g, a, crate::InvokeKind::Direct).ok().flatten()
+    let r = v.invoke_pub(g, a, crate::InvokeKind::Direct);
+    jni_rt(&mut v, r).flatten()
 }
 
 /// Method-id registration: name+sig on `clazz` (a jclass handle) → id.
@@ -1176,41 +1289,54 @@ extern "C" fn find_class(_e: u64, name_p: u64) -> u64 {
 
 extern "C" fn throw(_e: u64, obj: u64) -> u64 {
     env_enter("throw");
-    vm().jni_pending_exc = obj as u32;
+    let mut v = vm();
+    set_current_pending_exc(&mut v, obj as u32);
     0
 }
-extern "C" fn throw_new(_e: u64, _clazz: u64, msg: u64) -> u64 {
+extern "C" fn throw_new(_e: u64, clazz: u64, msg: u64) -> u64 {
     env_enter("throw_new");
     let m = cstr_ro(msg);
     eprintln!("[jni] ThrowNew {m}");
-    vm().jni_pending_exc = u32::MAX;
+    let mut v = vm();
+    // ThrowNew receives the exception class but no live constructor
+    // invocation. The VM's internal throwable representation carries
+    // descriptor+detail directly, which preserves the object identity
+    // JNI callers expect from ExceptionOccurred.
+    let desc = v
+        .class_descriptor_of(clazz as u32)
+        .filter(|d| d.starts_with('L'))
+        .unwrap_or_else(|| "Ljava/lang/RuntimeException;".into());
+    let h = v.heap.alloc(Obj::Throwable {
+        descriptor: desc,
+        detail: m,
+    });
+    set_current_pending_exc(&mut v, h);
     0
 }
 extern "C" fn exception_occurred(_e: u64) -> u64 {
     env_enter("exception_occurred");
-    let p = vm().jni_pending_exc;
-    if p == u32::MAX {
-        0
-    } else {
-        p as u64
-    }
+    let v = vm();
+    u64::from(current_pending_exc(&v))
 }
 extern "C" fn exception_describe(_e: u64) -> u64 {
     env_enter("exception_describe");
+    let v = vm();
     eprintln!(
         "[jni] ExceptionDescribe: pending={:#x}",
-        vm().jni_pending_exc
+        current_pending_exc(&v)
     );
     0
 }
 extern "C" fn exception_clear(_e: u64) -> u64 {
     env_enter("exception_clear");
-    vm().jni_pending_exc = 0;
+    let mut v = vm();
+    clear_current_pending_exc(&mut v);
     0
 }
 extern "C" fn exception_check(_e: u64) -> u64 {
     env_enter("exception_check");
-    u64::from(vm().jni_pending_exc != 0)
+    let v = vm();
+    u64::from(current_pending_exc(&v) != 0)
 }
 
 extern "C" fn pop_local_frame(_e: u64, obj: u64) -> u64 {
@@ -1407,7 +1533,11 @@ fn callv_run(obj: u64, mid: u64, args: &[V], new_obj: u64, nv: bool) -> u64 {
     if new_obj != 0 {
         // NewObject: <init> is a void instance method on the fresh object.
         call_obj(new_obj, mid, args, false);
-        return new_obj;
+        // JNI constructors report failure by returning null with the
+        // exception pending; handing out the half-built object lets
+        // null-checking native code treat construction as successful.
+        let v = vm();
+        return if current_pending_exc(&v) == 0 { new_obj } else { 0 };
     }
     if nv {
         call_obj_direct(obj, mid, args).map(v_to_u64).unwrap_or(0)
@@ -1576,7 +1706,8 @@ fn new_object_body(clazz: u64, mid: u64, args: &[V]) -> u64 {
     }) as u64;
     drop(v);
     call_obj(h, mid, args, false);
-    h
+    let v = vm();
+    if current_pending_exc(&v) == 0 { h } else { 0 }
 }
 extern "C" fn new_object_v(_e: u64, clazz: u64, mid: u64, va_p: u64) -> u64 {
     env_enter("new_object_v");
@@ -2296,6 +2427,16 @@ extern "C" fn vm_attach(_vm: u64, a: u64, _b: u64) -> u64 {
     0
 }
 
+extern "C" fn vm_detach(_vm: u64) -> u64 {
+    env_enter("vm_detach");
+    // Detach discards the detaching thread's fallback JNI context. A
+    // pending exception must die with that thread rather than surfacing
+    // later in an unrelated Java/native invocation.
+    let mut v = vm();
+    clear_thread_pending_exc(&mut v);
+    0
+}
+
 extern "C" fn new_direct_byte_buffer(_e: u64, addr: u64, cap: u64) -> u64 {
     env_enter("new_direct_byte_buffer");
     if !crate::native::guest_dst_ok(addr as usize, cap as usize) {
@@ -2373,7 +2514,7 @@ pub(crate) fn native_addr(vm: &Vm, class: &str, name: &str, sig: &str) -> Option
 /// libGDX's loader tries `lib<name>arm64.so` before `lib<name>.so`, so
 /// both spellings are candidates; `load()`'s absolute path reduces to
 /// its basename inside `lib/arm64-v8a/`.
-pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<usize> {
+pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Rt<Option<usize>> {
     init_tables();
     crate::native::set_file_roots(
         &vm.guest_root,
@@ -2396,7 +2537,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         .and_then(|r| cands.iter().find_map(|p| r.read(p).map(|b| (p.clone(), b))));
     let Some((path, bytes)) = found else {
         eprintln!("[jni] loadLibrary {arg}: no arm64 .so in apk");
-        return None;
+        return Ok(None);
     };
     // libglide-webp's JNI_OnLoad corrupts the host heap (native code
     // shares our address space; crash surfaces in a later host malloc
@@ -2418,7 +2559,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
     };
     if denied {
         eprintln!("[jni] loadLibrary {arg}: {path} skipped (denylist)");
-        return None;
+        return Ok(None);
     }
     // DT_NEEDED deps live beside the requested lib in the APK; each
     // dep is mapped before the dependent so its exports are in the
@@ -2435,7 +2576,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
             Ok(l) => l,
             Err(e) => {
                 eprintln!("[jni] load_so {path}: {e}");
-                return None;
+                return Ok(None);
             }
         }
     };
@@ -2444,10 +2585,10 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         // Soname already mapped (e.g. as a dep of an earlier lib) —
         // JNI_OnLoad runs once per image, so nothing to do.
         eprintln!("[jni] loadLibrary {arg}: already loaded");
-        return vm
+        return Ok(vm
             .natives
             .iter()
-            .find_map(|l| cands.contains(&l.name).then(|| l.base()));
+            .find_map(|l| cands.contains(&l.name).then(|| l.base())));
     };
     if !libs.is_empty() {
         eprintln!("[jni] deps loaded: {}", libs.len());
@@ -2463,10 +2604,21 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
     if let Some(addr) = onload {
         let iargs = [vm_ptr() as u64, 0, 0, 0, 0, 0, 0, 0];
         let fargs = [0f64; 8];
-        let (rc, _) = with_vm(vm, |_| call_native(addr, &iargs, &fargs, &[]));
+        let exc_ctx = new_exc_ctx();
+        let (rc, _) = {
+            let _exc_guard = activate_exc_ctx(exc_ctx);
+            with_vm(vm, |_| call_native(addr, &iargs, &fargs, &[]))
+        };
         eprintln!("[jni] JNI_OnLoad -> {rc:#x}");
+        // JNI_OnLoad is itself a native invocation. A Java callback or
+        // explicit Throw/ThrowNew that is still pending when it returns
+        // must surface at System.loadLibrary/Runtime.load rather than
+        // remaining invisibly latched in the JNI context.
+        if let Some(h) = take_pending_exc_at(vm, exc_ctx) {
+            return Err(E::Throw(h));
+        }
     }
-    Some(base)
+    Ok(Some(base))
 }
 
 /// JNI dispatch with worker-coroutine offload. Long native calls —
@@ -2489,6 +2641,7 @@ fn call_native_offloadable(
     iargs: &[u64; 8],
     fargs: &[f64; 8],
     sargs: &[u64],
+    exc_ctx: u64,
 ) -> (u64, u64) {
     static OFFLOAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let enabled = *OFFLOAD.get_or_init(|| {
@@ -2501,7 +2654,10 @@ fn call_native_offloadable(
     });
     let r = vm.cur_runnable;
     if !enabled || r == 0 || !vm.worker_yielders.contains_key(&r) {
-        return with_vm(vm, |_| call_native(addr, iargs, fargs, sargs));
+        return with_vm(vm, |_| {
+            let _exc_guard = activate_exc_ctx(exc_ctx);
+            call_native(addr, iargs, fargs, sargs)
+        });
     }
     let ia = *iargs;
     let fa = *fargs;
@@ -2523,6 +2679,7 @@ fn call_native_offloadable(
         [u64; 8],
         [f64; 8],
         Vec<u64>,
+        u64,
         std::sync::Arc<[std::sync::atomic::AtomicU64; 3]>,
     );
     static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
@@ -2546,7 +2703,7 @@ fn call_native_offloadable(
             if crate::dbg_flag("OVELO_NCALL") {
                 eprintln!("[ncall] offload worker ready");
             }
-            while let Ok((addr, ia, fa, sa, sh)) = rx.recv() {
+            while let Ok((addr, ia, fa, sa, exc_ctx, sh)) = rx.recv() {
                 if crate::dbg_flag("OVELO_NCALL") {
                     eprintln!("[ncall] offload {addr:#x} thread-entry");
                     eprintln!(
@@ -2567,6 +2724,7 @@ fn call_native_offloadable(
                     eprintln!("[ncall] offload {addr:#x} tls-ok pre-call");
                 }
                 let mut out = [0u64; 2];
+                let _exc_guard = activate_exc_ctx(exc_ctx);
                 crate::native::with_guest_tls_at("jni_offload", || unsafe {
                     ovelo_jni_call(
                         addr,
@@ -2591,7 +2749,7 @@ fn call_native_offloadable(
         tx
     });
     let sh = shared.clone();
-    let _ = tx.send((addr, ia, fa, sa, sh));
+    let _ = tx.send((addr, ia, fa, sa, exc_ctx, sh));
     OFFLOAD_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     if crate::dbg_flag("OVELO_NCALL") {
         eprintln!("[ncall] offload {addr:#x} spawned");
@@ -2639,8 +2797,12 @@ fn call_native_offloadable(
     iargs: &[u64; 8],
     fargs: &[f64; 8],
     sargs: &[u64],
+    exc_ctx: u64,
 ) -> (u64, u64) {
-    with_vm(vm, |_| call_native(addr, iargs, fargs, sargs))
+    with_vm(vm, |_| {
+        let _exc_guard = activate_exc_ctx(exc_ctx);
+        call_native(addr, iargs, fargs, sargs)
+    })
 }
 
 /// Marshal dex args and call the native function. `iargs[0..2]` are the
@@ -2710,7 +2872,16 @@ pub(crate) fn dispatch_native(
             }
         }
     }
-    let (x0, d0) = call_native_offloadable(vm, addr, &iargs, &fargs, &sargs);
+    let exc_ctx = new_exc_ctx();
+    let (x0, d0) = call_native_offloadable(vm, addr, &iargs, &fargs, &sargs, exc_ctx);
+    // The invocation context travels with the native even when the
+    // worker-coroutine offload executes it on another host thread. Any
+    // exception still pending at return belongs to exactly this invoke,
+    // so propagate it to the dex caller rather than letting another
+    // native invocation on the shared interpreter thread consume it.
+    if let Some(h) = take_pending_exc_at(vm, exc_ctx) {
+        return Err(E::Throw(h));
+    }
     Ok(Some(match ret {
         "V" => return Ok(None),
         "Z" | "B" | "C" | "S" | "I" => V::I32(x0 as u32 as i32),
@@ -2719,6 +2890,17 @@ pub(crate) fn dispatch_native(
         "D" => V::F64(f64::from_bits(d0)),
         _ => V::Ref(x0 as u32),
     }))
+}
+
+#[cfg(test)]
+fn jni_test_vm_lock() -> std::sync::MutexGuard<'static, ()> {
+    // `with_vm` publishes the test VM through one process-global fallback
+    // slot; Rust's parallel test runner would otherwise let these small
+    // tests overwrite one another mid-assertion.
+    static JNI_TEST_VM_MTX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    JNI_TEST_VM_MTX
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[test]
@@ -2734,6 +2916,7 @@ fn virtual_jni_builtin_throw_becomes_pending_exception() {
         methods: vec![],
     }]);
     let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
     with_vm(&mut host_vm, |_v| {
         let mut v = vm();
         let text = jdk::jstr(&mut v, "abcd");
@@ -2746,7 +2929,7 @@ fn virtual_jni_builtin_throw_becomes_pending_exception() {
         assert!(got.is_none(), "throwing builtin returns the JNI zero value");
         assert_eq!(exception_check(0), 1, "ExceptionCheck observes the builtin throw");
         let v = vm();
-        let pending = v.jni_pending_exc;
+        let pending = current_pending_exc(&v);
         assert_ne!(pending, 0, "String.charAt throw must be pending for JNI");
         assert!(
             matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/StringIndexOutOfBoundsException;"),
@@ -2768,6 +2951,7 @@ fn named_virtual_jni_call_reaches_host_class_mirror() {
         methods: vec![],
     }]);
     let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
     with_vm(&mut host_vm, |_v| {
         let mut v = vm();
         let mirror = jdk::class_obj(&mut v, "Lcom/example/HostOnly;".into());
@@ -2796,6 +2980,7 @@ fn named_virtual_jni_call_reaches_host_string_receiver() {
         methods: vec![],
     }]);
     let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
     with_vm(&mut host_vm, |_v| {
         let mut v = vm();
         let text = jdk::jstr(&mut v, "abcd");
@@ -2822,6 +3007,7 @@ fn named_static_jni_call_preserves_exact_signature() {
         methods: vec![],
     }]);
     let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
     with_vm(&mut host_vm, |_v| {
         let sig = "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;";
         let mut v = vm();
@@ -2841,6 +3027,128 @@ fn named_static_jni_call_preserves_exact_signature() {
             &[V::Ref(tf)],
         );
         assert!(matches!(weight, Ok(Some(Some(V::I32(800))))), "exact weight overload survived JNI");
+    });
+}
+
+#[test]
+fn jni_constructor_throw_returns_null_with_pending_exception() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let clazz = jdk::class_obj(&mut v, "Ljava/math/BigInteger;".into());
+        let V::Ref(clazz_h) = clazz else { panic!("class mirror ref") };
+        v.jni_named.push((
+            "Ljava/math/BigInteger;".into(),
+            "<init>".into(),
+            "(Ljava/lang/String;)V".into(),
+        ));
+        v.jni_mids.push(GX_NAMED);
+        let mid = v.jni_mids.len() as u64;
+        let bad = jdk::jstr(&mut v, "not-a-number");
+        drop(v);
+        let constructed = new_object_body(clazz_h as u64, mid, &[bad]);
+        assert_eq!(constructed, 0, "throwing constructor must return null");
+        assert_eq!(exception_check(0), 1, "constructor exception remains pending");
+        let v = vm();
+        let pending = current_pending_exc(&v);
+        assert!(
+            matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/NumberFormatException;"),
+            "constructor throwable is visible through ExceptionOccurred state"
+        );
+    });
+}
+
+#[test]
+fn jni_pending_exceptions_are_isolated_by_invocation_context() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let first = v.heap.alloc(Obj::Throwable {
+            descriptor: "Ljava/lang/RuntimeException;".into(),
+            detail: "first".into(),
+        });
+        let second = v.heap.alloc(Obj::Throwable {
+            descriptor: "Ljava/lang/IllegalStateException;".into(),
+            detail: "second".into(),
+        });
+        let ctx_a = new_exc_ctx();
+        let ctx_b = new_exc_ctx();
+        {
+            let _guard = activate_exc_ctx(ctx_a);
+            set_current_pending_exc(&mut v, first);
+        }
+        {
+            let _guard = activate_exc_ctx(ctx_b);
+            assert_eq!(current_pending_exc(&v), 0, "fresh invocation starts clean");
+            set_current_pending_exc(&mut v, second);
+        }
+        {
+            let _guard = activate_exc_ctx(ctx_a);
+            assert_eq!(current_pending_exc(&v), first, "first context retains its own exception");
+        }
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            matches!(v.heap.get(first), Some(Obj::Throwable { .. }))
+                && matches!(v.heap.get(second), Some(Obj::Throwable { .. })),
+            "GC roots pending throwables from every JNI context"
+        );
+        assert_eq!(take_pending_exc_at(&mut v, ctx_b), Some(second));
+        assert_eq!(take_pending_exc_at(&mut v, ctx_a), Some(first));
+        assert!(v.jni_pending_excs.is_empty(), "consumed contexts do not leak entries");
+    });
+}
+
+#[test]
+fn jni_throw_new_creates_exception_object_in_current_context() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let _jni_test_vm_lock = jni_test_vm_lock();
+    with_vm(&mut host_vm, |_v| {
+        let msg = b"boom\0";
+        let mut storage = msg.to_vec();
+        let ptr = storage.as_mut_ptr() as u64;
+        assert_eq!(throw_new(0, 0, ptr), 0);
+        let occurred = exception_occurred(0) as u32;
+        assert_ne!(occurred, 0, "ThrowNew produces a real throwable object");
+        let v = vm();
+        assert!(
+            matches!(v.heap.get(occurred), Some(Obj::Throwable { descriptor, detail }) if descriptor == "Ljava/lang/RuntimeException;" && detail == "boom"),
+            "ThrowNew preserves the default class and detail message"
+        );
+        drop(v);
+        assert_eq!(exception_clear(0), 0);
+        assert_eq!(exception_check(0), 0);
     });
 }
 

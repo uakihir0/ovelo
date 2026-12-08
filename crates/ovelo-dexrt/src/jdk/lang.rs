@@ -363,7 +363,7 @@ pub(crate) fn call(
     } else if class == "Ljava/lang/System;" {
         system_call(vm, name, sig, args)?
     } else if class == "Ljava/lang/Runtime;" {
-        runtime_call(vm, name, args)
+        runtime_call(vm, name, args)?
     } else if class == "Ljava/lang/ProcessHandle;" || class == "Ljava/lang/ProcessHandle$Info;" {
         // Java 9+ API absent on Android — but tinylog probes it
         // reflectively and treats a resolution failure (rather than a
@@ -3344,7 +3344,7 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
         "lineSeparator" => Some(Some(jstr(vm, "\n"))),
         "loadLibrary" | "load" => {
             let arg = sv(vm, args[0]).unwrap_or_default();
-            crate::jni::load_native_lib(vm, &arg, name == "load");
+            crate::jni::load_native_lib(vm, &arg, name == "load")?;
             Some(None)
         }
         "gc" | "runFinalization" | "exit" | "halt" | "setIn" | "setOut" | "setErr"
@@ -3360,8 +3360,8 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
     })
 }
 
-fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
+fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
         "getRuntime" => Some(Some(host(vm, "Ljava/lang/Runtime;", HostState::Empty))),
         "availableProcessors" => Some(Some(V::I32(4))),
         "freeMemory" => Some(Some(V::I64(64 << 20))),
@@ -3370,7 +3370,7 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "exec" => Some(Some(V::Ref(0))),
         "loadLibrary" | "load" => {
             let arg = sv(vm, args[0]).unwrap_or_default();
-            crate::jni::load_native_lib(vm, &arg, name == "load");
+            crate::jni::load_native_lib(vm, &arg, name == "load")?;
             Some(None)
         }
         "exit" | "halt" | "gc" | "runFinalization" | "addShutdownHook" | "removeShutdownHook" => {
@@ -3378,7 +3378,7 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(None)
         }
         _ => None,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------

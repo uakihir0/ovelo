@@ -1190,9 +1190,10 @@ pub struct Vm {
     /// `mid & !GX_NAMED`; see jni.rs.
     pub(crate) jni_named: Vec<(String, String, String)>,
     pub(crate) jni_named_fields: Vec<(String, String, String)>,
-    /// Exception a native call left pending (Throw/ThrowNew); 0 = none,
-    /// `u32::MAX` = thrown without an object handle.
-    pub jni_pending_exc: u32,
+    /// JNI pending exceptions keyed by invocation/thread context. The
+    /// key is process-unique and opaque outside jni.rs; values are
+    /// throwable heap handles.
+    pub(crate) jni_pending_excs: HashMap<u64, u32>,
     /// Permission names currently granted to the guest package —
     /// seeded from the manifest's normal-level `<uses-permission>`
     /// entries and grown by `requestPermissions` (user grants all).
@@ -1765,7 +1766,7 @@ impl Vm {
             jni_named: Vec::new(),
             jni_named_fields: Vec::new(),
             jni_fids: Vec::new(),
-            jni_pending_exc: 0,
+            jni_pending_excs: HashMap::new(),
             field_idx_cache: std::cell::RefCell::new(HashMap::new()),
             type_idx_cache: std::cell::RefCell::new(HashMap::new()),
             fields_named_cache: std::cell::RefCell::new(None),
@@ -4118,7 +4119,7 @@ impl Vm {
         // an unrooted AndroidKeyStore would lose every generated key at
         // the first sweep after the guest drops its reference.
         roots.extend(self.fw_singletons.values().copied());
-        roots.push(self.jni_pending_exc);
+        roots.extend(self.jni_pending_excs.values().copied());
         // Runtime-held singletons and registries — Application, thread
         // and looper objects, the current activity, view/db/prefs
         // tables, thrown-object diagnostics.
@@ -9512,20 +9513,9 @@ impl Vm {
                         matches!(kind, InvokeKind::Static),
                         &args,
                     );
-                    // A native that throws through the JNI env (Throw /
-                    // ThrowNew) expects the exception to be pending in the
-                    // caller — propagate it instead of resuming with the
-                    // native's (typically null) return bits.
-                    if self.jni_pending_exc != 0 {
-                        let h = self.jni_pending_exc;
-                        self.jni_pending_exc = 0;
-                        if h == u32::MAX {
-                            return Err(
-                                self.throw_builtin("Ljava/lang/RuntimeException;", "JNI ThrowNew")
-                            );
-                        }
-                        return Err(E::Throw(h));
-                    }
+                    // JNI native dispatch itself consumes the invocation
+                    // context's pending exception and reports it as
+                    // `E::Throw`; here the ordinary return bits are enough.
                     return r.map(void_resolved);
                 }
                 // A resolved-but-bodiless framework declaration must still
