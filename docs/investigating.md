@@ -2357,3 +2357,15 @@ from earlier sessions persisted on screen. The genuine classic-view
 inert cases that remain: alarmklock FAB and gmdice buttons (both at the
 bottom edge, OUTSIDE the occluded rect — measure-mismatch theory of
 cont.761 still applies to those).
+
+## cont.766 — gmdice: input arrives cleanly but unclaimed — measure leaf confirmed interactive impact
+
+Clean-harness probe (SecurityAgent windows removed): real clicks produce
+input events end-to-end (`host x=180 y=558`) but every touch is
+`claimed=false` — no view frame covers the point where "Roll it!" and
+the dice strip visually render (the bottom strip is visibly compressed
+against the window edge). So the input pipeline is fully exonerated for
+classic views and the interactivity blocker in compressed-layout apps is
+exactly the measure-collapse leaf: pixels where the frame isn't. The
+working/inert split (calendar/sudoku/ethicnotes/2048 work;
+alarmklock/gmdice don't) is fully explained by whether layout collapsed.
