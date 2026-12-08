@@ -1246,7 +1246,37 @@ fn view_content_image(
     })
 }
 
+/// Effective theme for a view: Android themes are per-context — a view
+/// constructed with a `ContextThemeWrapper` (KeePassDX's borderless copy
+/// buttons are built exactly that way) must resolve widget defaults
+/// against the wrapper's overlay, not the activity-wide theme.
+pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
+    if let Some(V::I32(t)) = pseudo_get(vm, h, P_THEME_ID) {
+        if t != 0 {
+            return t as u32;
+        }
+    }
+    let mut cur = pseudo_get(vm, h, P_CONTEXT);
+    for _ in 0..4 {
+        let Some(V::Ref(cx)) = cur else { break };
+        if cx == 0 {
+            break;
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
+            if t != 0 {
+                return t as u32;
+            }
+        }
+        cur = pseudo_get(vm, cx, P_CONTEXT);
+    }
+    vm.theme_id
+}
+
 fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
+    themed_widget_style_in(vm, desc, vm.theme_id)
+}
+
+fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     let attr = if vm.extends_named(desc, "CheckBox") {
         0x0101_006c
     } else if vm.extends_named(desc, "RadioButton") {
@@ -1264,9 +1294,9 @@ fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
     } else {
         return None;
     };
-    let out = theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr);
+    let out = theme_style_ref(vm.apk_res.as_ref()?, theme, attr);
     if crate::dbg_flag("OVELO_BGDBG") {
-        eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={:#x} -> style={out:?}", vm.theme_id);
+        eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={theme:#x} -> style={out:?}");
     }
     out
 }
@@ -2110,7 +2140,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 _ => None,
             })
             .or_else(|| {
-                themed_widget_style(vm, &desc)
+                themed_widget_style_in(vm, &desc, view_theme(vm, h))
                     .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
             })
             // TextView's default style takes its normal color from the
@@ -2157,20 +2187,30 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         _ => None,
                     })
                     .or_else(|| {
-                        themed_widget_style(vm, &desc)
+                        themed_widget_style_in(vm, &desc, view_theme(vm, h))
                             .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
                     }),
             })
         }
     };
     if bgdbg {
-        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} bgcolor_pseudo={:?} bgdraw={:?} bgres={:?} attr_bg={:?} style={:?}",
-            bg_color,
-            pseudo_get(vm, h, P_BGCOLOR),
-            pseudo_get(vm, h, P_BACKGROUND_DRAWABLE),
-            pseudo_get(vm, h, P_BGRES),
-            attr_find(vm, h, "background"),
-            attr_find(vm, h, "style"));
+        let attrs_raw = pseudo_get(vm, h, P_ATTRS);
+        let attrs_desc = match attrs_raw {
+            Some(V::Ref(a)) if a != 0 => match vm.heap.get(a) {
+                Some(Obj::Host { state: HostState::Map(m), .. }) => {
+                    let keys: Vec<String> = m.iter().filter_map(|(k, _)| match k {
+                        V::Ref(kh) => vm.heap.str_val(*kh).map(|s| s.to_string()),
+                        _ => None,
+                    }).collect();
+                    format!("map keys={keys:?}")
+                }
+                Some(_) => format!("obj {}", class_of(vm, V::Ref(a))),
+                None => "dangling".into(),
+            },
+            other => format!("{other:?}"),
+        };
+        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} attrs={attrs_desc}",
+            bg_color);
     }
     // Some legacy apps recolor the framework content frame itself
     // (`findViewById(android.R.id.content).setBackgroundColor`). The
@@ -23673,6 +23713,36 @@ mod tests {
     // XML-inflated `android:background` never materializes into a drawable
     // object — inflation records the attr but no setter ever runs. Real
     // Android answers a live drawable here.
+    #[test]
+    fn view_theme_walks_context_theme_wrapper_overrides() {
+        // KeePassDX's borderless copy buttons are constructed as
+        // AppCompatImageButton(ContextThemeWrapper(ctx, R.style.ImageButton_Simple))
+        // — widget defaults must resolve against the wrapper overlay, not
+        // the activity theme.
+        let mut vm = test_vm();
+        vm.theme_id = 0x7f100001;
+        // bare view with no context falls back to the activity theme
+        let bare = host(&mut vm, "Landroid/widget/ImageButton;", HostState::Empty);
+        let V::Ref(bh) = bare else { panic!() };
+        assert_eq!(view_theme(&vm, bh), 0x7f100001);
+        // view whose context is a wrapper carrying P_THEME_ID resolves it
+        let wrapped = host(&mut vm, "Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        let V::Ref(cx) = wrapped else { panic!() };
+        pseudo_set(&mut vm, cx, P_THEME_ID, V::I32(0x7f100099));
+        let btn = host(&mut vm, "Landroid/widget/ImageButton;", HostState::Empty);
+        let V::Ref(bvh) = btn else { panic!() };
+        pseudo_set(&mut vm, bvh, P_CONTEXT, V::Ref(cx));
+        assert_eq!(view_theme(&vm, bvh), 0x7f100099);
+        // one more hop: wrapper around wrapper inherits through the chain
+        let inner = host(&mut vm, "Landroid/view/ContextThemeWrapper;", HostState::Empty);
+        let V::Ref(ix) = inner else { panic!() };
+        pseudo_set(&mut vm, ix, P_THEME_ID, V::I32(0x7f100055));
+        pseudo_set(&mut vm, cx, P_THEME_ID, V::I32(0));
+        pseudo_set(&mut vm, cx, P_CONTEXT, V::Ref(ix));
+        // zero override is ignored; the walk continues to the inner wrapper
+        assert_eq!(view_theme(&vm, bvh), 0x7f100055);
+    }
+
     #[test]
     fn getbackground_materializes_inflation_background_attr() {
         let mut vm = test_vm();

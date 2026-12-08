@@ -1196,5 +1196,22 @@ mod chain_probe {
         for id in [2131101002u32, 2131101003] {
             eprintln!("color {id} type={:?} entry={:?}", res.type_name(id), res.entry_value(id).map(|ev| (ev.data_type, format!("{:#x}", ev.data), ev.string.clone())));
         }
+        // scan ALL layouts for ImageButton declarations — do they carry
+        // background/style attrs in the binary xml?
+        let layout_ids: Vec<u32> = res.layout_paths.keys().copied().collect();
+        let mut found = 0u32;
+        for lid in layout_ids {
+            let Some(doc) = res.document(lid) else { continue };
+            for el in doc.iter() {
+                if el.name.contains("ImageButton") {
+                    found += 1;
+                    if found <= 8 {
+                        let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("layout {lid:#x} {} attrs={attrs:?}", el.name);
+                    }
+                }
+            }
+        }
+        eprintln!("total ImageButton occurrences in layouts: {found}");
     }
 }
