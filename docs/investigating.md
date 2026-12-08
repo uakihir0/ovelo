@@ -1385,3 +1385,17 @@ with correct icons (content area still empty — composition leaf);
 uturn/rpn/chessclock/bouncy unchanged (no regressions); F-Droid feed
 area still solid at 38s+ wait — composition leaf unaffected by the
 shadowing repair.
+
+## cont.705 — kingpong landscape misposition narrowed: stale portrait measure
+
+kingpong is a WebView-based game. Tree dump: root 0,0,640,360 (correct
+landscape) but the content FrameLayout h103 and the WebView h64 are both
+framed 0,0,360,640 — PORTRAIT dims inside the landscape root, while the
+sibling FrameLayout h98 is correct at 0,0,640,360. The window is created
+orientation-aware (1280x720 landscape attach, cli main.rs ~2605), so the
+portrait measure must come from a stale/first-pass measure that is never
+re-driven when the landscape root applies. RESUME: find where the decor
+content parent first measures with portrait specs (initial default
+before orientation application) and why the landscape correct pass does
+not invalidate it — check measure invalidation on the window-size/rotation
+application path. Affects all landscape WebView/custom-measure apps.
