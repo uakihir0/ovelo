@@ -2124,3 +2124,27 @@ docs/evidence/keepassdx-entry-rows-fixed-kp751.png + tree dump.
   the clean pipeline, and with what values? EXDBG filter for kp752:
   populateEntryFieldView. Also note: refresh ticks stretch to minutes
   during the measure marathon — the /tmp/ovelo-dump-now consumption lags.
+
+### cont.747 — instance-mismatch exonerated; value leaf re-narrowed to populate timing/forwarding
+Deep analysis of kp751 traces + KeePassDX source (EntryKDBX.kt):
+- EntryKDBX is Parcelable: `constructor(parcel)` rebuilds fields via
+  `parcel.readStringParcelableMap()` — hence multiple instances.
+- BUT ovelo's parcel tape is REFERENCE-PASSING (writeParcelable pushes
+  the object handle, readParcelable returns the same object) — copies
+  reconstructed through it share the original ProtectedStrings, so
+  parcel-copying CANNOT lose field data. The instance mismatch
+  (parse 16834593/83933710 vs read 100713372/83926608) therefore proves
+  nothing about data loss — copies share the same underlying values.
+- The two decode instances returning the SAME char-array ref is
+  consistent with shared ProtectedStrings — data most likely PRESENT
+  in the entries at read time.
+- decodeUsernameKey fires and exits clean — binding reads happen.
+- THEREFORE the leaf contracts back to the view-layer forwarding chain
+  (cont.646/647 territory): either populateEntryFieldView never fires in
+  the current pipeline, or it fires but the setText/append chain writes
+  empty. kp753 RUNNING with EXDBG=populateEntryFieldView,EntryKDBX — the
+  enter/exit + args will settle which. NOTE the parcel reference-passing
+  semantics are a divergence from Android (deep copy) but benign here.
+- PROBE-HYGIENE: env values containing `;` MUST be quoted in probe
+  launch commands — kp752 died at launch (`,setCharArray: command not
+  found`) — several minutes lost.
