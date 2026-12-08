@@ -6056,3 +6056,8 @@ volume" conclusion of cont.683 needs re-evaluation — it was measured
 on unoptimized code). Next: rerun kpscript5 on release, compare wall
 time to first-clickview/unlock/NestedEntry milestones vs the debug
 baselines (unlock ~4min, full script ~6min, marathon-never-ends).
+
+## cont.699 input calibration solved — title bar offset
+At 26b9f976: captures include ~32px title bar; logical input y = capture_y - 32.
+touchdbg dump gives exact logical rects (root 0,0,360,640 for the small
+window). Verified: minesweeper full chain tutorial->menu->game works.
