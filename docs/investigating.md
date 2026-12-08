@@ -1506,32 +1506,55 @@ with longer timeout for the completed-construction capture + RULEDBG
 verification that containers now measure small, then the remaining
 visual defects.
 
-## cont.709 — WebView overlay input architecture + real-click verification notes
+## cont.707 — verification logistics: marathon outlives probe windows; values blank pending construction completion
 
-The host WebView overlay is a real WKWebView subview of the winit window
-(ovelo-host/src/webview.rs) with a mouse->touch pointerType shim, so REAL
-user clicks on the overlay region reach the page natively — the
-'unhandled' seen in scripted probes is a harness artifact of
-OVELO_INPUT_SCRIPT dispatching only through the dex tree, not a user-facing
-input failure for full-window web apps (kingpong, tally onboarding).
-OPEN: scripted-input forwarding into the webview overlay (evaluate JS
-touch synthesis or synthetic NSEvents) would make the harness able to
-verify webview apps end-to-end. GUI real-click verification attempt hit
-coordinate-scaling mismatches between the computer-tool 1024x768 space
-and the 1600x1200 retina display — needs cursor-position calibration
-before trusting computed coordinates.
+kp709/kp710: post-fix captures at +400s/+530s are byte-identical — the
+rendered state stabilizes with correct structure but Username/Password/
+URL values still blank while Expires="Never" (a STATIC initial value)
+renders. Hypothesis: dynamic values populate at the END of the
+construction marathon (coroutine completion), and the marathon outlives
+the 15-minute probe windows — the tree dump never fires because the main
+loop never exits the dex grind. Expires renders because it's set at
+construction time, not loaded async. Verification path: long-timeout
+(1800s) probe + capture series; the dump-now consumption remains the
+marathon-end signal. NOTE: identical captures could also mean a livelock
+— watch for whether measure/layout work terminates at all post-fix
+(re-measure ping-pong risk: wrap now measures smaller, frames change,
+re-drive). Distinguisher: if the marathon is finite construction, the
+dump eventually consumes; if livelock, never.
 
-## cont.710 — webview scripted-tap forwarding implemented; verification incomplete
+## cont.708 — mNonConfig NPE confirmed present post-opt2/post-wrap-fix; fragments attach anyway
 
-Scripted taps hitting a dex WebView now forward into the embedded page as
-synthesized touchstart/touchend + pointer + mouse/click events at
-page-relative coordinates (view.rs unhandled fallback). Traces confirm
-injection fires for tally and kingpong taps, but neither app navigated in
-first probes. SUSPECTS: (a) CSS-pixel vs logical coordinate mismatch —
-kingpong's webview frame is portrait 360x640 inside a 640x360 landscape
-window (cont.705 stale measure), so the page viewport is taller than the
-visible window and elementFromPoint targets the wrong element;
-(b) kingpong menu may key on trusted user gestures; (c) timing — page
-not yet loaded at tap time. RESUME: once the stale-portrait measure is
-fixed re-test kingpong; for a coordinate-independent test inject a probe
-that clicks a known DOM element and watch for navigation.
+kp711: `callback onStart/onResume crashed: NPE null receiver calling
+FragmentManagerViewModel.setIsStateSaved` STILL occurs post-opt2 — the
+timing-change-doesn't-fix-it answer. Yet the entry screen renders
+structurally correct anyway, so fragments DO attach despite the crashed
+lifecycle callback (the crash is in noteStateNotSaved during onStart —
+after the fragment commits have already run, or the commit path is
+independent). Open questions for the next window, in order:
+(1) does value population depend on the crashed lifecycle completing —
+i.e. is the blank-values leaf DOWNSTREAM of this NPE? (population
+coroutine may be launched from onResume which crashed), (2) the
+ViewModelStore chain root cause (mViewModel null in the FragmentManager)
+per cont.693-694: getInstance completes but mNonConfig never assigned —
+dex HashMap interception suspect, key equality already exonerated —
+cheapest next probe: a unit test driving the host-intercepted HashMap
+put/get roundtrip through the dex path with string keys, then the exact
+androidx ViewModelStore sequence. NOTE: EntryActivity does NOT crash —
+the NPE hits MainCredentialActivity/group activity callbacks (check
+which), so population impact is uncertain.
+
+## cont.709 — HashMap key equality DEFINITIVELY exonerated (regression pin); mNonConfig suspects refined
+
+hashmap_string_key_roundtrip_through_full_dispatch PASSES — a
+content-equal-but-distinct string key retrieves the stored value through
+the full host-intercepted HashMap dispatch. (First-pass failure was a
+test artifact: constructing with HostState::Empty instead of Map —
+map_mut legitimately requires the Map state.) The mNonConfig failure is
+therefore NOT key equality. Refined chain analysis: even a broken
+store.get would still yield a CONSTRUCTED viewmodel in mViewModel (the
+provider creates fresh on miss) — for mViewModel to be null,
+attachController itself must fail before/within the getInstance call, or
+never run. Next probe: EXDBG filtered on attachController/getInstance +
+TRACE_THROW for the exact silent throw in the chain. kp711 capture
+series continues for the population-timing question in parallel.
