@@ -17426,3 +17426,29 @@ matching the empty content with everything-else-working. Also note the
 weird relLayout positions (pager at 0,0 overlapping the toolbar area;
 tab icons rendering mid-screen) — layout positions may be broadly
 displaced in this app, a second cosmetic leaf.
+
+### cont.600 — architecture decode: fossify "fragments" ARE views (custom lightweight fragment system); everything structural works — leaf re-scoped to draw/final-positioning
+Decisive isview evidence: `addView h3853 <- h3940 AudioRecordView;
+isview=true` invoked with owner RecorderFragment — the fossify
+RecorderFragment class ITSELF hosts addView and receives real view
+children (the AudioRecordView visualizer is inside the recorder page!).
+CONCLUSION: fossify commons uses its own lightweight fragment system
+where fragments extend a View class — explains zero androidx pager/frag
+usage. The ENTIRE structural chain is sound: pages inflate, contain
+real content views, are added into the pager, the pager measures with
+valid 360x576 dims AND lays out with onLayout running 117x. The leaf
+therefore is NOT structural at all. Remaining candidates in order:
+(1) **draw never walks the pager subtree** — the host draw traversal
+may skip the pager or clip it (zero-size clip, visibility propagation,
+alpha) — probe: OVELO_DRAWDBG=1 and check whether AudioRecordView/
+pager descendants emit draw ops;
+(2) positions are wrong but nonzero — the relLayout placed the pager
+at 0,0 overlapping everything AND the tab icons render mid-screen —
+the whole layout may be vertically displaced/garbled in a way that
+leaves the pager visually empty in the captured region — compare a
+capture against the frame data (pager frame vs window).
+(3) the pages position OUTSIDE the pager's visible page window (the
+pager scroll-offset logic pages everything offscreen — fossify pager
+positions pages by current-item translation).
+Fastest discriminator: DRAWDBG first — if draw ops exist for the
+recorder page content, the leaf is positioning, not drawing.

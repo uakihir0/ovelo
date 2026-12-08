@@ -5353,9 +5353,10 @@ pub(crate) fn call(
             if let Some(&child @ V::Ref(_)) = args.get(1) {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     if let V::Ref(ch) = child {
+                        let cd = vm.dbg_class_of(ch);
+                        let isview = vm.assignable_desc(&cd, "Landroid/view/View;");
                         eprintln!(
-                            "[viewdbg] {name} h{this} <- h{ch} {} (ref {class})",
-                            vm.dbg_class_of(ch)
+                            "[viewdbg] {name} h{this} <- h{ch} {cd} isview={isview} (ref {class})",
                         );
                     }
                 }
