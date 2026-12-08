@@ -2385,6 +2385,6 @@ bottom y86 exceeding the 64px bar by 22px. The collapsed title should be
 vertically centered inside the 64px bar and clipped to it. The CTL's
 collapsed-title layout (dex CollapsingTextHelper positioning or the host
 layout pass) miscomputes both offset and width. Existing CTL/AppBar
-special cases live at view.rs:11814-11960 (lp_h rewriting, Coordinator
+special cases live at view.rs:11814-11960 + generic onLayout 13134 (lp_h rewriting, Coordinator
 scrolling-view behavior) — resume the audit there, focusing on where the
 title child gets its frame during the CTL layout pass.
