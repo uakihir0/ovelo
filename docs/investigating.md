@@ -2495,3 +2495,8 @@ dex CTL measure arithmetic itself or the spec-resolution chain. NEXT
 WINDOW: measure the CTL's actual self-reported height under UNSPEC by
 reading exit-side measured dims — instrument setMeasuredDimension for the
 CTL handles (add to EXDBG filter) on the next probe cycle.
+
+### cont.775 — kp762 running
+EXDBG now includes setMeasuredDimension — its int args reveal the exact
+height the CTL measures for itself under each spec. Log /tmp/kp762-full.log.
+Entry-phase evidence lands ~15min in. Everything else through cont.774.
