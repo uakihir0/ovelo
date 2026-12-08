@@ -1589,3 +1589,20 @@ visible window and elementFromPoint targets the wrong element;
 not yet loaded at tap time. RESUME: once the stale-portrait measure is
 fixed re-test kingpong; for a coordinate-independent test inject a probe
 that clicks a known DOM element and watch for navigation.
+
+## cont.712 — kingpong landscape measure FIXED by lp-aware second-pass; tap forwarding still no navigation
+
+The parallel-session measure fix (65d9fb99 "second-pass measure uses the same
+lp-aware spec selection") FIXED the stale portrait measure from cont.705:
+kingpong's campaign menu now lays out across the full 640x360 landscape
+window (verified pixel-faithful gold-on-black menu, buttons in 2x2 grid).
+Tap forwarding fires with correct rel coords (touchdbg: rel=100,118 which is
+visually inside the Level Select button) but the page does NOT navigate —
+tested at 7s and 12s tap delays (timing hypothesis weakened). Remaining
+suspects: (a) CSS-pixel vs point coordinate scaling inside the WKWebView
+viewport; (b) the game's click handlers keying on properties our synthesized
+events lack; (c) elementFromPoint hitting a wrapper div rather than the
+clickable element. RESUME: implement a result-capturing probe (the
+webview_requests tuple already has a callback slot) that evaluates JS
+reporting document.elementFromPoint(x,y).tagName and the click target's
+handlers, logged to stderr — coordinate-independent diagnosis.
