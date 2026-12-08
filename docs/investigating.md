@@ -6159,3 +6159,16 @@ extend the tree dump to print lp_rel_rule verbs per child for
 RelativeLayout containers (cheap, permanent diagnostic value), then
 read the exact resolution path in relative_positions for whichever
 rule combination appears.
+
+## cont.703 — accordion touch leaf: dex onTouch FIRES, false comes from native midi
+
+Input pipeline fully exonerated for classic custom-view audio apps:
+setOnTouchListener registrations land (44x on the accordion buttons),
+hit-test finds the button, the OnTouchListener (MainActivity itself)
+is invoked — the dispatch chain works end-to-end. The dex
+`MainActivity.onTouch` returns false because it returns the result of
+`onButtonDown` → `writeNote` → `MidiDriver.write([B)` — a JNI-native
+midi synthesizer method that cannot run, so the note never plays and
+the gesture reports unconsumed. Leaf = native midi (JNI leaf, parallel
+owned). Debuggability added: setOnTouchListener registration trace and
+per-view P_TOUCH_L resolution trace behind OVELO_TOUCHDBG.
