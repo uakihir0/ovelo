@@ -17099,3 +17099,24 @@ view is attached at all (P_ATTACHED pseudo) and what the ViewPager's
 child count/frames are. NOT to be re-examined: composition invalidation
 chain (proven working end-to-end, cont.581), thread attribution,
 snapfast, global snapshot advance.
+
+### cont.584 — vr still empty on latest HEAD (parallel cont.654); refined hypothesis toward ViewPager2/RecyclerView machinery
+Fresh capture on HEAD incl. parallel lane through cont.654
+(/tmp/vr-fresh2.png): content area still empty — parallel work has NOT
+fixed it, the leaf is ours to fix per directive.
+Refined analysis of cont.583 evidence: MyRecyclerView MEASURED during
+boot — significant because (a) if fossify vr uses androidx **ViewPager2**
+it is backed by an inner RecyclerView, or (b) the Player tab's
+recordings list exists within a page that therefore DID instantiate.
+Either reading contradicts the naive "pages never instantiate" framing:
+the instantiateItem/populate zero-hits are inconclusive because ViewPager2
+does not use those methods (they are classic-ViewPager API). Next
+decisive step: identify which pager mechanism the app uses — grep the
+vr apk dex for `androidx/viewpager2` vs `androidx/viewpager` class
+descriptors (prior scan failed only because apk identification by size
+picked the wrong blob — match blobs by scanning for the package string
+`org/fossify/voicerecorder` across ALL store apks). If ViewPager2:
+trace its RecyclerView adapter attach + page fragment materialization
+(ViewPager2 uses FragmentStateAdapter — fragments again but through a
+different path than beginTransaction — check whether the fragment host
+lifecycle driver ever sees those transactions).
