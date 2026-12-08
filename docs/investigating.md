@@ -1055,3 +1055,24 @@ post-debounce: full script completes in 5-6 minutes. CONCLUSIONS:
    composition is broken (not just slow) and the leaf shifts to the
    entry activity's construction path (the AlertDialog NPE leaf from
    cont.675 or fragment transaction issues).
+
+## cont.689 — DECISIVE: entry composition is BROKEN, not slow
+
+kp695 (1250s, zero debug overhead): NestedEntry fired at ~minute 6;
+captures at minutes 13.7-17.5 ALL show the same empty pale-green frame.
+Entry composition does not complete even 11+ minutes after the tap —
+hypothesis (c) confirmed: the entry activity is broken, not slow. The
+leaf is now precisely: the entry activity never composes. Suspects in
+order: (1) the entry activity never starts — clickview performClick on
+the RecyclerView row may not fire the adapter's real click listener
+(check: does the log show EntryActivity onCreate/fragment inflation
+after the tap? grep kp695-style logs for EntryActivity/EntryActivityV2
+or fragment transaction markers — NEEDS a probe with activity/lifecycle
+logging, inputdbg alone is blind here); (2) activity starts but the
+AlertDialog NPE leaf (cont.675) kills fragment commit; (3) fragment
+inflates but the composition content-resolve never switches to it
+(TREEDBG final-only evidence still owed — implement the one-shot
+end-of-script tree dump first). NEXT WINDOW: probe with
+OVELO_EXDBG=EntryActivity (cheap, name-filtered) + inputdbg to see if
+the entry activity lifecycle EVER runs after the tap. That single bit
+splits the suspect space in half.
