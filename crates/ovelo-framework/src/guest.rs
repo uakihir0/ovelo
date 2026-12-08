@@ -3025,6 +3025,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         win_h: i32,
         drove: &mut bool,
         drive: Drive,
+        zero_scan: &std::collections::HashMap<u32, bool>,
     ) {
         if depth > 64 {
             return;
@@ -3095,7 +3096,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         let zero_frame_below = !parent_is_dex
             && !info.layout_requested
             && ovelo_dexrt::zero_redrives(vm, h) < 24
-            && subtree_has_zero_frame(vm, h, 0);
+            && zero_scan.get(&h).copied().unwrap_or(false);
         let needs_layout =
             root_size_changed || info.frame.is_none() || info.layout_requested || zero_frame_below;
         if viewdbg() && !parent_is_dex {
@@ -3370,7 +3371,47 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             if ovelo_dexrt::is_popup_root(vm, ch) {
                 continue;
             }
-            walk(vm, ch, depth + 1, win_w, win_h, drove, drive);
+            walk(vm, ch, depth + 1, win_w, win_h, drove, drive, zero_scan);
+        }
+    }
+    // Bottom-up zero-frame scan, once per pass: the per-node
+    // `subtree_has_zero_frame` recursion re-walked every descendant of
+    // every subtree-root candidate (O(n^2) with a dex_view lookup —
+    // itself a chain walk plus string clones — per node), and dominated
+    // boot-time CPU profiles end to end. One iterative post-order pass
+    // computes the same answers in O(n); the map is a heuristic input
+    // only, so mild staleness within the pass is acceptable.
+    let mut zero_scan: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
+    {
+        let mut child_lists: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+        let mut own_zero: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
+        let mut order: Vec<u32> = Vec::new();
+        let mut stack = vec![root];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(h) = stack.pop() {
+            if !seen.insert(h) {
+                continue;
+            }
+            if let Some(info) = vm.dex_view(h) {
+                order.push(h);
+                let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0);
+                own_zero.insert(h, zero);
+                child_lists.insert(h, info.children.clone());
+                for c in &info.children {
+                    stack.push(*c);
+                }
+            }
+        }
+        for h in order.iter().rev() {
+            let mut z = own_zero.get(h).copied().unwrap_or(false);
+            if !z {
+                if let Some(kids) = child_lists.get(h) {
+                    z = kids
+                        .iter()
+                        .any(|c| zero_scan.get(c).copied().unwrap_or(false));
+                }
+            }
+            zero_scan.insert(*h, z);
         }
     }
     let mut drove = false;
@@ -3386,6 +3427,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             scroll: do_scroll,
             legacy_chrome: vm.legacy_actionbar_decor(activity).is_some(),
         },
+        &zero_scan,
     );
     // Android fires OnGlobalLayoutListener after an actual layout pass.
     // Firing it for a skipped clean-tree walk just re-enters guest code
