@@ -2221,3 +2221,16 @@ the decisive next step is a unit-harness repro: dex class with
 Objects.hash-composed hashCode + Arrays-equals member, store instance A
 in a host HashMap, containsKey with equal instance B. That iterates in
 seconds and converts this whole chain into a regression test once fixed.
+
+## cont.760 — lunadial: AppCompat double window install + VectorDrawableCompat config
+
+com.gt610.lunadial crashes in onCreate with IllegalStateException "This app
+has been built with an incorrect configuration. Please configure your build
+for VectorDrawableCompat" then repeats "AppCompat has already installed
+itself into the Window" on every lifecycle callback. Two distinct framework
+leads: (1) VectorDrawableCompat inflation path (ovelo HAS vector.rs — the
+compat-path resource lookup may not route there); (2) AppCompatDelegate
+installViewFactory invoked twice — delegate/window factory wiring. Classic
+views, NOT the composition leaf. S.N.A.K.E and anupam.acrylic boot clean
+(window opens, zero exceptions) but render nothing — interaction-gated or
+custom-canvas leaves, unexcavated.
