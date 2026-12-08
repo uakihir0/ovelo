@@ -18592,3 +18592,20 @@ pre-typing chain is focus/session-start driven. Next: read the onTap
 bytecode of the legacy CoreTextField tap handler in the dex to identify
 the exact branch/condition (layoutResult null-safe read vs editable check
 vs input-session routing).
+
+### cont.702 census unit verdict — boot hot path already accelerated, no mineable defect
+
+Regenerated OVELO_MCOUNT census on current main (K-9 boot window, 500k
+invokes). Verdict: no actionable census unit. Top items already host-served:
+Object.getClass 57.8k (host fast path jdk/mod.rs), Object.<init> 19.7k,
+ConcurrentHashMap/Unsafe volatile cluster 9.5k (desugared j$ machinery),
+Intrinsics.areEqual 9k, SlotWriter gapbuffer intrinsics ~12.6k combined,
+reflection cluster (getJClass 5.1k, isPrimitive 4.5k, getJavaObjectType 4.5k,
+Module.equals 4.2k, getFullName 2.1k) all served since cont.306.
+Throw census (OVELO_TRACE_THROW boot window): all throwables are benign
+control-flow — kotlinx AbortFlowException (first{} design) and
+kotlinx-serialization Companion-lookup NoSuchFieldException (normal
+fallback path in constructSerializerForGivenTypeArgs). No
+control-flow-through-stub defects. Census unit per cont.327 complete with
+a negative verdict — the boot hot path is already accelerated; documented
+so the unit is not re-run needlessly.
