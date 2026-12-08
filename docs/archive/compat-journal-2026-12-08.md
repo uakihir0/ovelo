@@ -18739,3 +18739,29 @@ the caret leaf is now firmly reduced to it. Open sub-question: does
 the detector coroutine restart after the reset and merely lose node
 registration, or is the whole node discarded — discriminates 'reset
 is spurious but restart fails' vs 'nodes are dropped'.
+
+cont.707 — node-identity attribution of the hit-path truncation
+(k9-recv.log, METHDBG receiver-tagged onPointerEvent trace):
+
+* Pre-typing field taps (181,447): 13 distinct nodes receive the
+  event — full field chain: PointerHoverIcon/StylusHandwriting/
+  StylusHoverIcon nodes, ScrollableNodes h76915+h77344, and the
+  field's gesture nodes (SuspendingPointerInputModifierNodeImpl
+  h76899/h76935/h76940/h76945/h76977 + root h35757 + h63126/h77338).
+  Identical handle set across both pre-typing taps — nodes stable.
+* Post-typing mid-tap (115,430): only 4 nodes — h35757, h63126,
+  ScrollableNode h77344, h77338 — i.e. ONLY the outer/root scroll
+  chain. EVERY field-specific node absent. No new high-numbered node
+  instances appear either — so the post-typing field (whether the old
+  nodes or re-created ones) is entirely absent from hit dispatch
+  while continuing to draw correctly.
+
+The core paradox is now exact: draw-tree membership without
+hit-tree membership. In compose both share the layout-node tree and
+coordinates, so the divergence must live in the hit-test descent
+state — node attachment flags, the hit-test coordinate transform
+chain, or isAttached/isPlaced gating in the pointer-input filter
+walk. This narrows the runtime defect to the attach/placement side
+of recomposition: nodes draw (so they are placed enough for the draw
+pass) but fail whatever gate hit-testing applies (isPlaced/
+isAttached/coordinate validity in the dex-side hit path).
