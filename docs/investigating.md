@@ -2829,3 +2829,15 @@ a symptom of EARLIER failure, not progress. The serialization NPE is a
 core-runtime leaf: something that should be non-null (a reified type token
 or deserialized instance) is null. Banked here; reproducible with
 `ovelo run net.thunderbird.android` at any time.
+
+## cont.800 thunderbird vs k9 divergence — same codebase, different outcome
+
+K-9 Mail (com.fsck.k9) now boots fully to its welcome screen after the
+getNamespaceURI fix, while Thunderbird (net.thunderbird.android, the same
+codebase rebranded) still blanks with 254 hits of `null receiver calling
+Object.getClass()` inside compose/datastore serialization. The fork point
+is therefore not in the shared XML/startup layer but in a versioned
+serialization path — likely a reified-type or class-interning difference
+in the newer Thunderbird build. Reproducible any time with
+`ovelo run net.thunderbird.android` (OVELO_TRACE_THROW=1). The mass census
+(docs/app-screenshots/census-latest.md) is the regression baseline.
