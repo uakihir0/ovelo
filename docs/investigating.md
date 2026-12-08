@@ -1425,3 +1425,19 @@ NOTE the same walk-driven inflation explains multiple historical
 inflated-measure artifacts (fossify TabLayout 576px, siggen knobs) — the
 fix should generalize; watch for regressions in layouts that depended on
 the over-measurement.
+
+## cont.706 — FIX VERIFIED VISUALLY: field values now positioned correctly
+
+kp709 capture (docs/evidence/keepassdx-entry-values-positioned-kp709.png):
+the entry form now shows correct row structure — labels at left, copy
+buttons right-aligned inside rows, and crucially "Expires / Never"
+renders the VALUE below its label in-column for the first time ever —
+previously every value was off-screen right. The wrap-spec fix works.
+Remaining defects visible in the same capture: (a) Username/Password/URL
+values still blank at capture time (either mid-construction — the
+marathon was still running — or population timing; "Never" proves the
+plumbing), (b) rows vertically compressed, (c) title double-draw
+persisting, (d) white vertical bars flanking the FABs. Next: re-probe
+with longer timeout for the completed-construction capture + RULEDBG
+verification that containers now measure small, then the remaining
+visual defects.
