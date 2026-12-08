@@ -5764,3 +5764,15 @@ back-stack lost the original component AND the extras. Fixed: the copy
 constructor now copies action/data/type/package/flags/component plus
 the extras map. Verified: 2048 Start New Game resolves GameActivity
 directly through a Class mirror component — no nesting remains.
+
+## cont.626 — fdroid startup reflection gap: typeParameter unimplemented
+
+ktor ClientPluginImpl init reflectively creates type parameter
+PluginConfigT via kotlin-reflect dex code, which throws
+IllegalArgumentException "not found in" — the runtime exposes no
+generic-signature metadata for kotlin-reflect to resolve type
+parameters (grep: zero typeParameter implementations host-side; the
+lookup happens in dex against metadata ovelo doesn't fully surface).
+9 throws at startup then quiet — possibly benign fallback for NETWORK
+plugin setup; the feed db path may not depend on it. Recorded as the
+next candidate leaf if the feed query proves healthy.
