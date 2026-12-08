@@ -18964,3 +18964,24 @@ nodes suggests a full parent-chain remeasure with different input
 constraints at typing time — prime suspect: the recomposition-driven
 remeasure runs with wrong or stale constraints (cf. the
 measure-pass defects in the census), cascading wrong placements.
+
+cont.719 — measure constraints CHANGE at typing time for the field
+chain (k9-meas.log, remeasure-BRTryo0 receiver-attributed argument
+capture): h76143 MeasurePassDelegate — the same node whose placement
+shifts -91px (cont.718) — is remeasured pre-typing under constraint
+0x1282d200248000 but during typing under 0x2802d2004f8000 and
+0x2942d200520000; h75327 similarly 0x1242d200240000 ->
+0x27c2d2004f0000/0x2942d200520000. The recomposition-driven
+remeasure runs with materially different input constraints than the
+initial layout pass, which cascades the wrong placements. Decoding
+is partial (ui-unit Constraints.kt bit layout not yet extracted —
+separate artifact from ui); the constant nibble 0x2d2=722 across all
+values matches a width-like component at ~2x density of the 360dp
+screen. Next mechanical step: pull ui-unit sources for the exact
+bit layout, decode pre/post constraint quadruples, and identify
+which axis changes; then trace WHERE the parent produces the changed
+constraints (root size change vs scroll/padding redistribution).
+Alternative fast probe: check whether ovelo host alters the window
+content size or insets input when the first key event is injected
+(IME-adjacent host behavior) — a host-side size change at typing
+time would fully explain correct-but-unwanted dex re-layout.
