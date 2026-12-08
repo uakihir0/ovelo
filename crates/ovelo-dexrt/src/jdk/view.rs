@@ -5441,6 +5441,61 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        // WindowManager.addView — compose popups (selection handles /
+        // toolbar / dropdown menus) add their PopupLayout through the
+        // window manager, not a ViewGroup. Treat it as an overlay root:
+        // the view joins view_roots so the frame pump measures/draws it,
+        // tagged with the manager's owner for popup bookkeeping.
+        "addView" if class == "Landroid/view/WindowManager;" => {
+            if let Some(&V::Ref(ch)) = args.get(1) {
+                if ch != 0 {
+                    if !vm.view_roots.contains(&ch) {
+                        vm.view_roots.push(ch);
+                    }
+                    let owner = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+                    pseudo_set(vm, ch, P_WIN_OWNER, owner);
+                    pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(ch));
+                    // Full-window frame: compose PopupLayout positions
+                    // and sizes its content internally from the params.
+                    let (ww, wh) = vm.window_size;
+                    let spec_w = 0x8000_0000u32 as i32 | ww;
+                    let spec_h = 0x8000_0000u32 as i32 | wh;
+                    let _ = vm.call_virtual(ch, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+                    let mw = pint(vm, ch, P_MEAS_W) & 0x00ff_ffff;
+                    let mh = pint(vm, ch, P_MEAS_H) & 0x00ff_ffff;
+                    let w = if mw > 0 { mw.min(ww) } else { ww };
+                    let h = if mh > 0 { mh.min(wh) } else { wh };
+                    let _ = vm.call_virtual(
+                        ch,
+                        "layout",
+                        &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
+                    );
+                    frame_set(vm, ch, 0, 0, w, h);
+                    if crate::dbg_flag("OVELO_VTDBG") {
+                        eprintln!("[vtdbg] wm.addView h{ch} {} owner={owner:?}", vm.dbg_class_of(ch));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "removeView" | "removeViewImmediate" if class == "Landroid/view/WindowManager;" => {
+            if let Some(&V::Ref(ch)) = args.get(1) {
+                if let Some(V::Ref(p)) = pseudo_get(vm, ch, P_PARENT) {
+                    if p != 0 {
+                        detach(vm, p, V::Ref(ch), false);
+                    }
+                }
+                vm.view_roots.retain(|r| *r != ch);
+                pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
+                if crate::dbg_flag("OVELO_VTDBG") {
+                    eprintln!("[vtdbg] wm.removeView h{ch}");
+                }
+            }
+            Some(None)
+        }
+        "updateViewLayout" if class == "Landroid/view/WindowManager;" => {
+            Some(None)
+        }
         "addView"
         | "addViewInLayout"
         | "attachViewToParent"
