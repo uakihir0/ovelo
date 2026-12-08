@@ -18818,3 +18818,17 @@ acceptance. Next: resolve outOfBoundsHit's role in this compose
 version (ui module sources) and trace its caller chain + inputs —
 whether it is the rejection itself or a downstream artifact, and
 which entity coordinates/sizes feed it.
+
+cont.711 — compose 1.9.4 hit-test structure confirmed from ui sources:
+hitTest per coordinator is 'if isInBounds(position) → real hit, else →
+distanceInMinimumTouchTarget + outOfBoundsHit (near/speculative
+path)'. Probe evidence (k9-bounds.log): post-typing mid-tap,
+distanceInMinimumTouchTarget returns +inf for all 6 evaluations (vs
+one finite F32(4.0) near-hit in healthy pre-typing taps) — every
+field node evaluates the tap as infinitely out-of-bounds, so no real
+hit is recorded and the speculative hits never win dispatch. The
+position-vs-size inputs to the bounds check are now the exact leaf:
+either the entity's measured size reads as zero/stale in the dex-side
+layout coordinates, or the coordinate transform feeding the bounds
+check diverges. Note the isInBounds filter token needs the
+double-semicolon form (NodeCoordinator;;.x) — ret probe pending.
