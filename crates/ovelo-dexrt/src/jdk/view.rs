@@ -6793,6 +6793,15 @@ pub(crate) fn call(
         "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
             Some(Some(V::Ref(this)))
         }
+        // View.dispatchApplyWindowInsets / onApplyWindowInsets — the
+        // default View implementation applies fitsSystemWindows padding
+        // and returns the (possibly consumed) insets. Insets are zero
+        // here, so the padding is zero and the truthful result is the
+        // insets argument passed through — androidx WindowInsetsCompat
+        // chains break when this shells out instead.
+        "dispatchApplyWindowInsets" | "onApplyWindowInsets" => {
+            Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
+        }
         // Notes typing-interaction census (cont.559) — high-frequency
         // faithful defaults, several attr-backed:
         "getLayoutDirection" => Some(Some(V::I32(0))), // LTR
@@ -8794,9 +8803,44 @@ pub(crate) fn call(
             "Landroid/view/WindowInsets;",
             HostState::Empty,
         ))),
-        "setInsets" | "setVisible" | "<init>" if class == "Landroid/view/WindowInsets$Builder;" => {
-            Some(None)
+        "setInsets" | "setVisible" | "<init>" | "setSystemWindowInsets"
+        | "setStableInsets" | "setSystemGestureInsets" | "setTappableElementInsets"
+        | "setDisplayCutout" | "setRoundedCorner"
+            if class == "Landroid/view/WindowInsets$Builder;" =>
+        {
+            // Builder setters return the builder for chaining. Insets are
+            // uniformly zero on this platform, so the value is irrelevant
+            // — but the chain must stay alive (returns the receiver).
+            if name == "<init>" {
+                Some(None)
+            } else {
+                Some(Some(V::Ref(this)))
+            }
         }
+        // Legacy Insets-returning getters (pre-API30 androidx still uses
+        // them) — uniformly zero insets, same truth as the Type-based
+        // getInsets arm.
+        "getSystemWindowInsets" | "getStableInsets" | "getSystemGestureInsets"
+        | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(host(vm, "Landroid/graphics/Insets;", HostState::Empty)))
+        }
+        "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
+        | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
+        | "getStableInsetRight" | "getStableInsetBottom"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(V::I32(0)))
+        }
+        // inset() returns a copy with the insets reduced by the given
+        // amounts — reducing zero insets yields zero insets, so a fresh
+        // empty insets object is the truthful answer.
+        "inset" if class == "Landroid/view/WindowInsets;" => Some(Some(host(
+            vm,
+            "Landroid/view/WindowInsets;",
+            HostState::Empty,
+        ))),
         // WindowInsetsController — system-bar appearance is meaningless
         // without real system bars; swallow the configuration calls.
         "setSystemBarsAppearance" | "setSystemBarsBehavior" | "show" | "hide"
