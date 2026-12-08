@@ -1429,3 +1429,12 @@ Control probe: menu renders unchanged (variety 304) without input.
 With taps at the menu the window goes black — the tap starts the game
 (input pipeline fine) but the in-game GL surface renders black. Leaf:
 game-loop GL rendering (GL leaf family), not input, not the menu.
+
+## cont.707 — tally compose onboarding renders; Add-first-account tap inconclusive
+
+tally expenses onboarding renders near pixel-perfect (evidence in
+docs/app-screenshots/tally-onboarding-*). Tap at logical (180,430) on the
+Add-first-account button produced no visual change at +3s — either the
+hit missed or compose navigation downstream incomplete. RESUME: verify
+with touchdbg whether the tap hits a clickable node; compare countaway
+(compose clicks proven working) hit chains.
