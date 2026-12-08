@@ -1719,3 +1719,16 @@ proof: real-click chain (Add event -> type TestEvent -> Save) writes 255
 bytes of valid JSON to countaways.json, and a cold restart renders the
 TestEvent card with countdown badge. Impact: every org.json user —
 backup/config/sync code in a large fraction of the store.
+
+## cont.718 — clock31 immediate exit is correct behavior (widget-only app)
+
+clock31 (com.dosse.clock31) is a pure app-widget package: the manifest
+contains C31Widget (AppWidgetProvider), C31WidgetConfigureActivity
+(APPWIDGET_CONFIGURE) and CalendarRemoteViewsService — there is no
+regular launcher UI. On Android the configure activity finish()es
+immediately when launched without a valid appwidget id extra (standard
+pattern), and the runtime's "root activity finishing with no services"
+exit is faithful behavior. The genuine gap is the absence of an
+AppWidgetHost/RemoteViews rendering surface in ovelo — a major feature
+area (RemoteViews inflation, AppWidgetManager bind, host lifecycle)
+rather than a bug. Defer until widget hosting is scheduled.
