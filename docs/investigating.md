@@ -1422,3 +1422,10 @@ will pin the exact gate. NOTE the structural find stands regardless:
 group_measure_fallback's relative branch contains NO measure_child for
 relative positioning passes — children measured only in the generic
 pre-pass.
+
+## cont.706 — bouncy pinball: menu-to-game transition works, in-game GL black
+
+Control probe: menu renders unchanged (variety 304) without input.
+With taps at the menu the window goes black — the tap starts the game
+(input pipeline fine) but the in-game GL surface renders black. Leaf:
+game-loop GL rendering (GL leaf family), not input, not the menu.
