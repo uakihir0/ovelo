@@ -2542,3 +2542,10 @@ consider whether this leaf justifies the cost vs other queue items —
 the visual impact is cosmetic overlap only; values render correctly.
 PRIORITY REORDER SUGGESTION: AlertDialog NPE and other-app verification
 may yield more than the CTL geometry rabbit hole.
+
+### cont.781 — pivot note for next window
+Per cont.780 reorder: tackle AlertDialog installContent NPE next — the
+synthetic dialog decor needs the appcompat panel hierarchy (parentPanel
+etc.). Cheaper first step: read the throw trace args in any kp* log for
+exactly which findViewById/panel lookup is null, then synthesize just
+that piece rather than the full hierarchy.
