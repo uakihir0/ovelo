@@ -244,6 +244,40 @@ impl InstallStore {
         std::fs::read(&record.apk_path).map_err(|e| io_err("read_apk", e))
     }
 
+    /// Resolve the pinned APK path for bytecode analysis of an installed
+    /// package. Analysis tools must read the artifact the runtime actually
+    /// runs — the hash in the app's `current` record — never a blob picked
+    /// by scanning `apks/`: stale blobs from superseded installs share the
+    /// store, and analyzing one produces internally-consistent-but-wrong
+    /// conclusions (cont.630). Errors when the package is not installed or
+    /// the pinned blob is missing, rather than falling back to any scan.
+    pub fn analysis_apk_path(&self, package: &str) -> Result<std::path::PathBuf> {
+        let apps = self.root.join("apps");
+        let mut found = None;
+        if let Ok(rd) = std::fs::read_dir(&apps) {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if let Some((pkg, signer)) = name.split_once('@') {
+                    if pkg == package {
+                        let app = AppId {
+                            package: pkg.to_string(),
+                            signer: signer.to_string(),
+                        };
+                        if let Some(rec) = self.current(&app)? {
+                            found = Some(rec);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let rec = found.ok_or_else(|| err("install.app.absent").with_detail(package.to_string()))?;
+        if !rec.apk_path.exists() {
+            return Err(err("install.pinned_apk.missing").with_detail(rec.apk_sha256.clone()));
+        }
+        Ok(rec.apk_path)
+    }
+
     /// Read a stored split's bytes by name (`""` = the base APK).
     pub fn split_bytes(&self, record: &InstallRecord, name: &str) -> Result<Vec<u8>> {
         let sha = if name.is_empty() {
@@ -358,6 +392,24 @@ mod tests {
         let loaded = store.current(&app()).unwrap().unwrap();
         assert_eq!(loaded.apk_sha256, hash);
         assert_eq!(store.apk_bytes(&loaded).unwrap(), b"apk-bytes-v1");
+    }
+
+    #[test]
+    fn analysis_apk_path_uses_pinned_record_not_blob_scan() {
+        // Artifact-version regression guard (cont.630): with several
+        // superseded blobs in the store, analysis must resolve exactly the
+        // hash the `current` record pins — a hash-scan of `apks/` can pick
+        // a stale build whose classes differ from the running one.
+        let dir = tempfile_dir();
+        let store = InstallStore::open(&dir).unwrap();
+        let stale = store.store_apk(b"stale-build").unwrap();
+        let pinned = store.store_apk(b"pinned-build").unwrap();
+        assert_ne!(stale, pinned);
+        store.commit(&app(), 1, &pinned, &"aa".repeat(32)).unwrap();
+        let resolved = store.analysis_apk_path("com.test.app").unwrap();
+        assert_eq!(resolved, store.root().join("apks").join(&pinned));
+        assert_ne!(resolved, store.root().join("apks").join(&stale));
+        assert!(store.analysis_apk_path("com.absent.app").is_err());
     }
 
     #[test]
