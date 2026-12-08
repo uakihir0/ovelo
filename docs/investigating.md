@@ -2429,3 +2429,26 @@ use an eprintln-based probe or breakpoint-count in the interpreter);
 (2) check whether ComponentManager lookup hits a shell-stubbed interface
 cast; (3) verify multi-dex — felicity ships a single classes.dex which
 is unusual for a Hilt/media3 app, confirm R8 didn't relocate injection.
+
+## cont.736 — wikipedia feed-empty: two independent runtime gaps surfaced
+
+20s boot log analysis (chrome renders at 225 colors, feed area empty —
+previously attributed wholesale to the composition leaf). Two dex-visible
+defects independent of composition:
+
+1. `Lj$/time/format/DateTimeParseException;: Text '2026-12-01T12:05:00'
+   could not be parsed at index 0` repeated (warning level — the feed
+   freshness/ordering logic parses ISO timestamps). The Lj$ canonicalization
+   in jdk/mod.rs:2762 routes desugared j$.time calls to host java.time;
+   the formatter-parse machinery the dex implementation drives does not
+   survive the round trip. Owner: time.rs — heavily worked upstream,
+   coordinate before touching.
+2. `InstantiationException;: Ljava/lang/invoke/MethodHandles$Lookup;:
+   dexrt.class.missing` at error level — Kotlin/moshi/retrofit lambda
+   metafactory machinery. java.lang.invoke is unimplemented surface;
+   on real Android the desugared or platform implementation carries it.
+   Impact unknown (caught?) but logged at E level by the app itself.
+
+Either can starve the feed independently of the compose composition
+leaf — re-verify feed population once these are addressed, do not
+attribute feed-empty to composition alone.
