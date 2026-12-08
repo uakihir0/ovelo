@@ -10071,6 +10071,28 @@ impl Vm {
         Some(gx(di, def.class_idx))
     }
 
+    /// `Method.isDefault`: a public, non-static, non-abstract interface
+    /// method with a body. Dex access bits use the Java constants
+    /// (`ACC_INTERFACE` 0x200, `ACC_ABSTRACT` 0x400, `ACC_STATIC` 0x8).
+    pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
+        // Resolve cross-dex method references to the defining method first:
+        // encoded method indexes and class-data offsets are dex-local.
+        let Ok(loc) = self.resolve_defined(midx) else {
+            return false;
+        };
+        let Some((_, def)) = self.def_loc_of(loc.class_idx) else {
+            return false;
+        };
+        if def.access_flags & 0x200 == 0 {
+            return false;
+        }
+        let em = loc.em;
+        em.code_off != 0
+            && em.access_flags & 0x1 != 0
+            && em.access_flags & 0x8 == 0
+            && em.access_flags & 0x400 == 0
+    }
+
     /// `Method.getDefaultValue` — the `AnnotationDefault` element for an
     /// annotation-interface method. DX stores it on the interface's
     /// *class* annotation set with elements keyed by method name.
