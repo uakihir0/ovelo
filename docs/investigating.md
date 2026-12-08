@@ -6094,3 +6094,23 @@ save work launched from the onclick coroutine never completes — the
 known coroutine leaf (parallel-owned). NOTE: probe variance — hit-test
 sometimes shows the tap landing before layout settles (cold boot), so
 single negative probes are meaningless; use >=6s first-tap delay.
+
+## cont.702 musicsearch network hang — R8-obfuscated okhttp leaf
+musicsearch search EXECUTES (spinner renders) but never completes.
+Root-cause chain established:
+1. Host interception registers getResponseWithInterceptorChain
+   on Lokhttp3/internal/connection/RealCall — registration returns
+   Ok(false) in musicsearch
+2. dexdump evidence: ZERO occurrences of RealCall in all 3 dexes;
+   okhttp surface reduced to PlatformInitializer with obfuscated
+   method names (.a/.b) — the app is R8-obfuscated, so okhttp internals
+   are renamed and name-based hooks can never match
+3. The app uses ktor-client-okhttp (createOkHttpClient evidence) —
+   even non-obfuscated ktor bypasses the interceptorChain funnel
+RESUME POINTS: (a) detect the call-execution funnel structurally
+(methods returning Lokhttp3/Response; taking no args on a class
+implementing the Call interface) rather than by name; (b) alternatively
+verify whether guest okhttp actually completes over the java socket
+implementation and the hang is in response deserialization instead —
+probe: does any traffic leave? OVELO_HTTPDBG shows zero fetch tickets
+for musicsearch, meaning guest-side execution — check socket layer next.
