@@ -1200,3 +1200,24 @@ mViewModelStore field may be read via ifield and if ovelo's ifield for
 dex activity objects mishandles reference fields, the store is null).
 Verify next: does the entry activity's getViewModelStore return non-null?
 EXDBG=ViewModelStore probe or trace the constructor enter post-tap.
+
+## cont.695 — kp698: fragment chain completes cleanly, screen STILL empty — leaf moves to composition switching
+
+kp698 (STUBDBG + EXDBG=FragmentManager): post-tap, the FULL fragment
+machinery works — attachController x4, getInstance → factory create →
+FragmentManagerViewModel.<init> → setIsStateSaved → FragmentStore.setNonConfig
+ALL COMPLETE, moveToState x10, dispatchCreate x4, execPendingActions x14,
+ZERO throws post-tap (vs kp697's NPE cascade — run-to-run race variance
+confirmed: the fragment attach is timing-sensitive, sometimes clean).
+Yet the window is STILL empty pale-green minutes later. CONCLUSION:
+fragment attach is necessary-but-not-sufficient; the true blocking leaf
+is downstream — composition switching or entry-tree measurement. No
+fragment/viewmodel-related STUBDBG hits (theory of silent stubs in the
+ViewModel chain DEAD). Also dead: HashMap key equality (value_eq
+compares strings by content), ScatterMap (not in any dex — pre-2.5
+lifecycle). NEW TOOLING shipped: OVELO_ACTDBG (cheap content-resolve
+activity/root tracer — whole-run safe) and /tmp/ovelo-dump-now
+one-shot tree dump (touch the file, next refresh dumps once — replaces
+whole-run TREEDBG which is probe-killing). kp699 probe running with
+ACTDBG to answer: does composition switch to the entry activity at all,
+and what does the composed tree contain post-tap.
