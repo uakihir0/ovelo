@@ -38,6 +38,7 @@ const GL_COLOR_ARRAY: i32 = 0x8076;
 /// Surface size learned at `eglCreateWindowSurface` (from the
 /// holder's owning view frame, else a phone-sized default).
 static EGL_SURF: Mutex<(i32, i32)> = Mutex::new((0, 0));
+static EGL_CLIENT_VER: Mutex<i32> = Mutex::new(2);
 /// Pixels read back at `eglSwapBuffers` — picked up by
 /// `guest_draw_ops` on the surface's view each present frame.
 static SWAP_FRAME: Mutex<Option<(Vec<u8>, u32, u32)>> = Mutex::new(None);
@@ -917,7 +918,67 @@ pub(crate) fn call(
                 put_ints(vm, num_at, &[1]);
                 Some(V::I32(1))
             }
-            "eglCreateContext" => obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;"),
+            "eglCreateContext" => {
+                // Remember the requested client version (attrib
+                // EGL_CONTEXT_CLIENT_VERSION=0x3098) so eglQueryContext
+                // can answer truthfully — KorGE probes the context for
+                // its GLES version and rendered garbage when the query
+                // fell through unimplemented (read as version 0).
+                let mut ver = 1;
+                if let Some(V::Ref(ah)) = args.get(4).copied() {
+                    if ah != 0 {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            let mut k = 0;
+                            while k + 1 < data.len() {
+                                let attr = i32v(data[k]);
+                                if attr == 0x3038 {
+                                    break; // EGL_NONE terminator
+                                }
+                                if attr == 0x3098 {
+                                    ver = i32v(data[k + 1]);
+                                    break;
+                                }
+                                k += 2;
+                            }
+                        }
+                    }
+                }
+                *EGL_CLIENT_VER.lock().unwrap() = ver;
+                obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;")
+            }
+            "eglQueryContext" => {
+                // Two calling shapes reach here: the EGL10 interface
+                // (this, dpy, ctx, attribute, value[]) and EGL14's static
+                // (dpy, ctx, attribute, value[], offset) — discriminate
+                // on the trailing offset slot, answer the client version
+                // recorded at eglCreateContext time (0x3098).
+                let (attr_at, val_at, off_at) = if args.len() >= 5
+                    && matches!(args.get(4), Some(V::I32(_)))
+                {
+                    (2usize, 3usize, Some(4usize))
+                } else {
+                    (3usize, 4usize, None)
+                };
+                let attr = args.get(attr_at).map(|v| i32v(*v)).unwrap_or(0);
+                if attr == 0x3098 {
+                    let ver = *EGL_CLIENT_VER.lock().unwrap();
+                    if let Some(V::Ref(ah)) = args.get(val_at).copied() {
+                        if ah != 0 {
+                            let off = off_at
+                                .and_then(|o| args.get(o))
+                                .map(|v| i32v(*v))
+                                .unwrap_or(0)
+                                .max(0) as usize;
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                                if let Some(slot) = data.get_mut(off) {
+                                    *slot = V::I32(ver);
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(V::I32(1))
+            }
             "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
                 // Window surfaces bind a SurfaceHolder — back-trace it
                 // to the owning view for the surface size, and tag the
@@ -1074,6 +1135,21 @@ pub(crate) fn call(
                 });
             }
             None
+        }
+        "glGetString" => {
+            // Interface mirror of the static arm — GL10 objects answer
+            // capability probes through this path (KorGE parses the
+            // GL version here; a missing arm read as version 0 and broke
+            // its renderer setup).
+            let s = match i(1) {
+                0x1F00 => "ovelo",
+                0x1F01 => "ovelo GLES 2.0",
+                0x1F02 => "OpenGL ES 2.0 ovelo",
+                0x8B8C => "OpenGL ES GLSL ES 1.00",
+                0x1F03 => "GL_OES_vertex_buffer_object GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_format_BGRA8888",
+                _ => "",
+            };
+            Some(V::Ref(vm.intern_str(s)))
         }
         "glViewport" => {
             state(h, |s| s.vp = (i(1), i(2), i(3), i(4)));
@@ -2137,9 +2213,17 @@ pub(crate) fn call_static(
     if class == "Landroid/opengl/Matrix;" {
         return Ok(matrix_call(vm, name, args));
     }
+    // GLES10/GLES11 are static mirrors of the GL10/GL11 interfaces —
+    // ES1 games (KorGE's compatibility path among them) call through
+    // these classes, and dropping them made glGetString return void, so
+    // guests parsed the GL version as 0 and broke their render setup.
     if !matches!(
         class,
-        "Landroid/opengl/GLES20;" | "Landroid/opengl/GLES30;" | "Landroid/opengl/GLES11Ext;"
+        "Landroid/opengl/GLES10;"
+            | "Landroid/opengl/GLES11;"
+            | "Landroid/opengl/GLES20;"
+            | "Landroid/opengl/GLES30;"
+            | "Landroid/opengl/GLES11Ext;"
     ) {
         return Ok(None);
     }
@@ -2159,8 +2243,12 @@ pub(crate) fn call_static(
                 0x1F00 => "ovelo",               // GL_VENDOR
                 0x1F01 => "ovelo GLES 2.0",      // GL_RENDERER
                 0x1F02 => "OpenGL ES 2.0 ovelo", // GL_VERSION
-                0x1F03 => "OveloJIT",            // GL_SHADING_LANGUAGE_VERSION
-                _ => "",                         // GL_EXTENSIONS
+                0x8B8C => "OpenGL ES GLSL ES 1.00", // GL_SHADING_LANGUAGE_VERSION
+                // GL_EXTENSIONS (0x1F03): advertise the fixed-pipeline
+                // and VBO surface ovelo actually implements — guests gate
+                // capability probes on substrings of this list.
+                0x1F03 => "GL_OES_vertex_buffer_object GL_OES_framebuffer_object GL_OES_texture_npot GL_EXT_texture_format_BGRA8888",
+                _ => "",
             };
             Some(V::Ref(vm.intern_str(s)))
         }
