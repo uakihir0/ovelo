@@ -17545,3 +17545,56 @@ Then implement the vertical-rule resolution with a failing-first
 dexrt test (two children, one layout_below the other — assert frames
 stack vertically). This also explains the fossify tab-displacement in
 other fossify apps potentially — high-leverage fix.
+
+### cont.605 — reframe: the leaf is in MEASURE after all — children adopt full offered height (cont.336 spec-adoption pattern) rather than sizing to content
+vertical rules ARE implemented in relative_positions (below/above/
+alignParent edges with GONE-chain resolution) — positions are a
+downstream symptom. The upstream defect: TabLayout/pager/fragments all
+MEASURE to the full 576/640 parent height instead of content height
+(TabLayout should be ~48). This is exactly the cont.336 pattern the
+measure-arm comment warns about: "fallback/reentrant-skip values adopt
+the offered spec wholesale (AT_MOST 640 -> height 640 for a toolbar
+whose real content is 64)". Working chrome (search 64, toolbar 48)
+sizes correctly — those are measured through a path where dex measure
+completes. The content-area children either (a) measure through the
+spec-adopting fallback because their dex onMeasure errors/never
+completes (silent throw inside onMeasure chain — the measdbg error
+print path exists: check for it), or (b) hit the reentrant-skip path
+(measure CYCLE) which also adopts specs, or (c) are match_parent height
+in LP and correctly fill — but a TabLayout is wrap_content in fossify,
+so full-height means the measure chain is broken for it specifically.
+NEXT concrete probe: measdbg already prints errors — grep vr logs for
+measure error/throw lines on TabLayout/pager classes; and re-verify
+with per-boot handles whether a72.onMeasure COMPLETES (reaches
+setMeasuredDimension) vs throws mid-way. If dex onMeasure throws inside
+(e.g. on a text/span call — the text_height_floor comment hints this
+exact failure), the fix is in whatever it throws on, and the measure
+height adoption is correct fallback behavior.
+
+### cont.606 — SMOKING GUN: spec-clamp inflates correctly-measured children — `48 -> 576 (spec EXACTLY)` and `48 -> 0 (spec AT_MOST 0)`
+Direct evidence from measdbg: children that measured their CORRECT
+content height (48) get forcibly re-sized by the spec-contract clamp:
+`spec-clamp h5220 48 -> 576 (spec 0x40000240)` (EXACTLY 576),
+`spec-clamp h4602 48 -> 640`, and worse `48 -> 0 (spec 0x80000000)`
+(AT_MOST zero!). The clamp is behaving per-AOSP for its inputs — the
+INPUT SPECS are the defect: children receive EXACTLY full-height or
+AT_MOST-zero specs. Prime suspect: the re-measure pass inside
+relative_layout_fallback — it re-measures children whose rule-resolved
+size differs from first-pass using `EXACTLY | resolved` specs; since
+the vertical rule resolution collapses everything to top-0/full-height
+(the footer anchor id never resolving), the re-measure then BAKES the
+wrong heights in through the EXACTLY clamp. Chain: rules unresolvable
+-> resolved rects wrong/full -> re-measure EXACTLY-forces wrong heights
+-> everything stacks full-height at top 0. The upstream root is WHY the
+rule anchors don't resolve: the pager's layout_above target id
+(2131296729) presumably never exists as a sibling — verify whether the
+footer/bottom view inflates into the same RelativeLayout, or whether
+fossify vr's layout structure differs from the assumption (the search
+bar etc may live in a different container, leaving rules dangling).
+FIX DIRECTION (not yet applied): (a) rule targets that don't resolve
+to a sibling should be IGNORED per AOSP (they are — but then positions
+default to top-0 and match_parent children still fill — the fossil
+layout NEEDS the footer to exist); (b) check whether the footer view
+inflates at all — if it fails to inflate, THAT is the leaf (inflation
+leaf, not measure!); (c) the AT_MOST-zero spec is a separate real
+defect worth a failing-first test regardless.
