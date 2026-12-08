@@ -19010,3 +19010,65 @@ still did not produce "hello X" even at the correct position —
 caret placed but no selection; the gesture-timeout path can now be
 tested validly for the first time; (3) the field outline/box does
 not render (visual anomaly, separate leaf).
+
+cont.721 — text-height inflation EXONERATED as the re-layout driver
+(k9-tm.log, OVELO_TEXTMEAS): typed text lays out at width 264 (not
+tiny — no char-wrap storm), 106 getHeight calls almost all 1-line
+at sizes 12-16px (the 38-45px sizes are the K-9 title, legitimate);
+only a single 2-line measurement in the whole run. The field content
+measure is essentially correct, so the fixed-height constraint
+inflation 73 -> 159/164px (cont.719) is imposed by the PARENT
+chain's redistribution, not by inflated text intrinsics. Since
+compose's layout logic itself is dex-faithful, some measure INPUT
+else in the tree must be wrong: candidates now (a) weighted spacers
+or sibling elements whose measured size collapses/vanishes at typing
+time, redistributing the column; (b) label-float animation state
+mis-measured; (c) an insets/IME-adjacent input changing at focus.
+Note the during-typing constraint sequence has TWO distinct fixed
+heights (159 then 164) — the layout re-distributes repeatedly as
+typing progresses, consistent with incremental measure-input drift
+rather than a one-shot mode switch. Next probe: attribute the parent
+chain's per-child measure outputs across the typing boundary —
+measurePassDelegate remeasure results with receiver attribution,
+comparing each child's measured height pre/post; the child whose
+height change drives the redistribution is the leaf.
+
+cont.722 — long-press gate now VALIDLY failing-first; caret
+placement confirmed working; selection leaf isolated for real. The
+corrected-coordinate gate run (hold 105 340, post-relayout position)
+produced "hello woXrld" in the capture: the tap hit the moved field,
+the caret moved mid-word, X inserted at caret — but no word
+selection despite a 1400ms hold (Android long-press timeout 500ms).
+So: (a) caret placement/movement input path is healthy post-relayout;
+(b) long-press word selection genuinely does not trigger — the
+coroutine-delay starvation hypothesis can now be tested validly for
+the first time, with harness position exonerated as a cause;
+(c) the pump structure review notes: delayed-runnable and
+coroutine-sleeper promotion only happens inside park_drain_within —
+if the main thread idles in a host event wait that never enters the
+drain during a hold, any coroutine timeout starves regardless of
+dispatcher correctness; next probe must establish whether the drain
+runs during holds (PARKDBG capture or a drain heartbeat trace).
+Also this segment: fixed a real race in the dbg_flag registry
+(claim-first slot publication; the aliasing pollution was caught by
+the existing failing-first unit test) — dexrt 350/350 green.
+
+cont.723 — selection gesture handler never arms on the hold
+(k9-lp2.log, corrected-position hold probe with METHDBG filter):
+post-hold-down the only hits are ViewConfiguration.getLongPressTimeoutMillis
+and PressGestureScopeImpl.tryAwaitRelease (the tap/press-indication
+path); `awaitLongPressOrCancellation` — the compose drag/selection
+long-press detection — NEVER fires, and no waitForLongPress either.
+The press/tap machinery engages on the held pointer but the text
+selection gesture detector is never even started. The leaf moves
+upstream of coroutine delays entirely: either the selection
+pointer-input handler is not in the hit chain for the field's text
+area (handler attachment/layout structure defect), or it receives
+the down but its long-press arming path never runs. Note the probe
+log is thin (9 hits total) — negative evidence is strong here only
+because METHDBG is eprintln-based and survives pkill, and the tap
+path methods DO appear, proving the filter matches and events flow.
+Next probe: trace the selection handler attachment —
+TextFieldSelectionManager/selection-registrar methods during field
+composition — or compare against the tap path: does the hit chain
+for the text area include the selection input node at all.
