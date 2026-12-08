@@ -47,6 +47,15 @@ const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
+const P_TYPEFACE_STYLE: u32 = u32::MAX - 969;
+
+pub(crate) fn typeface_with_style(vm: &mut Vm, style: i32) -> V {
+    let tf = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
+    if let V::Ref(h) = tf {
+        pseudo_set(vm, h, P_TYPEFACE_STYLE, V::I32(style));
+    }
+    tf
+}
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -18187,14 +18196,37 @@ fn graphics_call(
         // chains proceed.
         ("Landroid/graphics/Typeface;", "createFromAsset")
         | ("Landroid/graphics/Typeface;", "createFromFile")
-        | ("Landroid/graphics/Typeface;", "createFromResources")
-        | ("Landroid/graphics/Typeface;", "create")
-        | ("Landroid/graphics/Typeface;", "defaultFromStyle") => Some(Some(host(
-            vm,
-            "Landroid/graphics/Typeface;",
-            HostState::Empty,
+        | ("Landroid/graphics/Typeface;", "createFromResources") => {
+            Some(Some(typeface_with_style(vm, 0)))
+        }
+        ("Landroid/graphics/Typeface;", "create")
+        | ("Landroid/graphics/Typeface;", "defaultFromStyle") => {
+            let style = args.last().copied().map(i32v).unwrap_or(0);
+            Some(Some(typeface_with_style(vm, style)))
+        }
+        ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(
+            args.first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_TYPEFACE_STYLE),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0),
         ))),
-        ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => {
+            let style = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_TYPEFACE_STYLE),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            let bit = if name == "isBold" { 1 } else { 2 };
+            Some(Some(V::I32(((style & bit) != 0) as i32)))
+        }
         // Stateful drawables: an empty state set is the default; null
         // here NPEs every stateful drawable user (selectors, ripples).
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
@@ -18248,7 +18280,6 @@ fn graphics_call(
             Some(Some(d))
         }
         ("Landroid/graphics/drawable/Drawable;", "isStateful") => Some(Some(V::I32(0))),
-        ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
             if crate::dbg_flag("OVELO_COLORDBG") && name == "argb" {
                 eprintln!("[colordbg] argb args={:?}", args);
