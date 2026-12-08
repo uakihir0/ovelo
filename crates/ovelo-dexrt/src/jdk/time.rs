@@ -1080,6 +1080,16 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(host(vm, class, HostState::Millis(i64v(args[0]) * f))))
         }
+        ("Ljava/time/Duration;", "between") => {
+            // Duration.between(startInclusive, endExclusive): the amount of
+            // time between two temporals. For Instant/LocalDateTime-like
+            // host-backed temporals the millisecond difference is exact;
+            // this powers coroutine retry/backoff timing (AtomicFile writes
+            // in countaway stalled on this stub).
+            let start = millis_of(vm, args.first().copied().unwrap_or(V::I32(0)));
+            let end = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(host(vm, class, HostState::Millis(end - start))))
+        }
         ("Ljava/time/Duration;", "toMillis") => Some(Some(V::I64(millis_of(vm, args[0])))),
         ("Ljava/time/Duration;", "getSeconds" | "toSeconds") => {
             Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))

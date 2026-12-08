@@ -1680,3 +1680,24 @@ webview app, and determine which input paths reach the page. This affects
 every webview-app user, not just the harness.
 ||||||| 0d69127b
 cont.714 (2026-12-08): INSTRUMENTATION CORRECTION — the env var is OVELO_EXDBG, not EXDBG; kp716/kp717/kp718 all ran uninstrumented and their "zero enters" evidence is VOID. cont.713's "setCharArray never fires" conclusion is retracted — however the tree-level evidence stands independently: entry value views carry text=Some("") in the consumed dump with a free main loop, so values genuinely are empty in the tree. kp719 relaunched with correct OVELO_EXDBG=attachController,getInstance,ViewModelProvider,setCharArray + OVELO_EXEXIT — will answer both the ViewModel chain and the population chain in one probe. Lesson banked: verify tracer activity early in every probe by checking an expected-true positive control method.
+
+## cont.716 — countaway 0-byte save ROOT-CAUSE narrowed to write-path NPE, not coroutine scheduling
+
+Full repro harness (real-click chain: Add event -> type title -> Save) and
+evidence: countaways.json is created by AtomicFile.startWrite but stays
+0 bytes. OVELO_TRACE_THROW during the save shows the write path dies in
+`Lc6;.A(Landroid/content/Context;Ljava/util/List;Lo2;)V +0078` with
+"NullPointerException: null receiver calling Ljava/lang/Object;.getClass()
+arg=Ref(0)" — the backup/list-serialization routine dereferences a null
+object BEFORE any bytes hit the stream, so the truncated base file is left
+empty and the next boot's JSON parse fails into the app's protected mode
+("Saved data needs attention"). Additional noise: `Ln2;.a(String;Z)`
+rethrows in a loop on the read side (empty-file parse), and
+`java/time/Duration;.between` was a hard stub in all these paths — now
+implemented (host-millis difference), which removes the timing noise but
+does not fix the write NPE. NEXT: identify which object is null at
+c6.A+0078 — candidates: a kotlinx-serialization encoder/serializer static,
+a kotlin object instance whose init silently failed earlier, or a runtime
+bug in static/instance field init order. Repro: fresh-boot countaway, real
+clicks Add event (x+90,y+625) -> title field (x+180,y+290), type, Save
+(x+180,y+665); countaways.json stays 0 bytes.
