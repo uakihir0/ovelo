@@ -770,3 +770,24 @@ is genuine dex work volume, not waste. Attack lane conclusions:
   inflation step should have installed the dialog's abc structure
   (AppCompatDelegate.setContentView path for dialog windows) and why
   its result is invisible to findViewById.
+
+## cont.675 — dialog NPE static analysis: resolution path mapped
+
+`dialog_call` (android.rs:11456): the host Dialog arm intercepts
+setContentView/findViewById/show/dismiss — BUT only when the method
+resolves to base `Dialog.*`. androidx AlertDialog overrides
+setContentView dex-side, so the real flow is dex-in-dex: appcompat
+inflates abc_alert_dialog_material via the layout inflater and only
+then calls super/window setContentView. The NPE null receiver means a
+PRIOR decor lookup (parentPanel etc) returned null and .findViewById
+was invoked on it — the abc structure was never found in the dialog
+decor. Hypotheses in order: (1) dex-side inflation of the abc layout
+partially fails (unsupported view class or attr inside the abc
+layout — STUBDBG census should name it), (2) inflation succeeds but
+installs into the wrong frame (the dialog window decor vs the host
+synthetic content root — check view::set_content_view target for
+dialog-owned windows), (3) find_in_tree doesn't see the installed
+content (id lookup mismatch — abc ids are appcompat package ids, not
+android.R). Next window: probe with OVELO_STUBDBG + VIEWDBG filtered
+on the dialog creation window (~150-170s in kpscript2) and read which
+of the three fires.
