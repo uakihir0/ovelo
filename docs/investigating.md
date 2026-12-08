@@ -2626,3 +2626,7 @@ the host generic layout. CHECK NEXT: does the appcompat Toolbar dex
 onLayout enter (EXDBG) for the entry toolbar — if it enters and still
 produces these frames, its inputs (child measure widths) are the leaf;
 if it never enters, the host fallback shadowing is the leaf.
+
+### cont.789 — kp764 Toolbar onLayout probe running
+EXDBG=Toolbar;.onLayout,.onMeasure — decisive for cont.788's fork: does
+appcompat Toolbar dex layout execute. Log /tmp/kp764-full.log.
