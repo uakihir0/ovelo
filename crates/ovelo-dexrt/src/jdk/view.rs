@@ -470,7 +470,7 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
-pub(crate) const P_SCALEX: u32 = u32::MAX - 5071;
+pub(crate) const P_SCALEX: u32 = u32::MAX - 5086;
 pub(crate) const P_SCALEY: u32 = u32::MAX - 5072;
 pub(crate) const P_ROT: u32 = u32::MAX - 5073;
 pub(crate) const P_ROTX: u32 = u32::MAX - 5074;
@@ -19284,7 +19284,7 @@ pub(crate) fn theme_color_for(vm: &Vm, theme: u32, attr_name: &str) -> Option<u3
             return Some(argb);
         }
     }
-    return None;
+    None
 }
 
 /// One attr-id resolution pass: reference-chain following with type

@@ -26688,7 +26688,7 @@ mod textclassifier_tests {
         );
         let request = match built {
             Ok(Some(Some(r @ V::Ref(_)))) => r,
-            other => panic!("build must answer the request object"),
+            _other => panic!("build must answer the request object"),
         };
         let classifier = host(
             &mut vm,
@@ -26704,7 +26704,7 @@ mod textclassifier_tests {
         );
         let selection = match suggested {
             Ok(Some(Some(s @ V::Ref(_)))) => s,
-            other => panic!("suggestSelection must answer a TextSelection"),
+            _other => panic!("suggestSelection must answer a TextSelection"),
         };
         let start = crate::jdk::call(
             &mut vm,

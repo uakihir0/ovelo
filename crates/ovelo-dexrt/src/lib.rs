@@ -4407,6 +4407,9 @@ impl Vm {
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
         self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
+        self.typevar_cache
+            .borrow_mut()
+            .retain(|_, h| self.heap.get(*h).is_some());
         // Next collection when occupied slots (live + uncollected
         // garbage) grow ~50% over the post-collect live footprint.
         // Keying off len instead — a never-shrinking high-water mark —
