@@ -1639,3 +1639,21 @@ inside the sheet; verify whether real trackpad scrolling reaches the page
 (the pointerType shim covers mouse/touch but scroll routing is untested).
 If the button is reachable for real users, tally onboarding is completable
 end-to-end — the remaining work is harness technique only.
+||||||| 60482614
+## cont.710 — attachController ENTERS cleanly (11x in kp712); mViewModel null despite getInstance completing — instance confusion or field-write loss
+kp712 EXDBG: FragmentManager.attachController is entered repeatedly and
+the first entry is followed by clean activity startup — no crash inside.
+Since cont.693 established getInstance completes without throwing, the
+mViewModel-null-at-noteStateNotSaved failure narrows to two live
+suspects: (1) MULTIPLE FragmentManager instances — attachController
+assigns mViewModel on instance A, but noteStateNotSaved runs on instance
+B whose mViewModel was never set (11 attach entries in one probe — many
+managers: per-activity plus perhaps per-retained/instance-state copies);
+(2) dex iput/iget field-write loss — the mViewModel assignment doesn't
+stick on the same object (field-key aliasing family — same failure shape
+as the lp width aliasing the lp_field comment warns about).
+Discriminator for next window: EXDBG or field-trace on noteStateNotSaved
+vs attachController — compare the FM object handle ids; if they differ
+it's (1), if same it's (2). OVELO_TRACE_FIELD exists per AGENTS.md.
+cont.711 (2026-12-08): dump consumption milestone — first treedbg dump with RULEDBG consumed post-tap (~8min), 157 nodes — proves the main loop DOES exit the construction marathon within probe windows now (lp-aware spec fix reduced re-drive churn). BUT the dumped tree (root h1713) shows GROUP-screen content (KeePass DX Pro title, search, entry rows) — the composition root resolved to the main activity, not the entry activity. Either the dump fired before entry construction completed, or root resolution picks the wrong window — the cont.668 owner-0 fallback suspicion revived. Entry values population question still open. kp713 probe (timeout 2400, caps at 400s intervals + repeated dump-now touches) running to capture later states. Title double-draw: pre-fix dump showed toolbar title TextView frame (159,22,519,86) — x extends 159px past the 360px screen width; overlap artifact visible in all captures ("NeStedEntry"). Next: analyze kp713 later dumps for whether they switch to entry content; if root resolution is wrong for multi-window states, fix tree root selection to prefer the topmost/focused activity window.
+cont.712 (2026-12-08): dump root-resolution clarified — the on-demand dump fires inside whichever ACTIVITY's refresh runs next; kp713 dump-1 fired during the MAIN activity's refresh (hence group content) NOT because root resolution is broken. Repeated dump-now touches (kp713 every 400s) should eventually land in the ENTRY activity's refresh — analyze later dumps for entry content + text= values + rules= lines. kp713-cap-1 (6.7min) shows entry form rendered with CLEAN title "NestedEntry" (double-draw resolved!) but values still blank. Open items unchanged: values population, white vertical bars, [icon] literal artifact. kp713 runs until ~01:40 with 6 captures + repeated dumps — NEXT WINDOW: analyze /tmp/kp713-cap-{2..6}.png and grep kp713-full.log for additional 'tree root' dumps and any text=Some("u") evidence.
