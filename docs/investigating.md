@@ -6078,3 +6078,9 @@ BASELINE for the opt comparison (debug opt-0, kpscript5): unlock types
 ~4min, full script completes ~6min, entry marathon never finished in
 15+min. If opt-2 collapses these proportionally (3-10x), the entire
 verification pipeline unblocks.
+
+## cont.700 clock31 exonerated — widget-only app
+C31WidgetConfigureActivity is a widget configure activity: launched
+directly without EXTRA_APPWIDGET_ID it finishes immediately, which is
+correct Android behavior. Not a bug — widget host launching is the
+missing feature, not lifecycle.
