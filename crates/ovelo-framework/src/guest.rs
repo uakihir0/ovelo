@@ -3203,7 +3203,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                 let _ = vm.call_virtual(
                     h,
                     "measure",
-                    &[V::I32(MS_EXACTLY | w), V::I32(MS_EXACTLY | hgt)],
+                    &[V::I32(spec_w), V::I32(spec_h)],
                 );
             }
             // `info.frame` is the visual frame (layout position plus
