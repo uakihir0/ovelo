@@ -17233,3 +17233,24 @@ extend the trace there. If the pager IS attached to a measured parent,
 the leaf is that parent's child-measure iteration (one of the obfuscated
 xf/cm2/om containers) — inspect what container class holds the pager
 and why its measure pass skips it.
+
+### cont.591 — cycle-refusal exonerated; host attach tracing gap confirmed structural
+REFUSED count ZERO under OVELO_VIEWDBG — the attach cycle-guard does
+not eat the pager. Structural note: inflation-time attach goes through
+host `view::attach`/`attach_at` (view.rs:17473), NOT dex addView — so
+"pager never added" in the addView trace is INCONCLUSIVE (tracing gap);
+siblings that measure (Toolbar/TabLayout) attach through the same host
+path. Since the pager is XML-inflated alongside measuring siblings, it
+is probably attached — shifting the prime leaf to: **the pager's parent
+container measures but skips/mis-sizes the pager child**. fossify vr's
+activity layout nests the pager inside CoordinatorLayout possibly with
+a scrolling behavior/anchor — CoordinatorLayout child-measure is DEX
+code; a behavior/constraint mis-resolution there would exactly produce
+"parent measures, child never does". Concrete next instrument: patch
+host measure paths to eprintln every (parent_class, child_class) pair
+passed to measure_child PLUS trace View.measure dex invokes by receiver
+class (methdbg can't filter by receiver — add an env-var receiver-class
+filter OVELO_METHDBG_CLS), then diff which ConstraintLayout/Coordinator
+children receive measure vs which don't. ALSO quick alternate check:
+the fossify layout may nest the pager inside a `NestedScrollView` or
+the obfuscated `xf`/`om` containers — identify their dex classes first.
