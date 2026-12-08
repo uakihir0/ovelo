@@ -1272,10 +1272,6 @@ pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
     vm.theme_id
 }
 
-fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
-    themed_widget_style_in(vm, desc, vm.theme_id)
-}
-
 fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     let attr = if vm.extends_named(desc, "CheckBox") {
         0x0101_006c
