@@ -3035,3 +3035,30 @@ the ripple fix WORKS — toolbar white boxes mostly gone vs kp773
 boxes. Title duplicate + CTL 64px collapse + legacy action bar chrome
 still open (AppBarLayout 64px vs CTL content mismatch visible: title
 TextView frame (159,22,519,86) overflows the 64px toolbar — the dup).
+
+### cont.810 — measure collapse: experiment design for next window
+Host engine facts established: (1) host ViewGroup.measure implements
+linear/overlay semantics; plain wrap View in AT_MOST FILLS the spec by
+design (AOSP getDefaultSize, test linear_group_measure_layout). (2)
+Frames publish through view_set_frame from HOST measured sizes only when
+`!vm.view_dex_layout_done(h)` — so the TabLayout's huge frame means dex
+layout never completed for it: either dex measure threw or was never
+driven for the CoordinatorLayout subtree. (3) measure errors ARE logged
+behind viewdbg ("[viewdbg] measure {} err") — kp776 ran without viewdbg.
+NEXT WINDOW EXPERIMENT (one probe, decisive): launch with
+`OVELO_VIEWDBG=1` + the usual script12; grep for `measure.*err` naming
+CoordinatorLayout/TabLayout/AppBarLayout and for `layout` errors.
+Sub-cases: (a) if CoordinatorLayout.onMeasure throws in dex — trace the
+throw (OVELO_TRACE_THROW=1) — likely Behavior resolution via reflection/
+annotation scanning (CoordinatorLayout reads @DefaultBehavior or the
+`layout_behavior` attr string then instantiates by name) — implement the
+missing reflection/attr piece. (b) if measure runs but produces huge —
+the dex-side wrap resolution is broken for SlidingTabIndicator. ALSO
+consider the cheap general improvement in the same pass: host fallback
+for a wrap_content GROUP with measured children should bound by child
+union (FrameLayout max semantics) rather than fill — strictly closer to
+AOSP for every container class, fixes collapse class-wide even when dex
+measure is absent. Evidence committed:
+docs/evidence/keepassdx-ripple-fixed-tablayout-occlusion-kp776.png
+(rows occluded), keepassdx-pre-ripple-kp773.png (rows visible, toolbar
+whites). Window budget exhausted — resume here.
