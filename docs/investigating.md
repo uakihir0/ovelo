@@ -2520,3 +2520,16 @@ the pseudo-dbg stream. kp762 may still be running — check its tail first.
 kp762 confirms kp761 exactly: CTL gets EXACTLY-360 width with UNSPEC(x10),
 EXACTLY-136/141/64 heights — input specs are consistent, not random.
 Measure-leaf investigation continues next window per cont.774-777.
+
+### cont.779 — REFRAME: 64px appbar may be CORRECT
+Real KeePassDX entry screens use a COMPACT toolbar, not a big expanding
+header — the CTL collapsed height ~64px is plausibly correct behavior.
+The defect narrows to the title CHILD geometry alone: frame (159,22,519,86)
+overflows both downward (86>64) and rightward (x159+w360 offscreen). In
+collapsed mode the title should be vertically centered within the bar and
+width-constrained. The content title row drawing at y64+ is CORRECT
+behavior (the Title field row is the first entry row) — the overlap comes
+solely from the toolbar title's vertical overflow. LEAF: CTL child layout
+pass positions the title with expanded-mode offsets regardless of collapse
+state — OR the title child is measured/laid out before the collapsed
+insets apply. Much smaller fix surface than full expansion machinery.
