@@ -728,3 +728,18 @@ kp680 (TRACE_THROW probe) evidence:
   is dex dispatch serialized behind a lock? Measure thread states first
   before optimizing inflation — sample the process during a probe
   (`sample <pid> 5`) and count where threads park.
+
+## cont.673 — perf root measured: single-threaded interpreter saturation
+
+`sample` of the live probe: the hot thread is entirely inside
+`ovelo_dexrt::Vm::invoke_inner/step/exec_frame_loop` (257/1722 samples
+in the invoke chain; inflate appears 16x across stacks). The 23% CPU
+was a red herring — the interpreter is single-threaded and saturates
+one core. PERF LEAF = interpreter throughput. Three attack lanes in
+order of leverage: (1) REDUCE WORK — audit gen-bump storms
+(view.view.rs:1422/3189/3352/3970/4022/13480/13508/17494/17580/17611)
+and re-measure/re-invalidate loops that multiply interpreter work per
+frame; (2) broaden AOT coverage for the hottest inflation/layout
+methods (currently partial); (3) interpreter dispatch micro-opt
+(last resort). Sample again after (1) — if invoke count drops the
+composition lag collapses with it.
