@@ -18807,3 +18807,14 @@ unaffected because ovelo composites host-side. Next: read back the
 acceptance predicate directly — trace hitInMinimumTouchTarget /
 withinLayerBounds returns per receiver, and the entity sizes
 (width/height ints feeding the bounds check) pre vs post typing.
+
+cont.710 — acceptance-predicate probe (k9-acc.log): withinLayerBounds
+returns true almost universally both pre and post typing (124/127 vs
+143/147) — layer-level bounds are fine. The discriminator that
+appears ONLY post-typing: outOfBoundsHit-8NAm7pk fires 10x in the
+mid-tap window (zero pre-typing), returning Ref(0). Whatever feeds
+that path is the post-typing-only divergence inside the hit
+acceptance. Next: resolve outOfBoundsHit's role in this compose
+version (ui module sources) and trace its caller chain + inputs —
+whether it is the rejection itself or a downstream artifact, and
+which entity coordinates/sizes feed it.
