@@ -151,7 +151,7 @@ fn class_or_parameterized(
     }
 }
 
-fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize) -> Vec<V> {
+fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize, depth: u32) -> Vec<V> {
     let b = sig.as_bytes();
     if *pos >= b.len() || b[*pos] != b'<' {
         return Vec::new();
@@ -160,7 +160,7 @@ fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize) -> Vec<V> {
     let mut args = Vec::new();
     while *pos < b.len() && b[*pos] != b'>' {
         let before = *pos;
-        args.push(generic_type_value(vm, sig, pos));
+        args.push(generic_type_value_depth(vm, sig, pos, depth + 1));
         if *pos == before {
             break;
         }
@@ -176,9 +176,17 @@ fn parse_type_arguments(vm: &mut Vm, sig: &str, pos: &mut usize) -> Vec<V> {
 /// when the method carries a Signature for another parameter or return.
 fn generic_array_component(sig: &str, pos: usize) -> bool {
     let b = sig.as_bytes();
+    let mut pos = pos;
+    let mut array_depth = 0u32;
+    while b.get(pos) == Some(&b'[') {
+        array_depth += 1;
+        if array_depth > 64 {
+            return false;
+        }
+        pos += 1;
+    }
     match b.get(pos).copied().unwrap_or_default() {
         b'T' | b'+' | b'-' | b'*' => true,
-        b'[' => generic_array_component(sig, pos + 1),
         b'L' => {
             let mut i = pos + 1;
             let mut depth = 0i32;
@@ -206,6 +214,13 @@ fn generic_array_component(sig: &str, pos: usize) -> bool {
 /// covers the concrete class/parameterized forms reflection users need;
 /// type variables degrade to Object; wildcards preserve their bounds.
 fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
+    generic_type_value_depth(vm, sig, pos, 0)
+}
+
+fn generic_type_value_depth(vm: &mut Vm, sig: &str, pos: &mut usize, depth: u32) -> V {
+    if depth > 64 {
+        return V::Ref(vm.class_handle(OBJ));
+    }
     let b = sig.as_bytes();
     if *pos >= b.len() {
         return V::Ref(vm.class_handle(OBJ));
@@ -232,7 +247,7 @@ fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
                 }
                 raw_path.push_str(&sig[start..*pos]);
                 first_segment = false;
-                let args = parse_type_arguments(vm, sig, pos);
+                let args = parse_type_arguments(vm, sig, pos, depth);
                 if *pos < b.len() && b[*pos] == b'.' {
                     let raw_desc = format!("L{raw_path};");
                     owner = Some(class_or_parameterized(vm, raw_desc, args, owner));
@@ -251,7 +266,7 @@ fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
             let array_start = *pos;
             *pos += 1;
             let generic_component = generic_array_component(sig, *pos);
-            let inner = generic_type_value(vm, sig, pos);
+            let inner = generic_type_value_depth(vm, sig, pos, depth + 1);
             if generic_component {
                 let h = vm.alloc_host("Ljava/lang/reflect/GenericArrayType;", HostState::Empty);
                 pseudo_set(vm, h, P_TARGET, inner);
@@ -271,7 +286,7 @@ fn generic_type_value(vm: &mut Vm, sig: &str, pos: &mut usize) -> V {
             let bound = if kind == b'*' {
                 V::Ref(vm.class_handle(OBJ))
             } else {
-                generic_type_value(vm, sig, pos)
+                generic_type_value_depth(vm, sig, pos, depth + 1)
             };
             let obj = V::Ref(vm.class_handle(OBJ));
             let empty = arr(vm, "Ljava/lang/reflect/Type;", vec![]);
@@ -386,26 +401,34 @@ fn type_variable(vm: &mut Vm, owner_desc: &str, name: &str) -> V {
         return V::Ref(h);
     }
     let owner = class_obj(vm, owner_desc.to_string());
+    let bounds = class_signature(vm, owner_desc)
+        .and_then(|sig| type_variable_bound_values(vm, &sig, name))
+        .unwrap_or_else(|| vec![class_obj(vm, OBJ.to_string())]);
+    let bounds_arr = arr(vm, "Ljava/lang/reflect/Type;", bounds);
     let h = vm.alloc_host("Ljava/lang/reflect/TypeVariable;", HostState::Empty);
     pseudo_set(vm, h, P_TARGET, owner);
     let name_v = jstr(vm, name);
     pseudo_set(vm, h, P_DATA, name_v);
+    pseudo_set(vm, h, P_COMPONENT, bounds_arr);
     vm.typevar_cache.borrow_mut().insert(key, h);
     V::Ref(h)
 }
 
-fn skip_generic_type_sig(b: &[u8], pos: &mut usize) -> bool {
+fn skip_generic_type_sig_depth(b: &[u8], pos: &mut usize, depth: u32) -> bool {
+    if depth > 64 {
+        return false;
+    }
     match *b.get(*pos).unwrap_or(&0) {
         b'L' => {
             *pos += 1;
-            let mut depth = 0i32;
+            let mut generic_depth = 0i32;
             while *pos < b.len() {
                 let c = b[*pos];
                 *pos += 1;
                 match c {
-                    b'<' => depth += 1,
-                    b'>' => depth -= 1,
-                    b';' if depth == 0 => return true,
+                    b'<' => generic_depth += 1,
+                    b'>' => generic_depth -= 1,
+                    b';' if generic_depth == 0 => return true,
                     _ => {}
                 }
             }
@@ -424,11 +447,11 @@ fn skip_generic_type_sig(b: &[u8], pos: &mut usize) -> bool {
         }
         b'[' => {
             *pos += 1;
-            skip_generic_type_sig(b, pos)
+            skip_generic_type_sig_depth(b, pos, depth + 1)
         }
         b'+' | b'-' => {
             *pos += 1;
-            skip_generic_type_sig(b, pos)
+            skip_generic_type_sig_depth(b, pos, depth + 1)
         }
         b'*' => {
             *pos += 1;
@@ -442,10 +465,15 @@ fn skip_generic_type_sig(b: &[u8], pos: &mut usize) -> bool {
     }
 }
 
-/// Formal type-parameter names in a class generic Signature. The bytecode
-/// grammar is `<Name:ClassBound;:InterfaceBound...>`; reflection needs the
-/// names even when ovelo does not model the bounds themselves yet.
-fn parse_formal_type_params(sig: &str) -> Vec<String> {
+fn skip_generic_type_sig(b: &[u8], pos: &mut usize) -> bool {
+    skip_generic_type_sig_depth(b, pos, 0)
+}
+
+/// Formal type parameters in a class generic Signature, with the class
+/// bound first and interface bounds after it. The bytecode grammar is
+/// `<Name:ClassBound;:InterfaceBound...>`; an empty class bound means the
+/// first bound is an interface (`<T::LInterface;>`).
+fn parse_formal_type_params_with_bounds(sig: &str) -> Vec<(String, Vec<String>)> {
     let b = sig.as_bytes();
     if b.first() != Some(&b'<') {
         return Vec::new();
@@ -465,20 +493,50 @@ fn parse_formal_type_params(sig: &str) -> Vec<String> {
         };
         let name = name.to_string();
         pos += 1;
-        // The class bound may be empty when only interface bounds exist
-        // (`<T::LInterface;>`); otherwise consume exactly one type.
-        if pos < b.len() && b[pos] != b':' && !skip_generic_type_sig(b, &mut pos) {
-            return Vec::new();
-        }
-        while pos < b.len() && b[pos] == b':' {
-            pos += 1;
+        let mut bounds = Vec::new();
+        if pos < b.len() && b[pos] != b':' {
+            let bstart = pos;
             if !skip_generic_type_sig(b, &mut pos) {
                 return Vec::new();
             }
+            bounds.push(sig[bstart..pos].to_string());
         }
-        out.push(name);
+        while pos < b.len() && b[pos] == b':' {
+            pos += 1;
+            let bstart = pos;
+            if !skip_generic_type_sig(b, &mut pos) {
+                return Vec::new();
+            }
+            bounds.push(sig[bstart..pos].to_string());
+        }
+        out.push((name, bounds));
     }
     if pos < b.len() && b[pos] == b'>' { out } else { Vec::new() }
+}
+
+fn parse_formal_type_params(sig: &str) -> Vec<String> {
+    parse_formal_type_params_with_bounds(sig)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+fn type_variable_bound_values(vm: &mut Vm, sig: &str, name: &str) -> Option<Vec<V>> {
+    let (_, bound_sigs) = parse_formal_type_params_with_bounds(sig)
+        .into_iter()
+        .find(|(n, _)| n == name)?;
+    if bound_sigs.is_empty() {
+        return None;
+    }
+    Some(
+        bound_sigs
+            .iter()
+            .map(|bs| {
+                let mut pos = 0usize;
+                generic_type_value(vm, bs, &mut pos)
+            })
+            .collect(),
+    )
 }
 
 fn class_type_param_names(vm: &Vm, desc: &str) -> Vec<String> {
@@ -5903,12 +5961,16 @@ fn reflect_call(
             "getGenericDeclaration" => Some(pseudo_get(vm, h, P_TARGET).or(Some(V::Ref(0)))),
             "getName" => Some(pseudo_get(vm, h, P_DATA).or(Some(V::Ref(0)))),
             "getBounds" => {
-                // Java type variables always have at least one upper bound;
-                // an unbounded variable is bounded by java.lang.Object.
-                // Kotlin reflection iterates this array while resolving
-                // type parameters, so null here breaks plugin construction.
-                let object_ty = class_obj(vm, OBJ.to_string());
-                Some(Some(arr(vm, "Ljava/lang/reflect/Type;", vec![object_ty])))
+                // Java type variables always have at least one upper bound.
+                // Explicit dex Signature bounds are stored at creation; the
+                // implicit fallback is java.lang.Object.
+                let stored = pseudo_get(vm, h, P_COMPONENT).filter(|v| {
+                    matches!(v, V::Ref(ah) if matches!(vm.heap.get(*ah), Some(Obj::Array { data, .. }) if !data.is_empty()))
+                });
+                Some(Some(stored.unwrap_or_else(|| {
+                    let object_ty = class_obj(vm, OBJ.to_string());
+                    arr(vm, "Ljava/lang/reflect/Type;", vec![object_ty])
+                })))
             }
             _ => None,
         },
@@ -8313,6 +8375,103 @@ mod type_variable_tests {
             parse_formal_type_params("<K:Ljava/lang/Object;V::Ljava/io/Serializable;>Ljava/lang/Object;"),
             vec!["K".to_string(), "V".to_string()]
         );
+        let parsed = parse_formal_type_params_with_bounds(
+            "<T:Ljava/lang/Number;:Ljava/lang/Comparable<TT;>;>Ljava/lang/Object;",
+        );
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].0, "T");
+        assert_eq!(
+            parsed[0].1,
+            vec![
+                "Ljava/lang/Number;".to_string(),
+                "Ljava/lang/Comparable<TT;>;".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn bounded_type_variable_values_follow_signature_order() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let values = type_variable_bound_values(
+            &mut vm,
+            "<T:Ljava/lang/Number;:Ljava/lang/Comparable<TT;>;>Ljava/lang/Object;",
+            "T",
+        )
+        .expect("T bounds");
+        assert_eq!(values.len(), 2, "class bound plus interface bound");
+        let first_name = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getName",
+            "()Ljava/lang/String;",
+            &[values[0]],
+        ) {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("first bound class name unresolved"),
+        };
+        assert_eq!(first_name, "java.lang.Number");
+        let V::Ref(second_h) = values[1] else { panic!("second bound ref") };
+        assert!(matches!(
+            vm.heap.get(second_h),
+            Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/reflect/ParameterizedType;"
+        ));
+    }
+
+    #[test]
+    fn typevar_cache_does_not_retain_dead_entries() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let list_ty = class_obj(&mut vm, "Ljava/util/List;".to_string());
+        let params = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getTypeParameters",
+            "()[Ljava/lang/reflect/TypeVariable;",
+            &[list_ty],
+        );
+        assert!(matches!(params, Ok(Some(Some(_)))));
+        assert_eq!(vm.typevar_cache.borrow().len(), 1);
+        vm.collect_garbage(&mut std::iter::empty::<u32>());
+        assert_eq!(
+            vm.typevar_cache.borrow().len(),
+            0,
+            "GC must evict dead type-variable cache entries"
+        );
+    }
+
+    #[test]
+    fn deeply_nested_generic_signatures_are_depth_capped() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mut sig = "[".repeat(10_000);
+        sig.push('I');
+        let mut pos = 0usize;
+        let _ = generic_type_value(&mut vm, &sig, &mut pos);
     }
 }
 
