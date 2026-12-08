@@ -559,10 +559,19 @@ pub struct Vm {
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
     pub(crate) view_roots: Vec<u32>,
+    /// LayoutInflater Factory/Factory2 consulted per-node while an
+    /// inflate is in flight (appcompat substitutes its widgets and wires
+    /// VectorDrawableCompat through exactly this hook). Stacked around
+    /// `inflate_res` so nested inflates restore the outer factory.
+    pub(crate) inflate_factory: Option<V>,
     /// `SharedPreferences` are file-backed: every `getSharedPreferences`
     /// call for the same file must see the same map, so intern the host
     /// objects per file name.
     pub(crate) prefs_files: HashMap<String, u32>,
+    /// Context handle → its LayoutInflater — AOSP interns the inflater
+    /// per context (system service), so a factory installed through one
+    /// `LayoutInflater.from(ctx)` must be visible on the next.
+    pub(crate) inflaters: HashMap<u32, u32>,
     /// SharedPreferences object handle → registered change listeners.
     pub(crate) pref_listeners: HashMap<u32, Vec<u32>>,
     /// Activity currently being dispatched — owns any content/decor
@@ -1617,7 +1626,9 @@ impl Vm {
             trace_from: std::env::var("OVELO_TRACE_FROM").ok(),
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
+            inflate_factory: None,
             prefs_files: HashMap::new(),
+            inflaters: HashMap::new(),
             pref_listeners: HashMap::new(),
             cur_activity: 0,
             content_views: HashMap::new(),

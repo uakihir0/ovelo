@@ -9154,6 +9154,20 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
 
 /// A LayoutInflater host object carrying its Context.
 pub(crate) fn inflater(vm: &mut Vm, ctx: Option<V>) -> V {
+    // Intern per context — AOSP serves the inflater as a cached system
+    // service, and appcompat relies on the identity: the factory installed
+    // by installViewFactory must be the one later inflations consult.
+    if let Some(V::Ref(c)) = ctx {
+        if c != 0 {
+            if let Some(h) = vm.inflaters.get(&c) {
+                return V::Ref(*h);
+            }
+            let h = vm.alloc_host(INFLATER, HostState::Empty);
+            pseudo_set(vm, h, P_CONTEXT, V::Ref(c));
+            vm.inflaters.insert(c, h);
+            return V::Ref(h);
+        }
+    }
     let h = vm.alloc_host(INFLATER, HostState::Empty);
     if let Some(c) = ctx {
         pseudo_set(vm, h, P_CONTEXT, c);
@@ -9181,16 +9195,29 @@ fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
     // LayoutInflater instance calls pass the inflater and store the
     // Context on it.
     let first = args.first().copied().unwrap_or(V::Ref(0));
+    let inflater_factory = match first {
+        V::Ref(h) if class_of(vm, first).contains("LayoutInflater") => {
+            pseudo_get(vm, h, u32::MAX - 981).or_else(|| pseudo_get(vm, h, u32::MAX - 980))
+        }
+        _ => None,
+    };
     let ctx = match first {
         V::Ref(h) if class_of(vm, first).contains("LayoutInflater") => {
             pseudo_get(vm, h, P_CONTEXT).unwrap_or(first)
         }
         _ => first,
     };
+    // Consult the inflater's Factory/Factory2 per node — androidx
+    // appcompat installs itself exactly there, so skipping the hook
+    // inflates plain framework widgets in every appcompat layout and
+    // breaks VectorDrawableCompat resolution.
+    let saved_factory = vm.inflate_factory;
+    vm.inflate_factory = inflater_factory.filter(|f| matches!(f, V::Ref(r) if *r != 0));
     let inflated = match args.get(1).copied() {
         Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, ctx),
         _ => empty_view(vm),
     };
+    vm.inflate_factory = saved_factory;
     let root = args.get(2).copied().unwrap_or(V::Ref(0));
     // inflate(res, root) == inflate(res, root, root != null).
     let attach_to = args
@@ -9300,6 +9327,63 @@ fn empty_view(vm: &mut Vm) -> V {
     let h = vm.alloc_host(VIEW, HostState::Empty);
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
     V::Ref(h)
+}
+
+/// Consult the in-flight LayoutInflater Factory2/Factory for a tag —
+/// returns None when no factory is installed or it declines (a null
+/// return or a throw both mean "fall back to default construction",
+/// matching AOSP's null-check). Tries the Factory2 four-arg overload
+/// first, then the legacy Factory three-arg one.
+fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> Option<V> {
+    let V::Ref(f) = vm.inflate_factory? else { return None };
+    if f == 0 {
+        return None;
+    }
+    let bare = tag.split_once('\u{0}').map(|(t, _)| t).unwrap_or(tag);
+    let name = jstr(vm, bare);
+    let args4 = [V::Ref(0), name, ctx, attrs];
+    let hit = vm
+        .call_virtual_sig(
+            f,
+            "onCreateView",
+            &[
+                "Landroid/view/View;",
+                "Ljava/lang/String;",
+                "Landroid/content/Context;",
+                "Landroid/util/AttributeSet;",
+            ],
+            &args4,
+        )
+        .ok()
+        .flatten()
+        .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+        .or_else(|| {
+            let args3 = [name, ctx, attrs];
+            vm.call_virtual_sig(
+                f,
+                "onCreateView",
+                &[
+                    "Ljava/lang/String;",
+                    "Landroid/content/Context;",
+                    "Landroid/util/AttributeSet;",
+                ],
+                &args3,
+            )
+            .ok()
+            .flatten()
+            .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+        });
+    if let Some(v @ V::Ref(h)) = hit {
+        // Factory-made views never pass through make_view_named — the
+        // view identity markers the rest of the pipeline keys on must
+        // be stamped here.
+        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+        if !matches!(ctx, V::Ref(0) | V::I32(0)) {
+            pseudo_set(vm, h, P_CONTEXT, ctx);
+        }
+        return Some(v);
+    }
+    None
 }
 
 /// Turn a tag name into a view object (no children attached). `attrs`
@@ -14687,7 +14771,8 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             el.name.clone()
         };
         let attrs = attrset_of(vm, el);
-        let v = make_view_named(vm, &name, attrs, ctx);
+        let v = factory_create_view(vm, &name, attrs, ctx)
+            .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(
                 "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
