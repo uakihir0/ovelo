@@ -2597,7 +2597,41 @@ write with prior dims — the 136→64 shrink sequence will name the culprit
 pass directly. Log /tmp/kp763-full.log. Read with: grep framedbg, look
 for the LAST write before each shrink.
 
-## cont.773 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
+### cont.787 — DECISIVE: entry CTL is 64 FROM THE START, never shrinks
+kp763 framedbg: group-screen CTL h15259 stable at (0,0,360,136) — correct.
+Entry CTL h16817561 + AppBar h50389390 written (0,0,360,64) from first
+layout — NO shrink ever happens. The 136-vs-64 divergence is in measure/
+layout INPUTS, not post-layout corruption. Same class, same machinery —
+the difference is the entry layout structure (the group screen's CTL is
+simpler). Since the CTL frame is correct at 64 per its own measure, the
+title-overflow leaf narrows finally to: the toolbar title child frame
+(159,22,519,86) — 86 exceeds the CTL bottom 64 — meaning the TOOLBAR
+inside the CTL is either taller than 64 or the title is positioned for
+an expanded coordinate space. Compare the toolbar child frames in both
+screens — the MaterialToolbar child of the entry CTL vs the group's.
+
+### cont.788 — title frame pattern decoded: width never reduced by left offset
+kp763 toolbar-child frames: title views land at (x,22,x+360,86) — width
+always the FULL parent width regardless of the left offset (offscreen
+right), height full 64px but pushed down by top=22 — overflowing the bar
+bottom by exactly those 22px. Both defects share one shape: the child is
+measured/positioned as if at the parent's origin, then TRANSLATED by its
+margins without size adjustment. This is the host fallback layout path
+(FrameLayout semantics: child at content origin + margins at measured
+size) — the size is correct per that logic, but the real Toolbar logic
+subtracts the consumed left space. The frames oscillate with zero-width
+variants ((x,32,x,32)) — measure churn between passes. LEAF: the Toolbar's
+dex onLayout either doesn't run or its inputs are wrong, falling back to
+the host generic layout. CHECK NEXT: does the appcompat Toolbar dex
+onLayout enter (EXDBG) for the entry toolbar — if it enters and still
+produces these frames, its inputs (child measure widths) are the leaf;
+if it never enters, the host fallback shadowing is the leaf.
+
+### cont.789 — kp764 Toolbar onLayout probe running
+EXDBG=Toolbar;.onLayout,.onMeasure — decisive for cont.788's fork: does
+appcompat Toolbar dex layout execute. Log /tmp/kp764-full.log.
+
+## cont.790 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
 Chain of evidence, felicity @ 8811224e:
 
@@ -2649,7 +2683,7 @@ the tink registry leaf (cont.751 series). No writeback bug exists; the
 tink leaf is the sole blocker. The ffdbg filter instrumentation is
 generic (env substring over field names) and stays.
 
-## cont.774 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
+## cont.791 tink registry leaf RESHAPED — machinery exonerated, residual is registration coverage
 
 The cont.751-series leaf ("ParserIndex.hashCode never fires") was an
 instrumentation artifact: TRACE_CALL only sees dex-originated invokes,
