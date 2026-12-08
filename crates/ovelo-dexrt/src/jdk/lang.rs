@@ -675,7 +675,7 @@ pub(crate) fn call(
                     raw as u32
                 };
                 Some(Some(match unicode_block_name_for_cp(cp) {
-                    Some(name) => unicode_block_obj(vm, &name),
+                    Some(name) => unicode_block_obj(vm, name),
                     None => V::Ref(0),
                 }))
             }
@@ -8703,6 +8703,43 @@ mod unicode_block_tests {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("EMOTICONS")),
             _ => panic!("UnicodeBlock.toString unresolved"),
         }
+    }
+
+    // Devin Review regression: the runtime advertises Android 15. Unicode
+    // 17 data re-divides Tangut Supplement and fills the 0870..089F gap,
+    // so the lookup table must be API-35's table rather than latest Unicode.
+    #[test]
+    fn unicode_block_lookup_matches_android15_boundaries() {
+        let mut vm = vm();
+        let tangut = of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x18d80);
+        let tangut_static = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "TANGUT_SUPPLEMENT",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(
+            matches!((tangut, tangut_static), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b),
+            "U+18D80 is TANGUT_SUPPLEMENT on Android 15"
+        );
+
+        assert!(matches!(
+            of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x0870),
+            Ok(Some(Some(V::Ref(0))))
+        ));
+        assert!(matches!(
+            of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x089f),
+            Ok(Some(Some(V::Ref(0))))
+        ));
+
+        let arabic = of(&mut vm, "(I)Ljava/lang/Character$UnicodeBlock;", 0x08a0);
+        let arabic_static = crate::jdk::sfield(
+            &mut vm,
+            UNICODE_BLOCK_CLASS,
+            "ARABIC_EXTENDED_A",
+            UNICODE_BLOCK_CLASS,
+        );
+        assert!(matches!((arabic, arabic_static), (Ok(Some(Some(V::Ref(a)))), Some(V::Ref(b))) if a == b));
     }
 
     #[test]
