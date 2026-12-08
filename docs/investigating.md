@@ -1908,3 +1908,35 @@ populated. DECISIVE PROBE kp739: EXDBG=putField,getFieldValue,
 readProtectedString,decodeRefKey,decodeUsernameKey,decodeTitleKey —
 if decodeUsernameKey fires and putField had correct args, compare
 enter/exit balance and argdescs.
+
+## cont.736 — window handoff: probe variance is the bottleneck; decisive experiment defined
+
+kp739 (EXDBG=putField,getFieldValue,readProtectedString,decodeRefKey,
+decodeUsernameKey + kpscript5, timeout 620) — boot never completed unlock
+in 10min (34 lines, boot variance), zero evidence. TWO of three EXDBG
+probes this window died to boot variance/marathon — probe cost is the
+dominant bottleneck. kp737-style boots (fast) DO happen ~1/3 of the time.
+
+SHARPENED THEORIES for the empty credential values:
+- The tree dump shows the TEMPLATE's own Title-row value empty TOO (7
+  empty values across the standard fields), while the toolbar/group-list
+  titles render. Two readings: (a) group-list titles come from fields[]
+  proving the chain works and ONLY non-first commits fail; (b) NOTHING
+  from fields[] ever renders — the commit fails universally — and
+  group-list titles come from a DIFFERENT object/path than the opened
+  entry (binding reads a different instance, or entries in the list are
+  shallow copies with title but without fields).
+- DECISIVE EXPERIMENT (cheap, defined): EXDBG filter `putField` ONLY —
+  minimal instrumentation cost, fires during unlock parse (no entry
+  navigation needed — evidence arrives ~2-3min in on a good boot).
+  Count enters and read argdescs: if putField fires 3+ times with
+  Title/UserName/Password label args, the commit is exonerated and the
+  leaf is retrieval/binding-instance. If it never fires or fires only
+  once (Title), the dex commit logic is the leaf — then trace
+  readProtectedString enter/exit balance to find where it dies.
+- NOTE the input script is irrelevant for the putField evidence — a boot
+  that reaches unlock suffices; consider kpscript6 (welcome-first) or a
+  shorter script to increase the chance of reaching unlock in time.
+
+OTHER QUEUE (unchanged): white bars, title overlap, [icon] span, unlock
+TIL collapse, AlertDialog NPE, kp239/248, tests 341+.
