@@ -259,6 +259,77 @@ const P_ATTRS: u32 = 0xFFFD_FFFA;
 /// Pseudo key: `LayoutParams` object set by `setLayoutParams` or
 /// constructed lazily on first `getLayoutParams`.
 const P_LP: u32 = 0xFFFD_FFF9;
+/// Pseudo key base for programmatic RelativeLayout rules: P_RULE_BASE+verb
+/// holds the anchor written by `LayoutParams.addRule` (verbs 0..=22 per
+/// AOSP RelativeLayout). Programmatic rules never become XML attrs —
+/// without storing them the resolver sees only inflated rules.
+const P_RULE_BASE: u32 = 0xFFFD_F000;
+/// AOSP verb index for each XML rule attr name.
+fn rel_rule_verb(name: &str) -> Option<u32> {
+    Some(match name {
+        "layout_toLeftOf" => 0,
+        "layout_toRightOf" => 1,
+        "layout_above" => 2,
+        "layout_below" => 3,
+        "layout_alignBaseline" => 4,
+        "layout_alignLeft" => 5,
+        "layout_alignTop" => 6,
+        "layout_alignRight" => 7,
+        "layout_alignBottom" => 8,
+        "layout_alignParentLeft" => 9,
+        "layout_alignParentTop" => 10,
+        "layout_alignParentRight" => 11,
+        "layout_alignParentBottom" => 12,
+        "layout_centerInParent" => 13,
+        "layout_centerHorizontal" => 14,
+        "layout_centerVertical" => 15,
+        "layout_toStartOf" => 17,
+        "layout_toEndOf" => 18,
+        "layout_alignStart" => 19,
+        "layout_alignEnd" => 20,
+        "layout_alignParentStart" => 21,
+        "layout_alignParentEnd" => 22,
+        _ => return None,
+    })
+}
+/// Inverse map for addRule — first name is canonical.
+fn rel_verb_attr(verb: u32) -> Option<&'static str> {
+    Some(match verb {
+        0 => "layout_toLeftOf",
+        1 => "layout_toRightOf",
+        2 => "layout_above",
+        3 => "layout_below",
+        4 => "layout_alignBaseline",
+        5 => "layout_alignLeft",
+        6 => "layout_alignTop",
+        7 => "layout_alignRight",
+        8 => "layout_alignBottom",
+        9 => "layout_alignParentLeft",
+        10 => "layout_alignParentTop",
+        11 => "layout_alignParentRight",
+        12 => "layout_alignParentBottom",
+        13 => "layout_centerInParent",
+        14 => "layout_centerHorizontal",
+        15 => "layout_centerVertical",
+        17 => "layout_toStartOf",
+        18 => "layout_toEndOf",
+        19 => "layout_alignStart",
+        20 => "layout_alignEnd",
+        21 => "layout_alignParentStart",
+        22 => "layout_alignParentEnd",
+        _ => return None,
+    })
+}
+/// Programmatic rule lookup: the child's live LayoutParams pseudo slot
+/// for this rule verb. Returns the stored anchor/flag when addRule ran.
+fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
+    let verb = rel_rule_verb(attr_name)?;
+    let lp = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => lp,
+        _ => return None,
+    };
+    pseudo_get(vm, lp, P_RULE_BASE + verb)
+}
 
 // View frame: `layout`/`setFrame`/`measure`/`setMeasuredDimension`
 // record geometry here so `getWidth`/`getHeight`/`getMeasured*` and
@@ -4688,6 +4759,22 @@ pub(crate) fn call(
         // into its resolved* fields and invoke-supers here for the
         // margin fold. Store the direction (a pseudo — `mLayoutDirection`
         // has no dex field ref) and fold relative margins into left/right.
+        // AOSP `RelativeLayout.LayoutParams.addRule` — programmatic rules
+        // (KeePassDX builds every entry-field row this way). Store the
+        // anchor in a pseudo slot keyed by verb; the position resolver
+        // consults these ahead of XML attrs. `addRule(verb)` means TRUE
+        // for boolean verbs; `addRule(verb, 0)` clears the rule.
+        "addRule" if class.ends_with("LayoutParams;") => {
+            let verb = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let anchor = match args.get(2) {
+                Some(v) => i32v(*v),
+                None => -1, // AOSP TRUE
+            };
+            if (0..=22).contains(&verb) {
+                pseudo_set(vm, this, P_RULE_BASE + verb as u32, V::I32(anchor));
+            }
+            Some(None)
+        }
         "resolveLayoutDirection" if class.ends_with("LayoutParams;") => {
             lp_resolve_dir(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
             Some(None)
@@ -13440,7 +13527,7 @@ fn relative_axis_span(vm: &Vm, ks: &[RelKid], horizontal: bool, pad: i32) -> i32
     let mut parent: Vec<usize> = (0..ks.len()).collect();
     for (i, k) in ks.iter().enumerate() {
         for names in rule_sets {
-            let dep = names.iter().find_map(|n| match attr_find(vm, k.ch, n) {
+            let dep = names.iter().find_map(|n| match lp_rel_rule(vm, k.ch, n).or_else(|| attr_find(vm, k.ch, n)) {
                 Some(V::I32(id)) if id > 0 => Some(id),
                 _ => None,
             });
@@ -13565,7 +13652,7 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
             }
             cur = names
                 .iter()
-                .find_map(|n| match attr_find(vm, ks[j].ch, n) {
+                .find_map(|n| match lp_rel_rule(vm, ks[j].ch, n).or_else(|| attr_find(vm, ks[j].ch, n)) {
                     Some(V::I32(next)) if next > 0 => Some(next),
                     _ => None,
                 })?;
@@ -13580,7 +13667,9 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
         }
     };
     let rule = |vm: &Vm, ch: u32, names: &[&str]| -> Option<V> {
-        names.iter().find_map(|n| attr_find(vm, ch, n))
+        names
+            .iter()
+            .find_map(|n| lp_rel_rule(vm, ch, n).or_else(|| attr_find(vm, ch, n)))
     };
     // Edges resolve per axis — AOSP's DependencyGraph does the same:
     // `toEndOf`+`toStartOf` squeeze a child between siblings without a
