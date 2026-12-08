@@ -2668,3 +2668,8 @@ Masking is display-time only per Android semantics; pseudo-backed
 set/getTransformationMethod. kp765 verification probe running — expect
 bullets instead of plaintext "p" in the entry capture. Continue queue:
 AlertDialog NPE (cont.783 reframe), remaining visuals, kp239/248 formal.
+
+### cont.794 — password masking VERIFIED end-to-end (kp765)
+Capture shows "•" under Password instead of plaintext "p" — the
+transformation pipeline works in production. Evidence:
+docs/evidence/keepassdx-password-masked-kp765.png.
