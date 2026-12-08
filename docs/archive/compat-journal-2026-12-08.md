@@ -18634,3 +18634,176 @@ Source-level facts (foundation-1.7.5-sources.jar, matches K-9's compose):
   post-recomposition (zero or stale), making isOutOfBounds always true.
   Candidate (b) is directly checkable at runtime: the node size after
   recomposition vs the tap position (115,430 inner ~(67,5)).
+
+cont.704 — caret leaf: post-typing hit-path truncation localized
+(toothbrush probe series, k9-ret*.log + k9-hit.log + k9-grid.log).
+MTRACERET return-value tracing (post-invocation) discriminates the
+two leaf candidates decisively:
+
+* Healthy pre-typing taps (181,447): `awaitFirstDown` returns the down
+  change (h81598 etc), `PointerInputChange.consume` fires,
+  `waitForUpOrCancellation` suspends (-> h10) and returns non-null
+  on the up. The onTap path is synchronous after that — caret chain
+  completes.
+* Post-typing mid-tap (115,430): `awaitFirstDown` STILL returns the
+  down change (h16824067/h33638296/h33638729 across runs — remarkably
+  consistent handle ordering) but then NOTHING: zero consume, zero
+  waitForUpOrCancellation, zero exceptions (TRACE_THROW clean in the
+  window). Control never reaches the bytecode immediately following
+  the awaitFirstDown call site inside detectTapAndPress$2$1.
+* OVELO_SCOPE_NOCANCEL=1 (skips RememberedCoroutineScope.cancelIfCreated)
+  does NOT change the behavior — that cancellation path is exonerated.
+* Hit-dispatch inventory (onPointerEvent owner counts per tap):
+  healthy field tap = 36x PointerInputModifierNode + 6x DragGestureNode
+  + 3x SuspendingPointerInputModifierNodeImpl; post-typing mid-tap =
+  only 12x + 3x + ZERO SuspendingPointerInputModifierNodeImpl. The
+  hit path post-typing is truncated — the tap-detector node never
+  receives the event at all. The detector coroutine never engaging
+  explains the absent consume/waitForUpOrCancellation (they were red
+  herrings — the machine never even resumes because no event reaches
+  its node).
+* Grid test refutes pure positional miss: post-typing taps at five
+  field-covering positions (130,415) (130,430) (130,447) (115,415)
+  (160,430) ALL fail to engage waitForUpOrCancellation.
+* Screenshot at mid-tap+14s: 'hello world' rendered with caret at end,
+  no cursor/selection handles or overlay visible; the tap coordinates
+  sit on the text glyphs. No overlay-swallow evidence.
+
+Synthesis: the leaf is NOT inside the tap state machine — it is that
+post-typing recomposition drops the text field's pointer-input nodes
+out of hit dispatch entirely (or the field subtree falls out of the
+hit-test tree while remaining drawable — the caret still renders).
+Events still enter the compose tree (12+3 shallow node hits, probably
+the scroll container's drag detection). Next discriminating probe:
+trace hit-test/registration linkage — LayoutNode hitTestChild /
+HitPathTracker / pointer-input node attach state across the typing-
+driven recomposition; specifically whether the post-typing composed
+field subtree is the SAME layout-node instance as pre-typing or a
+re-created subtree whose pointer-input nodes never attach.
+
+cont.705 — caret leaf: hit-dispatch degradation is global post-typing,
+not text-field-specific. Injection-synchronous dispatch confirmed:
+each touch injection spans its dex dispatch before returning (25-47
+trace lines between 'script touch' and 'touch returned' for healthy
+taps), so event processing is NOT starved/lagged at injection time.
+
+* Post-typing tap on the Back button (112,675): ZERO pointer dispatch
+  lines at all — the event goes nowhere (k9-back.log lines 327-330).
+* Post-typing tap on the Next button (330,675) after typing
+  test@example.com: no navigation, no detector machinery (k9-next2).
+* Post-typing mid-text taps: shallow dispatch only (12x
+  PointerInputModifierNode + 3x DragGestureNode, zero
+  SuspendingPointerInputModifierNodeImpl — healthy pre-typing field
+  taps show 36/6/3).
+* Visual: typed text + caret render correctly post-typing; layout
+  looks stable across pre/post; no overlays.
+
+Synthesis: drawing stays correct while hit-testing degrades — the
+hit-test path uses layout-node coordinates/structure that diverge
+from the drawn state after typing-driven recomposition. Consistent
+with the earlier caret-investigation finding that layout rebuilds
+only flush when a measure pass actually runs: if post-typing
+recomposition updates the draw tree without re-running measure/
+layout for the mutated subtree, hit-test walks stale or missing
+node positions. Next: probe LayoutNode measure/layout pass activity
+(measurePassDelegate / remeasure) across the typing window vs the
+pre-typing baseline, and check hit-test coordinate transforms
+post-typing vs the verified pre-typing chain (proxy = logical -
+(32,407); inner = proxy - (16,20)).
+
+cont.706 — SMOKING GUN: typing-window exception census (k9-ret3.log,
+OVELO_TRACE_THROW) shows 86 throws between typing start and the
+mid-tap: 70x ForgottenCoroutineScopeException ('The coroutine scope
+left the composition') + 16x PointerInputResetException ('Pointer
+input was reset' — thrown inside TapGestureDetectorKt.awaitFirstDown
+itself, i.e. the tap detector coroutine was suspended waiting when
+the reset cancellation killed it). Roughly one PointerInputReset per
+keystroke.
+
+The leaf mechanism is now: typing-driven recomposition RESETS the
+pointer-input modifier nodes (and forgets composition coroutine
+scopes) instead of reusing them. On real Android these nodes survive
+text-field value recompositions in place. Post-reset the node never
+re-attaches/re-registers into hit dispatch (cont.704 evidence: the
+SuspendingPointerInputModifierNodeImpl vanishes from the dispatch
+inventory), so no post-typing tap ever reaches the detector — the
+'never-resuming coroutine' shape of earlier probes was a downstream
+artifact of the node being gone, not a resume-path defect.
+
+Fix direction: why does recomposition detach/reset stable modifier
+nodes — composition group/slot identity instability in ovelo's dexrt
+primitive layer (identity equality/hash, slot table key comparisons,
+or spurious structural mismatch). This is the same compose-runtime
+instability at the root of multiple composition-write-path defects;
+the caret leaf is now firmly reduced to it. Open sub-question: does
+the detector coroutine restart after the reset and merely lose node
+registration, or is the whole node discarded — discriminates 'reset
+is spurious but restart fails' vs 'nodes are dropped'.
+
+cont.707 — node-identity attribution of the hit-path truncation
+(k9-recv.log, METHDBG receiver-tagged onPointerEvent trace):
+
+* Pre-typing field taps (181,447): 13 distinct nodes receive the
+  event — full field chain: PointerHoverIcon/StylusHandwriting/
+  StylusHoverIcon nodes, ScrollableNodes h76915+h77344, and the
+  field's gesture nodes (SuspendingPointerInputModifierNodeImpl
+  h76899/h76935/h76940/h76945/h76977 + root h35757 + h63126/h77338).
+  Identical handle set across both pre-typing taps — nodes stable.
+* Post-typing mid-tap (115,430): only 4 nodes — h35757, h63126,
+  ScrollableNode h77344, h77338 — i.e. ONLY the outer/root scroll
+  chain. EVERY field-specific node absent. No new high-numbered node
+  instances appear either — so the post-typing field (whether the old
+  nodes or re-created ones) is entirely absent from hit dispatch
+  while continuing to draw correctly.
+
+The core paradox is now exact: draw-tree membership without
+hit-tree membership. In compose both share the layout-node tree and
+coordinates, so the divergence must live in the hit-test descent
+state — node attachment flags, the hit-test coordinate transform
+chain, or isAttached/isPlaced gating in the pointer-input filter
+walk. This narrows the runtime defect to the attach/placement side
+of recomposition: nodes draw (so they are placed enough for the draw
+pass) but fail whatever gate hit-testing applies (isPlaced/
+isAttached/coordinate validity in the dex-side hit path).
+
+cont.708 — measure-pass refutation + hit descent activity
+(k9-measure.log / k9-ht.log):
+
+* Layout passes DO re-run during typing: per-keystroke remeasure
+  activity is present (61x remeasure, 34x remeasureIfNeeded, 23x
+  remeasureAndRelayoutIfNeeded, 14x measureAndLayout in the typing
+  window) — the 'layout never re-runs' branch is REFUTED for the
+  typing window itself.
+* Hit-test descent machinery is active post-typing too (104x
+  hitTestChild in the mid-tap window vs 90x pre-typing; isPlaced
+  returns I32(1) almost universally) — yet the field nodes never
+  receive the event. The rejection happens at the per-node hit
+  predicate level, not the descent level.
+* Remaining candidates narrowed to: (i) the coordinate transform
+  chain feeding the field nodes' bounds check is stale/wrong in the
+  dex-side layout coordinates (drawing is host-side composited and
+  immune, explaining the draw/hit paradox); (ii) a parent clip or
+  minimum-touch-target inflation miscalculation rejecting the
+  descent into the field's layout node; (iii) the hit-test walk
+  visits the field node but the pointer-input entity chain inside it
+  is broken (entity list desync after the reset-per-keystroke
+  churn — recall 16x PointerInputResetException in the typing
+  window). Candidate (iii) is the current prime suspect: resets may
+  leave the node placed/drawable but its pointer-input entity
+  detached from the hit walk.
+
+cont.709 — hit-test descent is NOT truncated (k9-htc.log, METHDBG
+receiver-tagged hitTestChild trace): the post-typing mid-tap descent
+sequence is handle-for-handle IDENTICAL to the pre-typing one — same
+nodes, same order, same depth through the whole field chain. The
+walk reaches the field nodes; the per-node hit ACCEPTANCE is what
+fails post-typing. Combined with cont.707 (nodes absent from
+onPointerEvent dispatch) this pins the leaf exactly: the pointer
+position bounds check at the field's pointer-input entities rejects
+the event. Prime suspect: entity/node measured SIZE or minimum
+touch target inflation state is broken post-recomposition (zero or
+stale), consistent with the measure fragility theme — drawing is
+unaffected because ovelo composites host-side. Next: read back the
+acceptance predicate directly — trace hitInMinimumTouchTarget /
+withinLayerBounds returns per receiver, and the entity sizes
+(width/height ints feeding the bounds check) pre vs post typing.
