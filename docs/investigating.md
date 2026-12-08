@@ -2937,3 +2937,18 @@ resolution picked a constructor variant that never stores the context.
 This pattern blocks every drawer-based legacy app that constructs
 ActionBarDrawerToggle — likely a family. Repro: `ovelo run
 com.amaze.filemanager` with OVELO_TRACE_THROW=1.
+
+### cont.805 — bitmap/density scaling leaf (cross-app oversized canvas art)
+
+Multiple classic-canvas apps render correctly-sized text/layout but massively
+oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
+co.garmax.materialflashlight toggle circles fill the row height. ovelo reports
+density=1.0/densityDpi=160 (view.rs:4541, mod.rs:4869) while real devices run
+2-3x; bitmaps loaded from drawable-mdpi/hdpi buckets normally get
+targetDensity/sourceDensity scaling at draw or intrinsic-size time, and apps
+also self-scale canvas art by `metrics.density`. Any app whose sizing math
+assumes density != 1.0 mis-scales here. Repro: `ovelo run org.scoutant.rpn`.
+Candidate fix space: report a realistic density (2.0/320) and audit the
+bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
+scaling consistency. Visual-only impact: taps still land since the pipeline
+is coordinate-consistent within itself.
