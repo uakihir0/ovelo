@@ -305,6 +305,10 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     let params = binds_of(vm, binds);
     let nparams = params.len();
+    // Captured before the query consumes the vector — the workmanager
+    // rows=0 leaf needs the actual bound values, not just the count.
+    let dbg_params = format!("{params:?}");
+    let dbg_params: String = dbg_params.chars().take(160).collect();
     let db = conn_of(vm, h)?;
     let (cols, cells): (Vec<String>, Vec<Vec<SV>>) = {
         let d = db.borrow();
@@ -327,7 +331,7 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     if crate::dbg_flag("OVELO_DBDBG") {
         let short: String = sql.chars().take(180).collect();
         eprintln!(
-            "[db] query rows={} cols={} nparams={nparams} sql={short} first={:?}",
+            "[db] query rows={} cols={} nparams={nparams} binds={dbg_params} sql={short} first={:?}",
             cells.len(),
             cols.len(),
             cells.first()
