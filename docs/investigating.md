@@ -1659,3 +1659,22 @@ cont.711 (2026-12-08): dump consumption milestone — first treedbg dump with RU
 cont.712 (2026-12-08): dump root-resolution clarified — the on-demand dump fires inside whichever ACTIVITY's refresh runs next; kp713 dump-1 fired during the MAIN activity's refresh (hence group content) NOT because root resolution is broken. Repeated dump-now touches (kp713 every 400s) should eventually land in the ENTRY activity's refresh — analyze later dumps for entry content + text= values + rules= lines. kp713-cap-1 (6.7min) shows entry form rendered with CLEAN title "NestedEntry" (double-draw resolved!) but values still blank. Open items unchanged: values population, white vertical bars, [icon] literal artifact. kp713 runs until ~01:40 with 6 captures + repeated dumps — NEXT WINDOW: analyze /tmp/kp713-cap-{2..6}.png and grep kp713-full.log for additional 'tree root' dumps and any text=Some("u") evidence.
 
 cont.713 (2026-12-08): VALUES POPULATION — TIMING EXONERATED, DATA-CHAIN BREAK CONFIRMED. Decisive evidence chain: (1) kp716 probe (EXDBG=setCharArray + EXEXIT) ran 9+ minutes with the entry form fully rendered — ZERO setCharArray calls ever fired; (2) a manual dump-now touch was CONSUMED within 12 seconds, proving the main loop is FREE (marathon ended) — so the absence of population is not scheduling starvation; (3) the consumed dump is the ENTRY activity tree (127 nodes) — value views under Username/URL/Password labels carry text=Some("") — genuinely empty, not unrendered. Population chain break is therefore upstream of TextFieldView.value setter: the entry-data load/observation never reaches the view layer. Confirmed from KeePassDX source: TextFieldView.value setter calls valueView.setCharArray — the filter was correct. Since fragments attach and render and the main loop is free, the break is in the async data chain: entry load coroutine completion/emission or LiveData/Flow observer dispatch — consistent with the documented cross-app coroutine/resumption risk (compat.md). Also corrected: kp712's "attachController never exits" was an instrumentation artifact — exit/argdesc printing requires OVELO_EXEXIT which was unset; attachController likely completes fine. Variance note: title double-draw reappeared in kp716 despite clean kp713 — composition varies across boots. Next: trace the entry load coroutine — check for ViewModel/observer registration evidence and whether the load completes in dex; consider EXDBG filter on the fragment's populate method once identified.
+
+## cont.715 — tally sheet scroll: neither wheel nor drag scrolls; a REAL usability question
+
+Verified with the New account sheet open (colour grid, name field, type
+chips; save button below the 640pt fold): (a) CGEvent scroll-wheel events
+(pixel units, cursor over the sheet) do NOT scroll the sheet; (b) stepwise
+cliclick drags with intermediate m: moves do NOT scroll either — the path
+crossing the colour grid was interpreted as taps (colour selection changed).
+HYPOTHESIS: tally's mobile web UI scrolls via touch-drag gestures, and the
+overlay shim converts mouse clicks to touch but macOS scroll-wheel events
+have no touch-drag equivalent; real trackpad users would hit the same wall.
+OPEN IMPLEMENTATION TARGET: in ovelo-host/src/webview.rs either (1) verify
+whether native WKWebView wheel scrolling reaches the page at all (test with
+a plain overflow-scroll page), and if the overlay/winit layer swallows wheel
+events forward them; or (2) synthesize touch-drag sequences from wheel
+events for gesture-based scrollers. RESUME: build a minimal HTML test page
+with both overflow-scroll and touch-drag-scroll regions, load it in a probe
+webview app, and determine which input paths reach the page. This affects
+every webview-app user, not just the harness.
