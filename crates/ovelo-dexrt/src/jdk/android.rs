@@ -19758,6 +19758,7 @@ fn graphics_call(
                 vm,
                 args.first().copied().unwrap_or(V::Ref(0)),
                 res_id,
+                false,
             ))
         }
         (
@@ -20725,7 +20726,7 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
         _ => SourceData::Bad,
     };
     match data {
-        SourceData::Resource(res, id) => bitmap_decode_resource(vm, res, id),
+        SourceData::Resource(res, id) => bitmap_decode_resource(vm, res, id, true),
         SourceData::ByteArray(ah, off, len) => {
             let bytes: Vec<u8> = match vm.heap.get(ah) {
                 Some(Obj::Array { data, .. }) if off + len <= data.len() => data[off..off + len]
@@ -20734,7 +20735,7 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
                     .collect(),
                 _ => Vec::new(),
             };
-            bitmap_decode(vm, &bytes)
+            bitmap_decode_oriented(vm, &bytes)
         }
         SourceData::File(fh) => {
             let path = match vm.heap.get(fh) {
@@ -20747,7 +20748,7 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
             let bytes = path
                 .and_then(|p| std::fs::read(io::fspath(vm, &p)).ok())
                 .unwrap_or_default();
-            bitmap_decode(vm, &bytes)
+            bitmap_decode_oriented(vm, &bytes)
         }
         SourceData::Bad => Some(V::Ref(0)),
     }
@@ -20757,13 +20758,23 @@ fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
 /// rasterize first; other resources fall back to the packaged file's
 /// PNG/JPEG bytes. The Resources object's package tag selects the table
 /// in both paths.
-fn bitmap_decode_resource(vm: &mut Vm, resources: V, res_id: u32) -> Option<V> {
+fn bitmap_decode_resource(
+    vm: &mut Vm,
+    resources: V,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<V> {
     let pkg = match resources {
         V::Ref(h) => pseudo_package(vm, h),
         _ => None,
     };
-    let raster = super::vector::rctx_pkg(vm, pkg.as_deref())
-        .and_then(|r| super::vector::drawable_bitmap(r, res_id));
+    let raster = super::vector::rctx_pkg(vm, pkg.as_deref()).and_then(|r| {
+        if exif_orientation {
+            super::vector::drawable_bitmap_oriented(r, res_id)
+        } else {
+            super::vector::drawable_bitmap(r, res_id)
+        }
+    });
     match raster {
         Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
             "Landroid/graphics/Bitmap;",
@@ -20779,7 +20790,11 @@ fn bitmap_decode_resource(vm: &mut Vm, resources: V, res_id: u32) -> Option<V> {
                     .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
             }
             .unwrap_or_default();
-            bitmap_decode(vm, &bytes)
+            if exif_orientation {
+                bitmap_decode_oriented(vm, &bytes)
+            } else {
+                bitmap_decode(vm, &bytes)
+            }
         }
     }
 }
@@ -20787,9 +20802,22 @@ fn bitmap_decode_resource(vm: &mut Vm, resources: V, res_id: u32) -> Option<V> {
 /// Decode real image bytes into a `Bitmap` host object. Empty or
 /// undecodable input -> null, matching `BitmapFactory` returning null.
 fn bitmap_decode(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    bitmap_decode_impl(vm, bytes, false)
+}
+
+fn bitmap_decode_oriented(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    bitmap_decode_impl(vm, bytes, true)
+}
+
+fn bitmap_decode_impl(vm: &mut Vm, bytes: &[u8], exif_orientation: bool) -> Option<V> {
     // Undecodable input -> null, matching `BitmapFactory` returning null
     // for corrupt/unsupported images (guest then null-checks normally).
-    let Some((w, h, rgba)) = super::vector::decode_image_rgba8(bytes) else {
+    let decoded = if exif_orientation {
+        super::vector::decode_image_rgba8_oriented(bytes)
+    } else {
+        super::vector::decode_image_rgba8(bytes)
+    };
+    let Some((w, h, rgba)) = decoded else {
         if crate::dbg_flag("OVELO_IMGDBG") {
             eprintln!(
                 "[imgdbg] bitmap decode failed bytes={} head={:?}",
@@ -25607,14 +25635,15 @@ mod image_decoder_tests {
     #[test]
     fn jpeg_exif_orientation_rotates_decoded_bitmap() {
         let mut vm = test_vm();
-        // 2x1 red-green JPEG, orientation 6 (90° clockwise): Android
-        // decodes a 1x2 bitmap with red above green.
-        let jpeg = jpeg_with_exif_orientation(
-            2,
-            1,
-            &[255, 0, 0, 0, 255, 0],
-            6,
-        );
+        // 4x2 red-left/green-right JPEG, orientation 6 (90° clockwise):
+        // Android decodes a 2x4 bitmap with red above green.
+        let mut rgb = Vec::new();
+        for _y in 0..2 {
+            for x in 0..4 {
+                rgb.extend_from_slice(if x < 2 { &[255, 0, 0] } else { &[0, 255, 0] });
+            }
+        }
+        let jpeg = jpeg_with_exif_orientation(4, 2, &rgb, 6);
         let payload = io::byte_arr(&mut vm, &jpeg);
         let source = crate::jdk::call(
             &mut vm,
@@ -25634,8 +25663,21 @@ mod image_decoder_tests {
         let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
         let V::Ref(bh) = decoded else { panic!("bitmap ref") };
         assert!(
-            matches!(vm.heap.get(bh), Some(Obj::Host { state: HostState::Bitmap { w: 1, h: 2, .. }, .. })),
+            matches!(vm.heap.get(bh), Some(Obj::Host { state: HostState::Bitmap { w: 2, h: 4, rgba }, .. }) if rgba[0] > rgba[1] + 32 && rgba[(rgba.len() / 2) + 1] > rgba[rgba.len() / 2] + 32),
             "EXIF orientation 6 swaps JPEG dimensions"
+        );
+
+        let factory = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[payload, V::I32(0), V::I32(jpeg.len() as i32)],
+        );
+        let factory = factory.ok().flatten().flatten().expect("BitmapFactory result");
+        assert!(
+            matches!(factory, V::Ref(fh) if bitmap_dims(&vm, V::Ref(fh)) == (4, 2)),
+            "BitmapFactory deliberately preserves the encoded JPEG orientation"
         );
     }
 
