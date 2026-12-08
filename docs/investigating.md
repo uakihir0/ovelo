@@ -2366,7 +2366,6 @@ writing; kp741 may still deliver if the input chain completes. Check
 with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
-
 ## cont.733 — felicity exception mine: tink/keystore crypto chain + androidx.startup
 
 TRACE_THROW census over felicity's 15s boot (post ClassValue/Display fixes,
@@ -2519,3 +2518,24 @@ registry leaf (cont.738) — both read as library-scale static-init/dex
 semantics defects; ONE fix may clear both. High value: date parsing
 breaks feed freshness (wikipedia), photo date grouping (gallery) and
 more. Repro: `OVELO_TRACE_THROW=1 ovelo run org.wikipedia`.
+||||||| 1868b214
+
+### cont.739 — extends_named memoized (test 355)
+Post-scan-fix profiles (kp745 sample) showed the remaining construction
+marathon dominated by `invoke_inner`/`step` (genuine interpretation) plus
+heavy host-side `dex_view_info` (301 samples) with String-clone/alloc
+churn. dex_view_info asks `extends_named` multiple times per node per
+pass and each miss re-walked the superclass chain (up to 32 hops of
+string splits + super_desc dex lookups). The hierarchy is static per Vm,
+so `extends_memo: RefCell<HashMap<(String,String),bool>>` now caches
+every answer. 355/355 tests pass. Probe kp747 (memo-era binary) running
+the putField decisive experiment with kpscript8 (longer timeout 880,
+extra unlock/Sub/NestedEntry retries).
+
+### cont.740 — ImageSpan notes
+`[icon]` literal in the entry title is KeePassDX's SpannableString
+placeholder for an ImageSpan lock glyph; ovelo has NO ImageSpan /
+ReplacementSpan implementation at all (zero hits in dexrt). Full fix =
+span-aware text layout rendering a drawable inline — deferred (minor
+visual defect, significant machinery). Everything else about the title
+text is correct.
