@@ -10167,7 +10167,22 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             }
                         }
                     } else {
-                        aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default()
+                        match aes_cbc_crypt(&key, &iv, &data, encrypt) {
+                            Some(o) => o,
+                            None if !encrypt && !data.len().is_multiple_of(16) => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/IllegalBlockSizeException;",
+                                    "input length not a multiple of the block size",
+                                ));
+                            }
+                            None if !encrypt && !data.is_empty() => {
+                                return Err(vm.throw_builtin(
+                                    "Ljavax/crypto/BadPaddingException;",
+                                    "pad block corrupted",
+                                ));
+                            }
+                            None => Vec::new(),
+                        }
                     }
                 };
                 return Ok(Some(Some(byte_arr(vm, &out))));
@@ -13806,6 +13821,70 @@ mod crypto_tests {
         );
         let iv = byte_input(&mut vm, &[3u8; 8]);
         assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_err());
+    }
+
+    #[test]
+    fn cbc_dofinal_throws_bad_padding_for_corrupt_ciphertext() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        let input = byte_input(&mut vm, b"padding oracle probe");
+        let encrypted = cipher_call(&mut vm, "doFinal", &[cipher, input])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("ciphertext");
+        let mut ciphertext = array_bytes(&vm, encrypted, 0, None);
+        let last = ciphertext.last_mut().expect("nonempty ciphertext");
+        *last ^= 1;
+        let corrupt = byte_input(&mut vm, &ciphertext);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(2), key, iv]).is_ok());
+        assert!(cipher_call(&mut vm, "doFinal", &[cipher, corrupt]).is_err());
+    }
+
+    #[test]
+    fn cbc_dofinal_throws_illegal_block_size_for_truncated_ciphertext() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 16]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(2), key, iv]).is_ok());
+        let truncated = byte_input(&mut vm, &[9u8; 15]);
+        match cipher_call(&mut vm, "doFinal", &[cipher, truncated]) {
+            Err(crate::E::Throw(h)) => match vm.heap.get(h) {
+                Some(Obj::Throwable { descriptor, .. }) => {
+                    assert_eq!(descriptor, "Ljavax/crypto/IllegalBlockSizeException;")
+                }
+                _ => panic!("throw object missing"),
+            },
+            other => panic!("expected IllegalBlockSizeException, got error={}", other.is_err()),
+        }
     }
 
     #[test]
