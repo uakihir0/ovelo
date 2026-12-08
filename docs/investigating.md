@@ -2673,3 +2673,15 @@ AlertDialog NPE (cont.783 reframe), remaining visuals, kp239/248 formal.
 Capture shows "•" under Password instead of plaintext "p" — the
 transformation pipeline works in production. Evidence:
 docs/evidence/keepassdx-password-masked-kp765.png.
+
+### cont.795 — NEXT: visual defects queue
+Remaining from kicker queue: (a) `[icon]` ImageSpan literal — span
+machinery untracked in StrBuf rendering; host-side extraction should
+strip/replace spans; (b) white vertical bars at entry bottom + white
+copy-button squares — vector drawable icons never rasterize; (c) title
+duplicate draw — DEPRIORITIZED cosmetic per cont.780/792. (d) AlertDialog
+installContent/setupView NPE (cont.783 reframe: androidx AlertController
+is dex-side, needs panel subview structure in synthetic decor; repro
+needs dialog-triggering probe). (e) TIL/CollapsingToolbarLayout unlock
+measure collapse. (f) kp239/248 formal rerun — largely covered by
+kp759+kp765 lineage. Session at context limit — banked.
