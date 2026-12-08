@@ -2654,3 +2654,24 @@ of composite-key lookup (dex class with Objects.hash-based hashCode +
 member equals) — iterating in the harness is 100x faster than app
 probes. ALSO NOTE: the Objects.hash fix is correct on its own merits
 regardless of the tink outcome.
+
+### cont.751a — tink registry further excavation
+
+Additional discriminating evidence: (1) SerializerIndex.hashCode FIRES
+through the same HashMap machinery while ParserIndex.hashCode never
+does — the divergence is specific to the keyParserMap path, not the
+map machinery generally. (2) Registration keys look CORRECT: many
+distinct Bytes identifiers across registrations; the class component
+is fixed per map type as upstream tink intends. (3) The registry is
+copy-on-write — each registration builds a new inner registry and
+AtomicReference.set's it, so handle comparison across register/parse
+is meaningless. (4) Bytes.hashCode = Arrays.hashCode(content) —
+verified correct and deterministic host-side. Remaining prime suspect:
+the iget field resolution for keyParserMap inside parseKey
+(regs=[3,3]) — the SerializationRegistry has several same-typed
+HashMap fields; a field-index mixup would read the WRONG map
+(e.g. keySerializerMap or an empty sibling) and produce exactly this
+signature. Next probe: OVELO_TRACE_FIELD for the SerializationRegistry
+fields during parseKey vs registration — compare which field offsets
+the iget writes/reads hit. Alternatively the unit-test repro of
+composite-key lookup, which also pins the whole chain.
