@@ -2568,3 +2568,17 @@ content-view/decor inflation: when an androidx dialog sets its content,
 the host must provide the decor structure androidx expects to find by id
 (androidx.appcompat.R.id.parentPanel and friends). Cheap probe-free first
 step: extract which androidx ids the apk references in alert layouts.
+
+### cont.784 — CTL lays out at 136 but frames at 64 — post-layout shrink
+kp762 onLayout int args: dominant triple (i0,i360,i136) — the CTL's layout
+pass runs with bottom=136 (a taller, correct-ish height!) yet the final
+tree frame is 64px. Something shrinks the CTL AFTER layout: either the
+appbar re-layout at collapsed height, the scroll-offset application
+negative-translating rather than resizing, or frame overwriting during
+a later pass. The measure side may be fine — the leaf moves to the
+layout→frame propagation. ALSO i64 appears rarely — inconsistent states.
+NEXT: trace frame writes for the CTL handle specifically (P_FRAME pseudo
+writes) in a probe — or examine whether AppBarLayout layout repositions
+children upward with negative offsets for collapse (real Android behavior
+— the bar content offset goes negative; if the host clamps negative
+offsets to 0 the collapse math corrupts child frames).
