@@ -18609,3 +18609,28 @@ fallback path in constructSerializerForGivenTypeArgs). No
 control-flow-through-stub defects. Census unit per cont.327 complete with
 a negative verdict — the boot hot path is already accelerated; documented
 so the unit is not re-run needlessly.
+
+### cont.703 tap-callback implementation anatomy (compose 1.7.5 sources)
+
+Source-level facts (foundation-1.7.5-sources.jar, matches K-9's compose):
+- CoreTextField tap chain: tapPressTextFieldModifier → detectTapAndPress →
+  onTap callback: `tapToFocus(); if (state.hasFocus && enabled) { if
+  (handleState != Selection) { state.layoutResult?.let { setCursorOffset(...)`
+  — three guard conditions: hasFocus, handleState != Selection, layoutResult
+  non-null.
+- CRITICAL control-flow fact: in detectTapAndPress, `onTap?.invoke(up.position)`
+  runs SYNCHRONOUSLY in the same continuation immediately after
+  `waitForUpOrCancellation()` returns non-null. No further dispatch/resume is
+  needed. Therefore the never-firing onTap means waitForUpOrCancellation
+  either never resumes OR returns null (cancel).
+- Cancellation conditions in waitForUpOrCancellation: returns null when any
+  change `isConsumed` (another handler consumed position/down/up in Main or
+  Final pass) OR `isOutOfBounds(size, extendedTouchPadding)` — the pointer
+  position falls outside the node's bounds + extended touch padding.
+- Leaf candidates now precisely two: (a) event consumption race — the
+  selection/drag handlers or the scroll container consume the position change
+  or the up in Main/Final pass once the input session is active; (b)
+  bounds/size defect — the pointer-input node's measured size is wrong
+  post-recomposition (zero or stale), making isOutOfBounds always true.
+  Candidate (b) is directly checkable at runtime: the node size after
+  recomposition vs the tap position (115,430 inner ~(67,5)).
