@@ -4871,3 +4871,19 @@ cont.654 — addRule implemented + probe evidence arc (kp618-622):
 (4) kp621 evidence: addRule fires 448x with small-int anchors (1-5 = generateViewId values) at entry state. relLayout debug lines for programmatic children (ids 0x1-0x5,0x1b) show rules=[] BUT the debug print reads attr_find only — INCONCLUSIVE for lp rules. Positions still piled (8,24/4,0 overlaps), some children meas=0x0.
 (5) kp622 running: lp_rel_rule hit/miss instrumentation (no-lp vs lp=hX -> value) — decisive for object-identity hypothesis (rules stored on LP before setLayoutParams; P_LP must be same object) vs missing P_LP vs key mismatch. NEXT: read kp622-rel.log relrule lines; if 'no-lp' dominates → LP attachment path broken for programmatic rows; if values present but positions unchanged → resolution logic ignores them downstream (check idx_visible/idx_of matching: child ids in RelKid come from P_VIEW_ID — generateViewId values must land there — pint(vm,ch,P_VIEW_ID) — VERIFY setId writes P_VIEW_ID for programmatic ids!).
 (6) SUSPECTED NEXT LEAF: meas=0x0 children (h46389/h46440) — zero-measure independent of rules.
+
+## cont.605 — fdroid empty-feed correlates with kotlin-reflect NPE loop
+
+Post-merge fdroid (seeded db, chrome renders, feed empty) throws ~29
+exceptions/sec sustained — 814/863 NullPointerExceptions inside
+kotlin-reflect internals: `KClassImpl.getTypeParameters` /
+`ReflectionFactoryImpl.typeParameter` fail with "null receiver calling
+Object.getClass() arg=I32(0)" — the dex kotlin-reflect code walks
+reflection structures ovelo serves as null, the callers NPE, something
+catches and retries. Host-side sampling shows ~17% of main-thread time
+inside core::fmt::write — the exception-message formatting itself is a
+major cost center, so this loop is both a correctness failure (whatever
+the reflection answer should be) and a starvation-grade CPU burn.
+Suspect: kotlinx-serialization falling back to reflective (non-generated)
+serializer paths — possibly why the feed query never produces rows.
+Relevant to the invalidation-leaf investigation (cont.573-668).
