@@ -9755,6 +9755,16 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                     .ok()
             }
         }
+        24 => {
+            if encrypt {
+                Some(cbc::Encryptor::<aes::Aes192>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data))
+            } else {
+                cbc::Decryptor::<aes::Aes192>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
         32 => {
             if encrypt {
                 let ct = cbc::Encryptor::<aes::Aes256>::new(key.into(), iv.into())
@@ -13715,6 +13725,10 @@ mod crypto_tests {
         let ct128 = super::aes_cbc_crypt(&key128, &iv, &data, true).expect("encrypt128");
         let pt128 = super::aes_cbc_crypt(&key128, &iv, &ct128, false).expect("decrypt128");
         assert_eq!(pt128, data);
+        let key192 = vec![2u8; 24];
+        let ct192 = super::aes_cbc_crypt(&key192, &iv, &data, true).expect("encrypt192");
+        let pt192 = super::aes_cbc_crypt(&key192, &iv, &ct192, false).expect("decrypt192");
+        assert_eq!(pt192, data);
     }
 }
 
