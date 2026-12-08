@@ -2643,3 +2643,13 @@ icon drawables may measure 0 or full-width in ovelo, corrupting the
 subtraction). NEXT: trace measureChild/child measured widths inside the
 toolbar measure — or examine drawable intrinsic width answers for the
 hamburger/back icon (getIntrinsicWidth on vector drawables).
+
+### cont.791 — intrinsic-size machinery exists but vector resolution unverified
+gfx.rs:5141 — intrinsic() returns -1 unless the dex class overrides the
+method, then calls it. Vector drawables depend on dex-side width/height
+attrs parsing — if the vector XML intrinsic dims don't parse, icons
+measure 0 or -1 and the Toolbar's left-content subtraction corrupts
+exactly as the title overflow shows. Resume: probe getIntrinsicWidth
+answers for nav icons — but honestly the CTL visual leaf has consumed
+large budget for cosmetic impact; consider deprioritizing vs AlertDialog
+NPE / other-app verification per cont.780.
