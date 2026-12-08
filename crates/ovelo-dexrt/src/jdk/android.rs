@@ -25448,14 +25448,19 @@ mod image_decoder_tests {
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
-    #[test]
-    fn resource_source_decodes_packaged_png_bitmap() {
-        let mut vm = test_vm();
+    fn png1x1(rgba: [u8; 4]) -> Vec<u8> {
         let mut png = Vec::new();
         use image::ImageEncoder;
         image::codecs::png::PngEncoder::new(&mut png)
-            .write_image(&[255, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+            .write_image(&rgba, 1, 1, image::ExtendedColorType::Rgba8)
             .expect("png encode");
+        png
+    }
+
+    #[test]
+    fn resource_source_decodes_packaged_png_bitmap() {
+        let mut vm = test_vm();
+        let png = png1x1([255, 0, 0, 255]);
         const RES_ID: u32 = 0x7f0f_0001;
         vm.apk_res = Some(Box::new(crate::res::ApkResources::test_with_file(
             RES_ID,
@@ -25495,11 +25500,7 @@ mod image_decoder_tests {
     #[test]
     fn byte_array_source_decodes_without_resources() {
         let mut vm = test_vm();
-        let mut png = Vec::new();
-        use image::ImageEncoder;
-        image::codecs::png::PngEncoder::new(&mut png)
-            .write_image(&[0, 255, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
-            .expect("png encode");
+        let png = png1x1([0, 255, 0, 255]);
         let payload = io::byte_arr(&mut vm, &png);
         let Ok(source) = crate::jdk::call(
             &mut vm,
@@ -25526,11 +25527,7 @@ mod image_decoder_tests {
     #[test]
     fn decode_drawable_wraps_the_decoded_bitmap() {
         let mut vm = test_vm();
-        let mut png = Vec::new();
-        use image::ImageEncoder;
-        image::codecs::png::PngEncoder::new(&mut png)
-            .write_image(&[0, 0, 255, 255], 1, 1, image::ExtendedColorType::Rgba8)
-            .expect("png encode");
+        let png = png1x1([0, 0, 255, 255]);
         let payload = io::byte_arr(&mut vm, &png);
         let source = crate::jdk::call(
             &mut vm,
@@ -25552,6 +25549,39 @@ mod image_decoder_tests {
         assert!(
             matches!(pseudo_get(&vm, dh, P_BITMAP_SLOT), Some(V::Ref(bh)) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
             "BitmapDrawable retains the decoded bitmap for rendering and getBitmap"
+        );
+    }
+
+    #[test]
+    fn file_source_decodes_at_decode_time() {
+        let mut vm = test_vm();
+        let png = png1x1([255, 255, 0, 255]);
+        let guest_path = "/sdcard/imagedecoder-file-source.png";
+        let host_path = io::fspath(&vm, guest_path);
+        if let Some(parent) = host_path.parent() {
+            std::fs::create_dir_all(parent).expect("external parent");
+        }
+        std::fs::write(&host_path, &png).expect("write fixture image");
+        let file = host(&mut vm, "Ljava/io/File;", HostState::Path(guest_path.into()));
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[file],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "File PNG source decodes to a 1x1 bitmap"
         );
     }
 
