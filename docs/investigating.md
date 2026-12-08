@@ -2148,6 +2148,24 @@ Deep analysis of kp751 traces + KeePassDX source (EntryKDBX.kt):
 - PROBE-HYGIENE: env values containing `;` MUST be quoted in probe
   launch commands — kp752 died at launch (`,setCharArray: command not
   found`) — several minutes lost.
+
+### cont.748 — DATA CHAIN 100% INTACT — populate receives correct values (kp753, decisive)
+EXEXIT arg tracing in the clean pipeline:
+- `populateEntryFieldView(FIELD_TITLE_TAG, …, "NestedEntry")` and
+  `populateEntryFieldView(FIELD_USERNAME_TAG, …, "u")` fire — BOTH the
+  String overload and the [C overload enter, NO exceptions anywhere
+  (zero "Unable to populate" Log.e lines — the silent swallow never
+  triggers), entries/copies/parcel-all exonerated FOREVER.
+- Constructor archaeology: entries copy via `<init>()V` + updateWith
+  (fields.putAll — shared ProtectedStrings), never the parcel
+  constructor (0 hits) — reference semantics confirmed harmless.
+- THE LEAF IS NOW SURGICALLY BOUNDED: inside the [C-overload body —
+  either `findViewWithTag(fieldTag)` returns null (the `?.` silent
+  no-op path — no exception, no evidence) or `valueView.setCharArray`
+  runs but its terminal write never lands in P_TEXT. kp754 RUNNING with
+  EXDBG=populateEntryFieldView,setCharArray,findViewWithTag + TEXTDBG —
+  will show whether setCharArray is entered, whether findViewWithTag
+  resolves, and whether any setText with non-empty value follows.
 ## cont.750 — j$.time leaf ROOTED AND FIXED: ParsePosition errorIndex + dropped writes (af89726d)
 
 The cross-family desugared-java.time parse failure (cont.739/740/742)
