@@ -1951,3 +1951,77 @@ not wholesale native failure. Reclassify: libGDX/libarc games are
 GL-present leaf + per-symbol JNI gap, NOT native-execution leaf.
 torchclient.game IS a genuine pure-native leaf (NativeActivity +
 libtorch_client.so, no dex UI at all).
+||||||| 258ffd7f
+
+## cont.727 — FIRST COMPLETE END-TO-END: welcome → recents → unlock → group → entry
+
+kp730 (equals fix + frame-gen fix both in, kpscript5, INPUTDBG):
+- `clickview "nested1" fired` — the recents item resolved AND clicked (first time ever).
+- `clickview "unlock" fired` — unlock button clicked; "Database file saved"
+  log — the vault OPENED with the typed password.
+- SCREENSHOT `docs/evidence/keepassdx-nestedentry-endtoend-kp730.png`: the
+  NestedEntry ENTRY SCREEN renders — Username/Password/URL/Expires/Never/
+  Notes field labels present, edit FAB and lock button at the bottom bar.
+
+Remaining defects visible in the capture (the new frontier, all in the
+view layer, the pipeline itself now works):
+1. Field VALUES still blank — username 'u'/password 'p' do not render
+   (cont.642 leaf: data reaches the view layer; downstream of setText).
+2. Title duplicate/overlap "NeStedEntry" artifact.
+3. White vertical bars flanking the bottom edit FAB.
+4. `[icon]` ImageSpan placeholder literal in the Password label.
+5. Small white squares at row ends (checkbox/copy-icon placeholders?).
+
+## cont.728 — window handoff: next concrete steps after the end-to-end breakthrough
+
+STATE: enum-equals fix + frame-gen fix both merged; first complete end-to-end
+pipeline verified (cont.727, evidence committed). 340/340 tests pass.
+
+NEXT STEPS in priority order:
+1. **Blank entry field values** — labels render, values don't; cont.642
+   established the data reaches the view layer (setText('u') fires).
+   Verify with a LONG probe whether values appear late (construction
+   marathon artifact) vs never. If never: check value-TextView frames in
+   a /tmp/ovelo-dump-now tree dump — zero-width/collapsed frames vs
+   correct frames with invisible ink. The white squares at row ends may be
+   the copy-button icons whose measurement crowds the value views.
+2. White vertical bars flanking the bottom FABs (visible in kp730-cap).
+3. Title duplicate overlap "NeStedEntry".
+4. `[icon]` ImageSpan placeholder — implement ImageSpan rendering or at
+   minimum blank out the placeholder text span.
+5. kp239+kp248 end-to-end re-runs + evidence.
+6. AlertDialog installContent/setupView NPE + async 12/12 dismiss test.
+7. TIL/CollapsingToolbarLayout + unlock vertical measure collapse —
+   NOTE: kp728 unlock screen showed ONLY the Unlock button (mostly empty)
+   — the unlock collapse is NOT fully fixed by the frame-gen fix; the
+   input script still works because clickview bypasses hit-testing, but
+   visual correctness needs the TIL measure investigation.
+8. Regression tests 332+ for lp-aware measure/addRule/debounce (the
+   draw_gen bump test already landed).
+
+PROBE NOTES: boot variance matters — some boots land on the unlock screen
+(auto-restore), some on welcome. For recents/welcome verification use a
+no-input probe; for end-to-end use kpscript5. EXDBG filter must include
+the class name substrings of interest; coroutine evidence needs
+`collect`/`invokeSuspend`/`StateFlow` substrings.
+
+## cont.729 — blank values narrowed: EMPTY in dex layer, field-type-dependent
+
+kp731 tree dump of the entry screen (4min post-launch, input script fired):
+- Modified-date VALUE renders fine: `text=Some("2026-12-05 05:37")` — so
+  value rendering per se works; expires "Never" renders too.
+- SEVEN `text=Some("")` empty-text views — the username/password/url/notes
+  value slots are EMPTY STRINGS IN THE DEX LAYER — not an ink/frame issue.
+- PATTERN: plain-text metadata values (Modified, Expires) populate;
+  credential values (username 'u', password 'p') do not. In KeePassDX,
+  username/password go through the protected-value path
+  (TextFieldView.value setter → setCharArray / colorize_password_key=1 →
+  PasswordGenerator.getColorizedPassword) — the protected-path leaf.
+- Open: whether the values arrive LATE (entry data loads async; dump may
+  be premature) or never. NEXT PROBE: trigger dump at multiple times
+  (6/8/10min) and compare; if never, EXDBG-trace `setCharArray|setValue|
+  getColorizedPassword|ProtectedValue` with correct OVELO_EXDBG spelling.
+- Also visible: 2x Title/2x Modified/2x History/2x Username duplicates —
+  the template builds each field TWICE (header card + main card?) — the
+  "NeStedEntry" title overlap artifact may be two overlapping copies of
+  the same view rather than a drawing bug.

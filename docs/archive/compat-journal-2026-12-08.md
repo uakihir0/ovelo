@@ -18807,3 +18807,48 @@ unaffected because ovelo composites host-side. Next: read back the
 acceptance predicate directly — trace hitInMinimumTouchTarget /
 withinLayerBounds returns per receiver, and the entity sizes
 (width/height ints feeding the bounds check) pre vs post typing.
+
+cont.710 — acceptance-predicate probe (k9-acc.log): withinLayerBounds
+returns true almost universally both pre and post typing (124/127 vs
+143/147) — layer-level bounds are fine. The discriminator that
+appears ONLY post-typing: outOfBoundsHit-8NAm7pk fires 10x in the
+mid-tap window (zero pre-typing), returning Ref(0). Whatever feeds
+that path is the post-typing-only divergence inside the hit
+acceptance. Next: resolve outOfBoundsHit's role in this compose
+version (ui module sources) and trace its caller chain + inputs —
+whether it is the rejection itself or a downstream artifact, and
+which entity coordinates/sizes feed it.
+
+cont.711 — compose 1.9.4 hit-test structure confirmed from ui sources:
+hitTest per coordinator is 'if isInBounds(position) → real hit, else →
+distanceInMinimumTouchTarget + outOfBoundsHit (near/speculative
+path)'. Probe evidence (k9-bounds.log): post-typing mid-tap,
+distanceInMinimumTouchTarget returns +inf for all 6 evaluations (vs
+one finite F32(4.0) near-hit in healthy pre-typing taps) — every
+field node evaluates the tap as infinitely out-of-bounds, so no real
+hit is recorded and the speculative hits never win dispatch. The
+position-vs-size inputs to the bounds check are now the exact leaf:
+either the entity's measured size reads as zero/stale in the dex-side
+layout coordinates, or the coordinate transform feeding the bounds
+check diverges. Note the isInBounds filter token needs the
+double-semicolon form (NodeCoordinator;;.x) — ret probe pending.
+
+cont.712 — BREAKTHROUGH: vertical sweep measures the hit-position
+error directly (k9-sweep.log). Post-typing taps at x=130 sweeping
+y=330..540 in 30px steps: the tap detector ENGAGES (waitForUpOr-
+Cancellation fires) ONLY at y=330 and y=360 — dead from y=390 down.
+The field is visually drawn at y~410-450. So the dex-side hit-test
+evaluates the field's layout position ~80-100px HIGHER than where it
+is actually drawn — a coordinate-space divergence in the y axis
+introduced by typing-driven recomposition. The uniform-shift theory
+is confirmed: positions are not randomly wrong, the whole field
+subtree is offset in the hit/dex layout coordinate space vs the
+host-drawn space. Prime suspects for an ~85px y delta: IME-inset/
+window-inset adjustment applied on the host (keyboard frame inset
+pushes content) without the dex layout coordinates receiving the
+same shift, or a stale placement offset in the chain above the field
+(the shifted amount is constant across the subtree). Next: read the
+placement positions directly — trace NodeCoordinator position reads
+(getX/getY or positionInParent) for the field-chain coordinators pre
+vs post typing, and check whether the host window/content frame or
+insets change at first keystroke.
