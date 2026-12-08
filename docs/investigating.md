@@ -2191,3 +2191,12 @@ base64-decode plaintext 'u' — yielding garbage/null!). CHECK FIRST:
 include xmlns declarations FILTERED OUT in the tokenizer — but raw_attrs
 keeps xmlns entries for prefix mapping then FILTERS them from attrs — if
 attributeCount reads raw or filtered inconsistently... verify.
+## cont.731 — java.lang.ClassValue unblocks VLC + kotlin-reflect apps
+
+VLC died at OnboardingActivity's constructor with unresolved
+`Lkotlin/reflect/jvm/internal/ComputableClassValue;.get` — kotlin-
+reflect's ClassValueCache extends java.lang.ClassValue (a JDK type with
+zero host coverage). Implemented host-side: get() computes via the dex
+computeValue override and caches per (receiver, class) in a host map,
+matching JDK semantics. VLC onboarding now renders fully. Every modern
+androidx app using SavedStateHandles/full kotlin-reflect hits this path.
