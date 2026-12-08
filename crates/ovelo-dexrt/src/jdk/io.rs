@@ -9046,23 +9046,39 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
             None
         }
         "generateKey" => {
-            let (alg, alias) = match args.first() {
+            let (alg, alias, key_bits) = match args.first() {
                 Some(V::Ref(h)) => {
                     let alg = pseudo_get(vm, *h, P_DATA)
                         .and_then(|v| sv(vm, v))
                         .unwrap_or_else(|| "AES".into());
-                    let alias = pseudo_get(vm, *h, P_META)
+                    let meta = pseudo_get(vm, *h, P_META);
+                    let alias = meta
                         .and_then(|v| match v {
                             V::Ref(sh) if sh != 0 => pseudo_get(vm, sh, P_DATA).and_then(|x| sv(vm, x)),
                             _ => None,
                         })
                         .unwrap_or_default();
-                    (alg, alias)
+                    // init(int) stores the bit length directly in P_META;
+                    // init(KeyGenParameterSpec) stores the spec whose
+                    // setKeySize value build() copied into P_KS_KEYSIZE.
+                    let key_bits = match meta {
+                        Some(V::I32(bits)) => bits,
+                        Some(V::Ref(sh)) if sh != 0 => pseudo_get(vm, sh, P_KS_KEYSIZE)
+                            .map(i32v)
+                            .unwrap_or(256),
+                        _ => 256,
+                    };
+                    (alg, alias, key_bits)
                 }
-                _ => ("AES".into(), String::new()),
+                _ => ("AES".into(), String::new(), 256),
             };
             use std::io::Read;
-            let mut bytes = vec![0u8; 32];
+            let key_bytes = if alg.eq_ignore_ascii_case("AES") && matches!(key_bits, 128 | 192 | 256) {
+                key_bits as usize / 8
+            } else {
+                32
+            };
+            let mut bytes = vec![0u8; key_bytes];
             // A short read must never yield a predictable (zero-padded)
             // key — key generation fails rather than encrypting weakly.
             let filled = std::fs::File::open("/dev/urandom")
@@ -13621,6 +13637,68 @@ mod crypto_tests {
             )
             .expect("ciphertext must be genuine AES-192-GCM");
         assert_eq!(recovered, plaintext);
+    }
+
+    #[test]
+    fn keygenerator_honors_keygen_parameter_spec_size() {
+        let mut vm = test_vm();
+        let builder = host(
+            &mut vm,
+            "Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+            HostState::Empty,
+        );
+        let alias = jstr(&mut vm, "test-aes128");
+        assert!(
+            keyspec_call(
+                &mut vm,
+                "Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+                "<init>",
+                &[builder, alias, V::I32(3)],
+            )
+            .is_ok()
+        );
+        assert!(
+            keyspec_call(
+                &mut vm,
+                "Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+                "setKeySize",
+                &[builder, V::I32(128)],
+            )
+            .is_ok()
+        );
+        let spec = keyspec_call(
+            &mut vm,
+            "Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+            "build",
+            &[builder],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("key spec");
+
+        let algorithm = jstr(&mut vm, "AES");
+        let kg = keygenerator_call(&mut vm, "getInstance", &[algorithm])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("key generator");
+        assert!(keygenerator_call(&mut vm, "init", &[kg, spec]).is_ok());
+        let generated = keygenerator_call(&mut vm, "generateKey", &[kg])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("generated key");
+        let V::Ref(key_h) = generated else {
+            panic!("generated key must be a ref");
+        };
+        match vm.heap.get(key_h) {
+            Some(Obj::Host {
+                state: HostState::Key { bytes, .. },
+                ..
+            }) => assert_eq!(bytes.len(), 16, "128 bits is 16 bytes"),
+            _ => panic!("generated key state missing"),
+        }
     }
 
     #[test]
