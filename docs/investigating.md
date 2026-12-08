@@ -5648,3 +5648,22 @@ Practical coordinate mapping: compute the target's fraction within the
 visual content area of the capture, multiply by logical content size
 (360x640) — accurate enough for buttons (countaway form + opensudoku
 menu both confirmed).
+
+## cont.687 — TREEDBG methodology negative result
+
+kp693 timed out: TREEDBG dumps ~16k lines per pass and slowed the probe
+so much it never got past the unlock click in 15+ minutes. TREEDBG
+must NOT be enabled for whole-run probes. Alternative for tree-shape
+evidence: dump tree ONCE at script end (add a final-state dump trigger
+— e.g. TREEDBG=final-only mode keyed off input-script completion, or
+dump on SIGUSR1) — not yet implemented. The central paradox from
+cont.685 (empty green post-tap vs kp686 pre-debounce entry content)
+remains THE open leaf. Cheapest decisive test remains the
+OVELO_NO_DEBOUNCE side-by-side — implement the env hatch (measure_gate
+line ~3239 in ovelo-cli main.rs: `&& (gen_settled || storm_long)` —
+wrap as `&& (no_debounce || gen_settled || storm_long)`) then compare
+identical kpscript5 runs with/without. UPDATE on passes-starvation:
+ruled OUT as mechanism — passes still run via the every-600-frames
+fallback regardless of the gate, so layout passes cannot be starved;
+if regression confirmed, look instead at pass TIMING interacting with
+composition/invalidation scheduling, not pass count.
