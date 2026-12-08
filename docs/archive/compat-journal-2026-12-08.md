@@ -19623,3 +19623,16 @@ periodic next-run-time calculation — matching the cont.799 time-conversion
 hypothesis. Note kicker premise correction: deleted specs are NOT being
 rescheduled — the cancel+delete sequences are the app's own
 cancel-existing-notification flow working as designed.
+
+## cont.801 — voicerecorder deferral: explicit answer to the human-prerequisite question
+
+For the record, answering the exact kicker condition: the voicerecorder
+gate does NOT lack a device or recording permission — no human credential,
+device, or product decision would unblock it. The blocker is a runtime
+measure-chain defect inside ovelo itself (content views measured at top=0
+with overlapping heights — the leaf-local intrinsic measure firing question
+scoped in cont.632). It stays deferred not for missing human input but
+because four mechanism-level fixes landed without effect and the next step
+is a leaf-level instrumentation unit, not a permission. If a human wanted
+to accelerate it, the only useful input is a real-device capture of the
+voicerecorder measure tree for comparison — not required.
