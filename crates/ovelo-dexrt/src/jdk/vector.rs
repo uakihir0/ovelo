@@ -57,18 +57,65 @@ pub(crate) fn rctx_pkg<'a>(vm: &'a mut Vm, pkg: Option<&str>) -> Option<RCtx<'a>
 type CachedDrawable = Option<(u32, u32, Rc<Vec<u8>>)>;
 
 thread_local! {
-    /// (res_id, theme_id, package) → rendered pixels (None = not an
+    /// (res_id, theme_id, package, exif-orientation) → rendered pixels (None = not an
     /// image we can make). Colors resolve through the current theme and
     /// res-ids repeat across packages, so both must be in the key.
     static DRAW_CACHE: std::cell::RefCell<
-        hashbrown::HashMap<(u32, u32, String), CachedDrawable>,
+        hashbrown::HashMap<(u32, u32, String, bool), CachedDrawable>,
     > = std::cell::RefCell::new(hashbrown::HashMap::new());
+}
+
+/// Decode PNG/JPEG/WebP bytes to straight RGBA8 without metadata transforms.
+pub(crate) fn decode_image_rgba8(bytes: &[u8]) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    decode_image_rgba8_impl(bytes, false)
+}
+
+/// Decode image bytes with JPEG EXIF orientation applied, matching
+/// ImageDecoder rather than BitmapFactory.
+pub(crate) fn decode_image_rgba8_oriented(bytes: &[u8]) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    decode_image_rgba8_impl(bytes, true)
+}
+
+fn decode_image_rgba8_impl(
+    bytes: &[u8],
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    use image::ImageDecoder as _;
+    let mut img = image::load_from_memory(bytes).ok()?;
+    if exif_orientation && bytes.starts_with(&[0xff, 0xd8]) {
+        if let Ok(mut dec) = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes)) {
+            if let Ok(orientation) = dec.orientation() {
+                img.apply_orientation(orientation);
+            }
+        }
+    }
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    Some((w, h, Rc::new(rgba.into_raw())))
 }
 
 /// Pixels for a `res/drawable` id: `<vector>` rasterized,
 /// `<adaptive-icon>` composited, or PNG/JPEG/WebP decoded. `None` for
 /// non-image resources.
 pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    drawable_bitmap_impl(rv, res_id, false)
+}
+
+/// Drawable pixels with EXIF orientation applied. This is ImageDecoder's
+/// resource contract; ordinary BitmapFactory/resource loads intentionally
+/// use the untransformed wrapper above.
+pub(crate) fn drawable_bitmap_oriented(
+    rv: RCtx<'_>,
+    res_id: u32,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    drawable_bitmap_impl(rv, res_id, true)
+}
+
+fn drawable_bitmap_impl(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     if rv.depth >= 16 {
         return None;
     }
@@ -76,22 +123,25 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
         res_id,
         rv.theme,
         rv.res.package_name().unwrap_or_default().to_owned(),
+        exif_orientation,
     );
     if let Some(hit) = DRAW_CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return hit;
     }
     let out = render_vector(rv, res_id)
-        .or_else(|| render_adaptive(rv, res_id))
-        .or_else(|| render_layer_list(rv, res_id))
-        .or_else(|| render_selector(rv, res_id))
-        .or_else(|| render_bitmap_xml(rv, res_id))
+        .or_else(|| render_adaptive(rv, res_id, exif_orientation))
+        .or_else(|| render_layer_list(rv, res_id, exif_orientation))
+        .or_else(|| render_selector(rv, res_id, exif_orientation))
+        .or_else(|| render_bitmap_xml(rv, res_id, exif_orientation))
         .or_else(|| {
             let path = rv.res.file_path(res_id)?;
             let bytes = rv.res.read(path)?;
-            let img = image::load_from_memory(&bytes).ok()?;
-            let rgba = img.to_rgba8();
-            let (mut w, mut h) = rgba.dimensions();
-            let mut pixels = rgba.into_raw();
+            let (mut w, mut h, pixels_rc) = if exif_orientation {
+                decode_image_rgba8_oriented(&bytes)?
+            } else {
+                decode_image_rgba8(&bytes)?
+            };
+            let mut pixels = (*pixels_rc).clone();
             // The runtime reports mdpi (density=1). APK resource buckets
             // are authored for higher screen densities, so their pixel
             // dimensions must be normalized before being used as logical
@@ -140,7 +190,11 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
 /// Flat composite of an `<adaptive-icon>` doc: background stretched
 /// over the canvas, foreground centered at the spec's inner size.
 /// Returns `None` when the doc isn't an adaptive icon.
-fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+fn render_adaptive(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let els = rv.res.document(res_id)?;
     els.iter().find(|e| e.name == "adaptive-icon")?;
     const SZ: usize = 96;
@@ -150,12 +204,13 @@ fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
         let Some(Value::Reference(r)) = el.android("drawable") else {
             continue;
         };
-        let (w, h, px) = drawable_bitmap(
+        let (w, h, px) = drawable_bitmap_impl(
             RCtx {
                 depth: rv.depth + 1,
                 ..rv
             },
             *r,
+            exif_orientation,
         )
         .or_else(|| {
             // `<color>` resource → solid tile.
@@ -182,7 +237,11 @@ fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
 /// matters: Android picks the first item whose state constraints match,
 /// so `state_pressed=true` is skipped while explicit negative states such
 /// as `state_pressed=false` and the unqualified default item match.
-fn render_selector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+fn render_selector(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let els = rv.res.document(res_id)?;
     els.iter().find(|e| e.depth == 0 && e.name == "selector")?;
     let item = els
@@ -206,28 +265,34 @@ fn render_selector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
     let Some(Value::Reference(child)) = item.android("drawable") else {
         return None;
     };
-    drawable_bitmap(
+    drawable_bitmap_impl(
         RCtx {
             depth: rv.depth + 1,
             ..rv
         },
         *child,
+        exif_orientation,
     )
 }
 
 /// Resolve a `<bitmap android:src="..."/>` wrapper to its image pixels.
-fn render_bitmap_xml(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+fn render_bitmap_xml(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let els = rv.res.document(res_id)?;
     let root = els.iter().find(|e| e.name == "bitmap")?;
     let Some(Value::Reference(src)) = root.android("src") else {
         return None;
     };
-    drawable_bitmap(
+    drawable_bitmap_impl(
         RCtx {
             depth: rv.depth + 1,
             ..rv
         },
         *src,
+        exif_orientation,
     )
 }
 
@@ -719,7 +784,11 @@ fn blend_px(dst: &mut [u8], x: usize, y: usize, w: usize, argb: u32) {
 /// Render a `<layer-list>` into a small composite bitmap. The runtime
 /// uses this both for visual fidelity and because guest code may cast
 /// these resources to `android.graphics.drawable.LayerDrawable`.
-fn render_layer_list(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+fn render_layer_list(
+    rv: RCtx<'_>,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     if rv.depth >= 16 {
         return None;
     }
@@ -750,12 +819,13 @@ fn render_layer_list(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>
             .round()
             .max(0.0) as usize;
         if let Some(Value::Reference(child)) = item.android("drawable") {
-            if let Some((w, h, _)) = drawable_bitmap(
+            if let Some((w, h, _)) = drawable_bitmap_impl(
                 RCtx {
                     depth: rv.depth + 1,
                     ..rv
                 },
                 *child,
+                exif_orientation,
             ) {
                 cw = cw.max(l + w as usize + r).min(1024);
                 ch = ch.max(t + h as usize + b).min(1024);
@@ -794,12 +864,13 @@ fn render_layer_list(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>
         }
         let (x0, y0, tw, th) = (l, t, cw - l - r, ch - t - b);
         if let Some(Value::Reference(child)) = item.android("drawable") {
-            if let Some((w, h, px)) = drawable_bitmap(
+            if let Some((w, h, px)) = drawable_bitmap_impl(
                 RCtx {
                     depth: rv.depth + 1,
                     ..rv
                 },
                 *child,
+                exif_orientation,
             ) {
                 blit_scaled(&mut canvas, cw, &px, w as usize, h as usize, x0, y0, tw, th);
                 any = true;
