@@ -1520,3 +1520,18 @@ verify webview apps end-to-end. GUI real-click verification attempt hit
 coordinate-scaling mismatches between the computer-tool 1024x768 space
 and the 1600x1200 retina display — needs cursor-position calibration
 before trusting computed coordinates.
+
+## cont.710 — webview scripted-tap forwarding implemented; verification incomplete
+
+Scripted taps hitting a dex WebView now forward into the embedded page as
+synthesized touchstart/touchend + pointer + mouse/click events at
+page-relative coordinates (view.rs unhandled fallback). Traces confirm
+injection fires for tally and kingpong taps, but neither app navigated in
+first probes. SUSPECTS: (a) CSS-pixel vs logical coordinate mismatch —
+kingpong's webview frame is portrait 360x640 inside a 640x360 landscape
+window (cont.705 stale measure), so the page viewport is taller than the
+visible window and elementFromPoint targets the wrong element;
+(b) kingpong menu may key on trusted user gestures; (c) timing — page
+not yet loaded at tap time. RESUME: once the stale-portrait measure is
+fixed re-test kingpong; for a coordinate-independent test inject a probe
+that clicks a known DOM element and watch for navigation.

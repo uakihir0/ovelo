@@ -16420,6 +16420,37 @@ fn dispatch_touch_inner(
         let _ = vm.call_virtual(act, "onTouchEvent", &[V::Ref(evt)]);
         return Ok(true);
     }
+    // WebView fallback: HTML content handles input in the page, not in
+    // dex listeners. A tap landing on a WebView the dex layers did not
+    // consume is forwarded into the embedded document as synthesized
+    // mouse/pointer events at the page-relative coordinates — full-window
+    // HTML5 apps (kingpong, tally onboarding) otherwise ignore scripted
+    // input entirely even though their real input path is the page.
+    if target != 0 && is_webview_desc(vm, &class_of(vm, V::Ref(target))) {
+        let (ox, oy) = abs_origin_for_dispatch(vm, target);
+        let rx = x - ox;
+        let ry = y - oy;
+        if rx >= 0 && ry >= 0 {
+            let (down, up) = match action {
+                0 => (true, false),
+                1 => (false, true),
+                _ => (true, true),
+            };
+            let mut js = String::from("javascript-eval:(function(x,y){var el=document.elementFromPoint(x,y)||document.body;if(!el)return;function touch(type){try{var t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:el}];ev.changedTouches=[{clientX:x,clientY:y,target:el}];el.dispatchEvent(ev)}catch(_){}}};");
+            if down {
+                js.push_str("touch('touchstart');el.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            if up {
+                js.push_str("touch('touchend');el.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));el.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            js.push_str(&format!("}})({rx},{ry}))"));
+            if dbg {
+                eprintln!("[touchdbg] h{target} webview tap forward rel={rx},{ry}");
+            }
+            vm.webview_requests.push((target, js, None));
+            return Ok(true);
+        }
+    }
     if dbg {
         eprintln!("[touchdbg] {x},{y} a{action} unhandled");
     }
