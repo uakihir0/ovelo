@@ -8540,7 +8540,7 @@ impl Vm {
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = MDN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                                 if n < 6000 {
-                                    println!(
+                                    eprintln!(
                                         "[methdbg] {}.{}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1
