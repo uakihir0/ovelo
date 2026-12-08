@@ -89,11 +89,20 @@ fn english_date_names() -> DateNames {
 }
 
 fn date_names_for_locale(tag: &str) -> DateNames {
-    let lang = tag
-        .split(['-', '_'])
-        .next()
-        .unwrap_or("en")
-        .to_ascii_lowercase();
+    let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
+    let lang = parts.first().map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| "en".into());
+    let script = parts
+        .get(1)
+        .filter(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let region_index = if script.is_empty() { 1 } else { 2 };
+    let region = parts
+        .get(region_index)
+        .map(|s| s.to_ascii_uppercase())
+        .unwrap_or_default();
+    let traditional_chinese = lang == "zh"
+        && (script == "hant" || matches!(region.as_str(), "TW" | "HK" | "MO"));
     let mut names = english_date_names();
     match lang.as_str() {
         "ja" => {
@@ -109,17 +118,29 @@ fn date_names_for_locale(tag: &str) -> DateNames {
         }
         "zh" => {
             names.months = [
-                "一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月",
-                "十一月", "十二月", "",
-            ];
-            names.short_months = [
                 "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
                 "12月", "",
             ];
+            names.short_months = names.months;
             names.weekdays = ["", "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-            names.short_weekdays = ["", "周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+            names.short_weekdays = if traditional_chinese {
+                ["", "週日", "週一", "週二", "週三", "週四", "週五", "週六"]
+            } else {
+                ["", "周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+            };
             names.ampm = ["上午", "下午"];
-            names.eras = ["公元前", "公元"];
+            names.eras = if traditional_chinese { ["西元前", "西元"] } else { ["公元前", "公元"] };
+        }
+        "it" => {
+            names.months = [
+                "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
+                "settembre", "ottobre", "novembre", "dicembre", "",
+            ];
+            names.short_months = [
+                "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic", "",
+            ];
+            names.weekdays = ["", "domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+            names.short_weekdays = ["", "dom", "lun", "mar", "mer", "gio", "ven", "sab"];
         }
         "ko" => {
             names.months = [
@@ -2426,6 +2447,25 @@ mod date_format_symbols_tests {
         assert_eq!(got[2], "月");
         let months = dfs(&mut vm, "getMonths", &[sym]);
         assert_eq!(array_strings(&vm, months)[0], "1月");
+    }
+
+    #[test]
+    fn date_format_symbols_distinguishes_italian_and_traditional_chinese() {
+        let mut vm = vm();
+        let it = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("it-IT".into()));
+        let sym = dfs(&mut vm, "getInstance", &[it]);
+        let months = dfs(&mut vm, "getMonths", &[sym]);
+        assert_eq!(array_strings(&vm, months)[0], "gennaio");
+
+        let tw = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-TW".into()));
+        let sym = dfs(&mut vm, "getInstance", &[tw]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, weekdays)[1], "週日");
+
+        let cn = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("zh-CN".into()));
+        let sym = dfs(&mut vm, "getInstance", &[cn]);
+        let weekdays = dfs(&mut vm, "getShortWeekdays", &[sym]);
+        assert_eq!(array_strings(&vm, weekdays)[1], "周日");
     }
 
     #[test]
