@@ -13924,15 +13924,28 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
             };
             let dw = dim("width", "layout_width");
             let dh = dim("height", "layout_height");
+            // A wrap_content axis must never be EXACTLY-forced: AOSP
+            // re-measures with the rule-resolved size ONLY for
+            // match_parent/non-wrap axes; forcing EXACTLY on wrap axes
+            // bakes the resolved full-height into the measured dim and
+            // collapses the whole vertical distribution (fossify vr:
+            // TabLayout measured a correct 48 then clamped up to 576).
+            let wrap_spec = |size: i32, lp: i32| {
+                if lp == -2 {
+                    0x8000_0000u32 as i32 | size.max(0)
+                } else {
+                    EXACTLY | size.max(0)
+                }
+            };
             let ws = if rw != k.w {
                 child_measure_spec(EXACTLY | rw.max(0), 0, dw)
             } else {
-                EXACTLY | rw.max(0)
+                wrap_spec(rw, dw)
             };
             let hs = if rh != k.h {
                 child_measure_spec(EXACTLY | rh.max(0), 0, dh)
             } else {
-                EXACTLY | rh.max(0)
+                wrap_spec(rh, dh)
             };
             let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
         }

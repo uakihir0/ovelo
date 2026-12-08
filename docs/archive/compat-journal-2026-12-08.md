@@ -17626,3 +17626,22 @@ lp height value read + the incoming spec — one probe decides which of
 fields — R8 field-name keys canon issue possible — if the lp fields
 never materialize, unwrap_or(-2) defaults to WRAP (safe direction) so
 (b) would need a wrong positive or -1 value specifically.
+
+### cont.608 — experimental wrap_spec fix (no visual change) + narrowed hypothesis space
+EXPERIMENT: relative_layout_fallback re-measure no longer EXACTLY-forces
+wrap_content axes (committed — more AOSP-faithful regardless). Result:
+no visual change — the re-measure path is NOT the inflation source (or
+not the only one). measure-err count zero across boot (first error would
+print at n=0) — dex measure does NOT error for these classes. Remaining
+hypotheses: (a) dex measure never gets invoked for them — the preseeded
+raw-spec values then stick (THE preseed mechanism confirmed in the
+measure arm: host preseeds P_MEAS_W/H with the spec offer before dex
+measure) — CHECK has_dex_virtual resolution for TabLayout/cm2 classes
+specifically: extend the measdbg skipcheck print beyond ViewPager-
+containing classes or add a one-off print in the measure arm; (b) dex
+measure runs but computes spec-offer height itself (dex logic reading
+MeasureSpec.getSize and using it directly — fossify/material internals).
+NOTE the AT_MOST-zero spec (`48 -> 0`) is a separate live defect —
+children measured with AT_MOST 0 get crushed — visible in the same
+evidence set, likely the measureChildWithMargins used-space accounting
+subtracting the full height for later siblings.
