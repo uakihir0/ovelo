@@ -3225,20 +3225,34 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // reinforcing stall. Skip the pass while the generation is
                 // still moving, but force one after a second of continuous
                 // mutation so interactive feedback never freezes.
+                let quiet_ms: u128 = std::env::var("OVELO_DEBOUNCE_QUIET_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(120);
+                let storm_ms: u128 = std::env::var("OVELO_DEBOUNCE_STORM_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1000);
                 let gen_now = vm.view_gen;
                 if gen_now != layout_gen_seen {
                     // A move after a quiet spell opens a new storm window.
-                    if layout_gen_last_move.elapsed().as_millis() >= 120 {
+                    if layout_gen_last_move.elapsed().as_millis() >= quiet_ms {
                         layout_gen_storm_start = std::time::Instant::now();
                     }
                     layout_gen_seen = gen_now;
                     layout_gen_last_move = std::time::Instant::now();
                 }
-                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
-                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
+                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= quiet_ms;
+                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= storm_ms;
+                // Debounce is opt-in (cont.ab: fdroid startup PROGRESS depends on
+                // layout passes executing — gating them at any rate leaves the
+                // window solid gray, while keepassdx parse-storms need the
+                // opposite. Correctness wins by default; perf investigations
+                // opt in with OVELO_DEBOUNCE=1.)
+                let debounce_off = std::env::var_os("OVELO_DEBOUNCE").is_none();
                 let measure_gate = vm.view_gen != vm.layout_gen_done.get()
                     && layout_due
-                    && (gen_settled || storm_long);
+                    && (debounce_off || gen_settled || storm_long);
                 if measure_gate
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
