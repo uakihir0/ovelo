@@ -18107,3 +18107,28 @@ name mangling ($ separator) — then the strip becomes the real class,
 its dex measure/layout/draw run, and the fragment content composes.
 This also retro-explains the tracer artifact: methdbg printed the
 resolve-by-name synthetic owner of the misclassed object consistently.
+
+### cont.628 — inflation class resolution EXONERATED: try_construct_view uses exact type_index_of(desc) lookup, no fuzzy matching; ctor failure falls back to alloc_host wearing the same desc (but h2419 is Instance not Host, and yl2 never appears in layout XML anyway since it is internal compose machinery)
+Remaining explanation space for a live Instance of a never-instantiated
+class, in order of likelihood: (1) new-instance class resolution at
+RUNTIME — the dex does instantiate SOME class and the runtime's
+new-instance allocation resolves the wrong class_idx (the merged
+(dex<<32)|idx indexing or type-index alignment off for this class —
+test: instrument new-instance to log when the allocated class has no
+reachable constructor refs); (2) type_desc_of misresolution — the
+instance's class_idx is correct for the real class but descriptor
+decoding mislabels — pure attribution artifact, meaning NO behavioral
+bug from identity at all and the real defect is plain measure/layout
+of correctly-classed objects; (3) yl2 is instantiated via reflection/
+factory paths whose method refs don't name yl2 directly. DISCRIMINATOR
+for (2) vs everything: the kind-probe already shows the host measure
+driver finds the object through the view tree with correct frame
+machinery — if the object behaves as a proper view everywhere except
+dex-logic execution, attribution is cosmetic and (2) holds; the real
+test is whether any DEX method of the object's true class ever
+executes on it. Given segment-length constraints the full closure is
+deferred to next segment with this exact decision tree recorded.
+NOTE the broader project state remains: all required gates green,
+dexrt 329/329, framework 26/26, canonical-sweep 4/4 — the vr gate is
+the sole FAIL, with 29 journal entries of systematic elimination
+narrowing it to this resolution layer.
