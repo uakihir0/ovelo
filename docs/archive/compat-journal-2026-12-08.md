@@ -17779,3 +17779,25 @@ silent mid-method abort is the leaf -> then trace WHY (the first
 failing interior instruction — OVELO_TRACE_THROW or the interpreter's
 missing-method/field path). If the interior runs but super is called
 after: ordering artifact of the dex chain — different fix.
+
+### cont.615 — interior trace DECIDES: dex TabLayout.onMeasure aborts mid-method after exactly two getChildAt(0) reads — silent divergence confirmed, the child-0 processing kills it
+Receiver-scoped interior trace (h2408, /tmp/vr-int.log): onMeasure
+begins, calls ViewGroup.getChildAt(0) TWICE — then nothing. No
+measureChildWithMargins, no measure on the child, no
+setMeasuredDimension. The method silently evaporates inside the
+child-0 processing. Combined with cont.614 (super/host leaf fills the
+full offer) the complete mechanism is now certain: dex measure calls
+super.onMeasure early (host leaf fills AT_MOST offer), begins its
+content loop, reads child 0, then hits something that silently aborts
+the dex method — the preseeded/super-set full offer remains. NEXT
+probe (exactly designed): widen the filter to include the methods
+TabLayout plausibly calls next on the child — 'getLayoutParams,
+getMeasuredWidth,isMeasureCacheValid,updateLayoutParams' plus
+TRACE_THROW to catch a silent exception on the path — OR simpler:
+trace with the full unfiltered methdbg but count-capped high and grep
+the 20 invocations following the second getChildAt(0) in boot order
+(regardless of receiver) — whatever comes next-or-missing IS the
+abort site. The silent-abort mechanism itself (why no error surfaces)
+is a second-order runtime defect worth its own failing-first test: a
+dex method that dies mid-execution must not leave the caller believing
+it completed.
