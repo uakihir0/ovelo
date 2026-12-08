@@ -5386,3 +5386,16 @@ stayed empty). NEXT: read tools/input-harness/README.md properly and
 use winpos.swift/cap.swift conventions — the harness exists exactly
 for this. tapview/clickview semantic targeting works only for classic
 views with visible text (not compose semantics, not empty fields).
+
+## cont.609 — post-storm recheck notes
+
+After the sealed/record reflective-probe fix (722→1 throws/30s):
+- compose WHITE-BLANK apps unchanged (jotdown/felicity still blank) —
+  confirms shared-coroutine completion leaf is the cause there, not
+  exception starvation.
+- smsscheduler renders title "Schedule a message" but content area
+  blank — classic-view content-delivery gap worth a leaf.
+- rpn interaction unverified: input coordinate calibration entangled
+  with measure-collapse layout errors — taps can't be trusted to hit
+  logical positions when the layout itself is mispositioned. Input
+  pipeline itself proven earlier via notepad typing e2e.
