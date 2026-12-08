@@ -10015,12 +10015,18 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                             16 => Aes128Gcm::new_from_slice(&key).ok().and_then(|c| {
                                 if encrypt { c.encrypt(&nonce, payload).ok() } else { c.decrypt(&nonce, payload).ok() }
                             }),
+                            24 => {
+                                type Aes192Gcm = aes_gcm::AesGcm<
+                                    aes_gcm::aes::Aes192,
+                                    aes_gcm::aes::cipher::consts::U12,
+                                >;
+                                Aes192Gcm::new_from_slice(&key).ok().and_then(|c| {
+                                    if encrypt { c.encrypt(&nonce, payload).ok() } else { c.decrypt(&nonce, payload).ok() }
+                                })
+                            }
                             32 => Aes256Gcm::new_from_slice(&key).ok().and_then(|c| {
                                 if encrypt { c.encrypt(&nonce, payload).ok() } else { c.decrypt(&nonce, payload).ok() }
                             }),
-                            // aes-gcm exposes no AES-192 alias; better to
-                            // fail the operation than encrypt under the
-                            // wrong variant.
                             _ => None,
                         };
                         match r {
@@ -13562,6 +13568,59 @@ mod crypto_tests {
             pseudo_get(&vm, ch, P_CIPHER_AAD).is_none(),
             "reinitializing a cipher must start a fresh AAD transcript"
         );
+    }
+
+    #[test]
+    fn gcm_supports_aes192_keys() {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/GCM/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key_bytes = vec![9u8; 24];
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: key_bytes.clone(),
+            },
+        );
+        let iv_bytes = vec![4u8; 12];
+        let iv = byte_input(&mut vm, &iv_bytes);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        let plaintext = b"aes-192 gcm plaintext";
+        let input = byte_input(&mut vm, plaintext);
+        let encrypted = cipher_call(&mut vm, "doFinal", &[cipher, input])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("doFinal result");
+        let ciphertext = array_bytes(&vm, encrypted, 0, None);
+        assert!(
+            !ciphertext.is_empty(),
+            "AES-192 is a valid JCA AES key size and must encrypt"
+        );
+
+        type Aes192Gcm =
+            aes_gcm::AesGcm<aes_gcm::aes::Aes192, aes_gcm::aes::cipher::consts::U12>;
+        let reference = Aes192Gcm::new_from_slice(&key_bytes).expect("reference key");
+        let mut nonce = aes_gcm::Nonce::default();
+        nonce.copy_from_slice(&iv_bytes);
+        let recovered = reference
+            .decrypt(
+                &nonce,
+                Payload {
+                    msg: &ciphertext,
+                    aad: b"",
+                },
+            )
+            .expect("ciphertext must be genuine AES-192-GCM");
+        assert_eq!(recovered, plaintext);
     }
 
     #[test]
