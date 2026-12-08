@@ -2931,7 +2931,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 } else {
                     if std::env::var_os("OVELO_KEYDBG").is_some() {
-                        eprintln!("[keydbg] script a{act} code{a1} u{a2}");
+                        eprintln!("[keydbg] script@{} a{act} code{a1} u{a2}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
                     }
                     ovelo_dexrt::native_key_push(act, a1, 0, 0);
                     let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, meta));
