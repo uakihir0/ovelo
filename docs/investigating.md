@@ -2247,3 +2247,14 @@ measure-collapse family (the hit box is not where the pixels are) rather
 than hit acceptance proper. Useful contrast cases for whoever owns the
 hit/measure leaves: sudoku number pad WORKS (full game logic verified),
 fossify.calendar cells WORK, alarmklock FAB + gmdice buttons INERT.
+
+## cont.762 — keystroke input does not reach dex EditText fields via real keyboard path
+
+fossify.calendar New Event form: two-level interactive navigation works
+(FAB -> type chooser -> form), but osascript keystrokes never land in the
+Title field even after frontmost+click focus. Suspects: (a) ovelo window
+not actually key/focused for NSEvent key delivery, (b) dex EditText focus
+not taken on tap, (c) key event pipeline gap. Untriaged — contrast: the
+currency-converter typing verification used scripted input, not real
+keystrokes, so this may be a real product gap in keyboard delivery rather
+than harness noise.
