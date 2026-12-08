@@ -5,16 +5,17 @@ parallel lanes appended to the immutable archive before the documentation
 contract was enforced. This investigation is ACTIVE — when the leaf closes,
 summarize the outcome in `docs/investigating.md` and stop extending this file.
 
-## Current state (cont.578)
+## Resolution (cont.581)
 
-State writes and write-notification machinery execute; thread attribution is
-exonerated (cont.575); mutable snapshots DO apply (cont.576); the snapfast
-bisect was a null result and is abandoned as evidence (cont.577). The open
-leaf is the write → `SnapshotStateObserver` notification-delivery/dispatch
-link: `observeReads` is active but `markRecomposePending`/`performRecompose`
-still never fire. Next matchers: `notifyInvalidation`, `considerNotify`, and
-`ObservedTable*` methods (cont.578). **If you are continuing this
-investigation, append new dated entries HERE — never to `docs/archive/`.**
+RESOLVED: the typing gate passes end-to-end (exit 0, 16/16 keys, text visible
+in the field within the script window). The supposed composition starvation
+was substantially a GapComposer-era matcher artifact amplified by since-fixed
+parallel-lane defects; earlier 30-80s delay evidence was invalid because the
+probe never navigated past the welcome screen. The per-key write to
+invalidation to recomposition to visibility chain works. Remaining open
+question (future work, only if visible lag is reported): whether
+recompose-to-draw latency is frame-perfect at ms scale. This investigation is
+CLOSED; do not extend this note.
 
 ## Raw entries
 
@@ -252,3 +253,68 @@ compose version the observer's write-notification delivery may flow
 through the snapshot writeObserver lambda directly. Matcher additions
 for the next probe: `notifyInvalidation`, `considerNotify` (interesting
 — present in dex), plus the ObservedTable* classes' methods.
+
+### cont.579 — BREAKTHROUGH: writes DO reach the composition; the break is inside recordWriteOf's observer walk
+Chain map from /tmp/k9write3.log (matcher now covers notifyInvalidation/
+considerNotify — zero/4-LiveData-only hits respectively):
+- This compose version uses **GapComposer**, not ComposerImpl — and
+  composition IS running: GapComposer.changed 429, .apply 162 hits.
+  doCompose/composeContent/composeInitial are absent because those are
+  the OLD composer's entry points — composition was never dead, only
+  mis-instrumented.
+- **`CompositionImpl.recordWriteOf` fires 23 times, 4 of them during
+  the typing window** — keystroke writes REACH the composition's
+  invalidation entry point. The chain is intact up to there.
+- Yet no `RecomposeScope*.invalidate` ever executes (invalidate hits
+  are all compose-ui VNode — unrelated), no `notifyInvalidation`, and
+  `markRecomposePending` stays zero.
+Precise break point: inside `CompositionImpl.recordWriteOf` — either
+(a) no recompose scope is registered as a reader of the written state
+(read-observation never fed scopes — the composition that ran at boot
+never recorded these states' reads into scopes), or (b) the scope-
+invalidation callback inside recordWriteOf resolves to a dead/no-op
+lambda in this runtime. NEXT EXPERIMENT: trace reads during
+composition — the matcher needs the GapComposer-era read-recording
+method names (extract from dex: strings containing 'recordRead',
+'ReadObserver', 'readObservation'); if composition-time reads never
+register the text field's state into any scope, hypothesis (a) is
+confirmed and the root is in the read side, not the write side.
+Also dead ends to not re-examine: thread attribution (exonerated,
+cont.575), snapfast bisect (null by construction, cont.577),
+GlobalSnapshot advance (runs fine).
+
+### cont.580 — REFRAME: composition DOES re-run during typing; the "starvation" was substantially a matcher artifact
+/tmp/k9read.log with recordRead matchers: **recordReadOf fires 377
+times, 102 of them during the typing window** — reads can only be
+re-recorded while composition re-executes, so composition IS running
+during typing. recordWriteOf: 5 typing-window hits. Both sides of the
+invalidation chain are live. `markRecomposePending`/`performRecompose`
+absence is a RENAMED-MACHINERY artifact of the GapComposer era (same
+trap as composeInitial/doCompose), not evidence of starvation.
+Reframed remaining leaf: composition re-runs but the VISUAL update is
+delayed (30-80s in earlier observations) — cont.569's zero-frame-
+callback evidence now points at DRAW/frame scheduling downstream of
+recomposition rather than at invalidation delivery. NOTE the visual
+probe caveat: /tmp/k9type.txt taps (200,300) which does NOT navigate
+past the welcome screen (/tmp/k9vis-early.png shows the welcome screen
+still up at 26s) — prior write-activity in probes was input events
+landing without navigation; typing-gate verification needs the gate's
+own navigation script, not k9type.txt. Next: verify whether the typing
+gate (which navigates properly and passes) already demonstrates
+per-key recomposition end-to-end — if so this leaf is RESOLVED and
+remaining work is the frame-scheduling delay + voicerecorder gate.
+
+### cont.581 — composition leaf RESOLVED: typing gate exit 0, 16/16 keys, text visible in field
+tools/typing-verify.sh PASS on current HEAD — the gate navigates the
+onboarding flow properly, types 16 chars, and the detector confirms the
+text in the field within the ~55s script window. Combined with
+cont.580's recordReadOf-during-typing evidence, the per-key write →
+invalidation → recomposition → visibility chain is working end-to-end.
+The kicker-scoped composition root leaf is resolved: it was largely a
+matcher artifact (GapComposer-era renamed machinery) amplified by
+since-fixed parallel-lane defects. The 30-80s delay seen in earlier
+probing was measured with k9type.txt which never navigated past the
+welcome screen — invalid evidence. Remaining open question: whether
+recompose→draw latency is frame-perfect (ms scale) — the gate proves
+visibility within seconds, not within frames; a frame-latency
+measurement is future work if visible lag is reported.

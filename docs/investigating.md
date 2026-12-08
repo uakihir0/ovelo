@@ -44,29 +44,24 @@ This is a pointer map, not a full compatibility ledger. Keep it short and
 update it when a leaf closes.
 
 - **KeePassDX visual/probe chain**: vault creation/unlock/parse/navigation are
-  verified, entry geometry is fixed, row height is stable at 56px in the kp596
-  evidence series, the dark cross-activity overlay is fixed, and the kp201
-  long-probe freeze is fixed by the TLS-heal fallback. The data layer is fixed:
-  `setText` verifiably receives `u` end-to-end with a regression test in-tree.
-  The remaining top leaf is the entry field rows' VERTICAL GEOMETRY — rows are
-  height-collapsed and overlap rather than stack despite sane measure specs;
-  next decisive probe is FRAMEDBG comparing measured vs laid-out frames
-  (suspects: measure→layout frame-assignment gap or container
-  misclassification). Other open leaves: missing TextInputLayout box-outline
-  rendering, deterministic white-bar artifacts, and FAB activation failure with
-  hit-test versus click dispatch still unresolved; edit/save remains
-  unverified. The BC F2m spin item is closed for the vault path. Detailed
-  post-cleanup notes are in
+  verified, the overlay and kp201 TLS freeze are fixed, and the data layer is
+  fixed end-to-end (`setText` receives `u`, regression test in-tree). The
+  24px row-collapse root cause is CONFIRMED: programmatic
+  `RelativeLayout.LayoutParams.addRule` rules are never intercepted by the
+  host resolver (XML-attr-only rule reading); implementation plan is scoped in
+  the note. Remaining open leaves: missing TextInputLayout box-outline
+  rendering, deterministic white-bar artifacts, FAB activation failure with
+  hit-test versus click dispatch unresolved, and unverified edit/save. The BC
+  F2m spin item is closed for the vault path. Detailed post-cleanup notes are
+  in
   [`docs/investigations/2026-12-08-keepassdx-probe-state.md`](investigations/2026-12-08-keepassdx-probe-state.md).
-- **Compose/coroutine state progression**: several scheduler and dispatch root
-  causes are fixed, but Tasks.org/K-9-style composition and navigation flows can
-  still stall around suspension, recomposition, or state delivery. The active
-  recomposition leaf: state writes and write-notification machinery execute and
-  mutable snapshots apply, but the write → `SnapshotStateObserver`
-  notification-delivery link is missing — `observeReads` is active yet
-  `markRecomposePending`/`performRecompose` never fire. Evidence chain:
+- **Compose/coroutine state progression**: the kicker-scoped composition root
+  leaf is RESOLVED — the typing gate passes end-to-end and the write →
+  invalidation → recomposition → visibility chain works; the starvation
+  evidence was substantially a matcher artifact. Frame-perfect latency is
+  unmeasured future work. Other suspension/state-delivery leaves may remain
+  app-specific; do not treat one visual boot as proof either way. Evidence:
   [`docs/investigations/2026-12-08-compose-recomposition.md`](investigations/2026-12-08-compose-recomposition.md).
-  Do not treat one visual boot as proof either way.
 - **Voice Recorder/selection gates**: failures have been root-confirmed as
   boot-time composition/layout collapse variance in at least some runs. Retry
   before attributing a failure to an unrelated product-code change.
