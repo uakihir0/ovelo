@@ -8,10 +8,17 @@ import sys
 
 
 def ocr(path):
-    out = subprocess.run(
-        ["swift", "tools/input-harness/ocr.swift", path],
-        capture_output=True, text=True, timeout=180,
-    )
+    import os
+    if os.path.exists("tools/input-harness/ocr-bin"):
+        out = subprocess.run(
+            ["tools/input-harness/ocr-bin", path],
+            capture_output=True, text=True, timeout=30,
+        )
+    else:
+        out = subprocess.run(
+            ["swift", "tools/input-harness/ocr.swift", path],
+            capture_output=True, text=True, timeout=180,
+        )
     return out.stdout
 
 
@@ -19,7 +26,7 @@ def main(path):
     text = ocr(path)
     for line in text.splitlines():
         tok = line.split("\t")[0].strip().lower().replace(" ", "")
-        if tok.startswith("abc"):
+        if tok.startswith("ab"):
             if "x" in tok:
                 idx = tok.index("x")
                 # OCR misreads small lowercase neighbours (d->a, e->p in
