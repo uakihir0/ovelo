@@ -5629,3 +5629,11 @@ logical positions by the README conversion (measure-collapse divergence
 + chrome-scale uncertainty). RELIABLE WORKFLOW: run once with
 OVELO_TOUCHDBG=1 and an exploratory tap, read exact logical frames from
 the dump, tap those. Input verification of compose apps is unblocked.
+
+## cont.620 — compose TEXT INPUT verified end-to-end
+
+Full flow: tap Add event → tap Title field → type "Examen Final" → text
+appears in the field. Compose text input works. countaway's compose form
+bridges as classic views (EditText h1739/Button h1812 visible in
+hit-test). Save button sits at logical y685-733 — below the 640-tall
+visible content, needs scroll-first interaction (follow-up refinement).
