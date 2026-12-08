@@ -2443,7 +2443,31 @@ impl GuestUi {
         // not merely when a detached XML row is materialized. ViewRootImpl
         // then marks the whole connected subtree, including GONE/INVISIBLE
         // nodes (visibility is orthogonal to attachment).
-        if !info.visible {
+        // Visibility propagates down the tree — in Android a child of a
+        // GONE/INVISIBLE parent never draws regardless of its own flag
+        // (kp626: the invisible ToolbarSpecial's children composited as
+        // mid-screen artifacts over every subsequent screen).
+        let mut hidden = !info.visible;
+        if !hidden {
+            let mut anc = vm.dex_parent(h);
+            for _ in 0..64 {
+                if anc == 0 {
+                    break;
+                }
+                let next = vm.dex_parent(anc);
+                if let Some(ainfo) = vm.dex_view(anc) {
+                    if !ainfo.visible {
+                        hidden = true;
+                        break;
+                    }
+                }
+                if next == anc {
+                    break;
+                }
+                anc = next;
+            }
+        }
+        if hidden {
             if viewdbg() {
                 eprintln!("[viewdbg] skip-invisible {} h{h}", info.desc);
             }
