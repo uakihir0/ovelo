@@ -80,17 +80,11 @@ pub(crate) fn typeface_create_with_style(vm: &mut Vm, family: V, style: i32) -> 
     if old_style == style {
         return family;
     }
-    let old_weight = pseudo_get(vm, fh, P_TYPEFACE_WEIGHT).map(i32v).unwrap_or(400);
-    let weight = if style & 1 != 0 {
-        if old_style & 1 != 0 {
-            old_weight
-        } else {
-            (old_weight + 300).clamp(1, 1000)
-        }
-    } else {
-        old_weight
-    };
-    typeface_with_style_weight(vm, style, weight)
+    // Android derives a different style from the family's base weight,
+    // not from the exact weight of the input face. Ovelo models one
+    // normal-weight backing family, so a changed style starts at the
+    // nominal 400/700 weights even when the input was an exact 800 face.
+    typeface_with_style(vm, style)
 }
 
 fn flt32(v: V) -> f32 {
@@ -18246,7 +18240,9 @@ fn graphics_call(
                 Some(Some(typeface_with_style_weight(vm, style, weight)))
             } else {
                 let style = args.last().copied().map(i32v).unwrap_or(0);
-                let family = if name == "create" {
+                let family = if name == "create"
+                    && sig == "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;"
+                {
                     args.first().copied().unwrap_or(V::Ref(0))
                 } else {
                     V::Ref(0)
@@ -22079,6 +22075,51 @@ mod host_field_tests {
         assert!(matches!(derived, V::Ref(h) if h == base_h), "same style must reuse the family object");
         let weight = call(&mut vm, "Landroid/graphics/Typeface;", "getWeight", "()I", &[V::Ref(base_h)]);
         assert!(matches!(weight, Ok(Some(Some(V::I32(800))))), "weight survives same-style create");
+    }
+
+    #[test]
+    fn typeface_create_overloads_keep_string_and_style_semantics_distinct() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let family_name = crate::jdk::jstr(&mut vm, "sans-serif");
+        let created = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Ljava/lang/String;I)Landroid/graphics/Typeface;",
+            &[family_name, V::I32(0)],
+        )
+        .ok().flatten().flatten().expect("named typeface");
+        let V::Ref(named_h) = created else { panic!("named create ref") };
+        let V::Ref(name_h) = family_name else { panic!("name ref") };
+        assert_ne!(named_h, name_h, "string overload must mint a Typeface, not return its name");
+
+        let bold = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+            &[V::Ref(0), V::I32(1)],
+        )
+        .ok().flatten().flatten().expect("bold typeface");
+        let italic = call(
+            &mut vm,
+            "Landroid/graphics/Typeface;",
+            "create",
+            "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+            &[bold, V::I32(2)],
+        )
+        .ok().flatten().flatten().expect("italic typeface");
+        let weight = call(&mut vm, "Landroid/graphics/Typeface;", "getWeight", "()I", &[italic]);
+        assert!(matches!(weight, Ok(Some(Some(V::I32(400))))), "clearing bold derives from the normal family base weight");
     }
 
     unsafe fn libc_close(fd: i32) {
