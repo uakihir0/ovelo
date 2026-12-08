@@ -1321,3 +1321,24 @@ SpannableStringBuilder-fixed chain populates 'u' but rendering absent);
 (c) white vertical bar artifacts flanking the FABs. ALSO: kp700's
 NO_MEAS_MEMO probe never completing is explained — memo-off doubles+
 the cost; memo is fine.
+
+## cont.701 — field values positioned OFF-SCREEN: x=320 in a 312-wide container
+
+kp702 tree evidence: entry field rows lay out with correct frames, but
+the VALUE TextViews inside section rows are positioned off-screen right:
+frames (320,24,632,68) — x=320 == the RelativeLayout container's width,
+width 312 — rendered entirely outside the container, hence invisible in
+the capture (labels at x=4 correct). The title-row value in the header
+container is FINE (x=8 in a 312 container). All SectionView rows show
+the identical broken pattern — deterministic, rule-driven. Verb numbers
+verified correct vs AOSP (rel_rule_verb/rel_verb_attr match exactly).
+The bug is therefore in relative_positions()/measure horizontal
+resolution: a child with no horizontal anchor (or alignStart) should
+land at x=padding, not at container-width. Working theory: some rule
+resolution path treats the value view's width (312 == container width)
+as needing end-alignment, or a START_OF/align rule resolves against
+the wrong sibling axis. NEXT: dump the value view's actual lp rules —
+extend the tree dump to print lp_rel_rule verbs per child for
+RelativeLayout containers (cheap, permanent diagnostic value), then
+read the exact resolution path in relative_positions for whichever
+rule combination appears.
