@@ -937,3 +937,33 @@ optimization (large project), (b) reduce ConstraintLayout solver cost
 by host-implementing hot solver paths (large), (c) accept and pipeline
 verification. Given the debounce win, verification is now ~2x faster —
 proceed with correctness items using batched 900s probes.
+
+## cont.684 — EXDBG answer: TextFieldView methods run, but rows still collapsed/empty
+
+kp691 (EXDBG=TextFieldView batch probe, 900s): input script completed
+again (NestedEntry fired ~minute 6) confirming the debounce win is
+stable. KEY FINDINGS:
+1. TextFieldView methods DO execute in volume (226 hits): constructor
+   x6, buildViews x32, invalidate x26, setCopyButtonState x11,
+   changeProtectedValueParameters x10 — the field-view construction and
+   population chain RUNS. buildViews is where children are built and
+   laid out programmatically.
+2. TextFieldView has NO dex onMeasure override (zero hits for any
+   onMeasure in its class chain — EXDBG covers all methods whose desc
+   contains TextFieldView). The custom-onMeasure-never-runs theory is
+   DEAD. Row layout is governed by standard RelativeLayout measure +
+   the programmatic addRule fix (already shipped and proven live).
+3. DESPITE all this, the post-tap screen at minute 8 is the same empty
+   green frame as kp690 — while kp686 pre-debounce showed title+FABs.
+   OPEN QUESTION: does the clickview hit-test now land differently
+   (rows laid out differently post-addRule → tap hits a different row
+   or empty space), or is entry composition incomplete at minute 8?
+   NOTE clickview bypasses hit-testing (performClick on the matched
+   view) so layout shouldn't matter for the TAP itself — but WHICH row
+   matched "NestedEntry" could differ... it can't: text match is exact.
+   More plausible: entry composition takes longer than probe end —
+   buildViews x32 running means template inflation is STILL grinding
+   at minute 6-8 (30+ template fields). NEXT: extend post-tap budget
+   (1000s timeout), capture at minutes 8/9/10 to see if the entry
+   screen eventually materializes. If yes: verification budget is just
+   long; correctness items proceed with 1000s probes.
