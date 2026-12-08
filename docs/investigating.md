@@ -922,3 +922,18 @@ the entry-construction phase directly (sample during minutes 6-10) to
 see if time is inflation or measure-pass churn despite the debounce —
 if measure passes still dominate, the storming force-every-1s is too
 generous during construction.
+
+## cont.683 — entry-construction sample: pure interpretation volume, no storm
+
+kp690 minute-8 sample: invoke/step chain dominates identically to the
+unlock phase; catch_unwind appears in 30% of invoke chains (panicking
+machinery in the call path — mostly structural, not proven waste);
+worker threads carry much of the load. No measure-storm signature — the
+debounce is holding. CONCLUSION: entry construction cost is intrinsic
+interpretation volume (30 template fields × custom dex views ×
+ConstraintLayout solver). No further structural waste identified in
+this phase. The remaining honest speedup paths: (a) interpreter core
+optimization (large project), (b) reduce ConstraintLayout solver cost
+by host-implementing hot solver paths (large), (c) accept and pipeline
+verification. Given the debounce win, verification is now ~2x faster —
+proceed with correctness items using batched 900s probes.
