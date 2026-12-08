@@ -5477,3 +5477,10 @@ pre-merge state (chrome+empty feed). countaway renders byte-identical to
 pre-merge (85928) — NOT a global regression, fdroid-startup-specific.
 Suspect: debounce drops or indefinitely delays layout passes during
 fdroid's mutation-stormy startup. Parallel perf-arc repro data point.
+
+## cont.612 — batch7 verdicts final
+
+timerdroid partial (headers ok, empty-state text low-contrast);
+clipboardeditor working (dark editor fields+ counter); devinettes
+working; dadosd working. signboard/tananaev-calculator captures
+unreviewed in docs/app-screenshots/validation7-*.
