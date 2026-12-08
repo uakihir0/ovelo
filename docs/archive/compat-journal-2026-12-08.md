@@ -18025,3 +18025,34 @@ which would ALSO explain years of subtle misbehavior and would be a
 far bigger find than the vr layout issue. This check is the first
 thing next segment — everything else is downstream noise until the
 parser is validated.
+
+### cont.625 — TRACER ARTIFACT CONFIRMED by independent python re-parse: the dex contains NO method reference Lyl2;.onMeasure (python and rust parses AGREE: yl2 has only virtual method `i`, no constructor) — yet methdbg prints `yl2;.onMeasure recv=h2419` with the measure-spec constant as a1
+The kicker critique was correct: the identity-confusion branch
+(cont.621-623) is an artifact and is CLOSED. The mislabel mechanism:
+methdbg lives in the invoke path which includes HOST-DRIVEN synthetic
+virtual calls — when the host measure driver invokes onMeasure BY NAME
+on an object it believes is a view, the synthesized midx resolves the
+owner as the receiver's own class, printing a method reference that
+does not exist in the dex. What this ESTABLISHES positively: (1) the
+host genuinely treats h2419 (a yl2 instance) as a view in the measure
+tree — the object IS in the view hierarchy regardless of labeling;
+(2) so the question reverts to how a yl2 instance entered the view
+tree — the addView lines may be genuine dex invokes or the same
+artifact class, undetermined; (3) the yl2=compose-data-class reading
+is now parse-confirmed (both parsers agree on structure; the `.i`
+disassembly content showed compose FocusRequesterElement internals).
+OPEN decisive question: is dbg_class_of attribution correct for these
+handles — if h2419 is actually a host-materialized VIEW mis-attributed
+to a dex class, the whole mystery dissolves into a labeling bug in
+dbg_class_of with zero behavioral consequence, and the real vr defect
+is elsewhere entirely (back to plain measure/layout of genuinely
+classic views). Verify dbg_class_of's handling of Host vs Instance
+objects FIRST next segment before any further hypothesis work. ALSO:
+the negative results in this investigation that depended on methdbg
+absence/presence evidence may need re-examination if the tracer
+mislabels — though presence/absence of lines is unaffected by owner
+mislabeling (the filter matches method NAME which comes from the same
+possibly-wrong decode — names could be wrong too). LESSON (sixth
+methodology trap): tracer evidence can be internally consistent yet
+systematically wrong when the decoding layer is broken — validate the
+decoder against ground truth before building hypothesis chains on it.
