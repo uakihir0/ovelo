@@ -10592,6 +10592,8 @@ impl Vm {
                         || n == "measure-3p2s80s"
                         || n == "performRecompose"
                         || n == "applyChanges"
+                        || n == "recordReadOf"
+                        || n == "recordRead"
                         || n == "notifyInvalidation"
                         || n == "considerNotify"
                         || n == "markRecomposePending"

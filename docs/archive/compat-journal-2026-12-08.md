@@ -16479,3 +16479,24 @@ confirmed and the root is in the read side, not the write side.
 Also dead ends to not re-examine: thread attribution (exonerated,
 cont.575), snapfast bisect (null by construction, cont.577),
 GlobalSnapshot advance (runs fine).
+
+### cont.580 — REFRAME: composition DOES re-run during typing; the "starvation" was substantially a matcher artifact
+/tmp/k9read.log with recordRead matchers: **recordReadOf fires 377
+times, 102 of them during the typing window** — reads can only be
+re-recorded while composition re-executes, so composition IS running
+during typing. recordWriteOf: 5 typing-window hits. Both sides of the
+invalidation chain are live. `markRecomposePending`/`performRecompose`
+absence is a RENAMED-MACHINERY artifact of the GapComposer era (same
+trap as composeInitial/doCompose), not evidence of starvation.
+Reframed remaining leaf: composition re-runs but the VISUAL update is
+delayed (30-80s in earlier observations) — cont.569's zero-frame-
+callback evidence now points at DRAW/frame scheduling downstream of
+recomposition rather than at invalidation delivery. NOTE the visual
+probe caveat: /tmp/k9type.txt taps (200,300) which does NOT navigate
+past the welcome screen (/tmp/k9vis-early.png shows the welcome screen
+still up at 26s) — prior write-activity in probes was input events
+landing without navigation; typing-gate verification needs the gate's
+own navigation script, not k9type.txt. Next: verify whether the typing
+gate (which navigates properly and passes) already demonstrates
+per-key recomposition end-to-end — if so this leaf is RESOLVED and
+remaining work is the frame-scheduling delay + voicerecorder gate.
