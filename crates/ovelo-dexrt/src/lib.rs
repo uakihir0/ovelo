@@ -9473,18 +9473,52 @@ impl Vm {
                 .split(',')
                 .any(|one| !one.is_empty() && eff.contains(one))
             {
+                let tfv = |v: &V| -> String {
+                    // TextFieldValue args decode their long fields inline —
+                    // the selection is a packed TextRange (two i32s in one
+                    // i64); printing it at both the write and the read side
+                    // discriminates snapshot-chain fall-through from
+                    // value-class corruption (cont.754).
+                    if let V::Ref(h) = v {
+                        if *h != 0 && self.dbg_class_of(*h).contains("TextFieldValue") {
+                            if let Some(Obj::Instance { fields, .. }) = self.heap.get(*h) {
+                                let mut longs: Vec<i64> = fields
+                                    .values()
+                                    .filter_map(|fv| match fv {
+                                        V::I64(x) => Some(*x),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                longs.sort();
+                                let decoded: Vec<String> = longs
+                                    .iter()
+                                    .map(|x| {
+                                        let lo = *x as i32;
+                                        let hi = (*x >> 32) as i32;
+                                        format!("{x:#x}=({lo},{hi})")
+                                    })
+                                    .collect();
+                                return format!(
+                                    "h{h}:TextFieldValue[{}]",
+                                    decoded.join(",")
+                                );
+                            }
+                        }
+                    }
+                    match v {
+                        V::Ref(h) if *h != 0 => format!("h{h}:{}", self.dbg_class_of(*h)),
+                        other => format!("{other:?}"),
+                    }
+                };
                 let recv = match args.first() {
-                    Some(V::Ref(h)) if *h != 0 => format!("h{h}:{}", self.dbg_class_of(*h)),
-                    other => format!("{other:?}"),
+                    Some(v) => tfv(v),
+                    None => "-".to_string(),
                 };
                 let av = args
                     .iter()
                     .skip(1)
                     .take(3)
-                    .map(|v| match v {
-                        V::Ref(h) if *h != 0 => format!("h{h}:{}", self.dbg_class_of(*h)),
-                        other => format!("{other:?}"),
-                    })
+                    .map(|v| tfv(v))
                     .collect::<Vec<_>>()
                     .join(",");
                 eprintln!("[exec>] {eff} recv={recv} args={av}");
