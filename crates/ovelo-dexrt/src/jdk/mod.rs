@@ -6558,4 +6558,16 @@ mod tests {
         };
         assert_eq!(got, class_obj(&mut vm, "Ltest/Anno;".into()));
     }
+
+    #[test]
+    fn flt_bits_reinterprets_int_bits_as_float() {
+        // 1.0f raw bits arrive as V::I32 through const/high16 + aput
+        // (dalvik registers are untyped) — must read as 1.0, not 1e9.
+        assert_eq!(flt_bits(V::I32(1065353216)), 1.0f32);
+        assert_eq!(flt_bits(V::I32(0x3F000000)), 0.5f32);
+        // genuinely float-typed values pass through unchanged
+        assert_eq!(flt_bits(V::F32(2.5)), 2.5f32);
+        // hue 360.0f bits — the HSVToColor regression witness
+        assert_eq!(flt_bits(V::I32(0x43B40000)), 360.0f32);
+    }
 }
