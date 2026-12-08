@@ -2315,3 +2315,15 @@ different view. Focus-acquisition-by-tap is the leaf to excavate next,
 not key delivery itself. Note: macOS-level delivery requires the window
 be key — frontmost activation matters in the harness (cliclick clicks
 land regardless, keystrokes do not).
+
+## cont.764 — ethicnotes: rich render, note-card taps inert (cont.761 contrast extension)
+
+org.jpi59.ethicnotes renders near-perfectly (persisted notes in cards,
+search, FAB) but tapping a note card does NOT open the detail view under
+the real-click harness. The card is large and visually well-positioned,
+so a frame/visual mismatch is unlikely here — unlike alarmklock/gmdice.
+If ethicnotes is compose-based (probable: material3 look) this is the
+compose hit-acceptance path, consistent with the parallel-owned leaf;
+if it is classic views it weakens the measure-mismatch theory of
+cont.761. Either way a useful contrast case: large correctly-positioned
+tap target, inert.
