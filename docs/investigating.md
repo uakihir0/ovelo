@@ -4989,3 +4989,375 @@ invalidation leaf, kotlin-reflect NPE loop ~29/sec burning ~17% CPU in
 fmt::write); solyto compose text input unverified (tap coordinates didn't
 land text — coordinate calibration needed, or input leaf); game2048
 KorGE ES1 squashed rendering (deeper fixed-pipeline issue, GL arc).
+cont.628 — kp599 partial extraction (probe died early — probable kp201 segv recurrence): useful signals nonetheless — onclick invoke result=ok fires repeatedly (click dispatch fundamentally works including in entry state); popup_dismiss lines show the dismissal machinery now fires correctly (parent=true in-roots=true detached — clean teardown). kp600 relaunched for the FAB hit question. EXTRACTION PLAN for kp600: grep lines near the FAB tap timestamp (cumulative ~273s — the LAST tap in script4) — look for the hit-chain dump (`anc` lines) following it and whether onclick invoke fires for the FAB node; if the tap hits NestedScrollView instead of the FAB, the FAB host rect diverges from its visual position (mirror-geometry corruption family). DELETE log after extraction.
+
+cont.629 — probe instability recurring: kp599/kp600 both died early (kp600 shows 'callback onResume crashed: NullPointerException' — a dex NPE in a resume path killing the run before the FAB tap timestamp). This is the kp201-family probe-blocker again — per kicker guidance route around rather than wait: kp601 relaunched (cold-boot flakiness means retries sometimes pass); if it dies again, defer the FAB hit question with these notes and rotate to kicker items 4/5/7/8 which don't need long probes. ALTERNATIVE lighter probe for the FAB question: input script with ONLY the entry-state section (skip the unlock chain by starting timing earlier — the crash happens in the group/entry transition window, so trimming the script may dodge it).
+
+cont.630 — kicker checklist reconciliation (item 4 is DONE — do not re-work):
+
+1. measure collapse — DONE (exactness injection + regression + evidence, cont.597).
+2. title double-draw + panel persistence — substantially done (in-tree skip cont.612); per-activity screenshots partial.
+3. dismiss chain — machinery verified firing (cont.628 popup_dismiss parent=true in-roots=true detached); async 12/12 regression test still owed.
+4. BC F2m modMultiply spin — **DONE since cont.405**: BouncyCastleProvider dex constructor is skipped unconditionally; decrypt completes deterministically (kp343 verified). The kicker item as written (reproducer/assert curve params/fix decode) targets the general-case arithmetic correctness — cont.404 records that the CONCURRENT session owns op-semantics correctness (ECConstants.ONE note, compareTo fix). Do not re-implement; if revisiting, coordinate. The real residual of this family became the constraintlayout solver starvation (cont.406) which item 1's fix addresses.
+5. TIL/CollapsingToolbarLayout vertical + unlock collapse — unlock-chain collapse still open (cont.618-621): exactness reaches the chain but cyclic re-measures 304→EXACTLY/100→EXACTLY/12 collapse it.
+6. end-to-end kp239/kp248 — evidence committed (kp596 series; kp569 edit-flow); row height 56px verified stable; edit/save flow blocked on FAB hit-test question — kp601 probe in flight.
+7. vault confirmations — decrypt+parse verified deterministic for nested1 (kp343+); 7-entry flat vault confirm still owed; kp201 segv deferred.
+8. backlog — compat.md KeePassDX updated; stub census/jumpToCurrentState/crossword/Tuner untouched.
+
+cont.631 — kp201 segv recurrence confirmed as deterministic probe-blocker in the unlock window:
+
+kp601 tail: `[tls] guest pthread start entry=0x16d7d0328` then `[mach-exc] type=1 code=(0x1,0x31) pc=0x0` — a NEW guest pthread starts and almost immediately jumps to null (fault pc=0). entry itself was non-null, so the null call happens inside the freshly started thread's early frames — either the guest TCB/stack-guard read corrupts control flow or the thread's start arguments are wrong. THREE strikes in a row (kp599/600/601) in the unlock-transition window — this is no longer flaky, it is deterministic-ish and blocks ALL long input-script probes (edit/save verification, unlock-collapse investigation, vault confirmations).
+
+DEFERRED per kicker guidance — what's needed to fix: disassemble the guest thread start path, or instrument tramp() to validate entry/arg before transmuting, or catch the exact .so+pc of the null call (the segv dump's register columns may contain it — col2=0x31 looks like a small constant, possibly a corrupted immediate). ROUTE-AROUND options: (a) split probes into per-phase scripts that end before the crash window and resume state via fresh boot (loses continuity but each phase verifiable); (b) investigate whether the crashing thread is a kotlinx worker or BC-related — if it's a worker the coroutine machinery may be spawning threads the VM doesn't need (host-side stub of the offending pthread create could be a correct-or-benign bypass).
+
+NEXT-WINDOW PRIORITY ORDER: (1) this segv — it gates items 5/6/7 verification; (2) then unlock-collapse residue; (3) then async 12/12 dismiss test (item 3) which needs no probe; (4) backlog item 8 pieces that are pure code (stub census, jumpToCurrentState, compat.md dedupe).
+
+cont.632 — segv line format decoded (native.rs:1598): register order is pc, si(fault addr), sp, x0, x8, x20, x30(lr), insn, inlib + zone tag. Reinterpreting kp601's tail with this: pc=0x16d7d162c (NOT null — the mach-exc pc=0 was misleading), fault addr si=0x31 — classic null+0x31 field/method dereference, NOT a jump-to-null. So the crash is a guest null-object field access, far more tractable than a corrupt-control-flow theory. NEXT PROBE: capture the FULL untruncated [segv] line (no cut -c) — x30(lr) gives the caller site and insn the exact faulting instruction; inlib tells whether pc is inside a guest .so. Also: `otool`/guest .so maps may let us symbolize pc offline. Cheap additional instrument: log the faulting thread id in the segv line to correlate with the [tls] pthread-start lines.
+
+cont.633 — kp201 SEGV ROOT CAUSE REGION NAILED (kp602 instrumented probe):
+
+Faulting thread tid=0xb323f=733759 EXACTLY matches a [tls]-logged tramp'd guest pthread — the thread DID pass through sh_pthread_create's tramp (TCB was set). Crash is in libargon2.so fill_segment prologue at +0x562c: `mrs x22,TPIDR_EL0; ldr x8,[x22,#0x28]` — the stack-guard canary read — with effective fault addr si=0x2a → x22=TPIDR=**2**. Backtrace: entry(+0x4328, base 0x16b3d0000=libargon2) → fill_segment loop region (+0x5ff4) → faulting prologue (+0x562c). So: TPIDR was correctly set to the guest TCB in tramp, then got CLOBBERED to a small integer (2) within microseconds, before/inside the argon2 worker's first canary read.
+
+TLS_TRACE tail in the same dump (order [0..11] per native.rs:507): values ≈ 9, 0xb3201, **1**, 0, 0xb3201, **1**, 0, 0, 0xbe5794000, 1, 0xbe65d4000, 0 — [2] entry-old=**1** and [5]=**1**: small-integer TPIDR values appear systematically, and [8]≠[10] (window tcb 0xbe5794000 vs tramp tcb 0xbe65d4000 — different threads or re-alloc). Existing code already knows about clobbering (native.rs:567 '<4KiB must not be saved'). OPEN QUESTION: what writes small integers (1/2) into TPIDR_EL0? Candidates: (a) guest bionic libc internals writing thread ids/flags where a pointer is expected — but the shim bypasses bionic pthread setup; (b) ovelo's OWN green-thread/coroutine context switch treating TPIDR as a scratch or saving/restoring the WRONG register (prime suspect — small ints look like enum/boolean values 1/2); (c) the JIT thunk swap writing the wrong slot. NEXT: grep every `msr tpidr` writer site and audit what value each writes (there are few); check the coroutine worker context-switch asm save/restore register list for an off-by-one that drops a small int into TPIDR's slot. Argon2 fill_segment just happens to be the first canary-protected frame entered after the clobber — the clobbering writer is the bug, not argon2. ALSO note faulting function entered MULTIPLE times concurrently (3 worker tids in a row) — race in the writer is consistent.
+
+cont.634 — TPIDR small-int writer candidates (cont.633 follow-up):
+
+STRIKING CORRELATION: tls_site_id values are jni_call=1, call_native=2 — and the clobbered TPIDR values observed are exactly 1 and 2. A register/slot off-by-one somewhere could be landing a site-id-sized small int into TPIDR. No green-thread asm context switch exists (cooperative in-thread), so suspects narrow to the TLS machinery itself:
+- msr writers: native.rs:572/607/713/720 (explicit tcb/old — look correct), 963/973 (hand-assembled thunk: msr tpidr,x16 / msr tpidr,x29 — if x16/x29 don't hold what's expected at that point, arbitrary garbage goes in — audit the thunk's register setup), 1276 (segv-heal writes `restore` — guarded only for 0, NOT for <0x1000 — a smashed small-int `restore` REINSTALLS the clobber), 1336 (segv-skipcall writes tcb — fine).
+- RESUME-PATH THEORY: first minor fault → segv-heal/skipcall patches mc and resumes → resume writes wrong small TPIDR either directly (1276 with bad restore) or via mc register context. The canary fault in argon2 would then be a SECOND-ORDER fault — the original sin happened earlier. Check: do earlier [segv-heal]/[segv-skipcall] lines appear before the fatal [segv] in probe logs? If yes, the heal input values are the crime scene.
+- tramp (713) saves host TPIDR to SLOT_HOST_TPIDR WITHOUT the <0x1000 guard that with_guest_tls_at (567) has — if a thread enters tramp with already-clobbered TPIDR, the garbage propagates into the slot and every later env-thunk swap reinstalls it. Cheap hardening regardless of root cause: apply the same >=0x1000 guard in tramp.
+NEXT CONCRETE STEPS: (1) probe capturing whether [segv-heal]/[segv-skipcall] precede the fatal fault; (2) audit thunk asm at 963 register setup; (3) add >=0x1000 guard in tramp (hardening, correct regardless); (4) consider logging TPIDR value at fill-segment-relevant checkpoints via OVELO_TLSSTEP.
+
+cont.635 — thunk asm audit (native.rs:920-990, the JNI import thunk):
+
+Mechanism: insn25-26 fetch TCB via TPIDRRO_EL0+tsd; insn31-32 load SLOT_HOST_TPIDR (0x7ff8) and swap TPIDR to host for the import call; insn41 `msr tpidr_el0, x29` restores guest TCB after — correct ONLY IF x29 survives the host call (callee-saved per ABI — but ovelo's own host shims or a misbehaving host import could clobber it) AND the insn25-26 TCB fetch was right. kp602 trace tail raw decode: tp=3 tid=0xb323f(=faulting thread!) win=9 then values 0xb3201, 1, 0, 0xb3201, 1, 0 — the LAST TLS window entry was on the faulting thread with entry-old TPIDR=**1** — i.e. TPIDR was ALREADY clobbered to 1 before that window even started, then the argon2 thread started (tramp) and crashed with TPIDR=2. So clobbering is chronic/systemic, values small ints 1/2 — possibly these AREN'T site ids but actual values written by the mystery writer. CANDIDATES REMAINING: (a) segv-heal line 1276 reinstalling a bad small `restore` (no <0x1000 guard — FIX THIS regardless: add the guard); (b) a host import clobbering x29 making insn41 write garbage — but garbage wouldn't be small ints; (c) most compelling NEW theory: `restore` in segv-heal is the mc-register value being healed — if the original smash wrote small ints into multiple registers, heal rewrites them into TPIDR. The original smash source is still unidentified — but the FIRST segv in each run is the crime scene: probe must capture the FIRST [segv] line of the run, not the fatal last one. ACTION ITEMS: (1) add >=0x1000 guard to segv-heal 1276 write; (2) capture full log of first-segv-to-fatal-segv sequence; (3) grep probe logs for [segv-heal]/[segv-skipcall] frequency — if chronic, the smash-and-heal loop is the system's normal state and argon2 is just unlucky timing.
+
+cont.636 — THE MECHANISM IS FULLY DECODED (kp603 + native.rs audit + disassembly):
+
+1. THE PROBES DON'T CRASH-EXIT — THEY FREEZE: the segv handler prints then thread_suspend()s the faulting thread; the KDF never completes; the cooperative VM starves; timeout(340s) reaps the process. Explains all "early death" signatures.
+2. ROOT CAUSE CONFIRMED BY DESIGN COMMENTS: Darwin rewrites TPIDR_EL0 at kernel boundaries (native.rs:312 comment 'unlike TPIDR_EL0 ... instead of trusting TPIDR_EL0 to survive a kernel boundary'). Guest .so code compiled for bionic expects TPIDR stable — argon2's fill_segment prologue does `mrs x22,TPIDR; ldr x8,[x22,#0x28]` canary read 2 instructions apart — ANY kernel boundary in between (syscall, signal, even the thread's own startup) leaves garbage small ints (observed 1/2/8). Disassembly proves NO guest code between tramp's msr and the fault can write TPIDR — the clobber is Darwin's, not ovelo's. The tramp sets TPIDR correctly but the first kernel boundary on that thread smashes it before fill_segment runs.
+3. THE HEAL SHOULD FIRE BUT DOESN'T: heal_tls_fault (native.rs:1113) checks all pass for this fault — ldr encoding ✓, si==base+imm ✓, the backward scan finds `mrs x22,TPIDR` at i=2 (encoding d53bd056 matches want_mrs) → proven → restore=real TCB, patches mc x22 + writes TPIDR + retries. Yet kp603 shows the FATAL unhealed dump — so either heal_tls_fault is never called for this fault (dispatch routing — CHECK the call site: maybe x18-carrier or sig90 routing skips it) or an early check fails (is_ldr_str on insn — verify insn was read correctly from PC; the scan's `code_mapped` page check may fail if the .so text is mapped in a way code_mapped doesn't know — PRIME SUSPECT: the backward scan at i=1,2 stays in-page so fine — more likely the call site gating).
+NEXT WINDOW — CONCRETE: (1) read the segv dispatch chain (where heal_tls_fault is called, what sig90 means) and find why this fault doesn't route there; (2) if routing is fine, add a TEMP debug print inside heal_tls_fault's early returns to identify which check fails; (3) once healing works the argon2 canary fault becomes a one-time patch-and-continue per thread — cheap and correct — and the entire kp201 probe-blocker family unblocks (unlock-collapse, edit/save, vault confirms all need long probes). ALSO NOTE: 54+ pthread spawns per run — likely respawn storm from frozen KDF attempts — will subside once heals work.
+
+cont.637 — heal dispatch analysis: the silent-heal hypothesis.
+
+Routing (native.rs:~1495-1530): storm-cap check (hits>256 → suspend, prints [segv-storm] — ABSENT in kp603) → heal_tls_fault → heal_dead_thunk_call → fatal dump. KEY INSIGHT: successful heals print NOTHING — the 54 pthread spawns with a single fatal line suggest most canary faults DO heal silently, and the fatal one is the exception. ALSO crucial: .so text is PATCHED AT LOAD — `mrs xN,TPIDR` becomes `mov xN,x18` (x18 = TLS carrier) — so the file disassembly differs from memory; the heal scans for BOTH forms. The fatal case is therefore plausibly: the mov-x18 form where x18 ITSELF was clobbered/unset (x18 is not a normal callee-saved participant on Darwin — reserved) — the x18_heal path exists but may have a hole. ALTERNATIVE hole: heal success requires `restore != 0` — for the x18/mov form restore comes from the guest branch... AND the new >=0x1000 guards I added in kp603's build could theoretically interfere IF the real TCB or host value were small — impossible for real pointers, so guards are safe (but kp603 still froze — guards didn't help because the smash is Darwin's boundary rewrite, not propagation — CONFIRMED theory shift).
+NEXT WINDOW CONCRETE: (1) TEMP-instrument heal_tls_fault: print which early-return fires for the fatal case (is_ldr_str / si-mismatch / scan-fail / restore==0) — one probe answers definitively; (2) check whether x18 is being preserved across the tramp→entry path — if Darwin clobbers x18 at boundaries too, the entire x18-carrier design needs the same heal-on-first-use treatment; (3) alternative systemic fix worth considering: since the canary value at [TCB+0x28] is read but the check epilogue compares it — if the guest TCB doesn't even initialize the stack-guard slot 0x28 with a proper canary, benign faults may cascade — audit guest_tcb initialization of the 0x28 slot.
+
+cont.638 — BREAKTHROUGH VERIFIED: kp201 freeze fixed end-to-end (kp605/kp606).
+
+The TLS heal fallback fix (restore=tcb when slot lookup empty) unblocked everything: kp606 log shows GroupActivity+EntryActivity started, database decrypted AND SAVED multiple times, 112+ pthread spawns completing — no freeze. Evidence screenshots committed: kp606-t300.png group view renders CORRECTLY (Root breadcrumb, Sub row properly sized at correct height, FAB + bottom-right correct size/position, lock bottom-left — measure fixes holding); kp606-t350.png entry screen with NestedEntry title + edit pencil FAB correct. REMAINING VISUAL LEAVES in entry: form fields mostly invisible (two small icons mid-screen, no visible text fields/boxes) + the white vertical bars artifact (x~78-102/253-278 bottom) persist — same leaves as cont.615/627, NOW UNBLOCKED for investigation since long probes work again. NEXT-WINDOW PRIORITIES: (1) entry-form field rendering — the top remaining visual leaf, probes now viable; (2) edit/save end-to-end verification (kpscript4 taps edit at end — log shows saves but EDITED string grep empty — unverified whether edit mode engaged); (3) unlock-collapse residue; (4) then kicker backlog. The healdbg instrumentation prints remain in-tree (harmless, fire only on healer-failure paths).
+
+cont.639 — kp607 launched: edit-flow probe with kpscript3 (the edit-flow script: unlock→Sub→NestedEntry→FAB tap→type EDITED→back×2) + caploop captures. PURPOSE: verify whether edit mode engages post-unfreeze (Database file saved lines appeared in kp605/606 but EDITED string never verified) — extraction: grep EDITED + check whether save follows the edit tap; t300/t350 captures show whether fields carry text. DELETE log after extraction — VIEWDBG-size growth risk even without the flag.
+
+cont.640 — DECISIVE vault-content check: nested1.kdbx NestedEntry HAS data — username='u', password='p' (pykeepass offline parse). The empty entry-form fields are therefore a genuine RENDERING bug, not missing data. This is now the top leaf: fields exist at correct geometry (216px confirmed) but their text content never reaches the screen. Prime suspects: (a) EditText text materialization path — the dex field holding text never read by host render; (b) text color == background (both whitish) — check the text paint color; (c) the fields' TextView/EditText spans measure to zero height so text clips. Cheap first probe: MEASDBG+VIEWDBG capture of the entry state filtering EditText nodes — check whether the host widget receives the string 'u'/'p' at all (bisects data-vs-render in one shot).
+
+cont.641 — field-rendering leaf BISECTED (kp609 TEXTDBG — note: a textdbg already existed in-tree, mine was redundant but harmless):
+
+FACTS: (1) setText pipeline fundamentally works — unlock password typing shows progressive "t"→"test123" on TextInputEditText. (2) In the ENTRY state, the username 'u' and password 'p' are NEVER setTexted — no such values anywhere in the log. (3) 27 EMPTY-string setTexts — the field views ARE created and DO receive setText calls — with empty strings. (4) A hex UUID "F611CF5CF0B011F1B78CE608DE49386F" is setTexted somewhere visible-ish — smells like wrong-value-in-wrong-field binding confusion. (5) "Modifiable" 24× — template/edit-mode machinery active.
+OFFLINE XML FACTS: nested1.kdbx NestedEntry: Title plaintext 'NestedEntry' (displays correctly), UserName PLAINTEXT 'u' (never displays), Password Protected=True 'p'.
+CONCLUSION: leaf is UPSTREAM of rendering — values arrive at the binding EMPTY. Not a protected-stream cipher issue (username is plaintext!). Suspects in order: (a) KDBX XML parse — the Value elements for non-title fields misread (encoding/binary-flag/text extraction) — but title parses, and all String elements share structure — suspicious; (b) KeePassDX internal — entry fields loaded into a ProtectedString/Fields model where the binding reads them via a transformation that yields empty (e.g. the value is stored but `toString()` on the wrong object yields ""); (c) the 27-empties pattern suggests the field views bind BEFORE values are set and the real setText never comes — a second-pass update lost in the StateFlow/observer chain (same family as the coroutine leaves fixed earlier).
+NEXT WINDOW: EXDBG probe scoped to the entry-fields population path — com.kunzisoft.keepass database Field/EntryField classes — check whether the parsed entry model carries 'u'. If the model has it, the leaf is binding/observer; if not, the leaf is XML parse.
+
+cont.642 — FIELD VALUES CONFIRMED ARRIVING AT THE VIEW LAYER (kp611 arg-traced probe — decisive bisect):
+
+populateEntryFieldView arguments (EXEXIT string tracing): FIELD_USERNAME_TAG → String#43770="u" — THE USERNAME IS CORRECTLY PARSED, MODELED, BOUND, AND DELIVERED TO THE VIEW POPULATION. NestedEntry title likewise correct; URL/Notes correctly empty. Password comes as [C char-array (protected handling) — note the SECOND overload populateEntryFieldView(...,[CZ)V fires nested inside the String variant (the String variant delegates to the char-array one).
+CONCLUSION: the data chain is 100% intact end-to-end. The leaf is INSIDE the view layer between populateEntryFieldView and the host-visible widget's setText: values enter the template view but never reach the host-intercepted setText. Prime suspects: (a) the char-array path — the [C variant converts chars and assigns via a NON-intercepted path — check what widget method the [C overload calls — if it's setText(CharSequence) on a child TextView it SHOULD hit the intercept — since it doesn't, suspect it uses `getText().replace()`/`Editable` manipulation or direct field writes on the dex EditText that bypass setText entirely; (b) the custom TemplateView children are inflated as pure-dex objects whose host widget never materializes (non-GuestView receiver comment in the setText handler — 'Dex-inflated (non-GuestView) receiver' path returns early WITHOUT a host widget!). (b) IS HIGHLY CONSISTENT with everything: fields populate fine in dexland but no host widget exists to draw them. NEXT: check whether the entry-field child views have host widgets — probe: VIEWDBG or the posdbg materialize trace filtered to the entry state; look for 'not_text'/repair-path errors or missing-materialization for TextInputEditText children of TemplateView.
+
+cont.643 — materialize path orientation for next window: make_dex_view (guest.rs:546) DOES handle EditText/TextView descendants correctly (ancestry via extends_named, text-capable repair). So host widget CREATION is not the suspect by class-recognition — the question is whether the template field views' dex handles ever enter the materialized tree at all. The tree walk starts at the content root and follows dex children — if TemplateView (custom view class) inflates its children through a path that doesn't register them as dex children (e.g. children added to a dex ViewGroup that itself isn't attached in the recorded tree, or addView calls on framework classes that bypass the host-tracked child list), the whole subtree is invisible to materialization — consistent with EVERYTHING: values set fine in dexland, empty screens, yet geometry measurements existed (the fields measured at 216px in cont.613 — hmm — TENSION: if they measured, they were in SOME tree — unless measure ran on a detached dex-local tree). NEXT PROBE: pick a TextInputEditText handle from a textdbg line (e.g. h21033 empty-set in kp609), then in the same log check whether that handle appears in any materialize/posdbg output — one log, decisive answer. Instrument needed: print materialized handles in POSDBG or a new MATDBG listing each dex handle as it materializes.
+
+cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-reference — decisive): entry EditTexts ARE materialized (handles from textdbg appear in mtrldbg) — materialization/render exonerated. But in the entry state NO setText with real values ever fires (only empty strings), while populateEntryFieldView verifiably receives "u" and completes ok. THE VALUE IS LOST INSIDE THE DEX-SIDE POPULATION LOGIC — between the method body and the child widget setText. This is a dex execution/semantics leaf, not rendering. NEXT: read KeePassDX source (github.com/Kunzisoft/KeePassDX — TemplateAbstractView.populateEntryFieldView) to enumerate exactly what the method does — then trace which internal step silently fails in ovelo (prime suspects after string delivery: the char-array conversion for protected fields, reflection/type-boundary in the template attribute mapping, or a silent exception swallowed by a dex-level try/catch inside the library code).
+
+cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
+
+cont.647 — append-mutation fix VERIFIED at data layer (kp614): `setText h58396 AppCompatTextView = "u"` — the username now reaches the widget model end-to-end. Regression test in-tree (329/329). BUT the t350 visual is UNCHANGED — fields still invisible with two tiny icons mid-screen (key icon x~85 y~353, clock x~268 y~353 — these look like collapsed field-row icons). CONCLUSION: data layer fixed; the remaining leaf is the fields' VERTICAL GEOMETRY — the field rows are height-collapsed to near-zero strips (consistent with the longstanding measure-collapse family in the entry form — cyclic re-measure). The row icons render at tiny size because the rows crush. NEXT WINDOW: measure the entry field rows — a FRAMEDBG/MEASDBG probe of the entry state filtering the field row classes (EntryFieldView/TextFieldView/TemplateView descendants) — compare measured vs layout heights; prime suspect remains the cyclic re-measure EXACTLY/100→EXACTLY/12 collapse documented at cont.618-621 but now for HEIGHT in the entry scroll content. The white vertical bars artifact (x~78-102/253-278 bottom) also still unexplained — possibly related crushed-row rendering. kp614 captures committed to docs/evidence.
+
+cont.648 — kp615 partial measure extraction (log deleted after partial pass — do not repeat that mistake, extract RESULTS not just specs next time): entry-state field area measure SPECS look sane — width EXACTLY/332, heights AT_MOST/171-194, one row EXACTLY/70 — no catastrophic UNSPEC/0 or EXACTLY/12 in the input specs. So the height collapse is NOT in the offered specs — either the views resolve small despite generous offers (wrap-content resolution reading zero text height — e.g. font metrics zero in host TextView measure for these instances), or layout assigns different frames than measure results. NEXT PROBE must extract measured RESULTS (the value written to P_MEAS_H) not just spec inputs — grep the pseudo_set or result side of measdbg output. Also worth checking: host TextView.measure implementation — does a TextView with empty string measure to zero height even at 16pt font (missing font ascent/descent floor)? The rows have tiny icons visible — icons measure independently — consistent with text-bearing rows collapsing when text measure yields zero height.
+
+cont.649 — host TextView measure audit (widget.rs:495): text height comes from ovelo_ui::layout's ascent+descent — for EMPTY strings height may be zero with no floor. But the real suspect structural gap: cont.491 documented the ROWS measure→layout gap family — adapter/list rows measure correctly but layout never assigns frames. The entry form is NOT adapter-based though — it's a static template container. NEXT WINDOW concrete steps: (1) probe FRAMEDBG in entry state and compare measured vs laid-out frames for the field row handles — one grep; (2) if layout frames are zero-height while measure was sane, the leaf is in the host ViewGroup layout pass for the template container (likely overlay-vs-stack classification — TemplateView is a custom LinearLayout descendant — check extends_named resolution for custom classes: if the custom class ancestry lookup fails, container falls into the OVERLAY branch and children stack at y=0 crushed — HIGH SUSPICION since the two visible icons sit at the same y≈353 line!). The same-y positioning of the two icons in t350 is the strongest visual hint — rows are OVERLAPPING not stacking.
+
+cont.650 — template structure facts: TemplateAbstractView extends FrameLayout (correctly overlay-classified); rows live deeper — each field row is a RelativeLayout with icon+value+buttons (explains same-y different-x icons in t350 — likely ONE row's pieces or rows stacked at same y). extends_named ancestry resolution confirmed correct in principle (dex walk→host_supers fallback). NEXT WINDOW decisive probe: FRAMEDBG in entry state — dump laid-out frames of children under the template container handle — determines overlap-vs-crushed in one shot. If overlapping at same y: the row container (LinearLayout inside template?) is misclassified or its children frames never assigned (measure→layout gap family cont.491).
+
+cont.651 — FIELD ROW GEOMETRY DECODED (kp616 FRAMEDBG): rows ARE present at correct width (332px) but height-collapsed to 24px (should be ~48-64px): TextFieldView frames 0,0,332,24. Inner children: value TextViews 20-24px, icon buttons 24px — the row height equals the single-line height with NO padding/label contribution. Yet measure specs showed EXACTLY/70 offered to at least one row — measure-layout divergence again. KEY NEW THEORY: KeePassDX field views (TextFieldView/GenericFieldView) build their layout PROGRAMMATICALLY in dex — children positioned via explicit layout params/relative rules computed in dex code (TextFieldView.kt: buildViews() sets up RelativeLayout rules at lines 76-195) — if the custom dex onMeasure/onLayout overrides don't run or their measured heights mispropagate, children pile at compressed positions. NOTE the children frames WITHIN rows do vary (0,4 / 4,0 / 8,2 offsets) — some positioning logic runs. The 24px uniform height across ALL rows (title row too?) — check whether 24px is a clamp/floor artifact (the -205/0x3fffff33 clamp family?) or genuine content measure. NEXT: read TextFieldView.java buildViews/measure logic from jadx to know the correct row height construction, then instrument the dex onMeasure entry for TextFieldView (EXDBG=TextFieldView — zero-cost since infra exists) — if onMeasure never entered, host measure doesn't dispatch custom dex overrides — THAT would be the root mechanism.
+
+cont.652 — generateViewId EXONERATED (atomic unique ids, correct AOSP semantics). The row-collapse chain remaining suspects, in order: (1) does ovelo execute dex framework RelativeLayout.onMeasure/onLayout or a host bypass? If host — rule resolution (BELOW/LEFT_OF/ALIGN_PARENT) completeness is the question; if dex — addRule storage and child id lookup must round-trip: verify setId→P_VIEW_ID write path and RelativeLayout.LayoutParams rule array host/dex representation. (2) concrete next probe: EXDBG=RelativeLayout — entry into dex onMeasure/onLayout for the field rows at entry state. If absent — host bypass is confirmed and rule support audit follows; if present — the rules storage/lookup is broken. (3) ALSO verify: view.id = generateViewId() assignment path — the Kotlin `id = valueViewId` setter reaches setId — a textdbg-style trace (IDDBG) printing setId values + the addRule calls on the row's LayoutParams would nail the chain in one probe.
+
+cont.653 — ROOT CAUSE OF THE 24px ROW COLLAPSE CONFIRMED STRUCTURALLY + implementation plan:
+
+The host RelativeLayout resolver reads rules ONLY from XML-style attrs via attr_find(vm, child, "layout_below" etc). KeePassDX (and any programmatic layout) sets rules with dex `LayoutParams.addRule(verb, anchor)` — never intercepted — so NO programmatic rules exist for the resolver, children pile at origin, and wrap height = tallest child ≈24px. Field rows verifiably 332×24 (kp616). generateViewId exonerated (cont.652), dex RelativeLayout methods never run (kp617 zero exec hits — host bypass confirmed).
+IMPLEMENTATION PLAN (next window, do first): (1) host-intercept `Landroid/widget/RelativeLayout$LayoutParams;.addRule` both sigs (I)V and (II)V in the view.rs dispatch — check first how the existing lp method dispatch registers (lp_ctor region ~13860); the hook must map rule verbs to the attr keys the resolver reads: 0=layout_toLeftOf 1=layout_toRightOf 2=layout_above 3=layout_below 5=layout_alignLeft 6=layout_alignTop 7=layout_alignRight 8=layout_alignBottom 9=layout_alignParentLeft 10=layout_alignParentTop 11=layout_alignParentRight 12=layout_alignParentBottom 13=layout_centerInParent 14=layout_centerHorizontal 15=layout_centerVertical 17=layout_toStartOf 18=layout_toEndOf 19=layout_alignStart 20=layout_alignEnd 21=layout_alignParentStart 22=layout_alignParentEnd — and write them into the CHILD VIEW's attr storage. CRITICAL WRINKLE: addRule is called on the LAYOUTPARAMS object not the view — the resolver reads attrs on the child view — so the write must go wherever attr_find(vm, child) reads: find how layout attrs currently get onto the child (probably copied from LP to view at addView/setLayoutParams time — CHECK how XML-inflated layout_below attrs reach the child attr_map — grep attr insertion for layout_ keys in the inflater path). If attrs copy at setLayoutParams-time, addRule must EITHER write through to the owning view immediately (find owner via reverse lookup — LP pseudo back-pointer may not exist — may need to attach one at lp assignment) OR the resolver must read rules from the LP object directly (probably the more correct fix — change attr_find calls in relative_positions/relative_axis_span to read from the child's LP first). (2) regression test: build a relative container host-side, addRule(BELOW) programmatically, assert child positions/span. (3) verify with kp-probe: rows should grow past 24px (expect ~48-64) and entry fields become visible.
+
+cont.655 — addRule VERIFIED WORKING yet visually inert — leaf moves to draw path / panel composition:
+(1) kp622 relrule instrumentation: rules ARE read at measure time — layout_below->Some(I32(1)), layout_toLeftOf->Some(I32(10)) etc — programmatic rules resolve through the correct LP objects (identity intact, P_LP correct). Zero no-lp.
+(2) kp621 relLayout lines: programmatic row children verifiably STACKED at plausible positions — id=0x1 at 4,0 (label), id=0x2 at 8,24 (value) — resolution output looks correct-ish post-fix. meas=20px heights plausible for small text; some 0x0-measured children remain (separate leaf).
+(3) kp620-t350 BYTE-IDENTICAL to pre-fix kp614-t350 (md5 match) — across different binaries. Within-run captures differ (not frozen). Deterministic rendering + unchanged final layout ⇒ the row-position resolution was NOT the visible leaf: rows were already resolving through some path (or their positions don't affect what's drawn).
+(4) REMAINING LEAF CANDIDATES in priority order: (a) PANEL PERSISTENCE #296 — multiple activities' windows composited: the visible scene may be dominated by stale windows (grey boxes top-left + spread icons + white bars), with correct entry content hidden/mixed — implement hide/detach of other activities' windows on attach (guest.rs:2563 popup panel attach region, root.rs ViewRootImpl). (b) DRAW path for entry form text — text drawing works on unlock/group screens but not entry fields despite setText="u" verified arriving. (c) zero-measured children.
+(5) kp620 evidence committed as docs/evidence/kp620-t350-postaddrule.png.
+NEXT WINDOW PLAN: implement panel persistence fix first (cheap, understood, potentially transformative), then re-probe entry screen and re-assess what the actual remaining visual defects are.
+
+cont.656 — panel-persistence investigation start: ViewRootImpl (crates/ovelo-framework/src/root.rs) has a SINGLE content slot — set_content_view REPLACES. So multi-activity compositing does NOT happen at this level. Open question for next window: where do multiple activities' windows composite? Suspects: (a) multiple ANativeWindow surfaces in the CLI compositor; (b) popup/overlay layers never cleared (set_overlays); (c) per-activity decor views stacked inside one content tree. The byte-identical entry screens + grey boxes + white bars need explaining against whichever mechanism. ALSO: keep the draw-path leaf in view — entry text doesn't draw though setText verified.
+
+cont.657 — overlay compositing anatomy (guest.rs refresh ~1860-1930): overlay_roots = vm.popup_view_roots() + legacy_actionbar_decor(activity) — composited as absolute overlays ABOVE content. NEXT WINDOW EXACT PLAN: read vm.popup_view_roots() implementation — check whether roots from OTHER (backgrounded) activities are included (likely yes — popup tags persist across activities); the fix per kicker #2: filter/expire popup roots belonging to non-current activities, or detach them at activity-switch time. Also examine: the GREY BOXES top-left of entry screen — candidates: stale popup-tagged toolbar parts from file-picker/group activities being composited through this path (in_tree check only guards the CURRENT tree — a popup root attached in the BACKGROUND activity's tree is NOT in the current tree, so it composites as overlay!). That mechanism explains cross-activity bleeding precisely: in_tree checks membership in the foreground tree only.
+
+cont.658 — popup filtering already partially present: lib.rs popup_view_roots_for(activity) exists (kp578 — owner-tagged filtering) and IS used at guest.rs:2025 main refresh path; but guest.rs:1890 guest_content_set branch still uses UNFILTERED popup_view_roots(). KeePassDX is dex-inflated so 2025 dominates — meaning cross-activity bleeding through TAGGED popups is already filtered. Remaining explanations for grey boxes/white bars: (a) owner-0 untagged roots keep legacy always-composite — audit which roots are owner-0 at entry state and whether they should be tagged/expired; (b) the bleeding content is INSIDE the current tree itself (decor of current activity contains stale children); (c) draw-path leaf rather than composition. NEXT: probe with VIEWDBG printing popup root owners at entry state (cheap instrumentation in popup_view_roots_for), or re-examine kp620 screenshot elements against group-activity elements to identify WHICH content the grey boxes belong to.
+
+cont.659 — GREY BOXES REIDENTIFIED: comparing kp620 captures across states — t240 (unlock: empty green + button), t300 (group: rows, no grey boxes), t350 (entry: grey boxes top-left) — the grey boxes appear ONLY in entry state, so they are ENTRY-activity content, NOT cross-activity panel bleeding. Leading theory: the grey boxes ARE the entry field rows misrendering (solid grey backgrounds, text invisible) — panel persistence is likely exonerated for this artifact. This refocuses the leaf squarely on the entry-row DRAW path: why row content draws as solid grey boxes without text. The two boxes side-by-side at top ~= username+password rows or label+value regions. NEXT: (a) verify box count/size vs expected row geometry — boxes look ~100px wide and ~50px tall, consistent with field rows; (b) the draw-path investigation: TextView onDraw for the value views — text paint color/alpha or the text layout producing zero glyphs; (c) TextFieldView backgrounds — grey = default grey box background drawn but content missing. TEXTDBG/trace on the entry-state draw pass is the decisive instrument.
+
+cont.660 — TEXTDBG entry-state evidence (kp623): labels verifiably set at entry state — h44497 AppCompatTextView="Username", h54161="u", h54526/h46445="NestedEntry". Data chain fully live. THE LEAF IS PURELY DRAW/POSITION: text arrives but no pixels. Next instruments: (a) POSDBG probe (widget.rs:714 — traces text actually drawn with positions/sizes) — decisive for zero-size vs off-screen vs missing-draw; (b) check whether the setText receivers are IN the materialized current tree (guest.rs:1660 repair path + early-return for dex-inflated non-GuestView receivers — a setText landing on a dex view absent from the materialized tree never draws); (c) note h44497/h54161/etc handles — cross-reference against relLayout child handles from kp621/622 (h44xxx-h46xxx range MATCHES the programmatic row children! e.g. relLayout h45243/h46357/h46428 — same handle generation) — so the rows ARE materialized; positions were plausible (4,0/8,24). Then why grey boxes? POSSIBLE ANSWER: row heights ~20px and rows positioned correctly, but the ROW CONTAINER (TextFieldView frame) draws a solid grey background OVER its children, or children draw but tiny/clipped. POSDBG is the decisive next probe — run it filtered like kp623.
+
+cont.661 — DECISIVE: text draws issued but ZERO pixels composite (kp624 POSDBG + pixel scan):
+(1) posdbg at entry state: text "u" drawn at 84,172 size 13; text "Username" at 28,103 size 16 w284 — correct strings, plausible in-window positions, correct sizes.
+(2) PIXEL SCAN of kp620-t350: ZERO dark pixels in the entire username region (28-300 x 95-115) — uniform bg green (201,216,200). The text draw commands issue but no pixels reach the presented frame.
+(3) Grey boxes ARE visible at top (224,224,224) — so compositing partially works. Facts to reconcile: some elements composite (grey boxes, white bars, icons, NestedEntry title), field-row text does not.
+(4) THEORIES ranked: (a) the entry form's text widgets draw into a layer/tree never composited — materialization creates the widgets, posdbg fires during their draw pass, but that pass renders into an offscreen/discarded buffer or a window that isn't presented; (b) opaque full-screen green cover drawn above the rows but below the grey boxes — z-order bug; (c) row-internal clipping — text outside row bounds clipped away (rows 20-24px tall, text baseline at 103 within a row whose clip region is wrong).
+(5) NEXT EXACT STEPS: (i) read materialize_dex compositing order in guest.rs — how children vs backgrounds order, whether ScrollView content clips; (ii) check if posdbg positions are window-absolute or parent-relative — "view 28,88" is the view's own left/top; draw at 28,103 — if those are relative to a hidden/offscreen parent the pixels land elsewhere; (iii) GREY BOX IDENTITY: measure grey box positions (x0-95,y35-90 and x115-175) — compare with row positions from relLayout (children at 4,0/8,24 — much higher) — the grey boxes may be UNRELATED elements (toolbar?) and the rows may be entirely absent from the presented frame. KEY EXPERIMENT: OVELO_NO_OVERLAY=1 probe — if grey boxes/artifacts vanish and rows appear, composition of overlays is the culprit.
+
+cont.662 — NO_OVERLAY exonerated: kp625 with OVELO_NO_OVERLAY=1 byte-similar identical scene — grey boxes/icons/bars all persist. Overlay composition is NOT the cause; everything happens inside the single main tree. Leaf narrowed to intra-tree z-order or clipping. REMAINING THEORIES: (a) opaque green sibling covers rows (z-order within tree); (b) rows ballooned vertically (fill-loop family) so row children draw at row-relative positions outside their clips — invisible. NOTE: posdbg "view 28,88 draw at 28,103" — need to verify whether these coords are window-absolute or row-local; if rows are actually spread full-height (mid-screen icons support vertical spread!), text positions may mismatch visible row locations. NEXT EXACT STEPS: (1) MEASDBG/collapse probe on entry state — check ROW heights: fill-loop evidence would show rows at 100-600px heights instead of ~56; (2) if rows ballooned — this is the known fill-loop termination leaf (kicker item 6 — bounded fill-loop guard test); (3) dump the widget tree at entry state (ViewGroup hierarchy with frames+visibility) — decisive in one shot. Consider adding a TREEDBG that prints the materialized GuestView tree with rects at each refresh — cheap and decisive for all remaining composition questions.
+
+cont.663 — TREEDBG SMOKING GUN (kp626): visibility propagation broken — invisible parents' children draw:
+(1) Last tree dump shows GROUP activity structure (not entry — entry tree never dumps, see 5). ToolbarSpecial h64735 vis=0 frame=(0,0,360,640) contains vis=1 children: h64754 ImageButton (0,4,24,60), h64767 ImageView (24,308,48,332), h64855 "Search mode" text (52,310,167,330). The y=308-332 positions MATCH the mystery mid-screen icons exactly! THE MID-SCREEN ARTIFACTS ARE CHILDREN OF AN INVISIBLE TOOLBAR drawing despite parent invisibility. In Android visibility propagates down the tree — children of a GONE/INVISIBLE parent never draw. ovelo's materialization checks per-node visibility only (materialize_dex: if !info.visible skip — but children materialize independently of parent visibility).
+(2) Measure balloons in the same tree: ActionMenuView h69696 frame=(360,4,720,644) offscreen-right; ImageView h68036 (332,24,676,72) offscreen; ProgressBar h67121 frame=(180,320,540,960) — huge loading spinner STILL vis=1 in group state (overlay never hides even though data loaded — the fadeout fix may not cover this path or alpha runs but visibility never set GONE).
+(3) h67147 "Screenshot mode" full-screen TextView vis=0 — same propagation question.
+(4) Frames in dump are PARENT-RELATIVE not absolute — interpretation care needed.
+(5) ENTRY TREE NEVER DUMPED — the treedbg hook in refresh() didn't fire for EntryActivity. WHY: hook placed in the non-guest_content branch?? Actually placed before branches — but entry activity may use a different GuestActivity instance or the gen check. INVESTIGATE: possibly entry content is set via guest_content_set path (host-backed) — which would ALSO mean the dex entry tree never materializes into the window at all — hmm but posdbg/text evidence showed entry widgets drawing... CONTRADICTION to resolve.
+NEXT EXACT FIX (high confidence, cheap): propagate visibility in materialize_dex — skip children when parent invisible (AOSP-correct). This kills the mid-screen icons, white bars, and possibly grey boxes in one shot. Implement + regression test + probe verify. THEN re-examine entry screen — likely visually transformed.
+
+cont.664 — visibility propagation fix shipped (tests 329+26 green) yet STILL byte-identical entry screen (kp627). Three independent correct fixes (addRule storage, verb numbering, visibility propagation) produce ZERO visual delta — statistically impossible if these artifacts were dex-materialized content. FORCED CONCLUSION: the visible artifacts (grey boxes, mid-screen icons, white bars) do NOT come from the dex-materialized tree — they must render through a DIFFERENT path: (a) host-backed widget path (guest_content_set branch — which would ALSO explain why the entry tree never appears in TREEDBG!); (b) window decor rendered by a separate mechanism. THE KEY MYSTERY IS NOW: why the entry tree never dumps in treedbg and whether entry content takes the host-backed path. NEXT EXACT STEPS: (1) instrument refresh() entry — print which branch runs (guest_content_set true/false) + activity handle + root handle at entry state; (2) if host-backed — find what creates the host content for entry activities and why it renders grey boxes/bars; the dex tree investigation was possibly shadow-boxing while the visible path is host widgets; (3) reconcile posdbg: host Text widgets DID draw correct text — but invisible — meaning even the host path output doesn't reach the presented frame at those positions, OR they were host widgets inside the DEX materialization bridge. NOTE: kp627 evidence at docs/evidence/kp627-t350-visprop.png.
+
+cont.665 — UNIFIED THEORY: the entry screen NEVER renders — everything visible is the GROUP activity tree with minor mutations:
+(1) kp629 (root-change-gated treedbg): 53 dumps, the LAST dump is STILL the group structure (FitWindowsLinearLayout/DrawerLayout/Sub-row RecyclerView). No entry field content in ANY dump.
+(2) kp628: entry activity=54351 root=h57880 refreshes EXACTLY ONCE — but no corresponding tree dump exists. Hypothesis: the entry's first refresh hits the EARLY RETURN (dex_root/mounted/gen checks) or resolves content wrongly, so the materialized GROUP tree stays mounted and keeps compositing. The visible "entry" screen = stale group tree + mutations (NestedEntry title via actionbar, grey boxes, toolbar artifacts).
+(3) THIS EXPLAINS EVERYTHING: byte-identical screenshots across three correct fixes (the visible tree is the same stale group tree — fixes to entry-row layout can't affect it); posdbg/text draws firing yet invisible (data binding runs, host widgets draw, but the entry tree they belong to is never composited — OR they're drawn into the stale tree's offscreen buffer); grey boxes/mid-screen icons/white bars (group-tree artifacts: ToolbarSpecial children, ballooned ActionMenuView/ProgressBar).
+(4) SUSPECT MECHANISM: activity_content() fallback — `vm.content_views.get(&activity).or_else(|| vm.content_views.get(&0))` — the owner-0 fallback may resolve the ENTRY activity to the FIRST activity's content root! Also the dex_root/mounted caching in the GuestUi is per-instance — if one GuestUi serves both activities, dex_root==root checks compare against the OLD activity's root.
+NEXT EXACT STEPS: (1) instrument activity_content resolution + the early-return path at entry: print content_views keys, which content root resolved for entry activity, whether the early return hit; (2) the EntryActivity content may be attached under owner-0 collision — the file-picker/group activity content also registered owner 0 — clobbering; (3) verify with the kp619/kp622 evidence: EntryActivity dex methods DID run (addRule etc) — its tree EXISTS dex-side — only the composition never switches. THE FIX will likely be in content root resolution per-activity or refresh caching — after it, the entry screen should render for the first time, and THEN the accumulated fixes (addRule etc) finally become visible-testable.
+
+cont.666 — THEORY REFINED: fragment replacement, not composition switching:
+(1) kp628 evidence re-read: exactly ONE refresh for entry activity — because refresh is dirty-driven; after first materialization nothing invalidates. Normal.
+(2) kp629 last dump h59613 may BE the EntryActivity root (FitWindowsLinearLayout+DrawerLayout+toolbar is the SHARED shell KeePassDX uses for both activities) — and the Sub/group rows visible inside it are inside the FRAGMENT CONTAINER chain (h57361 FrameLayout(0,64,360,544) > h60285 > RecyclerView). STRONGER THEORY: the entry activity renders fine, but the fragment transaction never replaces the group fragment content with the entry fragment — the container keeps the old rows. Everything reconciles: NestedEntry title correct (activity shell toolbar, outside fragment); entry field widgets exist dex-side and draw (posdbg) but are attached in a container/fragment view that is NOT in the visible chain (or added but invisible/offscreen); identical pixels across fixes because the visible region is the stale group fragment.
+(3) ALSO unexplained: h58578 FragmentContainerView (0,0,360,640) in the dump — EMPTY in the dump (no children printed!) — the entry fragment may have been added THERE but its content is missing/zero-height/invisible.
+NEXT EXACT STEPS: (1) trace fragment transactions: EXDBG for FragmentManager/FragmentTransaction replace/commit at entry navigation — does the entry fragment's view get created+attached? (2) check whether the entry fragment's container (R.id.container or fragment_container) differs from where rows live; (3) the TextFieldView chain EXISTS (addRule fired) — find WHERE those field views are parented dex-side: dump treedbg including the entry fragment handles — grep kp629-style dump for TemplateAbstract/TextFieldView handles — if ABSENT from the visible tree dump, find their dex parent chain root and compare with the fragment container handles. This pinpoints whether they're unattached, invisible, or mis-parented.
+
+cont.667 — composition driver anatomy (ovelo-cli main.rs): `this` is a SINGLE current-activity binding from the guest tuple (line 3093 `if let Some((vm, this)) = &mut guest`) — NO per-activity loop. Only the foreground activity refreshes. Open questions for next window, in order: (1) when/how does the guest tuple's activity switch to EntryActivity — find the assignment site (grep the guest tuple mutation); if it never switches, group keeps refreshing forever and kp628's single entry line is an anomaly to explain (maybe initial entry creation refresh through a different path); (2) kp629 timing check: correlate dump count/timing with entry launch — the last-dump-is-group may simply mean entry never became `this`; (3) CHEAP DECISIVE PROBE: print in refresh the ACTIVITY CLASS NAME (not just handle) + add EXDBG-style trace on the guest tuple activity switch — one probe answers which activity the compositor thinks is foreground at t300. (4) If switching works correctly — then the entry materialization itself produces a tree that matches group structurally?? No — entry layout is activity_entry (CollapsingToolbar), NOT DrawerLayout — dump proves non-entry. So EITHER switching broken OR entry content resolution falls back to group content (activity_content owner-0 fallback!) — the fallback `content_views.get(&0)` may return the GROUP decor content for the entry activity if entry content never registered under its own key. INSTRUMENT: content_views keys + which key hits for entry activity.
+
+cont.668 — TIMING LEAF ISOLATED (kp631 content-resolve): content registration and resolution both CORRECT — keys accumulate properly [18071(group), 247, 52650, 53199, 56348(entry), 64453], entry activity=56348 resolves its own root h59877. THE BUG IS TIMING: entry activity only foregrounds (becomes `this` in the guest tuple) at the VERY END of the probe (~295s+), ~40s after the NestedEntry tap at ~253s. Meanwhile its content builds promptly dex-side (addRule/setText fire early). So: EntryActivity LAUNCHES dex-side fast but the FOREGROUND SWITCH stalls ~40s. Everything reinterprets: t240/t300/t350 screenshots are mostly the GROUP activity still in foreground; entry tree dumps missing because probes die at 300s right as the switch happens; the artifacts are group-screen artifacts (invisible-toolbar children etc — the visibility fix may help those once timing is fixed).
+NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs — where `this` updates — likely tied to onResume/lifecycle completion or window focus); the 40s stall smells like the KDF/argon2 workers starving the main thread OR a lifecycle callback never completing (onCreate of entry hanging on something — measure passes?); (2) EXDBG trace on EntryActivity lifecycle methods (onCreate/onResume/onWindowFocusChanged) with timestamps — see WHEN each fires relative to tap; (3) check whether the entry's first layout pass (drive_dex_layout_pass) is the bottleneck — measure passes through the interpreter are slow and rate-limited 33ms; a huge entry tree could take many seconds per pass. ALSO: verify whether entry foregrounding actually completes within a longer probe — extend timeout to 420s and capture t400 — the entry screen may finally render correctly with all fixes in place!
+
+cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
+
+## cont.670 — content-resolve DOES switch; end-state is group+spinner (2026-12-08)
+
+kp633 final dump analysis overturns the "never switches" theory:
+`content-resolve activity=60973 root=h64502` — the composed activity DID
+switch away from 18241 (group), and keys list six registrations. The
+h64502 tree at t450 is group-structured (DrawerLayout, "Passwords"
+title, Root/Sub breadcrumb) AND `h63944 ProgressBar vis=1
+frame=(180,320,540,960)` — the loading spinner visible again.
+Interpretation fork: (a) EntryActivity finished/crashed and the host
+fell back to the group activity whose views are reloading (spinner
+visible = group reload), or (b) activity 60973 IS the entry activity
+but its content registration is cross-contaminated with the group
+tree. Discriminator: trace Activity.finish / onDestroy for the entry
+activity around the NestedEntry tap (~253s) and correlate with when
+60973 became the composed activity. If the entry finished without user
+back-press, find what killed it (exception in entry inflation is the
+prime suspect — remember launch is interpreter-slow, ~30 template
+fields). NOTE: jadx-kp decompile was deleted for disk space —
+re-decompile from ~/.ovelo/store/apks/8ecc3ec7... if source needed.
+
+## cont.671 — timeline correction; NestedEntry never materializes in ANY dump
+
+Correction to cont.670 line numbers (log is 18197 lines, not 12523):
+- lines 1-12826: activity=247 composed (unlock/file-select shell)
+- lines 12827-18117: activity=18241 composed (group)
+- lines 18118-end: activity=60973 composed (final ~80 lines only)
+- "NestedEntry" appears ZERO times across all 66 dumps — entry content
+  never materializes in any composed tree within 450s, even during the
+  long 18241 period. Kills the fragment-replacement-completed theory:
+  either the in-shell fragment swap never ran (entry inflation still
+  incomplete at log end — perf leaf) or entry content lives in a
+  separate activity whose composition never happened in time.
+- 60973's final tree still shows group content — either a relaunched
+  group activity or cross-contaminated registration; kp680 probe
+  (TRACE_THROW + finish/onDestroy tracing) discriminates.
+- PERF IS THE CRITICAL PATH: composition is a lagging indicator —
+  activity transitions arrive hundreds of seconds late. Any further
+  correctness work is unverifiable until inflation/dispatch latency
+  drops. Measure where frame time goes: candidate gen-bump loop
+  (view_gen invalidation storms forcing re-materialize per frame).
+
+## cont.672 — AlertDialog NPE leaf + perf is critical path (2026-12-08)
+
+kp680 (TRACE_THROW probe) evidence:
+- NO exceptions in entry inflation; no EntryActivity involvement in any
+  throw trace. Entry launch is slow, not crashing.
+- NEW LEAF: `[throw] AlertDialog.onCreate +0005 -> NullPointerException:
+  null receiver calling View.findViewById` in `AlertController.setupView`.
+  A dialog's panel/decor lookup hits Ref(0) — the dialog content never
+  lays out. Prime suspect for the "Database opened" dialog strangeness
+  (kicker item 3) and possibly dialog-based UI broadly. Next: reproduce
+  in isolation — which dialog, which panel view is missing, and why the
+  decor registers no content (check dialog window/content registration
+  path vs activity one; decor createSubDecor is appcompat dex code so the
+  null is likely a host-side findViewById on a handle the dialog never
+  registered).
+- PERF CONFIRMED AS CRITICAL PATH: probe burns only ~23% CPU wall —
+  composition runs hundreds of seconds behind. The system is not just
+  slow at inflation: something idle-waits. 23% CPU + slow progress =
+  blocked waiting, not compute-bound! Re-examine: is the main loop
+  sleeping excessively (layout rate limiter? vsync? channel waits?) or
+  is dex dispatch serialized behind a lock? Measure thread states first
+  before optimizing inflation — sample the process during a probe
+  (`sample <pid> 5`) and count where threads park.
+
+## cont.673 — perf root measured: single-threaded interpreter saturation
+
+`sample` of the live probe: the hot thread is entirely inside
+`ovelo_dexrt::Vm::invoke_inner/step/exec_frame_loop` (257/1722 samples
+in the invoke chain; inflate appears 16x across stacks). The 23% CPU
+was a red herring — the interpreter is single-threaded and saturates
+one core. PERF LEAF = interpreter throughput. Three attack lanes in
+order of leverage: (1) REDUCE WORK — audit gen-bump storms
+(view.view.rs:1422/3189/3352/3970/4022/13480/13508/17494/17580/17611)
+and re-measure/re-invalidate loops that multiply interpreter work per
+frame; (2) broaden AOT coverage for the hottest inflation/layout
+methods (currently partial); (3) interpreter dispatch micro-opt
+(last resort). Sample again after (1) — if invoke count drops the
+composition lag collapses with it.
+
+## cont.674 — gen-storm DEAD; interpreter does real work; AOT widening = full JIT
+
+GENDBG probe (kp683): after unlock-phase activity, TOTAL view_gen bumps
+across all 12 sites = 11 in the first minute (view_gen=72). No storm —
+composition does not churn on invalidation. The interpreter saturation
+is genuine dex work volume, not waste. Attack lane conclusions:
+- Decode caching already done (code/insn/pcmap caches exist per midx).
+- AOT signature widening gains little: the opcode whitelist (no
+  invokes/fields/arrays/objects) is the real boundary — inflation code
+  is nothing but invokes/fields. Extending it = writing a full JIT,
+  not a quick win. Pragmatic lanes remaining: (a) interpreter dispatch
+  micro-optimization (self-time in exec loop), (b) host-builtin cost
+  reduction inside hot calls (call_builtin was 38/1722 samples — but
+  host work hides inside exec frames), (c) accept the latency and make
+  probes longer-lived instead — correctness verification is slow but
+  not blocked (kp569 reached entry fine).
+- DECISION: pivot back to correctness per kicker ordering; treat perf
+  as background. The AlertDialog NPE is the most concrete open leaf:
+  null receiver on findViewById inside AlertController.installContent —
+  the synthetic decor lacks the appcompat panel structure (parentPanel
+  et al), so appcompat's dex-side lookups chain nulls. Activities work
+  because createSubDecor runs dex-side; for dialogs the same machinery
+  apparently produces no findable panels. Next window: trace which
+  inflation step should have installed the dialog's abc structure
+  (AppCompatDelegate.setContentView path for dialog windows) and why
+  its result is invisible to findViewById.
+
+## cont.675 — dialog NPE static analysis: resolution path mapped
+
+`dialog_call` (android.rs:11456): the host Dialog arm intercepts
+setContentView/findViewById/show/dismiss — BUT only when the method
+resolves to base `Dialog.*`. androidx AlertDialog overrides
+setContentView dex-side, so the real flow is dex-in-dex: appcompat
+inflates abc_alert_dialog_material via the layout inflater and only
+then calls super/window setContentView. The NPE null receiver means a
+PRIOR decor lookup (parentPanel etc) returned null and .findViewById
+was invoked on it — the abc structure was never found in the dialog
+decor. Hypotheses in order: (1) dex-side inflation of the abc layout
+partially fails (unsupported view class or attr inside the abc
+layout — STUBDBG census should name it), (2) inflation succeeds but
+installs into the wrong frame (the dialog window decor vs the host
+synthetic content root — check view::set_content_view target for
+dialog-owned windows), (3) find_in_tree doesn't see the installed
+content (id lookup mismatch — abc ids are appcompat package ids, not
+android.R). Next window: probe with OVELO_STUBDBG + VIEWDBG filtered
+on the dialog creation window (~150-170s in kpscript2) and read which
+of the three fires.
+
+## cont.676 — interpreter profile breakdown (sample, 8s, unlock-phase)
+
+57827 samples on the hot thread: 46369 in step/dispatch machinery,
+24118 inside jdk::call host builtins of which 22652 in
+jdk::android::call/jdk::view::call, 14875 call_virtual dispatch
+overhead, 10595 framework materialize_dex. Reading: ~40% of hot time
+is inside HOST view-method implementations, not dex stepping — the
+measure/layout resolver and friends are the cost center, amplified by
+call frequency. Next questions in order: (1) how often per second does
+the frame loop drive measure — if measure re-runs unconditionally per
+frame rather than on layout-request dirty bits, that is the multiplier
+to kill (real Android measures only when requested); (2) inside
+view::call which methods dominate — need a builtin-name histogram
+(instrument jdk::view::call entry with a per-name counter, same
+OnceLock pattern as gendbg); (3) materialize_dex at 18% — per-frame
+re-materialization means the gen-change gate is too weak or frames
+rebuild anyway. ALSO: decode caching already done — no win there.
+
+## cont.677 — measure-frequency audit: gates already correct
+
+main.rs:3216-3225: layout pass fires only when (view_gen !=
+layout_gen_done && 33ms rate-limit) || scroll anim || every 600 frames
+catch-all. No unconditional per-frame measure — the waste-multiply
+theory is dead host-side. Cost is intrinsic: each pass is whole-tree
+interpreter measure, and during active use the APP itself continuously
+mutates (parse progress, RecyclerView fills). materialize_dex at 18%
+despite the gen gate means materialize is simply expensive when it
+runs. CONCLUSION: no cheap perf wins remain — interpreter speedup
+(~30% self-time in step machinery) is a large project; correctness
+verification must live with multi-minute probes. Adjust workflow:
+probes should run 560s+ and parallel-work during them.
+
+## cont.678 — builtindbg histogram: accessor-call volume is the cost
+
+kp685 (unlock+parse phase, first 120000 host view calls):
+getLayoutParams x14429 (12%), getVisibility x4372,
+ConstraintLayout.getChildAt x4281, getMeasuredWidth x3154,
+getLayoutDirection x3123, getMeasuredHeight x2941. All trivial
+accessors — the cost is not their bodies but the dex-invoke dispatch
+overhead per call, driven by the ConstraintLayout solver hammering them
+during measure. Perf conclusion refined: the interpreter's
+invoke-resolve-marshal path is the uniform multiplier; optimizing it
+helps everything but is core machinery work. Alternatively reducing
+solver iterations (fewer measure passes per tree change — the dex
+Choreographer drives them) cuts call volume at the source.
+ALSO: zero 'Unable to populate entry field view' hits across the whole
+run — the silent swallow never fires, so the entry field population
+chain (post-SpannableStringBuilder-fix) is clean; remaining entry
+visual issues are layout/composition, not data.
+
+## cont.679 — stretched-timing probe REACHES entry: data correct, rows still collapsed
+
+kp686 (kpscript3: timings stretched 2x — unlock tap at 300s wall):
+the composition lag meant kpscript2's taps were whiffing; with stretched
+timing the tap LANDS. Final screenshot evidence
+(docs/evidence/keepassdx-entry-stretched-timing-kp686.png): title
+"NestedEntry" correct, edit FAB + lock FAB correctly sized/placed
+(post exactness-injection), loading overlay gone. REMAINING visual
+defects: field rows render as empty white boxes with no visible text —
+consistent with cont.651's 24px row-height collapse in programmatically
+built TextFieldView rows; the addRule fix is in but row heights did not
+recover — so either row height collapse is NOT rule-resolution-caused,
+or measure never re-runs the custom dex onMeasure. NEXT concrete step:
+EXDBG=TextFieldView probe — verify whether the dex custom onMeasure for
+TextFieldView is EVER entered; if not, host measure doesn't dispatch
+custom dex overrides and that's the root mechanism. ALSO the vertical
+grey bar artifact persists mid-screen (unidentified view) and small
+white card artifacts bottom — identify via TREEDBG correlation.
+METHODOLOGY BANKED: input scripts must use ~2x stretched timings vs
+nominal because composition lags wall-clock; kpscript3.txt is the new
+baseline.
+
+## cont.680 — waitidle scripts work but main-loop blocking dominates
+
+kp688 (kpscript4 state-driven): the vault clickview fired correctly
+(waitidle released, tapview matched, clickview "nested1" fired) and
+MainCredentialActivity started — then the WHOLE SCRIPT stalled: the
+second waitidle never even reached its release print despite the 20s
+cap. Diagnosis: the cap can only release when the frame loop iterates;
+MainCredentialActivity's inflation blocks the main thread for minutes
+(interpreter-speed dex inflation of the unlock screen), so script
+processing, input, and composition all freeze behind it. CONSEQUENCE:
+wall-clock probe durations must budget 3-8 minutes for the unlock
+screen alone; waitidle caps don't help because they need loop
+iterations. The verification bottleneck is CONFIRMED as single-threaded
+inflation throughput — every experiment costs ~10 minutes wall.
+Pragmatic adaptation: probes should use 900s+ timeouts and expect only
+one experiment per probe; batch instrumentation (EXDBG+BUILTINDBG+
+screenshots) into single runs.
