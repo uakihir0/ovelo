@@ -8862,12 +8862,21 @@ impl Vm {
                                         V::Ref(ch) if *ch != 0 => format!("h{}:{}", ch, self.dbg_class_of(*ch)),
                                         _ => format!("{v:?}"),
                                     }).unwrap_or_default();
+                                    // a2/a3 printed for the same filter —
+                                    // integer-valued multi-arg calls
+                                    // (InputMethodManager.updateSelection
+                                    // selStart/selEnd) are undecidable from
+                                    // a1 alone (cont.732).
+                                    let d2 = args.get(2).map(|v| format!("{v:?}")).unwrap_or_default();
+                                    let d3 = args.get(3).map(|v| format!("{v:?}")).unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{} recv={} a1={}",
+                                        "[methdbg] {}.{} recv={} a1={} a2={} a3={}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1,
                                         rdesc,
-                                        cdesc
+                                        cdesc,
+                                        d2,
+                                        d3
                                     );
                                 }
                             }

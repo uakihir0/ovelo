@@ -1359,7 +1359,50 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "setText" => {
             if let Some(&V::Ref(this)) = args.first() {
-                pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                // java.text.BreakIterator.setText has a CharacterIterator
+                // overload — compose passes its dex-side
+                // CharSequenceCharacterIterator, which is not a host
+                // string, so pseudo-storing the raw object left every
+                // boundary computation working on EMPTY text (word
+                // selection collapsed to a caret: preceding→0,
+                // following→-1). Extract the text by iterating the
+                // CharacterIterator contract — first() then next() until
+                // DONE — which works for any implementation.
+                let stored = if sv(vm, arg).is_some() {
+                    arg
+                } else if let V::Ref(h) = arg {
+                    if h != 0 && matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+                        let mut units: Vec<u16> = Vec::new();
+                        let mut cur = match vm.call_virtual(h, "first", &[]) {
+                            Ok(Some(v)) => i64v(v),
+                            _ => 0xFFFF,
+                        };
+                        let mut guard = 0u32;
+                        while cur != 0xFFFF && guard < 200_000 {
+                            units.push(cur as u16);
+                            guard += 1;
+                            cur = match vm.call_virtual(h, "next", &[]) {
+                                Ok(Some(v)) => i64v(v),
+                                _ => 0xFFFF,
+                            };
+                        }
+                        if units.is_empty() {
+                            arg
+                        } else {
+                            let t = String::from_utf16_lossy(&units);
+                            if crate::dbg_flag("OVELO_BIDBG") {
+                                eprintln!("[bidbg] setText extracted {} chars via iterator", t.len());
+                            }
+                            jdynstr(vm, &t)
+                        }
+                    } else {
+                        arg
+                    }
+                } else {
+                    arg
+                };
+                pseudo_set(vm, this, P_DATA, stored);
                 pseudo_set(vm, this, P_BIPOS, V::I64(0));
             }
             Some(None)
@@ -1796,6 +1839,77 @@ mod tests {
         assert!(matches!(p, Ok(Some(Some(V::I32(4))))), "preceding(5) -> 4");
         let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(1)]);
         assert!(matches!(f, Ok(Some(Some(V::I32(3))))), "following(1) -> 3");
+    }
+
+    // Probe-exposed defect (k9-sel14/15): compose passes its dex-side
+    // CharSequenceCharacterIterator to BreakIterator.setText — not a host
+    // string — so the raw-object store left boundary computation working
+    // on EMPTY text (preceding→0, following→-1), collapsing long-press
+    // word selection to a bare caret. setText must extract the text by
+    // iterating the CharacterIterator contract. The iterator below yields
+    // exactly "h" then DONE: boundaries [0,1], so following(0) -> 1 where
+    // the empty-text behavior gave -1.
+    #[test]
+    fn break_iterator_settext_extracts_character_iterator_text() {
+        let ci = C {
+            ext: false,
+            class: "LCI;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "first",
+                    lits: &[],
+                    ret: "C",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    // const/16 v0, #+104 ('h') ; return v0
+                    insns: vec![0x0013, 0x0068, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "next",
+                    lits: &[],
+                    ret: "C",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    // const v0, #0x0000ffff (DONE — does not fit in const/16)
+                    // ; return v0
+                    insns: vec![0x0014, 0xffff, 0x0000, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let bi = C {
+            ext: false,
+            class: "Ljava/text/BreakIterator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = build(&[ci, bi]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match call(&mut vm, "Ljava/text/BreakIterator;", "getWordInstance", "()Ljava/text/BreakIterator;", &[]) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _other => panic!("getWordInstance must yield a ref"),
+        };
+        let it = vm.instantiate("LCI;").expect("instantiate LCI");
+        call(&mut vm, "Ljava/text/BreakIterator;", "setText", "(Ljava/text/CharacterIterator;)V", &[V::Ref(h), V::Ref(it)]).ok();
+        let f = call(&mut vm, "Ljava/text/BreakIterator;", "following", "(I)I", &[V::Ref(h), V::I32(0)]);
+        assert!(
+            matches!(f, Ok(Some(Some(V::I32(1))))),
+            "following(0) on extracted h must be 1"
+        );
     }
 
     // Probe-exposed defect: getOffsetForHorizontal/getPrimaryHorizontal used
