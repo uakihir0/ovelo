@@ -2035,6 +2035,16 @@ pub(crate) fn call(
                         args.get(2),
                         args.get(3)
                     );
+                    // The (0,0) collapse write after a committed word
+                    // selection (cont.743+) — capture the guest frames
+                    // driving it to identify the collapse owner.
+                    if matches!(args.get(2), Some(V::I32(0)))
+                        && matches!(args.get(3), Some(V::I32(0)))
+                    {
+                        let frames: Vec<String> =
+                            vm.describe_stack().into_iter().take(28).collect();
+                        eprintln!("[keydbg] sel00-stack {}", frames.join(" <- "));
+                    }
                 }
                 Some(None)
             }

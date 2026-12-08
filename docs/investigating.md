@@ -2095,6 +2095,35 @@ happens to land — the invisible password field does receive text at
 least sometimes. NEXT: measure-chain investigation of TIL width —
 suspect the dex TIL measure aborts mid-way (measure-err family) or the
 StartCompoundLayout/EndCompoundLayout width accounting diverges.
+
+### cont.746 — ROW GEOMETRY FIXED + first clean EntryActivity launch (kp751, decisive)
+With the foreground-scoped input harness: exactly ONE MainCredentialActivity
+start, clean unlock, ONE GroupActivity per navigation level, and
+**EntryActivity starts cleanly** — the earlier "EntryActivity never starts"
+was entirely probe self-interference. Evidence committed:
+docs/evidence/keepassdx-entry-rows-fixed-kp751.png + tree dump.
+- ROW GEOMETRY: TextFieldView rows measure 332x44 and tile perfectly
+  (y 14/58/102/146/181/225) — the cont.651 24px collapse is GONE. The
+  lp-aware measure fix landed the win.
+- RENDERING: labels all correct, "Never" (Expires value) visible,
+  lock/edit buttons correct, entry icons render.
+- SURVIVING DEFECTS (visible in capture): (a) title duplicate overlap
+  "NeStedEntry"; (b) value TextViews all text=Some("") — Title row value
+  empty even though the toolbar reads the same field correctly;
+  (c) "[icon]" literal in the Password label (ImageSpan unimplemented);
+  (d) white vertical bars bottom; (e) white copy-button squares at row
+  right edges render as blank squares.
+- decodeUsernameKey FIRES in this clean run (6 hits, okRef exits) across
+  TWO different entry instances returning the SAME char-array ref — the
+  instances are copies sharing the fields map, so that ref-sharing is
+  consistent with both populated and empty readings — inconclusive alone.
+- The dump now shows the CORRECT foreground tree — composition-staleness
+  theory for activity switches is dead; the earlier anomaly was purely
+  the interference artifact.
+- OPEN QUESTION (next probe): does populateEntryFieldView fire at all in
+  the clean pipeline, and with what values? EXDBG filter for kp752:
+  populateEntryFieldView. Also note: refresh ticks stretch to minutes
+  during the measure marathon — the /tmp/ovelo-dump-now consumption lags.
 ## cont.750 — j$.time leaf ROOTED AND FIXED: ParsePosition errorIndex + dropped writes (af89726d)
 
 The cross-family desugared-java.time parse failure (cont.739/740/742)
