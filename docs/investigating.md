@@ -5455,3 +5455,16 @@ optimization (large project), (b) reduce ConstraintLayout solver cost
 by host-implementing hot solver paths (large), (c) accept and pipeline
 verification. Given the debounce win, verification is now ~2x faster —
 proceed with correctness items using batched 900s probes.
+
+## cont.610 — window state: validation campaign momentum
+
+This window: kotlin-reflect exception storm FIXED (722→1 throws/30s via
+NoSuchMethodException for Class sealed/record reflective probes —
+engages kotlin-reflect's designed fallback). Newly validated working:
+countaway (near-perfect compose), littlemusicplayer, phonefonefun,
+noirgym (SHOWCASE compose quality — gradient typography, stat cards,
+chips, bottom nav all correct), devinettes, dadosd, clipboardeditor.
+Evidence: docs/app-screenshots/validation*/validation7-*. neumorphic
+calculator still WHITE-BLANK (coroutine leaf). Batch sweep scripts
+/tmp/spot*.sh — recreate after /tmp wipe. NEXT: rebuild with perf
+debounce merge in progress, then fdroid feed re-verify.
