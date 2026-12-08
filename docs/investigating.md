@@ -2554,3 +2554,12 @@ arg capture now shows receiver+args per call. This is interpreter
 opcode-semantics territory — the parse loop is deterministic dex logic
 that computes correctly on real JVMs, so a faithful interpreter executes
 it correctly; any divergence is a runtime bug by construction.
+
+## cont.741 — vlc onboarding real-click: buttons inert
+
+VLC onboarding renders fully (ClassValue fix) but real-click on the Skip
+button (cliclick, coordinates verified against capture, double-click
+tried) produces no navigation. Compose click navigation works in other
+apps — VLC's onboarding either depends on additional surface or hits the
+same acceptance-family leaf; no dex-visible crash accompanies the tap.
+Not investigated deeper — parallel hit-acceptance work may cover it.
