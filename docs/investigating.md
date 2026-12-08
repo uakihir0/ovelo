@@ -1660,3 +1660,30 @@ STILL OPEN:
 - The repeatOnLifecycle catch-up completion at the lifecycle layer is now
   proven — remaining question is purely whether the coroutine resumption
   reaches the collector (the cont.385 host-bypass/dispatcher chain).
+
+## cont.726 — COROUTINE BREAK FIXED: recents populate end-to-end (screenshot evidence)
+
+kp729 (no-input probe, EXDBG=FileDatabaseSelectActivity,databaseFilesLoaded,
+repeatOnLifecycle,collect) — the full verification chain now fires:
+
+- `RepeatOnLifecycleKt$repeatOnLifecycle$3.invokeSuspend` ENTERS — the
+  repeatOnLifecycle BLOCK EXECUTES for the first time ever (never before).
+- `ReadonlyStateFlow.collect` / `StateFlowImpl.collect` enter — 138
+  coroutine-collect hits inside the first 100 seconds.
+- SCREENSHOT `docs/evidence/keepassdx-recents-populated-kp729.png`: the
+  welcome screen renders the recents list POPULATED — "nested1.kdbx" and
+  the .ovelo-picked content-uri entries visible, plus Settings/title/
+  Create-new-vault/Open-existing-vault chrome. Previously zero recents
+  items ever rendered.
+
+Root-cause chain fully closed: enum equals unresolved → observer catch-up
+throw inside addObserver → repeatOnLifecycle observer never got events →
+block never ran → no collects → no recents/entry values. One-line-class
+fix in dex_instance_equals_defers (only defer with a real dex override).
+
+Remaining visual defects visible in the capture: white boxes where
+checkboxes/icons should be, recents entry formatting (raw content uri as
+title for the picked entries — may match real app behavior for those),
+text overlap in the entry rows.
+
+NEXT: end-to-end unlock probe — clickview nested1 now has a target.
