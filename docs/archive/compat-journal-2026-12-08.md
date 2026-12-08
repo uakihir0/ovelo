@@ -18406,3 +18406,30 @@ continuation starves, so the tap never resolves and the caret-write chain
 never starts. Buttons corroborate: their click actions are dispatched from
 within the input-event processing itself, not dependent on the starved
 continuation.
+
+## cont.695 — input-processing depends on frame pulses; layout-content leaf isolated
+
+Return-value tracing (OVELO_MTRACERET) shows getOffsetForPosition returns
+I32(0) for EVERY invocation including correct mid-text positions — the
+zero-length-paragraph early return fires (consistent with
+getLineForVertical/getOffsetForHorizontal never executing). The layout
+the proxy reads is empty or stale at mapping time.
+
+Event-ordering analysis: the mid-tap mapping executes BEFORE the
+keystroke-driven recomposition cascade in the trace — input processing
+outruns recomposition by seconds, so taps map against layouts reflecting
+much older text. waitidle-based drain attempts made things WORSE: after
+a long idle the tap produces no mapping at all. Mechanism: compose's
+input continuations and recomposition both ride the frame pulse
+(choreographer doFrame); the dead-chain re-arm was reverted (cont.88-91)
+so once the chain dies, withFrameNanos waiters and posted continuations
+starve until fresh activity reposts. OVELO_REARM=1 restores mid-tap
+mapping in the idle-ish case but the return stays 0 — frame-chain death
+is real but not the only leaf; the layout-content question is decisive
+next: whether a layout containing the full typed text is ever built
+(TEXTMEAS correlation probe, SL.obtain now logs leading chars).
+
+Static architecture notes: frame_callbacks drain once per
+drain_runnables pass; drain_runnables runs every 30 ticks or when
+runnables are queued; frame callbacks are NOT part of has_queued_runnables
+— a pure-frame-workload can go undrained for stretches.
