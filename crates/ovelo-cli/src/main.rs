@@ -2647,6 +2647,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
     let mut last_layout_pass = std::time::Instant::now();
+    let mut layout_gen_seen: u64 = 0;
+    let mut layout_gen_last_move = std::time::Instant::now();
+    let mut layout_gen_storm_start = std::time::Instant::now();
     let mut dex_grab = false;
     let mut focus_sent_for: Option<u32> = None;
     // Some androidx DrawerLayout versions animate close through dex code
@@ -3214,7 +3217,29 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(33);
                 let layout_due = last_layout_pass.elapsed().as_millis() >= layout_rate_ms;
-                if (vm.view_gen != vm.layout_gen_done.get() && layout_due)
+                // Mutation-storm debounce (cont.680+): during bulk dex
+                // mutation (keepassdx parse progress bumps view_gen many
+                // times per second) every pass re-measures the whole tree
+                // through the interpreter — back-to-back passes then starve
+                // the very inflation/parse work they measure, a self-
+                // reinforcing stall. Skip the pass while the generation is
+                // still moving, but force one after a second of continuous
+                // mutation so interactive feedback never freezes.
+                let gen_now = vm.view_gen;
+                if gen_now != layout_gen_seen {
+                    // A move after a quiet spell opens a new storm window.
+                    if layout_gen_last_move.elapsed().as_millis() >= 120 {
+                        layout_gen_storm_start = std::time::Instant::now();
+                    }
+                    layout_gen_seen = gen_now;
+                    layout_gen_last_move = std::time::Instant::now();
+                }
+                let gen_settled = layout_gen_last_move.elapsed().as_millis() >= 120;
+                let storm_long = layout_gen_storm_start.elapsed().as_millis() >= 1000;
+                let measure_gate = vm.view_gen != vm.layout_gen_done.get()
+                    && layout_due
+                    && (gen_settled || storm_long);
+                if measure_gate
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
                     || (cli_dbg_flag("OVELO_RVDBG") && dex_frame.is_multiple_of(120))

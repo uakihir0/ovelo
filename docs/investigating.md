@@ -5399,3 +5399,59 @@ After the sealed/record reflective-probe fix (722→1 throws/30s):
   with measure-collapse layout errors — taps can't be trusted to hit
   logical positions when the layout itself is mispositioned. Input
   pipeline itself proven earlier via notepad typing e2e.
+
+## cont.681 — MEASURE STORM FOUND: the perf root is self-starvation, debounce shipped
+
+kp689 MEASDBG census (~10min unlock-phase): 118129 measure invocations,
+1737 full layout passes (~3/sec sustained!), 64811 measured-dim reads.
+Cross-checked with GENDBG (bumps rare) — passes are not driven by host
+gen logic but by CONTINUOUS mutation during parse: progress updates
+bump view_gen many times/sec, each triggering a whole-tree interpreter
+measure pass (300ms+ each), which starves the very inflation/parse work
+being measured — a self-reinforcing stall explaining minutes-long
+unlock-screen inflation. FIX SHIPPED (ovelo-cli main.rs): mutation-storm
+debounce — layout passes now require gen quiet for 120ms OR force after
+1s of continuous storming; interactive latency unaffected (settled UI
+passes run immediately), storm-phase passes drop from back-to-back to
+~1/sec. Verification probe kp690 running: success criteria — unlock
+screen completes inflation in seconds-to-tens-of-seconds not minutes,
+script reaches entry within the 700s window with time to spare.
+NOTE: layout_gen_done update path audited — do_layout is hardcoded
+true so the gen always marks when passes complete; the storm was never
+a gate bug, it is genuine continuous-mutation pressure.
+
+## cont.682 — debounce verdict: input pipeline accelerated 2x+, entry construction still stalls
+
+kp690 (post-debounce, kpscript5): the ENTIRE input script completed —
+vault tap, unlock type+click, Sub, NestedEntry all fired within ~5-6
+minutes wall (pre-debounce probes stalled at the unlock screen for 9+
+minutes without even typing). The measure-storm debounce is a real win
+for the pipeline's early stages. HOWEVER the final composition stalls
+again AFTER the entry tap: log output goes silent (size static 3+
+minutes) and the window shows an empty green frame — the entry screen's
+own construction/layout churns in the interpreter with no host logging.
+Diagnosis: entry-screen construction (30 template fields, each custom
+dex views) is itself the multi-minute interpreter grind now; the stall
+moved downstream. NOTE kp690 lacked EXDBG — the TextFieldView onMeasure
+question is still open. Next probe must batch: EXDBG=TextFieldView +
+longer post-entry budget (script done by 6min, need 4+ min of entry
+composition) — timeout 900 with capture at end. ALSO consider: profile
+the entry-construction phase directly (sample during minutes 6-10) to
+see if time is inflation or measure-pass churn despite the debounce —
+if measure passes still dominate, the storming force-every-1s is too
+generous during construction.
+
+## cont.683 — entry-construction sample: pure interpretation volume, no storm
+
+kp690 minute-8 sample: invoke/step chain dominates identically to the
+unlock phase; catch_unwind appears in 30% of invoke chains (panicking
+machinery in the call path — mostly structural, not proven waste);
+worker threads carry much of the load. No measure-storm signature — the
+debounce is holding. CONCLUSION: entry construction cost is intrinsic
+interpretation volume (30 template fields × custom dex views ×
+ConstraintLayout solver). No further structural waste identified in
+this phase. The remaining honest speedup paths: (a) interpreter core
+optimization (large project), (b) reduce ConstraintLayout solver cost
+by host-implementing hot solver paths (large), (c) accept and pipeline
+verification. Given the debounce win, verification is now ~2x faster —
+proceed with correctness items using batched 900s probes.
