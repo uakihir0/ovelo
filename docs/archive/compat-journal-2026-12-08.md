@@ -19171,3 +19171,27 @@ defect — caret placement overwriting the selection the selection
 observer just set). Next: MTRACE the word-boundary and selection
 mutation chain (getWordBoundary, TextRange, selection update calls
 inside TextFieldSelectionManager) in the hold window.
+
+cont.728 — static read of the manager onStart branch logic narrows
+the leaf to a binary decision (foundation sources): onStart branches
+on `state?.layoutResult?.isPositionOnText(startPoint)` — FALSE takes
+the blank-area path (collapsed caret at the press point, NO word
+selection — exactly the observed behavior); TRUE takes the
+word-selection path via updateSelection(adjustment=Word). The
+isPositionOnText implementation checks x within [getLineLeft,
+getLineRight] of the line for the y — and ovelo's getLineRight
+returns the full layout width (generous), so the x-check should
+pass trivially. Remaining false-producing inputs: (a) the y-to-line
+mapping landing on a phantom line whose x-extent is degenerate;
+(b) translateDecorationToInnerCoordinates returning the position
+untransformed because innerTextFieldCoordinates/decorationBoxCoordinates
+fails its isAttached check — the layout-coordinates graph nodes are
+compose LayoutCoordinates tracked in dex objects; if isAttached is
+false in ovelo's object model the translation silently no-ops and
+all downstream geometry is wrong by the decoration offsets;
+(c) isPositionOnText actually true and the failure inside
+updateSelection's word-boundary logic instead. Also noted:
+getPathForRange fired 5x in the sel5 window — selection-render-
+adjacent calls happen, consistent with a selection being set and
+then cleared/collapsed before the X edit (suspect (c) from cont.727:
+the caret-placement tap logic overwriting the selection).
