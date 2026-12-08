@@ -704,3 +704,27 @@ Correction to cont.670 line numbers (log is 18197 lines, not 12523):
   correctness work is unverifiable until inflation/dispatch latency
   drops. Measure where frame time goes: candidate gen-bump loop
   (view_gen invalidation storms forcing re-materialize per frame).
+
+## cont.672 — AlertDialog NPE leaf + perf is critical path (2026-12-08)
+
+kp680 (TRACE_THROW probe) evidence:
+- NO exceptions in entry inflation; no EntryActivity involvement in any
+  throw trace. Entry launch is slow, not crashing.
+- NEW LEAF: `[throw] AlertDialog.onCreate +0005 -> NullPointerException:
+  null receiver calling View.findViewById` in `AlertController.setupView`.
+  A dialog's panel/decor lookup hits Ref(0) — the dialog content never
+  lays out. Prime suspect for the "Database opened" dialog strangeness
+  (kicker item 3) and possibly dialog-based UI broadly. Next: reproduce
+  in isolation — which dialog, which panel view is missing, and why the
+  decor registers no content (check dialog window/content registration
+  path vs activity one; decor createSubDecor is appcompat dex code so the
+  null is likely a host-side findViewById on a handle the dialog never
+  registered).
+- PERF CONFIRMED AS CRITICAL PATH: probe burns only ~23% CPU wall —
+  composition runs hundreds of seconds behind. The system is not just
+  slow at inflation: something idle-waits. 23% CPU + slow progress =
+  blocked waiting, not compute-bound! Re-examine: is the main loop
+  sleeping excessively (layout rate limiter? vsync? channel waits?) or
+  is dex dispatch serialized behind a lock? Measure thread states first
+  before optimizing inflation — sample the process during a probe
+  (`sample <pid> 5`) and count where threads park.
