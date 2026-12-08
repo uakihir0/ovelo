@@ -7043,6 +7043,35 @@ pub(crate) fn call(
         }
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
         "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
+        // AOSP: `mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE`.
+        // Attached foreground windows are visible; retained windows owned by
+        // a background activity are INVISIBLE (ActivityThread.updateVisibility),
+        // while detached or not-yet-attached views report GONE.
+        "getWindowVisibility" => {
+            if pint(vm, this, P_ATTACHED) != 1 {
+                Some(Some(V::I32(8))) // View.GONE
+            } else {
+                let mut root = this;
+                for _ in 0..64 {
+                    match pseudo_get(vm, root, P_PARENT) {
+                        Some(V::Ref(p)) if p != 0 && p != root => root = p,
+                        _ => break,
+                    }
+                }
+                let background_activity_window = matches!(
+                    pseudo_get(vm, root, P_WIN_OWNER),
+                    Some(V::Ref(owner))
+                        if owner != 0
+                            && owner != vm.cur_activity
+                            && vm.activity_themes.contains_key(&owner)
+                );
+                Some(Some(V::I32(if background_activity_window {
+                    4 // View.INVISIBLE
+                } else {
+                    0 // View.VISIBLE
+                })))
+            }
+        }
         "isFocused" => Some(Some(V::I32(pint(vm, this, P_FOCUSED)))),
         "hasFocus" => {
             fn any_focused(vm: &Vm, h: u32, depth: usize) -> bool {
@@ -22979,6 +23008,59 @@ mod tests {
         assert!(
             matches!(id, Some(Some(V::I32(1)))),
             "an untransformed view's matrix must read as identity, got {id:?}"
+        );
+    }
+
+    // Regression pin for AOSP's getWindowVisibility contract: it is a
+    // window-attachment query, not the view's own visibility. An attached
+    // foreground-window view reports VISIBLE even if the view itself is
+    // INVISIBLE/GONE; an unattached view reports GONE.
+    #[test]
+    fn window_visibility_follows_window_attachment_not_view_visibility() {
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        let sig = "()I";
+        let get = |vm: &mut Vm| {
+            let Ok(r) = crate::jdk::call(vm, "Landroid/view/View;", "getWindowVisibility", sig, &[V::Ref(v)])
+            else {
+                panic!("getWindowVisibility dispatch failed")
+            };
+            r
+        };
+        assert!(
+            matches!(get(&mut vm), Some(Some(V::I32(8)))),
+            "unattached view must report GONE"
+        );
+        pseudo_set(&mut vm, v, P_ATTACHED, V::I32(1));
+        pseudo_set(&mut vm, v, P_VIS, V::I32(8));
+        assert!(
+            matches!(get(&mut vm), Some(Some(V::I32(0)))),
+            "attached foreground-window view must report VISIBLE independently of view visibility"
+        );
+        pseudo_set(&mut vm, v, P_ATTACHED, V::I32(0));
+        pseudo_set(&mut vm, v, P_VIS, V::I32(0));
+        assert!(
+            matches!(get(&mut vm), Some(Some(V::I32(8)))),
+            "detaching the view must make its window visibility GONE again"
+        );
+
+        // A retained background activity window is INVISIBLE, while the
+        // foreground activity's window remains VISIBLE.
+        let background = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let foreground = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        vm.activity_themes.insert(background, 0);
+        vm.activity_themes.insert(foreground, 0);
+        vm.cur_activity = foreground;
+        pseudo_set(&mut vm, v, P_ATTACHED, V::I32(1));
+        pseudo_set(&mut vm, v, P_WIN_OWNER, V::Ref(background));
+        assert!(
+            matches!(get(&mut vm), Some(Some(V::I32(4)))),
+            "background activity window must report INVISIBLE"
+        );
+        pseudo_set(&mut vm, v, P_WIN_OWNER, V::Ref(foreground));
+        assert!(
+            matches!(get(&mut vm), Some(Some(V::I32(0)))),
+            "foreground activity window must report VISIBLE"
         );
     }
 
