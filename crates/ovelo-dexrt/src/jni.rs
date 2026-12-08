@@ -2706,6 +2706,32 @@ pub(crate) fn dispatch_native(
 }
 
 #[test]
+fn named_virtual_jni_call_reaches_host_string_receiver() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let text = jdk::jstr(&mut v, "abcd");
+        let V::Ref(text_h) = text else { panic!("string ref") };
+        v.jni_named.push(("Ljava/lang/String;".into(), "length".into(), "()I".into()));
+        v.jni_mids.push(GX_NAMED);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let got = call_obj(text_h as u64, mid, &[], false);
+        assert!(matches!(got, Some(V::I32(4))), "String.length through JNI");
+    });
+}
+
+#[test]
 fn named_static_jni_call_preserves_exact_signature() {
     use ovelo_dex::testdex::{build, C};
     let (bytes, _ix) = build(&[C {
