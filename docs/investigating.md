@@ -5593,3 +5593,13 @@ apps expose no such views, so interaction verification of compose apps
 targeting mechanism. Input pipeline itself is proven (notepad typing e2e).
 NEXT for tooling: resolve compose semantics nodes (text/contentDescription)
 to screen coords at fire time.
+
+## cont.617 — compose tap delivery unverified even with corrected coords
+
+Tap at computed logical (180,553) on countaway "Add event" — capture
+byte-identical to untouched (85928): either coords still off or taps do
+not reach compose input handlers at all. NEXT verification step: use
+OVELO_INPUT_DBG/inputdbg to trace whether the tap dispatches into dex
+input pipeline, then whether compose pointer-input handlers fire. The
+classic-view control experiment (devinettes list tap) is also needed to
+isolate compose-specific vs global input issues.
