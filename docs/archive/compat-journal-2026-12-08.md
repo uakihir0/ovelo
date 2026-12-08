@@ -17195,3 +17195,62 @@ measured container, the leaf is hierarchy construction (inflation
 attach), not measure at all. fossify main layout may also host the
 pager inside a NON-constraint container (the obfuscated xf/cm2/a72
 classes that measured — one of them may BE the pager wrapper).
+
+### cont.589 — MyViewPager exists in hierarchy and RECEIVES addView calls; measure never reaches it
+methdbg now carries receiver handle+class (permanent instrumentation
+improvement). vr boot evidence: `MyViewPager` (org.fossify.commons.views
+— fossify commons' custom pager) exists at h2381 and is the RECEIVER of
+3+ addView calls — something adds children into the pager even though
+instantiateItem never fires. NOTE the a1 extraction in methdbg prints
+the receiver again (args[0] is the receiver in this VM's calling
+convention) — child identity needs args[1], fix next time if needed.
+The measured-onMeasure inventory never includes MyViewPager — measure
+cascade never reaches the pager even though it is attached somewhere.
+Next decisive step: identify MyViewPager's PARENT — instrument attach/
+parent assignment or use viewdbg hierarchy dump if one exists; then
+check whether that parent ever measures its children list (the pager's
+siblings: TabLayout and the search bar DO measure). Prime suspect now:
+the pager's parent chain passes through one of the obfuscated measured
+containers (xf/cm2/om/a72) whose dex measure logic skips it — likely
+candidates: a scroll-aware container that defers child measurement on a
+condition this runtime never satisfies (scroll/behavior flags).
+
+### cont.590 — BREAKTHROUGH: all three fragment pages inflate and ARE added into MyViewPager; the pager itself may never be attached to the activity hierarchy
+methdbg args[1] fix: the pager h2381 (MyViewPager) receives addView of
+**RecorderFragment view h3851, PlayerFragment view h4205, TrashFragment
+h5052** — fragments inflate, the adapter works, pages are in the pager.
+The ENTIRE fragment/adapter/populate machinery was innocent all along.
+Zero traces of the pager itself being added as a child anywhere — CAVEAT:
+inflation-time attach may not route through dex ViewGroup.addView, so
+this could be a tracing gap; but combined with the fact that the pager
+never measures, the working leaf is: **the pager is either not attached
+to the measured hierarchy or its immediate parent never measures it**.
+Next decisive step: dump the pager's parent chain at runtime — check
+P_LP/parent pseudofields or instrument attach/vm parent assignment;
+also verify whether inflation attach uses view::attach host-side
+(grep view.rs attach in inflation path) rather than dex addView — if so,
+extend the trace there. If the pager IS attached to a measured parent,
+the leaf is that parent's child-measure iteration (one of the obfuscated
+xf/cm2/om containers) — inspect what container class holds the pager
+and why its measure pass skips it.
+
+### cont.591 — cycle-refusal exonerated; host attach tracing gap confirmed structural
+REFUSED count ZERO under OVELO_VIEWDBG — the attach cycle-guard does
+not eat the pager. Structural note: inflation-time attach goes through
+host `view::attach`/`attach_at` (view.rs:17473), NOT dex addView — so
+"pager never added" in the addView trace is INCONCLUSIVE (tracing gap);
+siblings that measure (Toolbar/TabLayout) attach through the same host
+path. Since the pager is XML-inflated alongside measuring siblings, it
+is probably attached — shifting the prime leaf to: **the pager's parent
+container measures but skips/mis-sizes the pager child**. fossify vr's
+activity layout nests the pager inside CoordinatorLayout possibly with
+a scrolling behavior/anchor — CoordinatorLayout child-measure is DEX
+code; a behavior/constraint mis-resolution there would exactly produce
+"parent measures, child never does". Concrete next instrument: patch
+host measure paths to eprintln every (parent_class, child_class) pair
+passed to measure_child PLUS trace View.measure dex invokes by receiver
+class (methdbg can't filter by receiver — add an env-var receiver-class
+filter OVELO_METHDBG_CLS), then diff which ConstraintLayout/Coordinator
+children receive measure vs which don't. ALSO quick alternate check:
+the fossify layout may nest the pager inside a `NestedScrollView` or
+the obfuscated `xf`/`om` containers — identify their dex classes first.
