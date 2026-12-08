@@ -1626,6 +1626,14 @@ pub(crate) fn collapse_reject_zero(prev: i32, new: i32, prev_real: bool) -> bool
 /// Store a view frame; returns whether it changed (View.setFrame's
 /// contract and `layout`'s `changed` argument).
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
+    static FDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    if let Some(f) = FDBG.get_or_init(|| std::env::var("OVELO_FRAMEDBG").ok()) {
+        let cd = class_of(vm, V::Ref(h));
+        if f.is_empty() || f.split(',').any(|s| cd.contains(s)) {
+            let (ow, oh) = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT), pint(vm, h, P_BOTTOM) - pint(vm, h, P_TOP));
+            eprintln!("[framedbg] h{h} {cd} ({ow}x{oh}) -> ({l},{t},{r},{b})");
+        }
+    }
     let old_w = if pseudo_get(vm, h, P_RIGHT).is_some() {
         pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT)
     } else {
