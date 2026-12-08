@@ -2500,3 +2500,10 @@ CTL handles (add to EXDBG filter) on the next probe cycle.
 EXDBG now includes setMeasuredDimension — its int args reveal the exact
 height the CTL measures for itself under each spec. Log /tmp/kp762-full.log.
 Entry-phase evidence lands ~15min in. Everything else through cont.774.
+
+### cont.776 — kp762 early: negative spec spotted
+setMeasuredDimensionFromChildren on a RecyclerView LayoutManager carries
+i-21 as a dimension arg — specs should never be negative; either sign-
+extension corruption in int extraction or negative sizes propagating.
+Worth a targeted look independent of the CTL thread. CTL-phase
+setMeasuredDimension evidence lands later in the log.
