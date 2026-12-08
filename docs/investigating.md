@@ -2376,3 +2376,15 @@ expansion never happens in ovelo. Same family as the unlock TIL collapse.
 FIX DIRECTION: audit CollapsingToolbarLayout/AppBarLayout measure+layout —
 the expanded height computation and the expanded-title positioning both
 depend on CTL scroll/state the host side doesn't model.
+
+### cont.764 — CTL leaf narrowed to collapsed-title geometry
+The 64px appbar may be legitimately collapsed-height; the actual defect is
+the title view geometry within it: frame (159,22,519,86) = x159 (should
+be ~72 after the back affordance), width 360 overflowing offscreen right,
+bottom y86 exceeding the 64px bar by 22px. The collapsed title should be
+vertically centered inside the 64px bar and clipped to it. The CTL's
+collapsed-title layout (dex CollapsingTextHelper positioning or the host
+layout pass) miscomputes both offset and width. Existing CTL/AppBar
+special cases live at view.rs:11814-11960 (lp_h rewriting, Coordinator
+scrolling-view behavior) — resume the audit there, focusing on where the
+title child gets its frame during the CTL layout pass.
