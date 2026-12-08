@@ -2337,3 +2337,15 @@ Remaining suspect: host text layout of the 519px-wide (offscreen) frame,
 or double-draw within a single generation (view mounted in two parents?).
 Resume by checking how a 519-wide frame clips/scrolls in the mirror and
 whether the title view is attached under both toolbar and content roots.
+
+### cont.761 — title duplicate most likely = content title row collapsed INTO toolbar area
+treedbg frames are PARENT-RELATIVE (the "u" value frame (8,24,288,44)
+renders at absolute ~(31,155)). h67147944 — the entry content's TITLE
+field row — has frame (8,24,308,44); if its parent chain collapses upward
+into the toolbar region (same CTL/TIL measure-collapse family as the
+unlock screen leaf), BOTH it and the toolbar title h134261838 draw
+"NestedEntry" a few px apart — exactly the observed overlap. So the title
+duplicate is not a rendering bug at all but the CTL measure collapse
+mispositioning real content. NEXT: verify by tracing h67147944's parent
+chain absolute offsets in a fresh dump (walk up the treedbg indentation),
+then fix the CTL measure leaf — which also covers queue item 5.
