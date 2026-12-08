@@ -2953,12 +2953,44 @@ impl Vm {
                         _ => {}
                     }
                 }
-                // AnimatedVectorDrawableCompat shares the same inflate /
-                // automirrored / theme surface but fails AppCompat's exact
-                // VectorDrawableCompat self-test (and often has no zero-arg
-                // ctor for us to instantiate).
+                // AnimatedVectorDrawableCompat shares the automirrored
+                // surface but fails AppCompat's exact VectorDrawableCompat
+                // self-test (and often has no zero-arg ctor for us to
+                // instantiate). Modern androidx VectorDrawableCompat no
+                // longer overrides inflate/canApplyTheme — the pair
+                // isAutoMirrored+setAutoMirrored without animation
+                // methods is the surviving witness (cont.693: lunadial).
+                let mut set_mirrored = false;
+                for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                    if let Ok(mid) = d.method(m.method_idx) {
+                        if let Ok(n) = d.string_rc(mid.name_idx) {
+                            if &*n == "setAutoMirrored" {
+                                set_mirrored = true;
+                            }
+                        }
+                    }
+                }
+                if mirrored && set_mirrored && !animatable {
+                    return Some(desc.to_string());
+                }
                 if inflate && mirrored && theme && !animatable {
                     return Some(desc.to_string());
+                }
+                if crate::dbg_flag("OVELO_VECDBG") {
+                    let mut names: Vec<String> = Vec::new();
+                    for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                        if let Ok(mid) = d.method(m.method_idx) {
+                            if let Ok(n) = d.string_rc(mid.name_idx) {
+                                names.push(n.to_string());
+                            }
+                        }
+                    }
+                    names.sort();
+                    names.dedup();
+                    eprintln!(
+                        "[vecdbg-scan] {desc}: inflate={inflate} mirrored={mirrored} theme={theme} animatable={animatable} methods={}",
+                        names.join(",")
+                    );
                 }
             }
         }

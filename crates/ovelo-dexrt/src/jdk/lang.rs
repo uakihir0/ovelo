@@ -3432,6 +3432,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // ("boolean", not "Z") — kotlin's type switch keys on
             // exactly these names.
             let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
+            if crate::dbg_flag("OVELO_VECDBG") && out.contains("rawable") {
+                eprintln!("[vecdbg-name] getName -> {out} (desc {d})");
+            }
             Some(Some(jstr(vm, &out)))
         }
         "getSimpleName" => {

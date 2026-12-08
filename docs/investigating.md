@@ -5868,3 +5868,43 @@ EVER runs and whether reflection exceptions are thrown in the factory.
 Then implement whatever reflection surface is missing
 (Constructor.newInstance for dex classes) — check existing support in
 jdk reflection arms first.
+
+## cont.694 lunadial VectorDrawableCompat self-test — bytecode-complete analysis
+
+Chain: lunadial blank → onCreate throws "This app has been built with an
+incorrect configuration. Please configure your build for VectorDrawableCompat"
+in `Lk11.e` (appcompat ResourceManagerInternal.getDrawable).
+
+Disassembly of `Lk11.e` (dexdump, sdk build-tools 37) shows the R8-optimized
+self-test is NAME-ONLY — no instanceof disjunct:
+```
+v0 = d(context, 0x7f07004e)      # abc_vector_test
+if v0 == null → throw
+if !"android.graphics.drawable.VectorDrawable".equals(v0.getClass().getName()) → throw
+```
+
+FIXED in this window: `vector_compat_class()` heuristic required
+inflate+isAutoMirrored+canApplyTheme — but modern androidx VectorDrawableCompat
+overrides NONE of inflate/canApplyTheme (scan evidence: obfuscated `Low;` has
+isAutoMirrored+setAutoMirrored, inflate=false theme=false). Relaxed to
+isAutoMirrored+setAutoMirrored pair minus animation methods. Instantiation of
+`Low;` now succeeds.
+
+REMAINING LEAF (documented for resumption): even with successful instantiation
+(or forced host VectorDrawable), the check still throws because **the drawable
+arrives NULL at the check** — proof: getName is NEVER invoked (instrumented).
+`Context.getDrawable` host arm returns Ref(953) non-null (trace evidence).
+The null is injected inside `Lk11.h` (the tint post-processor): its tail has
+`return-object v1` where v1 is the null-initialized register, reached when the
+`Lwa` tint-table walk yields v5==0 with v10!=0. The path taken depends on
+`Lk11.g` (tintlist lookup) and theme/TypedArray resolution fidelity — real
+Android never enters the null-return path for abc_vector_test. Resume points:
+(a) trace what `g()` returns in ovelo vs expected-null, (b) the `Lwa` static
+tint arrays are dex-side so correct — the divergence must come from theme attr
+reads (`Llg1.c/b` = ThemeUtils color resolution) feeding wrong values into the
+branch conditions, (c) cheapest correct-family fix may be making TypedArray/
+theme color resolution exact for the appcompat attrs.
+
+Debug tooling added (kept behind flags): OVELO_VECDBG instruments
+vector_compat_class scan + instantiate chain + getDrawable requests;
+OVELO_VECFORCEHOST forces host VectorDrawable (experiment harness).
