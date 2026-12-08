@@ -5398,6 +5398,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/nio/ByteOrder;" => &[OBJ],
         // ----- throwable tree
         "Ljava/lang/Exception;" => &[THROWABLE, "Ljava/io/Serializable;", OBJ],
+        "Landroid/graphics/ImageDecoder$DecodeException;" => &[
+            "Ljava/io/IOException;",
+            "Ljava/lang/Exception;",
+            THROWABLE,
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/lang/RuntimeException;" => &[
             "Ljava/lang/Exception;",
             THROWABLE,
@@ -5896,6 +5903,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/graphics/NinePatch;"
         | "Landroid/graphics/Picture;"
         | "Landroid/graphics/ImageDecoder;"
+        | "Landroid/graphics/ImageDecoder$Source;"
         | "Landroid/graphics/Movie;"
         | "Landroid/graphics/PathMeasure;"
         | "Landroid/graphics/BlurMaskFilter;"

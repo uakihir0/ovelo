@@ -19671,39 +19671,135 @@ fn graphics_call(
             };
             Some(bitmap_decode_opts(vm, &bytes, args))
         }
-        ("Landroid/graphics/BitmapFactory;", "decodeResource") => {
-            // (Resources, resId): vector drawables rasterize too, then
-            // fall back to the packaged file's PNG/JPEG decode.
-            let res_id = i32v(*args.get(1).unwrap_or(args.first().unwrap_or(&V::I32(0)))) as u32;
-            // args[0] is the Resources receiver — its package tag picks
-            // the table both for vector rasterization and for the raw
-            // PNG/JPEG byte fallback.
-            let pkg = match args.first() {
-                Some(V::Ref(h)) => pseudo_package(vm, *h),
-                _ => None,
-            };
-            let raster = super::vector::rctx_pkg(vm, pkg.as_deref())
-                .and_then(|r| super::vector::drawable_bitmap(r, res_id));
-            Some(
-                match raster {
-                    Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
-                        "Landroid/graphics/Bitmap;",
-                        HostState::Bitmap { w, h, rgba },
-                    ))),
-                    None => {
-                        let bytes = match pkg.as_deref() {
-                            Some(p) if !p.is_empty() => resources_for_package(vm, p)
-                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
-                            _ => vm
-                                .apk_res
-                                .as_ref()
-                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+        ("Landroid/graphics/ImageDecoder;", "createSource") => {
+            // Resource sources retain the Resources receiver because its
+            // package tag selects the resource table at decode time. Byte
+            // arrays stay live because AOSP reads them when decode happens,
+            // and File sources retain the File object for a decode-time open.
+            if matches!(args.first(), None | Some(V::Ref(0))) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "null input in ImageDecoder.createSource",
+                ));
+            }
+            let state = match (args.first().copied(), args.get(1).copied()) {
+                (Some(res @ V::Ref(rh)), Some(id @ V::I32(_)))
+                    if !matches!(vm.heap.get(rh), Some(Obj::Array { .. })) =>
+                {
+                    HostState::List(vec![V::I32(IMGDEC_SOURCE_RESOURCE), res, id])
+                }
+                (Some(V::Ref(ah)), second)
+                    if matches!(vm.heap.get(ah), Some(Obj::Array { .. })) =>
+                {
+                    let all: Vec<u8> = match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.iter().map(|v| i32v(*v) as u8).collect()
                         }
-                        .unwrap_or_default();
-                        bitmap_decode(vm, &bytes)
+                        _ => Vec::new(),
+                    };
+                    let off = second.map(i32v).unwrap_or(0);
+                    let len = args.get(2).map(|v| i32v(*v)).unwrap_or(all.len() as i32);
+                    // AOSP validates the slice eagerly and throws
+                    // ArrayIndexOutOfBoundsException from createSource,
+                    // rather than deferring a decode failure.
+                    if off < 0
+                        || len < 0
+                        || off >= all.len() as i32
+                        || i64::from(off) + i64::from(len) > all.len() as i64
+                    {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                            "invalid offset/length!",
+                        ));
                     }
+                    HostState::List(vec![
+                        V::I32(IMGDEC_SOURCE_BYTE_ARRAY),
+                        V::Ref(ah),
+                        V::I32(off),
+                        V::I32(len),
+                    ])
+                }
+                (Some(V::Ref(fh)), None) => match vm.heap.get(fh) {
+                    Some(Obj::Host {
+                        state: HostState::Path(_),
+                        ..
+                    }) => HostState::List(vec![V::I32(IMGDEC_SOURCE_FILE), V::Ref(fh)]),
+                    _ => HostState::Empty,
                 },
-            )
+                _ => HostState::Empty,
+            };
+            Some(Some(host(
+                vm,
+                "Landroid/graphics/ImageDecoder$Source;",
+                state,
+            )))
+        }
+        ("Landroid/graphics/ImageDecoder;", "decodeBitmap") => {
+            if matches!(args.first(), None | Some(V::Ref(0))) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null image source"));
+            }
+            if args.len() >= 2 && matches!(args.get(1), Some(V::Ref(0))) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "listener cannot be null! Use decodeBitmap(Source) to not have a listener",
+                ));
+            }
+            let decoded =
+                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            // ImageDecoder reports unreadable/undecodable input through
+            // DecodeException (an IOException), unlike BitmapFactory's
+            // nullable result. Guests rely on that checked-exception path
+            // to fall back to placeholders.
+            if matches!(decoded, Some(V::Ref(0)) | None) {
+                return Err(vm.throw_builtin(
+                    "Landroid/graphics/ImageDecoder$DecodeException;",
+                    "image source could not be decoded",
+                ));
+            }
+            Some(decoded)
+        }
+        ("Landroid/graphics/ImageDecoder;", "decodeDrawable") => {
+            if matches!(args.first(), None | Some(V::Ref(0))) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "null image source"));
+            }
+            if args.len() >= 2 && matches!(args.get(1), Some(V::Ref(0))) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "listener cannot be null! Use decodeDrawable(Source) to not have a listener",
+                ));
+            }
+            let decoded =
+                imagedecoder_decode_bitmap(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            let Some(V::Ref(bh)) = decoded else {
+                return Err(vm.throw_builtin(
+                    "Landroid/graphics/ImageDecoder$DecodeException;",
+                    "image source could not be decoded",
+                ));
+            };
+            if bh == 0 {
+                return Err(vm.throw_builtin(
+                    "Landroid/graphics/ImageDecoder$DecodeException;",
+                    "image source could not be decoded",
+                ));
+            }
+            let drawable = host(
+                vm,
+                "Landroid/graphics/drawable/BitmapDrawable;",
+                HostState::Empty,
+            );
+            if let V::Ref(dh) = drawable {
+                pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bh));
+            }
+            Some(Some(drawable))
+        }
+        ("Landroid/graphics/BitmapFactory;", "decodeResource") => {
+            let res_id = i32v(*args.get(1).unwrap_or(args.first().unwrap_or(&V::I32(0)))) as u32;
+            Some(bitmap_decode_resource(
+                vm,
+                args.first().copied().unwrap_or(V::Ref(0)),
+                res_id,
+                false,
+            ))
         }
         (
             "Landroid/graphics/Bitmap;",
@@ -20621,12 +20717,147 @@ fn stream_bytes(vm: &mut Vm, h: u32) -> Vec<u8> {
     out
 }
 
+const IMGDEC_SOURCE_RESOURCE: i32 = 1;
+const IMGDEC_SOURCE_BYTE_ARRAY: i32 = 2;
+const IMGDEC_SOURCE_FILE: i32 = 3;
+
+/// Decode the current ImageDecoder source representation. Sources are
+/// tagged lists so resource ids, live byte arrays, and File objects keep
+/// their distinct Android semantics; byte arrays deliberately remain live
+/// because AOSP reads them when decode happens rather than snapshotting at
+/// createSource time. Unsupported Source subclasses produce null here and
+/// become DecodeException at the public entry point.
+fn imagedecoder_decode_bitmap(vm: &mut Vm, source: V) -> Option<V> {
+    let V::Ref(src) = source else {
+        return Some(V::Ref(0));
+    };
+    enum SourceData {
+        Resource(V, u32),
+        ByteArray(u32, usize, usize),
+        File(u32),
+        Bad,
+    }
+    let data = match vm.heap.get(src) {
+        Some(Obj::Host {
+            state: HostState::List(parts),
+            ..
+        }) if parts.len() >= 2 => match i32v(parts[0]) {
+            IMGDEC_SOURCE_RESOURCE if parts.len() >= 3 => {
+                SourceData::Resource(parts[1], i32v(parts[2]) as u32)
+            }
+            IMGDEC_SOURCE_BYTE_ARRAY if parts.len() >= 4 => {
+                let V::Ref(ah) = parts[1] else {
+                    return Some(V::Ref(0));
+                };
+                SourceData::ByteArray(
+                    ah,
+                    i32v(parts[2]).max(0) as usize,
+                    i32v(parts[3]).max(0) as usize,
+                )
+            }
+            IMGDEC_SOURCE_FILE => {
+                let V::Ref(fh) = parts[1] else {
+                    return Some(V::Ref(0));
+                };
+                SourceData::File(fh)
+            }
+            _ => SourceData::Bad,
+        },
+        _ => SourceData::Bad,
+    };
+    match data {
+        SourceData::Resource(res, id) => bitmap_decode_resource(vm, res, id, true),
+        SourceData::ByteArray(ah, off, len) => {
+            let bytes: Vec<u8> = match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) if off + len <= data.len() => data[off..off + len]
+                    .iter()
+                    .map(|v| i32v(*v) as u8)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            bitmap_decode_oriented(vm, &bytes)
+        }
+        SourceData::File(fh) => {
+            let path = match vm.heap.get(fh) {
+                Some(Obj::Host {
+                    state: HostState::Path(path),
+                    ..
+                }) => Some(path.clone()),
+                _ => None,
+            };
+            let bytes = path
+                .and_then(|p| std::fs::read(io::fspath(vm, &p)).ok())
+                .unwrap_or_default();
+            bitmap_decode_oriented(vm, &bytes)
+        }
+        SourceData::Bad => Some(V::Ref(0)),
+    }
+}
+
+/// Decode a `(Resources, resId)` bitmap source. Vector drawables
+/// rasterize first; other resources fall back to the packaged file's
+/// PNG/JPEG bytes. The Resources object's package tag selects the table
+/// in both paths.
+fn bitmap_decode_resource(
+    vm: &mut Vm,
+    resources: V,
+    res_id: u32,
+    exif_orientation: bool,
+) -> Option<V> {
+    let pkg = match resources {
+        V::Ref(h) => pseudo_package(vm, h),
+        _ => None,
+    };
+    let raster = super::vector::rctx_pkg(vm, pkg.as_deref()).and_then(|r| {
+        if exif_orientation {
+            super::vector::drawable_bitmap_oriented(r, res_id)
+        } else {
+            super::vector::drawable_bitmap(r, res_id)
+        }
+    });
+    match raster {
+        Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w, h, rgba },
+        ))),
+        None => {
+            let bytes = match pkg.as_deref() {
+                Some(p) if !p.is_empty() => resources_for_package(vm, p)
+                    .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+                _ => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+            }
+            .unwrap_or_default();
+            if exif_orientation {
+                bitmap_decode_oriented(vm, &bytes)
+            } else {
+                bitmap_decode(vm, &bytes)
+            }
+        }
+    }
+}
+
 /// Decode real image bytes into a `Bitmap` host object. Empty or
 /// undecodable input -> null, matching `BitmapFactory` returning null.
 fn bitmap_decode(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    bitmap_decode_impl(vm, bytes, false)
+}
+
+fn bitmap_decode_oriented(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    bitmap_decode_impl(vm, bytes, true)
+}
+
+fn bitmap_decode_impl(vm: &mut Vm, bytes: &[u8], exif_orientation: bool) -> Option<V> {
     // Undecodable input -> null, matching `BitmapFactory` returning null
     // for corrupt/unsupported images (guest then null-checks normally).
-    let Ok(img) = image::load_from_memory(bytes) else {
+    let decoded = if exif_orientation {
+        super::vector::decode_image_rgba8_oriented(bytes)
+    } else {
+        super::vector::decode_image_rgba8(bytes)
+    };
+    let Some((w, h, rgba)) = decoded else {
         if crate::dbg_flag("OVELO_IMGDBG") {
             eprintln!(
                 "[imgdbg] bitmap decode failed bytes={} head={:?}",
@@ -20636,16 +20867,10 @@ fn bitmap_decode(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
         }
         return Some(V::Ref(0));
     };
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
     Some(host(
         vm,
         "Landroid/graphics/Bitmap;",
-        HostState::Bitmap {
-            w,
-            h,
-            rgba: std::rc::Rc::new(rgba.into_raw()),
-        },
+        HostState::Bitmap { w, h, rgba },
     ))
 }
 
@@ -25265,5 +25490,293 @@ mod alarm_manager_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod image_decoder_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn png1x1(rgba: [u8; 4]) -> Vec<u8> {
+        let mut png = Vec::new();
+        use image::ImageEncoder;
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&rgba, 1, 1, image::ExtendedColorType::Rgba8)
+            .expect("png encode");
+        png
+    }
+
+    #[test]
+    fn resource_source_decodes_packaged_png_bitmap() {
+        let mut vm = test_vm();
+        let png = png1x1([255, 0, 0, 255]);
+        const RES_ID: u32 = 0x7f0f_0001;
+        vm.apk_res = Some(Box::new(crate::res::ApkResources::test_with_file(
+            RES_ID,
+            "res/drawable/test.png",
+            &png,
+        )));
+        {
+            let res = vm.apk_res.as_ref().expect("apk resources");
+            assert_eq!(res.file_path(RES_ID), Some("res/drawable/test.png"));
+            assert_eq!(res.read("res/drawable/test.png"), Some(png.clone()));
+        }
+        let resources = host(&mut vm, "Landroid/content/res/Resources;", HostState::Empty);
+        let Ok(source) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "(Landroid/content/res/Resources;I)Landroid/graphics/ImageDecoder$Source;",
+            &[resources, V::I32(RES_ID as i32)],
+        ) else { panic!("createSource dispatch") };
+        let Some(source) = source.flatten() else { panic!("createSource result") };
+        let Ok(decoded) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "(Landroid/graphics/ImageDecoder$Source;)Landroid/graphics/Bitmap;",
+            &[source],
+        ) else { panic!("decodeBitmap dispatch") };
+        let Some(decoded) = decoded.flatten() else { panic!("decodeBitmap result") };
+        let V::Ref(bh) = decoded else { panic!("bitmap must be a ref") };
+        assert_ne!(bh, 0, "resource PNG must decode to a non-null bitmap");
+        assert!(
+            matches!(vm.heap.get(bh), Some(Obj::Host { state: HostState::Bitmap { w: 1, h: 1, rgba }, .. }) if rgba.as_slice() == [255, 0, 0, 255]),
+            "decoded bitmap keeps the packaged PNG dimensions and pixels"
+        );
+    }
+
+    #[test]
+    fn byte_array_source_decodes_without_resources() {
+        let mut vm = test_vm();
+        let png = png1x1([0, 255, 0, 255]);
+        let payload = io::byte_arr(&mut vm, &png);
+        let Ok(source) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "([B)Landroid/graphics/ImageDecoder$Source;",
+            &[payload],
+        ) else { panic!("createSource dispatch") };
+        let Some(source) = source.flatten() else { panic!("createSource result") };
+        let Ok(decoded) = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "(Landroid/graphics/ImageDecoder$Source;)Landroid/graphics/Bitmap;",
+            &[source],
+        ) else { panic!("decodeBitmap dispatch") };
+        let Some(decoded) = decoded.flatten() else { panic!("decodeBitmap result") };
+        assert!(
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "byte-array PNG source decodes to a 1x1 bitmap"
+        );
+    }
+
+    #[test]
+    fn decode_drawable_wraps_the_decoded_bitmap() {
+        let mut vm = test_vm();
+        let png = png1x1([0, 0, 255, 255]);
+        let payload = io::byte_arr(&mut vm, &png);
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[payload],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeDrawable",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeDrawable result");
+        let V::Ref(dh) = decoded else { panic!("drawable ref") };
+        assert!(
+            matches!(pseudo_get(&vm, dh, P_BITMAP_SLOT), Some(V::Ref(bh)) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "BitmapDrawable retains the decoded bitmap for rendering and getBitmap"
+        );
+    }
+
+    #[test]
+    fn file_source_decodes_at_decode_time() {
+        let mut vm = test_vm();
+        let png = png1x1([255, 255, 0, 255]);
+        let guest_path = "/sdcard/imagedecoder-file-source.png";
+        let host_path = io::fspath(&vm, guest_path);
+        if let Some(parent) = host_path.parent() {
+            std::fs::create_dir_all(parent).expect("external parent");
+        }
+        std::fs::write(&host_path, &png).expect("write fixture image");
+        let file = host(&mut vm, "Ljava/io/File;", HostState::Path(guest_path.into()));
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[file],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bitmap_dims(&vm, V::Ref(bh)) == (1, 1)),
+            "File PNG source decodes to a 1x1 bitmap"
+        );
+    }
+
+    fn jpeg_with_exif_orientation(width: u32, height: u32, rgba: &[u8], orientation: u16) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        use image::ImageEncoder;
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .write_image(rgba, width, height, image::ExtendedColorType::Rgb8)
+            .expect("jpeg encode");
+        let mut exif = b"Exif\0\0II".to_vec();
+        exif.extend_from_slice(&42u16.to_le_bytes());
+        exif.extend_from_slice(&8u32.to_le_bytes());
+        exif.extend_from_slice(&1u16.to_le_bytes());
+        exif.extend_from_slice(&0x0112u16.to_le_bytes());
+        exif.extend_from_slice(&3u16.to_le_bytes());
+        exif.extend_from_slice(&1u32.to_le_bytes());
+        exif.extend_from_slice(&orientation.to_le_bytes());
+        exif.extend_from_slice(&[0, 0]);
+        exif.extend_from_slice(&0u32.to_le_bytes());
+        let len = (exif.len() + 2) as u16;
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&[0xff, 0xe1]);
+        out.extend_from_slice(&len.to_be_bytes());
+        out.extend_from_slice(&exif);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    #[test]
+    fn jpeg_exif_orientation_rotates_decoded_bitmap() {
+        let mut vm = test_vm();
+        // 4x2 red-left/green-right JPEG, orientation 6 (90° clockwise):
+        // Android decodes a 2x4 bitmap with red above green.
+        let mut rgb = Vec::new();
+        for _y in 0..2 {
+            for x in 0..4 {
+                rgb.extend_from_slice(if x < 2 { &[255, 0, 0] } else { &[0, 255, 0] });
+            }
+        }
+        let jpeg = jpeg_with_exif_orientation(4, 2, &rgb, 6);
+        let payload = io::byte_arr(&mut vm, &jpeg);
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[payload],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let decoded = decoded.ok().flatten().flatten().expect("decodeBitmap result");
+        let V::Ref(bh) = decoded else { panic!("bitmap ref") };
+        assert!(
+            matches!(vm.heap.get(bh), Some(Obj::Host { state: HostState::Bitmap { w: 2, h: 4, rgba }, .. }) if rgba[0] > rgba[1] + 32 && rgba[(rgba.len() / 2) + 1] > rgba[rgba.len() / 2] + 32),
+            "EXIF orientation 6 swaps JPEG dimensions"
+        );
+
+        let factory = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[payload, V::I32(0), V::I32(jpeg.len() as i32)],
+        );
+        let factory = factory.ok().flatten().flatten().expect("BitmapFactory result");
+        assert!(
+            matches!(factory, V::Ref(fh) if bitmap_dims(&vm, V::Ref(fh)) == (4, 2)),
+            "BitmapFactory deliberately preserves the encoded JPEG orientation"
+        );
+    }
+
+    #[test]
+    fn byte_array_source_rejects_out_of_bounds_slices() {
+        let mut vm = test_vm();
+        let payload = io::byte_arr(&mut vm, b"abc");
+        for (off, len) in [(-1, 1), (0, -1), (3, 0), (1, 3)] {
+            let err = crate::jdk::call(
+                &mut vm,
+                "Landroid/graphics/ImageDecoder;",
+                "createSource",
+                "",
+                &[payload, V::I32(off), V::I32(len)],
+            );
+            let Err(crate::E::Throw(h)) = err else {
+                panic!("invalid slice ({off}, {len}) must throw")
+            };
+            assert!(
+                matches!(vm.heap.get(h), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/ArrayIndexOutOfBoundsException;"),
+                "invalid slice ({off}, {len}) surfaces ArrayIndexOutOfBoundsException"
+            );
+        }
+    }
+
+    #[test]
+    fn resource_source_decode_failure_throws_decode_exception() {
+        let mut vm = test_vm();
+        vm.apk_res = Some(Box::new(crate::res::ApkResources::test_with_file(
+            0x7f0f_0001,
+            "res/drawable/corrupt.png",
+            b"not an image",
+        )));
+        let resources = host(&mut vm, "Landroid/content/res/Resources;", HostState::Empty);
+        let source = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "createSource",
+            "",
+            &[resources, V::I32(0x7f0f_0001)],
+        );
+        let source = source.ok().flatten().flatten().expect("createSource result");
+        let err = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/ImageDecoder;",
+            "decodeBitmap",
+            "",
+            &[source],
+        );
+        let Err(crate::E::Throw(h)) = err else {
+            panic!("undecodable input must throw DecodeException")
+        };
+        assert!(
+            matches!(vm.heap.get(h), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Landroid/graphics/ImageDecoder$DecodeException;"),
+            "failure surfaces as ImageDecoder.DecodeException"
+        );
+        assert!(
+            crate::jdk::desc_is_a("Landroid/graphics/ImageDecoder$DecodeException;", "Ljava/io/IOException;"),
+            "DecodeException remains catchable as IOException"
+        );
     }
 }

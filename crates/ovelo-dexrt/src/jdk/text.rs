@@ -533,6 +533,28 @@ pub(crate) fn cs_arg(vm: &mut Vm, v: V) -> String {
     String::new()
 }
 
+/// Write the editable text buffer of a builder/editable object. Host
+/// objects carry it in HostState::StrBuf; dex-allocated instances
+/// (`new SpannableStringBuilder()` in guest code produces an Instance,
+/// not a Host) carry it in P_DATA as a string ref — cs_text already
+/// reads both lanes. Without the second lane every mutation of a
+/// dex-allocated builder silently no-opped, and KeePassDX's setCharArray
+/// (build a builder char-by-char, then `textView.text = builder`) wrote
+/// empty strings into every entry-field value view.
+fn strbuf_write(vm: &mut Vm, this: u32, text: String) {
+    let mut host_lane = false;
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+        if matches!(state, HostState::StrBuf(_) | HostState::Empty) {
+            *state = HostState::StrBuf(text.clone());
+            host_lane = true;
+        }
+    }
+    if !host_lane {
+        let s = jstr(vm, &text);
+        pseudo_set(vm, this, P_DATA, s);
+    }
+}
+
 /// The CharSequence text behind a host object — `StrBuf` payload
 /// first, `P_DATA` second.
 fn cs_text(vm: &Vm, h: u32) -> String {
@@ -568,9 +590,7 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     })
                 })
                 .unwrap_or_default();
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                *state = HostState::StrBuf(t);
-            }
+            strbuf_write(vm, this, t);
             Some(None)
         }
         "length" => Some(Some(
@@ -617,11 +637,7 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(V::I32(-1)))
         }
         "clear" | "clearSpans" => {
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                if matches!(state, HostState::StrBuf(_)) {
-                    *state = HostState::StrBuf(String::new());
-                }
-            }
+            strbuf_write(vm, this, String::new());
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         // Editable mutation ops must mutate: KeePassDX builds field values
@@ -664,11 +680,7 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
                 _ => cur,
             };
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                if matches!(state, HostState::StrBuf(_)) {
-                    *state = HostState::StrBuf(next);
-                }
-            }
+strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         "insert" => {
@@ -701,11 +713,7 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let at = at.min(u16s.len());
             u16s.splice(at..at, ins);
             let next = String::from_utf16_lossy(&u16s);
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                if matches!(state, HostState::StrBuf(_)) {
-                    *state = HostState::StrBuf(next);
-                }
-            }
+strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         "delete" => {
@@ -720,11 +728,7 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 u16s.drain(st..en);
             }
             let next = String::from_utf16_lossy(&u16s);
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                if matches!(state, HostState::StrBuf(_)) {
-                    *state = HostState::StrBuf(next);
-                }
-            }
+strbuf_write(vm, this, next);
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
         _ => None,
@@ -1646,6 +1650,44 @@ mod tests {
         assert_eq!(cs_text(&vm, h), "xyzbc");
         // clear empties
         let _ = call(&mut vm, "Landroid/text/SpannableStringBuilder;", "clear", "()V", &[V::Ref(h)]);
+        assert_eq!(cs_text(&vm, h), "");
+    }
+
+    #[test]
+    fn spannable_builder_mutations_work_on_dex_instances() {
+        // Regression pin for the instance-lane leaf: guest code doing
+        // `new SpannableStringBuilder()` gets an Obj::Instance, not a
+        // Host — the StrBuf-guarded mutations silently no-opped on it,
+        // so KeePassDX's setCharArray (append char-by-char, then
+        // `textView.text = builder`) produced empty field values even
+        // though populate delivered the correct strings. strbuf_write's
+        // P_DATA lane must carry the buffer for instances.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/text/SpannableStringBuilder;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/text/SpannableStringBuilder;")
+            .unwrap();
+        let cls = "Landroid/text/SpannableStringBuilder;";
+        let _ = call(&mut vm, cls, "<init>", "()V", &[V::Ref(h)]);
+        for c in ['u'] {
+            let _ = call(
+                &mut vm,
+                cls,
+                "append",
+                "(C)Landroid/text/Editable;",
+                &[V::Ref(h), V::I32(c as i32)],
+            );
+        }
+        assert_eq!(cs_text(&vm, h), "u", "dex-instance builder must retain appended chars");
+        let _ = call(&mut vm, cls, "clear", "()V", &[V::Ref(h)]);
         assert_eq!(cs_text(&vm, h), "");
     }
 
