@@ -1376,3 +1376,92 @@ midi synthesizer method that cannot run, so the note never plays and
 the gesture reports unconsumed. Leaf = native midi (JNI leaf, parallel
 owned). Debuggability added: setOnTouchListener registration trace and
 per-view P_TOUCH_L resolution trace behind OVELO_TOUCHDBG.
+
+## cont.704 — post-shadowing-repair re-verification
+
+37fcba7a (dispatch shadowing repair + restored regression tests, 334
+green) re-verified: fossify filemanager/clock bottom tab bars now render
+with correct icons (content area still empty — composition leaf);
+uturn/rpn/chessclock/bouncy unchanged (no regressions); F-Droid feed
+area still solid at 38s+ wait — composition leaf unaffected by the
+shadowing repair.
+
+## cont.705 — kingpong landscape misposition narrowed: stale portrait measure
+
+kingpong is a WebView-based game. Tree dump: root 0,0,640,360 (correct
+landscape) but the content FrameLayout h103 and the WebView h64 are both
+framed 0,0,360,640 — PORTRAIT dims inside the landscape root, while the
+sibling FrameLayout h98 is correct at 0,0,640,360. The window is created
+orientation-aware (1280x720 landscape attach, cli main.rs ~2605), so the
+portrait measure must come from a stale/first-pass measure that is never
+re-driven when the landscape root applies. RESUME: find where the decor
+content parent first measures with portrait specs (initial default
+before orientation application) and why the landscape correct pass does
+not invalidate it — check measure invalidation on the window-size/rotation
+application path. Affects all landscape WebView/custom-measure apps.
+||||||| 27726a6d
+
+## cont.703 — container meas=312x44 with lp=-2x-2: measure produces spec-size in production
+
+kp705 RULEDBG evidence: the empty containers carry correct wrap lp
+(lp=-2x-2) yet meas=312x44 (exactly the row inner size) — measure itself
+inflates them, NOT layout, NOT lp storage. Measure-arm anatomy mapped:
+preseed writes raw spec size into P_MEAS_W/H; cache_hit restores prior
+values keyed on spec equality; the dex branch runs when has_dex_virtual;
+the `else if !cache_hit && !memo_hit && !measuring` branch runs
+group_measure_fallback for host views; fallback ISN'T memoized
+(memo insert requires dex_ran) so memo can't serve the container. Unit
+test proves lone empty wrap RelativeLayout measures small through
+measure_child — production divergence is contextual. Remaining suspects
+in order: (1) reentrant skip leaves preseed standing (the skip path runs
+NEITHER dex nor fallback — comment admits preseed survives), (2) cache_hit
+serving a preseed-contaminated first measurement, (3) the container's
+spec arriving as EXACTLY through some path. kp706 probe running with
+MEASDBG_ALL — skipcheck prints measuring/cache/memo/has_dex per view,
+will pin the exact gate. NOTE the structural find stands regardless:
+group_measure_fallback's relative branch contains NO measure_child for
+relative positioning passes — children measured only in the generic
+pre-pass.
+
+## cont.706 — bouncy pinball: menu-to-game transition works, in-game GL black
+
+Control probe: menu renders unchanged (variety 304) without input.
+With taps at the menu the window goes black — the tap starts the game
+(input pipeline fine) but the in-game GL surface renders black. Leaf:
+game-loop GL rendering (GL leaf family), not input, not the menu.
+
+## cont.707 — tally compose onboarding renders; Add-first-account tap inconclusive
+
+tally expenses onboarding renders near pixel-perfect (evidence in
+docs/app-screenshots/tally-onboarding-*). Tap at logical (180,430) on the
+Add-first-account button produced no visual change at +3s — either the
+hit missed or compose navigation downstream incomplete. RESUME: verify
+with touchdbg whether the tap hits a clickable node; compare countaway
+(compose clicks proven working) hit chains.
+
+## cont.708 — tally onboarding UI is WebView-rendered; input leaf is webview forwarding
+
+touchdbg: the tally tap hits h14 Landroid/webkit/WebView and is
+unhandled — tally's onboarding UI is web-rendered, and taps never reach
+the page because WebView input forwarding into the web content is
+unimplemented/incomplete. RESUME: WebView hit-forwarding — the tap
+should inject into the webview input pipeline (compare the
+javascript-eval / ovelo-html request drain path in cli main.rs ~3300).
+Same leaf likely covers other webview-ui apps.
+||||||| 0eaafa4b
+
+## cont.704 — EXACTLY spec sweep identified as the corruption measure
+
+kp706 MEASDBG_ALL evidence: entry-row containers first measure CORRECTLY
+with AT_MOST specs (0x80000128 = AT_MOST 296 — row inner minus margins),
+then a later sweep re-measures them with `spec=0x40000138,0x4000002c`
+(EXACTLY 312x44 — the row's own inner dims). The fallback then correctly
+honors EXACTLY and the preseed/clamp freeze 312x44 forever — the
+container inflates, value RIGHT_OF it lands off-screen. The sweep hits
+wrap buttons + containers but not with uniform width (some rows 332) —
+per-row inner dims. child_measure_spec can NOT produce EXACTLY for a
+wrap (-2) child, so the issuer bypasses it. kp707 probe instrumented:
+MC-EXACT tags any measure_child EXACTLY issue with the lp dims it read,
+RELREM tags the relative_layout_fallback remeasure with rw/rh/kw/dw —
+will pin the exact issuer. Buttons WITH alignParentRight measured
+correctly 24x24 and never got EXACTLY specs in the generic pass.
