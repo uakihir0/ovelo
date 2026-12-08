@@ -1880,6 +1880,35 @@ impl GuestUi {
         if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
             self.attach_pending.push(root);
         }
+        if std::env::var_os("OVELO_TREEDBG").is_some()
+            && self.dex_gen_seen != vm.view_gen
+        {
+            fn dump(vm: &ovelo_dexrt::Vm, h: u32, depth: usize, n: &mut usize) {
+                if *n > 400 || depth > 24 {
+                    return;
+                }
+                *n += 1;
+                let Some(info) = vm.dex_view(h) else { return };
+                let fr = vm.dex_view_frame(h);
+                eprintln!(
+                    "[treedbg]{}h{h} {} vis={} frame={:?} text={:?} bg={:?}",
+                    " ".repeat(depth.min(40)),
+                    info.desc,
+                    info.visible as u8,
+                    fr,
+                    info.text.as_ref().map(|t| &t[..t.len().min(16)]),
+                    info.bg_color,
+                );
+                for c in &info.children {
+                    if *c != 0 {
+                        dump(vm, *c, depth + 1, n);
+                    }
+                }
+            }
+            let mut n = 0;
+            eprintln!("[treedbg] === tree root h{root} ===");
+            dump(vm, root, 0, &mut n);
+        }
         if self.guest_content_set {
             // A host-backed custom content view replaces the materialized
             // activity tree, but synthetic dialogs/popups still exist only
