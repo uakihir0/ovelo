@@ -5637,3 +5637,14 @@ appears in the field. Compose text input works. countaway's compose form
 bridges as classic views (EditText h1739/Button h1812 visible in
 hit-test). Save button sits at logical y685-733 — below the 640-tall
 visible content, needs scroll-first interaction (follow-up refinement).
+
+## cont.621 — pure-compose input verified in opensudoku
+
+Continue Game tap (logical 180,356 mapped from capture fractions)
+navigates to Puzzle #90 with live timer/counting selection state. The
+hit target was obfuscated compose leaf Le5 covering the full window —
+no classic-button frame needed. Compose internal hit-routing WORKS.
+Practical coordinate mapping: compute the target's fraction within the
+visual content area of the capture, multiply by logical content size
+(360x640) — accurate enough for buttons (countaway form + opensudoku
+menu both confirmed).
