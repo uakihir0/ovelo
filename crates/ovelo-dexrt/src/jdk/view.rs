@@ -1264,12 +1264,19 @@ fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
     } else {
         return None;
     };
-    theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr)
+    let out = theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr);
+    if crate::dbg_flag("OVELO_BGDBG") {
+        eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={:#x} -> style={out:?}", vm.theme_id);
+    }
+    out
 }
 
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
+    if crate::dbg_flag("OVELO_BGDBG") {
+        eprintln!("[bgdbg] style_attr_color style={style:#x} attr={attr_id:#x} dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+    }
     match ev.data_type {
         0x01 => overlay_aware_style_color(vm, style, ev.data)
             .map(|c| c as i32)

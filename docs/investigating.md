@@ -2814,3 +2814,31 @@ asymmetry), (c) hits observed are self-hits during re-registration puts,
 never true lookups. The tink investigation is banked here pending a
 fresh angle; the machinery exoneration (hashing, equals, interning,
 copy fidelity) is solid and documented.
+
+### cont.798 — white-square buttons: full static resolution chain established
+BGDBG (kp769): copy buttons (AppCompatImageButton) resolve bg_color
+white with ALL direct inputs None (no P_BGCOLOR/P_BACKGROUND_DRAWABLE/
+P_BGRES, attr_bg=None, style=None) — the white comes from the
+themed_widget_style fallback. Chain probe (chain_probe test in res.rs,
+loads the store apk statically — FAST, no runtime probe needed):
+imageButtonStyle → style 0x7f12013d → android:background = res
+0x7f08007c = a RIPPLE xml (res/9I.xml) containing item>shape(oval)+
+stroke+padding+solid. The solid color ref 2131101002 = 0xffffff WHITE
+and the ripple color 2131101003 = 0xffffffff WHITE. So resolution of
+the theme-default style does yield white — BUT real Android never uses
+this style for these buttons: KeePassDX's XML declares them borderless
+(selectableItemBackgroundBorderless, transparent at rest). The true
+leaf is therefore: WHY does attr_find(background/style) return None for
+these buttons — either the attrs are never seeded for dex-inflated
+views (appcompat LayoutInflater path bypasses host attr recording) or
+the `style` XML attribute is not surviving binary-axml compilation in
+our attr pipeline. NEXT: (1) check whether P_ATTRS is seeded for these
+buttons at all (bgdbg extension: print P_ATTRS presence); (2) if attrs
+missing → seed them in the dex-inflation path; if present but lookups
+miss → the style attr needs special handling. THEN the borderless
+background resolves transparent and the white squares vanish. Cleanup
+note: the chain_probe module in res.rs is analysis scaffolding — keep
+or remove at implementer's discretion (it is test-only, harmless).
+Also note kp768/769 BGDBG probes: kp768 was ANOTHER stale-binary loss
+(cargo build -p ovelo-dexrt does NOT relink the ovelo binary — must use
+full `cargo build` and check the timestamp, per AGENTS.md).
