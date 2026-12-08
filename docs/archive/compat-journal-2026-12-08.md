@@ -18571,3 +18571,24 @@ processTapGesture$3 — widen filter to "getOffsetForPosition,onTap,
 PressGestureScope,notifyFocusedRect,handleTap" and compare; OR read the
 compose foundation version in the dex and follow the onTap bytecode of the
 legacy CoreTextField tap handler to identify the exact branch condition.
+
+### cont.701 starvation refuted — tap-callback loss is structural
+
+Probe k9-starve.log: mid-tap at t=45.5s followed by 35s of verifiable idle
+(waitidle held 35012ms). The tap-callback chain (isMouseOrTouchPad /
+hit-test / selection write) NEVER fires — starvation is REFUTED; the loss
+is structural, not timing. Same probe shows the pre-typing taps firing the
+full chain (lines 34-93). Note: post-midtap processTapGesture$3 visibility
+differs across runs (k9-gest shows it, k9-starve does not) — stdout
+block-buffering makes negative mtrace evidence unreliable; but k9-diff
+(foundation/text filter) DID show live post-midtap output (getLayoutResult
+loop) with zero callback-chain hits, so the callback loss itself is solid.
+
+Updated leaf: the gesture machinery processes the tap (down/up dispatch,
+awaitPointerEvent resumes), processTapGesture$3.invokeSuspend enters, but
+the onTap continuation — the anonymous lambda that performs the hit-test
+and selection write — never executes when an input session is active. The
+pre-typing chain is focus/session-start driven. Next: read the onTap
+bytecode of the legacy CoreTextField tap handler in the dex to identify
+the exact branch/condition (layoutResult null-safe read vs editable check
+vs input-session routing).
