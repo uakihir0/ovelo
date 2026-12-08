@@ -1807,3 +1807,16 @@ Next: continue sweeps (neumorphic.calculator is a consistent 5-color blank
 with zero crashes — worth one look), roll real-click harness further,
 re-verify compose white-screen family when the parallel composition-frame
 fix lands.
+
+## cont.725 — neumorphic.calculator blank is a Flutter native leaf
+
+com.neumorphic.calculator ships lib/arm64-v8a/libflutter.so — it is a
+Flutter app. Flutter performs ALL rendering inside the native engine
+(Skia/Impeller through its own GL pipeline); the dex layer is only a
+thin embedding shell (FlutterActivityAndFragmentDelegate). Since ovelo
+cannot execute Android/Linux ELF natives, Flutter apps can never render
+— this is an absolute leaf, not a bug worth probing further. Detection
+signature for future census work: `libflutter.so` in the APK or the
+"FlutterActivityAndFragmentDelegate" log line. Any Flutter-family app
+in the store should be classified native-leaf without further
+investigation.
