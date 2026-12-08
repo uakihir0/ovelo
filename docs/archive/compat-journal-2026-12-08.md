@@ -17099,3 +17099,59 @@ view is attached at all (P_ATTACHED pseudo) and what the ViewPager's
 child count/frames are. NOT to be re-examined: composition invalidation
 chain (proven working end-to-end, cont.581), thread attribution,
 snapfast, global snapshot advance.
+
+### cont.584 — vr still empty on latest HEAD (parallel cont.654); refined hypothesis toward ViewPager2/RecyclerView machinery
+Fresh capture on HEAD incl. parallel lane through cont.654
+(/tmp/vr-fresh2.png): content area still empty — parallel work has NOT
+fixed it, the leaf is ours to fix per directive.
+Refined analysis of cont.583 evidence: MyRecyclerView MEASURED during
+boot — significant because (a) if fossify vr uses androidx **ViewPager2**
+it is backed by an inner RecyclerView, or (b) the Player tab's
+recordings list exists within a page that therefore DID instantiate.
+Either reading contradicts the naive "pages never instantiate" framing:
+the instantiateItem/populate zero-hits are inconclusive because ViewPager2
+does not use those methods (they are classic-ViewPager API). Next
+decisive step: identify which pager mechanism the app uses — grep the
+vr apk dex for `androidx/viewpager2` vs `androidx/viewpager` class
+descriptors (prior scan failed only because apk identification by size
+picked the wrong blob — match blobs by scanning for the package string
+`org/fossify/voicerecorder` across ALL store apks). If ViewPager2:
+trace its RecyclerView adapter attach + page fragment materialization
+(ViewPager2 uses FragmentStateAdapter — fragments again but through a
+different path than beginTransaction — check whether the fragment host
+lifecycle driver ever sees those transactions).
+
+### cont.585 — DECISIVE: vr uses ViewPager2, zero classic ViewPager refs
+Dex scan of the actual vr apk blob: `androidx/viewpager2` present,
+`androidx/viewpager/widget` ZERO refs. The cont.583 instantiateItem/
+populate zero-hits were measuring the wrong API — ViewPager2 is
+RecyclerView-backed and materializes pages through FragmentStateAdapter
+transactions. The real question becomes: do FragmentStateAdapter's
+fragment transactions ever execute? fragdbg saw only 2 headless Lr32
+transactions — the page fragments never transact. ViewPager2 attaches
+fragments when its inner RecyclerView creates/binds ViewHolders during
+layout — so either (a) the inner RecyclerView never lays out (measure
+cascade leaf — check whether androidx's inner RecyclerView class
+measures, NOT MyRecyclerView which is fossify commons' own), or (b) it
+lays out but the adapter never binds (adapter/fragment-manager host
+bridge leaf). Discriminator probe: methdbg on `onCreateViewHolder,
+onBindViewHolder,FragmentStateAdapter` — creation without binding = (b)-ish,
+neither = measure-side.
+
+### cont.586 — ViewPager2 never binds: measure-cascade leaf confirmed as the vr root
+Probe with onCreateViewHolder/onBindViewHolder/FragmentStateAdapter/
+createFragment filters: ALL ZERO across the whole boot (tracer verified
+working — same binary produced onMeasure hits in the earlier probe).
+ViewPager2's inner RecyclerView never even CREATES a view holder, so
+the leaf is upstream of all adapter/fragment machinery: the measure/
+layout cascade never reaches the pager content. This is the same leaf
+family as the parallel lane's measure rework, but per directive it is
+ours: next step is to trace WHERE the cascade stops — compare the
+measured-view inventory (ContentFrameLayout→CoordinatorLayout→?…) with
+the expected parent chain of the ViewPager2 in the activity layout,
+find the first container in the chain that never measures, and examine
+its LP resolution (a height=0dp/weight resolution failure or a measure
+spec propagation break are the prime candidates — cf. prior art in
+view.rs lp-field resolution). Entry point: methdbg onMeasure inventory
+already in /tmp/vr-vp.log; the activity layout hierarchy can be dumped
+from the dex resources or inferred from the measured set.
