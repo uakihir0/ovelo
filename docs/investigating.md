@@ -2282,3 +2282,18 @@ not taken on tap, (c) key event pipeline gap. Untriaged — contrast: the
 currency-converter typing verification used scripted input, not real
 keystrokes, so this may be a real product gap in keyboard delivery rather
 than harness noise.
+
+## cont.763 — keyboard pipeline mostly WORKS: cont.762 narrowed
+
+OVELO_KEYDBG probe on fossify.calendar main screen: host keydown events
+arrive (`host a0 code29 u97`), a focused edit EXISTS (`focused_edit=
+Some(4227)`), text insertion happens (`edit h4227 sel len=1`) and
+beforeTextChanged fires. So real keystroke delivery through winit ->
+key_q -> dispatch_key -> EditText insertion is functional end-to-end.
+What actually failed in cont.762 is narrower: in the New Event form the
+tap never focused the Title EditText (zero scan/edit lines) — either the
+form fields are unfocusable-by-tap in that flow or focus lands on a
+different view. Focus-acquisition-by-tap is the leaf to excavate next,
+not key delivery itself. Note: macOS-level delivery requires the window
+be key — frontmost activation matters in the harness (cliclick clicks
+land regardless, keystrokes do not).
