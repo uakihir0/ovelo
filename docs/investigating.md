@@ -2596,3 +2596,16 @@ OVELO_FRAMEDBG=CollapsingToolbarLayout,AppBarLayout traces every frame
 write with prior dims — the 136→64 shrink sequence will name the culprit
 pass directly. Log /tmp/kp763-full.log. Read with: grep framedbg, look
 for the LAST write before each shrink.
+
+### cont.787 — DECISIVE: entry CTL is 64 FROM THE START, never shrinks
+kp763 framedbg: group-screen CTL h15259 stable at (0,0,360,136) — correct.
+Entry CTL h16817561 + AppBar h50389390 written (0,0,360,64) from first
+layout — NO shrink ever happens. The 136-vs-64 divergence is in measure/
+layout INPUTS, not post-layout corruption. Same class, same machinery —
+the difference is the entry layout structure (the group screen's CTL is
+simpler). Since the CTL frame is correct at 64 per its own measure, the
+title-overflow leaf narrows finally to: the toolbar title child frame
+(159,22,519,86) — 86 exceeds the CTL bottom 64 — meaning the TOOLBAR
+inside the CTL is either taller than 64 or the title is positioned for
+an expanded coordinate space. Compare the toolbar child frames in both
+screens — the MaterialToolbar child of the entry CTL vs the group's.
