@@ -2195,6 +2195,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         // item means transparent, and the class-based
                         // guess must not fire (it reintroduced the white
                         // ripple the real chain never applies).
+                        if crate::dbg_flag("OVELO_CTORDBG") && desc.contains("ImageButton") {
+                            eprintln!("[ctordbg] extract h{h} {desc} seed={:?}", pseudo_get(vm, h, P_CTOR_DEF_ATTR));
+                        }
                         let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
                             Some(V::I32(a)) if a > 0 => a as u32,
                             _ => 0,
@@ -11821,6 +11824,9 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     // toolbar navigation buttons use toolbarNavigationButtonStyle, which
     // the class-based imageButtonStyle guess cannot know) needs them.
     if def_attr != 0 && pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+        if crate::dbg_flag("OVELO_CTORDBG") {
+            eprintln!("[ctordbg] seed h{this} {} def_attr={def_attr:#x} def_res={def_res:#x}", class_of(vm, V::Ref(this)));
+        }
         pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
     }
     if def_res != 0 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {

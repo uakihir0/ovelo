@@ -2895,3 +2895,14 @@ NEXT: BGDBG probe extended to print P_CTOR_DEF_ATTR presence +
 ctor-resolution outcome for ImageButton handles; check h16807296's
 actual class chain and construction path in the treedbg lineage.
 ALSO unexplained: bottom vertical white bars match no view (cont.800).
+
+### cont.802 — ctor-input termination fix; whites persist; CTORDBG probe
+kp773 verify: the ctor-inputs-terminate-resolution fix (424/424) did NOT
+clear the toolbar whites either — so P_CTOR_DEF_ATTR is very likely never
+seeded for the Toolbar-internal nav buttons (construction path bypasses
+apply_ctor_style) OR the extraction never sees it. kp774 runs
+OVELO_CTORDBG=1 printing both seed events and extraction-time pseudo
+presence for ImageButtons — decisive. ANALYSIS NOTE: closure `return`
+in Rust returns from the closure — the termination logic is correct.
+Watch for: seed lines for toolbarNavigationButtonStyle attr 0x7f0404f4
+versus extract lines showing seed=None for the toolbar children.
