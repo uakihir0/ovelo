@@ -22860,6 +22860,32 @@ mod tests {
         );
     }
 
+    // Regression for cont.717: a pure frame correction (no structural
+    // mutation) must bump draw_gen so the host mirror re-materializes —
+    // without it attach-time frames freeze into the mirror forever.
+    #[test]
+    fn frame_set_bumps_draw_gen_on_change() {
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        let gen0 = vm.draw_gen;
+        frame_set(&mut vm, v, 0, 0, 100, 50);
+        assert!(
+            vm.draw_gen != gen0,
+            "first frame write must bump draw_gen"
+        );
+        let gen1 = vm.draw_gen;
+        frame_set(&mut vm, v, 0, 0, 100, 50);
+        assert_eq!(
+            vm.draw_gen, gen1,
+            "rewriting the identical frame must not bump draw_gen"
+        );
+        frame_set(&mut vm, v, 10, 0, 110, 50);
+        assert!(
+            vm.draw_gen != gen1,
+            "a corrected frame must bump draw_gen"
+        );
+    }
+
     // Failing-first regression for the cont.522-524 census fixes:
     // pre-fix each of these fell to the fallthrough — isLaidOut answered
     // hardcoded false, getMatrix fabricated a contentless shell.
