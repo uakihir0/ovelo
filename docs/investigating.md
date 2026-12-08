@@ -1971,3 +1971,28 @@ into a not-ready UI. FIX NEEDED: boot-aware scripts — either much longer
 initial waitidle windows or a wait-for-text primitive. This is now the
 highest-leverage probe-infrastructure fix — it multiplies the value of
 every future probe.
+
+## cont.738 — handoff: robust retry script written; probe marathon analysis
+
+NEW INFRA: ~/ovelo-probes/kpscript7.txt — retry-hardened version of
+kpscript5 (clickview nested1/unlock/Sub/NestedEntry each retried 2-3x
+with waitidle gaps). Untested as of this writing — kp741 is its first
+run (EXDBG=putField,readProtectedString,decodeUsernameKey).
+
+kp741 status at ~6min: 100% CPU but stuck in the welcome-screen
+UriUtil-permission-check grind — THE boot marathon. IMPORTANT: this
+grind persists AFTER the equals fix, so the marathon is NOT
+lifecycle-related — it is the interpreter churning recents/boot work.
+The marathon remains the single largest probe-productivity killer and
+deserves its own investigation: next window should seriously consider
+profiling WHAT the interpreter executes during the UriUtil grind
+(METHDBG or a sampling approach) — fixing the marathon would multiply
+all subsequent verification throughput.
+
+putField evidence still outstanding — the decisive question (does the
+parse commit fire for UserName/Password) is unanswered as of this
+writing; kp741 may still deliver if the input chain completes. Check
+/tmp/kp741-full.log FIRST next window: if putField enter lines appear
+with argdescs showing the label strings, the commit is exonerated and
+the leaf is retrieval-side; if zero putField lines despite unlock
+completing (check for "Database file saved"), the commit is the leaf.
