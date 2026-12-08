@@ -6040,3 +6040,19 @@ At c35b055f: F-Droid white-at-13s/chrome-at-35s is deterministic startup
 latency, NOT a regression (verified by running the pre-merge binary:
 identical white at 13s). Any F-Droid probe with <30s wait is invalid.
 Also countaway renders pixel-perfect post-merge — compose not regressed.
+
+## cont.698 — THE构建-macro insight: all probing has used opt-level=0 debug builds
+
+Every probe in this project has run target/debug/ovelo — cargo dev
+profile, opt-level 0, debug assertions on. The dex interpreter is a
+dispatch-heavy match loop — exactly the workload that suffers most
+from unoptimized codegen (typically 3-10x). The multi-minute entry
+construction marathon may be largely an artifact of unoptimized
+interpretation rather than intrinsic cost. Release build (opt-level 3)
+started — if the marathon collapses proportionally, verification cost
+drops from 15-20min per experiment to a few minutes, AND the perf
+correctness data changes qualitatively (the "intrinsic interpretation
+volume" conclusion of cont.683 needs re-evaluation — it was measured
+on unoptimized code). Next: rerun kpscript5 on release, compare wall
+time to first-clickview/unlock/NestedEntry milestones vs the debug
+baselines (unlock ~4min, full script ~6min, marathon-never-ends).
