@@ -6074,6 +6074,7 @@ impl Vm {
             let d = &self.dexes[di];
             let def = &d.class_defs()[def_i];
             let cd = d.class_data_rc(def)?;
+            let mut candidates: Vec<(GIdx, u32, String)> = Vec::new();
             for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
                 let mid = d.method(m.method_idx)?;
                 if &*d.string_rc(mid.name_idx)? != name {
@@ -6086,15 +6087,138 @@ impl Vm {
                     .filter_map(|t| d.type_descriptor(*t as u32).ok())
                     .collect();
                 if got.iter().map(String::as_str).eq(params.iter().copied()) {
-                    answer = Some(gx(di, m.method_idx));
-                    break;
+                    let ret = d.type_descriptor(p.return_type_idx).unwrap_or_default();
+                    candidates.push((gx(di, m.method_idx), m.access_flags, ret));
                 }
+            }
+            // Reflection resolves by name+parameters, while covariant
+            // overrides also emit a bridge with the erased return type.
+            // Prefer the non-bridge implementation, then the most specific
+            // return type among same-kind candidates.
+            if let Some((mut best, mut best_flags, mut best_ret)) = candidates.first().cloned() {
+                for (cand, flags, ret) in candidates.into_iter().skip(1) {
+                    let best_bridge = best_flags & 0x40 != 0;
+                    let cand_bridge = flags & 0x40 != 0;
+                    let better = match (best_bridge, cand_bridge) {
+                        (true, false) => true,
+                        (false, true) => false,
+                        _ => {
+                            self.assignable_desc(&ret, &best_ret)
+                                && !self.assignable_desc(&best_ret, &ret)
+                        }
+                    };
+                    if better {
+                        best = cand;
+                        best_flags = flags;
+                        best_ret = ret;
+                    }
+                }
+                answer = Some(best);
             }
         }
         self.bysig_cache
             .borrow_mut()
             .insert(class_desc, name, params, answer);
         Ok(answer)
+    }
+
+    /// First interface declaration matching `name(params)` reachable
+    /// through the complete class/interface hierarchy. Reflection must
+    /// see inherited interface methods even when the child interface or
+    /// implementor does not redeclare them.
+    fn interface_method_info(&self, midx: GIdx) -> Option<(u32, String, String)> {
+        let loc = self.resolve_defined(midx).ok()?;
+        let owner = self.type_desc_of(loc.class_idx).ok()?;
+        let ret = self.method_return_desc(loc.midx)?;
+        Some((loc.em.access_flags, owner, ret))
+    }
+
+    /// Public interface methods matching `name(params)` reachable through
+    /// the complete hierarchy, reduced to the most specific declaration.
+    /// Interface static/private methods are not inherited by `getMethod`.
+    fn find_interface_decl_sig(
+        &self,
+        start: GIdx,
+        name: &str,
+        params: &[&str],
+    ) -> Result<Option<GIdx>> {
+        let mut seen = hashbrown::HashSet::new();
+        let mut stack = vec![start];
+        let mut candidates = Vec::new();
+        while let Some(ci) = stack.pop() {
+            if !seen.insert(ci) {
+                continue;
+            }
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                continue;
+            };
+            let Some(d) = self.dex_of(cg) else {
+                continue;
+            };
+            if let Ok(types) = d.type_list(def.interfaces_off) {
+                for &t in &types {
+                    stack.push(gx(gd(cg), t as u32));
+                }
+            }
+            if def.superclass_idx != u32::MAX {
+                stack.push(gx(gd(cg), def.superclass_idx));
+            }
+            if def.access_flags & 0x200 == 0 {
+                continue;
+            }
+            let desc = self.type_desc_of(cg)?;
+            if let Some(hit) = self.find_method_by_sig(&desc, name, params)? {
+                if let Some((flags, owner, ret)) = self.interface_method_info(hit) {
+                    if flags & 0x1 != 0 && flags & 0x8 == 0 {
+                        candidates.push((hit, owner, ret));
+                    }
+                }
+            }
+        }
+        let mut best: Option<(GIdx, String, String)> = None;
+        for cand in candidates {
+            let Some(cur) = best.clone() else {
+                best = Some(cand);
+                continue;
+            };
+            let (_, cowner, cret) = &cand;
+            let (_, bowner, bret) = &cur;
+            let cand_owner_more = self.assignable_desc(cowner, bowner)
+                && !self.assignable_desc(bowner, cowner);
+            let cand_ret_more =
+                self.assignable_desc(cret, bret) && !self.assignable_desc(bret, cret);
+            if cand_owner_more || (cowner == bowner && cand_ret_more) || cand_ret_more {
+                best = Some(cand);
+            }
+        }
+        Ok(best.map(|(m, _, _)| m))
+    }
+
+    /// Java `Class.getMethod` resolution over the superclass chain and
+    /// inherited interface hierarchy for a signature-exact public method.
+    pub(crate) fn find_method_in_hierarchy_sig(
+        &self,
+        class_idx: GIdx,
+        name: &str,
+        params: &[&str],
+    ) -> Result<Option<GIdx>> {
+        let mut cur = Some(class_idx);
+        for _ in 0..64 {
+            let Some(ci) = cur else { break };
+            let desc = self.type_desc_of(ci)?;
+            if let Some(hit) = self.find_method_by_sig(&desc, name, params)? {
+                if let Some((flags, _, _)) = self.interface_method_info(hit) {
+                    if flags & 0x1 != 0 {
+                        return Ok(Some(hit));
+                    }
+                }
+            }
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                break;
+            };
+            cur = (def.superclass_idx != u32::MAX).then(|| gx(gd(cg), def.superclass_idx));
+        }
+        self.find_interface_decl_sig(class_idx, name, params)
     }
 
     /// Walk `class_idx`'s superclass chain for a signature-exact
@@ -7289,6 +7413,51 @@ impl Vm {
                 if d.string(om.name_idx).unwrap_or_default() == name
                     && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig
                     && m.code_off != 0
+                {
+                    return Some(Loc {
+                        class_idx: cg,
+                        midx: gx(gd(cg), m.method_idx),
+                        em: *m,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Nearest interface-tree declaration matching a full dex proto
+    /// signature, regardless of whether it carries a body. Reflection uses
+    /// this to distinguish a reabstracted override from an inherited default.
+    fn find_interface_method_decl(&self, start: GIdx, name: &str, sig: &str) -> Option<Loc> {
+        let mut seen = hashbrown::HashSet::new();
+        let mut stack = vec![start];
+        while let Some(ci) = stack.pop() {
+            if !seen.insert(ci) {
+                continue;
+            }
+            let Some((cg, def)) = self.def_loc_of(ci) else {
+                continue;
+            };
+            let Some(d) = self.dex_of(cg) else {
+                continue;
+            };
+            if let Ok(types) = d.type_list(def.interfaces_off) {
+                for &t in &types {
+                    stack.push(gx(gd(cg), t as u32));
+                }
+            }
+            if def.superclass_idx != u32::MAX {
+                stack.push(gx(gd(cg), def.superclass_idx));
+            }
+            let Ok(cd) = d.class_data_rc(def) else {
+                continue;
+            };
+            for m in cd.virtual_methods.iter().chain(cd.direct_methods.iter()) {
+                let Ok(om) = d.method(m.method_idx) else {
+                    continue;
+                };
+                if d.string(om.name_idx).unwrap_or_default() == name
+                    && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig
                 {
                     return Some(Loc {
                         class_idx: cg,
@@ -10069,6 +10238,43 @@ impl Vm {
         let &(di, i) = self.defs.get(desc)?;
         let def = &self.dexes[di].class_defs()[i];
         Some(gx(di, def.class_idx))
+    }
+
+    /// `Method.isDefault`: a public, non-static, non-abstract interface
+    /// method with a body. Dex access bits use the Java constants
+    /// (`ACC_INTERFACE` 0x200, `ACC_ABSTRACT` 0x400, `ACC_STATIC` 0x8).
+    pub(crate) fn method_is_default(&self, midx: GIdx) -> bool {
+        // Resolve cross-dex method references to the defining method first:
+        // encoded method indexes and class-data offsets are dex-local.
+        let loc = match self.resolve_defined(midx) {
+            Ok(loc) => loc,
+            Err(_) => {
+                // A method reference may name a child interface that does
+                // not redeclare an inherited default method. The defining
+                // body is then reachable only through the interface tree.
+                let Ok(ms) = self.method_sig(midx) else {
+                    return false;
+                };
+                let Some(owner) = self.type_index_of(&ms.0) else {
+                    return false;
+                };
+                let Some(loc) = self.find_interface_method_decl(owner, &ms.1, &ms.2) else {
+                    return false;
+                };
+                loc
+            }
+        };
+        let Some((_, def)) = self.def_loc_of(loc.class_idx) else {
+            return false;
+        };
+        if def.access_flags & 0x200 == 0 {
+            return false;
+        }
+        let em = loc.em;
+        em.code_off != 0
+            && em.access_flags & 0x1 != 0
+            && em.access_flags & 0x8 == 0
+            && em.access_flags & 0x400 == 0
     }
 
     /// `Method.getDefaultValue` — the `AnnotationDefault` element for an
