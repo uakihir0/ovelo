@@ -2879,7 +2879,7 @@ fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
     // must not defer: dex resolution finds no override and the stub
     // answers false even for content-identical lists. Their equality is
     // answered content-wise in the universal arm below.
-    !dex_instance_is_listish(vm, a)
+    !dex_instance_extends_abstract_coll(vm, a)
 }
 
 /// Does the instance's class implement java/util/List anywhere in its
@@ -2930,6 +2930,51 @@ fn dex_instance_is_listish(vm: &mut Vm, h: u32) -> bool {
         cur = vm.super_desc(&d);
     }
     LISH.with(|c| c.borrow_mut().insert(desc, found));
+    found
+}
+
+/// Does the instance's superclass chain pass through a java.util abstract
+/// collection skeleton (AbstractList/AbstractSet/AbstractCollection)? Those
+/// classes carry the content-comparing `equals` override in real Java, so
+/// content equality is only correct for their descendants — a class that
+/// implements java.util.List directly on top of java.lang.Object (compose's
+/// SnapshotStateList) inherits Object.equals identity, and content-comparing
+/// it reads virtual size()/get(i), which for snapshot-backed state objects
+/// records a composition read inside the observation map's own key probing
+/// — infinite mutual recursion (F-Droid recompose loop, depth overflow).
+fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
+    let ci = match vm.heap.get(h) {
+        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+        _ => return false,
+    };
+    let desc = match vm.type_desc_of(ci) {
+        Ok(d) => d,
+        Err(_) => return false,
+    };
+    thread_local! {
+        static ACOLL: std::cell::RefCell<std::collections::HashMap<String, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    if let Some(hit) = ACOLL.with(|c| c.borrow().get(&desc).copied()) {
+        return hit;
+    }
+    let mut found = false;
+    let mut cur = Some(desc.clone());
+    for _ in 0..40 {
+        let Some(d) = cur else { break };
+        if d == "Ljava/lang/Object;" {
+            break;
+        }
+        // Only AbstractList's content-equality semantics are implemented
+        // by the universal arm below; other abstract skeletons defer as
+        // before rather than changing dispatch shape here.
+        if d == "Ljava/util/AbstractList;" || d == "Ljava/util/AbstractSequentialList;" {
+            found = true;
+            break;
+        }
+        cur = vm.super_desc(&d);
+    }
+    ACOLL.with(|c| c.borrow_mut().insert(desc, found));
     found
 }
 
@@ -3144,8 +3189,8 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 if rh != 0 && oh != 0 && rh != oh
                     && matches!(vm.heap.get(rh), Some(Obj::Instance { .. }))
                     && matches!(vm.heap.get(oh), Some(Obj::Instance { .. }))
-                    && dex_instance_is_listish(vm, rh)
-                    && dex_instance_is_listish(vm, oh)
+                    && dex_instance_extends_abstract_coll(vm, rh)
+                    && dex_instance_extends_abstract_coll(vm, oh)
                 {
                     let sz = |vm: &mut Vm, h: u32| -> Option<usize> {
                         match vm.call_virtual_rt(h, "size", &[]) {

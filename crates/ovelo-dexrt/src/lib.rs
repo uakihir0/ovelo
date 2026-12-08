@@ -10634,6 +10634,13 @@ impl Vm {
         // nest far deeper than 1024 frames legitimately, and capping
         // there threw StackOverflowError in a hot recompose loop.
         if self.depth >= 16384 {
+            if std::env::var_os("OVELO_SOFDBG").is_some() {
+                let mut chain = String::new();
+                for m in self.stack.iter().rev().take(40) {
+                    chain.push_str(&format!("{}<-", self.describe_method(*m)));
+                }
+                eprintln!("[sofdbg] depth chain: {chain}");
+            }
             return Err(self.throw_builtin("Ljava/lang/StackOverflowError;", "call depth exceeded"));
         }
         self.depth += 1;
