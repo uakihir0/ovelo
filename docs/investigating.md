@@ -2065,3 +2065,33 @@ correctly-sized rows? NEXT: when NestedEntry fires in kp750, wait ~5min
 then /tmp/ovelo-dump-now + window capture; compare row heights against
 the 24px collapse signature; if still crushed, instrument TextFieldView
 onMeasure dispatch per cont.651's plan.
+
+### cont.744 — probe self-interference root cause + harness fix landed
+kp750 decoded fully: (1) putField fires for Title/UserName/Password on
+the SAME entry instance — parse commit exonerated beyond doubt;
+(2) MainCredentialActivity started THREE TIMES and an
+InvalidCredentialsDatabaseException storm appears because the input
+harness scanned ALL activities' trees — the unlock retry wave kept
+clicking the BACKGROUND unlock screen after successful navigation,
+corrupting the probe state; (3) EntryActivity never started — but this
+is now untrustworthy evidence because of the interference; (4) both
+tree dumps show the unlock tree simply because the foreground WAS the
+relaunched unlock screen — no composition-staleness defect needed.
+FIX LANDED: key_scan_roots now excludes roots owned by background
+activities (activity_themes registry) whenever the foreground has
+scanable roots; dialogs/popups stay reachable. Also landed this window:
+extends_named memoization, addRule regression test (361/361).
+kp751 RUNNING (fixed harness + ACTDBG, kpscript11, 37min): will answer
+(a) does EntryActivity start with clean state, (b) entry-row geometry
+post lp-aware fix, (c) content-resolve per activity.
+
+### cont.745 — unlock TIL collapse still alive post-lp-fix (kp750 dump evidence)
+TextInputLayout frames in the unlock dump: widths 12px and 216px across
+instances, inner TextInputEditText frames (0,4,0,100) — ZERO width.
+This is why the unlock screen renders as a bare green surface with only
+the button visible. The lp-aware measure fix did not cover whatever
+collapses TIL width here. NOTE: unlock still SUCCEEDS when the tap
+happens to land — the invisible password field does receive text at
+least sometimes. NEXT: measure-chain investigation of TIL width —
+suspect the dex TIL measure aborts mid-way (measure-err family) or the
+StartCompoundLayout/EndCompoundLayout width accounting diverges.
