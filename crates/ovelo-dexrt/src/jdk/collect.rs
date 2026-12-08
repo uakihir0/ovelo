@@ -1734,8 +1734,10 @@ pub(crate) fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> 
     // than through a dex virtual method or a comparator slot.
     let cls = class_of(vm, V::Ref(cmp));
     if cls == "Ljava/text/Collator;" || cls == "Ljava/text/RuleBasedCollator;" {
-        if let Ok(Some(Some(v))) = crate::jdk::call(vm, &cls, "compare", "", &[V::Ref(cmp), a, b]) {
-            return Ok(i32v(v));
+        match crate::jdk::call(vm, &cls, "compare", "", &[V::Ref(cmp), a, b]) {
+            Ok(Some(Some(v))) => return Ok(i32v(v)),
+            Ok(_) => {}
+            Err(e) => return Err(e),
         }
     }
     match vm.call_virtual_rt(cmp, "compare", &[a, b])? {
@@ -8514,6 +8516,39 @@ mod park_drain_tests {
             }
             _ => panic!("empty reduce unresolved"),
         }
+    }
+
+    #[test]
+    fn stream_sorted_defers_comparator_failure_until_consumption() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let a = crate::jdk::jstr(&mut vm, "a");
+        let st = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            crate::value::HostState::List(vec![a, V::Ref(0)]),
+        );
+        let collator = crate::jdk::host(&mut vm, "Ljava/text/Collator;", crate::value::HostState::Empty);
+        let sorted = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "sorted",
+            "(Ljava/util/Comparator;)Ljava/util/stream/Stream;",
+            &[st, collator],
+        );
+        assert!(sorted.is_ok(), "sorted() itself is lazy and must not throw");
+        let Ok(Some(Some(sorted))) = sorted else { panic!("sorted unresolved") };
+        let consumed = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "toList",
+            "()Ljava/util/List;",
+            &[sorted],
+        );
+        assert!(consumed.is_err(), "terminal consumption must observe the comparator failure");
     }
 
     // Stream.sorted/distinct passed items through untouched; min/max
