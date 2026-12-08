@@ -17340,3 +17340,44 @@ depends on scroll/state values this runtime mis-serves; (3) DRAW never
 reaches the subtree. Data already collected shows whether a72.onLayout
 runs on the pager receiver — analyze /tmp/vr-clean2.log first before
 new probes.
+
+### cont.596 — THE LEAF: pager measures (215x) but onLayout NEVER runs on it
+Same-boot receiver analysis on /tmp/vr-clean2.log: a72.onMeasure runs
+215x on the pager receiver, but pager-receiver onLayout hits are ZERO —
+the pager is never laid out, so its children (the fully-inflated
+fragment pages) are never positioned: exactly the observed empty content
+with working tab bar. Next investigation step: trace View.layout()
+invocation on the pager — does the RelativeLayout parent's layout pass
+call child.layout() for the pager at all? Layout in this runtime:
+check whether RelativeLayout layout is dex or host-driven, and inspect
+the host layout_child path (view.rs — grep layout_child) for skip
+conditions symmetric to the measure-arm ones (visibility/attach/memo).
+The measure↔layout asymmetry (measure reached, layout not) points at
+either a layout-specific skip condition or the parent layout pass not
+iterating this child — a72's onLayout in fossify positions pages by
+scroll offset, so even if it ran once with zero width it would be a
+no-op visually; first establish whether it runs AT ALL.
+
+### cont.597 — layout architecture analysis: the pager's parent is a PLATFORM RelativeLayout whose layout is host-fallback-driven
+Key structural read of the host `layout` arm (view.rs:7603): layout()
+is host-intercepted; dex onLayout is invoked when present, otherwise
+`group_layout_fallback` positions children generically. The pager's
+parent is `android.widget.RelativeLayout` — a PLATFORM class with no
+dex bytecode in the app — so its child positioning runs through
+group_layout_fallback (or a dedicated host path), NOT dex. Since the
+pager never receives layout() at all, the prime question becomes: does
+the host layout cascade even iterate the pager when laying out the
+RelativeLayout? Inspect group_layout_fallback + whoever calls
+child.layout() host-side for skip conditions (zero-size parent,
+visibility pseudo default, child enumeration gaps). ALSO check: does
+the RelativeLayout itself ever receive layout()? — if the parent chain
+above it (one of the obfuscated measured containers) never lays IT out,
+the whole subtree is dark — matches every observation including
+measure running (measure cascade IS host-driven and reaches it) while
+layout never does. Search next: `fn group_layout_fallback` and the
+layout cascade driver in view.rs/framework guest.rs; check for a
+measured-size-zero skip (pager measured dims may be zero if its
+onMeasure never calls setMeasuredDimension effectively — dex execution
+inside a72.onMeasure may itself be broken — VERIFY measured width/
+height pseudos of the pager after a measure pass: P_MEAS_W/P_MEAS_H —
+if zero, layout may legitimately skip or zero-position it).
