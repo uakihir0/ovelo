@@ -5392,6 +5392,12 @@ pub(crate) fn call(
                 // do not have Linux memfd, but an unlinked tempfile-backed
                 // fd has the guest-visible contract: anonymous, readable,
                 // writable, seekable, and sharable through descriptor dup.
+                if matches!(args.first(), None | Some(V::Ref(0))) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "memfd_create: name is null",
+                    ));
+                }
                 let flags = args.get(1).copied().map(i32v).unwrap_or(0);
                 if flags & !0x3 != 0 {
                     return Err(vm.throw_builtin(
@@ -24318,6 +24324,14 @@ mod host_field_tests {
             _ => panic!("read buffer missing"),
         };
         assert_eq!(&got, b"abcdef", "stream and Os writes share the memfd bytes");
+        let null_name = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "memfd_create",
+            "(Ljava/lang/String;I)Ljava/io/FileDescriptor;",
+            &[V::Ref(0), V::I32(0)],
+        );
+        assert!(null_name.is_err(), "null memfd name must throw");
         let close = call(
             &mut vm,
             "Landroid/system/Os;",
