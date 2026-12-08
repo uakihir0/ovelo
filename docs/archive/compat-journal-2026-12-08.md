@@ -18710,3 +18710,32 @@ node positions. Next: probe LayoutNode measure/layout pass activity
 pre-typing baseline, and check hit-test coordinate transforms
 post-typing vs the verified pre-typing chain (proxy = logical -
 (32,407); inner = proxy - (16,20)).
+
+cont.706 — SMOKING GUN: typing-window exception census (k9-ret3.log,
+OVELO_TRACE_THROW) shows 86 throws between typing start and the
+mid-tap: 70x ForgottenCoroutineScopeException ('The coroutine scope
+left the composition') + 16x PointerInputResetException ('Pointer
+input was reset' — thrown inside TapGestureDetectorKt.awaitFirstDown
+itself, i.e. the tap detector coroutine was suspended waiting when
+the reset cancellation killed it). Roughly one PointerInputReset per
+keystroke.
+
+The leaf mechanism is now: typing-driven recomposition RESETS the
+pointer-input modifier nodes (and forgets composition coroutine
+scopes) instead of reusing them. On real Android these nodes survive
+text-field value recompositions in place. Post-reset the node never
+re-attaches/re-registers into hit dispatch (cont.704 evidence: the
+SuspendingPointerInputModifierNodeImpl vanishes from the dispatch
+inventory), so no post-typing tap ever reaches the detector — the
+'never-resuming coroutine' shape of earlier probes was a downstream
+artifact of the node being gone, not a resume-path defect.
+
+Fix direction: why does recomposition detach/reset stable modifier
+nodes — composition group/slot identity instability in ovelo's dexrt
+primitive layer (identity equality/hash, slot table key comparisons,
+or spurious structural mismatch). This is the same compose-runtime
+instability at the root of multiple composition-write-path defects;
+the caret leaf is now firmly reduced to it. Open sub-question: does
+the detector coroutine restart after the reset and merely lose node
+registration, or is the whole node discarded — discriminates 'reset
+is spurious but restart fails' vs 'nodes are dropped'.
