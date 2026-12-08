@@ -19,7 +19,7 @@ use std::ffi::c_void;
 use crate::jdk;
 use crate::proto_sig;
 use crate::value::{HostState, Obj, V};
-use crate::{gl, GIdx, Rt, Vm};
+use crate::{gl, E, GIdx, Rt, Vm};
 
 // Guest `.so`s can spawn real pthreads (pthread_create resolves to
 // libsystem); JNI entry points reached from those threads have no
@@ -892,6 +892,21 @@ fn sig_return(sig: &str) -> String {
     sig.split(')').nth(1).unwrap_or("V").to_string()
 }
 
+/// Collapse an interpreter result into a JNI return while preserving
+/// guest throwables in the env's pending-exception slot. Native code
+/// observes the zero/null return and can inspect or clear it through
+/// ExceptionOccurred/ExceptionCheck/ExceptionClear.
+fn jni_rt<T>(v: &mut Vm, r: Rt<T>) -> Option<T> {
+    match r {
+        Ok(x) => Some(x),
+        Err(E::Throw(h)) => {
+            v.jni_pending_exc = h;
+            None
+        }
+        Err(E::Vm(_)) => None,
+    }
+}
+
 /// Invoke a dex/host method through the interpreter.
 fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
     let g = mid_of(mid)?;
@@ -908,7 +923,7 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
             if crate::dbg_flag("OVELO_CALLVDBG") {
                 eprintln!("[callv] ctor {owner}::{name}{sig} -> {:?}", r.as_ref().map(|x| x.is_some()).map_err(|_| "err"));
             }
-            return r.ok().flatten().flatten();
+            return jni_rt(&mut v, r).flatten().flatten();
         }
         if is_static {
             // A named static id exists only because no exact dex method
@@ -919,18 +934,18 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
             if crate::dbg_flag("OVELO_JNIDBG") {
                 eprintln!("[jni] static {owner}::{name}{sig} -> {:?}", r.as_ref().map(|x| x.is_some()).map_err(|_| "err"));
             }
-            return r.ok().flatten().flatten();
+            return jni_rt(&mut v, r).flatten().flatten();
         }
         let params = split_params(&sig);
         let pref: Vec<&str> = params.iter().map(String::as_str).collect();
-        let res = v.call_virtual_sig_exact(obj as u32, &name, &pref, &sig, args);
+        let res = v.call_virtual_sig_exact_rt(obj as u32, &name, &pref, &sig, args);
         if crate::dbg_flag("OVELO_JNIDBG") {
             eprintln!(
                 "[jni] call {owner}::{name}{sig} obj={obj:#x} -> {:?}",
-                res.as_ref().map(|x| x.is_some())
+                res.as_ref().map(|x| x.is_some()).map_err(|_| "err")
             );
         }
-        return res.ok().flatten();
+        return jni_rt(&mut v, res).flatten();
     }
     let kind = if is_static {
         crate::InvokeKind::Static
@@ -942,7 +957,8 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
         a.push(V::Ref(obj as u32));
     }
     a.extend_from_slice(args);
-    v.invoke_pub(g, a, kind).ok().flatten()
+    let r = v.invoke_pub(g, a, kind);
+    jni_rt(&mut v, r).flatten()
 }
 
 /// `CallNonvirtual*Method`: invoke the exact method `mid` resolves to
@@ -2703,6 +2719,40 @@ pub(crate) fn dispatch_native(
         "D" => V::F64(f64::from_bits(d0)),
         _ => V::Ref(x0 as u32),
     }))
+}
+
+#[test]
+fn virtual_jni_builtin_throw_becomes_pending_exception() {
+    use ovelo_dex::testdex::{build, C};
+    let (bytes, _ix) = build(&[C {
+        ext: false,
+        class: "Ltest/T;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    }]);
+    let mut host_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    with_vm(&mut host_vm, |_v| {
+        let mut v = vm();
+        let text = jdk::jstr(&mut v, "abcd");
+        let V::Ref(text_h) = text else { panic!("string ref") };
+        v.jni_named.push(("Ljava/lang/String;".into(), "charAt".into(), "(I)C".into()));
+        v.jni_mids.push(GX_NAMED);
+        let mid = v.jni_mids.len() as u64;
+        drop(v);
+        let got = call_obj(text_h as u64, mid, &[V::I32(4)], false);
+        assert!(got.is_none(), "throwing builtin returns the JNI zero value");
+        assert_eq!(exception_check(0), 1, "ExceptionCheck observes the builtin throw");
+        let v = vm();
+        let pending = v.jni_pending_exc;
+        assert_ne!(pending, 0, "String.charAt throw must be pending for JNI");
+        assert!(
+            matches!(v.heap.get(pending), Some(Obj::Throwable { descriptor, .. }) if descriptor == "Ljava/lang/StringIndexOutOfBoundsException;"),
+            "pending exception keeps the builtin throwable object"
+        );
+    });
 }
 
 #[test]

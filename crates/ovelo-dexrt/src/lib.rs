@@ -6127,6 +6127,28 @@ impl Vm {
         builtin_sig: &str,
         args: &[V],
     ) -> Result<Option<V>> {
+        self.call_virtual_sig_exact_rt(this, name, params, builtin_sig, args)
+            .map_err(|e| match e {
+                E::Vm(v) => v,
+                E::Throw(t) => {
+                    let d = self.describe_throw(t);
+                    errd("dexrt.exception.uncaught", d)
+                }
+            })
+    }
+
+    /// `call_virtual_sig_exact` with guest throwables preserved as
+    /// `E::Throw`. JNI needs the object handle to make the exception
+    /// pending for the native caller; the public wrapper retains the
+    /// longstanding host-caller behavior of rendering it as a VM error.
+    pub(crate) fn call_virtual_sig_exact_rt(
+        &mut self,
+        this: u32,
+        name: &str,
+        params: &[&str],
+        builtin_sig: &str,
+        args: &[V],
+    ) -> Rt<Option<V>> {
         let ci = self
             .heap
             .class_of(this)
@@ -6143,44 +6165,28 @@ impl Vm {
                 let mut a = Vec::with_capacity(args.len() + 1);
                 a.push(V::Ref(this));
                 a.extend_from_slice(args);
-                let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
-                    E::Vm(v) => v,
-                    E::Throw(t) => {
-                        let d = self.describe_throw(t);
-                        errd("dexrt.exception.uncaught", d)
-                    }
-                })?;
+                let r = jdk::call(self, &desc, name, builtin_sig, &a)?;
                 if r.is_some() {
                     return Ok(r.flatten());
                 }
             }
-            return Err(errd("dexrt.bad_this", name.to_string()));
+            return Err(E::Vm(errd("dexrt.bad_this", name.to_string())));
         };
-        let Some(midx) = self.find_method_on_chain_sig(ci, name, params)? else {
+        let Some(midx) = self
+            .find_method_on_chain_sig(ci, name, params)
+            .map_err(E::Vm)?
+        else {
             let desc = self.type_desc_of(ci).unwrap_or_default();
             let mut a = Vec::with_capacity(args.len() + 1);
             a.push(V::Ref(this));
             a.extend_from_slice(args);
-            let r = jdk::call(self, &desc, name, builtin_sig, &a).map_err(|e| match e {
-                E::Vm(v) => v,
-                E::Throw(t) => {
-                    let d = self.describe_throw(t);
-                    errd("dexrt.exception.uncaught", d)
-                }
-            })?;
+            let r = jdk::call(self, &desc, name, builtin_sig, &a)?;
             return Ok(r.flatten());
         };
         let mut a = Vec::with_capacity(args.len() + 1);
         a.push(V::Ref(this));
         a.extend_from_slice(args);
-        let out = match self.invoke(midx, a, InvokeKind::Virtual) {
-            Ok(v) => Ok(v),
-            Err(E::Vm(e)) => Err(e),
-            Err(E::Throw(r)) => {
-                let d = self.describe_throw(r);
-                Err(errd("dexrt.exception.uncaught", d))
-            }
-        };
+        let out = self.invoke(midx, a, InvokeKind::Virtual);
         self.drain_after_invoke();
         out
     }
