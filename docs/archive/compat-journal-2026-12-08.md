@@ -18985,3 +18985,28 @@ Alternative fast probe: check whether ovelo host alters the window
 content size or insets input when the first key event is injected
 (IME-adjacent host behavior) — a host-side size change at typing
 time would fully explain correct-but-unwanted dex re-layout.
+
+cont.720 — PARADIGM RESET: hit-testing was never broken; the field
+genuinely re-layouts upward on typing, and the original long-press
+gate taps empty space. Evidence chain: (a) post-typing screenshot
+shows the typed text at ~52% window height (y~330-360 logical), NOT
+at the pre-typing y~410-450 position; (b) cont.718 measured the dex
+placement shifting -91px on typing; (c) corrected-position probe
+(hold 105 340 post-typing instead of 105 430) produced "hello woXld"
+— the tap HIT the field, caret moved into the text mid-word, X
+inserted at caret. With the original position the tap lands in empty
+space below the moved field, so no event ever reached the gesture
+detector — the entire "coroutine-resume starvation" construct was a
+harness-position artifact of the re-layout. Methodological trap #8
+recorded: before diagnosing input-path starvation, verify the target
+is still where the probe taps — layout and visual position must be
+re-measured after any state change, not assumed static. Remaining
+genuine defects, in order: (1) the re-layout itself is wrong — on
+real Android the OutlinedTextField does not jump when typing starts;
+the dex measure inflates the field container height 73px -> 159/164px
+fixed (cont.719 decoded constraints), prime suspect inflated text
+measurement feeding intrinsic sizes; (2) long-press word selection
+still did not produce "hello X" even at the correct position —
+caret placed but no selection; the gesture-timeout path can now be
+tested validly for the first time; (3) the field outline/box does
+not render (visual anomaly, separate leaf).
