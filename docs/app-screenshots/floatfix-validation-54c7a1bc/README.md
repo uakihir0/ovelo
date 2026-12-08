@@ -1,1 +1,2 @@
 - worldcup2026.png — fixture list with real match data, tabs, timestamps fully rendered.
+- solyto.png — compose login screen essentially pixel-correct: gradient logo, styled fields, passkey — evidence compose rendering is faithful when data doesn't depend on the coroutine-completion leaf.
