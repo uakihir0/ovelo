@@ -1884,3 +1884,27 @@ edited in-ovelo multiple times — it HAS history entries. STRONGEST NEW
 THEORY: history copies overwrite/are-shown with empty fields. Verify:
 check whether the XML has multiple Entry copies with same UUID —
 pykeepass: check len of history.
+
+## cont.735 — chain narrowed by elimination; conversion roundtrip exonerated
+
+Unit test `string_char_array_roundtrip_preserves_content` PASSES —
+String.toCharArray + String([C) both work through full dispatch. Combined
+elimination for the empty-credential-values leaf:
+- XML parse: CORRECT (kp737 RAFDBG — 'u' extracted, End(String) commits fire)
+- parse completion: FULL document consumed, END_DOCUMENT reached
+- HashMap string-key roundtrip: correct (existing regression test)
+- String/char[] conversions: correct (new test)
+- Title — a FIELDS-MAP value — renders in the group list, proving the
+  fields[] store/retrieve/decode machinery works at least for Title
+
+KEY ASYMMETRY FOUND: value parsing uses `readProtectedString` (not
+readString) — ProtectedString(false, readString(xpp)) for non-protected.
+All host machinery in that path checks out statically. Remaining leaf
+candidates, in order: (a) the putField commit never fires for UserName/
+Password (dex-side logic — nullcheck or context-transition defect);
+(b) ProtectedString parcel/copy in the EntryInfo conversion;
+(c) binding reads a DIFFERENT entry instance than the one the parse
+populated. DECISIVE PROBE kp739: EXDBG=putField,getFieldValue,
+readProtectedString,decodeRefKey,decodeUsernameKey,decodeTitleKey —
+if decodeUsernameKey fires and putField had correct args, compare
+enter/exit balance and argdescs.

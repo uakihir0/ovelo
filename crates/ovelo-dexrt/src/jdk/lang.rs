@@ -7148,6 +7148,59 @@ mod strbuf_utf16_tests {
         }
     }
 
+    #[test]
+    fn string_char_array_roundtrip_preserves_content() {
+        // The keepassdx credential-value chain (cont.734): parse extracts
+        // correct strings, but the entry fields read back empty. The
+        // ProtectedString path round-trips every value through
+        // value.toCharArray() at store time and String(charArray) at read
+        // time — either direction breaking empties every credential field
+        // while leaving direct-string metadata (Modified/Expires) intact.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let original = crate::jdk::jstr(&mut vm, "u");
+        let chars = match crate::jdk::call(
+            &mut vm, "Ljava/lang/String;", "toCharArray", "()[C", &[original],
+        ) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toCharArray unresolved: {}", matches!(other, Ok(_))),
+        };
+        let V::Ref(arr_h) = chars else { panic!("char array ref") };
+        // new String(char[]) — allocate the shell then run the constructor
+        // exactly as dex new-instance + invoke-direct does.
+        let shell = vm.alloc_instance_raw("Ljava/lang/String;").unwrap_or(0);
+        if shell == 0 {
+            // String is a host class — allocate through the host path.
+        }
+        let shell = if shell != 0 {
+            shell
+        } else {
+            match crate::jdk::host(&mut vm, "Ljava/lang/String;", crate::jdk::HostState::Empty) {
+                V::Ref(h) => h,
+                _ => panic!("string shell"),
+            }
+        };
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/String;",
+            "<init>",
+            "([C)V",
+            &[V::Ref(shell), chars],
+        );
+        assert!(matches!(init, Ok(Some(_))), "String([C) constructor must resolve");
+        let roundtrip = crate::jdk::sv(&vm, V::Ref(shell));
+        assert_eq!(roundtrip.as_deref(), Some("u"), "char[] roundtrip must preserve content");
+        let _ = arr_h;
+    }
 }
+
 
 
