@@ -2369,3 +2369,13 @@ classic views and the interactivity blocker in compressed-layout apps is
 exactly the measure-collapse leaf: pixels where the frame isn't. The
 working/inert split (calendar/sudoku/ethicnotes/2048 work;
 alarmklock/gmdice don't) is fully explained by whether layout collapsed.
+
+## cont.767 — myexpenses: InvalidKeyException in dagger chain during attachBaseContext
+
+org.totschnig.myexpenses boots to a 9-color blank: 3x InvalidKeyException
+surfacing through the dagger provider chain (ms/h.get <- zc/a.get) reached
+from MyApplication.attachBaseContext, plus NPE/IllegalState fallout.
+Another member of the keystore/tink leaf family (cont.751 series) — this
+time the failure is EARLY (application attach, before any activity), so
+myexpenses is a cheap fast repro for the key-chain leaf compared to
+felicity's service-construction path.
