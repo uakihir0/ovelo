@@ -17850,3 +17850,74 @@ RETURNS inside these measure passes (host arm print) — if the count is
 skips measuring — a CHILD-REGISTRATION leaf (children never registered
 into the dex-side child list even though host-side attach happened —
 THE bridge leaf: host attach and dex child-list desync).
+
+### cont.618 — data/bridge leaf EXCLUDED: child lists correct (yl2 strip getChildCount -> 3 consistently, 252 hits; TabLayout -> 1 correct) yet measure loop never consumes them
+Counts are right, children registered — the loop should iterate but
+never measures any child. Since the interior never even CALLS
+getChildCount during the measure pass, the dex measure logic diverges
+before its child loop — the measure pass takes a different branch than
+real AOSP. Reframed leaf candidates: (1) the dex measure reads some
+state field (mMeasureSpec-cache/force-layout flags/lp object) whose
+wrong value reroutes it around the measure loop — a FIELD-VALUE leaf,
+visible only by tracing the branch inputs inside that exact method;
+(2) silent mid-method abort after all — the getChildAt calls happen
+inside a different frame than the measure loop (e.g. they belong to
+the super chain and the actual measure loop never entered). Decisive
+cheap discriminator: correlate the timing — the interior trace's
+getChildAt calls both read index 0 with NO count call in between — in
+real measure logic the strip measure comes first — so these reads may
+not even be part of the child loop. TRUE NEXT STEP (different in kind,
+not more probing): disassemble the actual dex bytecode of the
+obfuscated TabLayout measure chain (yl2/cm2/a72 and the material
+TabLayout) — dex bytecode is available in the apk — read exactly which
+fields/methods the loop consumes. Static bytecode reading beats
+another probe round; the loop inputs become visible without tracer
+artifacts. tools/dexdump-ish infrastructure may already exist
+(check tools/).
+
+### cont.619 — BYTECODE-LEVEL DECODE: TabLayout.onMeasure interior is FAITHFUL — the divergence is the super chain resolving to the HOST fallback because HorizontalScrollView is a platform class
+disasmq on the real dex (/tmp/vrdex/classes.dex — extraction tooling
+noted: python zipfile scan of ~/.ovelo/store/apks for the marker
+bytes): the two getChildAt(0) calls match bytecode offsets 003a/0068
+EXACTLY — the method executes faithfully through invoke-super
+HorizontalScrollView.onMeasure (005f) and beyond. NO interior abort —
+the silent-divergence hypothesis family is dead. THE LEAF REFRAMED,
+final form: HorizontalScrollView is a PLATFORM class (no dex) — the
+super call resolves to the host group_measure_fallback instead of real
+HorizontalScrollView measure logic. AOSP HorizontalScrollView measure
+has specific child-measurement semantics (measure child with
+widthUNSPECIFIED/height-AT_MOST-first passes, exact accounting) that
+the generic host fallback does not implement — the strip (yl2) gets
+generically measured with wrong specs, its own dex measure computes
+from wrong inputs, and the height distribution collapses upward. The
+host leaf then fills remaining offers. FIX DIRECTION (concrete,
+host-side, testable): implement HorizontalScrollView/FrameLayout
+measure semantics in the host fallback per AOSP: for a
+HorizontalScrollView-chain class, measure the child with
+MeasureSpec.UNSPECIFIED width when filling viewport is off and height
+per the scrollview rules, then take max(content, spec) per
+resolveSize. Failing-first dexrt test: a HorizontalScrollView subclass
+chain measure with wrap_content child under AT_MOST — assert child
+measured at content height and parent at content not full-offer.
+Verify the same leaf family for vertical LinearLayout chains —
+explains why only SOME app layouts collapse (those whose containers
+bottom out at platform scrolling/layout classes with specific measure
+logic the fallback approximates).
+
+### cont.620 — scroll-aware measure fix landed (AOSP-faithful regardless) but capture pixel-identical — fourth mechanism experiment excluded; the failing chain does not flow through group_measure_fallback for these classes
+AOSP UNSPECIFIED scroll-axis child measurement implemented in the
+fallback (correct on its own merits, kept). No visual change — the
+affected measure chains must reach their dims through a different path
+(dex-side measure machinery or the preseed/direct-write path), not the
+host fallback. FOUR mechanism-level fixes now excluded by experiment.
+Honest reassessment: the remaining unexplored concrete lead is the
+resolveSize semantics at the END of dex measure chains — the bytecode
+post-super logic (cont.619 offsets 0062+) adjusts dims from the
+STRIP's measured height — if the strip measures full-height through
+any path, inflation propagates regardless of everything upstream. The
+strip (yl2) measure chain is the next bytecode read — same tooling
+(disasmq /tmp/vrdex/classes.dex Lyl2 onMeasure). Pattern note for the
+methodology: four consecutive no-op experiments mean the model is
+wrong at a deeper level than any single mechanism — the bytecode-first
+approach (reading exactly what the dex computes) is the only reliable
+path forward, probes have hit their information limit.

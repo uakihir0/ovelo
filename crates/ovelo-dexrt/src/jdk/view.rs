@@ -12503,7 +12503,25 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         } else {
             (0, 0)
         };
-        measure_child(vm, this, ch, pw, w_used, ph, h_used, true);
+        // AOSP scrolling containers measure the child with UNSPECIFIED
+        // on the scroll axis so content can exceed the viewport —
+        // feeding the bounded parent spec instead squeezes the child to
+        // the viewport and breaks the wrap-content accounting of the
+        // whole chain (fossify vr TabLayout -> HorizontalScrollView
+        // super-chain leaf, cont.619).
+        let scroll_h = vm.extends_named(&class_of(vm, V::Ref(this)), "HorizontalScrollView")
+            || class_of(vm, V::Ref(this)).contains("HorizontalScrollView");
+        let scroll_v = vm.extends_named(&class_of(vm, V::Ref(this)), "ScrollView")
+            && !scroll_h
+            || class_of(vm, V::Ref(this)).contains("ScrollView") && !scroll_h;
+        let (cpw, cph) = if scroll_h {
+            (0, ph) // width UNSPECIFIED (mode 0)
+        } else if scroll_v {
+            (pw, 0) // height UNSPECIFIED
+        } else {
+            (pw, ph)
+        };
+        measure_child(vm, this, ch, cpw, w_used, cph, h_used, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the
