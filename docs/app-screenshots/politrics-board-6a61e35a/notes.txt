@@ -1,0 +1,1 @@
+politrics (Ludo-like board game): full board rendering — colored path squares (red/pink/blue), purple pieces left panel, orange pieces right panel. Game board correct.
