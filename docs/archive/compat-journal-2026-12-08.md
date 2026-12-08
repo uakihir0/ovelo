@@ -19126,3 +19126,24 @@ MotionEvent's event time, which the injection path mints from
 now_ms (view.rs:16106) — timestamps are plausibly correct; the
 clicks-counter routing may still be broken if positions compare
 degenerate (cont.714) but that is now a secondary cosmetic concern.
+
+cont.726 — position-to-offset mapping RUNS during the hold
+(k9-sel5.log): TextLayoutResultProxy.getOffsetForPosition-3MmeM6k
+and MultiParagraph.getOffsetForPosition-k-4lQ0M each fire once,
+plus a healthy surrounding layout-read volume (getLineForOffset
+272+179, getBoundingBox 13, getPathForRange 5 — the latter is
+selection-rendering-adjacent). The mapping chain is not missing.
+The failure is downstream of the offset computation: either the
+mapped offset is wrong (transform still degenerate inside the
+selection node's local frame — cont.714) so the word-boundary
+selection selects nothing or aborts, or the selection commit write
+(the TextFieldValue state update carrying the new selection range)
+never happens or is overwritten. Note getPathForRange firing 5x is
+suggestive — something selection-adjacent renders — yet the capture
+shows no selection highlight. Next probes in order: (a) MTRACERET
+capture of getOffsetForPosition's return value during the hold —
+compare against the expected offset inside "world" (~8-9 for a press
+at x105 in "hello world"); wrong-offset confirms the transform leaf,
+right-offset exonerates mapping entirely and moves the leaf to the
+selection commit path; (b) trace the value-write callback chain
+(TextFieldValue mutation, onValueChange) in the same window.
