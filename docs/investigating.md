@@ -2876,3 +2876,22 @@ themed_widget_style too — verify which attr real Android uses for
 toolbar nav/action buttons); (2) bottom-bars: capture with window-level
 pixel probe or check canvas op replay for stray fills; (3) AlertDialog
 NPE; (4) TIL measure collapse; (5) kp239/248 formal rerun.
+
+### cont.801 — defStyleAttr bg resolution landed; toolbar whites PERSIST
+ctor-input-based background resolution merged (417/417) — kp772 verify
+shows NO visual change in the 3 toolbar whites. Static chain probe:
+toolbarNavigationButtonStyle = attr 0x7f0404f4 → styles 0x7f1203b9 /
+0x7f12044c — neither carries a background item (resolution would yield
+transparent IF reached). CONCLUSION: the ctor-input mechanism is not
+being reached for these views — either (a) the constructor interception
+never fires with the defStyleAttr for androidx-internal constructions,
+(b) the views are host-constructed rather than dex (check make_view_named
+paths for toolbar internals), or (c) the whites are not backgrounds at
+all but mismeasured geometry artifacts — h16807296 is 96x56, far too
+wide for a nav button (~48px expected); the white blocks may be
+correctly-transparent backgrounds over wrongly-sized frames where the
+CONTENTS (white ripple state-list in pressed-ish default state?) paint.
+NEXT: BGDBG probe extended to print P_CTOR_DEF_ATTR presence +
+ctor-resolution outcome for ImageButton handles; check h16807296's
+actual class chain and construction path in the treedbg lineage.
+ALSO unexplained: bottom vertical white bars match no view (cont.800).

@@ -1213,5 +1213,27 @@ mod chain_probe {
             }
         }
         eprintln!("total ImageButton occurrences in layouts: {found}");
+        // what does toolbarNavigationButtonStyle resolve to? attr id in
+        // appcompat namespace — find by name.
+        if let Some(tn_attr) = res.attr_id_named("toolbarNavigationButtonStyle") {
+            eprintln!("toolbarNavigationButtonStyle attr id={tn_attr:#x}");
+            for theme_hit in res.styles.values().filter_map(|sd| sd.items.iter().find(|(a, _)| *a == tn_attr)).take(3) {
+                eprintln!("  theme item dtype={:#x} data={:#x}", theme_hit.1.data_type, theme_hit.1.data);
+                let st = theme_hit.1.data;
+                if let Some(sd) = res.styles.get(&st) {
+                    for (a, ev) in sd.items.iter().filter(|(a, _)| *a == 0x0101_00d4) {
+                        eprintln!("    style {st:#x} background dtype={:#x} data={:#x}", ev.data_type, ev.data);
+                        if ev.data_type == 0x01 {
+                            match res.document(ev.data) {
+                                Some(d) => eprintln!("      bg xml root: {}", d.first().map(|e| e.name.as_str()).unwrap_or("?")),
+                                None => eprintln!("      bg {:#x} not xml — entry={:?}", ev.data, res.entry_value(ev.data).map(|e| (e.data_type, format!("{:#x}", e.data)))),
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            eprintln!("toolbarNavigationButtonStyle attr NOT FOUND by name");
+        }
     }
 }
