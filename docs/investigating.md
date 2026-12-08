@@ -1776,3 +1776,13 @@ returns a one-element Mode array carrying window size; Mode.getRefreshRate
 answers 60. Verified: jotdown onCreate crash-free (22 crashes -> 0),
 content variance appears (colors 2 -> 14) though visual composition is
 still the parallel-owned frame leaf.
+
+## cont.721 — felicity next layer: findViewById(android.R.id.content) null
+
+After the HandlerContext ctor fix, felicity's BaseActivity.onCreate now
+NPEs at `findViewById(16908290)` — android.R.id.content (0x01020002),
+the decor content frame every Activity has on a real device even before
+setContentView. The runtime does not materialize/id-register the decor
+content parent at that point, so the null-check intrinsic fires. This
+is window/decor internals — parallel-owned territory; repro:
+`ovelo run app.simple.felicity`, first onCreate crash.
