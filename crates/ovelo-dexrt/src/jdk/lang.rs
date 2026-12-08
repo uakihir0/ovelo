@@ -7171,7 +7171,7 @@ mod strbuf_utf16_tests {
             &mut vm, "Ljava/lang/String;", "toCharArray", "()[C", &[original],
         ) {
             Ok(Some(Some(v))) => v,
-            other => panic!("toCharArray unresolved: {}", matches!(other, Ok(_))),
+            other => panic!("toCharArray unresolved: {}", other.is_ok()),
         };
         let V::Ref(arr_h) = chars else { panic!("char array ref") };
         // new String(char[]) — allocate the shell then run the constructor
