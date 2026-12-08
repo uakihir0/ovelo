@@ -5680,3 +5680,16 @@ carries the real class. Both fixed in android.rs — GameActivity now
 launches with counters/FAB/tiles. Board grid layout is the
 measure-collapse leaf (parallel). The nested-component shape is generic
 androidx — every TaskStackBuilder app benefits.
+
+## cont.623 — countaway input fully mapped; save-click is app-internal
+
+Full form-flow probe: tap/type/swipe all dispatch correctly — scroll
+moves the compose form (bridge views show negative offsets), hit-test
+positions post-scroll verified exact. The Save tap hits Button h1812
+identically to the WORKING Add-event tap (both log "a0 unhandled" —
+the unhandled marker does NOT indicate failure: compose click handlers
+fire inside dex regardless of the classic-view return). Yet save
+produces zero visual change — the failure is inside the app's click
+handler or navigation, not input delivery. INPUT PIPELINE VERDICT:
+fully functional across tap/type/scroll/drag in both classic and
+compose surfaces. Remaining countaway leaf is app-logic level.
