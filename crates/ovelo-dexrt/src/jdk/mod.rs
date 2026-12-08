@@ -695,6 +695,67 @@ pub(crate) fn fw_singleton(vm: &mut Vm, desc: &str) -> V {
     v
 }
 
+pub(crate) const UNICODE_BLOCK_CLASS: &str = "Ljava/lang/Character$UnicodeBlock;";
+
+fn java_unicode_block_name(unicode_name: &str) -> String {
+    let normalized: String = unicode_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_whitespace() || c == '-' {
+                '_'
+            } else {
+                c.to_ascii_uppercase()
+            }
+        })
+        .collect();
+    match normalized.as_str() {
+        // Java keeps the historical constant names for blocks Unicode
+        // later renamed. The object identity must match the static field
+        // guests compare against (`UnicodeBlock.GREEK`, for example).
+        "GREEK_AND_COPTIC" => "GREEK".to_string(),
+        "COMBINING_DIACRITICAL_MARKS_FOR_SYMBOLS" => {
+            "COMBINING_MARKS_FOR_SYMBOLS".to_string()
+        }
+        "CYRILLIC_SUPPLEMENT" => "CYRILLIC_SUPPLEMENTARY".to_string(),
+        _ => normalized,
+    }
+}
+
+/// Java `Character.UnicodeBlock` constant name containing `cp`, or None
+/// when the code point is outside every defined Unicode block.
+pub(crate) fn unicode_block_name_for_cp(cp: u32) -> Option<String> {
+    // Rust `char` cannot represent surrogate code units, but Java's
+    // char-based overload can receive them directly.
+    match cp {
+        0xD800..=0xDB7F => return Some("HIGH_SURROGATES".to_string()),
+        0xDB80..=0xDBFF => return Some("HIGH_PRIVATE_USE_SURROGATES".to_string()),
+        0xDC00..=0xDFFF => return Some("LOW_SURROGATES".to_string()),
+        _ => {}
+    }
+    let c = char::from_u32(cp)?;
+    let block = unicode_blocks::find_unicode_block(c)?;
+    Some(java_unicode_block_name(block.name()))
+}
+
+/// Identity-stable UnicodeBlock singleton. Static constants and every
+/// `of` result must compare by identity because `Subset.equals` is the
+/// inherited object identity operation.
+pub(crate) fn unicode_block_obj(vm: &mut Vm, name: &str) -> V {
+    let key = format!("{UNICODE_BLOCK_CLASS}:{name}");
+    if let Some(&h) = vm.fw_singletons.get(&key) {
+        return V::Ref(h);
+    }
+    let v = host(
+        vm,
+        UNICODE_BLOCK_CLASS,
+        HostState::StrBuf(name.to_string()),
+    );
+    if let V::Ref(h) = v {
+        vm.fw_singletons.insert(key, h);
+    }
+    v
+}
+
 pub(crate) fn host(vm: &mut Vm, desc: &str, state: HostState) -> V {
     V::Ref(vm.alloc_host(desc, state))
 }
@@ -3675,6 +3736,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "Landroid/net/Uri;",
             HostState::StrBuf(format!("content://settings/system/{path}")),
         ));
+    }
+    if owner == UNICODE_BLOCK_CLASS && ftype == UNICODE_BLOCK_CLASS {
+        return Some(unicode_block_obj(vm, name));
     }
     // android.system.OsConstants: bionic uses the Linux asm-generic
     // numbers. javac/kotlinc cannot inline them when the compiling
