@@ -2461,3 +2461,13 @@ EXACTLY ~64-72 the driver itself is producing the collapsed height —
 audit the measure driver's height computation for the appbar/ctl chain;
 if it offers 136+ and the bar still measures 64 the dex side diverges.
 Entry-phase specs land later in the log — sample after NestedEntry fires.
+
+### cont.772 — EXACTLY 64 height spec confirmed present (kp761)
+Spec inventory after EntryActivity start: EXACTLY 360 width, EXACTLY
+141/136/64 heights. The EXACTLY-64 spec is the smoking gun candidate —
+whoever receives it is forced to collapsed height. NEXT WINDOW: pair each
+onMeasure's two int args per enter line in /tmp/kp761-full.log and
+attribute which handle gets EXACTLY-64 (ctl vs appbar vs content), then
+trace why the measure driver produces 64 — the lp-aware driver height
+computation for wrap_content appbar + match_parent ctl is the audit site
+(view.rs 11919 region and the driver itself in guest.rs/cli main.rs).
