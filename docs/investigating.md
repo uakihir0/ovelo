@@ -7102,6 +7102,32 @@ getClass/hierarchy/resources/timestamp/launcher-cache chain.
   title 10px shares the family. Everything else in the kicker queue is
   done or banked: dismiss-chain regression ✓ kp239 ✓ kp248 ✓ tests 533 ✓
 
+## cont.927 — root ConstraintLayout receives CORRECT spec; collapse is inside solver chain (2026-12-10)
+
+kp882 speccomp decisive evidence:
+- The direct scroll-child ConstraintLayout receives ws=EXACTLY-360,
+  lp_w=-1, zero padding/margins — PERFECT input. getChildMeasureSpec and
+  resolveSize host implementations audited correct.
+- Therefore the 100/12 collapse happens INSIDE the dex constraint
+  solver's own childspec computation, or in the custom-view layer beneath
+  (KeyFileSelectionView is likely a RelativeLayout subclass — framework
+  skeleton fallback measuring wrap-to-content, circular with the solver).
+- The corrupted chain: root CL (360, correct) → solver emits narrow
+  childspecs → custom selection views 100 → inner TIL 12.
+- Open hypotheses in order:
+  1. The solver arithmetic depends on LP constraint fields (0dp
+     match_constraint, anchor chains) that host LP materialization does
+     not fully populate — solver degenerates to wrap-content-ish minimums.
+  2. Circular dependency: solver reads child intrinsic/pre-measured sizes
+     that are zero because children measure after the solver pass.
+  3. Pragmatic bypass candidate: host-side simplified measure for
+     ConstraintLayout receiving EXACTLY width — spread match_parent/0dp
+     children to the offer, measure wrap children at content. Violates
+     solver fidelity but matches the common vertical-form layout family.
+     Prototype behind an env flag first (OVELO_CL_SIMPLE=1), compare
+     unlock-screen captures with/without.
+||||||| 1262a04a
+
 ## cont.901 — fresh exception harvest leads (fast-boot era)
 
 With 2s boots, TRACE_THROW harvests are cheap. First round on random
