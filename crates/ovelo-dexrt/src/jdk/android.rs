@@ -3066,6 +3066,47 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/os/CountDownTimer;" {
+        // AOSP implements CountDownTimer over handler messages on the
+        // main looper; here the drain pump (lib.rs countdown_timers)
+        // fires onTick/onFinish with the same timing contract. Splash
+        // screens and delayed UI transitions depend on onFinish firing.
+        const P_CDT_TOTAL: u32 = u32::MAX - 1008;
+        const P_CDT_STEP: u32 = u32::MAX - 1009;
+        match name {
+            "<init>" => {
+                if let (Some(&V::Ref(this)), Some(&total), Some(&step)) =
+                    (args.first(), args.get(1), args.get(2))
+                {
+                    pseudo_set(vm, this, P_CDT_TOTAL, total);
+                    pseudo_set(vm, this, P_CDT_STEP, step);
+                }
+                Some(None)
+            }
+            "start" => {
+                let this = args.first().copied().unwrap_or(V::Ref(0));
+                if let V::Ref(h) = this {
+                    let total = i64v(pseudo_get(vm, h, P_CDT_TOTAL).unwrap_or(V::I64(0))).max(0) as u64;
+                    let step = i64v(pseudo_get(vm, h, P_CDT_STEP).unwrap_or(V::I64(0))).max(1) as u64;
+                    let now = crate::jdk::now_ms() as u64;
+                    vm.countdown_timers.retain(|(t, ..)| *t != h);
+                    // First tick fires after one interval, exactly like
+                    // AOSP (the initial message is delayed by the interval).
+                    vm.countdown_timers.push((h, now + step, step, now + total));
+                }
+                Some(Some(this))
+            }
+            "cancel" => {
+                if let Some(&V::Ref(h)) = args.first() {
+                    vm.countdown_timers.retain(|(t, ..)| *t != h);
+                }
+                Some(None)
+            }
+            // Concrete subclasses override these; the abstract base
+            // implementations are no-ops.
+            "onTick" | "onFinish" => Some(None),
+            _ => return Ok(None),
+        }
     } else if class == "Landroid/os/ext/SdkExtensions;" {
         // Extension-version probes gate optional platform APIs; reporting
         // zero keeps callers on the base path they already handle.

@@ -8913,7 +8913,6 @@ measure/layout fidelity is the frontier.
      white-slab family should collapse: correct surface tint everywhere.
 - Also legitimate: fillmine-zero 13x = genuinely transparent fills.
 - Everything pushed through cont.966; 541 tests green.
-||||||| a7a2da03
 
 ## cont.946 qz badge-collapse handoff note (for measure-pass lane)
 The cont.937 "dex onMeasure returns Ok(None)" is BY DESIGN of the current
