@@ -9343,3 +9343,21 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
      SECOND defect family: black slabs behind file-row texts — inverted
      fill-chain symptom worth its own probe after the toolbar one.
 - Everything pushed through cont.975; 541+ tests green.
+
+## cont.959 — calliope.mini blank-tile chain decoded: kotlin-reflect in classes3.dex (multi-dex corroboration)
+
+Full chain: MainActivity.onCreate → FragmentController.attachHost →
+ViewModelProvider.get → kotlin.jvm.internal.Reflection clinit →
+ClassNotFoundException: Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl.
+The class EXISTS in the apk — exactly one reference in classes3.dex
+(the multi-dex runtime-resolution leaf corroborated independently of the
+parallel lane's launcher-first finding). Cascade: FragmentManager
+.mNonConfig never initializes (NPE iget @0000) → "Can't access ViewModels
+from detached fragment" → NavHostFragment.onViewCreated dies → the
+nav-host content (the colorful tile grid) never inflates → blank white
+screen with only the toolbar logo (226/167 colors vs reference 9908).
+Also present: requireViewById stub, android.graphics.fonts Font/Builder
+stubs, Typeface$CustomFallbackBuilder stubs, android.icu.util.Calendar
+stubs — recorded for framework-surface work. When the multi-dex
+resolution lands, calliope.mini is the verification app: tiles should
+appear (ref: truth-batch1 comparison in app-screenshots).
