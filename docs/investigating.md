@@ -4541,3 +4541,23 @@ NEXT concrete steps:
    shows whether a white erase/paint hits a 96x96 bitmap.
 3. Check how the shape placeholder's draw resolves color — the
    draw-color fallback chain (P_DRAW_COLOR set where?).
+
+cont.861 — resource-format string investigation + strictcompare noise-floor
+evidence (devin/1796783796-apk-next4): eurofranc converter labels show
+raw `%1$s` placeholders, but OVELO_FMTDBG instrumentation proves
+format_resource_string is NEVER invoked during the full boot — zero
+getString calls of any kind. All visible strings come from
+inflation-time resolution, so the placeholder text must be resolved
+directly from layout references. Since the truth screen shows the
+substituted "(euros)" text, either the app resolves a different string
+resource on real Android (resource-id misresolution candidate) or the
+substitution path is entirely inside dex code that never runs. Unit-level
+positional formatting (%1$s, %1$,d) is tested and correct — the defect
+is upstream of formatting. Meanwhile strictcompare noise-floor evidence:
+geoperion's +10.6 "regression" is random-per-launch flag imagery on a
+structurally pixel-close layout (cards/text/nav all aligned) — random
+image content inflates diff exactly like state differences; nitter/teyin
++500 "regressions" were 3-lane contention starvation artifacts (nitter
+standalone reprobe: 603 colors vs 75 in-lane). Metric discipline: rf
+captures under ~150 colors are unreliable and must be standalone-reprobed
+(reprobe-low.sh automates this).

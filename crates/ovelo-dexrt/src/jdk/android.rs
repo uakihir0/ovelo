@@ -16657,7 +16657,13 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -> String {
+    if crate::dbg_flag("OVELO_FMTDBG") {
+        eprintln!("[fmt] base={base:?} nargs={} len={}", args.len().saturating_sub(start), args.len());
+    }
     if args.len() <= start {
+        if crate::dbg_flag("OVELO_FMTDBG") {
+            eprintln!("[fmt] NO-ARGS for {base:?}");
+        }
         return base;
     }
     let rest = &args[start..];
