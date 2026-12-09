@@ -8956,3 +8956,30 @@ UserManager leaf fixed.
   3. Note: gx/gd encoding is sound (verified in lib.rs); caches clear
      on add_dex so ordering is not the issue.
 - Everything pushed through cont.967; 541+ tests green.
+
+## cont.968 — chainwalk-dead fires 383x runtime-wide: def_loc_of fails for ordinal-1 class indexes (2026-12-10)
+
+- kpbw8 decisive: chainwalk-dead hits 383 times across MANY methods
+  (hashCode, add, getFillColor) — def_loc_of silently fails for ci
+  values like 0x100001bb2 (ordinal 1). The blast radius is every
+  find_method_on_chain_sig user, not just fillmine.
+- The mechanism narrowed to def_loc_of's first two steps:
+  (1) `type_desc_of(class_idx).ok()?` — silent None if type resolution
+      fails for ordinal-1 GIdx;
+  (2) `self.defs.get(&desc)` — None if the defs map lacks the entry.
+  Both are silent. In isolated tests (ordinal 0) everything works —
+  so the defect is ordinal-dependent: either type_desc_of mishandles
+  nonzero ordinals, or the runtime's dex merge order/defs population
+  differs from the plain merge (framework/core dexes occupy ordinal 0
+  at runtime — verify what loads first!).
+- NEXT EXACT STEPS:
+  1. Read type_desc_of — check ordinal decoding (gd(g) indexing into
+     self.dexes) — if dexes[1] doesn't contain the app at runtime the
+     whole lookup dies — find what occupies ordinal 0/1 at runtime
+     (log dex count + first dex class in probe or inspect CLI load path).
+  2. Add eprintln in def_loc_of for which of the two steps fails —
+     discriminate conclusively in one probe.
+  3. THE FIX once identified is runtime-wide: every silent method-
+     resolution failure across the dex set heals — potentially many
+     surface defects beyond the white slabs collapse at once.
+- Everything pushed through cont.968; 541+ tests green.
