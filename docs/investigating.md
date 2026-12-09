@@ -8030,7 +8030,6 @@ must implement that registration path too.
 - Diagnostic flags in tree (all env-gated, default-off): OVELO_CL_SIMPLE,
   OVELO_TEXT_SIMPLE, OVELO_RLSPEC, handle-correlated speccomp.
 - 537 tests green, everything pushed through cont.944.
-||||||| a81f82c8
 
 ## cont.928 — broken hop isolated: onChanged 7x vs dataSetChanged 1x
 
@@ -8144,3 +8143,32 @@ targeted eprintln in the iget/iput slow path filtering field-index
 21831 — one run decides (a) vs (b). If (a): inspect how instance
 field layout is allocated for host-inflated dex classes with androidx
 superclass chains.
+
+## cont.933 — COMPLETE SEQUENCE: host-driven populate interleaves mid-mutation
+
+Interleaved trace (single run, line ordering decisive):
+```
+addSlide(1st) -> notifyDataSetChanged -> onChanged -> dataSetChanged(syncs expected=1)
+addSlide(2nd) -> [NO notify!] -> populate -> populate -> CRASH(count 2 vs expected 1)
+```
+Field fidelity fully exonerated: mExpectedAdapterCount write/read
+roundtrips perfectly (iput 0/0/1, iget reads 1); mViewPagerObserver
+registers and reads back correctly. THE LEAF IS INTERLEAVING: the
+second addSlide mutates the count without an immediate notify reaching
+the pager (appintro batches or defers), and on real Android this is
+safe because measure/layout-driven populates are message-queue passes
+that can only run AFTER the whole onCreate returns. HERE, host-driven
+layout passes fire populate RE-ENTRANTLY in the middle of the dex
+mutation sequence, so the count-mismatch consistency check (designed
+to catch programmer error) fires on a transient state that real
+Android never observes. THE FAITHFUL FIX (not approximation): make
+host measure/layout passes non-reentrant — defer them to the dex
+callback boundary (event-loop turn) the way Android's message queue
+does. Investigate how the host currently triggers measure passes:
+if any view-mutation hook (addView/requestLayout/adapter-notify host
+observers) runs measure synchronously inside dex execution, queue it
+instead. Files: host layout driver — search for where dex onMeasure/
+populate gets invoked from host code (view.rs measure/layout arms,
+cli frame scheduler). NOTE: suppressing the throw itself is FORBIDDEN
+(user: no approximations) — the correct fix is scheduling fidelity.
+This fix should unstick every ViewPager-onboarding app in the catalog.
