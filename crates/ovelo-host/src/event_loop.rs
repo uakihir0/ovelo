@@ -259,7 +259,7 @@ impl ApplicationHandler for HostWindow {
             .with_inner_size(if self.landscape {
                 LogicalSize::new(640.0, 360.0)
             } else {
-                LogicalSize::new(360.0, 640.0)
+                LogicalSize::new(360.0, 780.0)
             });
         let w = Rc::new(el.create_window(attrs).expect("window"));
         self.sb_ctx = Some(softbuffer::Context::new(w.clone()).expect("sb context"));

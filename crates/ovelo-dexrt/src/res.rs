@@ -1116,6 +1116,20 @@ fn seed_framework_styles(res: &mut ApkResources) {
         // attrs onto — resolveOrThrow chains through these.
         (0x0101_030e, reference(0x0108_0001)), // selectableItemBackground
         (0x0101_045c, reference(0x0108_0002)), // selectableItemBackgroundBorderless
+        // Widget style wiring of the base framework theme — values and
+        // ids verified against AOSP android-12.1.0_r1 themes.xml and
+        // public.xml. Legacy apps' themes inherit these silently; guest
+        // code and constructor-style chains that read them (directly or
+        // through defStyleAttr) must not see them missing.
+        (0x0101_0048, reference(0x0103_0014)), // buttonStyle → Widget.Button
+        (0x0101_006c, reference(0x0103_0019)), // checkboxStyle → Widget.CompoundButton.CheckBox
+        (0x0101_006e, reference(0x0103_0023)), // editTextStyle → Widget.EditText
+        (0x0101_0072, reference(0x0103_0026)), // imageButtonStyle → Widget.ImageButton
+        (0x0101_0077, reference(0x0103_001c)), // progressBarStyle → Widget.ProgressBar
+        (0x0101_007b, reference(0x0103_0020)), // seekBarStyle → Widget.SeekBar
+        (0x0101_007e, reference(0x0103_001a)), // radioButtonStyle → Widget.CompoundButton.RadioButton
+        (0x0101_0081, reference(0x0103_0028)), // spinnerStyle → Widget.Spinner
+        (0x0101_0084, reference(0x0103_0022)), // textViewStyle → Widget.TextView
     ];
     let mut missing: Vec<u32> = res
         .styles
@@ -1138,6 +1152,112 @@ fn seed_framework_styles(res: &mut ApkResources) {
             parent: 0,
             items: Vec::new(),
         });
+    }
+
+    // Material framework-theme chain — ids, parents, and item values verified
+    // against AOSP android-12.1.0_r1 themes_material.xml / colors_material.xml:
+    // Theme.Material(.Light).windowBackground = ?attr/colorBackground, and
+    // colorBackground = material_grey_850 #ff303030 (dark) / material_grey_50
+    // #fffafafa (light). Without these the parent walk terminates at the
+    // appcompat Platform.* styles (parent=0) and windowBackground never
+    // resolves for material-inheriting apps (quicktiles leaf).
+    let color = |data: u32| EntryValue {
+        data_type: 0x1c, // TYPE_INT_COLOR_RGB8 family — treated as ARGB by readers
+        data,
+        string: None,
+    };
+    let attrref = |data: u32| EntryValue {
+        data_type: 0x02,
+        data,
+        string: None,
+    };
+    // Theme.Material / Theme.Material.Light item values verified against
+    // AOSP android-12.1.0_r1 themes_material.xml + colors_material.xml:
+    // accent = material_deep_teal_200/500, primary = material_grey_900/100,
+    // primaryDark = black/material_grey_600, text colors are the flat
+    // default states of the text_color_primary/secondary selectors
+    // (primary_text_default_material_* / secondary_text_default_material_*).
+    let material_items = |bg: u32,
+                          accent: u32,
+                          primary: u32,
+                          primary_dark: u32,
+                          text_primary: u32,
+                          text_secondary: u32|
+     -> Vec<(u32, EntryValue)> {
+        vec![
+            (0x0101_0054, attrref(0x0101_0031)), // windowBackground → ?attr/colorBackground
+            (0x0101_0031, color(bg)),            // colorBackground
+            (0x0101_0435, color(accent)),        // colorAccent
+            (0x0101_0433, color(primary)),       // colorPrimary
+            (0x0101_0434, color(primary_dark)),  // colorPrimaryDark
+            (0x0101_0036, color(text_primary)),  // textColorPrimary
+            (0x0101_0038, color(text_secondary)), // textColorSecondary
+        ]
+    };
+    // (style id, parent id, items) — Theme.Material extends Theme (dark),
+    // Theme.Material.Light extends Theme.Light. The roots additionally carry
+    // the base framework items so resolution reaching them sees the same
+    // attrs as a missing-parent stub. Direct inserts are safe: 0x0103xxxx
+    // framework ids never appear inside an APK's own style table. Variant
+    // styles (NoActionBar, DarkActionBar, …) link down by dot-inference
+    // once their names are registered below.
+    // Roots carry the base framework items only — their real windowBackground
+    // is a drawable selector a color-resolution path can't use, so legacy
+    // chains keep falling back to the framework default (same as before).
+    // The Material styles override windowBackground with the colorBackground
+    // attr hop exactly as AOSP does.
+    // dark: bg grey_850, accent teal_200, primary grey_900, primaryDark black,
+    // text primary white / secondary 70% white.
+    let mut material_dark_items =
+        material_items(0xff30_3030, 0xff80_cbc4, 0xff21_2121, 0xff00_0000, 0xffff_ffff, 0xb3ff_ffff);
+    material_dark_items.extend(framework_items.iter().cloned());
+    // light: bg grey_50, accent teal_500, primary grey_100, primaryDark grey_600,
+    // text primary 87% black / secondary 54% black.
+    let mut material_light_items =
+        material_items(0xfffa_fafa, 0xff00_8577, 0xfff5_f5f5, 0xff75_7575, 0xde00_0000, 0x8a00_0000);
+    material_light_items.extend(framework_items.iter().cloned());
+    for (id, parent, items) in [
+        (0x0103_0005u32, 0u32, framework_items.clone()),          // Theme
+        (0x0103_000cu32, 0x0103_0005u32, framework_items.clone()), // Theme.Light
+        (0x0103_0224u32, 0x0103_0005u32, material_dark_items),     // Theme.Material
+        (0x0103_0237u32, 0x0103_000cu32, material_light_items),    // Theme.Material.Light
+    ] {
+        res.styles.insert(id, StyleDef { parent, items });
+    }
+    // Register framework style names/ids so dot-notation parent inference
+    // (Theme.Material.Light.NoActionBar → Theme.Material.Light) resolves for
+    // material variants the same way aapt2-linked names do in real APKs.
+    // Activity-theme variants need their own entries with explicit parents:
+    // an APK that references one directly as its manifest theme never
+    // appears as another style's parent, so the missing-parent stub loop
+    // above never seeds it — and dot-inference cannot fire because
+    // `style_item` bails out when the very first lookup misses. Parent ids
+    // verified against AOSP themes_material.xml: the Light variants all
+    // extend Theme.Material.Light (DarkActionBar is a LIGHT theme whose
+    // action bar is dark — its window background is the light one).
+    for (id, parent) in [
+        (0x0103_022eu32, 0x0103_0224u32), // Theme.Material.NoActionBar
+        (0x0103_0238u32, 0x0103_0237u32), // Theme.Material.Light.DarkActionBar
+        (0x0103_0241u32, 0x0103_0237u32), // Theme.Material.Light.NoActionBar
+    ] {
+        res.styles.entry(id).or_insert(StyleDef {
+            parent,
+            items: Vec::new(),
+        });
+    }
+    for (id, name) in [
+        (0x0103_0005u32, "Theme"),
+        (0x0103_000cu32, "Theme.Light"),
+        (0x0103_0224u32, "Theme.Material"),
+        (0x0103_022eu32, "Theme.Material.NoActionBar"),
+        (0x0103_0237u32, "Theme.Material.Light"),
+        (0x0103_0238u32, "Theme.Material.Light.DarkActionBar"),
+        (0x0103_0241u32, "Theme.Material.Light.NoActionBar"),
+    ] {
+        res.entry_names.entry(id).or_insert_with(|| name.to_string());
+        res.style_by_name
+            .entry(name.to_string())
+            .or_insert(id);
     }
 }
 

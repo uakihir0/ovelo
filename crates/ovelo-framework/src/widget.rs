@@ -448,6 +448,9 @@ pub struct TextView {
     /// CompoundButton checked state; `Some` reserves and draws the
     /// button-box affordance even when the label is empty.
     pub checked: Option<bool>,
+    /// RadioButton family — the affordance is a circle (ring + dot),
+    /// not the square checkbox box.
+    pub radio: bool,
 }
 
 impl TextView {
@@ -465,6 +468,7 @@ impl TextView {
             ellipsize: 0,
             single_line: false,
             checked: None,
+            radio: false,
         };
         v.view.desired = v.measure_text(None);
         v
@@ -627,7 +631,23 @@ impl Drawable for TextView {
             let box_sz = 20;
             let bx = self.view.left + self.view.padding.0 + 4;
             let by = self.view.top + (s.h - box_sz) / 2;
-            if checked {
+            if self.radio {
+                // AOSP radio affordance: ring always; filled dot when checked.
+                let ring = Paint::color(if checked {
+                    Color::srgb(0x66, 0xbb, 0x6a)
+                } else {
+                    Color::srgb(0x88, 0x88, 0x88)
+                });
+                c.stroke_oval(Rect::new(bx, by, box_sz, box_sz), 2, ring);
+                if checked {
+                    let dot = Paint::color(Color::srgb(0x66, 0xbb, 0x6a));
+                    let dsz = box_sz / 2;
+                    let dx = bx + (box_sz - dsz) / 2;
+                    let dy = by + (box_sz - dsz) / 2;
+                    // radius half the size of the rect renders a circle
+                    c.draw_round_rect(Rect::new(dx, dy, dsz, dsz), dsz / 2, dot);
+                }
+            } else if checked {
                 let accent = Paint::color(Color::srgb(0x66, 0xbb, 0x6a));
                 c.draw_round_rect(Rect::new(bx, by, box_sz, box_sz), 3, accent);
                 let white = Paint::color(Color::srgb(0xff, 0xff, 0xff));

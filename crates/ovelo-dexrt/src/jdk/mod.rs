@@ -212,6 +212,11 @@ pub(crate) const P_APPCLASS: u32 = u32::MAX - 54;
 pub(crate) const P_BITMAP_SLOT: u64 = 0xFFFD_FEE0;
 /// A `ColorDrawable`'s fill ARGB — `Drawable.draw` emits a rect fill.
 pub const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
+/// A Drawable's `setColorFilter(color, Mode.MULTIPLY)` tint — applied
+/// per-channel against the base color at resolution time. Legacy apps
+/// tint stock button/background drawables this way (gmdice's pastel
+/// dice buttons); dropping it silently renders them untinted.
+pub(crate) const P_DRAW_CFILTER: u64 = 0xFFFD_FEEC;
 /// A Drawable's cached ConstantState mirror object.
 pub(crate) const P_CONST_STATE: u64 = 0xFFFD_FEE4;
 /// `ByteBuffer` write/read cursor and endianness (1 = little) — the

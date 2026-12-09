@@ -3277,6 +3277,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // against the logical frames later passes settle into —
                     // collapsing custom views to 0x0.
                     let (win_w, win_h) = w.logical_size();
+                    if std::env::var("OVELO_WINSIZE_DBG").is_ok() && dex_frame.is_multiple_of(600) {
+                        eprintln!("[winsize] logical {win_w}x{win_h}");
+                    }
                     vm.set_window_size(win_w, win_h);
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
                 }

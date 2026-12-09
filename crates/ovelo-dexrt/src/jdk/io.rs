@@ -1051,10 +1051,13 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 ensure_urlconn_response(vm, this);
-                let stream = pseudo_get(vm, this, P_URLCONN_STREAM).unwrap_or_else(|| {
-                    let url = urlconn_url(vm, this);
-                    url_input_stream(vm, &url)
-                });
+                let stream = match pseudo_get(vm, this, P_URLCONN_STREAM) {
+                    Some(s) => s,
+                    None => {
+                        let url = urlconn_url(vm, this);
+                        url_input_stream(vm, &url)?
+                    }
+                };
                 Some(Some(stream))
             }
             "getOutputStream" => {
@@ -1300,40 +1303,50 @@ fn urlconn_header_values(vm: &mut Vm, h: u32, name: &str) -> Vec<String> {
     out
 }
 
-fn url_input_stream(vm: &mut Vm, url: &str) -> V {
+fn url_input_stream(vm: &mut Vm, url: &str) -> Rt<V> {
     if url.starts_with("http://") || url.starts_with("https://") {
         match super::http::blocking_get(url) {
             Ok((code, bytes)) if (200..300).contains(&code) => {
                 if crate::dbg_flag("URLDBG") {
                     eprintln!("[url] GET {url} -> {code} {} bytes", bytes.len());
                 }
-                return host(
+                return Ok(host(
                     vm,
                     "Ljava/io/ByteArrayInputStream;",
                     HostState::Bytes(std::rc::Rc::new(bytes), 0),
-                );
+                ));
             }
             Ok((code, _)) => {
                 if crate::dbg_flag("URLDBG") {
                     eprintln!("[url] GET {url} -> HTTP {code}");
                 }
+                // Real Android openStream throws IOException for non-2xx —
+                // an empty stream masquerades the failure as a downstream
+                // parse error (cont.815).
+                return Err(vm.throw_builtin(
+                    "Ljava/io/IOException;",
+                    &format!("HTTP error code: {code}"),
+                ));
             }
             Err(e) => {
                 if crate::dbg_flag("URLDBG") {
                     eprintln!("[url] GET {url} -> {e}");
                 }
+                return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
             }
         }
-        return host(vm, "Ljava/io/InputStream;", HostState::Empty);
     }
     let path = url.strip_prefix("file:").unwrap_or(url);
     match std::fs::read(path) {
-        Ok(bytes) => host(
+        Ok(bytes) => Ok(host(
             vm,
             "Ljava/io/ByteArrayInputStream;",
             HostState::Bytes(std::rc::Rc::new(bytes), 0),
-        ),
-        Err(_) => host(vm, "Ljava/io/InputStream;", HostState::Empty),
+        )),
+        Err(e) => Err(vm.throw_builtin(
+            "Ljava/io/FileNotFoundException;",
+            &e.to_string(),
+        )),
     }
 }
 
@@ -6833,7 +6846,7 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             },
             HostState::StrBuf(t),
         ))),
-        "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t))),
+        "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t)?)),
         "toURI" => Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(t)))),
         "toURL" => Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(t)))),
         "getProtocol" | "getScheme" => {
