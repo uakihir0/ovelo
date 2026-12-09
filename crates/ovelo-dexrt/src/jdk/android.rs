@@ -687,7 +687,7 @@ fn mint_component_info(vm: &mut Vm, class: &str, pkg: &str, name: &str) -> V {
     out
 }
 
-fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
+pub(crate) fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     let installed = installed_apk_info(vm, pkg);
     let updated_ms = vm
         .installed_apk_updated_at_ms
