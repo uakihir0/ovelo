@@ -3613,3 +3613,23 @@ Discriminator when picked up: instrument animator tick vs view
 invalidate for a ripple-bearing view; check whether canvas ops for
 the blob view get re-recorded with changing alpha (they don't —
 pixels identical while redraw happens elsewhere).
+
+## cont.833 — opencalc AC hue leaf: dynamic-color theme selection (evidence complete)
+
+The clearButton carries `backgroundTint=?attr/button_clear_color`
+(0x7f0400a3, app-custom attr). The theme MaterialYouTheme (0x7f12013d)
+has TWO entries for it across configs: default → color/button_clear_color
+0x7f060039 = 0xffb7dabd (the GREEN of F-Droid truth screenshots) and a
+v31-qualified overlay → material_dynamic_tertiary90 (0x7f06027a) →
+m3_ref_palette_dynamic_tertiary90 (0x7f06010c) → framework id 0x01060054
+(the API-31 system dynamic accent family — wallpaper-derived on real
+devices, baseline pink-purple otherwise). ovelo resolves the v31 chain,
+hence the pink AC. Truth green implies the reference device either ran
+API <31 or — more likely, since opencalc's Material You support is
+opt-in in its settings — the runtime theme selection defaulted to the
+non-dynamic theme. The fix is NOT config-selection trickery: it is
+correctly modeling what theme the app chooses with default/unset
+preferences, which depends on the app's own settings-defaults logic.
+Deferred as app-specific runtime-theme-selection leaf; the resolution
+machinery itself (xml tint attr-hop → theme → v31 chain → framework
+dynamic color) is verified working end-to-end.

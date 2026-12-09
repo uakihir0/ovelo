@@ -5505,6 +5505,20 @@ pub(crate) fn call(
             let v = pseudo_get(vm, this, key).unwrap_or(V::I32(default));
             Some(Some(V::I32(i64v(v) as i32)))
         }
+        "getIcon" if is_menuitem(vm, this) => {
+            // The menu inflater stores the icon resource id under P_IMAGE;
+            // NavigationBarItemView paints whatever getIcon returns, so a
+            // null here is why bottom-nav icons never render. Materialize
+            // the drawable exactly as Resources.getDrawable would.
+            match pseudo_get(vm, this, P_IMAGE) {
+                Some(V::Ref(r)) if r != 0 => Some(Some(V::Ref(r))),
+                Some(V::I32(id)) if id > 0 => {
+                    let obj = vector::drawable_for_res_pkg(vm, id as u32, None);
+                    Some(Some(obj))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
         "getTitle" | "getTitleCondensed" if is_menuitem(vm, this) => {
             let v = pseudo_get(vm, this, P_TEXT).unwrap_or(V::Ref(0));
             let v = if matches!(v, V::I32(_)) {
