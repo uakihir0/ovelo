@@ -9921,3 +9921,11 @@ richer runtime state than the reference — both worth review. The
 median structural density ratio sits near 0.5: on average ovelo renders
 about half the content cells of the reference. That is the honest
 quantified state of visual fidelity.
+
+## cont.980 — shortcut.healthconnect zero: correct self-finishing behavior
+
+The app is a router shortcut: onCreate completes, the window OPENS,
+then the activity finishes itself and exits — by design it forwards
+into the Health Connect system app (absent here) and closes. The zero
+is correct behavior, not a defect. Wave50 thereby has zero TRUE blanks
+either: 23/24 render persistently + 1 correct self-exit.
