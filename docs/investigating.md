@@ -8534,3 +8534,16 @@ and TRACE_THROW, compare row-query outcomes vs boot-1.
   pushed. Full theory ledger: cont.946 (12px collapse falsifications),
   cont.950-952 (toolbar transparent resolution correct, downstream
   defect), cont.953 (attachment path negative).
+
+## cont.954 — View.setBackgroundDrawable was never dispatched — now aliased to setBackground + regression test (2026-12-10)
+
+- grep count: setBackgroundDrawable existed only in the Window no-op arm
+  and the popup arm — the VIEW dispatch had NO arm at all. Any dex code
+  (or androidx ViewCompat path) attaching a drawable through the
+  deprecated setter silently no-oped. Aliased to the setBackground arm
+  (AOSP: the deprecated setter delegates). Regression test
+  set_background_drawable_aliases_set_background passes (540+1 tests).
+- Added inflate-materialize bgwrite instrumentation: logs view class,
+  raw attr value and resolved color for every inflation-time background
+  materialization — the decisive probe for the transparent→white-shape
+  transformation runs in kpbw2.

@@ -8893,6 +8893,9 @@ pub(crate) fn call(
             } else {
                 let materialized = attr_find(vm, this, "background").map(|av| {
                     let color = color_v(vm, av);
+                    if crate::dbg_flag("OVELO_BGWRITE") {
+                        eprintln!("[bgwrite] inflate-materialize h{this} {} av={av:?} color={color:?}", class_of(vm, V::Ref(this)));
+                    }
                     let d = match color {
                         Some(c) => {
                             let d = host(vm, "Landroid/graphics/drawable/ColorDrawable;", HostState::Empty);
@@ -10386,7 +10389,7 @@ pub(crate) fn call(
             pseudo_remove(vm, this, P_BGRES);
             Some(None)
         }
-        "setBackground" => {
+        "setBackground" | "setBackgroundDrawable" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
             if crate::dbg_flag("OVELO_BGWRITE") {
                 let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
@@ -26979,6 +26982,30 @@ mod tests {
         pseudo_set(&mut vm, cx, P_CONTEXT, V::Ref(ix));
         // zero override is ignored; the walk continues to the inner wrapper
         assert_eq!(view_theme(&vm, bvh), 0x7f100055);
+    }
+
+    #[test]
+    fn set_background_drawable_aliases_set_background() {
+        // View.setBackgroundDrawable (deprecated) must behave identically to
+        // setBackground — androidx material attaches shapes through it and a
+        // silent no-op drops every such background (cont.953).
+        let mut vm = test_vm();
+        let v = bare_view(&mut vm);
+        let d = host(&mut vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let V::Ref(dh) = d else { panic!() };
+        let Ok(_) = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "setBackgroundDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(v), V::Ref(dh)],
+        ) else {
+            panic!("setBackgroundDrawable dispatch failed")
+        };
+        assert!(
+            matches!(pseudo_get(&vm, v, P_BACKGROUND_DRAWABLE), Some(V::Ref(h)) if h == dh),
+            "setBackgroundDrawable must record the background drawable"
+        );
     }
 
     #[test]
