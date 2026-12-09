@@ -8486,3 +8486,29 @@ multi-buffer assembly, or the .data space-management bitmap) or in an
 as-yet-untraced host method. Next probe (after census wave 40f
 completes — do NOT probe during the wave): boot-2 with OVELO_FILEDBG
 and TRACE_THROW, compare row-query outcomes vs boot-1.
+
+## cont.952 — transparent color resolves correctly as 0x00FFFFFF; the white is the shape fill or an alpha-force downstream (2026-12-10)
+
+- Resource probe decisive: @color/transparent raw entry = dt=0x1c
+  data=0xffffff — TYPE_INT_COLOR_RGB8, value 0x00FFFFFF = transparent
+  white (alpha 0). The resource itself is correct.
+- argb() conversion preserves alpha; the view-bg paint path treats
+  alpha-0 as absent (guest.rs:688). So IF the white came through the
+  color reference it would paint nothing. Therefore the opaque white
+  must come from the MaterialShapeDrawable fill (colorSurface family) —
+  attached through dex material machinery — OR a downstream alpha-force
+  (`| 0xFF000000` pattern exists at android.rs:19138 for hex parsing —
+  correct there, but audit whether any resolution path applies it to
+  resource colors).
+- Two open theories, discriminating experiment needed:
+  A) Real KeePassDX material3 renders a surface-TINTED top bar (not
+     green, not white) — then the fix is correct colorSurface+
+     elevation-overlay resolution, currently flat white.
+  B) Real renders green (transparent wins) — then the shape drawable
+     attachment itself is spurious for this toolbar.
+- NEXT EXACT STEP: trace the toolbar background drawable attachment
+  with BGWRITE probe — setBackground/setBackgroundResource lines for
+  the MaterialToolbar handle — shows whether dex explicitly attaches
+  the shape (theory-neutral) and with what. kpfm already had OPSDBG but
+  not BGWRITE — rerun with OVELO_BGWRITE=1 OVELO_OPSDBG=1.
+- Everything banked+pushed through cont.952, 538+ tests green.

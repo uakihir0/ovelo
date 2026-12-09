@@ -1708,6 +1708,10 @@ mod chain_probe {
         }
         let colr = 2131101002u32;
         eprintln!("bg color ref {colr:#x} name={:?} type={:?}", res.entry_name(colr), res.type_name(colr));
+        // What does the raw color entry resolve to?
+        if let Some(ev) = res.entry_value(colr) {
+            eprintln!("  raw entry: dt={:#x} data={:#x} string={:?}", ev.data_type, ev.data, ev.string);
+        }
         // scan ALL style items for background-ish attrs
         for attr in 0x01010000u32..0x01010200u32 {
             if let Some(ev) = res.style_item(style, attr) {
