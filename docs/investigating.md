@@ -7077,3 +7077,19 @@ confound is gone; probes now converge in seconds. Post-fix verification:
 demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
 parallel lane) while meshcore unlocked at 3046 colors with a dense
 settings/dashboard UI.
+
+## cont.926 — kp881 lpdbg probe armed (2026-12-10)
+
+- child_measure_spec logic audited: correct AOSP semantics for all mode/lp
+  combinations. lp_px/len_v correct for -1/-2. The corruption must enter
+  through the INPUTS: lp values resolved per-view or padding/margin reads.
+- kp881 launched with VIEWDBG+MCDBG: lpdbg lines show raw_h/attr_h/resolved
+  lp per child in measure_child. ANALYZE NEXT WINDOW: filter lpdbg lines
+  for handles in the unlock form chain (KeyFileSelectionView,
+  ConstraintLayout, TextInputLayout) — check whether lp_w resolves -1
+  (correct match_parent) or -2/0/other (broken). That pinpoints whether
+  the lp read or the parent offer is the broken link.
+- Queue state reminder: toolbar content-pipeline (cont.920 Path A/B) and
+  this ConstraintLayout collapse are the two open measure-chain items;
+  title 10px shares the family. Everything else in the kicker queue is
+  done or banked: dismiss-chain regression ✓ kp239 ✓ kp248 ✓ tests 533 ✓
