@@ -8093,6 +8093,11 @@ pub(crate) fn call(
         "getSystemUiVisibility" => Some(Some(V::I32(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
+        "getWindowSystemUiVisibility" => Some(Some(V::I32(window_system_ui_visibility(vm, this)))),
+        "setSystemUiVisibility" => {
+            pseudo_set(vm, this, P_SYSUI_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
         // Null keylistener on non-editable text is correct AOSP; editable
         // fields carry a host listener only once input is modeled there.
         "getKeyListener" => Some(Some(V::Ref(0))),
@@ -10047,7 +10052,6 @@ pub(crate) fn call(
         | "setLayerType"
         | "setKeepScreenOn"
         | "setFitsSystemWindows"
-        | "setSystemUiVisibility"
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
@@ -16812,6 +16816,39 @@ fn view_id(vm: &Vm, h: u32) -> i32 {
 /// `onTouchEvent` first, then a registered `OnTouchListener`. Without
 /// this bridge, dex-materialized views (games: libGDX's input view)
 /// never see host input.
+fn collect_window_sysui_visibility(vm: &Vm, h: u32, ancestor_hidden: bool, depth: u32) -> i32 {
+    if h == 0 || depth > 128 {
+        return 0;
+    }
+    // View.performCollectViewAttributes only contributes while the view
+    // chain is VISIBLE. Invisible/gone ancestors suppress the whole
+    // subtree's requests from the window-wide aggregate.
+    let hidden = ancestor_hidden || pint(vm, h, P_VIS) != 0;
+    let mut bits = if hidden { 0 } else { pint(vm, h, P_SYSUI_VIS) };
+    for child in children(vm, h) {
+        if let V::Ref(ch) = child {
+            bits |= collect_window_sysui_visibility(vm, ch, hidden, depth + 1);
+        }
+    }
+    bits
+}
+
+fn window_system_ui_visibility(vm: &Vm, h: u32) -> i32 {
+    // AttachInfo exists only while the view is attached; AOSP returns 0
+    // for detached views even when they carry a local request.
+    if h == 0 || pint(vm, h, P_ATTACHED) != 1 {
+        return 0;
+    }
+    let mut root = h;
+    for _ in 0..64 {
+        match pseudo_get(vm, root, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => root = p,
+            _ => break,
+        }
+    }
+    collect_window_sysui_visibility(vm, root, false, 0)
+}
+
 fn view_or_descendant(vm: &Vm, ancestor: u32, mut view: u32) -> bool {
     for _ in 0..32 {
         if view == 0 {
@@ -28112,6 +28149,121 @@ mod tests {
             invalid_seq(&vm, view) > seq,
             "changing a false resource-backed value to true must invalidate"
         );
+    }
+
+    #[test]
+    fn window_system_ui_visibility_unions_attached_visible_subtree() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+
+        let cls = "Landroid/view/View;";
+        let hide_nav = V::I32(0x2);
+        let fullscreen = V::I32(0x4);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(root), hide_nav],
+        );
+        let detached = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(detached, Ok(Some(Some(V::I32(0))))));
+        let local = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(local, Ok(Some(Some(V::I32(0x2))))));
+
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), fullscreen],
+        );
+        for view in [root, child] {
+            let got = crate::jdk::call(
+                &mut vm,
+                cls,
+                "getWindowSystemUiVisibility",
+                "()I",
+                &[V::Ref(view)],
+            );
+            assert!(
+                matches!(got, Ok(Some(Some(V::I32(0x6))))),
+                "every attached view in the window sees the union"
+            );
+        }
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0)],
+        );
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(
+            matches!(got, Ok(Some(Some(V::I32(0x2))))),
+            "clearing one view must recompute rather than stickily OR the old bits"
+        );
+    }
+
+    #[test]
+    fn window_system_ui_visibility_excludes_hidden_subtrees() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+
+        let cls = "Landroid/view/View;";
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0x2)],
+        );
+        pseudo_set(&mut vm, child, P_VIS, V::I32(8));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+
+        pseudo_set(&mut vm, child, P_VIS, V::I32(0));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x2))))));
     }
 
     #[test]
