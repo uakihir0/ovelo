@@ -4390,3 +4390,40 @@ NEXT concrete steps:
 2. Grep the entry/group layout + styles for those ids as backgrounds.
 3. Then the fidelity leaf: WHY drawn at rest — state-list resolution
    picking the pressed/mask layer as the resting content.
+
+## cont.858 — SMOKING GUN: ripple content solid = transparent-white 0x00FFFFFF
+
+ripple_xml_structure_probe (static, committed as test):
+- background_image_button (0x7f08007c) = `<ripple color=white(0xFFFFFFFF)>`
+  with a CONTENT item (no mask id): `<shape oval>` with stroke +
+  12dp padding + `<solid color=@color/transparent>` where
+  color/transparent = 0x00FFFFFF — ALPHA-ZERO white.
+- On device the content paints fully transparent — invisible at rest.
+  ovelo paints an opaque white oval — so somewhere between color
+  resolution and raster the alpha byte is dropped/forced to 255.
+- blend_px in vector.rs is alpha-correct (verified by reading).
+  color_of handles data_type 0x1c correctly (returns 0x00FFFFFF).
+  THE LEAF IS NOT THE SHAPE RASTER in vector.rs.
+- KEY structural fact: ripples are NEVER rasterized host-side — they
+  become host placeholder objects with layer topology recorded
+  (record_layer_items). So the born-white 96x96 bitmap does not come
+  from vector.rs shape raster either.
+- The bitmap allocation backtrace was truncated at the invoke
+  machinery — need deeper frames (skip more invoke frames) to find
+  the actual builtin. NEXT probe: increase bmpalloc frame depth/skip
+  to reach the allocating builtin (bitmap_decode vs copyPixels vs
+  createScaledBitmap-vs-nine-patch).
+- ALTERNATE cheap discriminator: the PNG candidates res/Im1.png,
+  US.png, i1.png are white-dominated with transparency — if one of
+  them decodes with alpha flattened (image crate to_rgba8 preserves
+  alpha — but check whether any decode path forces opaque), the
+  born-white bitmap is a mis-decoded white PNG. Compare: capture
+  white 95.7% vs PNG native 54-66% non-zero — the capture is MORE
+  opaque than the raw PNG, consistent with alpha flattening
+  (transparent pixels becoming opaque white) rather than direct use!
+
+NEXT concrete steps:
+1. Deeper bmpalloc backtrace (skip 8→16 frames) — one probe.
+2. If decode path: find where alpha is flattened in
+   bitmap_decode/decode_image_rgba8 — likely a premultiply or a
+   composite-onto-white step.
