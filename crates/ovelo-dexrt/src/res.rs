@@ -1510,6 +1510,42 @@ mod chain_probe {
     }
 
     #[test]
+    fn title_callers_probe() {
+        // Which keepass dex methods invoke setTitle on toolbar/CTL/activity?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("keepass") { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                for insn in insns.iter() {
+                    if !insn.name.starts_with("invoke") { continue; }
+                    let Some(idx) = insn.idx else { continue };
+                    let Ok(mm) = dex.method(idx) else { continue };
+                    let mn = dex.string(mm.name_idx).unwrap_or_default();
+                    if mn != "setTitle" && mn != "setTitleEnabled" && mn != "setTitleTextColor" { continue; }
+                    let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                    let Ok(mid2) = dex.method(m.method_idx) else { continue; };
+                    let caller = dex.string(mid2.name_idx).unwrap_or_default();
+                    if cn.contains("Toolbar") || cn.contains("Collapsing") || cn.contains("Activity") || cn.contains("ActionBar") {
+                        eprintln!("{}.{} -> {}.{}", cname, caller, cn, mn);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn entry_ctltitle_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

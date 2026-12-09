@@ -3448,3 +3448,22 @@ edit FAB correctly bottom-end (292,708,348,764), bottom tab strip now
    still (0,0) in an early dump — dex-anchor-resolution analysis in
    cont.825 stands as the leaf theory.
 Tests: 448 lib + probes. All committed.
+
+## cont.828 — title duplication ROOT RESHAPED: metrics divergence, not double-set (2026-12-09)
+
+title_callers_probe disassembly is decisive: EntryActivity.onCreate and
+its continuation emit BOTH Toolbar.setTitle AND
+CollapsingToolbarLayout.setTitle — KeePassDX deliberately sets both.
+Therefore real Android also double-draws: the material CTL positions
+its collapsed title exactly over the toolbar title textview (it reads
+the toolbar title metrics), making the double-draw invisible. In ovelo
+the two draws diverge ~10px vertically — the defect is POSITIONING
+METRICS, not duplication of state. Toolbar textview (159,22,519,86)
+also shows a width anomaly (519-159=360=full window width starting at
+x=159 — measured too wide, consistent with the toolbar title being
+given the full window width instead of width-minus-nav-inset).
+Fix direction when picked up: fidelity of CTL collapsed-title bounds
+computation + toolbar title textview measurement inside pinned CTL —
+both are dex-layout/font-metrics correctness issues, not state issues.
+DEPRIORITIZED as high-cost cosmetic; the evidence chain is fully
+banked for a future metrics pass.
