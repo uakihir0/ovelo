@@ -10,3 +10,7 @@
 - `org.secuso.privacyfriendlyboardgameclock/compare.png` (e3a07711): ground-truth comparison — the setup FORM layout matches the Android truth closely (same rows/pickers/checkbox structure), but the main menu center shows a BLACK SQUARE where the app logo image should render — image/vector-drawable loading leaf affecting the welcome screen.
 
 - census-batch45.txt + per-app launch.png (189d0845): batch45 census — 39/78 rich renders. Notable: chibe onboarding (vector clock illustration pixel-rich), quickdic, pointim login, ccgt, miroir.
+
+- census-batch67.txt, census-latest.txt (8a27f234): parallel-safe census by window-title matching — 121 apps swept in ~10min (3 lanes). 62 rich renders including openwith onboarding, tuty.fruty.slot (27353 colors), blokish 2208. Consolidated census: 119/235 rich.
+- canary regression check at 780px window (8a27f234): ALL 26 re-swept canaries within noise of baseline; gmdice improved 760→1140. Window height change verified non-regressing.
+- compare-opencalculator.png, compare-quicktiles.png, compare-miroir.png: ground-truth comparisons exposing (1) material3 shape/tonal-color leaf — flat gray rects vs rounded tinted buttons, (2) windowBackground/colorSurface misresolution — purple instead of dark surface, (3) miroir preset button labels missing.

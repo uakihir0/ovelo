@@ -1251,7 +1251,8 @@ mod chain_probe {
                 }
             }
         }
-        for cid in [0x7f060207u32] {
+        {
+            let cid = 0x7f060207u32;
             match res.entry_value(cid) {
                 Some(ev) => eprintln!("color {cid:#x}: dtype={:#x} data={:#x} name={:?}", ev.data_type, ev.data, res.entry_names.get(&cid)),
                 None => eprintln!("color {cid:#x}: NO ENTRY"),
