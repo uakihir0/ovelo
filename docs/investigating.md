@@ -7026,7 +7026,6 @@ outputs not computed ones — group_measure_fallback assigns defaults when
 measure yields nothing. The RelativeLayout parents being exactly 100
 suggests THEY are framework-fallback products too, i.e. the chain above
 ConstraintLayout is already collapsed before the solver even runs.
-||||||| 261d638f
 
 ## cont.898 — blank-pool closure: framework lane exhausted, handoff state
 
@@ -7057,3 +7056,12 @@ confound is gone; probes now converge in seconds. Post-fix verification:
 demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
 parallel lane) while meshcore unlocked at 3046 colors with a dense
 settings/dashboard UI.
+
+## cont.900 — breadth verification sweep (random never-probed sample)
+
+Post-fix random sample of 6 never-before-probed installed apps, all
+rendering content with fast reliable boots: hertz 749, bimba.czwek 303,
+timedsilence 134, passwordgenerator 312, baumann.browser 241, haven 1404
+(onboarding with icon/typography). Canaries at exact baselines
+(gmdice 1158, qz 393, secretsanta 2330) — zero regressions from the
+getClass/hierarchy/resources/timestamp/launcher-cache chain.
