@@ -10961,3 +10961,47 @@ Wave56 (first wave with the requestedOrientation funnel fix): 24/24
 nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
 link-resolver utility with minimal UI; 227 is a nonzero render and the
 app class fluctuates with resolver state. Watchlist.
+
+## cont.1010 — BLACK SLAB FIXED: owner-drawn dex drawables never yield graph-scanned bitmaps (2026-12-11)
+
+- ROOT (fully evidenced): the black slabs on the welcome rows were a
+  24x24 opaque-black bitmap scavenged by `image_pixels`'s object-graph
+  scan out of the MaterialCardViewHelper$1 drawable graph, then stretched
+  across the whole card as `background_image`. Proof chain: pixels pure
+  opaque (0,0,0,255) uniform; bgadopt probe: cards adopt 24x24
+  opaq228/576; scanprobe: `owner_drawn=false slot=false` — the
+  chain-walk `draw` lookup silently fails for the multi-dex anonymous
+  inner class (the same method-resolution rot as chainwalk-dead).
+- FALSIFIED along the way (all probe-backed): measureText extraction
+  (legit empty strings), color resolution (colorSurface resolves
+  0xffe5f6e4 correctly — COLDBG), fill CSL content (flat valueOf(0) —
+  the constructor default, fill never set because the helper's own
+  logic never paints through it), CL solver as slab cause (CL_SIMPLE
+  still slabbed), dex op stream (zero ops — host paint path).
+- LANDED:
+  1. `image_pixels_at` identity floor: ANY dex-instance Drawable subclass
+     is owner-drawn by construction (framework bitmap wrappers are Host
+     objects), independent of the fragile method lookup.
+  2. Regression test `owner_drawn_dex_drawable_never_yields_graph_bitmap`
+     (red pre-fix by construction).
+  3. Earlier in the thread: real font-advance measure widths;
+     lane-aware CharSequence extraction in measureText; pseudo-slot
+     collision repairs + test semantics; setTextSize<=0 guard; Layout
+     line-pitch floor.
+- EVIDENCE: docs/evidence/keepassdx-welcome-slabs-gone-kpfx1.png (after)
+  vs keepassdx-welcome-slabs-before-kpcs1.png (before) — rows now render
+  filename+URI readably with checkboxes/chevrons; TREEDBG dump
+  keepassdx-welcome-treedbg-kpfx1.txt.
+- REMAINING VISUAL on welcome: rows lack card boundaries/elevation
+  (fill mining still transparent — valueOf(0) initial fill never
+  overwritten because the helper's tint chain never runs — separate
+  thread), minor row overlap (measure/position), FAB/Create-vault
+  overlap at bottom.
+- OPEN RUNTIME-WIDE ROOT (next): the chain-walk `find_method_on_chain_sig`
+  failure for multi-dex anonymous/inner classes — defloc-notype ordinal
+  decoding — still unfixed; the owner-drawn floor works around one
+  symptom but method resolution is still silently dying runtime-wide.
+  Exact resume: probe which of type_desc_of ordinal decode vs defs map
+  fails for `Lcom/google/android/material/card/MaterialCardViewHelper$1;`
+  (3-dex APK, class in non-ordinal-1 dex).
+- 555+1 tests green; everything pushed.
