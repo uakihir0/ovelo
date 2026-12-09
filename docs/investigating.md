@@ -10098,3 +10098,14 @@ and bottom button row. Reference shows the image-loaded filter grid;
 ours is the correct empty state with the first-run tip. State-difference
 dominated comparison, but the chrome fidelity is reference-grade:
 coverage ratio 0.76.
+
+## cont.985 — hiit high-ratio review: benign — sparse-reference metric artifact
+
+hiit renders faithfully: correct title, all three period values, correct
+orange START/HELP buttons, even the small appbar logo. Differences are
+minor (boxed vs underline input style, wider vertical spread). The 4.8
+coverage ratio is a sparse-reference artifact — the reference is mostly
+white empty space so tiny absolute content differences inflate the
+ratio. High-ratio cases split into: true duplication/artifact defects
+(leafpad black blob) vs benign sparse-reference inflation (hiit) —
+human review remains the discriminator.
