@@ -10775,3 +10775,20 @@ rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
 remap at composite time, same approach as render_rotate) covers both
 known instances — both apps use right angles. capture evidence:
 /tmp/tb7-com.tunerly.png.
+
+## cont.1007 — truth batch7 human review: browser + usagedirectplus
+
+- org.woheller69.browser: the reference is the F-Droid STORE PAGE, not
+  the app UI — reference-quality caveat (store-listing screenshots are
+  app screenshots normally, but this package's listing shot shows the
+  store itself). Ours renders the browser chrome correctly — bottom
+  toolbar with URL bar, menu/bookmark/refresh icons — and the blank
+  content is the WebView surface (out-of-scope lane). NEW black-blob
+  family instance: bottom-left corner shows a corrupted green/black
+  triangular artifact — third independent rasterization-artifact
+  data point after tarnhelm (cont.961) and leafpad (cont.983).
+- aah.mozart.usagedirectplus ref 0.754 vs cap 0.319: partly correct
+  behavior — the usage-stats rows are empty because UsageStatsManager
+  has no data on macOS (no system usage database exists). The missing
+  tab-strip labels (YESTERDAY/TODAY render as an empty bar) are a real
+  defect — material TabLayout text, measure lane.
