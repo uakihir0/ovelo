@@ -20620,9 +20620,22 @@ Post-recalibration investigation chain:
    frozen state. The zero-byte .m4a never finalizes because confirm
    never fires.
 
-Leaf classification: animator-completion for the recording-controls
-slide-in, a classic-view animation leaf — distinct from the compose
-measure family. NOT human-blocked; deferred as a precisely-scoped
-runtime leaf: needs the object-animator translation path traced for
-RecorderFragment's controls (why the animation never lands — scheduling
-vs completion vs listener).
+Leaf classification CORRECTED after reading the fossify source
+(fragment_recorder.xml + RecorderFragment.kt upstream): there is NO
+animation — cancel/save are `android:visibility="gone"` in the layout
+and become visible via `beVisibleIf(status != RECORDING_STOPPED)` when
+recording starts. The frozen positions are the CHAIN-COLLAPSED layout
+resolution computed while the buttons were still GONE: in the
+ConstraintLayout horizontal chain [cancel][toggle][save] constrained
+top/bottom to the toggle, visibility flip must trigger re-measure —
+the runtime keeps the stale zero-width chain positions (wrong X AND
+wrong Y vs the toggle), so the leaf is ConstraintLayout
+visibility-change re-resolution, a classic-view constraint-solver leaf,
+NOT animation. The ViewPropertyAnimator translationX/Y support landed
+in the same segment is unaffected — it is a real upstream surface gap
+(fluent calls were chain-swallowed without ever applying), just not the
+mechanism of this leaf. NOT human-blocked; deferred as a precisely-
+scoped solver leaf: trace whether setVisibility(VISIBLE) on a chain
+member propagates requestLayout into the constraint solver re-pass, and
+whether the solver positions chain members relative to the chain head
+when they transition from gone-zero-size to measured.
