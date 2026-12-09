@@ -7823,3 +7823,22 @@ host-view-tree walk into dex view objects with their id mapping is the
 exact leaf to fix next. Discriminating probe: METHDBG=onFindViewById or
 findViewById — count hits and check whether the pager id is queried and
 what returns. Then repair id-registration/walk for dex views.
+
+## cont.921 — findViewById ELIMINATED as the leaf
+
+OVELO_VIEWDBG probe: only ONE miss in the whole boot — action-bar
+"title" (benign appcompat internal). The app-id queries (0x7f09xxxx,
+plausibly the pager) RESOLVE. So FragmentContainer.onFindViewById does
+not fail — the container resolution chain works. The break is between
+onCreateView returning (fires 26x) and addViewToContainer's
+container.addView inside the dex fragment movement. Suspects in order:
+(1) fragment state progression stalls before the CREATED-view-attach
+step — androidx moves fragments with the host lifecycle and the dex
+state machine may wait for an event that never arrives the way the
+host drives activity lifecycle; (2) mView field write/readback on the
+dex fragment object (pure dex — should be faithful, lower suspicion);
+(3) an exception silently swallowed in the movement sequence (no
+throws observed — TRACE_THROW clean). Best next probe: METHDBG trace
+of FragmentStateManager entry points (moveToState/addViewToContainer/
+createView — names are NOT obfuscated in this dex) and see how far the
+movement gets per fragment.
