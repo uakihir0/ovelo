@@ -7258,7 +7258,6 @@ store registration.
   app-namespace attr ids through the APK resource table for custom
   styleables. That single fix should restore the whole CL solver family
   (and likely the title 10px CTL divergence shares it).
-||||||| 9163d124
 
 ## cont.906 — 20/20 random-sample census: everything renders
 
@@ -7270,3 +7269,25 @@ pre-boot-fix census massively undercounted working apps. METHDBG probe
 of timedsilence: findFragmentByTag IS called 6x per boot — the fragment
 cache machinery runs but identity coherence still fails (stdout buffering
 limits negative evidence; needs eprintln-based tracing next).
+
+## cont.907 — DataSetObservable notify fix: ViewPager throw loop eliminated
+
+Root cause chain confirmed in-place: androidx PagerAdapter.notifyDataSetChanged
+reaches the DataSetObservable — framework class, no dex — whose host
+implementation only handled register/unregister. notifyChanged evaporated,
+ViewPager's observer never fired dataSetChanged, mExpectedAdapterCount went
+stale, populate() threw 21 times per boot (timedsilence). Host now iterates
+the observer list and virtual-dispatches onChanged/onInvalidated. Verified:
+throws 21→0. AppIntro-style onboarding is endemic in the catalog — every
+ViewPager app benefits. REMAINING LEAF: timedsilence still sparse (134 colors)
+— transactions commit synchronously (BackStackRecord.commitNowAllowingStateLoss
+-> FragmentManager.execSingleAction confirmed pure-dex), so the fragment
+instantiation/attachment fidelity inside execSingleAction's op execution is
+the next leaf (fragment view creation, host container attachment).
+
+## cont.908 — 40/40 random-sample census: zero blanks
+
+census-sample40-2026-12-10.txt: all 40 render. rich(400+): 10, mid(200-400):
+16, sparse(<200): 14. No zero-color apps in the sample. The catalog's center
+of mass is now clearly rendering; remaining work is depth (fidelity,
+interaction) not breadth.
