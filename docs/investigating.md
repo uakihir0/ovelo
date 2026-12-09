@@ -4840,3 +4840,30 @@ NEXT concrete steps:
 3. The geometry leaf (positions) is independent — the slabs would
    remain even correctly colored; the position math fix is the
    dominant visual win.
+
+## cont.866 — setTintList never fires: tint chain is NOT the leaf for the indicator
+
+kp817: tintset count=0 across the whole run — the material3 TabLayout
+never calls setTintList on the indicator in this runtime. Either the
+real chain doesn't tint here (white may be correct for the theme —
+m3 default tabIndicatorColor is colorPrimary, but KeePassDX may
+restyle), or dex init diverges before the tint call. Either way, the
+dominant visual defect is GEOMETRY — the white slabs at toolbar
+corners are mispositioned/missized regardless of color.
+
+REFOCUS on the geometry leaf: dst(78,-72,24x96) — negative Y and
+extreme horizontal squish. The material3 SlidingTabIndicator positions
+the indicator via setIndicatorPosition using child tab view
+getLeft/getRight plus interpolation; the draw stretches the indicator
+drawable to those bounds. If child positions are wrong (tab children
+never measured/laid out correctly — the measure chain again) the
+indicator bounds math produces garbage — including negative offsets.
+
+NEXT concrete steps:
+1. Check where the TabLayout actually sits in the entry layout and
+   whether its children have sane positions in treedbg (kp804 dump —
+   search SlidingTabIndicator/tab view frames).
+2. If tab children positions are sane, the leaf is inside
+   updateIndicatorPosition dex math — disassemble it.
+3. If tab children positions are broken, the leaf is back in the
+   measure/layout chain — the known TIL/TabLayout measure issues.

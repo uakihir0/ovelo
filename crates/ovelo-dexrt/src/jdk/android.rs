@@ -19374,6 +19374,9 @@ fn graphics_call(
                             .unwrap_or(0),
                         v => i32v(v),
                     };
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[tintset] h{h} color={c:08x}");
+                    }
                     pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
                     invalidate_drawable(vm, h)?;
                     Some(None)
