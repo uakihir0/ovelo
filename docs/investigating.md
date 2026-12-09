@@ -7026,3 +7026,23 @@ outputs not computed ones — group_measure_fallback assigns defaults when
 measure yields nothing. The RelativeLayout parents being exactly 100
 suggests THEY are framework-fallback products too, i.e. the chain above
 ConstraintLayout is already collapsed before the solver even runs.
+||||||| 261d638f
+
+## cont.898 — blank-pool closure: framework lane exhausted, handoff state
+
+Final state of the countforme-class blank pool investigation:
+- All framework-semantics leaves FIXED and pushed: getClass non-dex-type
+  fallback (the master fix), Parcelable$ClassLoaderCreator hierarchy,
+  object-form getResourcesForApplication, AudioTrack.getTimestamp +
+  MediaTimestamp.
+- Verified unlocked with 40s boot budgets: countforme, ticktock, nyan,
+  nicotind, passky, StudyDesk, paperphoneplus, e6bflightcomputer.
+  Evidence in docs/app-screenshots/.
+- onelist + opensound: full lifecycle completes, zero exceptions, white
+  screen — textbook measure-collapse syndrome, parallel-lane territory.
+  No framework exceptions remain in their traces.
+- NEXT HIGH-VALUE ITEMS: (1) boot-time performance — 30-40s cold boots
+  for appcompat apps is the dominant structural cost and confounded all
+  measurement until cont.897; (2) onelist/opensound measure collapse;
+  (3) qz left-edge overlap. All three are scheduler/measure/interpreter
+  depth rather than framework semantics.
