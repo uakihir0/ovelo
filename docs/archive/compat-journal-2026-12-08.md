@@ -19808,3 +19808,31 @@ The theoretical diff-fidelity question (does the dex-side element
 comparison reuse nodes it should) stays as a composer-unit note, but
 it is no longer evidenced as a defect — closed as a census leaf with
 this reassessment.
+
+## cont.810 — voicerecorder deferred record sharpened to kicker terms: no human prerequisite missing
+
+Per the kicker requirement ("voicerecorder must either PASS or stay a
+deferred record with the exact missing prerequisite and what a human
+would need to provide"), the precise statement:
+
+**No human-provided prerequisite is missing.** The gate failure is not
+a credentials/device/permission problem — it is a mechanism-level
+composition/layout collapse defect (cont.553 root-confirmed, cont.632
+scoped): on some boots the fragment content measures with all content
+views at top=0 overlapping, so the scripted tap lands on nothing and no
+recording is started. The defect is fully inside the runtime's measure
+pipeline. Four mechanism-level fixes were landed and pixel-excluded as
+insufficient (cont.632); the exact next step is also already scoped:
+leaf-level intrinsic-measure firing verification for tab content.
+
+The single input a human COULD provide that would accelerate (but is
+NOT required): a measure-tree capture of the Voice Recorder main screen
+from a real Android device or emulator (e.g. Layout Inspector dump of
+`org.fossify.voicerecorder` main activity), as ground truth for what
+the correct measure aggregation should produce. Everything else the
+investigation needs is self-contained in the repo and runtime.
+
+Interim mitigation note: the failure is boot-variant — the same binary
+passes on boots where composition lands correctly — so the gate
+exercises real product behavior whenever composition is healthy, and
+the flake is itself the defect under investigation.
