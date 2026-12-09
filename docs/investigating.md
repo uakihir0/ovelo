@@ -9069,3 +9069,14 @@ serving connect differs from the one createUser ran on (reopen hits 2);
 NEXT probe: TRACE_FIELD on the UserManager list field comparing the
 object handles createUser writes vs get reads — one interleaved run.
 This leaf is INTERNAL correctness only: rows render fine regardless.
+
+## cont.950 custom-font chain — honest capability note
+Font/FontFamily/Typeface stubs
+(sweep2) are the API-29+/androidx-core font pipeline. BUT the older
+terminal is itself hollow: Typeface.createFromAsset/createFromFile at
+android.rs:19080 return typeface_with_style(vm, 0) — the DEFAULT
+typeface ignoring the font file entirely. Implementing the builder chain
+would plumb into the same hollow terminal and add zero visual fidelity.
+The real leaf is TTF parsing/registration in the gfx FontSet layer —
+gfx pipeline territory. Apps bundling custom fonts render in the default
+typeface everywhere; a real visual divergence to fix in the gfx lane.
