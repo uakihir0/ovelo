@@ -20990,3 +20990,44 @@ Remaining divergences on the email screen (next leaves):
   line fragment beneath the label — under investigation; the fragment
   may be a separate underline-like Line op rather than the outline.
 - Intermittent boot-time render stalls (capture flakiness) unresolved.
+
+## cont.857 — difference-clip inversion family fully resolved: email field outline renders (2026-12-10)
+
+The missing OutlinedTextField outline was the third instance of one
+defect family: **difference clips recorded as positive intersecting
+clips**, each exactly inverting semantics. The notch compose material3
+cuts around the floating label was, on this code path, a legacy 6-arg
+`clipRect(l, t, r, b, Region.Op)` call whose op parameter the runtime
+ignored entirely — empirically `Region.Op.DIFFERENCE` (confirmed by
+CLIPDBG instrumentation: rect animating (12,-2,39,2) → (12,-8,98,8)
+with the label measure, nargs=6, diff=true). With the inversion, the
+border stroke — emitted with correct device coords, opaque alpha,
+correct color, no overpaint — was clipped down to a thin strip inside
+the label band (the "strikethrough" artifact), the only part of the
+ring satisfying the inverted clip.
+
+Evidence chain that isolated it: REPLAYFULL op stream (correct coords
+and opaque final alpha, no clip in scope per save/restore simulation —
+which was wrong because the clip was inside an enclosing save), pixel
+scans proving the sole surviving strip matched the clip band exactly,
+then CLIPDBG recording instrumentation naming the exact call.
+
+Fixes (all in the difference family, all using the documented no-op
+approximation since no bounding-box representation of a difference
+exists):
+- `clipOutRect` — no longer recorded as positive (cont.856)
+- inverse fill-type (2/3) `clipPath` — no longer recorded as positive
+- 6-arg `clipRect` with `Region.Op.DIFFERENCE` — no longer recorded as
+  positive; INTERSECT/union/etc still record as before
+
+Result: the email field outline renders as a complete rounded-rect ring
+matching truth closely. Known residual artifact of the approximation:
+the border draws through the label notch (thin line behind the label)
+where truth cuts a clean gap — implementing true difference clipping
+(mask-based) is the proper fix, deferred as disproportionate for the
+artifact size.
+
+Also in this round: REPLAYFULL now prints device coords + blend mode
+for Rect/RoundRect/Line ops (the diagnostic that made the analysis
+possible), and a unit test proves stroke_round_rect rasterizes the
+exact field geometry correctly in isolation.

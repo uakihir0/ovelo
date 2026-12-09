@@ -132,3 +132,33 @@ capture /tmp/k9-pill2.png):
    position instead of floating to the outline top edge — the float
    animation/state may be stuck, which would also explain why the
    notch clip band kept animating widths in the op stream.
+
+
+## 2026-12-10 resolution — field outline FIXED (cont.857)
+
+Both remaining leaves from the morning are resolved or precisely explained:
+
+1. **Field outline invisible** — ROOT CAUSE FOUND AND FIXED: the compose
+   material3 notch cutout uses the legacy 6-arg `clipRect(l,t,r,b,
+   Region.Op)` with `Region.Op.DIFFERENCE`; the runtime ignored the op
+   parameter and recorded a positive intersect clip, exactly inverting
+   the semantics. The border ring survived only inside the label band —
+   the "strikethrough" line was the clipped fragment of the border top
+   edge, not a text decoration. Fixed together with the sibling cases
+   (`clipOutRect`, inverse fill-type `clipPath`); the outline now
+   renders as a complete rounded ring matching truth.
+2. **Label "underline"** — was never a text decoration: it was the
+   clipped border fragment (same color family as the label). Gone as a
+   mystery; the thin line now visible behind the label is the expected
+   no-op-difference approximation artifact (border draws through the
+   notch). True difference clipping would cut the notch cleanly —
+   deferred as disproportionate.
+
+Residual divergences on the email screen, in priority order:
+- Label notch artifact (thin line through label text) — deferred above
+- Label float position: in the unfocused truth the label sits centered
+  inside the field; ovelo draws it at the top edge even unfocused —
+  hmm, actually matches the focused truth — focus-state handling needs
+  a dedicated look (the truth empty capture is unfocused, ovelo boots
+  into a focused field).
+- Intermittent boot-time animation/render stalls (flakiness source).

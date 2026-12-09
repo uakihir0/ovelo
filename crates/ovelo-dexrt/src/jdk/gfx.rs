@@ -1444,6 +1444,9 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "clipOutPath" => {
+            if crate::dbg_flag("OVELO_CLIPDBG") {
+                eprintln!("[clipdbg] clipOutPath called");
+            }
             // Difference clipping cannot be approximated by a bounding-box
             // intersect — the visible region is everything EXCEPT the
             // path — so leave the clip unchanged (same as before).
@@ -1456,7 +1459,21 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // clips with everywhere, overdrawing only into the rounded
             // corners. Before this the clip did not apply at all.
             if let V::Ref(ph) = arg(args, 1) {
-                if let Some((cmds, _)) = path_clone(vm, ph) {
+                if let Some((cmds, fill_type)) = path_clone(vm, ph) {
+                    // Inverse fill types (2/3) invert the clip: the visible
+                    // region is everything EXCEPT the path — a difference
+                    // clip. Recording it as a positive bounding-box clip
+                    // inverts the semantics exactly, the same failure as
+                    // clipOutRect (cont.856): compose material3 notches the
+                    // OutlinedTextField border around the floating label
+                    // this way, and the inversion collapsed the entire
+                    // outline to a thin strip inside the label band.
+                    // No bounding-box approximation of a difference exists,
+                    // so leave the clip unchanged — the border then draws
+                    // through the notch, strictly closer to truth.
+                    if fill_type >= 2 {
+                        return Ok(Some(Some(V::I32(1))));
+                    }
                     let mut l = f32::INFINITY;
                     let mut t = f32::INFINITY;
                     let mut r = f32::NEG_INFINITY;
@@ -1483,6 +1500,9 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         }
                     }
                     if l.is_finite() && r >= l && b >= t {
+                        if crate::dbg_flag("OVELO_CLIPDBG") {
+                            eprintln!("[clipdbg] clipPath bbox=({l},{t},{r},{b}) ft={fill_type}");
+                        }
                         if let V::Ref(ch) = this {
                             canvas_clip_intersect(vm, ch, l, t, r, b);
                         }
@@ -1494,6 +1514,9 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(Some(V::I32(1)))
         }
         "clipRect" | "clipOutRect" => {
+            if name == "clipOutRect" && crate::dbg_flag("OVELO_CLIPDBG") {
+                eprintln!("[clipdbg] clipOutRect called");
+            }
             let (l, t, r, b) = if let Some(e) = rect_edges_of(vm, arg(args, 1)) {
                 e
             } else {
@@ -1504,7 +1527,25 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 4)),
                 )
             };
-            if name == "clipRect" {
+            // The legacy 6-arg overload carries a `Region.Op` — DIFFERENCE
+            // is a subtract clip, and recording it as an intersecting
+            // ClipRect inverts the semantics exactly (same failure family
+            // as clipOutRect and inverse-fill clipPath, cont.856/857):
+            // compose material3 notches the OutlinedTextField border
+            // around the floating label through this overload, and the
+            // inversion collapsed the whole outline into a thin strip
+            // inside the label band. Difference has no bounding-box
+            // approximation, so leave the clip unchanged there.
+            let difference = name == "clipOutRect"
+                || (args.len() >= 6
+                    && matches!(
+                        enum_name(vm, arg(args, 5)).as_deref(),
+                        Some("DIFFERENCE")
+                    ));
+            if crate::dbg_flag("OVELO_CLIPDBG") {
+                eprintln!("[clipdbg] {name} rect=({l},{t},{r},{b}) nargs={} diff={difference}", args.len());
+            }
+            if !difference {
                 if let V::Ref(h) = this {
                     canvas_clip_intersect(vm, h, l, t, r, b);
                 }
