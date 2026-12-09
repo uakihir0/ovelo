@@ -5012,6 +5012,44 @@ NEXT concrete steps (highest value first):
    (fillColor tint from the shape's theme/style) or at minimum make
    the placeholder transparent.
 
+## cont.870 — slab visual: striped gray|white|gray rounded rect = host Button chrome pattern
+
+kp820 pixel forensics + zoom:
+- The slab spans EXACTLY the nav button frame (x0-96) and is striped:
+  gray vertical bar left (~x0-20), white center, gray bar right
+  (~x76-96), rounded corners. This is NOT a uniform fill — it matches
+  neither a solid bitmap nor a rect fill (confirmed absent from op
+  stream in cont.869).
+- extends_named is a proper hierarchy walk — AppCompatImageButton does
+  NOT extend Button, so ctor_view_for does not map it to Btn chrome
+  through that path. HOWEVER the constructor-reference path: if the
+  ctor invoked is `android.widget.ImageButton.<init>` or appcompat's,
+  the initial `make(ui)` closure — not the fallback — decides the
+  widget kind. NEXT: find where ctor closures map classes to widgets —
+  if ImageButton/AppCompatImageButton map to Button::new (with default
+  gray bg 0xDDDDDD + white-ish face + radius), the slabs are exactly
+  the host Button chrome stretched to 96x56.
+- toolbar bg: px(200,30) is PURE WHITE — the MaterialToolbar region
+  itself paints white — hmm — the CTL/AppBar bg was light green in
+  treedbg — the white toolbar band is REAL and separate: the
+  MaterialToolbar bg=Some(16777215)=0x00FFFFFF captured as transparent
+  — but renders WHITE — the argb() conversion or the transparent-white
+  compositing may be dropping alpha: 0x00FFFFFF as a Color with alpha
+  handling — CHECK argb() — Color::from_srgb8(r,g,b,a) — hmm —
+  (c>>24) as u8 = 0x00 alpha — correct — hmm — but bg_color
+  Some(16777215) → the capture pipeline bg_transparent check treats
+  alpha-0 as absent — then the fallback — hmm — need the full chain.
+
+NEXT concrete steps:
+1. grep the ctor registration table for ImageButton/AppCompatImageButton
+   widget mapping — confirm the Button::new default chrome leaf.
+2. Fix: materialize image buttons as Plain/Image views (no chrome) —
+   the icon draws via the image pipeline; background via the drawable
+   capture.
+3. The white toolbar band — trace the MaterialToolbar background chain
+   (MaterialShapeDrawable nobmp — what fills its rect at composite).
+||||||| b466b2e6
+
 ## cont.870 — JDBC + AQS: HSQLDB reaches live query engine, blocking semantics are the next leaf
 
 Chain of fixes landed for qz's embedded HSQLDB (evidence chain from
