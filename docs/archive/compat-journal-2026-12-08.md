@@ -19695,3 +19695,43 @@ the old rendering. Visual verification of the new captures shows correct
 rendering for k9 (welcome screen complete), opensudoku (full menu),
 fossify.math (complete calculator) — the pins need re-recording, tracked
 in this unit's next entry.
+
+## cont.805 — canonical-sweep re-pinned for correct rendering + stale-capture harness fix
+
+Two harness defects found and fixed in the sweep: (1) the per-app
+capture files were not fully cleared in the stability loop — a failed
+capture left the previous app's bytes in place and the byte-identical
+stability check then compared two stale files of the SAME wrong app
+(observed live: k9 'captured' with the fossify.math hash); (2) the
+canonical pins themselves were recorded under the pre-theme-fix
+rendering and went stale when apps moved to their correct light themes.
+Re-pinned k9/opensudoku/math after visually verifying each capture is
+a correct complete render (welcome screen, full menu, calculator).
+notes' pin still matched — its rendering was already correct before.
+
+## cont.806 — WorkManager loop root-caused: workdb index corruption
+
+The rows=0 mystery is resolved — and it is not a query-path bug at all.
+Probe evidence chain: the parameterized id-select binds the correct
+uuid string (nparams=1, binds=[Text("30ee0c20-...")]) yet returns rows=0.
+Reproduced OUTSIDE the runtime: sqlite3 CLI itself returns 0 for the
+same equality query against the real workdb file — even while full-scan
+SELECTs display the very row being matched. PRAGMA integrity_check:
+rows missing from sqlite_autoindex_WorkSpec_1 (the primary-key index)
+and from index_WorkSpec_last_enqueue_time — the database file is
+physically corrupt, so index-driven lookups miss rows that exist in
+the table pages. Consequences re-evaluated: the 'deleted spec gets
+rescheduled' model was wrong; the executor reads through the corrupt
+pk index, finds nothing, and the scheduler re-enqueues forever. The
+INSERTs do execute and do persist (post-run file inspection confirms),
+contradicting the intermediate 'inserts never land' hypothesis.
+
+Open follow-ups: (a) the corruption mechanism — either historical abuse
+(killed processes over weeks) or an ongoing runtime write-path defect;
+the discriminator is whether a FRESH workdb stays clean across a boot
+cycle with an unclean kill; (b) tasks.db and the app database pass
+integrity_check — corruption is specific to the high-churn workdb;
+(c) resilience gap regardless of cause: androidx itself never validates
+integrity, but Android devices don't corrupt sqlite files in normal
+operation — if the runtime write path is implicated, this is a
+host-level fidelity defect affecting every sqlite consumer.

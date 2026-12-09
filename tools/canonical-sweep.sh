@@ -69,9 +69,9 @@ check() {
 apps="${@:-k9 sudoku calc notes}"
 for a in $apps; do
     case "$a" in
-        k9)      check com.fsck.k9 525733745ceb0fee9fc31a9949153b94 62 ;;
-        sudoku)  check org.moire.opensudoku 3e5505db02f6d0aa9e3719244031b39e 60 ;;
-        calc)    check org.fossify.math 0dcd863582459fe8135cb34a9169532d 55 ;;
+        k9)      check com.fsck.k9 410ed1d487d5dc94eec80418f84492ed 62 ;;
+        sudoku)  check org.moire.opensudoku 7875c4bba47a6ee54411ed5b9e5f3106 60 ;;
+        calc)    check org.fossify.math 1c0a31c8b6bd9c75738bb339c3254638 55 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
