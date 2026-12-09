@@ -8149,3 +8149,25 @@ that field index on instance h1625). This is a precise, bounded finish.
   specific views (empty-text leaves inside TIL/RL rows).
 - Session state: 537 tests green, all diagnostics env-gated in tree,
   docs banked through cont.945, everything pushed.
+||||||| ff4cd9a6
+
+## cont.932 — FINAL narrowing: same field index, same instance — runtime field fidelity is the leaf
+
+- populate iget idx 21831 at 0045 immediately after getCount at 0038
+  (the mismatch check) — dataSetChanged iput idx 21831 at 0006 —
+  SAME dex field index, canonical androidx logic confirmed end to end.
+- dataSetChanged recv == populate recv == h1625 — SAME instance.
+- Therefore the mismatch is only possible if (a) the iput write to
+  field 21831 does not land where the iget reads it — field storage
+  routing on HOST-INFLATED instances (AppIntroViewPager is created by
+  the host layout inflater, its androidx superclass field layout may
+  resolve differently than pure-dex-created instances) — or (b) the
+  two getCount reads inside one chain return different values (wrapper
+  delegation instability). (a) is the prime suspect and is a RUNTIME
+  FIELD-STORAGE bug affecting every host-inflated androidx object —
+  potentially catalog-wide impact beyond ViewPager.
+NEXT (bounded): probe with OVELO_TRACE_FIELD for field 21831 or add a
+targeted eprintln in the iget/iput slow path filtering field-index
+21831 — one run decides (a) vs (b). If (a): inspect how instance
+field layout is allocated for host-inflated dex classes with androidx
+superclass chains.
