@@ -1489,6 +1489,7 @@ fn drain_pending_activity(
             .trim_end_matches(';')
             .replace('/', ".");
         let prev_theme = vm.theme_id;
+        let prev_layers = vm.theme_layers.clone();
         ovelo_dexrt::reset_theme_layers(
             vm,
             manifest
@@ -1561,9 +1562,11 @@ fn drain_pending_activity(
                 }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
+                    vm.activity_theme_layers.insert(*this, prev_layers.clone());
                     vm.activity_back.push(*this);
                 }
                 vm.activity_themes.insert(h2, vm.theme_id);
+                vm.activity_theme_layers.insert(h2, vm.theme_layers.clone());
                 vm.set_activity_intent(h2, intent);
                 if let Some(caller) = vm.pending_activity_caller.take() {
                     vm.activity_callers.insert(h2, caller);
@@ -1635,7 +1638,8 @@ fn drain_pending_activity(
                 } else {
                     println!("activity {} not launched: {e}", disp(&next));
                 }
-                ovelo_dexrt::reset_theme_layers(vm, prev_theme);
+                vm.theme_id = prev_theme;
+                vm.theme_layers = prev_layers;
                 break;
             }
         }
@@ -1655,7 +1659,12 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
             *this = prev;
             vm.set_activity(prev);
             if let Some(theme) = vm.activity_themes.get(&prev).copied() {
-                ovelo_dexrt::reset_theme_layers(vm, theme);
+                if let Some(layers) = vm.activity_theme_layers.get(&prev).cloned() {
+                    vm.theme_layers = layers;
+                    vm.theme_id = vm.theme_layers.last().copied().unwrap_or(theme);
+                } else {
+                    ovelo_dexrt::reset_theme_layers(vm, theme);
+                }
             }
             if let Some((caller, request_code)) = vm.activity_callers.remove(&finished) {
                 if caller == prev {

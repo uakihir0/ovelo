@@ -1176,6 +1176,11 @@ pub struct Vm {
     pub activity_callers: HashMap<u32, (u32, i32)>,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
+    /// Full cumulative style stack selected while each activity is
+    /// foregrounded. The top layer alone is not enough: a parentless
+    /// overlay must still fall through to that activity's base theme
+    /// after another activity is launched and popped.
+    pub activity_theme_layers: HashMap<u32, Vec<u32>>,
     /// Framework singleton host objects keyed by class descriptor —
     /// `ActivityThread.currentActivityThread`, `WindowManagerGlobal
     /// .getInstance` and friends must be identity-stable because guest
@@ -1454,6 +1459,10 @@ pub fn push_theme_layer(vm: &mut Vm, theme_id: u32) {
         vm.theme_layers.push(theme_id);
     }
     vm.theme_id = theme_id;
+    if vm.cur_activity != 0 {
+        vm.activity_theme_layers
+            .insert(vm.cur_activity, vm.theme_layers.clone());
+    }
 }
 
 /// Theme lookup across the layered styles Android composes with
@@ -1752,6 +1761,7 @@ impl Vm {
             pending_activity_caller: None,
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
+            activity_theme_layers: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
             provider_authorities: HashMap::new(),
@@ -5808,6 +5818,7 @@ impl Vm {
             self.view_roots.retain(|h| *h != root);
         }
         self.activity_themes.remove(&activity);
+        self.activity_theme_layers.remove(&activity);
         self.activity_menu_created.remove(&activity);
     }
 
