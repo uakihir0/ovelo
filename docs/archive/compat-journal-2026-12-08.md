@@ -19919,3 +19919,25 @@ stable miscount of platform ViewGroup children added through dex
 compose internals. Secondary fix already landed in this lane: popup
 re-measure now fires on requestLayout, not only when unframed (the
 full-screen first-measure defect).
+
+## cont.815 — SELECTION HANDLES RENDER: the two-pass structural deadlock fixed
+
+Root cause of the invisible popups was a structural contradiction
+between the two compositing passes: the inline materialize walk skips
+popup-tagged children ("the overlay pass composites them") while the
+overlay pass skipped in-tree popups ("they render in place") — each
+deferred to the other and wm.addView popups attached into the decor
+never drew at all. Fix: discriminate genuine WindowManager popups
+(P_WIN_OWNER — set only in the wm.addView arm) from content views that
+merely carry popup tags (the kp587 double-draw case) and composite
+them as overlays regardless of in-tree attachment. Plus: pump capture
+for bridge-materialized compose views fell through the 0x0 host-
+measured gate every frame — dex-frame fallback added. Evidence capture
+k9-sh8-cap.png: the end-of-"world" selection handle renders below the
+word at a plausible position; the second handle renders but
+mispositioned near the top-left corner — the residual defects are now
+(a) start-handle positioning (the first-pass full-screen measure race —
+the requestLayout re-measure fix landed in this lane may already
+mitigate; verify), (b) the in-field selection highlight still does not
+draw (separate draw-path leaf), (c) the xy-translate every-sweep churn
+(something rewrites the popup frame to origin continuously).
