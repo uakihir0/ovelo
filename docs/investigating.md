@@ -8251,3 +8251,28 @@ addSlides; if on-device it lands AFTER them, count is consistent from
 the start and no throw ever happens — THIS IS THE SIMPLEST REMAINING
 EXPLANATION: an ordering/timing divergence in activity initialization,
 not a data fidelity bug).
+
+## cont.936 — single-run ordering DEFINITIVE; device-behavior comparison is the resolution
+
+Single-run interleaved trace (tsf4):
+```
+setAdapter -> addSlide1 -> notify -> dataSetChanged (expected syncs)
+-> addSlide2 -> populate -> populate -> CRASH (notify2 never reached)
+```
+The sequencing is 100% determined and reproduces faithfully from dex
+semantics. The remaining paradox — why real devices don't crash with
+identical dex logic — cannot be resolved analytically: every piece of
+the chain is pure dex with identical object structure. THE RESOLUTION
+PATH IS EMPIRICAL: run the same timedsilence APK on a real Android
+emulator (the long-standing emulator-baseline task!) and observe
+whether the IllegalStateException fires there. Outcomes: (a) if it
+fires on device too and is absorbed by some framework machinery
+(activity manager retry, exception swallowing in instrumentation),
+THAT machinery is the missing fidelity piece; (b) if it never fires
+on device, the divergence is in execution ordering of the populate-
+inside-setOffscreenPageLimit vs the mutation visibility — most
+plausibly getCount/list-dispatch fidelity after all. Either answer
+lands the fix. NOTE the crash IS reproducible pre-mutation phases in
+some runs — verify count values at crash time with a combined
+ftrace(getCount impossible — trace List.size instead via METHDBG=size
+or field trace on backing list). All evidence chained cont.905-936.
