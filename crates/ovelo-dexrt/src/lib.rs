@@ -970,6 +970,11 @@ pub struct Vm {
     /// `drain_runnables` once due; without this a self-rescheduling
     /// handler floods every drain tick regardless of its delay.
     pub(crate) delayed_runnables: Vec<(u32, bool, u64)>,
+    /// Active `CountDownTimer` instances: `(handle, next_tick_due_ms,
+    /// interval_ms, finish_at_ms)`. The drain pump fires onTick/onFinish
+    /// exactly as AOSP's handler-driven implementation would on the
+    /// main looper.
+    pub(crate) countdown_timers: Vec<(u32, u64, u64, u64)>,
     /// `SurfaceHolder.addCallback` deliveries queued for the next
     /// drain tick: `(holder, callback, retries)`. Android only fires
     /// surfaceCreated/surfaceChanged once a real surface exists —
@@ -1800,6 +1805,7 @@ impl Vm {
             byteorder_big_h: std::cell::Cell::new(0),
             activity_callbacks: Vec::new(),
             delayed_runnables: Vec::new(),
+            countdown_timers: Vec::new(),
             pending_surface: Vec::new(),
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
@@ -4663,6 +4669,27 @@ impl Vm {
         for r in due_coroutines {
             self.coroutine_sleepers.remove(&r);
             self.coroutine_ready.insert(r);
+        }
+        // CountDownTimer pump: fire onTick for due intervals and
+        // onFinish at expiry, mirroring AOSP's handler messages on the
+        // main looper. Cancelled timers are simply absent.
+        if !self.countdown_timers.is_empty() {
+            let timers = std::mem::take(&mut self.countdown_timers);
+            let mut keep = Vec::with_capacity(timers.len());
+            for (h, next_tick, interval, finish_at) in timers {
+                if now >= finish_at {
+                    let _ = self.call_virtual(h, "onFinish", &[]);
+                    continue;
+                }
+                let mut nt = next_tick;
+                if now >= next_tick {
+                    let remaining = finish_at.saturating_sub(now);
+                    let _ = self.call_virtual(h, "onTick", &[V::I64(remaining as i64)]);
+                    nt = now + interval.max(1);
+                }
+                keep.push((h, nt, interval, finish_at));
+            }
+            self.countdown_timers = keep;
         }
         let due: Vec<_> = self
             .delayed_runnables
