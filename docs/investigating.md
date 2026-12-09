@@ -7701,3 +7701,31 @@ elements was still empty. The notifyChanged fix already eliminates it
 fragment views: fragments instantiate and onCreateView fires — the
 attachment of fragment-created views into the host-visible tree inside
 the androidx ViewPager pages is the sole remaining leaf.
+
+## cont.942 — measureText probe results: dex text measure bypasses host measureText entirely (kptm2) (2026-12-10)
+
+- kptm2 decisive: only 14 measureText calls in the ENTIRE boot+unlock
+  session — all len=0 size=12 (the fallback default) empty_extract=true.
+  Dex TextView measure does NOT go through host measureText — it must
+  measure via a different path (StaticLayout/Layout dex logic with
+  font-metric primitives, or getTextBounds).
+- Yet correct-width text measurement demonstrably works for toolbar/
+  menu text ("KeePassDX" 104px/9ch) — meaning either the fallback leaf
+  measure (estimated_text_width, em-width approximation) handles those,
+  or the dex measure succeeds there. DISCRIMINATOR for next window:
+  the leaf mcdbg lines print which path — add a path tag (dex/fallback)
+  to the leaf measure eprintln — one probe, grep "KeePassDX" width
+  origin vs form-label width origin.
+- Hypothesis ranking after all evidence:
+  1. Form rows' wrap_content children genuinely have empty/no text at
+     measure time (labels set late or hint-only) → intrinsic legitimately
+     narrow even on AOSP → real Android escapes via solver match_constraint
+     spread → THE SOLVER is the difference. Constraint attrs resolve;
+     remaining solver suspect: id-based target resolution or the 0dp
+     wrap-pass interaction.
+  2. Text extraction variants in measureText (CharSequence args) —
+     empty_extract=true on ALL calls suggests extraction may be broken
+     even when text exists — cheap to fix variants anyway.
+- Cheap correct-direction fix regardless: handle measureText CharSequence
+  and (text,start,end) variants — extraction currently yields empty for
+  non-plain-String args.
