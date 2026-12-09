@@ -6221,3 +6221,20 @@ kp850 treedbg — steady-state frames are 96px wide in the 360 window,
 so even if (b) explains the log line, the width persistence is real).
 The invalidation-on-resize gap is the most promising single fix:
 force view_gen bump / full re-measure when logical_size changes.
+
+## cont.902 — HARNESS ROBUSTNESS: shared target/ corruption — isolated CARGO_TARGET_DIR required
+
+kp852/kp853 both died with "Permission denied" — target/debug/ovelo
+was 2384 bytes of random data (not Mach-O), same corruption pattern
+as the dexrt test binary earlier (random bytes, no +x). Cargo
+fingerprints don't detect the corruption (build "succeeds" in 0.1s,
+never relinks). Root cause: TWO concurrent Devin sessions build in
+the SAME clone — cargo's locking does not protect output binaries
+across mismatched cargo versions/shims, and target/debug/deps was
+observed entirely absent while rlibs remained (partial wipes). This
+is the harness-robustness item of the queue biting hard. RESOLUTION:
+this session now builds with an isolated target dir
+CARGO_TARGET_DIR=/tmp/ovelo-target-a and probes a copied binary at
+/tmp/ovelo-safe — never the shared target/ path. AGENTS.md should
+gain this rule (the existing "broken mise shim" note is the same
+family). Cost: one full rebuild (~minutes), then stable forever.
