@@ -7532,3 +7532,40 @@ table for other multi-class OBJ groups hiding real chains.
   3. The 124=100+24 ratchet arithmetic: 100 remains unexplained — hunt
      for the first EXACTLY-100 emission by sorting speccomp lines
      chronologically and finding the earliest narrow pass.
+
+## cont.912 — census wave 3 (40c): 18/40 rich, breadth converged
+
+Three waves of random-40 samples: rich counts 10 -> 17 -> 18, zero-ish
+at most 2 per wave and those are GL/plugin/NFC-hardware cases. Breadth
+is no longer the frontier; depth (fidelity, interaction, compose) is.
+Hierarchy-seeding fixes this window: animation chains (array covariance
+FAB leaf), java.lang number/reference/classloader chains, java.text
+format family, java.time core — all OBJ-lump excavations.
+=======
+
+## cont.939 — NO_MEAS_MEMO falsified: memoization is not the ratchet (kpnm) (2026-12-10)
+
+- kpnm probe with OVELO_NO_MEAS_MEMO=1: unlock visual identical —
+  measure memoization is NOT the freeze mechanism. The narrow
+  measurement is deterministic measure logic, not caching.
+- Consolidated ratchet model (all links evidenced): scrollview measures
+  EXACTLY-360 correctly in all passes → somewhere between the inner CL
+  and MainCredentialView the width ratchets: MCV emits EXACTLY-124 to
+  its LL child in the final pass; 124-24padding=100 (the RLs' EXACTLY
+  -100); RL content chains collapse to 12 = padding-only width. Every
+  downstream value is arithmetic on the MCV width — MCV's own input
+  spec is THE missing measurement (never captured: class-filter miss —
+  extends ConstraintLayout but named MainCredentialView).
+- NEXT EXACT STEPS:
+  1. speccomp filter must use extends_named(parent-or-child CL) not
+     string contains — then one probe reads MCV's input spec directly.
+     If MCV is OFFERED wide but EMITS narrow, the defect is inside the
+     MCV/dex-solver measure; if offered narrow, the defect is in the
+     inner CL solver output one level up. Either answer halves the
+     search space again.
+  2. Offline cross-check: decompile the KeePassDX unlock layout XML
+     (res/layout/fragment_unlock.xml or similar in the apk) — verify
+     the declared widths of the inner CL, MainCredentialView, and the
+     LL. If MCV width is 0dp match_constraint the solver dependency is
+     confirmed as the chain; if match_parent the framework fallback is
+     implicated instead.
