@@ -665,7 +665,6 @@ fn installed_package_names(vm: &Vm) -> Vec<String> {
     if let Some(pkg) = vm.guest_package.as_ref() {
         names.insert(pkg.clone());
     }
-    names.insert(HOST_WEBVIEW_PACKAGE.to_string());
     names.into_iter().collect()
 }
 
@@ -25238,7 +25237,7 @@ mod host_field_tests {
         else {
             panic!("getInstalledApplications must answer a host list");
         };
-        assert_eq!(vals.len(), 4);
+        assert_eq!(vals.len(), 3);
         let names = vals
             .iter()
             .map(|v| {
@@ -25261,7 +25260,6 @@ mod host_field_tests {
                 "com.example.current".to_string(),
                 "com.example.one".to_string(),
                 "com.example.two".to_string(),
-                HOST_WEBVIEW_PACKAGE.to_string(),
             ]
         );
     }
@@ -25455,7 +25453,7 @@ mod host_field_tests {
                     == Some(HOST_WEBVIEW_PACKAGE)
             })
             .count();
-        assert_eq!(matches, 1, "host WebView must be enumerable exactly once");
+        assert_eq!(matches, 1, "an explicitly installed WebView APK remains enumerable");
     }
 
     // IntentFilter dropped every action after the first and answered
