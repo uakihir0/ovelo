@@ -19897,3 +19897,25 @@ Probe evidence chain (k9-sh2/sh3 treedump + popdbg):
   (b) the xy-translate re-fires every sweep — something rewrites the
   popup frame to (0,0) continuously (the dex layout pass re-laying out
   the root), so frame state oscillates.
+
+## cont.814 — popup content leaf narrowed further: getChildCount ordering / materialize coverage
+
+VIEWDBG+REDRAWDBG probe (k9-sh6): PopupLayout.getChildCount reads 0 at
+the time the materialize walk queries it, while getChildAt(0) later
+resolves the AndroidComposeView — the children array is created lazily
+(children_arr NEW) and the ACV attach happens AFTER the walk first
+visits the popup. The pump never captures the popup ACVs (only the
+main-tree h24135 shows capture lines, ops=5) — consistent with the
+popup children never entering dex_views/dex_live in a steady-state
+pass. Open sub-question: whether later view_gen-triggered
+re-materialization passes pick up the late-attached child (the gen
+short-circuit in refresh_dex_tree should re-walk) or whether a
+bookkeeping gap (dex_live cleared per refresh, popup subtree skipped
+by some visibility/branch condition) permanently excludes them. Next
+probe: capture materialize visiting the popup subtree in LATER passes
+(grep mat lines for the popup ACV handle after the attach ordering
+noise settles), plus check whether count=0 is transient ordering or a
+stable miscount of platform ViewGroup children added through dex
+compose internals. Secondary fix already landed in this lane: popup
+re-measure now fires on requestLayout, not only when unframed (the
+full-screen first-measure defect).
