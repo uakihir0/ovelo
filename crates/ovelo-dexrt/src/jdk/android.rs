@@ -28,6 +28,8 @@ const P_AUDIO_BUFFER_SIZE: u32 = u32::MAX - 323;
 const P_AUDIO_SESSION: u32 = u32::MAX - 324;
 const P_AUDIO_TRANSFER: u32 = u32::MAX - 325;
 const P_AUDIO_PLAYING: u32 = u32::MAX - 326;
+const P_TS_MEDIA_US: u32 = u32::MAX - 5033;
+const P_TS_NANO: u32 = u32::MAX - 5034;
 const P_SOUNDPOOL_NEXT_SOUND: u32 = u32::MAX - 5060;
 const P_SOUNDPOOL_NEXT_STREAM: u32 = u32::MAX - 5061;
 const P_AUDIO_START_MS: u32 = u32::MAX - 327;
@@ -3313,6 +3315,7 @@ pub(crate) fn call(
         ringtone_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
+        || class == "Landroid/media/MediaTimestamp;"
         || class.starts_with("Landroid/media/Audio")
         || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
@@ -9683,7 +9686,32 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         "getUnderrunCount" | "getPositionNotificationPeriod" | "getNotificationMarkerPosition" => {
             Some(Some(V::I32(0)))
         }
-        "getTimestamp" => Some(Some(V::I32(0))),
+        "getTimestamp" => {
+            // AudioTrack.getTimestamp(MediaTimestamp): anchor the current
+            // playback position to the monotonic clock. Returning failure
+            // (0) makes media-sync code treat the track as broken; the
+            // values are exactly what a playing track reports.
+            let frame = audio_frame_size(vm, this).max(1);
+            audio_update_consumed(vm, this);
+            let frames = pseudo_i64(vm, this, P_AUDIO_CONSUMED_BASE) / frame;
+            let rate = pseudo_i64(vm, this, P_AUDIO_SAMPLE_RATE).max(1);
+            let media_us = frames * 1_000_000 / rate;
+            let nano = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as i64)
+                .unwrap_or(0);
+            if let Some(V::Ref(ts)) = args.get(1).copied() {
+                pseudo_set(vm, ts, P_TS_MEDIA_US, V::I64(media_us));
+                pseudo_set(vm, ts, P_TS_NANO, V::I64(nano));
+            }
+            Some(Some(V::I32(1)))
+        }
+        "getAnchorMediaTimeUs" if class == "Landroid/media/MediaTimestamp;" => {
+            Some(Some(pseudo_get(vm, this, P_TS_MEDIA_US).unwrap_or(V::I64(0))))
+        }
+        "getAnchorSystemNanoTime" | "getNanoTime" if class == "Landroid/media/MediaTimestamp;" => {
+            Some(Some(pseudo_get(vm, this, P_TS_NANO).unwrap_or(V::I64(0))))
+        }
         "getAudioFormat" => Some(Some(pseudo_get(vm, this, P_TARGET).unwrap_or(V::Ref(0)))),
         _ => None,
     })
