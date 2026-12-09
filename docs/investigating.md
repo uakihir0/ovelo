@@ -4894,3 +4894,35 @@ but correct to keep.
 
 NEXT: toolbar corner slabs — same bmpdraw instrumentation now exists;
 check what large white bitmaps still raster (bmpdraw in kp818 log).
+
+## cont.868 — toolbar slabs geometry matched to button frames
+
+kp818 top-zoom analysis + kp804 treedbg cross-reference:
+- Left white slab spans x0-95,y4-60 — EXACTLY the AppCompatImageButton
+  nav-button frame (0,4,96,60). Right slab mirrors the overflow button.
+  The slabs are drawn INSIDE the button frames — they are the button
+  content (the nav/overflow icon drawables), not backgrounds (bgd=-).
+- The icons should be 24dp glyphs centered in the button — instead
+  white fills most of the button bounds with gray rims. Same class of
+  defect as the indicator: a drawable stretched beyond its intrinsic
+  extent because the ImageButton/ImageView drawable-centering math
+  uses bad intrinsic sizes or because the raster is white-dominated.
+- NOTE: the button frames themselves are oversized (96x56 vs typical
+  56x56) — the Toolbar measure chain again — but even so the icon
+  should center within.
+- The mid white band x100-160 sits behind the NestedEntry title text —
+  possibly the AppCompatImageView at (164,4,196,36) bg=Some(-458760)
+  or the title textview background.
+
+NEXT concrete steps:
+1. Run an OPSDBG probe and diff bmpdraw entries — the nav/overflow
+   icon resources rasterizing white-dominated will show. The vector
+   raster for nav icons (ic_arrow_back etc) may be white-full-bleed
+   (viewport mismatch: rasterizing at the bitmap canvas instead of the
+   24x24 viewport scaling).
+2. The vector raster intrinsic size — vectors declare width/height
+   24dp — check whether the vector path also needs the intrinsic-size
+   pseudo treatment (it likely already had small bitmaps — the icons
+   DID render correctly as sparse 24x24 glyphs per cont.855 — so the
+   white slabs may NOT be the icons but something else in the button
+   — verify via bmpdraw first).
