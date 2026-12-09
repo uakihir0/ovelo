@@ -7745,3 +7745,18 @@ FragmentManager op execution sequencing.
 - Cheap correct-direction fix regardless: handle measureText CharSequence
   and (text,start,end) variants — extraction currently yields empty for
   non-plain-String args.
+
+## cont.919 — DECISIVE: pager never receives addView
+
+METHDBG=addView on timedsilence: only 3 hits, all DotIndicatorController
+setup (the ghost circles). The ViewPager NEVER receives addView for
+fragment pages — fragments run onCreateView but the androidx
+FragmentStateManager's addView-to-container step never executes. The
+leaf is inside the dex fragment state machine between performCreateView
+and the container attachment — a dex execution fidelity bug in
+androidx fragment movement logic, NOT in view integration (never
+reached). Next session should trace which FragmentStateManager methods
+run (names possibly R8-obfuscated — check dxdis for the real names
+first per the scrambled-output caveat) and bisect the movement
+sequencing. NOTE: timedsilence uses appintro hybrid (DotIndicator)
+with its own ScreenSlidePagerAdapter.
