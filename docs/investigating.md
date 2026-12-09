@@ -7288,7 +7288,6 @@ limits negative evidence; needs eprintln-based tracing next).
   to find WHO passes EXACTLY-100 down — the 100px origin is the key
   unknown (also the toolbar's mystery 96/100px button widths — likely
   the same source!).
-||||||| b7b02413
 
 ## cont.907 — DataSetObservable notify fix: ViewPager throw loop eliminated
 
@@ -7360,3 +7359,16 @@ interaction) not breadth.
 - Status: functional-but-squashed — input fields accept text; the flow
   works end-to-end. This remains the top open defect with exact
   narrowing documented.
+||||||| 1f28e703
+
+## cont.909 — gson interface-instantiation leaf: reflective ctor fidelity
+
+onelist boot throws (60/boot) dominated by InstantiationException of
+Ljava/util/List; — gson's ConstructorConstructor resolved a no-arg
+constructor FOR THE INTERFACE because host getDeclaredConstructor fell
+through to a bogus mirror instead of throwing NoSuchMethodException.
+Curated host-interface set now throws correctly; gson falls to its
+ArrayList collection mapping. Verified: InstantiationException count
+60 -> 0. Remaining onelist throws are compose instruction-budget depth
+(parallel lane). Lesson generalized in memory: host reflection must
+reproduce Java's negative results, not just positive ones.
