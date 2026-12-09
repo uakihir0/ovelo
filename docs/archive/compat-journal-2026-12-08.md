@@ -20639,3 +20639,31 @@ scoped solver leaf: trace whether setVisibility(VISIBLE) on a chain
 member propagates requestLayout into the constraint solver re-pass, and
 whether the solver positions chain members relative to the chain head
 when they transition from gone-zero-size to measured.
+
+## cont.843 — full gate suite #5: 10/12 PASS incl selhandle in-suite; canonical-sweep in-suite mismatch root-caused as load-stall artifact, not rendering regression
+
+Suite run (single execution, started 06:03, binary Dec 9 05:54):
+
+```
+PASS typing / del / backspace / selection / caret / dpad / longpress
+PASS selhandle   (first in-suite PASS of the drag e2e)
+PASS notes-typing / notes-persist
+FAIL canonical-sweep (notes hash)
+FAIL voicerecorder (zero-byte finalize — deferred solver leaf, cont.842)
+```
+
+canonical-sweep notes mismatch evidence chain: in-suite capture was
+byte-identical 554cce across the stability pair AND the retry boot —
+yet standalone re-run reproduces the ORIGINAL pin f65d3b deterministically
+across two boots, and PASSes without retry. The in-suite visual (white
+empty toolbar band, blue editor) matches the notes-verify capture from the
+PASSING notes gates of the same suite — it is a stable but INCOMPLETE
+boot-phase frame: under suite-long system load the editor paints and then
+the toolbar recomposition stalls long enough that the stability-gated
+capture pair (3s apart) plus the entire retry boot all land in the same
+stalled phase. The retry discriminator cannot escape it because the load
+persists for the whole suite duration. Conclusion: canonical-sweep's
+in-suite failure mode under sustained load is environmental, not a
+rendering regression — the pin stands. Mitigation options (not yet
+applied): lengthen the stability span or require the capture to include
+toolbar-content heuristics.
