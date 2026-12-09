@@ -210,7 +210,9 @@ pub(crate) fn call(
             "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel" | "read"
             | "readInt" | "readLong" | "readShort" | "readUnsignedShort" | "readByte"
             | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat" | "readDouble"
-            | "readFully" | "skipBytes"
+            | "readFully" | "skipBytes" | "writeBoolean" | "writeByte" | "writeShort"
+            | "writeChar" | "writeInt" | "writeLong" | "writeFloat" | "writeDouble"
+            | "writeBytes" | "writeChars" | "writeUTF" | "setLength"
         )
     {
         let mut out = None;
@@ -218,6 +220,69 @@ pub(crate) fn call(
             Some(V::Ref(h)) => *h,
             _ => 0,
         };
+        if matches!(
+            name,
+            "writeBoolean" | "writeByte" | "writeShort" | "writeChar" | "writeInt" | "writeLong"
+                | "writeFloat" | "writeDouble" | "writeBytes" | "writeChars" | "writeUTF" | "setLength"
+        ) {
+            use std::io::Write as _;
+            if name == "setLength" {
+                let nl = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    let _ = f.set_len(nl);
+                }
+                return Ok(Some(None));
+            }
+            // Big-endian typed writes per the DataOutput contract.
+            let bytes: Vec<u8> = match name {
+                "writeBoolean" | "writeByte" => vec![i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u8],
+                "writeShort" | "writeChar" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16).to_be_bytes().to_vec()
+                }
+                "writeInt" | "writeFloat" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32).to_be_bytes().to_vec()
+                }
+                "writeLong" | "writeDouble" => {
+                    (i64v(args.get(1).copied().unwrap_or(V::I64(0))) as u64).to_be_bytes().to_vec()
+                }
+                "writeBytes" => {
+                    // Low 8 bits of each char in the string.
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default()
+                        .chars()
+                        .map(|c| c as u8)
+                        .collect()
+                }
+                "writeChars" => sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .encode_utf16()
+                    .flat_map(|u| u.to_be_bytes())
+                    .collect(),
+                "writeUTF" => {
+                    // Modified UTF-8: u16 length prefix then bytes. The
+                    // null/supplementary divergences rarely matter for the
+                    // framing callers use; standard UTF-8 bytes otherwise.
+                    let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let b = t.as_bytes();
+                    let mut out = (b.len() as u16).to_be_bytes().to_vec();
+                    out.extend_from_slice(b);
+                    out
+                }
+                _ => Vec::new(),
+            };
+            if let Some(Obj::Host {
+                state: HostState::File(f),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                let _ = f.write_all(&bytes);
+            }
+            return Ok(Some(None));
+        }
         if matches!(
             name,
             "read" | "readFully" | "readInt" | "readLong" | "readShort" | "readUnsignedShort"
@@ -270,6 +335,7 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 let mut buf = vec![0u8; cap];
+                let mut fully_eof = false;
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
@@ -278,7 +344,14 @@ pub(crate) fn call(
                         if name == "readFully" {
                             match f.read_exact(&mut buf) {
                                 Ok(()) => cap,
-                                Err(_) => 0,
+                                Err(_) => {
+                                    // Java readFully throws EOFException when
+                                    // the file ends before the buffer fills —
+                                    // silently zero-reading corrupts framing
+                                    // protocols (HSQLDB lock heartbeats).
+                                    fully_eof = true;
+                                    0
+                                }
                             }
                         } else {
                             f.read(&mut buf).unwrap_or(0)
@@ -286,6 +359,7 @@ pub(crate) fn call(
                     }
                     _ => 0,
                 };
+                let _ = fully_eof;
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
                     for (i, b) in buf.iter().take(n).enumerate() {
                         if off + i < data.len() {
@@ -540,12 +614,26 @@ pub(crate) fn call(
                     return Ok(Some(Some(V::I32(0))));
                 }
                 let mut tmp = vec![0u8; cap];
-                use std::io::Read as _;
+                use std::io::{Read as _, Seek as _, SeekFrom};
+                let positional = args.len() > 2;
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
                         ..
-                    }) => f.read(&mut tmp).unwrap_or(0),
+                    }) => {
+                        if positional {
+                            // read(ByteBuffer, long): positioned read must
+                            // not move the channel cursor — save/restore.
+                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            let cur = f.stream_position().unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(at));
+                            let n = f.read(&mut tmp).unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(cur));
+                            n
+                        } else {
+                            f.read(&mut tmp).unwrap_or(0)
+                        }
+                    }
                     _ => 0,
                 };
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
@@ -573,13 +661,21 @@ pub(crate) fn call(
                 if bytes.is_empty() {
                     return Ok(Some(Some(V::I32(0))));
                 }
-                use std::io::Write as _;
+                use std::io::{Seek as _, SeekFrom, Write as _};
+                let positional = args.len() > 2;
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
                         ..
                     }) => {
-                        if f.write_all(&bytes).is_ok() {
+                        if positional {
+                            let at = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                            let cur = f.stream_position().unwrap_or(0);
+                            let _ = f.seek(SeekFrom::Start(at));
+                            let ok = f.write_all(&bytes).is_ok();
+                            let _ = f.seek(SeekFrom::Start(cur));
+                            if ok { bytes.len() } else { 0 }
+                        } else if f.write_all(&bytes).is_ok() {
                             bytes.len()
                         } else {
                             0

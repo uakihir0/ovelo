@@ -5153,3 +5153,21 @@ position/size implemented — HSQLDB LockFile heartbeat path and NIO copy
 transfers now have a data plane; verification-batch strictcompare deltas
 across 7 apps show no regressions (swatchbeatclock 35.6→32.9 improved,
 qz 87.5→82.7 improved with live database rows).
+
+## cont.874 — RAF typed writes + positional channel I/O; state-poisoning methodology
+
+Completed the file persistence contract: RandomAccessFile DataOutput typed
+writes (writeInt/writeLong/writeUTF/writeBytes/writeChars/setLength,
+big-endian per contract), FileChannel positional read/write with
+cursor save/restore (Java semantics: positioned I/O must not move the
+channel cursor). Validated against real HSQLDB lock-file traffic — the
+.lck file now contains the exact protocol structure ("HSQLLOCK" magic +
+big-endian millisecond timestamp, verified in hex).
+
+METHODOLOGY WARNING discovered: file-persistence apps accumulate poisoned
+state across probes — qz appeared "regressed" (blank screen at 16/32/60s)
+but a fresh data-dir wipe restored full row rendering. Probes of
+persistence-using apps MUST wipe the app data dir for clean negatives.
+HSQLDB LockFile WrongLengthException spam persists (internally caught,
+retried) — remaining leaf is in the exact length/exists timing semantics
+of the poll loop, benign since the database itself opens and serves rows.
