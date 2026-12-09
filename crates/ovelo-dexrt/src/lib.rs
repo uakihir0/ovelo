@@ -6917,7 +6917,37 @@ impl Vm {
             ],
             "Ldalvik/system/BaseDexClassLoader;" => {
                 &["Ljava/lang/ClassLoader;", "Ljava/lang/Object;"]
-            }
+            },
+            // java.text format family — SimpleDateFormat->DateFormat->
+            // Format chains power every instanceof/cast in date-number
+            // formatting code paths.
+            "Ljava/text/SimpleDateFormat;" => &[
+                "Ljava/text/DateFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DecimalFormat;" => &[
+                "Ljava/text/NumberFormat;",
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/DateFormat;"
+            | "Ljava/text/NumberFormat;"
+            | "Ljava/text/MessageFormat;" => &[
+                "Ljava/text/Format;",
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/text/Format;" => &[
+                "Ljava/io/Serializable;",
+                "Ljava/lang/Cloneable;",
+                "Ljava/lang/Object;",
+            ],
             // Unknown throwable descriptors absent from the dex: a
             // framework `*Error` is an Error subclass, `*Exception` an
             // Exception subclass (not RuntimeException — catching it
