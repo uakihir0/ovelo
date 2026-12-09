@@ -7938,3 +7938,34 @@ setAdapter hit vs populate hits).
 ## census wave 40e (n=29 sampled): rich=9 mid=20 sparse=0 blanks=0
 
 Zero blanks again; catalog breadth converged. Evidence file committed.
+
+## cont.927 — SMOKING GUN: onCreate CRASHES mid-populate
+
+METHDBG=getCount,populate,instantiateItem decisive evidence:
+- `callback onCreate crashed: IllegalStateException: The application's
+  Pa...` — THE COUNT-MISMATCH THROW IS STILL LIVE (it never went away —
+  the earlier "21→0" verification measured TRACE_THROW hits which miss
+  this crash path; METHODOLOGY CORRECTION: verify via "callback.*crashed"
+  greps too).
+- populate recv h1625 == setAdapter's pager instance — object identity
+  is CONSISTENT (identity-split hypothesis dead).
+- getCount hits 9, populate hits 5, instantiateItem hits 0: populate
+  reads the count, the mismatch check fires, the throw kills execution
+  BEFORE the instantiation loop, and since this happens inside onCreate,
+  the whole activity init dies → blank/sparse rendering downstream.
+- Note: getCount recv is h2646 = appintro's OWN
+  Lcom/github/appintro/internal/viewpager/PagerAdapter; WRAPPER — the
+  user's ScreenSlidePagerAdapter is wrapped inside it. The notify chain
+  therefore crosses TWO adapters and TWO observables: user adapter ->
+  appintro wrapper -> ViewPager observer. Host notifyChanged dispatch
+  (fixed earlier) covers the observable the wrapper registered on, but
+  if AppIntro's wrapper forwards via its own internal observer/notify
+  path, or if ViewPager.registerDataSetObserver is registered on the
+  wrapper while mutation notifications fire on the inner adapter, a hop
+  evaporates and mExpectedAdapterCount desyncs → throw on next populate.
+NEXT: disassemble appintro PagerAdapter.addSlide/notifyDataSetChanged
+and androidx dataSetChanged; check WHICH observable object each
+register/notify lands on (MAPDBG or a register-tracer); the leaf is one
+broken hop in that chain. ALSO: check whether androidx ViewPager uses
+setViewPagerObserver (not registerDataSetObserver) — if so the host
+must implement that registration path too.
