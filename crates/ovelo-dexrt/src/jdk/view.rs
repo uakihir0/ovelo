@@ -10995,6 +10995,11 @@ pub(crate) fn call(
                 Some(Some(V::Ref(this)))
             }
         }
+        // AOSP returns mDisplayCutout — null on devices without a
+        // display cutout. Nothing is carved out of this runtime's
+        // window, so null is the truthful answer and guests null-check
+        // it (libretrack camera-inset branching).
+        "getDisplayCutout" if class == "Landroid/view/WindowInsets;" => Some(Some(V::Ref(0))),
         // Legacy Insets-returning getters (pre-API30 androidx still uses
         // them) — uniformly zero insets, same truth as the Type-based
         // getInsets arm.
@@ -26647,7 +26652,7 @@ mod tests {
             &[V::Ref(iv), V::Ref(d)],
         );
         assert!(
-            vm.measure_memo.get(&(iv, 100, 100)).is_none(),
+            !vm.measure_memo.contains_key(&(iv, 100, 100)),
             "setImageDrawable must invalidate memoized measurements"
         );
         assert_ne!(
@@ -29876,6 +29881,20 @@ mod tests {
     }
 
     #[test]
+    fn window_insets_display_cutout_is_null_without_cutout() {
+        let mut vm = test_vm();
+        let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets;",
+            "getDisplayCutout",
+            "()Landroid/view/DisplayCutout;",
+            &[V::Ref(wi)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
     fn surface_holder_surface_is_stable_per_holder() {
         let mut vm = test_vm();
         let holder = vm.alloc_host("Landroid/view/SurfaceHolder;", HostState::Empty);
@@ -30774,8 +30793,8 @@ mod abc_dialog_inflation_tests {
 
     #[test]
     fn framework_theme_color_covers_color_foreground() {
-        let mut vm = bare_vm();
-        let c = crate::theme_color(&mut vm, 0x01010030);
+        let vm = bare_vm();
+        let c = crate::theme_color(&vm, 0x01010030);
         assert!(
             c.is_some(),
             "theme_color must answer the framework colorForeground attr"

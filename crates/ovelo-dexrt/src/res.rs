@@ -1695,6 +1695,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn vector_intrinsic_setting_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1706,6 +1707,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn button_minwidth_dimen_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1720,6 +1722,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn overflow_vector_xml_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1739,6 +1742,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn overflow_dimen_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1756,6 +1760,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn overflow_icon_intrinsic_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1781,6 +1786,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn layout_id_name_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1797,6 +1803,7 @@ mod chain_probe {
         }
     }
 
+    #[allow(dead_code)]
     fn alert_dialog_layout_probe() {
         // Which views/ids does abc_alert_dialog_material carry, and can
         // we inflate it fully? Static structural scan.
