@@ -10923,3 +10923,41 @@ was the post-Continue paint canvas with toolbars.
 Meta-validation: the regression-detection toolchain caught a real
 self-inflicted regression within one wave of introduction — exactly
 the workflow the user asked for.
+
+## cont.1009 — scribe4 regression-suspect verdict: splash-timing noise, not regression
+
+eu.veldsoft.scribe4 33346->214 flagged after wave52. Probe: full dex
+lifecycle (10 callbacks), SplashActivity completes and launches
+Main. The 214 capture was taken during the splash window before the
+transition — measurement-timing artifact. Toolchain refinement note:
+splash-transitioning apps have bimodal density; the baseline picks the
+max which is always the post-transition state, so any capture timed in
+the splash window flags. Not a defect — watchlist cleared for scribe4.
+
+## cont.1010 — VM-lock blocking-syscall family: remaining members
+
+The kiba UDP freeze (cont.986) is one member of a family: any blocking
+host syscall inside a framework implementation holds the VM lock and
+freezes the whole runtime, not just the calling thread. Audit results:
+
+- FIXED: DatagramSocket.receive (nonblocking + suspend-worker slices).
+- OPEN: Socket.connect — blocks for the full connect timeout when the
+  peer is unreachable. Common in offline-probing apps. rust std exposes
+  no nonblocking-connect completion primitive; needs a slice loop over
+  connect_timeout with short caps or a connect-worker thread + channel
+  (same shape as the ServerSocket acceptor thread).
+- OPEN: Socket read (plain+TLS) — blocking reads hold the lock for the
+  whole SO_TIMEOUT span. rustls over nonblocking TCP needs WouldBlock
+  plumbing through the TLS state machine — genuinely deep, do plain TCP
+  first if evidence appears.
+- OPEN: ServerSocket.accept — spins in 5ms sleep slices INSIDE the lock;
+  bounded but still lock-hogging.
+No app evidence yet for the TCP members; the UDP case proved the family
+is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.
