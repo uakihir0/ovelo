@@ -7634,3 +7634,30 @@ ClassNotFoundException — expected control flow (kotlin handles absence);
 (3) org.tasks coroutine JobCancellationException x32 — parallel lane;
 (4) kandroid FAB array covariance — FIXED. No new large in-lane leaves
 in the mid-density pool — confirming the frontier moved to depth.
+
+## cont.941 — measureText audit + counter-evidence; intrinsic hypothesis refined (2026-12-10)
+
+- Text measurement WORKS in non-form areas: treedbg frames show correct
+  text widths — "KeePassDX" 104px/9chars, "Search mode" 115px,
+  "nested1.kdbx" 112px — so measure_text/paint size resolution is not
+  globally broken.
+- measureText arm audit (gfx.rs:2295): paint size falls back to 12.0
+  when PK_TSIZE pseudo missing — nonzero, small. Flag is OVELO_TEXTMEAS
+  (not TEXTMEASDBG).
+- Refined model: the form's wrap_content intrinsic width depends on the
+  inner rows' content. The visible labels ("Password"/"Key file") are
+  TIL floating hints drawn dex-side, not separate wide TextViews; the
+  RL row content is TIL(match_parent)+end-icons+switch — genuinely
+  narrow intrinsic even on AOSP. Real Android escapes the circularity
+  through the CL solver's match_constraint (0dp) spread — constraint
+  targets resolve through dex-side id lookups. Since constraint attrs
+  resolve (cont.937) yet the solver output degenerates, the remaining
+  suspect is the solver's dependency graph mechanics: either 0dp
+  children measured as literal-zero content before constraint
+  resolution (my lp 0→-1 conversion helps the EXACTLY emission but the
+  solver's internal wrap pass still sees content), or id-based target
+  resolution failing (P_VIEW_ID is set at inflation — verify the dex
+  findViewById path for constraint targets actually returns siblings).
+- Probe kptm2 in flight with correct OVELO_TEXTMEAS — next window:
+  grep text size/width pairs during form measurement; zero-width or
+  size-12-only patterns discriminate.
