@@ -9748,3 +9748,12 @@ own mach-exc setup line — no exception, no stub storm, no dex activity.
 Consistent with splash-screen delayed-navigation never firing (coroutine
 delay / handler timing family — scheduler lane). Not a boot defect in
 the classic sense: the process is alive, the navigation never happens.
+
+## cont.973 — onelist: full lifecycle completes, zero in-lane leaves remain
+
+45s-budget log-only re-probe (kicker item 2): onelist now runs
+onCreate→onPostCreate→onStart→onResume→onPostResume→window-open with
+ZERO stubs and ZERO uncaught exceptions. The remaining sparse render is
+purely compose-depth — no defect outside the parallel compose lane
+remains for this app. The earlier gson/interface-ctor fix unblocked the
+lifecycle cascade; verified the window opens in the current build.
