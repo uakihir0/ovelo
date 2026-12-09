@@ -10741,3 +10741,13 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
   drop, no corroborating evidence, watchlist.
 - tools/census_baseline.py validated on wave52 where it exactly
   re-flagged the kiba UDP regression.
+
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
+
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).

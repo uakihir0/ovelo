@@ -82,3 +82,6 @@ bisected instead of rediscovered.
 | `eu.veldsoft.hungarian.rings` | 2026-12-09 | `28ccad3c` | REGRESSION SUSPECT: best 76143 -> 5347 (assets/eu.veldsoft.hungarian.rings-wave53-28ccad3c-regressed.png) |
 | `org.secuso.privacyfriendlydicer` | 2026-12-10 | `39bf1ce2` | truth-compare coverage ratio 0.96 — dice pips correct, vertical measure collapse on faces label (assets/truth-org.secuso.privacyfriendlydicer-39bf1ce2.png) |
 | `net.nhiroki.bluesquarespeedometer` | 2026-12-10 | `39bf1ce2` | truth-compare — structure near-correct incl. GPS-absent banner; missing Digital Speedometer button (assets/truth-net.nhiroki.bluesquarespeedometer-39bf1ce2.png) |
+| `app.fedilab.mobilizon` | 2026-12-09 | `3e0d7e00` | dense 6567 colors (assets/app.fedilab.mobilizon-wave54-3e0d7e00.png) |
+| `ca.vaults.randomlydie` | 2026-12-09 | `3e0d7e00` | dense 1511 colors (assets/ca.vaults.randomlydie-wave54-3e0d7e00.png) |
+| `com.chesire.nekome` | 2026-12-09 | `3e0d7e00` | dense 1251 colors (assets/com.chesire.nekome-wave54-3e0d7e00.png) |
