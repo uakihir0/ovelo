@@ -1721,12 +1721,27 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             if this != 0 {
                 pseudo_set(vm, this, P_DB_WAL, V::I32((on != 0) as i32));
+                // Apply the journal mode for real (cont.806): the pseudo
+                // flag alone left the underlying database in delete mode
+                // while androidx transacted with WAL semantics in mind —
+                // a fidelity break implicated in the workdb corruption
+                // investigation. Failure (mid-transaction) is non-fatal:
+                // the pragma simply applies at the next quiet point on
+                // Android too, so defer silently.
+                if on != 0 {
+                    if let Ok(db) = conn_of(vm, this) {
+                        let _ = db.borrow().conn.pragma_update(None, "journal_mode", "wal");
+                    }
+                }
             }
             Some(None)
         }
         "disableWriteAheadLogging" => {
             if this != 0 {
                 pseudo_set(vm, this, P_DB_WAL, V::I32(0));
+                if let Ok(db) = conn_of(vm, this) {
+                    let _ = db.borrow().conn.pragma_update(None, "journal_mode", "delete");
+                }
             }
             Some(None)
         }
@@ -2732,6 +2747,53 @@ mod tests {
     // Lock in the invariant: the trigger must fire and the stamped row
     // must read back through rawQuery.
     #[test]
+    // enableWriteAheadLogging must apply the real journal mode (cont.806) —
+    // a pseudo-only flag leaves the database in delete mode while androidx
+    // transacts with WAL semantics in mind. Failing-first: before the fix
+    // the pragma query answered "delete".
+    #[test]
+    fn enable_write_ahead_logging_applies_the_real_journal_mode() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dir = std::env::temp_dir().join(format!("ovelo-wal-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("wal.db");
+        let path_str = path.to_str().unwrap().to_string();
+        let db = match open_or_create(&mut vm, &path_str) {
+            Ok(d) => d,
+            Err(_) => panic!("open temp db failed"),
+        };
+        let on = jstr(&mut vm, "");
+        let _ = on;
+        match sqlite_call(&mut vm, "enableWriteAheadLogging", &[db]) {
+            Ok(_) => {}
+            Err(_) => panic!("enableWriteAheadLogging failed"),
+        }
+        let q = jstr(&mut vm, "PRAGMA journal_mode");
+        let cur = match sqlite_call(&mut vm, "rawQuery", &[db, q]) {
+            Ok(Some(Some(V::Ref(ch)))) => ch,
+            _ => panic!("rawQuery returned no cursor"),
+        };
+        match cursor_call(&mut vm, "moveToNext", &[V::Ref(cur)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("no journal_mode row"),
+        }
+        let got = match cursor_call(&mut vm, "getString", &[V::Ref(cur), V::I32(0)]) {
+            Ok(Some(Some(V::Ref(sh)))) => s(&vm, sh).unwrap_or_default(),
+            _ => panic!("getString failed"),
+        };
+        assert_eq!(got, "wal", "journal_mode must be wal after enableWriteAheadLogging");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn sqlite_temp_trigger_round_trip_through_modification_log() {
         let (bytes, _ix) = build(&[C {
             ext: false,
