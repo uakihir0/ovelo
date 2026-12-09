@@ -7046,3 +7046,14 @@ Final state of the countforme-class blank pool investigation:
   measurement until cont.897; (2) onelist/opensound measure collapse;
   (3) qz left-edge overlap. All three are scheduler/measure/interpreter
   depth rather than framework semantics.
+
+## cont.899 — launcher-cache boot fix: measurement game changes
+
+macOS sample of a slow boot: half of main-thread time in
+InstallStore::apk_bytes read syscalls — startup parsed EVERY installed
+APK (2k+) to enumerate launcher activities. Cached products keyed by
+installed-record fingerprint: warm boot 30-40s -> 2s. The "boot stall"
+confound is gone; probes now converge in seconds. Post-fix verification:
+demomusix/onelist/opensound confirmed genuinely sparse (measure-collapse,
+parallel lane) while meshcore unlocked at 3046 colors with a dense
+settings/dashboard UI.
