@@ -5654,6 +5654,19 @@ all formerly blank, now rendering rich functional UIs (screenshots banked).
 System apps (launchers, tiles, captive-portal helpers) legitimately produce
 no window and should be excluded from blank statistics.
 
+## cont.881 — readLine structural fix: assemble, don't delegate the name
+
+monocles EasyList stall root cause: BufferedReader.readLine DELEGATED the
+method name to its inner reader — but InputStreamReader has no readLine in
+real Java, so the delegation returned null (instant EOF) and every
+line-oriented parse silently produced nothing. Real BufferedReader
+semantics: assemble the line itself by repeated single-char reads. Now
+implemented through the ordinary read-delegation machinery. Canaries
+unaffected. monocles' remaining blank is a further leaf (the download
+thread itself). Affects every line-oriented text parse in the catalog:
+.properties files, CSV/data files, protocol handlers, license readers.
+||||||| f8a187bc
+
 ## cont.886 — white band RESOLVED (state as of kp831); remaining toolbar-edge gray slab + status strip
 
 INVERSION of cont.885's framing: kp831 (NO ALPHA1) shows the SAME

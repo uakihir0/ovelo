@@ -21,7 +21,7 @@ mkdir -p "$RECDIR"
 before=$(ls "$RECDIR"/*.m4a 2>/dev/null | wc -l | tr -d ' ')
 # mic at logical (183,528); confirm at (294,527) — 30s session so the
 # finalize writes a long-enough file to be unambiguous.
-printf "15000 tap 183 528\n30000 tap 294 527\n10000 waitidle 1500\n" > /tmp/vr-verify-script.txt
+printf "15000 waitidle 2000\n500 tap 183 528\n30000 tap 294 527\n10000 waitidle 1500\n" > /tmp/vr-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/vr-verify-script.txt ./target/debug/ovelo run org.fossify.voicerecorder > /tmp/vr-verify.log 2>&1 &)
 sleep 75
 pkill -f "ovelo run" 2>/dev/null || true
