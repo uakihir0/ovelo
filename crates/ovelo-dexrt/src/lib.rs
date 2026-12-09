@@ -10315,6 +10315,66 @@ impl Vm {
                     }
                 }
             }
+            // Host fast path for `kotlin/time/Clock$System.now()` — the
+            // head of the per-log-event timestamp chain (cont.838 census:
+            // ~12 nested frames × 74k events ≈ 900k frames per boot, all
+            // to compute one instant). Both packed-switch branches of the
+            // jdk8 clock delegate reduce to the same arithmetic on the
+            // same millis clock — seconds = millis floorDiv 1000, nanos =
+            // millis floorMod 1000 × 1e6 — so a direct host computation
+            // is bit-exact for either branch. The kotlin Instant
+            // constructor only range-checks (millis epochs are always in
+            // range) and iputs the two fields, so allocating the instance
+            // with both fields pre-set is exact. Missing class/fields
+            // fall through to the dex body unchanged.
+            {
+                static KTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_ktn = {
+                        thread_local! {
+                            static KTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        KTC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "now"
+                                        && s.0 == "Lkotlin/time/Clock$System;"
+                                        && s.2 == "()Lkotlin/time/Instant;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_ktn {
+                        let built = (|| {
+                            let tci = self.type_index_of("Lkotlin/time/Instant;")?;
+                            let fsec = self.find_field_by_name(tci, "epochSeconds", false, None)?;
+                            let fnan = self
+                                .find_field_by_name(tci, "nanosecondsOfSecond", false, None)?;
+                            let millis = crate::jdk::now_ms();
+                            let secs = millis.div_euclid(1000);
+                            let nanos = (millis.rem_euclid(1000) * 1_000_000) as i32;
+                            let mut fields = HashMap::new();
+                            fields.insert(fsec, V::I64(secs));
+                            fields.insert(fnan, V::I32(nanos));
+                            let h = self.heap.alloc(Obj::Instance {
+                                class_idx: self.canon(tci),
+                                fields,
+                            });
+                            Some(V::Ref(h))
+                        })();
+                        if let Some(r) = built {
+                            return Ok(void_resolved(Some(r)));
+                        }
+                    }
+                }
+            }
             // OVELO_LOGDBG: dump the thunderbird log-event content stream
             // (tag + message + level) as events enter AndroidConsoleLogSink
             // .log — 74k events per boot in the census, and whether that
@@ -17525,6 +17585,76 @@ fn stateflow_getvalue_fast_path_unboxes_sentinel() {
         .flatten()
         .expect("invoke getValue sentinel");
     assert_eq!(r2, V::Ref(0), "sentinel must unbox to null");
+}
+
+// The Clock$System.now fast path must produce a kotlin Instant whose
+// epochSeconds/nanosecondsOfSecond fields match the host millis clock
+// arithmetic exactly (floorDiv/floorMod semantics).
+#[test]
+fn kotlin_clock_now_fast_path_fields_match_millis() {
+    let clock = C {
+        ext: false,
+        class: "Lkotlin/time/Clock$System;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "now",
+            lits: &[],
+            ret: "Lkotlin/time/Instant;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let inst = C {
+        ext: false,
+        class: "Lkotlin/time/Instant;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "epochSeconds"), ("I", "nanosecondsOfSecond")],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[clock, inst]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/time/Clock$System;", "now").into();
+    let before = crate::jdk::now_ms();
+    let r = vm
+        .invoke(midx, vec![], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke now");
+    let after = crate::jdk::now_ms();
+    let V::Ref(h) = r else { panic!("instant must be a ref") };
+    let tci = vm.type_index_of("Lkotlin/time/Instant;").expect("instant type");
+    let fsec = vm
+        .find_field_by_name(tci, "epochSeconds", false, None)
+        .expect("epochSeconds");
+    let fnan = vm
+        .find_field_by_name(tci, "nanosecondsOfSecond", false, None)
+        .expect("nanosecondsOfSecond");
+    let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) else {
+        panic!("instant must be a dex instance")
+    };
+    let secs = crate::jdk::i64v(*fields.get(&fsec).expect("secs field"));
+    let nanos = crate::jdk::i32v(*fields.get(&fnan).expect("nanos field"));
+    // The captured millis must lie inside the measurement window.
+    let ms = secs * 1000 + (nanos as i64) / 1_000_000;
+    assert!(
+        ms >= before - 1 && ms <= after + 1,
+        "instant millis {ms} must be within [{before}, {after}]"
+    );
+    assert!(
+        (0..1_000_000_000).contains(&nanos),
+        "nanos must be a positive sub-second fraction"
+    );
+    assert_eq!(secs, ms.div_euclid(1000), "floorDiv semantics");
 }
 
 #[test]
