@@ -9138,3 +9138,18 @@ interactive half. Next probe: does an AlertDialog's positive button
 receive click events and fire its listener? Verify with any dialog-first
 app; the listener dispatch chain is view.rs click → P_DIALOG_POS_LISTENER.
 =======
+
+## cont.952 census wave42 (24 random, 15s budget, git a345fd02) + visual fidelity notes
+n=24 rich=9(37.5%) mid=7 sparse=7 zero=1 — longer budget confirms wave41's
+zeros were timing artifacts; density distribution stable across waves.
+Single zero: eu.quelltext.mundraub — NOT a rendering failure but the
+first-run dialog gate (cont.951).
+VISUAL FIDELITY review of rich captures (user directive — function is
+not enough): materialteatimer (24k colors!) renders green appbar, timer
+text, real tea photo — BUT (a) the title DUPLICATES (appbar plus an
+in-content row), (b) the tea image appears THREE times (center large,
+bottom-right small thumbnail at FAB position, partially at bottom edge)
+suggesting adapter/list row materialization replicating content or image
+resource reuse confusion. Rich color counts do NOT equal correct rendering
+— duplication defects hide inside dense captures. Census evidence must
+evolve toward structural correctness checks, not just pixel diversity.
