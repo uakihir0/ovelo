@@ -10358,3 +10358,46 @@ human review remains the discriminator.
   4. Probe: rows should collapse to single-line ellipsized text —
       before/after evidence + regression test.
 - 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.

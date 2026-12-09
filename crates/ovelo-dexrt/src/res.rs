@@ -2997,3 +2997,31 @@ mod checkbox_alpha_probe {
         }
     }
 }
+
+#[cfg(test)]
+mod row_layout_probe {
+    /// Dump the file-row layout XML attrs for the URI/path TextView —
+    /// decisive evidence for whether singleLine/ellipsize/maxLines are
+    /// even declared, versus lost in the resolution chain.
+    #[test]
+    fn dump_file_item_layout_attrs() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        // scan layouts for ones referencing checkbox + uri-ish text
+        for id in 0x7f0c0000u32..0x7f0d0000u32 {
+            let Some(els) = res.document(id) else { continue };
+            let name = res.entry_name(id).unwrap_or("?".into());
+            if !(name.contains("file") || name.contains("item") || name.contains("database")) { continue; }
+            let has_checkbox = els.iter().any(|e| e.name.contains("CheckBox"));
+            if !has_checkbox { continue; }
+            eprintln!("layout {id:#x} {name}");
+            for e in els.iter() {
+                let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("  d{} {} [{}]", e.depth, e.name, attrs.join(" "));
+            }
+        }
+    }
+}
