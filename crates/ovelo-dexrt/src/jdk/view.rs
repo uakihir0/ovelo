@@ -2705,11 +2705,15 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
     // the OTP type changes.
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("TextInputLayout") {
-        if let Some(v) = vm.get_object_field(
+        let fv = vm.get_object_field(
             h,
             "Lcom/google/android/material/textfield/TextInputLayout;",
             "hint",
-        ) {
+        );
+        if crate::dbg_flag("OVELO_FMTDBG") {
+            eprintln!("[fmt] til-hint h{h} field-present={}", fv.is_some());
+        }
+        if let Some(v) = fv {
             return resolve(v);
         }
     }

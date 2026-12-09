@@ -4645,3 +4645,20 @@ NEXT concrete steps:
    to come from stroke — unlikely — but verify the ref anyway.
 3. Instrument the actual runtime draw of the button background with
    DRAWDBG — one probe showing what color/what drawable paints.
+
+cont.862 — eurofranc %1$s chain fully diagnosed (devin/1796783796-apk-next4):
+end-to-end instrumentation (OVELO_FMTDBG, committed — flag-gated eprintln
+in Context.getString, format_resource_string, and the TextInputLayout
+hint read) proves the formatting pipeline is CORRECT: the app calls
+getString(R.string.sumToConvert, currency) with a real vararg array and
+receives the correctly substituted "Amount to convert (dollars)"
+(dollars not euros because the locale default currency differs — correct
+behavior). The raw %1$s visible on screen is therefore NOT a formatting
+bug: the layout XML sets hint=@string/sumToConvert directly, inflation
+renders the raw format string, and the runtime correction happens in
+onConverterChange → dex-side TextInputLayout.setHint. The remaining leaf
+is hint-propagation/rendering of the material floating label (the update
+never reaches the visible label — zero til-hint read hits suggest the
+render path never consults the parent TextInputLayout for these views).
+Formatting as a defect class is CLOSED — positional substitution,
+vararg unwrapping and plural/select machinery all validated end-to-end.

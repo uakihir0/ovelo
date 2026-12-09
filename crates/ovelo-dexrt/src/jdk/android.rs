@@ -13741,6 +13741,9 @@ fn context_call(
             // Resources object: package contexts must read the target
             // package's string table, which the Resources dispatch
             // already handles (including format args).
+            if crate::dbg_flag("OVELO_FMTDBG") {
+                eprintln!("[fmt] ctx.getString nargs={}", args.len());
+            }
             let cx = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
