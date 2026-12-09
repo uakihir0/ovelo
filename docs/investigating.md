@@ -3343,3 +3343,27 @@ RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
 near-white) reproduces the exact ground-truth pastels. Fix committed in
 view.rs tint blend; framework widget styles seeded in res.rs.
+## cont.830 — M3-in-views button styling chain (kochi leaf, evidence complete)
+Kochi Transit Go (Theme.Material3.DayNight lineage, classic views NOT compose):
+gray square buttons vs truth's rounded tonal pill buttons. Full resource-table
+evidence (themecrawl on theme 0x7f11023f):
+- theme parent chain COMPLETE end-to-end: Theme.KochiTransit →
+  Material3.DayNight/Light → Base.V14.Material3.Light (220 items!) →
+  MaterialComponents chain (47+59 items) → AppCompat (122 items) → framework
+  Theme.Material.Light.NoActionBar (0x1030241, seeded). No chain breakage.
+- framework buttonStyle (0x01010048) resolves ONLY at the framework seed level
+  — appcompat/material layers don't override it in the table.
+- Mass app-attr misses (0x7f03044f etc, hundreds of hits) are attrs never
+  defined in ANY theme ancestor — speculative library lookups, mostly benign.
+Root cause of visual delta is NOT resource data — it is the styling pipeline:
+1. view creation looks up framework `buttonStyle` only; M3 buttons need
+   `materialButtonStyle` (app-namespace attr, per-APK id — must resolve BY NAME
+   since 0x7f03xxxx ids vary per apk)
+2. Widget.Material3.Button carries backgroundTint=colorPrimary (per M3 spec:
+   filled button container=colorPrimary) rather than a flat-color background
+   drawable — color extraction from the style chain misses it
+3. M3 shape: buttons are full-round (pill, cornerFamily rounded 50%) via
+   shapeAppearance — corner radius never reaches the Button renderer
+Fix scope: name-based library-attr lookup + backgroundTint in style resolution
++ shapeAppearance corner radius wiring. Truth values in material-components-android
+source (mtrl_btn styles). Affects every MaterialComponents classic-view app.
