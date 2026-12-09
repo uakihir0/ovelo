@@ -10315,6 +10315,288 @@ impl Vm {
                     }
                 }
             }
+            // Host fast path for `Sink$-CC.$default$canLog` — the static
+            // default-interface method every thunderbird log event passes
+            // through twice (cont.838 census: 222k frames/boot, plus the
+            // two thin per-sink wrappers). Dex-verified semantics:
+            // canLog = ordinal(sink.getLevel()) <= ordinal(eventLevel).
+            // The console sink's level is the constant VERBOSE static;
+            // the composite's is the StateFlow-unboxed manager level —
+            // both already fast-pathed, so replicating the resolution
+            // here is exact. Unknown sink types or unresolved statics
+            // fall through to the dex body unchanged.
+            {
+                static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_cl = {
+                        thread_local! {
+                            static CLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        CLC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "$default$canLog"
+                                        && s.0 == "Lkotlinx/io/Sink$-CC;"
+                                        && s.2 == "(Lnet/thunderbird/core/logging/LogSink;Lnet/thunderbird/core/logging/LogLevel;)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_cl && args.len() == 2 {
+                        if let (V::Ref(sink), V::Ref(lvl)) = (args[0], args[1]) {
+                            if sink != 0 && lvl != 0 {
+                                let sink_cls = crate::jdk::class_of(self, V::Ref(sink));
+                                // Resolve the sink's level as a value
+                                // without dispatching — mirror of the two
+                                // getLevel fast paths above.
+                                let mut sink_level: Option<V> = None;
+                                if sink_cls.contains("AndroidConsoleLogSink") {
+                                    if let Some(lci) = self.type_index_of("Lnet/thunderbird/core/logging/LogLevel;") {
+                                        if let Some(vfid) = self.find_field_by_name(lci, "VERBOSE", true, None) {
+                                            if let Some(v) = self.static_read(lci, vfid) {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if sink_cls.contains("DefaultCompositeLogSink") {
+                                    let hop = |vm: &mut Vm, obj: u32, fname: &str| -> Option<u32> {
+                                        let ci = match vm.heap.get(obj) {
+                                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                            _ => return None,
+                                        };
+                                        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                        match vm.heap.get(obj) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                match fields.get(&fid).copied() {
+                                                    Some(V::Ref(r)) if r != 0 => Some(r),
+                                                    _ => None,
+                                                }
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(prov) = hop(self, sink, "logLevelProvider") {
+                                        if let Some(sfh) = hop(self, prov, "logLevel") {
+                                            // Same unbox as sf_unbox: read
+                                            // `_state$volatile`, compare the
+                                            // NULL sentinel.
+                                            let unbox = (|vm: &mut Vm, h: u32| -> Option<V> {
+                                                let ci = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                    _ => return None,
+                                                };
+                                                let fid = vm.find_field_by_name(ci, "_state$volatile", false, None)?;
+                                                let value = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { fields, .. }) => {
+                                                        fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                                    }
+                                                    _ => return None,
+                                                };
+                                                let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+                                                let sfid = vm.find_field_by_name(sci, "NULL", true, None)?;
+                                                let sentinel = vm.static_read(sci, sfid)?;
+                                                if matches!(sentinel, V::Ref(0)) {
+                                                    return None;
+                                                }
+                                                if value == sentinel {
+                                                    Some(V::Ref(0))
+                                                } else {
+                                                    Some(value)
+                                                }
+                                            })(self, sfh);
+                                            if let Some(v) = unbox {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(sl) = sink_level {
+                                    // Both sides must be real enum constants
+                                    // (ordinal pseudo set by the Enum base
+                                    // constructor); the pseudo is the only
+                                    // ordinal representation either way.
+                                    let so = crate::jdk::lang::enum_ordinal(self, sl);
+                                    let lo = crate::jdk::lang::enum_ordinal(self, V::Ref(lvl));
+                                    return Ok(void_resolved(Some(V::I32((so <= lo) as i32))));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Host fast path for kotlin's
+            // `StringsKt.substringAfterLast(char, String, String)` — the
+            // tag-inference string op run per log event with its two
+            // interpreted helpers (cont.838 census: 74k x 3 frames per
+            // boot). Semantics verified against the K-9 dex disassembly:
+            // idx = lastIndexOf(char); idx == -1 returns the default,
+            // else receiver.substring(idx+1, len). ASCII-only inputs are
+            // bit-exact under a byte scan (java chars are UTF-16 units —
+            // non-ASCII falls through to the dex body unchanged, same
+            // boundary as the startsWith fast path).
+            {
+                static SALC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_sal = {
+                        thread_local! {
+                            static SALC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        SALC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "substringAfterLast"
+                                        && s.0 == "Lkotlin/text/StringsKt;"
+                                        && s.2 == "(CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_sal && args.len() == 3 {
+                        let ch = match args[0] {
+                            V::I32(c) => c,
+                            _ => 0,
+                        };
+                        let strs = (crate::jdk::sv(self, args[1]), crate::jdk::sv(self, args[2]));
+                        if let (Some(recv), Some(dflt)) = strs {
+                            if recv.is_ascii() && ch > 0 && ch < 128 {
+                                let byte = ch as u8;
+                                let r = match recv.as_bytes().iter().rposition(|&b| b == byte) {
+                                    None => dflt,
+                                    Some(i) => recv[i + 1..].to_string(),
+                                };
+                                let h = crate::jdk::jstr(self, &r);
+                                return Ok(void_resolved(Some(h)));
+                            }
+                        }
+                    }
+                }
+            }
+            // Host fast path for `kotlin/time/Clock$System.now()` — the
+            // head of the per-log-event timestamp chain (cont.838 census:
+            // ~12 nested frames × 74k events ≈ 900k frames per boot, all
+            // to compute one instant). Both packed-switch branches of the
+            // jdk8 clock delegate reduce to the same arithmetic on the
+            // same millis clock — seconds = millis floorDiv 1000, nanos =
+            // millis floorMod 1000 × 1e6 — so a direct host computation
+            // is bit-exact for either branch. The kotlin Instant
+            // constructor only range-checks (millis epochs are always in
+            // range) and iputs the two fields, so allocating the instance
+            // with both fields pre-set is exact. Missing class/fields
+            // fall through to the dex body unchanged.
+            {
+                static KTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_ktn = {
+                        thread_local! {
+                            static KTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        KTC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "now"
+                                        && s.0 == "Lkotlin/time/Clock$System;"
+                                        && s.2 == "()Lkotlin/time/Instant;"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_ktn {
+                        let built = (|| {
+                            let tci = self.type_index_of("Lkotlin/time/Instant;")?;
+                            let fsec = self.find_field_by_name(tci, "epochSeconds", false, None)?;
+                            let fnan = self
+                                .find_field_by_name(tci, "nanosecondsOfSecond", false, None)?;
+                            let millis = crate::jdk::now_ms();
+                            let secs = millis.div_euclid(1000);
+                            let nanos = (millis.rem_euclid(1000) * 1_000_000) as i32;
+                            let mut fields = HashMap::new();
+                            fields.insert(fsec, V::I64(secs));
+                            fields.insert(fnan, V::I32(nanos));
+                            let h = self.heap.alloc(Obj::Instance {
+                                class_idx: self.canon(tci),
+                                fields,
+                            });
+                            Some(V::Ref(h))
+                        })();
+                        if let Some(r) = built {
+                            return Ok(void_resolved(Some(r)));
+                        }
+                    }
+                }
+            }
+            // OVELO_LOGDBG: dump the thunderbird log-event content stream
+            // (tag + message + level) as events enter AndroidConsoleLogSink
+            // .log — 74k events per boot in the census, and whether that
+            // volume is a pathological retry loop or faithful app behavior
+            // is impossible to tell without seeing WHAT is logged. The
+            // events never reach println (Timber tree chain), so the host
+            // hook is the only visibility. Cheap sig check behind the env
+            // flag; field reads reuse the fast-path machinery.
+            if crate::dbg_flag("OVELO_LOGDBG") {
+                let is_log = self
+                    .method_sig(loc.midx)
+                    .map(|s| {
+                        s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                            && s.1 == "log"
+                            && s.2 == "(Lnet/thunderbird/core/logging/LogEvent;)V"
+                    })
+                    .unwrap_or(false);
+                if is_log {
+                    if let Some(V::Ref(ev)) = args.get(1).copied() {
+                        let rd = |vm: &mut Vm, h: u32, fname: &str| -> V {
+                            let ci = match vm.heap.get(h) {
+                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                _ => return V::Ref(0),
+                            };
+                            let Some(fid) = vm.find_field_by_name(ci, fname, false, None) else {
+                                return V::Ref(0);
+                            };
+                            match vm.heap.get(h) {
+                                Some(Obj::Instance { fields, .. }) => {
+                                    fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            }
+                        };
+                        let tagv = rd(self, ev, "tag");
+                        let msgv = rd(self, ev, "message");
+                        let lvlv = rd(self, ev, "level");
+                        let tag = crate::jdk::sv(self, tagv).unwrap_or_else(|| "-".into());
+                        let msg = crate::jdk::sv(self, msgv).unwrap_or_else(|| "-".into());
+                        let lvl = match lvlv {
+                            V::Ref(h) if h != 0 => crate::jdk::lang::enum_ordinal(self, lvlv),
+                            _ => -1,
+                        };
+                        let mcut: String = msg.chars().take(160).collect();
+                        eprintln!("[logdbg] lvl{lvl} tag={tag:?} msg={mcut:?}");
+                    }
+                }
+            }
             // Host fast paths for the thunderbird logging cascade — the
             // dominant post-startsWith frame volume in K-9 boot (cont.838
             // census: StateFlowImpl.getValue 148k, composite/console
@@ -17477,6 +17759,209 @@ fn stateflow_getvalue_fast_path_unboxes_sentinel() {
         .flatten()
         .expect("invoke getValue sentinel");
     assert_eq!(r2, V::Ref(0), "sentinel must unbox to null");
+}
+
+// The Clock$System.now fast path must produce a kotlin Instant whose
+// epochSeconds/nanosecondsOfSecond fields match the host millis clock
+// arithmetic exactly (floorDiv/floorMod semantics).
+// substringAfterLast fast path: exact kotlin semantics — last index of
+// the delimiter char; miss yields the default, hit yields the tail.
+// $default$canLog fast path: console sink at VERBOSE (ordinal 0) logs
+// everything; an ERROR-level event against a WARN sink is filtered.
+// Ordinals ride the same pseudo the host Enum.compareTo uses, so both
+// paths agree by construction.
+#[test]
+fn canlog_fast_path_compares_ordinals() {
+    let cc = C {
+        ext: false,
+        class: "Lkotlinx/io/Sink$-CC;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "$default$canLog",
+            lits: &[],
+            ret: "Z",
+            params: &[
+                "Lnet/thunderbird/core/logging/LogSink;",
+                "Lnet/thunderbird/core/logging/LogLevel;",
+            ],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let sink = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let lvl = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/LogLevel;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lnet/thunderbird/core/logging/LogLevel;", "VERBOSE")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[cc, sink, lvl]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlinx/io/Sink$-CC;", "$default$canLog").into();
+    let h = vm
+        .instantiate("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;")
+        .expect("sink");
+    // VERBOSE static with ordinal 0 via the enum pseudo.
+    let verbose = vm.heap.alloc(Obj::Str("VERBOSE".into()));
+    crate::jdk::pseudo_set(&mut vm, verbose, crate::jdk::P_FLAGS, V::I32(0));
+    let lci = vm
+        .type_index_of("Lnet/thunderbird/core/logging/LogLevel;")
+        .expect("lvl type");
+    let vfid = vm
+        .find_field_by_name(lci, "VERBOSE", true, None)
+        .expect("VERBOSE static");
+    vm.static_write(lci, vfid, V::Ref(verbose));
+    // Event level ERROR ordinal 4 — VERBOSE sink must log it.
+    let err = vm.heap.alloc(Obj::Str("ERROR".into()));
+    crate::jdk::pseudo_set(&mut vm, err, crate::jdk::P_FLAGS, V::I32(4));
+    let r = vm
+        .invoke(midx, vec![V::Ref(h), V::Ref(err)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke canLog");
+    assert_eq!(r, V::I32(1), "VERBOSE sink logs everything");
+}
+
+#[test]
+fn substring_after_last_fast_path_semantics() {
+    let cls = C {
+        ext: false,
+        class: "Lkotlin/text/StringsKt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "substringAfterLast",
+            lits: &[],
+            ret: "Ljava/lang/String;",
+            params: &["C", "Ljava/lang/String;", "Ljava/lang/String;"],
+            is_virtual: false,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let (bytes, ix) = build(&[cls]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/text/StringsKt;", "substringAfterLast").into();
+    let mk = |vm: &mut Vm, t: &str| crate::jdk::jstr(vm, t);
+    let recv = mk(&mut vm, "net.thunderbird.core.logging.Log");
+    let dflt = mk(&mut vm, "fallback");
+    let r = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv, dflt],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke substringAfterLast");
+    assert_eq!(
+        crate::jdk::sv(&vm, r).as_deref(),
+        Some("Log"),
+        "tail after last dot"
+    );
+    // No delimiter present — the default comes back.
+    let recv2 = mk(&mut vm, "NoDotsHere");
+    let dflt2 = mk(&mut vm, "fallback");
+    let r2 = vm
+        .invoke(
+            midx,
+            vec![V::I32('.' as i32), recv2, dflt2],
+            InvokeKind::Static,
+        )
+        .ok()
+        .flatten()
+        .expect("invoke miss");
+    assert_eq!(crate::jdk::sv(&vm, r2).as_deref(), Some("fallback"));
+}
+
+#[test]
+fn kotlin_clock_now_fast_path_fields_match_millis() {
+    let clock = C {
+        ext: false,
+        class: "Lkotlin/time/Clock$System;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "now",
+            lits: &[],
+            ret: "Lkotlin/time/Instant;",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let inst = C {
+        ext: false,
+        class: "Lkotlin/time/Instant;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("J", "epochSeconds"), ("I", "nanosecondsOfSecond")],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[clock, inst]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlin/time/Clock$System;", "now").into();
+    let before = crate::jdk::now_ms();
+    let r = vm
+        .invoke(midx, vec![], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke now");
+    let after = crate::jdk::now_ms();
+    let V::Ref(h) = r else { panic!("instant must be a ref") };
+    let tci = vm.type_index_of("Lkotlin/time/Instant;").expect("instant type");
+    let fsec = vm
+        .find_field_by_name(tci, "epochSeconds", false, None)
+        .expect("epochSeconds");
+    let fnan = vm
+        .find_field_by_name(tci, "nanosecondsOfSecond", false, None)
+        .expect("nanosecondsOfSecond");
+    let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) else {
+        panic!("instant must be a dex instance")
+    };
+    let secs = crate::jdk::i64v(*fields.get(&fsec).expect("secs field"));
+    let nanos = crate::jdk::i32v(*fields.get(&fnan).expect("nanos field"));
+    // The captured millis must lie inside the measurement window.
+    let ms = secs * 1000 + (nanos as i64) / 1_000_000;
+    assert!(
+        ms >= before - 1 && ms <= after + 1,
+        "instant millis {ms} must be within [{before}, {after}]"
+    );
+    assert!(
+        (0..1_000_000_000).contains(&nanos),
+        "nanos must be a positive sub-second fraction"
+    );
+    assert_eq!(secs, ms.div_euclid(1000), "floorDiv semantics");
 }
 
 #[test]

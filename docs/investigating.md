@@ -5377,3 +5377,74 @@ Post-fix daap throws zero ClassCastExceptions through onResume+getView; its
 remaining blank is consistent with the correct empty-state of a fresh install
 (no servers configured) — needs an interaction probe to confirm. SimpleAdapter
 is ubiquitous in legacy-list apps, so expect broad effect.
+||||||| ca1be7ab
+
+## cont.877 — mining placement iteration: capture is &Vm (immutable), correct leaf is the view-draw dispatch
+
+- fillmine count=0 at setBackground: inflation-time backgrounds never
+  route through the setter — hook placement wrong (kept as correct
+  coverage for explicit setBackground users).
+- Capture-walk mining impossible: the capture chain is &Vm immutable —
+  dex invocation needs &mut. Reverted.
+- KEY REFRAME: the treedbg bg=Some(-1706268) line reads the raw pseudo,
+  NOT the capture — do not conflate. The capture chain resolves via
+  the bgres/attr arms for the AppBar but the green still never paints.
+- CORRECT LEAF (next window, implement first): in the per-view draw
+  dispatch (the same &mut context that invokes dex draw methods —
+  view.rs near the drawChild/draw machinery, or the frame-walk in
+  guest composition where views are enumerated with &mut Vm), walk
+  each drawn view's P_BACKGROUND_DRAWABLE and mine_dex_fill_color()
+  BEFORE the immutable capture runs. Precise hook candidate: the
+  onDraw dispatch arm at view.rs:9607 or the per-frame view iteration
+  in ovelo-framework guest.rs where &mut Vm is available.
+- All hooks so far (setTint/setTintList/setFillColor/mining machinery)
+  are correct, tested (522 green) and pushed — inert for this family
+  only because the color never transits them.
+
+## cont.878 — fillmine still 0 at onDraw hook: need in-hook diagnostics
+
+kp825: fillmine count=0 even in the onDraw dispatch (which provably
+runs 1903x/frame). Three mutually exclusive causes — discriminating
+needs ONE probe with entry-logging in the hook itself:
+(a) the drawn views have NO P_BACKGROUND_DRAWABLE pseudo — the
+    inflation-time background never gets attached as a drawable object
+    at all (it only exists as the bgres/attr int chain) — then mining
+    is the wrong fix entirely and the leaf is the attr-resolution
+    chain feeding the capture;
+(b) the pseudo exists but heap.class_of(dh) returns None — dex objects
+    may not register class_of in the heap the way the helper assumes;
+(c) the getter lookup fails — KeePassDX appbar backgrounds may be
+    GradientDrawable/ColorDrawable, not MaterialShapeDrawable, and
+    carry no getFillColor.
+NEXT WINDOW FIRST ACTION: add eprintln at each early-return branch of
+mine_dex_fill_color + at the onDraw hook entry (bg present/absent),
+one probe, decide (a)/(b)/(c). If (a): pivot to the bgres/attr chain —
+the AppBar layout XML carries the green as a color attr/ref and the
+capture already has arms for it — check why those arms resolve None
+(style_attr_color chain for the Material3 theme attrs).
+
+## cont.879 — discriminator result: branch (a) dominant — only 3 hook fires, getter never resolves
+
+kp826: fillmine-hook fires only 3 times across the ENTIRE tree, all for
+the same view/drawable pair (h16819565/bdh16819549, ci=91), and the
+getter lookup never resolves (no fillmine output). Conclusions:
+1. Almost no views carry P_BACKGROUND_DRAWABLE — inflated backgrounds
+   exist only in the bgres/attr int chain. Mining is a marginal fix;
+   the dominant leaf is the ATTR RESOLUTION chain.
+2. The one dex drawable present (ci=91) has neither getFillColor nor
+   getColor — likely an appcompat/material wrapper class.
+3. KEY CONFLATION CORRECTED: the treedbg `bg=` int reads the pseudo,
+   not the composite capture — the capture may resolve green while
+   nothing paints it, OR the capture arms return None.
+
+NEXT WINDOW — PIVOT to the attr chain with evidence already in hand:
+- The capture walk (view.rs ~3004) has arms: P_DRAW_COLOR of bg
+  drawable, P_BGRES color_v, attr background color_v, backgroundTint
+  color_v, style attrs. For the AppBar (light green expected): probe
+  with OVELO_BGWRITE + bgdbg on — log every arm's verdict for the
+  AppBar/CTL handles — find which arm SHOULD fire and why it doesn't.
+- bgdbg flag exists in the capture fn — enable via env and capture the
+  h-ranged output; one probe decides the exact broken link.
+- If the green resolves in capture but doesn't paint: the composite
+  fill itself is missing for nobmp-drawable-backed views — check the
+  composite painting arm for bg colors in ovelo-framework guest.rs.

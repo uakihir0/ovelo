@@ -3005,7 +3005,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::Ref(dh)) if dh != 0 => match pseudo_get(vm, dh, P_DRAW_COLOR) {
                     Some(V::I32(c)) => Some(c),
                     Some(v) => color_v(vm, v),
-                    None => None,
+                    None => None
                 },
                 _ => None,
             };
@@ -9605,6 +9605,19 @@ pub(crate) fn call(
             Some(None)
         }
         "onDraw" => {
+            // Dex-class backgrounds (MaterialShapeDrawable) carry the fill
+            // purely in dex state and never transit a hooked setter — mine
+            // it into P_DRAW_COLOR in this &mut per-frame context so the
+            // immutable capture pass below can paint the view background
+            // instead of letting the white window base show through.
+            if let Some(V::Ref(bdh)) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
+                if bdh != 0 && pseudo_get(vm, bdh, P_DRAW_COLOR).is_none() {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[fillmine-hook] h{this} bdh{bdh} class={:?}", vm.heap.class_of(bdh));
+                    }
+                    mine_dex_fill_color(vm, bdh);
+                }
+            }
             if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
                 if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
                     if sw != 0 && sh != 0 {
@@ -30052,8 +30065,16 @@ pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     }
     let ci = match vm.heap.class_of(dh) {
         Some(ci) => ci,
-        None => return,
+        None => {
+            if crate::dbg_flag("OVELO_OPSDBG") {
+                eprintln!("[fillmine-noclass] h{dh}");
+            }
+            return;
+        }
     };
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        eprintln!("[fillmine-try] h{dh} ci={ci}");
+    }
     for name in ["getFillColor", "getColor"] {
         if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
             if let Ok(Some(V::Ref(csl))) = vm.invoke_pub(

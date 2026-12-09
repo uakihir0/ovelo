@@ -20480,3 +20480,34 @@ Also this segment: run-all-gates.sh gained a stale-binary guard
 silently test a stale binary; the suite now builds once up front),
 and selhandle-verify is wired into the suite after longpress with
 its navigation updated to the repeated-tap preamble.
+
+## cont.839 — thunderbird logging cascade fast paths + content tracer
+
+Post-startsWith census analysis with exact semantics recovered from the
+classes.dex disassembly (androguard — first use of a real dex analyzer
+in this project, replacing guesswork with ground truth):
+
+1. `StateFlowImpl.getValue` — atomicfu `_state$volatile` field read plus
+   CombineKt.NULL sentinel unbox (148k frames/boot).
+2. `AndroidConsoleLogSink.getLevel` — constant `return VERBOSE` (74k).
+3. `DefaultCompositeLogSink.getLevel` — provider chain into the same
+   StateFlow unbox (148k).
+4. `kotlin/time/Clock$System.now` — head of the per-event timestamp
+   chain: ~12 nested interpreted frames per log event (~900k frames per
+   boot) reducing to floorDiv/floorMod arithmetic on the host millis
+   clock, identical in both packed-switch branches. The Instant
+   constructor only range-checks and iputs, so allocating with both
+   fields pre-set is bit-exact.
+
+Each carries a unit test pinning the exact semantics (sentinel unbox,
+constant level, field arithmetic). Structure copied from the tabAt
+pattern: sig-match cached per method index in thread_local, fallthrough
+to the dex body on any unexpected shape.
+
+Also: OVELO_LOGDBG content tracer — dumps tag/message/level as events
+enter AndroidConsoleLogSink.log. The 74k-events-per-boot volume never
+reaches println through the Timber chain, so whether it is a
+pathological retry loop or faithful app behavior has been invisible;
+the next boot probe answers that and decides whether the cascade
+should exist at all (algorithmic root fix) rather than merely cost
+less (fast paths).
