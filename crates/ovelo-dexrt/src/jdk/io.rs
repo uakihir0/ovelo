@@ -3934,6 +3934,94 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             // config files wholesale through these rather than streaming.
             // readAllBytes mirrors newInputStream's backing read but hands
             // the bytes to the guest directly as [B.
+            "write" => {
+                // write(Path, byte[]) / write(Path, Iterable<CharSequence>)
+                // — the common cache/persistence entry point for nio apps.
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let payload: Vec<u8> = match args.get(1).copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.iter().map(|v| i64v(*v) as u8).collect()
+                        }
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => {
+                            // Iterable<CharSequence> lines form — UTF-8,
+                            // newline-terminated, per Files.write contract.
+                            let mut out = String::new();
+                            for it in items.clone() {
+                                out.push_str(&sv(vm, it).unwrap_or_default());
+                                out.push('\n');
+                            }
+                            out.into_bytes()
+                        }
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                if std::fs::write(&hp, &payload).is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "write failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "readString" => {
+                let text = path_at(0)
+                    .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                Some(jstr(vm, &text))
+            }
+            "writeString" => {
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                if std::fs::write(&hp, text.as_bytes()).is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "write failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "createFile" => {
+                let Some(guest) = path_at(0) else {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
+                };
+                let hp = fspath(vm, &guest);
+                if hp.exists() {
+                    return Err(
+                        vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &guest)
+                    );
+                }
+                if let Some(parent) = hp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if std::fs::write(&hp, b"").is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "create failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "getLastModifiedTime" => {
+                let ms = path_at(0)
+                    .and_then(|p| std::fs::metadata(fspath(vm, &p)).ok())
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                // FileTime host shell — carries millis in the data slot so
+                // toMillis() and comparisons read the real value.
+                let ft = host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(ms));
+                Some(ft)
+            }
             "readAllBytes" => {
                 let bytes = path_at(0)
                     .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
