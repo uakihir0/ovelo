@@ -18,21 +18,28 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.30 ml.vivekthazhathattil.chalachithram           0.477  0.866  0.264   91450     107
   0.31 me.testcase.ognarviewer                       0.438  0.859  0.264   41509     134
   0.32 de.rampro.activitydiary                       0.448  0.823  0.264   54381     105
+  0.33 com.gurkenwerfer.calyx                        0.341  0.374  0.125  105771    2153
   0.34 com.quaap.fishberserker                       0.469  0.742  0.250   45817     255
   0.34 org.videomator                                0.174  0.649  0.221   54583     112
   0.35 com.geekorum.ttrss.free                       0.439  0.766  0.266   26771     289
   0.36 io.cardijey.schulrechner                      0.419  0.733  0.264   38810     134
   0.37 com.gnzalobnites.dailywallpapers              0.513  0.715  0.264  187441     105
+  0.38 eu.veldsoft.scribe4                           0.334  0.754  0.289    2848     214
   0.40 com.antony.muzei.pixiv                        0.399  0.691  0.273   81772     409
   0.41 app.scratchpad.launcher                       0.344  0.132  0.054     256     115
+  0.42 aah.mozart.usagedirectplus                    0.441  0.754  0.319    8682     343
   0.43 org.videolan.vlc                              0.411  0.639  0.272  216943     912
   0.43 com.arduia.expense                            0.705  0.633  0.273    2653     125
   0.44 com.parishod.watomatic                        0.545  0.735  0.327   18987     197
   0.45 app.murinelauncher                            0.480  0.591  0.264   70099     105
+  0.45 com.kaeruct.gotosleep                         0.447  0.605  0.273   31391     201
+  0.46 com.iskrembilen.quasseldroid                  0.343  0.579  0.264   11043     107
+  0.46 net.seqular.network                           0.500  0.578  0.264   79808     105
   0.46 com.lukeneedham.vibrator                      0.455  0.570  0.264    1215     107
   0.47 org.nhcham.hamfisted                          0.364  0.556  0.264    8236     106
   0.48 de.moroway.oc                                 0.494  0.542  0.262   48212     127
   0.50 de.live.gdev.timetracker                      0.441  0.559  0.278   31516     153
+  0.50 xdsopl.robot36                                0.434  0.534  0.266   64240     310
   0.50 com.rascarlo.aurdroid                         0.325  0.527  0.264    2355     111
   0.52 com.iyps                                      0.303  0.533  0.278    4922     458
   0.52 io.github.buildsbyben.shoppinglistcalc        0.137  0.570  0.299    2223     630
@@ -54,6 +61,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.66 com.ominous.batterynotification               0.438  0.499  0.327   88444     288
   0.66 eu.jonahbauer.qed.fdroid                      0.445  0.563  0.374    1866     275
   0.68 com.anysoftkeyboard.languagepack.basque       0.490  0.426  0.288    9425     221
+  0.69 life.furrer.m9                                0.315  0.083  0.057     345     225
   0.69 fr.nihilus.music                              0.468  0.383  0.264   21595     104
   0.69 protectedwp.safespace                         0.649  0.627  0.435     635     245
   0.69 com.anysoftkeyboard.languagepack.hebrew       0.487  0.426  0.296    9425     222
@@ -61,7 +69,10 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.70 com.chess.clock                               0.237  0.599  0.420    1320     456
   0.71 systems.sieber.fsclock                        0.269  0.179  0.127    3495     368
   0.71 com.github.muellerma.tabletoptools            0.417  0.376  0.267    2322     361
+  0.71 org.woheller69.browser                        0.411  0.440  0.314    3896     399
+  0.72 uk.co.busydoingnothing.prevo                  0.182  0.400  0.287     998     215
   0.74 org.decsync.flym                              0.211  0.533  0.394   16749     512
+  0.74 io.github.xtratter.appshelf                   0.432  0.399  0.296   11805     631
   0.76 de.kaffeemitkoffein.imagepipe                 0.315  0.745  0.563  115469     462
   0.80 io.github.marietetbc.littlepainter            0.492  0.437  0.351    5361     229
   0.81 com.vonglasow.michael.qz                      0.186  0.343  0.277    1420     167
@@ -75,6 +86,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   0.93 com.vecturagames.android.app.passwordgenerator  0.396  0.500  0.463   35742     404
   0.94 com.anysoftkeyboard.languagepack.pilaga       0.451  0.469  0.439     858     253
   0.95 com.nathaniel.motus.cavevin                   0.241  0.301  0.287   13227     239
+  0.97 org.secuso.privacyfriendlydicer               0.453  0.474  0.458    5039     601
   1.00 com.nickspatties.timeclock                    0.360  0.263  0.264    3991     105
   1.02 net.stargw.contactsimport                     0.206  0.625  0.637    4899    1360
   1.03 com.yahyaoui.prayermode                       0.465  0.632  0.652   43190     744
@@ -95,18 +107,24 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.15 io.github.subhamtyagi.openinwhatsapp          0.566  0.326  0.375    2113     595
   1.16 com.github.cvzi.screenshottile                0.457  0.476  0.550    4858     424
   1.16 gmdice                                        0.225  0.288  0.333    4884    1158
+  1.16 ua.bossly.tools.translit                      0.613  0.227  0.264    2035     107
   1.17 com.pierreduchemin.smsforward                 0.561  0.226  0.264    3376     105
   1.17 com.sleistikow.roamingborders                 0.430  0.342  0.400    6719    1126
+  1.17 duress.ultimate                               0.411  0.225  0.264    1999     104
   1.20 com.daemon.ssh                                0.269  0.574  0.688   36184     929
+  1.22 org.eagsoftware.laundrynotes                  0.423  0.265  0.324    2969     427
   1.24 cc.calliope.mini                              0.541  0.221  0.274    9908     226
   1.25 com.rosan.dhizuku                             0.535  0.212  0.264    3596     133
   1.26 io.github.installalogs                        0.513  0.270  0.340    6021     270
+  1.27 com.headi.app                                 0.409  0.258  0.327    5957     238
   1.27 com.soumikshah.investmenttracker              0.519  0.208  0.264   23503     107
   1.31 org.billthefarmer.gridle                      0.359  0.236  0.309    1657     532
   1.32 com.cax.pmk.ext                               0.296  0.448  0.592    9880    1401
   1.38 com.yinmik.waterquality                       0.306  0.191  0.264    1634     107
+  1.39 com.elsdoerfer.android.autostarts             0.157  0.220  0.305    3907     205
   1.40 io.github.fm_elpac.azi_demo                   0.512  0.188  0.264   18141     105
   1.41 org.secuso.privacyfriendlyboardgameclock      0.524  0.354  0.500    3945     608
+  1.42 de.monocles.chat                              0.583  0.193  0.275   15418     347
   1.43 com.nima.mymood                               0.254  0.184  0.264    1842     107
   1.48 com.limecore.nexus                            0.283  0.097  0.144    6804     843
   1.48 de.HS_Aalen.don                               0.243  0.291  0.432   38067   12263
@@ -114,6 +132,7 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   1.50 com.github.timboode.statefulspeedometer       0.395  0.293  0.440     574     579
   1.50 fr.ralala.hexviewer                           0.336  0.189  0.284     255     222
   1.51 com.clicc                                     0.277  0.197  0.298    1124     322
+  1.52 net.nhiroki.bluesquarespeedometer             0.394  0.293  0.444     574     491
   1.53 biz.binarysolutions.mindfulscale              0.332  0.363  0.556    1772     435
   1.54 com.robertmengual.toberquizz                  0.514  0.226  0.347    2623     700
   1.54 ch.cryptobit.letterbox                        0.581  0.278  0.429    6128    1387
@@ -145,6 +164,8 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   2.35 org.darknetcrawler.mobile                     0.165  0.146  0.343   36404    1567
   2.36 com.tistory.deque.previewmaker                0.597  0.120  0.283   15985     331
   2.38 io.github.rickymohk.opendefault               0.313  0.111  0.264    1495     132
+  2.39 de.miraisoft.wadoku                           0.494  0.135  0.323    1426     503
+  2.42 ru.aleksandr.dccppthrottle                    0.601  0.124  0.300    1612     379
   2.55 corewala.gemini.buran                         0.538  0.146  0.372     371     285
   2.60 com.tortel.syslog                             0.490  0.168  0.436    2541     633
   2.60 org.zephyrsoft.sdbviewer                      0.674  0.105  0.273    1126     491
@@ -153,19 +174,26 @@ part of the pipeline. Metric semantics: docs/investigating.md cont.978.
   2.71 org.wentura.getflow                           0.403  0.031  0.084     954     332
   2.78 com.germainz.identiconizer                    0.681  0.095  0.264    1963     107
   2.80 it.livetempo.app                              0.246  0.111  0.311    1249     660
+  2.97 com.aidinhut.simpletextcrypt                  0.658  0.095  0.282     805     422
   2.97 com.hello.randomname                          0.640  0.127  0.377     897     462
+  3.10 com.tunerly                                   0.634  0.097  0.301     936     274
+  3.11 io.simplelogin.android.fdroid                 0.444  0.170  0.528    4544    1344
   3.13 cn.ac.lz233.tarnhelm                          0.645  0.192  0.601    2962    1355
+  3.21 codes.swistak.batterymonitor                  0.474  0.140  0.450    4410    1511
+  3.25 com.denytheflowerpot.scrunch                  0.332  0.116  0.377    1756     365
   3.42 com.git.amarradi.leafpad                      0.302  0.155  0.530    5114    1435
+  3.51 org.wbftw.weil.sos_flashlight                 0.475  0.077  0.270    1155     341
   3.56 com.sunilpaulmathew.debloater                 0.293  0.093  0.331    2226     633
   3.69 de.westnordost.luftlinie                      0.290  0.091  0.336     271     256
   3.85 io.github.smailzhu.ibeacontasker              0.603  0.092  0.354     800     229
   4.12 io.github.friesi23.mhabit                     0.728  0.064  0.264    5964     107
   4.38 net.xzos.upgradeall                           0.481  0.117  0.513    1088     532
+  4.81 com.atr.hiit                                  0.619  0.077  0.370    1429     434
   5.31 com.dosse.speedtest                           0.343  0.061  0.324    1608     548
   5.35 countforme                                    0.247  0.081  0.433    7590    1282
   6.17 com.knirirr.beecount                          0.192  0.123  0.759    2880     747
   6.60 io.rebble.charon                              0.382  0.067  0.442     799     363
   8.00 exe.bbllw8.anemo                              0.787  0.033  0.264    1500     105
   9.11 io.github.aoc_normal                          0.648  0.028  0.255     256     256
-total compared: 156
+total compared: 184
 ```
