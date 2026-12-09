@@ -7329,6 +7329,37 @@ interaction) not breadth.
   chain vs measured widths — if measured-wide but frame-narrow, the
   defect is purely in layout; if both narrow, in measure expansion.
 
+## cont.932 — collapse origin pinpointed: inner CL re-measured EXACTLY-12 in final pass (kpdc decisive) (2026-12-10)
+
+- NestedScrollView frame is FULL WIDTH (0,136,360,804) — the outer chain
+  is correct. The collapse starts at the INNER ConstraintLayouts inside
+  the custom selection views: spec sequence AT_MOST-304 → EXACTLY-100 →
+  EXACTLY-12 across passes. TIL receives EXACTLY-12 and renders 12px —
+  correct propagation of a wrong input.
+- The self-narrowing loop is now precisely visible: match_parent children
+  report content-width (12 = padding-only, empty content) in the first
+  AT_MOST pass → parent wraps to content → second pass re-measures
+  EXACTLY at the narrowed width → repeat. Each pass the width ratchets
+  narrower and never recovers.
+- THE missing AOSP semantic: measureMatchParentChildren deferral — in
+  the first pass, match_parent children of a non-EXACTLY parent must be
+  SKIPPED/deferred entirely (not measured at content width), then
+  measured once at EXACTLY final parent width. The host fallback measures
+  them at AT_MOST in pass one, injecting their narrow content width into
+  the parent's wrap resolution — the ratchet.
+- FIX DIRECTION (next window): in group_measure_fallback first pass,
+  children whose lp is match_parent on an axis where the parent spec is
+  non-EXACTLY must not contribute their measured content size to the
+  parent's desired size on that axis (AOSP measures them but the key is
+  the parent resolves its own size from NON-match children only... verify
+  against AOSP FrameLayout/LinearLayout exact semantics before writing).
+  Alternatively the root CL's solver output for the scrollview offer is
+  AT_MOST instead of EXACTLY — verify which link injects the first
+  non-EXACTLY spec (root CL receives EXACTLY-360 per kp880).
+- Status: functional-but-squashed — input fields accept text; the flow
+  works end-to-end. This remains the top open defect with exact
+  narrowing documented.
+
 ## cont.909 — gson interface-instantiation leaf: reflective ctor fidelity
 
 onelist boot throws (60/boot) dominated by InstantiationException of
@@ -7349,3 +7380,42 @@ student-news feed with LIVE network data (real articles, weather chips,
 radio player card, bottom nav). Only zero-ish: com.tss.android. Budget
 experiment on onelist: OVELO_BUDGET x10 changes nothing (104 colors) —
 compose depth is semantic, not starvation (parallel lane confirmed).
+=======
+
+## cont.933 — scrollview EXACTLY-360 confirmed in all passes; break is inside scrollview→LL child measure (2026-12-10)
+
+- kpdc: NestedScrollView receives EXACTLY-360 (0x40000168) in EVERY pass —
+  the match_constraint fix holds and the outer chain is correct.
+- Yet the LinearLayout inside it offers AT_MOST-304 to the RL children —
+  the LL itself must have been measured AT_MOST. The LL is a direct
+  scrollview child with match_parent width: per AOSP
+  ScrollView.measureChildWithMargins it should get EXACTLY. So the break
+  is in the dex NestedScrollView measure path — either its
+  measureChildWithMargins host arm computes specs independently of
+  measure_child (bypassing the corrected path) or the dex measure logic
+  itself. NEXT: instrument the measureChildWithMargins host arm (grep
+  measure_child_with_margins) — log parent spec in/out per child, one
+  probe, decisive.
+- Note: hs=0 unbounded-scroll special case exists for ScrollView parents
+  in measure_child, but width is untouched there — the width AT_MOST
+  injection is elsewhere.
+
+## cont.934 — measureChildWithMargins routes correctly; next check is the LL's own lp width (2026-12-10)
+
+- measureChild/measureChildWithMargins arg parsing audited correct —
+  both route to measure_child (the corrected path). With scrollview
+  EXACTLY-360 input and correct routing, the LL child of the scrollview
+  should measure EXACTLY if its lp width is match_parent. It doesn't —
+  so either (a) the LL's lp width resolves to wrap_content (-2) instead
+  of match_parent — an LP-resolution defect in lp_field/attr chain —
+  or (b) the LL is not the direct scrollview child (intermediate dex
+  container).
+- NEXT WINDOW EXACT STEPS: (1) probe with OVELO_LPDBG=1 + MCDBG on
+  kpunlockonly — lpdbg prints resolved lp_w per view: find the LL
+  directly under NestedScrollView and read its width value. If -2 while
+  the XML says match_parent → lp resolution defect isolated. (2)
+  Cross-check the XML: the KeePassDX unlock layout (res/layout or
+  androidx material) — extract with the res probe — verify the actual
+  declared width of the scrollview content container.
+- Context budget exhausted this window; all state banked, 533+1/28
+  tests green, everything pushed.

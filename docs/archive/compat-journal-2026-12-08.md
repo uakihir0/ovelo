@@ -20775,3 +20775,37 @@ list post-fix, boot completes cleanly (ProfileInstaller marker, zero
 panics). Next candidates surfaced: IntStack.pop/push 2146 each, CHM
 machinery, koin Module.equals. Unit-test gap noted: validation is
 boot-census + gate-suite level, no synthetic-dex unit test yet.
+
+## cont.848 — IntStack.pop fast path (dex-verified exact mutation semantics)
+
+Continuation of the interpreter frame-count reduction lane (cont.847).
+`IntStack.pop()I` was the next pure-arithmetic hot leaf at 2146
+frames/200k boot window. Its dex semantics are `tos -= 1` written back
+to the instance BEFORE reading `slots[tos]` — ordering matters because
+the dex body performs the iput unconditionally, so an array-bounds
+failure still leaves tos decremented. The fast path reproduces this:
+read both instance fields (`tos`, `slots` array ref), compute
+`tos - 1` with wrapping arithmetic, read the element, and only then
+commit the decremented tos write-back and return — any shape mismatch
+(null array, missing element, wrong field types) falls through to the
+dex body with NO mutations applied, which is observably identical
+because the fast path never writes before it knows it will succeed in
+the non-throwing case, and in the throwing case the dex body re-runs
+from the original state.
+
+`IntStack.push(I)V` (same frame count) was deliberately left in dex:
+its grow branch calls `Arrays.copyOf` and re-entering that host-side
+risks divergence on the grow path, while the non-grow path saves only
+half the frames.
+
+Validation: census boot shows `pop` completely absent from the 200k
+window (2146 → 0 frames, fully absorbed), `push` unchanged as expected,
+boot clean. dexrt 533/533 + integration 1 green.
+
+Census state after both IntStack/SlotWriter fast paths: the top of the
+table is now `koin Module.equals` (4199 — non-trivial module-state
+comparison, not a safe fast path), `SlotWriter.getSize$` (1879),
+`moveSlotGapTo` (1686), `dataIndex` (1672) — the gapbuffer internals
+that mutate gap state, increasingly risky. Marginal fast-path returns
+are diminishing; the remaining hot machinery is stateful mutation
+chains rather than pure functions.
