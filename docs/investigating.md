@@ -9575,3 +9575,20 @@ dex, zero native libs. Their sparsity is therefore in-scope rendering
 depth (compose/measure/row-materialization lanes), not hardware or
 native exclusion. murinelauncher is the most extreme quantified gap:
 reference 70099 colors (photo-rich launcher grid) vs capture 105.
+
+## cont.966 — truth batch3: compose theme-inversion leaf + expense total collapse
+
+librecontactsbackup (2272 census colors): compose row materialization
+WORKS — every settings row, subtitle, value, section header, button and
+link present and correct — but the dark navy+mint theme renders as
+light/white with wrong accents. The app is dark-palette; ours resolves
+the light palette. Theme-inversion leaf: compose apps resolving the
+wrong theme side, potentially catalog-wide (distinct from attr-miss —
+structure and colorscope both correct, just wrong palette branch).
+
+arduia.expense (125 colors): near-total collapse — reference is a rich
+dark dashboard (cards, totals, line chart); ours renders ONLY the FAB
+correctly positioned+tinted. Compose depth leaf, parallel lane.
+
+Both evidences in assets/{librecontactsbackup,expense,mindfulscale,
+hebrew,app,randomname,nanji}-truth-compare.png.
