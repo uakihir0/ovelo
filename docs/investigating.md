@@ -8983,3 +8983,38 @@ UserManager leaf fixed.
      resolution failure across the dex set heals — potentially many
      surface defects beyond the white slabs collapse at once.
 - Everything pushed through cont.968; 541+ tests green.
+
+## cont.969 — defloc-notype confirmed 280x: type_desc_of itself fails for instance class indexes at runtime (2026-12-10)
+
+- kpbw9 decisive: defloc-notype 280x, ZERO defloc-nodef — the failure is
+  in step 1: `type_desc_of(class_idx)` returns Err for the very class
+  indexes stored on live objects. The defs map is fine.
+- Object typing path verified correct in source: new-instance stores
+  canon(gx(di, type_idx)) — a valid GIdx in the first dex naming the
+  type. type_index_of loops all dexes. type_desc_of round-trip should
+  be lossless — UNLESS:
+  (a) objects created BEFORE later dexes merged keep pre-canonical
+      indexes that later fail — no wait, ordinal encodes the dex, they
+      can't reference not-yet-loaded dexes;
+  (b) canon() itself fails at instantiation (type_desc_of fails even
+      then — types referenced across dexes missing?) and stores the raw
+      index — which then also fails in the walk;
+  (c) gl()/gd() bit-splitting — gx uses di<<32 — if ordinal exceeds
+      what fits or negative/sign issues in u32 truncation — ordinals
+      are small, unlikely;
+  (d) THE MOST LIKELY: type_descriptor(gl(g)) — gl truncates to low 32
+      bits — for gx(1, i) with i large, fine — but if canon stored the
+      CLASS-DEF index rather than TYPE index somewhere (confusion in
+      alloc_instance_interned or ensure_init paths), the low bits are
+      a class-def ordinal — a much smaller number space — resolving as
+      a type index yields the WRONG TYPE or out-of-range → Err. Check
+      what alloc_instance_interned stores vs what new-instance stores.
+- NEXT EXACT STEPS:
+  1. Read alloc_instance_interned — compare the stored class_idx against
+     new-instance's canon(ty) — a mismatch in encoding (type-idx vs
+     class-def-idx) is the root.
+  2. One-line log inside type_desc_of's failure path printing g, gd(g),
+     gl(g), dexes.len(), and the dex's type_ids_len — discriminates
+     out-of-range ordinal vs out-of-range type index definitively.
+- Everything pushed through cont.969; 541+ tests green; instrumentation
+  permanently in place.

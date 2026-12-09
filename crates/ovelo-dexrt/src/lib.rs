@@ -2086,7 +2086,14 @@ impl Vm {
     /// fields (`superclass_idx`, `interfaces_off`, …) are local to the
     /// DEFINING dex, whose index is `gd(canon_g)`.
     pub(crate) fn def_loc_of(&self, class_idx: GIdx) -> Option<(GIdx, &ClassDef)> {
-        let desc = self.type_desc_of(class_idx).ok()?;
+        let dbg = crate::dbg_flag("OVELO_OPSDBG");
+        let desc = match self.type_desc_of(class_idx) {
+            Ok(d) => d,
+            Err(_) => {
+                if dbg { eprintln!("[defloc-notype] ci={class_idx:#x}"); }
+                return None;
+            }
+        };
         // APKs ship D8-generated `android.*` stub defs whose every method
         // throws NoClassDefFoundError (minSdk gating for post-release
         // platform APIs). On a real device the platform class wins, so
@@ -2101,6 +2108,9 @@ impl Vm {
             && (desc.contains("Navigator$Name") || desc.contains("ComposeNavigator"))
         {
             eprintln!("[anndbg] def_loc_of {desc} -> {hit:?}");
+        }
+        if hit.is_none() && dbg && desc.contains("MaterialShapeDrawable") {
+            eprintln!("[defloc-nodef] ci={class_idx:#x} desc={desc}");
         }
         let (di, i) = hit?;
         let def = &self.dexes[di].class_defs()[i];
