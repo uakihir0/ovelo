@@ -14430,6 +14430,14 @@ fn measure_child(
     let pad_h = pt + pb;
     let mut ws = child_measure_spec(pw, pad_w + ml + mr + w_used, lp_w);
     let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
+    if crate::dbg_flag("OVELO_MCDBG") {
+        let cdc = class_of(vm, V::Ref(child));
+        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") {
+            eprintln!(
+                "[mcdbg] speccomp child={cdc} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
+            );
+        }
+    }
     // ScrollView measures its content with an unbounded scroll axis:
     // the child must be allowed to become taller than the viewport and
     // scroll, rather than compressing wrap_content descendants into the
