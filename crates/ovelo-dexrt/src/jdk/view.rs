@@ -1342,6 +1342,13 @@ fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue, themes: &[u
     None
 }
 
+fn clip_to_outline_state(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_CLIP_TO_OUTLINE) {
+        return i32v(v) != 0;
+    }
+    xml_attr_bool(vm, h, "clipToOutline").unwrap_or(false)
+}
+
 fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
     if let Some(v) = attr_find(vm, h, name) {
         return match v {
@@ -8324,24 +8331,14 @@ pub(crate) fn call(
         }
         "setClipToOutline" => {
             let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
-            let old = pseudo_get(vm, this, P_CLIP_TO_OUTLINE)
-                .map(i32v)
-                .or_else(|| attr_find(vm, this, "clipToOutline").map(i32v))
-                .unwrap_or(0)
-                != 0;
+            let old = clip_to_outline_state(vm, this);
             pseudo_set(vm, this, P_CLIP_TO_OUTLINE, V::I32(enabled as i32));
             if old != enabled {
                 bump_invalid_seq(vm, this);
             }
             Some(None)
         }
-        "getClipToOutline" => Some(Some(V::I32(
-            pseudo_get(vm, this, P_CLIP_TO_OUTLINE)
-                .map(i32v)
-                .or_else(|| attr_find(vm, this, "clipToOutline").map(i32v))
-                .unwrap_or(0)
-                .ne(&0) as i32,
-        ))),
+        "getClipToOutline" => Some(Some(V::I32(clip_to_outline_state(vm, this) as i32))),
         "isShown"
         | "isFocusableOnScreen"
         | "hasFocusable"
@@ -27978,6 +27975,32 @@ mod tests {
         let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(0)]);
         let disabled = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
         assert!(matches!(disabled, Ok(Some(Some(V::I32(0))))));
+    }
+
+    #[test]
+    fn clip_to_outline_resolves_false_bool_references() {
+        let mut vm = test_vm();
+        let (res, false_id, _true_id) = crate::res::ApkResources::test_bool_resource_fixture();
+        vm.apk_res = Some(Box::new(res));
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "clipToOutline");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(false_id as i32))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(
+            matches!(initial, Ok(Some(Some(V::I32(0))))),
+            "a false bool resource reference must not be read as truthy by id"
+        );
+        let seq = invalid_seq(&vm, view);
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        assert!(
+            invalid_seq(&vm, view) > seq,
+            "changing a false resource-backed value to true must invalidate"
+        );
     }
 
     #[test]
