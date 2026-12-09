@@ -3032,3 +3032,16 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 `ovelo run com.phikal.regex`. Fix space: audit logical_size vs surface
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
+
+### cont.810 — unjumble download yields empty stream before gzip
+
+com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
+invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
+handed to `GZIPInputStream.<init>` is len=0 — the failure is upstream of
+gzip inflation: the app's download produced zero bytes. No `[http]`
+traffic beyond registration noise appears under OVELO_HTTPDBG, so the
+fetch may use a path outside the okhttp/coil bridges (raw
+HttpURLConnection openStream, or a custom socket). Unknown whether the
+connection failed or read termination mis-fires. Repro:
+`ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
+asset packs at first run.
