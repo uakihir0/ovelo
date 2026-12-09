@@ -10145,3 +10145,25 @@ white empty space so tiny absolute content differences inflate the
 ratio. High-ratio cases split into: true duplication/artifact defects
 (leafpad black blob) vs benign sparse-reference inflation (hiit) —
 human review remains the discriminator.
+
+## cont.993 — op-replay paint chain audited innocent; turn boundary (2026-12-10)
+
+- replay_guest_ops paint conversion: draw_argb → Color::from_srgb8
+  preserves alpha; tint math (tint_a × paint_a / 255) is correct per
+  AOSP tinting semantics. stroke_or_fill correct. The op-replay paint
+  chain is exonerated for the alpha-loss thread.
+- REMAINING UNEXAMINED for the checkbox-black-bitmap:
+  1. How vector/path ops draw INTO a bitmap-backed canvas (the dex
+     draw caching path) — coverage-zero pixels must stay alpha=0 in
+     the bitmap; if the into-bitmap painter writes opaque black at
+     coverage 0, the black box results. THE key untested path per
+     cont.992 — vector_raster_probe covers standalone raster only.
+  2. Whether the checkbox button drawable is a state-list/animated
+     vector whose materialization produces a full-frame opaque bitmap.
+  3. The 88px width: no getMeasuredWidth calls — width assigned by
+     dex CL solver or frame spread, never consulted. Verify against
+     the row layout XML (checkbox layout_width in the apk).
+- Suggested next-unit-test: draw the checkbox vector into a
+  canvas-backed bitmap via the op-replay path, assert corner pixel
+  alpha==0. That is the decisive experiment for the whole slab family.
+- 548 tests green; everything pushed through cont.993.
