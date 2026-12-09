@@ -5528,6 +5528,20 @@ bg_img_changed) — if `changed` doesn't call v.invalidate(), that's
 the fix: one line. Then verify visually. If it does invalidate,
 pivot to (a)/(b) with a treedbg frame dump for h2482.
 
+## cont.879 — hidden-API reflective instantiation: opaque framework shells
+
+jrpn triage: support-v4's TypefaceCompatApi26Impl reflectively instantiates
+`android.graphics.FontFamily` — a hidden-API class present on real devices
+but never in the app dex (the entire reason the support library uses
+reflection). instantiate()/instantiate_with() threw class.missing, breaking
+the font-resource chain with InstantiationException. Fix: for framework
+namespaces (Landroid/, Lcom/android/) that the dex references but doesn't
+define, allocate an opaque host shell — faithful to on-device reality where
+the class exists. App/dex classes still error strictly. jrpn's font-chain
+InstantiationException is gone (its remaining blank is a further leaf);
+the chain is shared by every app using support-v4/appcompat font resources.
+||||||| 03693d94
+
 ## cont.883 — ROOT CAUSE CANDIDATE LOCKED: ToolbarSpecial vis=0 hides the entire toolbar subtree
 
 kp828 treedbg decisive lines:
@@ -5624,3 +5638,18 @@ NEXT (ordered):
    (no ALPHA1) probe: green toolbar + white band gone. Regression
    test: an animator that sets alpha 0 -> end 1 must leave P_ALPHA=1
    after duration elapses.
+||||||| b2c8ca36
+
+## cont.880 — post-fix blank classification: silent measure-zero syndrome
+
+After cont.876/878/879, re-probing the pure-java blank pool shows a consistent
+pattern: zero throws, zero stubs, activity launches, window appears white
+(~95 colors). jrpn is the cleanest case — all exceptions eliminated by the
+FontFamily shell fix, yet still blank-white. This is the signature of
+layout/measure collapse (content exists but measures zero or draws nothing
+visible), not of framework-method gaps. These cases belong to the
+measure-collapse/composition lanes. Unlock evidence from the same sweep:
+phone.vishnu.quotes, com.hifnawy.caffeinate, com.bombfork.opensecretsanta —
+all formerly blank, now rendering rich functional UIs (screenshots banked).
+System apps (launchers, tiles, captive-portal helpers) legitimately produce
+no window and should be excluded from blank statistics.

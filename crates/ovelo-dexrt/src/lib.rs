@@ -2760,6 +2760,29 @@ impl Vm {
     /// `<init>` (a class without one gets `Object.<init>`'s no-op).
     /// Returns the heap handle.
     pub fn instantiate(&mut self, class_desc: &str) -> Result<u32> {
+        // Hidden-API framework classes (android.graphics.FontFamily being
+        // the support-v4 font chain's canonical case) are present on a real
+        // device but never in the app dex — the whole reason support libraries
+        // instantiate them reflectively. Throwing class.missing breaks the
+        // entire reflective chain with InstantiationException; an opaque host
+        // shell is the faithful stand-in: reflective method calls on it hit
+        // the ordinary host dispatch, and the support library's own error
+        // handling decides whether to fall back. Restricted to framework
+        // namespaces so a genuinely missing app/dex class still errors.
+        if (class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/"))
+            && self.type_index_of(class_desc).is_some()
+            && self
+                .type_index_of(class_desc)
+                .and_then(|ty| self.def_of(ty).map(|_| ()))
+                .is_none()
+        {
+            return Ok(self.heap.alloc(Obj::Host {
+                class_idx: u64::MAX,
+                desc: class_desc.to_string(),
+                fields: HashMap::new(),
+                state: HostState::Empty,
+            }));
+        }
         // NativeActivity is normally referenced only from the manifest;
         // unlike ordinary app activities there may be no dex type or
         // subclass for it. It is still a real host-backed Activity.
@@ -2826,6 +2849,16 @@ impl Vm {
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;
         if self.def_of(ty).is_none() {
+            if class_desc.starts_with("Landroid/") || class_desc.starts_with("Lcom/android/") {
+                // See instantiate(): hidden-API framework classes get an
+                // opaque host shell rather than class.missing.
+                return Ok(self.heap.alloc(Obj::Host {
+                    class_idx: u64::MAX,
+                    desc: class_desc.to_string(),
+                    fields: HashMap::new(),
+                    state: HostState::Empty,
+                }));
+            }
             return Err(errd("dexrt.class.missing", class_desc.to_string()));
         }
         match self.ensure_init(ty) {
