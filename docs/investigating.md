@@ -10321,3 +10321,40 @@ human review remains the discriminator.
      draws over the black slab region repeatedly at slight offsets
      (display-list replay double-draw?), masses form.
 - 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
