@@ -3916,3 +3916,26 @@ kp797 group-state capture (docs/evidence/keepassdx-group-kp797.png) decisive:
 ## cont.838 utility-method stubs fixed — toUnsignedLong/toUnsignedInt zero-extension, addIfAbsent equals-scan
 
 From bitcoin-wallet's stub warnings: implemented Integer/Long/Short/Byte.toUnsignedLong/toUnsignedInt (Java spec zero-extension — bitcoinj threads these through u32 protocol math; stubbed zeros corrupt length fields) and CopyOnWriteArrayList.addIfAbsent routed through the guest's own equals() per the Java contract (stubbed false made every caller treat additions as duplicates and silently drop state). The remaining bitcoin-wallet leaf is the enter-animation layer-list resolving to a null LayerDrawable receiver in buildEnterAnimation.
+
+## cont.843 — dex-side anchor resolution WORKS; leaf is downstream frame application
+
+kp798 probe with corrected case-sensitive field filter (OVELO_TRACE_FIELD=nchor —
+"mAnchorId" has a capital A and was invisible to the earlier filter; beware
+case in all future field tracing):
+
+1. AddNodeButtonView LayoutParams obj=63144: mAnchorId=2131296923 written
+   once, read back 6x; anchorGravity=8388693 correct.
+2. **findAnchorView RESOLVES**: mAnchorView/mAnchorDirectChild both iput
+   Ref(62328) — the anchor lookup chain works end-to-end dex-side.
+3. Therefore the top-left rendering of the AddNode widget is NOT a
+   resolution failure. Remaining candidates: (a) the anchor FrameLayout's
+   own frame is zero/unset at the moment CL lays out, so bottom-end of an
+   empty rect == (0,0)-ish; (b) dex CL positioning runs but the host render
+   reads frames written before/without the anchor pass; (c) the layout
+   pass ordering — CL layout fires before the content FrameLayout is
+   measured/laid out. Next probe: trace FrameLayout h62328-equivalent
+   frame writes (View.layout host method instrumentation) for both the
+   anchor target and the AddNode view in one run.
+4. View.getId/findViewById host implementations verified correct
+   (P_VIEW_ID pseudo chain); XML id extraction (el_id Reference arm)
+   correct; RADIX_MULTS dimension decode correct (12/16dp round-trip).

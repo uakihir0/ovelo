@@ -2486,4 +2486,19 @@ mod chain_probe {
         }
     }
 
+
+    #[test]
+    fn group_layout_ids_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        if let Some(doc) = res.document(0x7f0c0020u32) {
+            for el in doc.iter() {
+                let attrs: Vec<String> = el.attrs.iter().filter(|a| a.name=="id"||a.name=="layout"||a.name=="layout_anchor").map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} {} {:?}", el.depth, el.name, attrs);
+            }
+        }
+    }
+
 }
