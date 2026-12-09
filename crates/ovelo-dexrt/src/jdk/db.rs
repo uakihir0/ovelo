@@ -2893,6 +2893,86 @@ mod tests {
         }
     }
 
+    // Failing-first: the Array arm of `binds_of` (guest `String[]` /
+    // `Object[]` selectionArgs) must convert element-wise — including
+    // boxed integers carried in HostState::Slot — because Room binds
+    // multi-parameter queries like WorkManager's
+    // `SELECT * FROM workspec WHERE id=? AND state=?` through array
+    // carriers. A dropped or mis-converted element shifts every later
+    // bind and the query silently matches nothing.
+    #[test]
+    fn array_binds_convert_mixed_types_positionally() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let db = match open_or_create(&mut vm, ":memory:") {
+            Ok(d) => d,
+            Err(_) => panic!("open failed"),
+        };
+        let exec = |vm: &mut Vm, sql: &str| {
+            let sv_ = jstr(vm, sql);
+            sqlite_call(vm, "execSQL", &[db, sv_]).ok();
+        };
+        exec(&mut vm, "CREATE TABLE t(id TEXT PRIMARY KEY, state INTEGER)");
+        exec(&mut vm, "INSERT INTO t VALUES('abc', 0)");
+        exec(&mut vm, "INSERT INTO t VALUES('abc2', 1)");
+        let V::Ref(dbh) = db else { panic!("not a ref") };
+        // Boxed long inside a host Slot, as java.lang.Long boxing leaves it.
+        let V::Ref(boxed) = host(
+            &mut vm,
+            "Ljava/lang/Long;",
+            HostState::Slot(V::I64(1)),
+        ) else {
+            unreachable!()
+        };
+        let idv = jstr(&mut vm, "abc2");
+        let args = arr(&mut vm, OBJ, vec![idv, V::Ref(boxed)]);
+        let cur = match run_query(
+            &mut vm,
+            dbh,
+            "SELECT * FROM t WHERE id=? AND state=?",
+            args,
+        ) {
+            Ok(V::Ref(ch)) => ch,
+            _ => panic!("no cursor"),
+        };
+        match cursor_call(&mut vm, "moveToNext", &[V::Ref(cur)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("mixed-type array binds must match exactly one row"),
+        }
+        // Same shape, negative control: state=0 must match the other row
+        // only, proving the second bind is not silently dropped or
+        // positionally shifted.
+        let V::Ref(zero) = host(
+            &mut vm,
+            "Ljava/lang/Long;",
+            HostState::Slot(V::I64(0)),
+        ) else {
+            unreachable!()
+        };
+        let args0 = arr(&mut vm, OBJ, vec![idv, V::Ref(zero)]);
+        let cur0 = match run_query(
+            &mut vm,
+            dbh,
+            "SELECT * FROM t WHERE id=? AND state=?",
+            args0,
+        ) {
+            Ok(V::Ref(ch)) => ch,
+            _ => panic!("no cursor"),
+        };
+        match cursor_call(&mut vm, "moveToNext", &[V::Ref(cur0)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("state=0 must not match the state=1 row"),
+        }
+    }
+
     // Failing-first: `getPath` must answer the path the database was
     // actually opened with. When the guest opens by full logical path
     // (Room resolves `context.getDatabasePath(name)` itself and passes
