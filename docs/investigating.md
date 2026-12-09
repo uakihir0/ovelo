@@ -9480,6 +9480,24 @@ murinelauncher 105, unmark 106, hugassist 106. Census waves 43-46
 combined: 112 random packages, zero true blanks (all zeros traced to
 Shizuku dependency or measurement artifacts).
 
+## cont.963 — sai.fdroid: PackageManager.getResourcesForApplication ApplicationInfo overload misread (FIXED)
+
+Root cause chain: androidx AppCompatDelegateImpl.attachBaseContext2 calls
+`pm.getResourcesForApplication(getApplicationInfo()).getConfiguration()`.
+The host implementation discriminated the String overload with bare
+`sv()` on the argument — but the generic string coercion falls through
+to any object's P_DATA pseudo field, and ApplicationInfo carries its
+dataDir (`/data/data/<pkg>`) there. Every ApplicationInfo-overload call
+therefore looked up a package named "/data/data/<pkg>", failed the
+known-package check, returned null, and NPEd the appcompat resources
+chain before onCreate — the activity died in attachBaseContext with zero
+window. Fixed by accepting the string form only when the argument is a
+genuine string object. sai NPE verified gone (attachBaseContext failure
+count 1→0). Catalog-wide: every app using this appcompat resources
+chain with the ApplicationInfo overload was silently dead at launch.
+The P_DATA string-coercion fallthrough remains a loaded gun for other
+overload discriminators — audit any `sv()` use on polymorphic arguments.
+
 ## cont.979 — measure-chain current state re-read: estimated_text_width infrastructure correct, residual is the re-measure ordering (2026-12-10)
 
 - compat.md updated with kpbg1 evidence; treedbg dump committed to
@@ -9575,3 +9593,42 @@ Shizuku dependency or measurement artifacts).
 - The 12px ratchet thread: NOT visible on the welcome screen — verify
   on the actual unlock screen next probe (script through vault-open).
 - 544 tests green; everything pushed through cont.982.
+||||||| fb49e88a
+
+## cont.964 — sv() P_DATA coercion audit: remaining overload-discriminator risk
+
+Same-pattern `find_map(|a| sv(vm, *a))` discriminators remain at
+android.rs 4724, 14332, 16618, 16648, 16675, 16836, 16859, 16929. Most
+are PackageManager methods whose real-world callers pass strings, so
+the blast radius is smaller than getResourcesForApplication's — but any
+polymorphic overload (object form) misreads P_DATA-carrying objects.
+The systemic fix (narrowing the P_DATA string-coercion fallthrough in
+s_d() to genuine string-copy instances) needs a careful audit of what
+relies on the coercion — deferred as a dedicated change with probe
+coverage, not a drive-by.
+
+## cont.965 — census46 sparse apps are all pure-dex (in-scope depth failures)
+
+Static lib scan of the six sparsest wave46 entries: murinelauncher,
+unmark, hugassist, moroway.oc, videomator, arduia.expense — all pure
+dex, zero native libs. Their sparsity is therefore in-scope rendering
+depth (compose/measure/row-materialization lanes), not hardware or
+native exclusion. murinelauncher is the most extreme quantified gap:
+reference 70099 colors (photo-rich launcher grid) vs capture 105.
+
+## cont.966 — truth batch3: compose theme-inversion leaf + expense total collapse
+
+librecontactsbackup (2272 census colors): compose row materialization
+WORKS — every settings row, subtitle, value, section header, button and
+link present and correct — but the dark navy+mint theme renders as
+light/white with wrong accents. The app is dark-palette; ours resolves
+the light palette. Theme-inversion leaf: compose apps resolving the
+wrong theme side, potentially catalog-wide (distinct from attr-miss —
+structure and colorscope both correct, just wrong palette branch).
+
+arduia.expense (125 colors): near-total collapse — reference is a rich
+dark dashboard (cards, totals, line chart); ours renders ONLY the FAB
+correctly positioned+tinted. Compose depth leaf, parallel lane.
+
+Both evidences in assets/{librecontactsbackup,expense,mindfulscale,
+hebrew,app,randomname,nanji}-truth-compare.png.

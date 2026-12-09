@@ -20960,3 +20960,33 @@ clip paths misapply — clipping content entirely away or the path op
 being dropped — the button content inside the clip vanishes while
 unclipped content survives. Next investigation step: audit clip/path
 op handling in jdk/gfx.rs playback against the recorded op stream.
+
+## cont.856 — rounded-stroke rendering + clipOutRect inversion fix (2026-12-10)
+
+Two rendering defects fixed, verified visually against Revyl truth captures:
+
+1. `stroke_or_fill` in widget.rs drew style==STROKE rounded rects as four
+   sharp edge lines ignoring the corner radius — every compose outline
+   button rendered square-cornered instead of pill-shaped. Added
+   `Canvas::stroke_round_rect` (point-in-rounded-rect ring test with
+   circular corners, respecting stroke width and the inner radius
+   shrinking by the stroke width) and routed stroked rounded rects
+   through it. Result: "Sign in with Thundermail", "Scan QR code" and
+   "Back" now render as correct pill outlines matching truth captures.
+
+2. `clipOutRect` — a DIFFERENCE clip — was recorded as an intersecting
+   `CanvasOp::ClipRect`, exactly inverting its semantics: content
+   survived only inside the subtracted band. compose material's
+   OutlinedTextField notches the border around the floating label with
+   this call; the inversion made the outline vanish everywhere except a
+   thin strip through the label (the "strikethrough" artifact). Like
+   `clipOutPath` there is no bounding-box approximation of a difference,
+   so the op is now left unrecorded (no-op approximation) — strictly
+   closer to truth than the inversion.
+
+Remaining divergences on the email screen (next leaves):
+- The field outline stroke (op: RoundRect style=STROKE rx 3.5 argb
+  opaque, no clip in scope at draw time) still does not appear except a
+  line fragment beneath the label — under investigation; the fragment
+  may be a separate underline-like Line op rather than the outline.
+- Intermittent boot-time render stalls (capture flakiness) unresolved.

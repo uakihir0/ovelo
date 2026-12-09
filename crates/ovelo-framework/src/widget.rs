@@ -1089,12 +1089,18 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
         let col = paint(p);
         if p.style == 1 {
-            // STROKE — outline via edge lines at the stroke width.
-            let w = (p.stroke_w.max(1.0)) as i32;
-            c.draw_line(r.x, r.y, r.x1, r.y, w, col);
-            c.draw_line(r.x1, r.y, r.x1, r.y1, w, col);
-            c.draw_line(r.x1, r.y1, r.x, r.y1, w, col);
-            c.draw_line(r.x, r.y1, r.x, r.y, w, col);
+            if rad > 0 {
+                // Rounded stroke — the pill/rounded-outline shapes compose
+                // Material uses for outlined buttons and text fields.
+                c.stroke_round_rect(r, rad, (p.stroke_w.max(1.0)) as i32, col);
+            } else {
+                // STROKE — outline via edge lines at the stroke width.
+                let w = (p.stroke_w.max(1.0)) as i32;
+                c.draw_line(r.x, r.y, r.x1, r.y, w, col);
+                c.draw_line(r.x1, r.y, r.x1, r.y1, w, col);
+                c.draw_line(r.x1, r.y1, r.x, r.y1, w, col);
+                c.draw_line(r.x, r.y1, r.x, r.y, w, col);
+            }
         } else if rad > 0 {
             c.draw_round_rect(r, rad, col);
         } else {
@@ -1104,12 +1110,31 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
     let mut mat = [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0];
     let mut mats: Vec<[f32; 6]> = Vec::new();
     let paintdbg = std::env::var_os("OVELO_PAINTDBG").is_some();
-    let drawn = 0usize;
-    let skipped_clip = 0usize;
+    let replayfull = std::env::var_os("OVELO_REPLAYFULL").is_some();
+    let mut opidx = 0usize;
     for op in ops {
-        if paintdbg && drawn + skipped_clip < 3 {
+        if paintdbg && opidx < 3 {
             eprintln!("[replaydbg] op {:?}", op);
         }
+        if replayfull {
+            let desc = match op {
+                O::Translate { dx, dy } => format!("Translate {dx},{dy}"),
+                O::Matrix { m } => format!("Matrix {:?}", m),
+                O::Save => "Save".to_string(),
+                O::Restore => "Restore".to_string(),
+                O::ClipRect { l, t, r, b } | O::ClipPathBBox { l, t, r, b } => {
+                    let (al, at, ar, ab) = affine_rect(mat, *l, *t, *r, *b);
+                    format!("Clip ({l:.0},{t:.0},{r:.0},{b:.0}) -> dev ({al:.0},{at:.0},{ar:.0},{ab:.0})")
+                }
+                O::Text { text, x, y, .. } => {
+                    let (ax, ay) = affine_pt(mat, *x, *y);
+                    format!("Text '{text}' raw({x:.0},{y:.0}) dev({ax:.0},{ay:.0})")
+                }
+                other => format!("{:?}", other).chars().take(180).collect(),
+            };
+            eprintln!("[replayfull] #{opidx} {desc}");
+        }
+        opidx += 1;
         match op {
             O::Save => {
                 mats.push(mat);

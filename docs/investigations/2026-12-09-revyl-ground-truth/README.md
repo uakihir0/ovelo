@@ -106,3 +106,29 @@ Re-captured on build 70e4a35e (fast-path lane + parallel rendering fixes):
   ComposeView > AndroidComposeView) — discriminating composition-vs-measure
   for the missing buttons needs either a compose layout-node dump or
   hit-test evidence.
+
+## 2026-12-10 update — pill strokes fixed, clipOutRect inversion fixed (cont.856)
+
+Fixed and verified visually:
+- All outline buttons (Thundermail / Scan QR / Back) now render as correct
+  pill strokes via Canvas::stroke_round_rect.
+- clipOutRect was recorded as an intersecting ClipRect — exact semantic
+  inversion — now a no-op approximation like clipOutPath.
+
+Current precise leaf state on the email screen (probe /tmp/k9-rf4.log,
+capture /tmp/k9-pill2.png):
+1. **Field outline invisible despite correct emission**: op stream emits
+   RoundRect (0.5,0.5,295.5,55.5) rx 3.5 style=STROKE argb opaque
+   (#446) with NO clip in scope. stroke_round_rect geometry verified
+   correct by offline replication. Pixel scan of the capture finds zero
+   outline-colored pixels anywhere on screen. Next step: print device
+   coords for shape ops in REPLAYFULL (blocked: gate suite running,
+   crates frozen) to determine whether the translate chain places it
+   offscreen (RippleHostView x=360 anomaly is a suspect).
+2. **Label spurious underline**: a dark-mauve line exactly the label
+   width (86px capture) renders beneath "Email address" — same color as
+   the label text (95,48,61), so it is part of the label/decorated-text
+   rendering, NOT the field outline. Also the label sits at the input
+   position instead of floating to the outline top edge — the float
+   animation/state may be stuck, which would also explain why the
+   notch clip band kept animating widths in the op stream.

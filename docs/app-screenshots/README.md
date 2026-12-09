@@ -71,3 +71,6 @@ bisected instead of rediscovered.
 | tarnhelm truth-compare | assets/tarnhelm-truth-compare.png | structure fully correct (rows/icons/texts incl. live status string) but rounded-card fills rasterize as black streaked blobs — concrete rasterization defect isolated, cont.961 |
 | murinelauncher truth-compare | assets/murinelauncher-truth-compare.png | offline comparison from harvest batch |
 | truth batch2 (7 apps) | assets/statefulspeedometer-truth-compare.png | offline batch from existing census captures: statefulspeedometer renders settings rows/dividers/typography correctly incl. correct GPS-unavailable red banner behavior; additional comparisons in assets/{basque,clock,nitterizemelite,DartChecker,clicc,smokingtracker}-truth-compare.png |
+| librecontactsbackup truth-compare | assets/librecontactsbackup-truth-compare.png | compose rows fully materialize (texts/values/links all correct) but dark theme renders light — theme-inversion leaf, cont.966 |
+| expense truth-compare | assets/expense-truth-compare.png | near-total compose collapse: only FAB correct vs rich dark dashboard reference |
+| truth batch3 extras | assets/nanji-truth-compare.png | offline batch from census46 captures: mindfulscale, hebrew, app, randomname, nanji also in assets/ |
