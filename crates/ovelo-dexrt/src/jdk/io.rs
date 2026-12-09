@@ -503,6 +503,134 @@ pub(crate) fn call(
                     HostState::Slot(backing),
                 )))
             }
+            "read" => {
+                // read(ByteBuffer) at the channel's current position —
+                // fills the buffer's remaining bytes and advances both.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let buf_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => return Ok(Some(Some(V::I32(0)))),
+                };
+                let (back, base, pos, lim) = match vm.heap.get(buf_h) {
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) => (
+                        Some(*b),
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize,
+                        i32v(pseudo_get(vm, buf_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize,
+                        pseudo_get(vm, buf_h, P_BBUF_LIM)
+                            .map(|v| i32v(v).max(0) as usize)
+                            .unwrap_or(usize::MAX),
+                    ),
+                    Some(Obj::Array { .. }) => (Some(buf_h), 0, 0, usize::MAX),
+                    _ => (None, 0, 0, 0),
+                };
+                let Some(back) = back else {
+                    return Ok(Some(Some(V::I32(0))));
+                };
+                let cap = match vm.heap.get(back) {
+                    Some(Obj::Array { data, .. }) => lim.min(data.len()).saturating_sub(base + pos),
+                    _ => 0,
+                };
+                if cap == 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let mut tmp = vec![0u8; cap];
+                use std::io::Read as _;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.read(&mut tmp).unwrap_or(0),
+                    _ => 0,
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
+                    for (i, b) in tmp.iter().take(n).enumerate() {
+                        if base + pos + i < data.len() {
+                            data[base + pos + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
+                Some(Some(if n == 0 { V::I32(-1) } else { V::I32(n as i32) }))
+            }
+            "write" => {
+                // write(ByteBuffer): flush the buffer's remaining bytes to
+                // the host file at the channel position, advancing both.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let buf_h = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => return Ok(Some(Some(V::I32(0)))),
+                };
+                let (bytes, pos) = bb_bytes(vm, buf_h);
+                if bytes.is_empty() {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                use std::io::Write as _;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if f.write_all(&bytes).is_ok() {
+                            bytes.len()
+                        } else {
+                            0
+                        }
+                    }
+                    _ => 0,
+                };
+                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
+                Some(Some(V::I32(n as i32)))
+            }
+            "size" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let n = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.metadata().map(|m| m.len()).unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I64(n as i64)))
+            }
+            "position" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if args.len() > 1 {
+                    use std::io::{Seek, SeekFrom};
+                    let np = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                    if let Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        let _ = f.seek(SeekFrom::Start(np));
+                    }
+                    return Ok(Some(Some(args[0])));
+                }
+                use std::io::Seek as _;
+                let p = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.stream_position().unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I64(p as i64)))
+            }
             "close" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,

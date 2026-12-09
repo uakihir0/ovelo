@@ -13,7 +13,7 @@ OUT="${1:-/tmp/k9-del-verify.png}"
 LOG="${2:-/tmp/k9-del-verify.log}"
 printf "14000 tap 221 614\n2500 tap 221 614\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type aaaaaaaa\n400 key del\n200 key del\n200 key del\n200 key del\n300 waitidle 800\n" > /tmp/k9-del-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-del-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
-sleep 240
+if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 85; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""
 for i in 1 2 3 4 5 6; do
   WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)

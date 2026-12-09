@@ -5146,3 +5146,19 @@ Severe reasoning-loop window — banked hypotheses for the next:
    AppBar green paints, covering the white band AND the slab zones
    (the slabs are sub-regions where additional gray/white artifacts
    composite on top).
+||||||| 8f923b0a
+
+## cont.872 — qz row-binding state after RAF fix (documented leaf)
+
+Truth comparison (docs/app-screenshots/qz-truth-compare.png) shows the
+MessageAdapter dex getView DOES run and bind correctly: road badge A16,
+location segment "Senieji Trakai → Vaidegiai", description text, meta row
+(source/time/update-count) all match the F-Droid truth layout. Remaining
+defect: the row TITLE renders as `object@264` — the title object is
+stringified through a failing toString path (either virtual dispatch not
+reaching a dex override, or the title object being a host collection whose
+string rendering diverges). All other fields bind correctly, so the leaf is
+narrow: which object feeds the title TextView and why its toString yields
+the identity fallback. HSQLDB LockFile heartbeat WrongLengthException noise
+also observed (lock-file reads mismatch) — benign internally-caught but
+worth fixing for shutdown correctness.

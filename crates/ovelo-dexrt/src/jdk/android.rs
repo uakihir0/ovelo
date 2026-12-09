@@ -10183,7 +10183,31 @@ fn log_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(Some(V::I32(msg.len() as i32)))
         }
-        "println" => Some(Some(V::I32(0))),
+        "println" => {
+            // android.util.Log.println(priority, tag, msg) — the primitive
+            // underneath Log.d/e/…: thunderbird's AndroidConsoleLogSink
+            // (and most modern logging frameworks) emit through it, not
+            // the per-level wrappers, so stubbing it discarded every
+            // framework log line the apps paid full dex cost to format.
+            let prio = match args.first().copied() {
+                Some(V::I32(p)) => p,
+                _ => 0,
+            };
+            let tag = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+            let msg = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+            let letter = match prio {
+                2 => "V",
+                3 => "D",
+                4 => "I",
+                5 => "W",
+                6 => "E",
+                7 => "A",
+                _ => "?",
+            };
+            let ml = msg.len() as i32;
+            eprintln!("[{letter}/{tag}] {msg}");
+            Some(Some(V::I32(ml)))
+        }
         "isLoggable" => Some(Some(V::I32(0))),
         "getStackTraceString" => {
             let out = match args.first().copied() {
@@ -19378,6 +19402,23 @@ fn graphics_call(
                         eprintln!("[tintset] h{h} color={c:08x}");
                     }
                     pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "setFillColor" => {
+                    // MaterialShapeDrawable: the fill ColorStateList IS the
+                    // drawable's visible color — mine the resting state into
+                    // P_DRAW_COLOR so the composite background capture paints
+                    // it (the AppBar/MaterialToolbar green family).
+                    let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        v => i32v(v),
+                    };
+                    if c != 0 {
+                        pseudo_set(vm, h, P_DRAW_COLOR, V::I32(c));
+                    }
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
