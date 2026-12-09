@@ -5866,3 +5866,25 @@ applied at all (expanded = 0 offset means fully expanded; the
 collapsed-at-64px rendering with expanded-style children suggests the
 offset application is inconsistent — some children see expanded
 positions, the frame is collapsed).
+
+## cont.893 — abc inflation EXONERATED: parentPanel chain inflates correctly
+
+New regression test abc_alert_dialog_material_inflates_with_parent_panel
+(committed): the layout inflates with parentPanel/topPanel/contentPanel
+all findable — the NPE leaf is NOT static inflation. Remaining suspects
+narrow to the runtime chain: (a) the dialog never reaches
+Window.setContentView because appcompat's delegate builds the sub-decor
+dex-side and that path breaks; (b) decor identity/timing — installContent
+pre-show inflates into a decor object that the later findViewById doesn't
+search (parallel decor instances); (c) the dex-side ensureSubDecor/
+createSubDecor chain dies partway (the makeOptionalFitsSystemWindows
+NoSuchMethodException is caught dex-side but may abort the sub-decor
+install in the appcompat version KeePassDX uses — the dex catch only
+covers the reflection call, not necessarily the whole install).
+
+kp842 (DLGDBG+TRACE_THROW, plain boot): the dialog did NOT fire — the
+repro is timing/state-dependent as noted in cont.824. Next: force the
+repro by driving the unlock flow with DLGDBG armed; if the dialog still
+doesn't fire, instrument the Dialog constructors/show() chain directly
+(log every dialog_window + setContentView on WINDOW-class objects) to
+catch the path in the act.
