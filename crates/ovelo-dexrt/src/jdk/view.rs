@@ -2219,12 +2219,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     })
                     .or_else(|| match attr_find(vm, h, "style") {
                         Some(V::I32(style)) if style > 0 => {
-                            style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
-                                vm.apk_res
-                                    .as_ref()
-                                    .and_then(|r| r.attr_id_named("backgroundTint"))
-                                    .and_then(|attr| style_attr_color(vm, style as u32, attr))
-                            })
+                            style_attr_color(vm, style as u32, 0x0101_00d4)
+                                .or_else(|| {
+                                    // Appcompat styles key the same concept
+                                    // under the app-namespace `background`
+                                    // attr (e.g. ActionBar.Solid chains);
+                                    // the framework-id lookup alone misses
+                                    // them and the resolution falls through
+                                    // to less specific guesses.
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("background"))
+                                        .filter(|a| *a != 0x0101_00d4)
+                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                })
+                                .or_else(|| {
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("backgroundTint"))
+                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                })
                         }
                         _ => None,
                     })
