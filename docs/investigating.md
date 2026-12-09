@@ -7858,3 +7858,20 @@ drive only paints decor-level structure. Next session: check whether
 the ViewPager setAdapter arm returns Some (swallowing) vs None, and
 whether dex populate runs when it should. NOTE: PAGERDRIVE=0 test only
 measured throws, not dex-populate activity — redo with METHDBG=populate.
+
+## cont.923 — host-drive tracer-visibility caveat + next probe
+
+CRITICAL METHODOLOGY CORRECTION: the ViewPager setAdapter host arm
+(view.rs ~7378, gate `class.contains("ViewPager")`) SWALLOWS dex
+setAdapter (Some(None)) and drives the adapter itself via call_virtual
+(instantiateItem/setPrimaryItem). METHDBG hooks guest bytecode invokes
+— host-side call_virtual invocations may be INVISIBLE to it, so the
+zero-hit evidence (instantiateItem/execSingleAction/populate) does NOT
+prove the dex machinery never ran. The host drive has error logging
+behind OVELO_VIEWDBG ("instantiateItem {i} err"/"setPrimaryItem err").
+NEXT PROBE (first action next session): OVELO_VIEWDBG=1 run of
+timedsilence, grep for instantiateItem/setPrimaryItem err lines — if
+errors appear, the leaf is inside dex instantiateItem execution; if no
+lines at all, the host drive never fires (class-gate or adapter-null
+problem); if no errors but blank pages, the leaf is downstream view
+attachment of what instantiateItem yields.
