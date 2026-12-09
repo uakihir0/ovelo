@@ -4037,3 +4037,25 @@ kp801 entry treedbg + BGDBG correlation:
 - Next discriminator: render-path instrumentation — log when a
   RippleDrawable/vector is drawn white, or disable ripple drawing in a
   probe build (experiment flag) and see if the slabs vanish.
+
+## cont.847 — slab pixel forensics (kp801): pure-white corners, blended middle
+
+Pixel measurements on keepassdx-entry-kp801.png:
+- left/right slab pixels = pure (255,255,255); strips at bottom also pure white.
+- middle band y60 x180 = (246,254,246) — NOT the base green (229,246,228)
+  measured at y40/y120 — the toolbar region middle is lightened, consistent
+  with a partial-alpha white blend painted over green there.
+- Code facts: bg_transparent detection at guest.rs:679 treats alpha-zero
+  bg_color as absent — correct for the toolbar's 16777215 extraction. So
+  the middle lightening is NOT the bg_color arm; suspect the
+  P_BACKGROUND_DRAWABLE arm (a drawable object, not a raw color — its
+  alpha handling is a separate path, unverified) OR the CTL title/host
+  background. The pure-white corners exactly match the overstretched
+  nav/overflow button rects (cont.846) and those buttons resolve bg=None —
+  meaning nothing they own should paint at all; pure white = window clear
+  color (surface.rs clears white) — the strongest unifying theory now:
+  those corner regions are painted white by a per-view native surface or
+  texture that clears white and composites opaquely over the green.
+  NEXT DISCRIMINATOR: identify whether ActionMenuItemView/OverflowMenuButton
+  materialize as texture-backed native widgets (small handle h82407 suggests
+  early host allocation); if so their layer clears are the slabs.
