@@ -7428,3 +7428,53 @@ into the host_supers OBJ bucket with no chain. Fixed with the real
 hierarchy (ObjectAnimator -> ValueAnimator -> Animator -> Cloneable).
 Same lump pattern as the SimpleAdapter leaf — worth auditing the whole
 table for other multi-class OBJ groups hiding real chains.
+=======
+
+## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
+
+- kpta probe decisive negatives: app-namespace constraint attrs resolve
+  correctly — ta_lookup shows attr_id 0x7f0402aa →
+  "layout_constraintBaseline_toBaselineOf", and the attrset carries
+  layout_constraintBottom_toTopOf=Reference(2131296612) etc. The LP
+  materialization inputs are all present.
+- Therefore the solver degeneration is downstream of resolution, in one
+  of: (a) TypedArray reference-valued getters (getResourceId/getInt)
+  zeroing or mis-returning Reference values for constraint attrs — same
+  family as the getResourceId layout fix (cont.849) but in the
+  reference-instead-of-resource arm; (b) the LP constructor's
+  obtainStyledAttributes reading correct values but the styleable INDEX
+  mapping being off (attrs array ordering vs R.styleable order — the
+  dex styleable int[] is compile-time; ta_lookup indexes it positionally
+  — if the array materializes wrong, every index shifts); (c) the solver
+  itself needing additional host surface (e.g. ViewMeasureCache or
+  resolution of `parent` references — constraint targets referenced by
+  id must resolve to sibling views; if id lookup fails the constraint
+  is dead).
+- NEXT EXACT STEP: THEMEDBG/VIEWDBG probe grepping what ta_lookup
+  RETURNS for a layout_constraint*_to*Of index (not just the name) —
+  add a one-line print of the resolved V in ta_lookup for attr names
+  containing "layout_constraint" — decisive for (a) vs (b)/(c).
+- Context budget exhausted; all banked, tests green, pushed.
+
+## cont.936 — ROOT CAUSE FOUND: zero ta_hit for layout_constraint across 10076 lookups (kpta decisive) (2026-12-10)
+
+- THE root cause of the ConstraintLayout solver degeneration — and with
+  it the unlock-form squash, the TIL 12px collapse, and likely large
+  parts of the toolbar/title metric family: **layout_constraint* attrs
+  NEVER resolve** — 0 hits vs 10076 misses in ta_lookup, while other
+  attrs hit fine. The dex solver reads garbage/absent constraints and
+  emits degenerate child specs.
+- Attr NAME resolution works (attr_id→name correct), the XML parse
+  carries the attrs (elem dump shows
+  layout_constraintBottom_toTopOf=Reference), the AttributeSet is the
+  Map form (xml=false) — yet the Map lookup never matches.
+- Prime suspect: key mismatch in the AttributeSet Map — either key
+  strings don't survive the sv() comparison (encoding/exact-byte) or
+  the LP inflation path uses a different attrset instance whose keys
+  were built from namespaced or empty names. The comparison itself is
+  content-based so exact strings should match — the keys themselves
+  must be wrong/absent.
+- NEXT EXACT STEP (one probe): instrument the layout_constraint miss
+  arm to dump the actual Map keys once per set handle (gated, first
+  miss per set). Compare with expected local names. Then fix the key
+  materialization. This is THE highest-value fix in the measure family.
