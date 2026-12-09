@@ -6141,6 +6141,8 @@ should enter the measure/layout path (AppBarLayout offset listener
 chain is dex-side; check whether the initial offset dispatch fires at
 all — if dex onOffsetChanged never runs with the initial state, CTL
 lays out in a half-state).
+ Verification: unicodepad 199/33 post-ArrayAdapter-fix matches its documented pre-fix state (rows blank via CursorLoader leaf, toolbar+buttons render) — no regression; gmdice canary 1158 healthy. ArrayAdapter backing fix is catalog-positive: qz object@ eliminated.
+||||||| 0b9b86bd
 
 ## cont.899 — CTL white-block treedbg evidence: toolbar children measure at ~2x width, title pair overflows to x=519
 
