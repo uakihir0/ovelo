@@ -7141,6 +7141,33 @@ Concrete next in-lane leaf: check ViewPager DataSetObserver
 registration + getCount dispatch fidelity. timedsilence renders 134
 colors meanwhile (sparse but alive).
 
+## cont.928 — CL frame-respread fixup NEGATIVE; the narrow link is the custom-view layer (2026-12-10)
+
+- Prototype landed: ConstraintLayout post-layout fixup re-spreads
+  match_parent/0dp children whose frames collapsed below 3/4 inner width.
+  533 tests green.
+- kpcl verification capture: NEGATIVE — unlock form still squashed to
+  12px. Reason: the narrow link is NOT direct CL children — the chain is
+  CL → custom selection views (RelativeLayout subclasses, framework
+  skeleton fallback measure) → inner ConstraintLayouts → TIL. The custom
+  views measure narrow first (wrap-to-content against unmeasured/narrow
+  children — circular), and the CL fixup never sees them because they
+  are not direct CL children (or their lp isn't -1/0 in the pseudo read).
+- The fixup stays (harmless, correct-direction) but the real fix must be
+  one level deeper: framework-skeleton RelativeLayout measure of
+  match_parent children in the custom-view layer, or the LP-constraint
+  materialization the dex solver needs.
+- NEXT candidates in order:
+  1. group_measure_fallback: when a framework-skeleton container is
+     measured with EXACTLY/AT_MOST width and has match_parent children,
+     measure those children with the FULL offer width FIRST, then fold —
+     currently children measure in dependency order and inherit whatever
+     narrow state the circular chain produced. This is generic (not CL
+     specific) and targets the whole family.
+  2. Verify with MCDBG what width the KeyFileSelectionView/RelativeLayout
+     containers measure on the FIRST pass vs later passes.
+||||||| fbe62cb1
+
 ## cont.902 — ViewPager host-drive falsified; leaf is dex-side fidelity
 
 Experiment: gated the view.rs setAdapter host drive off
