@@ -7372,3 +7372,21 @@ ArrayList collection mapping. Verified: InstantiationException count
 60 -> 0. Remaining onelist throws are compose instruction-budget depth
 (parallel lane). Lesson generalized in memory: host reflection must
 reproduce Java's negative results, not just positive ones.
+
+## cont.933 — scrollview EXACTLY-360 confirmed in all passes; break is inside scrollview→LL child measure (2026-12-10)
+
+- kpdc: NestedScrollView receives EXACTLY-360 (0x40000168) in EVERY pass —
+  the match_constraint fix holds and the outer chain is correct.
+- Yet the LinearLayout inside it offers AT_MOST-304 to the RL children —
+  the LL itself must have been measured AT_MOST. The LL is a direct
+  scrollview child with match_parent width: per AOSP
+  ScrollView.measureChildWithMargins it should get EXACTLY. So the break
+  is in the dex NestedScrollView measure path — either its
+  measureChildWithMargins host arm computes specs independently of
+  measure_child (bypassing the corrected path) or the dex measure logic
+  itself. NEXT: instrument the measureChildWithMargins host arm (grep
+  measure_child_with_margins) — log parent spec in/out per child, one
+  probe, decisive.
+- Note: hs=0 unbounded-scroll special case exists for ScrollView parents
+  in measure_child, but width is untouched there — the width AT_MOST
+  injection is elsewhere.
