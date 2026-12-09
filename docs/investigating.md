@@ -5313,3 +5313,36 @@ Post-fix the K-9 startup is silent (zero stub hits) and renders the
 welcome screen cleanly. Expected broad impact: every executor/dispatcher-
 backed app uses these queues — spin starvation was likely a hidden
 contributor to slow-boot blank screens across the catalog.
+
+## cont.876 — DECISIVE: no MaterialShapeDrawable/GradientDrawable draw ever fires
+
+kp823 DRAWDBG probe: 1903 [drawdbg] entries, ZERO for any
+shape/gradient/ripple/material drawable class. The dex-side background
+draw path for these drawables NEVER RUNS — branch (a) confirmed: the
+view background draw is being skipped upstream, OR these drawables are
+never the attached background of any drawn view in the capture tree.
+
+This reframes everything: the toolbar white band is the window base
+showing through because NOTHING paints the AppBar zone at all. The
+fix is NOT in drawable color mining — it is in the view-draw/background
+dispatch chain: why does a view whose background is a dex-class
+drawable (MaterialShapeDrawable) never invoke its draw? Candidate
+leaf: the host-side composite only replays recorded ops + captured
+bitmap backgrounds — a dex-CLASS background drawable (not a raster,
+not P_DRAW_COLOR) produces NOTHING in either channel. The missing
+feature: host composite must SYNTHESIZE the background fill — but the
+fill color lives in dex state (fillColor ColorStateList field).
+
+CONCRETE FIX PLAN (next window):
+1. At view-background-attach time (setBackground/ctor), if the
+   drawable's class chain hits MaterialShapeDrawable, read its dex
+   field for the fill ColorStateList (field name in m3:
+   `mFillColor` or via getFillColor() call — INVOKE the dex method
+   getFillColor on the drawable and mine the resting color) and store
+   into P_DRAW_COLOR on the drawable. Then the existing composite
+   P_DRAW_COLOR capture paints it — no new composite machinery needed.
+2. getFillColor invocation: use invoke_method machinery at attach time
+   (careful: recursion/ordering — the dex vm is re-entrant for pure
+   getters in practice; fallback: read the field directly by name).
+3. Regression test: construct MaterialShapeDrawable host object, set
+   P_DRAW_COLOR via the hook, assert composite capture picks it up.
