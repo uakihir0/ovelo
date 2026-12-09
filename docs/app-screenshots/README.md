@@ -70,3 +70,4 @@ bisected instead of rediscovered.
 | census45 | census45.txt | random-24 wave: zero:2 (sai.fdroid split-installer + shizuwall shizuku-dependent) low:5 mid:8 high:9 — geojoystick 1640, tessel 1731, livetempo 660, projectlaogai 630 |
 | tarnhelm truth-compare | assets/tarnhelm-truth-compare.png | structure fully correct (rows/icons/texts incl. live status string) but rounded-card fills rasterize as black streaked blobs — concrete rasterization defect isolated, cont.961 |
 | murinelauncher truth-compare | assets/murinelauncher-truth-compare.png | offline comparison from harvest batch |
+| truth batch2 (7 apps) | assets/statefulspeedometer-truth-compare.png | offline batch from existing census captures: statefulspeedometer renders settings rows/dividers/typography correctly incl. correct GPS-unavailable red banner behavior; additional comparisons in assets/{basque,clock,nitterizemelite,DartChecker,clicc,smokingtracker}-truth-compare.png |
