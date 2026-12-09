@@ -7271,3 +7271,22 @@ pre-boot-fix census massively undercounted working apps. METHDBG probe
 of timedsilence: findFragmentByTag IS called 6x per boot — the fragment
 cache machinery runs but identity coherence still fails (stdout buffering
 limits negative evidence; needs eprintln-based tracing next).
+
+## cont.930 — CL_SIMPLE falsified as solver-only defect; narrow pass is LAST (kpms evidence) (2026-12-10)
+
+- CL_SIMPLE bypass (ConstraintLayout measured/laid out as plain vertical
+  stack) landed behind OVELO_CL_SIMPLE — layout visibly changes (Unlock
+  button moves to top = bypass engages) yet the form fields stay
+  squashed identically. The collapse is NOT solver-only.
+- kpms speccomp sequence for TextInputLayout across passes:
+  AT_MOST-304 → EXACTLY-304 (correct!) → EXACTLY-100 → AT_MOST-100.
+  The correct wide pass HAPPENS, then a later narrow pass overwrites it.
+  A pass ordering problem: the final measurement is narrow. Suspects:
+  (a) a pre-window-sizing or window-fit pass measures the tree at ~100px
+  and no re-invalidation follows; (b) the window-fit/content-width
+  circular loop (content measured narrow → window fits narrow →
+  re-measure narrow — self-reinforcing); (c) measure memo freezing.
+- Next: RLSPEC-gated speccomp extension (RelativeLayout parents logged)
+  to find WHO passes EXACTLY-100 down — the 100px origin is the key
+  unknown (also the toolbar's mystery 96/100px button widths — likely
+  the same source!).
