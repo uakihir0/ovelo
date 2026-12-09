@@ -3677,3 +3677,32 @@ so P_IMAGE is never populated and getIcon's materialization never has
 a resource to work with. Next probe: which dex path constructs the
 NavigationBarMenu items (probably direct MenuBuilder.add or an
 unhooked inflater variant).
+
+## cont.834 (2025-12-08 20:25) — harness transformation; FAB anchoring EXONERATED; toolbar-white cornered to silent arms
+
+- HARNESS TRANSFORMATION (the session's biggest force multiplier): clickview auto-retry (rewind re-arm,
+  cap 60×700ms) + consumed-needle skip + lean scripts → boot-to-entry now ~90s, was 4-20min. Fixed a
+  panic in the first version: script_pos is advanced BEFORE dispatch, so the re-arm must target
+  script_pos-1 and rewind the cursor (panic len 23 idx 23 — kp793 lost, fix verified in kp794).
+  Log volume collapsed too (bgdbg once-per-handle/tuple gating): 1.2MB total vs 100MB+/probe.
+- FAB EXONERATED dex-side: ftrace shows lp obj=16836207 anchorGravity iput 0 then 8388693 (the
+  TypedArray read WORKS — the all-zero writes in kp793 were OTHER objects/unlock-screen inflation),
+  iget reads 8388693 during layout. treedbg kp794: main FloatingActionButton frame=(292,708,348,764)
+  — bottom-right CORRECT. The kicker item (2) 'FAB position offset' as originally observed is FIXED
+  (was a measure-collapse-era artifact). Remaining defect reshaped: a SECOND FAB (sub-button of the
+  AddNodeButtonView expandable menu) sits at (-6,0,62,74) top-left/left edge with orange bg — visible
+  as the 'small orange squares' minor — on real Android it starts HIDDEN. Leaf: why sub-FABs stay
+  visible (alpha/visibility/scale hiding never applies). NOTE: kp794 screenshot shows the orange
+  square at bottom-LEFT, lock icon inside.
+- Toolbar-white decisive narrowing (kp794): the white MaterialToolbar h16825640 has attrs keys
+  [id, layout_width, layout_height, layout_collapseMode, style] — it IS the activity_entry styled
+  toolbar. But NO style_attr_color line for 0x7f12038c exists anywhere in the log — the xml-style
+  fallback NEVER RUNS — extraction terminates in an EARLIER arm. Ruled out by evidence: P_BGCOLOR
+  (no debug line), xml background/backgroundTint (keys absent). SILENT SUSPECTS: the
+  P_BACKGROUND_DRAWABLE color arm and P_BGRES arm (no logging). Instrumented both in kp795.
+  Also NOTE: 16777215 = 0x00FFFFFF — alpha-ZERO white — technically transparent, renders as the
+  white window behind. Which arm can even produce that exact value is itself a strong hint.
+- kp794 visual state (docs/evidence/keepassdx-entry-kp794.png): credentials render (Username 'u',
+  Password '•'), copy buttons now proper bordered icons, edit FAB correct bottom-right green pencil,
+  title bar still WHITE with visibly double-drawn overlapping 'NestedEntry' titles, frozen white
+  ripple slabs still at bottom, background correct light green.
