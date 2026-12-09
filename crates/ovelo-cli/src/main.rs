@@ -2927,8 +2927,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let n2 = needle.clone();
                     let r = sup.supervise("clickview", move || vm.view_click_by_text(&n2));
+                    let hit = matches!(r, worker::Outcome::Ok(Ok(true)));
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
-                        eprintln!("[inputdbg] clickview {needle:?} fired");
+                        eprintln!("[inputdbg] clickview {needle:?} fired hit={hit}");
+                    }
+                    if !hit && meta < 60 {
+                        // Miss: the boot/slow-layout clock is unpredictable,
+                        // so a fixed-time semantic click fires before its
+                        // target exists. Re-arm the same event ~700ms out
+                        // (up to ~42s) instead of advancing — scripts no
+                        // longer need manual retry spam for every click.
+                        script_events[script_pos].0 = script_started.elapsed().as_millis() + 700;
+                        script_events[script_pos].5 = meta + 1;
+                        break;
                     }
                     drop(r);
                 } else if kind == 3 {
