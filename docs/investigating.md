@@ -7807,3 +7807,19 @@ run (names possibly R8-obfuscated — check dxdis for the real names
 first per the scrambled-output caveat) and bisect the movement
 sequencing. NOTE: timedsilence uses appintro hybrid (DotIndicator)
 with its own ScreenSlidePagerAdapter.
+
+## cont.920 — LEAF PINNED: FragmentContainer.onFindViewById resolution
+
+Full decode of FragmentStateManager.createView (names NOT obfuscated in
+this dex): the container assignment calls FragmentManager.getContainer()
+-> FragmentContainer.onFindViewById(fragment.mContainerId) — if it
+returns NULL (pc 0057 if-nez target=a4 skips) the fragment's mContainer
+stays unset and no addView ever happens — exactly the observed behavior
+(addView hits: only the dot indicator). onFindViewById delegates to the
+activity window's findViewById. THE LEAF: host findViewById must resolve
+the dex androidx ViewPager by its XML id inside the window content tree.
+The ViewPager is inflated from layout — the resolution fidelity of
+host-view-tree walk into dex view objects with their id mapping is the
+exact leaf to fix next. Discriminating probe: METHDBG=onFindViewById or
+findViewById — count hits and check whether the pager id is queried and
+what returns. Then repair id-registration/walk for dex views.
