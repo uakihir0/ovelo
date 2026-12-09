@@ -17535,10 +17535,23 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
     } else {
         res_id as i32
     };
+    // assetCookie must be nonzero for file-backed XML resources —
+    // androidx's ResourceManagerInternal treats a zero cookie as
+    // "not a real asset file" and abandons the XML inflation path,
+    // so VectorDrawable self-tests read back null and kill the
+    // activity with "incorrect configuration".
+    let cookie = if ev.data_type == 0x03
+        && ev.string.as_deref().is_some_and(|s| s.ends_with(".xml"))
+    {
+        1
+    } else {
+        0
+    };
     for (name, val) in [
         ("type", V::I32(ev.data_type as i32)),
         ("string", string),
         ("data", V::I32(ev.data as i32)),
+        ("assetCookie", V::I32(cookie)),
         ("resourceId", V::I32(res_id)),
     ] {
         if let Some(f) = vm

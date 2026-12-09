@@ -6441,6 +6441,23 @@ open from cont.904: toolbar bg paints 0x00FFFFFF as opaque white band.
 3. Title 10px divergence, AlertDialog dismiss-chain test, kp239+kp248
    re-runs remain queued per kicker.
 
+
+## cont.892 — assetCookie fill + androidx loader depth assessment
+
+fill_typed_value_ev now reports assetCookie=1 for file-backed .xml
+string resources (real Android never reports a zero cookie for actual
+asset files). Necessary but NOT sufficient for the countforme class:
+the androidx ResourceManagerInternal chain (dex-side TypedValue reads,
+WeakHashMap constant-state cache, ConstantState.newDrawable inflation)
+still returns null for abc_vector_test before the host fallback object
+reaches the self-test — verified the check never even calls getName on
+the drawable (vecdbg-name tracing). The remaining leaf is full
+dex-side inflation fidelity (XmlResourceParser event fidelity for
+vector XML + ConstantState semantics), a deeper infrastructure piece.
+"incorrect configuration" check order verified by dxdis: null test
+FIRST, then instanceof, then class-name compare.
+||||||| a63287b2
+
 ## cont.908 — toolbar 96px: raster fix falsified as root cause; dex-side bitmap chain is next (2026-12-09)
 
 ### Established facts (do not re-verify)
