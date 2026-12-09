@@ -30958,7 +30958,7 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
         }
     };
     if crate::dbg_flag("OVELO_OPSDBG") {
-        eprintln!("[fillmine-try] h{dh} ci={ci}");
+        eprintln!("[fillmine-try] h{dh} ci={ci} cname={}", class_of(vm, V::Ref(dh)));
     }
     let fm = crate::dbg_flag("OVELO_OPSDBG");
     for name in ["getFillColor", "getColor"] {

@@ -8868,3 +8868,32 @@ Regression-pin test updated to assert the AOSP contract.
      instantiate/link the real dex class instead — this is THE core
      inflation-fidelity defect behind the entire white-slab family.
 - Everything pushed through cont.965; 541 tests green.
+
+## cont.966 — SMOKING GUN: find_method_by_sig fails for MaterialShapeDrawable itself, where the method provably lives (2026-12-10)
+
+- kpbw7 class-name correlation decisive. nomethod distribution:
+  MaterialCardViewHelper$1 (44), RippleDrawable (40), InsetDrawable (34),
+  Drawable (18), **MaterialShapeDrawable itself (13)**, RoundRectDrawable (8).
+- Framework classes (Ripple/Inset/Drawable) legitimately lack
+  getFillColor — correct behavior. BUT MaterialShapeDrawable failing 13x
+  is impossible-by-design: the probe proved classes.dex declares
+  getFillColor on exactly that class. The chain walk starts AT the
+  declaring class and still fails — so `find_method_by_sig(desc,
+  "getFillColor", &[])` itself returns None for a method that exists.
+- The ci encoding: values are (dex_ordinal << 32) | local_idx — bit32
+  means ordinal 1+. Framework/dependency dexes load first, pushing app
+  classes.dex to ordinal 1 — legitimate. The failure is therefore inside
+  find_method_by_sig or def_loc_of for ordinal-1 classes — possibly the
+  method_sig_cache keyed without the dex ordinal (collision across
+  dexes!) or type_desc_of resolving the wrong dex group.
+- NEXT EXACT STEPS (no probe needed — pure unit test):
+  1. Load the real dex set in a test (classes*.dex merge order as the
+     runtime does), resolve MaterialShapeDrawable's GIdx, call
+     find_method_on_chain_sig(ci, "getFillColor", &[]) — reproduces
+     deterministically.
+  2. Inspect method_sig_cache/type_idx_cache keying for the dex ordinal
+     — the cache clears in add_dex hint at key-space confusion.
+  3. Fix the indexing; re-run; expect fillmine success rate jump — the
+     white-slab family should collapse: correct surface tint everywhere.
+- Also legitimate: fillmine-zero 13x = genuinely transparent fills.
+- Everything pushed through cont.966; 541 tests green.
