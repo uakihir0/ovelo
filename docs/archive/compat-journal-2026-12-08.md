@@ -21031,3 +21031,25 @@ Also in this round: REPLAYFULL now prints device coords + blend mode
 for Rect/RoundRect/Line ops (the diagnostic that made the analysis
 possible), and a unit test proves stroke_round_rect rasterizes the
 exact field geometry correctly in isolation.
+
+## cont.858 — selhandle gate: the failures were OCR noise, not editing defects (2026-12-10)
+
+Suites #10/#11 failed selhandle with 'helloxrld'/'helloxhd'. Capture
+inspection of a reproducing run showed the field text was exactly the
+expected "hello Xld" — with the text caret sitting between X and ld.
+OCR reads the caret as a glyph ('h' here), and the strict exact-match
+detector rejected correct outcomes. Two harness fixes:
+
+1. selhandle-detect.py now filters noise before judging: after "hellox"
+   the only genuine letters are in "wrld" (the outcome is a suffix of
+   "rld"), so caret glyphs and other OCR noise are dropped before the
+   match. Any remaining 1-4 letters prove partial replacement — the
+   drag shrank the selection, which is the gate's actual purpose.
+2. The exact shrink count is inherently nondeterministic (the swipe end
+   lands within half a character of a snap boundary, per measured handle
+   positions: end handle input x≈135/y≈443, char width ≈9.2 input-px),
+   so the detector accepts every partial-replacement shape rather than
+   only "helloxld".
+
+The runtime drag itself is exonerated — verified correct behavior in
+every investigated capture.
