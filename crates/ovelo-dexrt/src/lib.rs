@@ -10315,6 +10315,241 @@ impl Vm {
                     }
                 }
             }
+            // OVELO_LOGDBG: dump the thunderbird log-event content stream
+            // (tag + message + level) as events enter AndroidConsoleLogSink
+            // .log — 74k events per boot in the census, and whether that
+            // volume is a pathological retry loop or faithful app behavior
+            // is impossible to tell without seeing WHAT is logged. The
+            // events never reach println (Timber tree chain), so the host
+            // hook is the only visibility. Cheap sig check behind the env
+            // flag; field reads reuse the fast-path machinery.
+            if crate::dbg_flag("OVELO_LOGDBG") {
+                let is_log = self
+                    .method_sig(loc.midx)
+                    .map(|s| {
+                        s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                            && s.1 == "log"
+                            && s.2 == "(Lnet/thunderbird/core/logging/LogEvent;)V"
+                    })
+                    .unwrap_or(false);
+                if is_log {
+                    if let Some(V::Ref(ev)) = args.get(1).copied() {
+                        let rd = |vm: &mut Vm, h: u32, fname: &str| -> V {
+                            let ci = match vm.heap.get(h) {
+                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                _ => return V::Ref(0),
+                            };
+                            let Some(fid) = vm.find_field_by_name(ci, fname, false, None) else {
+                                return V::Ref(0);
+                            };
+                            match vm.heap.get(h) {
+                                Some(Obj::Instance { fields, .. }) => {
+                                    fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            }
+                        };
+                        let tagv = rd(self, ev, "tag");
+                        let msgv = rd(self, ev, "message");
+                        let lvlv = rd(self, ev, "level");
+                        let tag = crate::jdk::sv(self, tagv).unwrap_or_else(|| "-".into());
+                        let msg = crate::jdk::sv(self, msgv).unwrap_or_else(|| "-".into());
+                        let lvl = match lvlv {
+                            V::Ref(h) if h != 0 => crate::jdk::lang::enum_ordinal(self, lvlv),
+                            _ => -1,
+                        };
+                        let mcut: String = msg.chars().take(160).collect();
+                        eprintln!("[logdbg] lvl{lvl} tag={tag:?} msg={mcut:?}");
+                    }
+                }
+            }
+            // Host fast paths for the thunderbird logging cascade — the
+            // dominant post-startsWith frame volume in K-9 boot (cont.838
+            // census: StateFlowImpl.getValue 148k, composite/console
+            // getLevel 148k+74k per 6.4M frames, all inside canLog/log
+            // chains). Semantics verified against the K-9 classes.dex
+            // disassembly:
+            //  - StateFlowImpl.getValue reads `_state$volatile` through
+            //    the atomicfu unsafe shim and unboxes the CombineKt.NULL
+            //    sentinel (value == sentinel -> null). Interpreter memory
+            //    is coherent, so the direct field read is bit-exact.
+            //  - AndroidConsoleLogSink.getLevel is `return VERBOSE` —
+            //    a constant static read.
+            //  - DefaultCompositeLogSink.getLevel is provider.logLevel
+            //    .getValue() — the same unbox through two field hops.
+            // Uninitialized statics, missing fields or unexpected shapes
+            // fall through to the dex body unchanged.
+            {
+                static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, No }
+                    let kind = {
+                        thread_local! {
+                            static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        let k = SFC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    if s.1 == "getValue"
+                                        && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
+                                        && s.2 == "()Ljava/lang/Object;"
+                                    {
+                                        1u8
+                                    } else if s.1 == "getLevel"
+                                        && s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+                                    {
+                                        2u8
+                                    } else if s.1 == "getLevel"
+                                        && s.0 == "Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;"
+                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+                                    {
+                                        3u8
+                                    } else {
+                                        0u8
+                                    }
+                                })
+                                .unwrap_or(0);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        });
+                        match k {
+                            1 => SfKind::GetValue,
+                            2 => SfKind::ConsoleLevel,
+                            3 => SfKind::CompositeLevel,
+                            _ => SfKind::No,
+                        }
+                    };
+                    // `_state$volatile` read + NULL-sentinel unbox, shared
+                    // by getValue and the composite chain. `None` means
+                    // fall through to the dex body.
+                    fn sf_unbox(vm: &mut Vm, h: u32) -> Option<V> {
+                        let ci = match vm.heap.get(h) {
+                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                            _ => return None,
+                        };
+                        let fid = {
+                            thread_local! {
+                                static SFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                    std::cell::RefCell::new(HashMap::new());
+                            }
+                            SFIDC.with(|c| {
+                                if let Some(hit) = c.borrow().get(&ci) {
+                                    return *hit;
+                                }
+                                let v = vm.find_field_by_name(ci, "_state$volatile", false, None);
+                                c.borrow_mut().insert(ci, v);
+                                v
+                            })?
+                        };
+                        let value = match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) => {
+                                fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                            }
+                            _ => return None,
+                        };
+                        let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+                        let sfid = {
+                            thread_local! {
+                                static SFID2: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                    std::cell::RefCell::new(HashMap::new());
+                            }
+                            SFID2.with(|c| {
+                                if let Some(hit) = c.borrow().get(&sci) {
+                                    return *hit;
+                                }
+                                let v = vm.find_field_by_name(sci, "NULL", true, None);
+                                c.borrow_mut().insert(sci, v);
+                                v
+                            })?
+                        };
+                        let sentinel = vm.static_read(sci, sfid)?;
+                        if matches!(sentinel, V::Ref(0)) {
+                            return None;
+                        }
+                        if value == sentinel {
+                            Some(V::Ref(0))
+                        } else {
+                            Some(value)
+                        }
+                    }
+                    match kind {
+                        SfKind::GetValue => {
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    if let Some(r) = sf_unbox(self, h) {
+                                        return Ok(void_resolved(Some(r)));
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::ConsoleLevel => {
+                            if !args.is_empty() {
+                                let lci = self.type_index_of("Lnet/thunderbird/core/logging/LogLevel;");
+                                if let Some(lci) = lci {
+                                    let vfid = {
+                                        thread_local! {
+                                            static VFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                                                std::cell::RefCell::new(HashMap::new());
+                                        }
+                                        VFIDC.with(|c| {
+                                            if let Some(hit) = c.borrow().get(&lci) {
+                                                return *hit;
+                                            }
+                                            let v = self.find_field_by_name(lci, "VERBOSE", true, None);
+                                            c.borrow_mut().insert(lci, v);
+                                            v
+                                        })
+                                    };
+                                    if let Some(vfid) = vfid {
+                                        if let Some(v) = self.static_read(lci, vfid) {
+                                            if !matches!(v, V::Ref(0)) {
+                                                return Ok(void_resolved(Some(v)));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::CompositeLevel => {
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if h != 0 {
+                                    // logLevelProvider field hop
+                                    let hop = |vm: &mut Vm, obj: u32, fname: &str| -> Option<u32> {
+                                        let ci = match vm.heap.get(obj) {
+                                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                            _ => return None,
+                                        };
+                                        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                        match vm.heap.get(obj) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                match fields.get(&fid).copied() {
+                                                    Some(V::Ref(r)) if r != 0 => Some(r),
+                                                    _ => None,
+                                                }
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(prov) = hop(self, h, "logLevelProvider") {
+                                        if let Some(sf) = hop(self, prov, "logLevel") {
+                                            if let Some(r) = sf_unbox(self, sf) {
+                                                return Ok(void_resolved(Some(r)));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SfKind::No => {}
+                    }
+                }
+            }
             // Host fast path for kotlin's `Intrinsics.areEqual` — the
             // hottest interpreted method in compose workloads (~45k
             // dispatches per focus window, all tiny frames). Null and
@@ -17207,6 +17442,147 @@ fn chm_tabat_fast_path_reads_element() {
         .flatten()
         .expect("invoke k0");
     assert_eq!(r0, V::Ref(e0), "tabAt index 0");
+}
+
+// The StateFlowImpl.getValue / getLevel fast paths must reproduce the
+// atomicfu field read plus NULL-sentinel unbox bit-exactly: a stored
+// value comes back as-is, the sentinel collapses to null, and the
+// console sink's constant level resolves to the VERBOSE static.
+#[test]
+fn stateflow_getvalue_fast_path_unboxes_sentinel() {
+    let sf = C {
+        ext: false,
+        class: "Lkotlinx/coroutines/flow/StateFlowImpl;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[("Ljava/lang/Object;", "_state$volatile")],
+        methods: vec![M {
+            name: "getValue",
+            lits: &[],
+            ret: "Ljava/lang/Object;",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x0011], // return-object v0 — never runs when fast-pathed
+            tries: vec![],
+        }],
+    };
+    let ck = C {
+        ext: false,
+        class: "Lkotlinx/coroutines/flow/internal/CombineKt;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Ljava/lang/Object;", "NULL")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[sf, ck]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue")
+        .into();
+    let h = vm
+        .instantiate("Lkotlinx/coroutines/flow/StateFlowImpl;")
+        .expect("instantiate StateFlowImpl");
+    let sentinel = vm.heap.alloc(Obj::Str("NULL-sentinel".into()));
+    let value = vm.heap.alloc(Obj::Str("actual".into()));
+    // Populate the sentinel static as clinit would.
+    let sci = vm
+        .type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")
+        .expect("CombineKt type");
+    let sfid = vm
+        .find_field_by_name(sci, "NULL", true, None)
+        .expect("NULL static");
+    vm.static_write(sci, sfid, V::Ref(sentinel));
+    // Store the real value in the instance field.
+    let ci = vm
+        .type_index_of("Lkotlinx/coroutines/flow/StateFlowImpl;")
+        .expect("sf type");
+    let fid = vm
+        .find_field_by_name(ci, "_state$volatile", false, None)
+        .expect("_state field");
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+        fields.insert(fid, V::Ref(value));
+    } else {
+        panic!("stateflow instance must be a dex instance");
+    }
+    let r = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getValue");
+    assert_eq!(r, V::Ref(value), "stored value must pass through");
+    // Now the sentinel collapses to a null reference.
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+        fields.insert(fid, V::Ref(sentinel));
+    }
+    let r2 = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getValue sentinel");
+    assert_eq!(r2, V::Ref(0), "sentinel must unbox to null");
+}
+
+#[test]
+fn console_logsink_getlevel_returns_verbose() {
+    let sink = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "getLevel",
+            lits: &[],
+            ret: "Lnet/thunderbird/core/logging/LogLevel;",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x0011],
+            tries: vec![],
+        }],
+    };
+    let lvl = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/LogLevel;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lnet/thunderbird/core/logging/LogLevel;", "VERBOSE")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[sink, lvl]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix
+        .m(
+            "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+            "getLevel",
+        )
+        .into();
+    let h = vm
+        .instantiate("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;")
+        .expect("instantiate sink");
+    let verbose = vm.heap.alloc(Obj::Str("VERBOSE-enum".into()));
+    let lci = vm
+        .type_index_of("Lnet/thunderbird/core/logging/LogLevel;")
+        .expect("LogLevel type");
+    let vfid = vm
+        .find_field_by_name(lci, "VERBOSE", true, None)
+        .expect("VERBOSE static");
+    vm.static_write(lci, vfid, V::Ref(verbose));
+    let r = vm
+        .invoke(midx, vec![V::Ref(h)], InvokeKind::Virtual)
+        .ok()
+        .flatten()
+        .expect("invoke getLevel");
+    assert_eq!(r, V::Ref(verbose), "console sink level is always VERBOSE");
 }
 
 #[test]
