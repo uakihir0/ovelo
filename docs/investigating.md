@@ -3147,6 +3147,13 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
+UPDATE 2026-12-08 (uakihir0 apk-next3 session): gmdice no longer
+reproduces — after upstream measure fixes the full pastel dice-button row
+renders completely inside the window (evidence gmdice-fullrow.png). The
+black band below the content in captures is the macOS window shadow
+included by screencapture -l, not clipped content. The regex bottom-bar
+instance not yet re-verified; the narrow-width observation stands but
+truncation at window bottom edge appears resolved for gmdice.
 ### cont.815 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
