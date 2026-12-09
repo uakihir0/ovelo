@@ -696,6 +696,27 @@ pub(crate) fn call(
         math_call(vm, name, args)?
     } else if class == "Ljava/lang/System;" {
         system_call(vm, name, sig, args)?
+    } else if class == "Ljava/lang/management/ManagementFactory;" {
+        match name {
+            // The platform bean is a singleton; one typed host object is
+            // enough for the uptime/start-time reads crash reporters do.
+            "getRuntimeMXBean" => Some(Some(host(
+                vm,
+                "Ljava/lang/management/RuntimeMXBean;",
+                crate::value::HostState::Empty,
+            ))),
+            _ => None,
+        }
+    } else if class == "Ljava/lang/management/RuntimeMXBean;" {
+        match name {
+            // AOSP reports the VM's start epoch; first-use init skews
+            // milliseconds at most since management beans are touched
+            // during early framework bring-up.
+            "getStartTime" => Some(Some(V::I64(*BOOT_MS.get_or_init(now_ms)))),
+            "getUptime" => Some(Some(V::I64(now_ms() - *BOOT_MS.get_or_init(now_ms)))),
+            "getName" => Some(Some(jstr(vm, "ovelo@localhost"))),
+            _ => None,
+        }
     } else if class == "Ljava/lang/Runtime;" {
         runtime_call(vm, name, args)?
     } else if class == "Ljava/lang/ProcessHandle;" || class == "Ljava/lang/ProcessHandle$Info;" {
@@ -3656,6 +3677,8 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     };
     Ok(Some(Some(r)))
 }
+
+static BOOT_MS: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
 
 // ---------------------------------------------------------------------
 // System / Runtime
