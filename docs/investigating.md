@@ -8414,3 +8414,16 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
   row-deserialization dependencies. NOTE: the 393 fresh-boot baseline
   remains intact; canaries unaffected (gmdice 1158 exact post-fix).
   Repro: wipe data dir -> boot1 393 -> boot2 167 deterministically.
+
+## cont.940 — static review: FileChannel positioned read/write look faithful
+
+Static analysis of the HSQLDB binary-read dependencies (probe-free
+while census runs): RandomAccessFile seek/read use std File semantics
+correctly; FileChannel positional read/write do save/restore of the
+cursor properly; EOF returns -1; byte-array backing writes are signed
+per Java semantics. No smoking gun in the io layer — the binary-read
+leaf is more likely in HSQLDB's own dex logic dependencies (CRC,
+multi-buffer assembly, or the .data space-management bitmap) or in an
+as-yet-untraced host method. Next probe (after census wave 40f
+completes — do NOT probe during the wave): boot-2 with OVELO_FILEDBG
+and TRACE_THROW, compare row-query outcomes vs boot-1.
