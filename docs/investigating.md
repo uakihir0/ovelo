@@ -7420,6 +7420,16 @@ compose depth is semantic, not starvation (parallel lane confirmed).
 - Context budget exhausted this window; all state banked, 533+1/28
   tests green, everything pushed.
 
+## cont.911 — array-covariance hierarchy leaf: animation OBJ lump
+
+kandroid harvest: check-cast [LObjectAnimator; -> [LAnimator; threw
+CCE — legal in Java (arrays covariant). Cause: animation classes lumped
+into the host_supers OBJ bucket with no chain. Fixed with the real
+hierarchy (ObjectAnimator -> ValueAnimator -> Animator -> Cloneable).
+Same lump pattern as the SimpleAdapter leaf — worth auditing the whole
+table for other multi-class OBJ groups hiding real chains.
+=======
+
 ## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
 
 - kpta probe decisive negatives: app-namespace constraint attrs resolve
