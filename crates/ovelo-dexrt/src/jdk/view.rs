@@ -5818,6 +5818,34 @@ pub(crate) fn call(
             Some(Some(V::I32((pint(vm, this, P_KE_META) & bit != 0) as i32)))
         }
         "recycle" if class == "Landroid/view/KeyEvent;" => Some(None),
+        // Static pure function (AOSP KeyEvent.normalizeMetaState): legacy
+        // MetaKeyKeyListener lock bits and left/right modifier bits fold into
+        // their combined states; anything outside META_ALL_MASK is dropped.
+        "normalizeMetaState" if class == "Landroid/view/KeyEvent;" => {
+            let mut ms = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            if ms & (0x40 | 0x80) != 0 {
+                ms |= 0x1; // SHIFT_LEFT/RIGHT → SHIFT_ON
+            }
+            if ms & (0x10 | 0x20) != 0 {
+                ms |= 0x2; // ALT_LEFT/RIGHT → ALT_ON
+            }
+            if ms & (0x2000 | 0x4000) != 0 {
+                ms |= 0x1000; // CTRL_LEFT/RIGHT → CTRL_ON
+            }
+            if ms & (0x20000 | 0x40000) != 0 {
+                ms |= 0x10000; // META_LEFT/RIGHT → META_ON
+            }
+            if ms & 0x100 != 0 {
+                ms |= 0x100000; // META_CAP_LOCKED → CAPS_LOCK_ON
+            }
+            if ms & 0x200 != 0 {
+                ms |= 0x2; // META_ALT_LOCKED → ALT_ON
+            }
+            if ms & 0x400 != 0 {
+                ms |= 0x4; // META_SYM_LOCKED → SYM_ON
+            }
+            Some(Some(V::I32(ms & 0x77_70FF))) // META_ALL_MASK
+        }
         "obtain" if class == "Landroid/view/MotionEvent;" => {
             let V::Ref(h) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
                 return Ok(Some(Some(V::Ref(0))));
@@ -29089,6 +29117,32 @@ mod tests {
             &[V::Ref(list)],
         );
         assert!(matches!(first, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn keyevent_normalize_meta_state_folds_legacy_bits_and_masks_invalid() {
+        let mut vm = test_vm();
+        let cls = "Landroid/view/KeyEvent;";
+        let sig = "(I)I";
+        // Zero in, zero out.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        // Left shift (0x40) folds into SHIFT_ON (0x1) and is preserved.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x40)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x41));
+        // Right ctrl (0x4000) folds into CTRL_ON (0x1000).
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x4000)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x5000));
+        // Legacy META_ALT_LOCKED (0x200) becomes ALT_ON (0x2) and the
+        // synthetic bit itself is masked away.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x200)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x2));
+        // Legacy META_CAP_LOCKED (0x100) becomes CAPS_LOCK_ON (0x100000).
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x100)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x100000));
+        // Bits outside META_ALL_MASK are dropped.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x8000_0000u32 as i32)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]
