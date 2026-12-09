@@ -10162,10 +10162,8 @@ impl Vm {
                             v
                         })
                     };
-                    if is_cnl && !args.is_empty() {
-                        if !matches!(args[0], V::Ref(0)) {
-                            return Ok(void_resolved(None));
-                        }
+                    if is_cnl && !args.is_empty() && !matches!(args[0], V::Ref(0)) {
+                        return Ok(void_resolved(None));
                     }
                 }
             }

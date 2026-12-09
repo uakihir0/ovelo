@@ -594,6 +594,7 @@ const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_WEB_URL: u32 = u32::MAX - 647;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
+const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -8249,7 +8250,9 @@ pub(crate) fn call(
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
         "getOrientation" if class == "Landroid/widget/LinearLayout;"
-            || desc_is_a(class, "Landroid/widget/LinearLayout;") =>
+            || desc_is_a(class, "Landroid/widget/LinearLayout;")
+            || vm.assignable_desc(class, "Landroid/widget/LinearLayout;")
+            || (this != 0 && vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/LinearLayout;")) =>
         {
             Some(Some(V::I32(linear_vertical(vm, this) as i32)))
         }
@@ -9804,7 +9807,26 @@ pub(crate) fn call(
                 vint(args.get(3)),
                 vint(args.get(4)),
             );
+            pseudo_set(
+                vm,
+                this,
+                P_PADDING_RELATIVE,
+                V::I32((name == "setPaddingRelative") as i32),
+            );
             Some(None)
+        }
+        // AOSP mPaddingIsRelative: true once padding came from start/end,
+        // whether by setPaddingRelative or XML paddingStart/paddingEnd.
+        "isPaddingRelative" => Some(Some(V::I32(view_padding_relative(vm, this) as i32))),
+        // Scrollbars are not rendered, but the flash contract is
+        // invalidate + whether scrolling is possible at all; guests use
+        // the return for scroll-feedback branching (gallery).
+        "awakenScrollBars" => {
+            bump_invalid_seq(vm, this);
+            let scrollable = can_scroll_vertically(vm, this, 1)
+                || can_scroll_vertically(vm, this, -1)
+                || pint(vm, this, P_SCROLL_X) != 0;
+            Some(Some(V::I32(scrollable as i32)))
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
@@ -21146,6 +21168,14 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn view_padding_relative(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_PADDING_RELATIVE) {
+        return i32v(v) != 0;
+    }
+    attr_find(vm, h, "paddingStart").is_some_and(|v| i32v(v) != 0)
+        || attr_find(vm, h, "paddingEnd").is_some_and(|v| i32v(v) != 0)
+}
+
 fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
     desc.contains("ProgressBar")
         || desc.contains("ProgressIndicator")
@@ -29188,6 +29218,65 @@ mod tests {
         // Bits outside META_ALL_MASK are dropped.
         let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x8000_0000u32 as i32)]);
         assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+    }
+
+    #[test]
+    fn residual_view_accessors_orientation_padding_relative_and_scrollbar_flash() {
+        let mut vm = test_vm();
+        // getOrientation follows the LinearLayout orientation state even
+        // when invoked through an androidx subclass receiver.
+        let bar = vm.alloc_host(
+            "Landroidx/appcompat/widget/ButtonBarLayout;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, bar, P_ORIENTATION, V::I32(1));
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroidx/appcompat/widget/ButtonBarLayout;",
+            "getOrientation",
+            "()I",
+            &[V::Ref(bar)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+
+        // isPaddingRelative: false by default, true after
+        // setPaddingRelative, back to false after plain setPadding.
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let cls = "Landroid/view/View;";
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setPaddingRelative",
+            "(IIII)V",
+            &[V::Ref(view), V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setPadding",
+            "(IIII)V",
+            &[V::Ref(view), V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "isPaddingRelative", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+
+        // awakenScrollBars: false when nothing can scroll, true once
+        // content overflows the viewport.
+        let got = crate::jdk::call(&mut vm, cls, "awakenScrollBars", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        pseudo_set(&mut vm, view, P_BOTTOM, V::I32(100));
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_BOTTOM, V::I32(400));
+        attach_at(&mut vm, view, V::Ref(child), None, false, None);
+        let got = crate::jdk::call(&mut vm, cls, "awakenScrollBars", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]
