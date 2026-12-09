@@ -1,0 +1,4 @@
+package: org.fossify.math
+captured: 2026-12-09
+hash: d73ca5f1
+note: full calculator keypad renders; low color count is minimalist-white design, not a defect (contention false-alarm cleared)
