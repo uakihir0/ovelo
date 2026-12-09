@@ -1510,6 +1510,82 @@ mod chain_probe {
     }
 
     #[test]
+    fn coordinator_lp_ctor_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if cname != "Landroidx/coordinatorlayout/widget/CoordinatorLayout$LayoutParams;" { continue; }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname != "<init>" && mname != "resolveAnchor" && mname != "onChildViewsChanged" && mname != "layoutChild" && mname != "layoutChildWithAnchor" && mname != "layoutChildWithAnchorGravity" { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter().take(70) {
+                    let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                    if let Some(idx) = insn.idx {
+                        if insn.name.starts_with("invoke") {
+                            if let Ok(mm) = dex.method(idx) {
+                                let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}", cn, mn);
+                            }
+                        } else if insn.name.starts_with("iget") || insn.name.starts_with("iput") || insn.name.starts_with("sget") {
+                            if let Ok(f) = dex.field(idx) {
+                                let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}", cn, fn_);
+                            }
+                        }
+                    }
+                    eprintln!("{}", line);
+                }
+            }
+            // also scan CoordinatorLayout itself for the layout pass entry points
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if cname != "Landroidx/coordinatorlayout/widget/CoordinatorLayout;" { continue; }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname == "onLayout" || mname == "layoutChild" || mname == "layoutChildWithAnchor" || mname == "layoutChildWithAnchorGravity" {
+                    let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                    let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                    eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                    for insn in insns.iter().take(50) {
+                        let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                        if let Some(idx) = insn.idx {
+                            if insn.name.starts_with("invoke") {
+                                if let Ok(mm) = dex.method(idx) {
+                                    let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                    let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                    line += &format!(" {}.{}", cn, mn);
+                                }
+                            } else if insn.name.starts_with("iget") || insn.name.starts_with("iput") || insn.name.starts_with("sget") {
+                                if let Ok(f) = dex.field(idx) {
+                                    let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                    let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                    line += &format!(" {}.{}", cn, fn_);
+                                }
+                            }
+                        }
+                        eprintln!("{}", line);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn upload_vector_structure_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
@@ -1913,4 +1989,99 @@ mod chain_probe {
             eprintln!("toolbarNavigationButtonStyle attr NOT FOUND by name");
         }
     }
+
+    #[test]
+    fn entry_toolbar_extraction_probe() {
+        // Replicates the runtime xml-style background extraction chain for
+        // the entry screen's styled MaterialToolbar: locate the toolbar
+        // element carrying a style attr in the entry layout, then run the
+        // exact fallback sequence (framework background attr, then the
+        // app-namespace `background` attr) and print each hop.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // Scan all layout documents for MaterialToolbar elements with a
+        // style attribute.
+        for id in 0x7f0c0000u32..0x7f0c0100 {
+            let Some(doc) = res.document(id) else { continue };
+            let mut has_tb = false;
+            for el in doc.iter() {
+                if !el.name.contains("Toolbar") { continue; }
+                has_tb = true;
+                let style_attr = el.attrs.iter().find(|a| a.name == "style");
+                let bg_attr = el.attrs.iter().find(|a| a.name == "background");
+                eprintln!("layout {id:#x} {} style={:?} background={:?}",
+                    el.name,
+                    style_attr.map(|a| format!("{:?}", a.value)),
+                    bg_attr.map(|a| format!("{:?}", a.value)));
+                if let Some(sa) = style_attr {
+                    // value may be a reference id like @style/...
+                    eprintln!("  raw style value debug: {:?}", sa.value);
+                }
+            }
+            let _ = has_tb;
+        }
+        // The app-namespace `background` attr resolution:
+        let bg_named = res.attr_id_named("background");
+        eprintln!("attr_id_named(background) = {:#x?}", bg_named);
+        // Direct chain test on the known style:
+        let style = 0x7f12038cu32;
+        for attr in [0x0101_00d4u32, bg_named.unwrap_or(0)] {
+            if attr == 0 { continue }
+            match res.style_item(style, attr) {
+                Some(ev) => eprintln!("style_item({style:#x}, {attr:#x}) dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
+                None => eprintln!("style_item({style:#x}, {attr:#x}) = None"),
+            }
+        }
+    }
+
+
+    #[test]
+    fn entry_activity_layout_probe() {
+        // Which layout res id does EntryActivity pass to setContentView?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).expect("zip");
+        for e in entries.iter().filter(|e| e.name.ends_with(".dex")) {
+            let Ok(data) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(data) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("EntryActivity") { continue }
+                let mid = match dex.method(m.method_idx) { Ok(x) => x, Err(_) => continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname != "onCreate" { continue }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter() {
+                    if insn.offset < 0x20 || insn.name.starts_with("invoke") || insn.name.starts_with("const") {
+                        let mut line = format!("  +{:04x}: {} regs={:?}", insn.offset, insn.name, insn.regs);
+                        if let Some(idx) = insn.idx {
+                            if insn.name.starts_with("invoke") {
+                                if let Ok(mm) = dex.method(idx) {
+                                    let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                    let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                    line += &format!(" {}.{}", cn, mn);
+                                }
+                            } else {
+                                line += &format!(" idx={idx:#x}");
+                            }
+                        }
+                        eprintln!("{}", line);
+                    }
+                }
+            }
+        }
+    }
+
 }
