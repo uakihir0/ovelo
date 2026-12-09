@@ -7189,3 +7189,22 @@ call instead of returning the cached one (dex field readback of the
 adapter's internal fragment cache), identity comparison fails and
 populate concludes the content changed. Next instrumentation: trace
 getItemPosition return values + object identities at runtime.
+
+## cont.905 — ViewPager leaf narrowed to FragmentManager transaction fidelity
+
+dxdis of FragmentPagerAdapter.instantiateItem (timedsilence classes.dex):
+the cache path is `mFragmentManager.findFragmentByTag(makeFragmentName(...))`
+— found fragments are re-attached (identity preserved), missing ones are
+created fresh via getItem(). Base PagerAdapter.getItemPosition is NOT
+overridden (POSITION_UNCHANGED always), so the throw must come from the
+object-identity coherence check in populate(): instantiateItem returning
+a NEW fragment object where the cache should have hit. That means
+findFragmentByTag misses — i.e. fragments added through FragmentTransaction
+execution are not retrievable by tag in the manager's fragment store.
+The leaf is androidx fragment-transaction execution fidelity in dex:
+whether commit() actually runs the transaction ops and registers fragments
+in the store findFragmentByTag searches. Large but very high value:
+AppIntro-style ViewPager onboarding is endemic in the F-Droid catalog —
+this throw fires in a loop (21/boot) and blocks onboarding completion in
+many apps. Next: trace FragmentTransaction.commit execution + fragment
+store registration.
