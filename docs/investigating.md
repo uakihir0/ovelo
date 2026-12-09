@@ -10101,3 +10101,47 @@ are invalid. Table regeneration uses the current toolchain only.
   unit test: render the checkbox vector INTO a canvas-backed bitmap
   and assert surround pixels stay alpha=0.
 - 548 tests green; pushed through cont.992.
+||||||| ac74c7eb
+
+## cont.982 — census wave51: 24/24, fourth consecutive zero-blank wave
+
+F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
+46-51 combined: 143/144 render; the single zero (glucosio splash-stall)
+plus one correct self-exit (healthconnect). Truth batch5: 9 more
+comparisons — high-ratio cases (leafpad 3.4, hiit 4.8) flagged for
+duplication-vs-state review.
+
+## cont.983 — leafpad black-pixel-blob: second instance of the tarnhelm artifact family
+
+leafpad comparison shows the changelog text correctly loaded (German
+release notes visible) but overlapped by a huge BLACK PIXELATED BLOB —
+large black rectangles in a diagonal staircase pattern, consistent with
+a bitmap scaling/decode failure or path rasterization defect. The green
+"Make a note" FAB renders correctly on top. Same artifact family as
+tarnhelm's black card fills (cont.961) — two independent data points
+now: bitmap/vector path rasterization produces black pixel-block or
+streak artifacts under scaling/rotation. gfx lane, evidence strengthened.
+High coverage ratios in the table (leafpad 3.4, hiit 4.8) partly reflect
+these black artifact blobs adding false "content" density.
+
+## cont.984 — imagepipe: full double-icon-toolbar render (strong evidence)
+
+imagepipe renders both complete icon toolbars correctly — app bar action
+row (add/share/save/settings/info/close/overflow) AND the tool row
+(crop/rotate/text/brush/palette/dropper/undo/redo) — plus the tip dialog
+with correct text+checkbox+OK, central action button, quality slider,
+and bottom button row. Reference shows the image-loaded filter grid;
+ours is the correct empty state with the first-run tip. State-difference
+dominated comparison, but the chrome fidelity is reference-grade:
+coverage ratio 0.76.
+
+## cont.985 — hiit high-ratio review: benign — sparse-reference metric artifact
+
+hiit renders faithfully: correct title, all three period values, correct
+orange START/HELP buttons, even the small appbar logo. Differences are
+minor (boxed vs underline input style, wider vertical spread). The 4.8
+coverage ratio is a sparse-reference artifact — the reference is mostly
+white empty space so tiny absolute content differences inflate the
+ratio. High-ratio cases split into: true duplication/artifact defects
+(leafpad black blob) vs benign sparse-reference inflation (hiit) —
+human review remains the discriminator.
