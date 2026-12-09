@@ -10315,6 +10315,54 @@ impl Vm {
                     }
                 }
             }
+            // OVELO_LOGDBG: dump the thunderbird log-event content stream
+            // (tag + message + level) as events enter AndroidConsoleLogSink
+            // .log — 74k events per boot in the census, and whether that
+            // volume is a pathological retry loop or faithful app behavior
+            // is impossible to tell without seeing WHAT is logged. The
+            // events never reach println (Timber tree chain), so the host
+            // hook is the only visibility. Cheap sig check behind the env
+            // flag; field reads reuse the fast-path machinery.
+            if crate::dbg_flag("OVELO_LOGDBG") {
+                let is_log = self
+                    .method_sig(loc.midx)
+                    .map(|s| {
+                        s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+                            && s.1 == "log"
+                            && s.2 == "(Lnet/thunderbird/core/logging/LogEvent;)V"
+                    })
+                    .unwrap_or(false);
+                if is_log {
+                    if let Some(V::Ref(ev)) = args.get(1).copied() {
+                        let rd = |vm: &mut Vm, h: u32, fname: &str| -> V {
+                            let ci = match vm.heap.get(h) {
+                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                _ => return V::Ref(0),
+                            };
+                            let Some(fid) = vm.find_field_by_name(ci, fname, false, None) else {
+                                return V::Ref(0);
+                            };
+                            match vm.heap.get(h) {
+                                Some(Obj::Instance { fields, .. }) => {
+                                    fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            }
+                        };
+                        let tagv = rd(self, ev, "tag");
+                        let msgv = rd(self, ev, "message");
+                        let lvlv = rd(self, ev, "level");
+                        let tag = crate::jdk::sv(self, tagv).unwrap_or_else(|| "-".into());
+                        let msg = crate::jdk::sv(self, msgv).unwrap_or_else(|| "-".into());
+                        let lvl = match lvlv {
+                            V::Ref(h) if h != 0 => crate::jdk::lang::enum_ordinal(self, lvlv),
+                            _ => -1,
+                        };
+                        let mcut: String = msg.chars().take(160).collect();
+                        eprintln!("[logdbg] lvl{lvl} tag={tag:?} msg={mcut:?}");
+                    }
+                }
+            }
             // Host fast paths for the thunderbird logging cascade — the
             // dominant post-startsWith frame volume in K-9 boot (cont.838
             // census: StateFlowImpl.getValue 148k, composite/console
