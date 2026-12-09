@@ -9960,3 +9960,38 @@ then the activity finishes itself and exits — by design it forwards
 into the Health Connect system app (absent here) and closes. The zero
 is correct behavior, not a defect. Wave50 thereby has zero TRUE blanks
 either: 23/24 render persistently + 1 correct self-exit.
+
+## cont.989 — PIVOT: no shadow renderer exists in widget.rs/view.rs; black slabs re-read as TEXT SMEShed by glyph advance collapse (2026-12-10)
+
+- Grep: ZERO elevation/shadow rendering anywhere in widget.rs/view.rs
+  — the slab-as-shadow theory dies (no shadow painter exists).
+- CLOSEST reading of kpun6: the black slabs hug TEXT extents exactly,
+  varying widths per line, rounded ends consistent with overlapping
+  glyph masses. The readable white-ish fragments are the GAPS. Rows
+  show filename+path lines each as a black smear. The bottom button
+  text is partially smeared too; the large title "KeePass DX Pro"
+  renders PERFECTLY — size-dependent! Small text smears, large text
+  fine.
+- UNIFYING THEORY: glyph advance too small at small sizes → cumulative
+  overlap → small text collapses into solid black rounded smears.
+  This ties directly into the measure-text metrics threads (items b/c)
+  — the same metric defect family, now with a visible smoking gun.
+- FALSIFICATIONS SO FAR (all with probe evidence): RGB8 misdecode
+  (kpun6), resolve_color_id failure-default (kpun3 zero coldbg),
+  throw in constructor chain (kpun5), shadow painter (no such code),
+  vector raster, image scaling, mining chain, chain walk, invalidation.
+- NEXT EXACT STEPS (ordered):
+  1. Compare the text DRAW advance path (gfx::measure_text / fontdue
+     or whatever the renderer uses) vs actual rendered spacing at
+     small sizes — render "mmmm" at 12px/14px and measure ink width
+     vs sum of advances.
+  2. Check whether the text is drawn ONCE or MULTIPLE times at
+     overlapping positions (the dex op stream replay could double-draw
+     text with slight offsets — would also smear). Actually simplest
+     decisive test: FRAMEDUMP or a crop-compare of one smear at pixel
+     level: if glyph shapes are intact but overlapping, advance bug;
+     if smeared uniform, multi-draw or fill.
+  3. If advance bug: fix the measure/draw metric consistency — this
+     single fix may clear slabs, title divergence, AND contribute to
+     the ratchet.
+- 548 tests green; pushed through cont.989.
