@@ -113,7 +113,7 @@ pub fn install_apk(store: &InstallStore, bytes: &[u8]) -> Result<InstallRecord> 
     let signers = verify_v2(bytes).or_else(|e| match e.cause() {
         c if c == "sig.block.missing" || c == "sig.v2.absent" => {
             verify_v3(bytes).or_else(|e3| match e3.cause() {
-                c3 if c3 == "sig.v3.absent" => verify_v1(bytes),
+                "sig.v3.absent" => verify_v1(bytes),
                 _ => Err(e3),
             })
         }
