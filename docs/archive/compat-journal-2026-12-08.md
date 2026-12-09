@@ -20159,3 +20159,29 @@ POPDBG+METHDBG and settles several cont.823 questions:
    right edge (frame 124,424-149,449), explaining drag-misses independent of
    runtime correctness. Recalibrated to swipe 136 436 -> 100 436 (center of
    the measured end handle, drag left ~36px ≈ 2-3 chars).
+
+## cont.825 — selection-handle drag leaf ROOTED: framework traversal measured overlays EXACTLY full-window, corrupting the wrap-model popup frames
+
+popdrag-probe.sh evidence chain (tools/, committed): the recalibrated
+swipe DOES hit-test into the popup window (touchdbg: hit h…
+Landroidx/compose/ui/window/PopupLayout) and the dex onTouchEvent of the
+PopupLayout RUNS — yet returns unhandled. The decisive line: the popup
+root frame at hit-test time reads `0,0,360,780` — full-window — despite
+the sweep's xy-translate having just pinned it at (124,424) size 25x25.
+The frame fight source: framework `perform_traversals` measured every
+overlay with `MeasureSpec::Exactly(window)` both dimensions and laid it
+out at origin EVERY FRAME — independent popup windows are not full-
+window surfaces; ground truth (Revyl select-all.png) confirms selection
+handles are wrap-sized circular handles at the selection edges. The
+EXACTLY spec forwarded through WindowAbsView into the dex measure pass,
+inflating the compose popup root to full-window and zeroing the careful
+rescue+translation work each frame. Hit-testing then hit the popup
+everywhere on screen (its frame covering the window) while the compose
+content inside never occupied the touched point — unhandled.
+Fix attempt (under validation): measure overlays with
+`for_child(Exactly(w), WrapContent)` = AT_MOST in both traversal loops —
+independent windows size to their content within the window bounds,
+matching AOSP window semantics. Position is already correct regardless:
+WindowAbsView.layout uses the dex frame rect, not the (0,0) argument.
+Regression surface: dialogs share the overlay path — the full gate
+suite is the validation vehicle.

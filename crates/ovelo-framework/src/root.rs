@@ -128,9 +128,14 @@ impl ViewRootImpl {
                 eprintln!("[trav] drawn ms={}", trav_t0.elapsed().as_millis());
             }
             for overlay in &mut self.overlays {
+                // Popup/dialog overlays are independent windows sized by
+                // their own content, not full-window surfaces: AT_MOST
+                // keeps the dex measure pass from inflating compose popup
+                // roots (selection handles, toolbars) to the whole window,
+                // which broke hit-testing against the wrap-sized frame.
                 overlay.measure(
-                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
-                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::MatchParent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::WrapContent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::WrapContent),
                 );
                 overlay.layout(0, 0);
                 overlay.draw(&mut c);
@@ -184,9 +189,14 @@ impl ViewRootImpl {
             v.layout(0, 0);
             v.draw(&mut c);
             for overlay in &mut self.overlays {
+                // Popup/dialog overlays are independent windows sized by
+                // their own content, not full-window surfaces: AT_MOST
+                // keeps the dex measure pass from inflating compose popup
+                // roots (selection handles, toolbars) to the whole window,
+                // which broke hit-testing against the wrap-sized frame.
                 overlay.measure(
-                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
-                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::MatchParent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::WrapContent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::WrapContent),
                 );
                 overlay.layout(0, 0);
                 overlay.draw(&mut c);
