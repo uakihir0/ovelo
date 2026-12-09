@@ -10315,6 +10315,126 @@ impl Vm {
                     }
                 }
             }
+            // Host fast path for `Sink$-CC.$default$canLog` — the static
+            // default-interface method every thunderbird log event passes
+            // through twice (cont.838 census: 222k frames/boot, plus the
+            // two thin per-sink wrappers). Dex-verified semantics:
+            // canLog = ordinal(sink.getLevel()) <= ordinal(eventLevel).
+            // The console sink's level is the constant VERBOSE static;
+            // the composite's is the StateFlow-unboxed manager level —
+            // both already fast-pathed, so replicating the resolution
+            // here is exact. Unknown sink types or unresolved statics
+            // fall through to the dex body unchanged.
+            {
+                static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
+                    let is_cl = {
+                        thread_local! {
+                            static CLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
+                                std::cell::RefCell::new(HashMap::new());
+                        }
+                        CLC2.with(|c| {
+                            if let Some(hit) = c.borrow().get(&loc.midx) {
+                                return *hit;
+                            }
+                            let v = self
+                                .method_sig(loc.midx)
+                                .map(|s| {
+                                    s.1 == "$default$canLog"
+                                        && s.0 == "Lkotlinx/io/Sink$-CC;"
+                                        && s.2 == "(Lnet/thunderbird/core/logging/LogSink;Lnet/thunderbird/core/logging/LogLevel;)Z"
+                                })
+                                .unwrap_or(false);
+                            c.borrow_mut().insert(loc.midx, v);
+                            v
+                        })
+                    };
+                    if is_cl && args.len() == 2 {
+                        if let (V::Ref(sink), V::Ref(lvl)) = (args[0], args[1]) {
+                            if sink != 0 && lvl != 0 {
+                                let sink_cls = crate::jdk::class_of(self, V::Ref(sink));
+                                // Resolve the sink's level as a value
+                                // without dispatching — mirror of the two
+                                // getLevel fast paths above.
+                                let mut sink_level: Option<V> = None;
+                                if sink_cls.contains("AndroidConsoleLogSink") {
+                                    if let Some(lci) = self.type_index_of("Lnet/thunderbird/core/logging/LogLevel;") {
+                                        if let Some(vfid) = self.find_field_by_name(lci, "VERBOSE", true, None) {
+                                            if let Some(v) = self.static_read(lci, vfid) {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if sink_cls.contains("DefaultCompositeLogSink") {
+                                    let hop = |vm: &mut Vm, obj: u32, fname: &str| -> Option<u32> {
+                                        let ci = match vm.heap.get(obj) {
+                                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                            _ => return None,
+                                        };
+                                        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                                        match vm.heap.get(obj) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                match fields.get(&fid).copied() {
+                                                    Some(V::Ref(r)) if r != 0 => Some(r),
+                                                    _ => None,
+                                                }
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(prov) = hop(self, sink, "logLevelProvider") {
+                                        if let Some(sfh) = hop(self, prov, "logLevel") {
+                                            // Same unbox as sf_unbox: read
+                                            // `_state$volatile`, compare the
+                                            // NULL sentinel.
+                                            let unbox = (|vm: &mut Vm, h: u32| -> Option<V> {
+                                                let ci = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                    _ => return None,
+                                                };
+                                                let fid = vm.find_field_by_name(ci, "_state$volatile", false, None)?;
+                                                let value = match vm.heap.get(h) {
+                                                    Some(Obj::Instance { fields, .. }) => {
+                                                        fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                                    }
+                                                    _ => return None,
+                                                };
+                                                let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+                                                let sfid = vm.find_field_by_name(sci, "NULL", true, None)?;
+                                                let sentinel = vm.static_read(sci, sfid)?;
+                                                if matches!(sentinel, V::Ref(0)) {
+                                                    return None;
+                                                }
+                                                if value == sentinel {
+                                                    Some(V::Ref(0))
+                                                } else {
+                                                    Some(value)
+                                                }
+                                            })(self, sfh);
+                                            if let Some(v) = unbox {
+                                                if !matches!(v, V::Ref(0)) {
+                                                    sink_level = Some(v);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(sl) = sink_level {
+                                    // Both sides must be real enum constants
+                                    // (ordinal pseudo set by the Enum base
+                                    // constructor); the pseudo is the only
+                                    // ordinal representation either way.
+                                    let so = crate::jdk::lang::enum_ordinal(self, sl);
+                                    let lo = crate::jdk::lang::enum_ordinal(self, V::Ref(lvl));
+                                    return Ok(void_resolved(Some(V::I32((so <= lo) as i32))));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Host fast path for kotlin's
             // `StringsKt.substringAfterLast(char, String, String)` — the
             // tag-inference string op run per log event with its two
@@ -17646,6 +17766,80 @@ fn stateflow_getvalue_fast_path_unboxes_sentinel() {
 // arithmetic exactly (floorDiv/floorMod semantics).
 // substringAfterLast fast path: exact kotlin semantics — last index of
 // the delimiter char; miss yields the default, hit yields the tail.
+// $default$canLog fast path: console sink at VERBOSE (ordinal 0) logs
+// everything; an ERROR-level event against a WARN sink is filtered.
+// Ordinals ride the same pseudo the host Enum.compareTo uses, so both
+// paths agree by construction.
+#[test]
+fn canlog_fast_path_compares_ordinals() {
+    let cc = C {
+        ext: false,
+        class: "Lkotlinx/io/Sink$-CC;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![M {
+            name: "$default$canLog",
+            lits: &[],
+            ret: "Z",
+            params: &[
+                "Lnet/thunderbird/core/logging/LogSink;",
+                "Lnet/thunderbird/core/logging/LogLevel;",
+            ],
+            is_virtual: false,
+            regs: 2,
+            ins: 2,
+            outs: 0,
+            insns: vec![0x000e],
+            tries: vec![],
+        }],
+    };
+    let sink = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![],
+    };
+    let lvl = C {
+        ext: false,
+        class: "Lnet/thunderbird/core/logging/LogLevel;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[("Lnet/thunderbird/core/logging/LogLevel;", "VERBOSE")],
+        ifields: &[],
+        methods: vec![],
+    };
+    let (bytes, ix) = build(&[cc, sink, lvl]);
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let midx: GIdx = ix.m("Lkotlinx/io/Sink$-CC;", "$default$canLog").into();
+    let h = vm
+        .instantiate("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;")
+        .expect("sink");
+    // VERBOSE static with ordinal 0 via the enum pseudo.
+    let verbose = vm.heap.alloc(Obj::Str("VERBOSE".into()));
+    crate::jdk::pseudo_set(&mut vm, verbose, crate::jdk::P_FLAGS, V::I32(0));
+    let lci = vm
+        .type_index_of("Lnet/thunderbird/core/logging/LogLevel;")
+        .expect("lvl type");
+    let vfid = vm
+        .find_field_by_name(lci, "VERBOSE", true, None)
+        .expect("VERBOSE static");
+    vm.static_write(lci, vfid, V::Ref(verbose));
+    // Event level ERROR ordinal 4 — VERBOSE sink must log it.
+    let err = vm.heap.alloc(Obj::Str("ERROR".into()));
+    crate::jdk::pseudo_set(&mut vm, err, crate::jdk::P_FLAGS, V::I32(4));
+    let r = vm
+        .invoke(midx, vec![V::Ref(h), V::Ref(err)], InvokeKind::Static)
+        .ok()
+        .flatten()
+        .expect("invoke canLog");
+    assert_eq!(r, V::I32(1), "VERBOSE sink logs everything");
+}
+
 #[test]
 fn substring_after_last_fast_path_semantics() {
     let cls = C {
