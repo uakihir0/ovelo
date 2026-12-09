@@ -8554,3 +8554,37 @@ window). True blank count is zero. Rich density steady at ~33%.
   raw attr value and resolved color for every inflation-time background
   materialization — the decisive probe for the transparent→white-shape
   transformation runs in kpbw2.
+
+## cont.955 — probe kpbw2 running; interim findings: attr-reference color_v=None materialization gaps (2026-12-10)
+
+- RESUME HERE FIRST: /tmp/kpbw2.log has BGWRITE instrumentation with the
+  setBackgroundDrawable alias active. Probe was still running at bank
+  time (~400s in). Check: `grep bgwrite /tmp/kpbw2.log | grep -i toolbar`
+  — any line reveals how the toolbar background attaches; the
+  inflate-materialize lines reveal color resolution per view.
+- Interim unlock-screen findings (2 samples): CheckableImageButton bg
+  attr av=I32(2130968579) and TabLayout av=I32(2131230846) BOTH resolve
+  color=None in color_v — attr references whose theme resolution fails.
+  The fallback creates a bare untyped Drawable with only P_BGRES —
+  downstream rendering of such drawables is undefined/white. This is a
+  REAL resolution-gap defect family independent of the toolbar.
+- Hypothesis ledger for toolbar white shape (updated):
+  A) style_item child-override precedence verified CORRECT (child items
+     found before parent walk) — strike style precedence IF the dex
+     typed-array path uses style_item (unverified — obtainStyledAttributes
+     may use a different resolution path!).
+  B) material3 constructor creates the shape itself reading theme attrs
+     via obtainStyledAttributes — check whether that path honors
+     style_item or rolls its own (attr resolution duplication!).
+  C) getBackground materialization creates ColorDrawable correctly for
+     literal colors but bare Drawable for refs — never a shape — so the
+     shape cannot come from materialization.
+- NEXT EXACT STEPS:
+  1. Read kpbw2 toolbar lines when probe finishes.
+  2. Grep obtainStyledAttributes/TypedArray resolution in android.rs —
+     verify whether it resolves style items through res.style_item or
+     duplicates the logic (the 2130968579 color=None gaps suggest the
+     latter — attr ids not resolving through the theme chain).
+  3. Fix whichever path fails to resolve ?attr references through the
+     theme; regression-test with the KeePassDX transparent style chain.
+- 540+1 tests green; setBackgroundDrawable alias + test merged.
