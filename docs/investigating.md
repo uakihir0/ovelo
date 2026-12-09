@@ -9762,7 +9762,6 @@ near-complete render.
 - Keep: the coldbg instrumentation is diagnostic-only — decide whether
   to keep behind env flag (harmless) or revert.
 - 548 tests green; everything pushed through cont.985.
-||||||| 669e0076
 
 ## cont.971 — census wave48: 24/24 render, zero blanks
 
@@ -9815,7 +9814,6 @@ the classic sense: the process is alive, the navigation never happens.
   3. Verify by tracing the MaterialCardView constructor: does its
      cardBackgroundColor attr resolution throw (TRACE_THROW)?
 - 548 tests green; pushed through cont.986.
-||||||| 7332e98f
 
 ## cont.973 — onelist: full lifecycle completes, zero in-lane leaves remain
 
@@ -9880,7 +9878,6 @@ grid_diff is now the standard quantifier in truth evidence.
      the same family — find what differs (maybe direct color vs attr
      chain depth).
 - 548 tests green; pushed through cont.987.
-||||||| e1c2b58c
 
 ## cont.977 — omninotes onboarding: near-perfect vector+typography render
 
@@ -9924,7 +9921,6 @@ part of the pipeline.
   3. Probe with elevation zeroed (env kill-switch if present, or a
      temporary patch): if slabs vanish, shadow confirmed.
 - 548 tests green; pushed through cont.988.
-||||||| a8ae3d17
 
 ## cont.978 — content_coverage: the honest structural density metric
 
@@ -10006,3 +10002,39 @@ metric is parameter-sensitive (aggregator moved 0.48→0.70 ratio under
 the new quantization) — treat ratios as coarse signals within one
 toolchain version, not absolute precision; cross-version comparisons
 are invalid. Table regeneration uses the current toolchain only.
+
+## cont.990 — zoomed-pixel analysis: slabs are black RECTANGLES with intact white icon glyphs inside; blit alpha path verified correct (2026-12-10)
+
+- 3x zoom of kpun6 row 1 (evidence: /tmp/kpun6-crop.png — commit next
+  window): the row text "nested1.kdbx" renders CORRECTLY (dark,
+  intact glyphs, correct advance — text-smear theory DEAD). The black
+  slab is a separate RECTANGULAR region starting after the filename
+  text, extending right — containing a small WHITE-OUTLINED rounded
+  square (the row's icon glyph, correctly shaped, white) visible
+  INSIDE the black. Far right outside the black: green checkmark fine.
+- READING: an icon (or its containing image/background) paints with
+  its transparent surround as OPAQUE BLACK while the white glyph stays
+  visible inside. Same family as the toolbar white squares — there the
+  surround is white instead. The difference may be the source bitmap's
+  transparent-pixel RGB (black vs white) with alpha dropped somewhere.
+- blit_scaled/premul/blend_pixel audited: CORRECT for straight-alpha
+  sources (a=0 → sa=0 → no paint). So alpha is not dropped at blit
+  time — it must be dropped/absent UPSTREAM: the bitmap rgba data
+  itself already opaque, or the black region isn't a bitmap at all
+  but a dex-op-stream rect fill.
+- NEXT EXACT STEPS (ordered):
+  1. Commit kpun6-crop.png + kpun6.png to docs/evidence (done partially).
+  2. Determine what the black rectangle IS in the view tree: TREEDBG
+     the welcome rows — is there an ImageView/checkbox child at the
+     black-rect position with a huge frame (oversized-icon defect!)?
+     The row's icon sized 24dp should be small-left; the black rect
+     spans mid-to-right — matches an OVERSIZED icon bitmap scaled up
+     way past its bounds. If confirmed, black slabs == the oversized
+     icon defect exactly, and the fix is the bitmap-scale or the
+     frame-measure of that image (ties into item d).
+  3. If the bitmap is oversized AND its transparent pixels are opaque
+     black, TWO bugs compound: (i) sizing, (ii) alpha premultiplied
+     vs straight mismatch in the scale_rgba/bitmap creation path —
+     check scale_rgba channel handling in android.rs bmpcreate.
+- 548 tests green; everything pushed through cont.990. Context
+  exhausted — resume at step 1.
