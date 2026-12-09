@@ -1496,6 +1496,14 @@ impl GuestUi {
                     eprintln!("[visdbg] fw-override h{this} {cls} vis={vis} uiviews_hit={hit}");
                 }
                 if !unchanged {
+                    // A visibility flip is a layout-affecting change: the
+                    // dexrt View.setVisibility arm this override shadows
+                    // propagates requestLayout up the parent chain, and
+                    // without it ConstraintLayout chains never re-resolve
+                    // members transitioning out of GONE (voicerecorder
+                    // cancel/save frozen at chain-collapsed positions,
+                    // cont.842/843).
+                    ovelo_dexrt::mark_layout_requested(vm, this);
                     if let Some(rc) = rc {
                         let mut g = rc.borrow_mut();
                         g.view_mut().visibility = vis;
