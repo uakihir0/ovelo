@@ -8148,7 +8148,6 @@ that field index on instance h1625). This is a precise, bounded finish.
   specific views (empty-text leaves inside TIL/RL rows).
 - Session state: 537 tests green, all diagnostics env-gated in tree,
   docs banked through cont.945, everything pushed.
-||||||| ff4cd9a6
 
 ## cont.932 — FINAL narrowing: same field index, same instance — runtime field fidelity is the leaf
 
@@ -8199,3 +8198,32 @@ populate gets invoked from host code (view.rs measure/layout arms,
 cli frame scheduler). NOTE: suppressing the throw itself is FORBIDDEN
 (user: no approximations) — the correct fix is scheduling fidelity.
 This fix should unstick every ViewPager-onboarding app in the catalog.
+
+## cont.934 — the paradox itself is the finding: host List fidelity suspected
+
+Full dex-level confirmation: setOffscreenPageLimit(0024) DOES call
+populate() when limit changes; addSlide order is List.add(000e,
+3-reg=indexed add) -> List.add(0014) -> List.size(0028) ->
+setOffscreenPageLimit(002c) -> notifyDataSetChanged(003a). First slide:
+limit 1 == default 1 -> populate skipped (explains first chain
+surviving). Second slide: limit 2 != 1 -> populate fires BEFORE the
+notify -> count vs expected mismatch -> throw. Yet appintro works on
+real devices — so on-device, populate's getCount must still read the
+OLD count at that point. getCount reads List.size() of the wrapper's
+backing list field (idx 22450) — pure interface invoke. CONCLUSION:
+the count read inside the mid-sequence populate must be stale on-device
+by object structure, but fresh in OUR runtime — OR vice versa the
+mutation visible here shouldn't be. The prime suspect is HOST LIST
+FIDELITY/HANDLE ALIASING: the backing List is interface-dispatched;
+if our runtime surfaces the same logical list through inconsistent
+host/dex handles or the wrapper's backing list is a DIFFERENT object
+than the one addSlide mutates (two List.adds target two different
+lists!) — count visibility diverges from real java semantics.
+NEXT (final mile): trace object identity — which list object each
+List.add in addSlide mutates vs which object the wrapper's field
+22450 points to (disassemble the wrapper constructor/plumbing). If
+they SHOULD be the same object, check host handle aliasing; if they
+are genuinely different objects in the dex, then the mutation ordering
+fidelity is fine and the divergence is in populate's getCount path
+resolution (interface dispatch reaching the wrong implementation).
+Everything needed is in this note chain cont.905-934.
