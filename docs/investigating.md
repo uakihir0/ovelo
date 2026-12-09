@@ -3237,3 +3237,23 @@ if it whites-out unknown surface attrs, the fix is either correct
 vm.theme_id attribution or per-view theme threading into the bg
 extraction (theme_color_apk parameterized like themed_widget_style_in).
 Window budget beyond exhausted — resume here.
+
+### cont.819 — framework fallback theory DEAD; reconsider whether toolbar white is even wrong
+framework_theme_color answers None for app-namespace attrs — no white
+fallback exists there. Rethink: M3 light-theme toolbar surfaces ARE
+near-white by spec (surfaceBright=neutral98 0xfffdf8fd, and neutral100
+is pure white) — a Widget.Material3 toolbar resolving its background to
+a surface-container color can legitimately be very light. Real KeePassDX
+light-theme toolbars ARE light. The corner boxes in captures may largely
+be correct-ish M3 rendering imperfectly rasterized. REPRIORITIZE: the
+toolbar whites are likely LOW value/cosmetic — verify against the real
+app's appearance before investing further. The clear remaining real
+defects by evidence: (1) title duplicate draw — CTL title TextView frame
+(159,22,519,86) overflows the 64px toolbar AND a plain View sibling at
+(159,32,519,96) — the duplicate pair — the CTL collapsed-height measure
+interaction; (2) AlertDialog NPE; (3) kp239/248 formal rerun; (4) TIL
+measure — RECHECK POST-FIX: the AOSP child-spec fix may have resolved
+the TIL/unlock collapse family wholesale — re-verify before planning.
+NEXT WINDOW start: re-run the entry capture chain and compare against
+real KeePassDX screenshots for the toolbar question; prioritize the
+title duplicate + AlertDialog. Window fully exhausted — resume here.
