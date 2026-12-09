@@ -3574,3 +3574,28 @@ they are borderless tab ripples FROZEN mid-animation. Evidence fit:
   toolbar resolving green consistently — the white arrives later via
   dex write. New OVELO_BGWRITE instrumentation (setBackground*/Color
   arms print target class + value) committed for the next cycle.
+
+## cont.832 — frozen-artifact CONFIRMED + live group-screen evidence (2026-12-09)
+
+kp788 captures 30s apart: blob pixels at (320,60) identical
+(221,221,221) across frames while 8339 px elsewhere changed — the
+artifacts are FROZEN paints, not live animation. Real ripples fade in
+<1s. Live group-screen observations (kp788):
+- toolbar renders GREEN and correct (Passwords + Search + Sort, single
+  title) — the white toolbar body is ENTRY-screen-specific (CTL one),
+  consistent with the dex-overwrite theory in cont.830.
+- the FAB misposition is live-visible: green "+" FAB at ~(25,165)
+  instead of bottom-right — the AddNodeButtonView-at-origin +
+  inner-offset composition, confirming dex anchor failure.
+- small ORANGE square artifacts at the left edge (~17,105/180) —
+  vector icon fragments of some kind, new minor observation.
+- group row "Root" renders clean (no white boxes — ripple-mining
+  removal holds).
+Mechanism narrowing for frozen ripples: host has NO ripple render path
+(grep-exonerated), so the paint comes from dex material ripple compat
+drawing canvas ops. Freeze = either (a) ValueAnimator never ticks, or
+(b) ticks but the invalidation doesn't trigger re-draw of new frames.
+Discriminator when picked up: instrument animator tick vs view
+invalidate for a ripple-bearing view; check whether canvas ops for
+the blob view get re-recorded with changing alpha (they don't —
+pixels identical while redraw happens elsewhere).
