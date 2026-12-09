@@ -7359,7 +7359,6 @@ interaction) not breadth.
 - Status: functional-but-squashed — input fields accept text; the flow
   works end-to-end. This remains the top open defect with exact
   narrowing documented.
-||||||| 1f28e703
 
 ## cont.909 — gson interface-instantiation leaf: reflective ctor fidelity
 
@@ -7372,6 +7371,16 @@ ArrayList collection mapping. Verified: InstantiationException count
 60 -> 0. Remaining onelist throws are compose instruction-budget depth
 (parallel lane). Lesson generalized in memory: host reflection must
 reproduce Java's negative results, not just positive ones.
+
+## cont.910 — census wave 2 (40b): 17/40 rich, 1 zero-ish
+
+census-sample40b-2026-12-10.txt — rich count jumped 10 -> 17 vs wave 1.
+Flagship: ca.leradar.app at 49,409 colors renders a complete French
+student-news feed with LIVE network data (real articles, weather chips,
+radio player card, bottom nav). Only zero-ish: com.tss.android. Budget
+experiment on onelist: OVELO_BUDGET x10 changes nothing (104 colors) —
+compose depth is semantic, not starvation (parallel lane confirmed).
+=======
 
 ## cont.933 — scrollview EXACTLY-360 confirmed in all passes; break is inside scrollview→LL child measure (2026-12-10)
 

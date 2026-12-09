@@ -27,6 +27,7 @@ bisected instead of rediscovered.
 | `org.tasks` | 2026-12-06 | `dc8b2efe` | onboarding renders fully (logo, Add account, Continue without sync, Import backup) |
 | `org.fossify.calendar` | 2026-12-06 | `dc8b2efe` | month view renders fully — day grid, weekday headers, week numbers, navigation |
 | `org.fdroid.fdroid` | 2026-12-06 | `f883ac7e` | **FEED WITH REAL ICONS** — carousels render with Coil-loaded network icons end-to-end (icons need LocalizedFile rows; host-imported). Non-BMP localized text still crashes the parse (isolated, root cause open) — real-update chain blocked on it |
+| `ca.leradar.app` | 2026-12-10 | `d50eb564` | full French student-news feed — photo header, radio player card, live weather chips, real network articles with images, bottom nav; 49,409 colors (`ca.leradar.app-2026-12-10-full-feed.png`) |
 | `com.simonimal.minimalcurconv` | 2026-12-10 | `dd2126d5` | full converter form — action bar, labeled inputs with hints, stadium buttons; 835 colors (`com.simonimal.minimalcurconv-2026-12-10-form.png`) |
 | `eu.woshicado.circletoshare` | 2026-12-10 | `86c75d60` | full setup-instructions page — typography, stadium buttons, dynamic state text; 871 colors (`eu.woshicado.circletoshare-2026-12-10-setup.png`) |
 | `io.github.kennethchoinfosec.haven` | 2026-12-10 | `82d46f56` | onboarding renders — icon, typography, paragraphs; 1404 colors (`io.github.kennethchoinfosec.haven-2026-12-10-onboarding.png`) |
