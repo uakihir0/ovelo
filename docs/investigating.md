@@ -3062,3 +3062,23 @@ measure is absent. Evidence committed:
 docs/evidence/keepassdx-ripple-fixed-tablayout-occlusion-kp776.png
 (rows occluded), keepassdx-pre-ripple-kp773.png (rows visible, toolbar
 whites). Window budget exhausted — resume here.
+
+### cont.811 — kp777 measure-diag probe lost to disk-full; harvest lessons
+Launched 15:55 with OVELO_VIEWDBG=1+TRACE_THROW — log grew ~950MB in 20
+min pre-entry and FILLED THE DISK (bank write itself failed). Probe
+killed, logs purged. Preliminary reads before the loss: NO measure
+errors anywhere, measureChild invocations occur, measure drives fire on
+host handles with zero errors — the dex measure cascade does not throw
+visibly in early screens. LESSON: viewdbg is far too verbose for full
+probes — future measure probes must use a NARROWED print: instrument
+only measure/layout events whose class contains CoordinatorLayout/
+TabLayout/AppBar/NestedScrollView (add a class-filtered MSRDBG env var
+rather than reusing viewdbg). NEXT WINDOW concrete steps: (1) implement
+MSRDBG filtered printing at the measure drive + measure_child +
+frame-write sites (specs in, result out, who writes the frame);
+(2) probe once — answers whether dex measure is driven on the entry
+CoordinatorLayout subtree, what it returns, and whether the host
+overwrites correct dex frames; (3) implement the matching fix plus the
+general host-fallback improvement (wrap groups bounded by child union
+rather than fill) if the host path is implicated. ALSO: /tmp disk
+hygiene — purge probe logs immediately after harvesting.
