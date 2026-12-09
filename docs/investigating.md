@@ -4186,3 +4186,26 @@ produces solid white rects. Remaining unverified links, in order:
 3. Porter-Duff CLEAR op: androidx clears the cache with drawColor(
    TRANSPARENT, CLEAR) — verify CanvasOp::Color clear=true reaches the
    bitmap arm (it fills 0 — verified statically at gfx.rs:820).
+
+## cont.853 — blend chain alpha-correct; white-rect source still unfalsified but narrowed
+
+blend_px is fully alpha-correct (a==0 early-return, proper unpremultiplied
+src-over at a==255 and partial). blend_paint_px, raster stroke/path/shape
+arms all route through it. bitmap_blit_affine uses mat_inv inverse
+sampling. The whole raster/blend chain is statically correct — meaning
+the solid white rects likely do NOT arise inside bitmap rasterization at
+all. Re-ranked live theories:
+1. The white is the buttons' BACKGROUND drawable content (RippleDrawable
+   or selector) captured as a white-filling draw — the ripple REST-state
+   content layer. The extraction-time ripple color mining was removed,
+   but the RUNTIME draw of the ripple content layer is a separate path —
+   if the ripple's content/mask layer resolves to a white-filled shape or
+   the ripple paints its mask as content, the exact button-sized white
+   rect appears. Height match (56px == button height) supports this: the
+   background fills the whole button bounds, unlike a centered 24dp icon.
+   CHECK: what drawable does the nav/overflow button carry as background,
+   and does its draw emit a white fill — probe by dumping P_IMAGE/
+   background drawable classes for the two button handles in one run.
+2. The 53px width vs 96px button width mismatch: 53 ≈ content width
+   after padding (action item padding 16+16+intrinsic?) — consistent
+   with a bounds-clipped background drawable inset by padding.
