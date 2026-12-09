@@ -3025,3 +3025,57 @@ mod row_layout_probe {
         }
     }
 }
+
+#[cfg(test)]
+mod constraint_attr_probe {
+    /// Link 1 of 3: do the custom constraint-layout attr ids resolve to
+    /// names? Without names the TypedArray population can never match
+    /// them against the AttributeSet — the CL solver then reads zeros.
+    #[test]
+    fn constraint_attr_names_resolve() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let mut named = 0usize;
+        let mut total = 0usize;
+        let mut missing: Vec<u32> = Vec::new();
+        // app attrs live in the 0x7f01xxxx type block
+        for id in 0x7f010000u32..0x7f020000u32 {
+            if res.entry_name(id).is_none() { continue; }
+            total += 1;
+            if res.attr_name(id).is_some() {
+                named += 1;
+            } else {
+                missing.push(id);
+            }
+        }
+        eprintln!("attrs named {named}/{total}; missing sample: {:x?}", &missing[..missing.len().min(8)]);
+        // spot-check: find layout_constraintStart_toStartOf by scanning entry names
+        let mut found = false;
+        for id in 0x7f010000u32..0x7f020000u32 {
+            if res.entry_name(id).map(|n| n.contains("constraintStart_toStartOf")) == Some(true) {
+                eprintln!("constraintStart_toStartOf id={id:#x} attr_name={:?}", res.attr_name(id));
+                found = true;
+            }
+        }
+        eprintln!("constraint anchor present in table: {found}");
+        // wider scan: constraint attrs may live in any type block
+        let mut hits = Vec::new();
+        for hi in 0x7f01u32..0x7f20 {
+            for lo in 0u32..0xffff {
+                let id = (hi << 16) | lo;
+                if let Some(n) = res.entry_name(id) {
+                    if n.contains("constraint") && hits.len() < 12 {
+                        hits.push((id, n, res.attr_name(id).map(|s| s.to_string())));
+                    }
+                }
+            }
+        }
+        for (id, n, an) in &hits {
+            eprintln!("  hit {id:#x} entry={n} attr_name={an:?}");
+        }
+        assert!(named * 2 >= total.max(1), "most attrs should resolve names ({named}/{total})");
+    }
+}

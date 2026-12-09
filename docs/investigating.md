@@ -10652,3 +10652,29 @@ Adjacent cleanup: consolidated two shadowing violations introduced this
 window — Messenger.send arm reorder (void vs int result), duplicate
 AlertDialog setTitle arm removed (the older dialog_set_title path also
 refreshes visible dialogs; strictly superior).
+
+## cont.1004 — LP links 1-2 verified healthy; suspicion shifts to the styleable-array positional mapping (2026-12-10)
+
+- constraint_attr_names_resolve probe: all 50 app attrs resolve names;
+  layout_constraint* anchors present in table at 0x7f040xxx with
+  correct attr_name. LINK 1 HEALTHY.
+- The row layout XML dump shows the anchors IN the AttributeSet with
+  correct names and values (Reference/Int). LINK 2 HEALTHY.
+- Remaining link-3 suspects, ordered:
+  1. THE STYLEABLE ARRAY POSITIONAL MAPPING: dex TypedArray reads are
+     positional — index i maps to attr id styleable[i]. The styleable
+     int[] comes from dex static fields (R$styleable). If multi-dex
+     merging or array materialization corrupts/reorders these arrays,
+     every TypedArray read maps to the WRONG attr — solver inputs
+     garbage even though attrs resolve fine. TEST: dump the runtime
+     int[] for R$styleable.ConstraintLayout_Layout positions vs the
+     expected attr ids — a probe test can read the dex static field
+     directly through the VM.
+  2. ta_lookup's index→attr_id mapping (P_TA_ATTRS) — verify the array
+     stored matches what the dex passed (in order, no truncation).
+  3. The solver itself executing with correct inputs but producing
+     wrong output — unlikely if inputs are correct.
+- NEXT EXACT STEP: probe test reading R$styleable.ConstraintLayout_
+  Layout from the real dexes — compare positional ids against the
+  0x7f0402xx anchor ids in table order. Any mismatch = root found.
+- 553 tests green; pushed through cont.1004.
