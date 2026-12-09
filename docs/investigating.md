@@ -8761,3 +8761,24 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
 - All probe infrastructure permanent: vector_raster_probe,
   toolbar_style_probe, ctl_toolbar_layout_probe, bgwrite/fillmine/speccomp
   instrumentation. 541 tests green. Everything pushed through cont.961.
+
+## cont.962 — mined=None for ALL toolbar MaterialShapeDrawables: mining resolves nothing, slabs are unpainted window-white (2026-12-10)
+
+- kpbw4 decisive: every guest-setBackground of MaterialShapeDrawable
+  (ToolbarSpecial, MaterialToolbar) logs mined=None — mine_dex_fill_color
+  extracts NOTHING. With P_DRAW_COLOR unset the guest arm paints
+  background=None — the slabs are literally the window's white base
+  showing through unpainted regions. Confirms the mechanism, shifts the
+  question to WHY mining fails.
+- Mining failure candidates (view.rs:30927): (a) find_method_on_chain_sig
+  for getFillColor fails — material shapes implement it, chain walk may
+  miss it; (b) invoke_pub throws inside dex — state incomplete; (c)
+  color_state_list_resting_color returns None — complex CSL; (d) resting
+  color is 0 (transparent black) — skipped by design, but then nothing
+  should paint ANYWAY (correct); since white DOES appear, the true fill
+  must be nonzero — so the failure is (a)-(c).
+- PROBE RUNNING: kpbw5 with OPSDBG+BGWRITE — read fillmine-try/fillmine
+  lines: `grep fillmine /tmp/kpbw5.log | head` — absence of fillmine-try
+  for the shape handles means the mine call itself is never reached;
+  presence without fillmine result means dex invocation or CSL failure.
+- Everything pushed through cont.962.
