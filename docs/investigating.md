@@ -7592,3 +7592,17 @@ ClassNotFoundException — expected control flow (kotlin handles absence);
 (3) org.tasks coroutine JobCancellationException x32 — parallel lane;
 (4) kandroid FAB array covariance — FIXED. No new large in-lane leaves
 in the mid-density pool — confirming the frontier moved to depth.
+
+## cont.915 — sliderPage put never happens (mapdbg decisive probe)
+
+OVELO_MAPDBG=sliderPage on timedsilence: ZERO puts and zero gets for the
+fragment-arguments key — the AppIntroFragment.newInstance(sliderPage)
+path NEVER RUNS, yet fragments exist (onCreateView x26) and log "Slide
+null". Conclusion: fragments are instantiated through a path that bypasses
+newInstance — most likely androidx FragmentFactory's reflective no-arg
+instantiation, which cannot supply arguments. That is the leaf: either
+(a) the dex-side newInstance call chain dies before reaching the bundle
+put (silent exception upstream), or (b) the fragments come from factory
+instantiation because the dex FragmentManager state machine diverges.
+Discriminator for the next session: METHDBG=newInstance positive hits
+(count them; if >0 the factory path theory dies).
