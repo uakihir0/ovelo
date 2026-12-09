@@ -4136,3 +4136,16 @@ RippleDrawable/selector) is asked to draw, does ovelo recurse into the
 inner vector, or rasterize the wrapper itself into a white/blank bitmap?
 Check the `draw` dispatch for wrapper classes — a missing recursion would
 exactly produce content-independent white rects of bounds size.
+
+### cont.841 — blank-app triage: arduia.expense attachBaseContext resources NPE
+Confirmed-blank-at-25s apps triaged. com.arduia.expense boot trace:
+`null receiver calling Resources.getConfiguration arg=Ref(0) in La0/b/c/k.d(Context)Context`
+inside appcompat's attachBaseContext wrapping, then a second fatal
+`requireNonNull in MainActivity.onCreate`. Host getResources can not return
+null (context_resources mints on demand), so the null flows through a dex-side
+override or pre-attach field — appcompat context-wrapping chain leaf, logged
+for the context/compose-space owners. Also present: WorkManager
+`NoSuchMethodException: CheckAboutUpdateWorker.<init>(Context,WorkerParameters)`
+— WorkerFactory reflective constructor lookup missing the two-arg worker
+constructor. com.danilkinkin.buckwheat dies even earlier (10 log lines, no
+exception surfaced — silent early death, needs TraceThrow probe).
