@@ -13244,6 +13244,7 @@ pub(crate) fn decode_color_data(data_type: u8, v: u32) -> u32 {
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
+    let dbg_fail = std::env::var("OVELO_COLDBG").is_ok();
     for _ in 0..8 {
         let Some(res) = vm.apk_res.as_ref() else {
             break;
@@ -13311,6 +13312,9 @@ fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
                 break;
             }
         }
+    }
+    if dbg_fail && data == 0xFF00_0000 {
+        eprintln!("[coldbg] resolve_color_id {res_id:#x} -> opaque-black-default");
     }
     data
 }
