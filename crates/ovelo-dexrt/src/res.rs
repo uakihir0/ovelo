@@ -1227,6 +1227,24 @@ fn seed_framework_styles(res: &mut ApkResources) {
     // Register framework style names/ids so dot-notation parent inference
     // (Theme.Material.Light.NoActionBar → Theme.Material.Light) resolves for
     // material variants the same way aapt2-linked names do in real APKs.
+    // Activity-theme variants need their own entries with explicit parents:
+    // an APK that references one directly as its manifest theme never
+    // appears as another style's parent, so the missing-parent stub loop
+    // above never seeds it — and dot-inference cannot fire because
+    // `style_item` bails out when the very first lookup misses. Parent ids
+    // verified against AOSP themes_material.xml: the Light variants all
+    // extend Theme.Material.Light (DarkActionBar is a LIGHT theme whose
+    // action bar is dark — its window background is the light one).
+    for (id, parent) in [
+        (0x0103_022eu32, 0x0103_0224u32), // Theme.Material.NoActionBar
+        (0x0103_0238u32, 0x0103_0237u32), // Theme.Material.Light.DarkActionBar
+        (0x0103_0241u32, 0x0103_0237u32), // Theme.Material.Light.NoActionBar
+    ] {
+        res.styles.entry(id).or_insert(StyleDef {
+            parent,
+            items: Vec::new(),
+        });
+    }
     for (id, name) in [
         (0x0103_0005u32, "Theme"),
         (0x0103_000cu32, "Theme.Light"),
