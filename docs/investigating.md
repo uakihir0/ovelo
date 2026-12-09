@@ -10190,3 +10190,26 @@ human review remains the discriminator.
   2. Check render_layer_list base initialization — must be transparent.
   3. Then the decisive unit test from cont.993.
 - 548 tests green; everything pushed through cont.994.
+
+## cont.995 — CONFIRMED GAP: zero animated-vector/animated-selector handling in vector.rs (2026-12-10)
+
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
