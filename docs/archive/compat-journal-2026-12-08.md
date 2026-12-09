@@ -20185,3 +20185,31 @@ matching AOSP window semantics. Position is already correct regardless:
 WindowAbsView.layout uses the dex frame rect, not the (0,0) argument.
 Regression surface: dialogs share the overlay path — the full gate
 suite is the validation vehicle.
+
+## cont.826 — popup frame fight FULLY TRACED: popup roots get re-parented INTO the activity tree (FitWindowsFrameLayout), which re-measures them full-window at origin
+
+FRAMEDBG write sequence for a selection-handle popup root (popframe
+probe): (1) initial rescue wrap measure frames it `0,0,25,25 parent=h0`
+— correct independent root; (2) xy-translate frames it at the anchor
+`167,377,192,402 parent=h0` — correct wrap window at the pinned
+position; (3) THE CORRUPTION: the root is re-framed
+`0,0,25,25 parent=h23530 FitWindowsFrameLayout` and then
+`0,0,360,780 parent=h23530` — the popup root has been ATTACHED AS A
+CHILD OF THE ACTIVITY CONTENT FRAME, where the activity's normal
+measure/layout pass treats it as a match-parent child: re-measured
+full-window, re-laid at origin, every frame. The rescue/translate sweep
+then repairs the frame each tick, producing the observed oscillation
+(25x25 ↔ 360x780, anchor ↔ origin). Consequences: hit-testing reads
+whichever frame is current — usually the full-window one, so the touch
+"hits" the popup but the coordinate descent misses the inner content at
+(0,0,25,25), and the drag dies unhandled. The inner content at root-
+relative origin is CORRECT per the wrap-window model (truth: the popup
+window itself positions at the anchor; content fills it) — cont.816's
+"internal placement never happens" reading is superseded: no internal
+placement is needed. THE leaf is purely the re-parenting: find which
+path attaches wm.addView popup roots into the activity tree (suspects:
+a dex-side ViewGroup.addView in the compose popup implementation, or a
+runtime stray-attach rescue) and suppress it for roots tagged
+P_POPUP_ROOT. Note the framework overlay AT_MOST fix (cont.825) is
+orthogonal correct hygiene but was not the inflater — the activity-tree
+attach is.
