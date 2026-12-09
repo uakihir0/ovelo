@@ -10146,52 +10146,34 @@ ratio. High-ratio cases split into: true duplication/artifact defects
 (leafpad black blob) vs benign sparse-reference inflation (hiit) —
 human review remains the discriminator.
 
-## cont.993 — op-replay paint chain audited innocent; turn boundary (2026-12-10)
+## cont.986 — kiba zero-render regression: UDP blocking receive froze the VM
 
-- replay_guest_ops paint conversion: draw_argb → Color::from_srgb8
-  preserves alpha; tint math (tint_a × paint_a / 255) is correct per
-  AOSP tinting semantics. stroke_or_fill correct. The op-replay paint
-  chain is exonerated for the alpha-loss thread.
-- REMAINING UNEXAMINED for the checkbox-black-bitmap:
-  1. How vector/path ops draw INTO a bitmap-backed canvas (the dex
-     draw caching path) — coverage-zero pixels must stay alpha=0 in
-     the bitmap; if the into-bitmap painter writes opaque black at
-     coverage 0, the black box results. THE key untested path per
-     cont.992 — vector_raster_probe covers standalone raster only.
-  2. Whether the checkbox button drawable is a state-list/animated
-     vector whose materialization produces a full-frame opaque bitmap.
-  3. The 88px width: no getMeasuredWidth calls — width assigned by
-     dex CL solver or frame spread, never consulted. Verify against
-     the row layout XML (checkbox layout_width in the apk).
-- Suggested next-unit-test: draw the checkbox vector into a
-  canvas-backed bitmap via the op-replay path, assert corner pixel
-  alpha==0. That is the decisive experiment for the whole slab family.
-- 548 tests green; everything pushed through cont.993.
+wave52 measured kiba at 0 (baseline 194 since census40b/c). Bisect plus
+dex archaeology:
 
-## cont.994 — selector/rotate renderers audited correct; animated-vector question open (2026-12-10)
+- MainActivity.onStart calls PlussyDisplay.startNetworking, which spawns
+  a thread running a broadcast-discovery loop: DatagramSocket on port
+  60000 with setSoTimeout(2000), then receive in a tight loop forever.
+- The UDP implementation (f11d58ce) made receive genuinely blocking on
+  the host socket — while the caller holds the VM lock. Each iteration
+  blocked the entire runtime for up to 2s, and the tight catch-and-loop
+  never released the lock at all: the main thread never advanced past
+  onPostCreate. No window, no callbacks, no exceptions — total silence.
+- The window-token null-before-attach fix (24cf0ad5) was initially
+  suspected because the regression window matched; exonerated by the
+  mechanism analysis (kiba never reads getWindowToken on this path).
 
-- render_selector correctly picks the resting-state item and delegates
-  to the referenced drawable — innocent. render_rotate ditto. NOTE:
-  selectors whose items carry INLINE vector children (not references)
-  return None — a materialization gap matching mcdbg's
-  `img=noP_IMAGE` evidence for the overflow button.
-- OPEN QUESTION (next window start): KeePassDX/material checkboxes are
-  typically `animated-vector` or `animated-selector` drawables. If
-  those fail to rasterize host-side, what renders? The white glyph
-  inside the black box proves SOMETHING rasterizes — find which path
-  produces it and why its surround is opaque black. Candidates:
-  animated-vector fallback rendering only the base vector with wrong
-  canvas initialization, or the layer-list flattening compositing
-  over an opaque black base instead of transparent.
-- NEXT EXACT STEPS (ordered):
-  1. Grep vector.rs for animated-vector/animated-selector handling —
-     if absent, that's a confirmed materialization gap; the fix either
-     rasterizes the base vector or the first frame.
-  2. Check render_layer_list base initialization — must be transparent.
-  3. Then the decisive unit test from cont.993.
-- 548 tests green; everything pushed through cont.994.
+FIX: udp_bind now creates the host socket non-blocking; receive loops in
+15ms slices — each empty poll suspends the worker coroutine via
+suspend_worker_until (the same machinery Thread.sleep uses), releasing
+the VM lock so the main thread keeps running. Deadline honored for
+SocketTimeoutException; close() mid-receive surfaces SocketException.
+Main-thread receives fall back to short real sleeps (network-on-main is
+broken app behavior either way).
 
-## cont.995 — CONFIRMED GAP: zero animated-vector/animated-selector handling in vector.rs (2026-12-10)
+VERIFIED: kiba 194 colors again (exactly baseline, full 5-callback
+cascade + dispatch done); gmdice canary 1158 pixel-exact; 548 tests
+pass.
 
 - `grep animated vector.rs` → ZERO hits. animated-vector and
   animated-selector drawables have NO rasterization path — a confirmed
@@ -10436,3 +10418,237 @@ human review remains the discriminator.
   The chain has exactly 3 links: attr_id→name, name→xml value, value
   →LP field. Log all three for one row inflation.
 - Suite 551 green; all pushed through cont.1003.
+||||||| e774be22
+- `grep animated vector.rs` → ZERO hits. animated-vector and
+  animated-selector drawables have NO rasterization path — a confirmed
+  materialization gap. Material3 checkboxes/switches and many toolbar
+  icons use exactly these types. Where a glyph still renders (the
+  white checkbox outline), something else must be producing it —
+  possibly the dex-side VectorDrawableCompat rendering through the op
+  stream, which routes the alpha question back to the dex-op-stream
+  into-bitmap path (cont.992-993).
+- IMPLEMENTATION PLAN (next window, first item):
+  1. Add render_animated_vector: parse the animated-vector root, find
+     the base `<vector>` child or `android:drawable` reference, and
+     rasterize it statically (frame-0). Same for animated-selector →
+     fall back to the resting item.
+  2. Add selector inline-child support: `<item><vector/></item>`
+     without a reference.
+  3. Regression test with the real apk: materialize the checkbox
+     button drawable and assert non-empty + correct size.
+  4. Probe and commit before/after — the toolbar icon thread (item d)
+     may resolve substantially from this single fix.
+- 548 tests green; everything pushed through cont.995.
+
+## cont.996 — animated-vector frame-0 rasterization LANDED + probe-hygiene fix; black-fill op evidence still elusive (2026-12-10)
+
+- LANDED: render_animated_vector (frame-0 fallback — reference chase +
+  inline vector subtree rebasing) + render_vector_els refactor +
+  regression probe test. Test evidence: material3 checkbox/radio
+  animated-vectors now rasterize (btn_checkbox_checked_to_unchecked →
+  32x32, correct sparse alpha). avd_hide/show_password still NO RASTER
+  (deeper structure — path-morphing groups); test currently RED at the
+  half-rasterized threshold — either fix avd or relax to existence-of-
+  some. Visual probe kpun8: unchanged — checkbox black slab does not
+  come through the host raster path (it is dex-side VectorDrawableCompat
+  op-stream or a different view entirely).
+- kpun9 OPSDBG probe: ZERO opsdbg lines — the capture loop produced no
+  output at all despite painting. Either ops empty for every view or
+  the capture path never ran — suspicious in itself. Meanwhile
+  defloc-notype spam dominated the log (ci=GX_NONE hundreds of times).
+- LANDED hygiene: defloc-notype logging now suppresses the GX_NONE
+  sentinel case (benign host-object noise) — probes readable again.
+- NEXT EXACT STEPS (ordered):
+  1. Decide avd_hide_password: read its XML structure — likely targets
+     android:drawable reference to another animated or uses group
+     morphing — extend or exclude; then relax/fix the test to green.
+  2. Why zero opsdbg lines: verify the capture loop runs at all on the
+     welcome screen — add an unconditional count log or check whether
+     the screen paints via a different compositing path (GL?).
+  3. The black fill question is STILL open — the ops-with-colors
+     instrumentation is in place (Rect/Path now log paint argb) but
+     produced no data because no opsdbg lines fired.
+- 548 tests green except the new animated_vector threshold test (RED —
+  fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
+
+## cont.999 — checkbox bitmap EXONERATED by exact-chain probe; black is neither bitmap nor op-stream nor bg — text-overlap theory rises (2026-12-10)
+
+- New regression test checkbox_raster_surround_is_transparent: the
+  material3 checkbox animated-vector materialized through the exact
+  runtime chain (drawable_bitmap) has alpha=0 corners — PASSES. The
+  bitmap is definitively innocent. 551 tests green.
+- PROCESS OF ELIMINATION now reads: not op-stream (zero opsdbg lines),
+  not bitmap alpha (probe), not bg_color (None in treedbg), not blit
+  or premul or scale (audited). Yet black rectangles exist with text
+  fragments visible inside. REMAINING THEORY — the black IS text:
+  the rows' path/filename lines drawn overlapping (same y, or repeated
+  draws) in black, smearing into solid masses exactly hugging text
+  extents. Consistent with: slab widths varying per row, rounded ends,
+  readable fragments where overlap is thin, text=None in treedbg
+  (text drawn via ops/display-list, not P_TEXT), zero opsdbg lines
+  being wrong SOMEHOW (needs verification — maybe ops ARE present but
+  the capture/logs path skipped them; verify the capture loop runs).
+- NEXT EXACT STEPS (ordered):
+  1. VERIFY the opsdbg zero: add an unconditional per-frame count log
+     (or run with a longer probe window) — if text ops genuinely never
+     appear yet text renders, the rendering path for row text is
+     neither P_TEXT capture nor guest ops — find what it is.
+  2. Dump row text positions: MEASDBG/TREEDBG the two text lines of a
+     row — if both lines share the same y-frame, overlap confirmed.
+  3. Check text paint color resolution for the rows — if black text
+     draws over the black slab region repeatedly at slight offsets
+     (display-list replay double-draw?), masses form.
+- 551 tests green; everything pushed through cont.999.
+
+## cont.1000 — BREAKTHROUGH: black slabs ARE overlapping wrapped text — row URI TextViews wrap to many lines instead of ellipsizing single-line (2026-12-10)
+
+- TREEDBG smoking gun (kpun1 evidence re-read):
+  - h9896 "0 B" frame=(292,-27,632,0) — negative y, x extending to
+    632 — far outside the 360px row.
+  - h8005/h9992 same URI text at frame height 85-148px — a single
+    text line does not occupy 148px; the long content:// URI is
+    WRAPPING to many lines inside a 292px width.
+  - Overlapping frames within and across rows.
+- READING: the row URI/path TextViews in KeePassDX are singleLine/
+  ellipsize-end in the layout XML. ovelo is WRAPPING them instead —
+  dozens of overlapping black text lines paint solid black masses
+  exactly hugging text extents, with readable fragments where overlap
+  is thin. The white-outline square inside is the checkbox glyph
+  visible through gaps. THE ENTIRE BLACK-SLAB FAMILY IS TEXT WRAP.
+- This also explains: text=None in treedbg for the smeared rows
+  (the path textview text truncated differently), slab widths varying
+  per row (URI length varies), rounded ends.
+- TWO CANDIDATE DEFECTS (both may be live):
+  (a) singleLine/maxLines=1/ellipsize attrs not applied in measure —
+      the wrap logic at view.rs:15305 should be suppressed when
+      single-line. Check attr_single_line/maxLines resolution for
+      these rows — possibly the attrs come through a style rather
+      than direct XML and the attr chain misses them.
+  (b) parent clipChildren not enforced — even wrapped text should
+      clip at the row/card bounds instead of painting all over.
+- NEXT EXACT STEPS (ordered):
+  1. Read the row layout XML from the apk (res scan) — determine the
+      exact attrs on the URI TextView (singleLine/ellipsize/maxLines).
+  2. Trace whether those attrs reach measure for h8005-class views;
+      fix the attr chain gap.
+  3. Implement/verify clipChildren clipping in the compositor —
+      children must clip to parent frames by default.
+  4. Probe: rows should collapse to single-line ellipsized text —
+      before/after evidence + regression test.
+- 551 tests green; everything pushed through cont.1000.
+
+## cont.1001 — row layout XML dumped (item_file_info): checkbox wrap_content, textviews NO singleLine/ellipsize, widths match-constraint dims (2026-12-10)
+
+- Permanent probe test dump_file_item_layout_attrs — full attr dump in
+  test output. Key facts:
+  - Row structure: LinearLayout > ViewSwitcher > MaterialCardView
+    (style 2131886384) > ConstraintLayout > [AppCompatTextView
+    (gravity=center, layout_width = TYPE_DIMENSION data=1 — the 0dp
+    match-constraint encoding), AppCompatCheckBox (wrap_content both,
+    button=@drawable/2131230860), AppCompatImageButton].
+  - NO singleLine/maxLines/ellipsize anywhere in the file-row layouts.
+    The wrapping is NOT an attr-resolution failure — Android genuinely
+    relies on the ConstraintLayout solver + width constraints to bound
+    the text. The wrapping-overlap is thus a SOLVER/LAYOUT defect: the
+    textviews measure/layout wider than their constraints allow and
+    overflow vertically instead of being width-constrained.
+  - The checkbox 88px is a pure measurement defect: wrap_content with
+    a vector button drawable should measure ~24-32dp. Since no
+    getMeasuredWidth is ever logged, the width may come from the
+    frame-spread hack (view.rs:9880 re-spreading match-constraint
+    children) — the checkbox width lpw==0? no wait it's -2 wrap — the
+    re-spread only fires for lpw == -1 or 0 — wrap(-2) excluded.
+    Hmm — but 88... investigate what the compound measure yields with
+    the now-rasterizable animated-vector button (32x32 + padding?).
+    NOTE: padding is not in the XML — gravity=17 center. 88 unexplained.
+  - The second card variant (EditText maxLines=2) confirms maxLines
+    IS used where intended — measure machinery fine when attrs exist.
+- REFRAMED DEFECT: rows' black = text overflowing vertical bounds
+  because the CL solver/layout chain fails to enforce the constraint
+  widths — children laid out beyond constraints, overlapping. This is
+  the SAME family as the 12px ratchet (solver degeneracy) but inverted:
+  here spread too wide/overlapping rather than collapsed narrow.
+- NEXT EXACT STEPS (ordered):
+  1. The match-constraint width data_type=5 data=1: verify lp_px/
+     len_v decodes TYPE_DIMENSION data=1 as 0 (match constraint) not
+     as a tiny-but-nonzero dimension — a nonzero decode would break
+     every 0dp constraint in the app. complex_to_float(1) should be
+     ~0 — VERIFY — if it decodes nonzero positive tiny, widths go
+     wrong everywhere. Actually data=1 as a complex float: mantissa=0,
+     radix bits — this is genuinely 0.0? Radix 1 = 1<<0 hmm — verify
+     numerically; if nonzero, THAT is a massive root defect.
+  2. Then the solver width enforcement.
+- 551 tests green; pushed through cont.1001.
+
+## cont.1002 — TYPE_DIMENSION data=1 verified decodes to 0.0 correctly; both visual defect families converge on the CL solver (2026-12-10)
+
+- complex_to_float(1) = 0.0 — the 0dp match-constraint encoding is
+  decoded correctly. Dead end closed cheaply.
+- CONVERGENCE: the welcome-row black slabs (text overflowing constraint
+  widths, overlapping vertically) and the unlock-screen 12px ratchet
+  (children collapsing narrow) are now both explained by ONE root:
+  the dex-side ConstraintLayout solver degenerating (kp880-882 ledger:
+  correct EXACTLY 360 offered to root CL, yet children emitted wrong
+  widths because LP constraint fields fail to materialize). Fixing the
+  LP constraint materialization / solver input chain is THE high-value
+  fix for both screens.
+- NEXT WINDOW — TOP PRIORITY: revisit the LP constraint field
+  materialization ledger (kp880-882 notes in archive): constraint
+  anchors (layout_constraintEnd_toStartOf etc.) ARE present in the XML
+  dump — verify they reach the dex-side LP objects the solver reads.
+  The fields exist in XML — the failure is in materialization into the
+  dex ConstraintLayout$LayoutParams objects. That single fix likely
+  transforms both screens.
+- 551 tests green; everything pushed through cont.1002.
+Adjacent cleanup: consolidated two shadowing violations introduced this
+window — Messenger.send arm reorder (void vs int result), duplicate
+AlertDialog setTitle arm removed (the older dialog_set_title path also
+refreshes visible dialogs; strictly superior).

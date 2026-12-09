@@ -14155,7 +14155,12 @@ fn udp_state(
 }
 
 fn udp_bind(port: u16) -> Option<std::net::UdpSocket> {
-    std::net::UdpSocket::bind(("0.0.0.0", port)).ok()
+    let sock = std::net::UdpSocket::bind(("0.0.0.0", port)).ok()?;
+    // Blocking is paced in Java-land slices over the worker-coroutine
+    // suspension machinery (see "receive"); the host socket itself must
+    // never block while the VM lock is held.
+    sock.set_nonblocking(true).ok()?;
+    Some(sock)
 }
 
 fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
@@ -14298,11 +14303,21 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
             Some(None)
         }
         "receive" => {
-            // Genuine blocking receive with the configured timeout — the
-            // unimplemented stub returned instantly, so network game
-            // loops spun at 100% CPU and starved the UI (kiba ×168k).
+            // Blocking receive over a non-blocking host socket, paced by
+            // the worker-coroutine suspension machinery: each empty poll
+            // suspends the worker for a short slice instead of holding
+            // the VM lock inside a genuine blocking syscall. A blocking
+            // recv_from held the lock for the whole SO_TIMEOUT span, and
+            // a tight discovery loop (kiba's broadcast listener) never
+            // released it — the entire runtime froze after onStart.
             if let (Some(&V::Ref(this)), Some(&V::Ref(pkt))) = (args.first(), args.get(1)) {
                 if let Some(s) = udp_state(vm, this) {
+                    let timeout_ms = s.borrow().read_timeout_ms;
+                    let deadline = if timeout_ms > 0 {
+                        Some(now_ms().saturating_add(timeout_ms as i64))
+                    } else {
+                        None
+                    };
                     let (buf_h, off, len) = (
                         pseudo_get(vm, pkt, P_DP_BUF),
                         i32v(pseudo_get(vm, pkt, P_DP_OFF).unwrap_or(V::I32(0))) as usize,
@@ -14310,35 +14325,90 @@ fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt
                     );
                     let cap = len.max(1);
                     let mut tmp = vec![0u8; cap];
-                    let res = {
-                        let st = s.borrow();
-                        st.sock.as_ref().and_then(|sock| {
-                            sock.recv_from(&mut tmp).ok().map(|r| Some(r)).unwrap_or(None)
-                        })
-                    };
-                    match res {
-                        Some((n, from)) => {
-                            if let Some(V::Ref(bh)) = buf_h {
-                                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
-                                    for (i, b) in tmp.iter().take(n).enumerate() {
-                                        if off + i < data.len() {
-                                            data[off + i] = V::I32(*b as i8 as i32);
+                    enum Recv {
+                        Data(usize, std::net::SocketAddr),
+                        Empty,
+                        Closed,
+                    }
+                    loop {
+                        let res = {
+                            let st = s.borrow();
+                            match st.sock.as_ref() {
+                                None => Recv::Closed,
+                                Some(sock) => match sock.recv_from(&mut tmp) {
+                                    Ok((n, from)) => Recv::Data(n, from),
+                                    Err(e)
+                                        if e.kind()
+                                            == std::io::ErrorKind::WouldBlock =>
+                                    {
+                                        Recv::Empty
+                                    }
+                                    Err(_) => Recv::Closed,
+                                },
+                            }
+                        };
+                        match res {
+                            Recv::Data(n, from) => {
+                                if let Some(V::Ref(bh)) = buf_h {
+                                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                                        for (i, b) in tmp.iter().take(n).enumerate() {
+                                            if off + i < data.len() {
+                                                data[off + i] = V::I32(*b as i8 as i32);
+                                            }
                                         }
                                     }
                                 }
+                                pseudo_set(vm, pkt, P_DP_LEN, V::I32(n as i32));
+                                pseudo_set(vm, pkt, P_DP_PORT, V::I32(from.port() as i32));
+                                break;
                             }
-                            pseudo_set(vm, pkt, P_DP_LEN, V::I32(n as i32));
-                            pseudo_set(vm, pkt, P_DP_PORT, V::I32(from.port() as i32));
-                        }
-                        None => {
-                            // Timeout or closed socket: Java surfaces a
-                            // SocketTimeoutException for a timed read —
-                            // callers loop on it, which is the correct
-                            // blocking-ish pacing even when no peer exists.
-                            vm.throw_builtin(
-                                "Ljava/net/SocketTimeoutException;",
-                                "Receive timed out",
-                            );
+                            Recv::Closed => {
+                                // Java surfaces a closed in-flight receive as
+                                // SocketException; a timed-out one as
+                                // SocketTimeoutException.
+                                if s.borrow().closed {
+                                    vm.throw_builtin(
+                                        "Ljava/net/SocketException;",
+                                        "Socket closed",
+                                    );
+                                } else {
+                                    vm.throw_builtin(
+                                        "Ljava/net/SocketTimeoutException;",
+                                        "Receive timed out",
+                                    );
+                                }
+                                break;
+                            }
+                            Recv::Empty => {
+                                if s.borrow().closed {
+                                    vm.throw_builtin(
+                                        "Ljava/net/SocketException;",
+                                        "Socket closed",
+                                    );
+                                    break;
+                                }
+                                if let Some(d) = deadline {
+                                    if now_ms() >= d {
+                                        vm.throw_builtin(
+                                            "Ljava/net/SocketTimeoutException;",
+                                            "Receive timed out",
+                                        );
+                                        break;
+                                    }
+                                }
+                                // Suspend the worker for one slice; the drain
+                                // requeues it at the deadline and the loop
+                                // retries after resume. On the main thread
+                                // (no coroutine) fall back to a short real
+                                // sleep — network-on-main is broken app
+                                // behavior either way.
+                                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                                if !suspend_worker_until(vm, due) {
+                                    std::thread::sleep(
+                                        std::time::Duration::from_millis(15),
+                                    );
+                                }
+                            }
                         }
                     }
                 }
