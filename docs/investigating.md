@@ -8673,3 +8673,21 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
   OPEN: oversized white vector icons on entry toolbar; title 10px
   Toolbar-vs-CTL divergence; unlock-form 12px measure collapse
   (cont.946 ledger); toolbar band A/B verification pending.
+
+## cont.958 — vector icon size investigation entry point (2026-12-10)
+
+- NEXT EXACT STEPS for the oversized white toolbar/pencil icons:
+  1. render_vector in jdk/vector.rs rasterizes vectors at a FIXED size —
+     check what extent it picks (XML width/height attrs × scale?) versus
+     what the ImageView bounds are at draw time.
+  2. The composite draw path: does it scale the raster to view bounds or
+     blit 1:1? A 1:1 blit of a density-scaled raster into a smaller
+     logical-bounds view = oversized icons.
+  3. Compare against the copy icons (measure correct at 24x24 since the
+     match_constraint fix) — same pipeline, correct output: the size
+     defect must be in raster-extent choice for toolbar nav/overflow/
+     pencil vectors specifically (maybe XML lacking width/height attrs
+     falls back to viewport 24 at some larger scale).
+- Session totals this window: 541 tests green, fixes merged for
+  guest-arm mining shadow + setBackgroundDrawable dispatch + probe
+  infrastructure; all evidence in docs/evidence.
