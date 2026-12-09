@@ -3154,8 +3154,44 @@ enable_write_ahead_logging flake is pre-existing on main (fails
 intermittently even unmodified — environment/timing sensitive; worth a
 look when convenient, low priority).
 
+### cont.815 — AOSP measure fix VERIFIED (kp781 capture committed)
+docs/evidence/keepassdx-aosp-measure-fix-kp781.png vs kp773/kp776:
+- Username/Password rows VISIBLE with values — the TabLayout full-height
+  occlusion is gone (rows measure and paint; no collapse-to-padding
+  regression either — direction (b) of cont.814 passes).
+- Mid-screen stray white boxes (the mismeasured tab strip) GONE.
+- Bottom white vertical bars largely GONE — small fragments remain.
+- REMAINING: toolbar corner white/grey boxes persist (possibly the same
+  unresolved nav/menu button backgrounds or the CTL geometry mismatch —
+  needs a fresh treedbg pass now that measure is correct); title
+  duplicate draw persists (CTL 64px vs text 86px overlap visible).
+NEXT: tree dump on the kp781 state — identify what the toolbar corner
+boxes are NOW (bg resolution may resolve differently with correct
+measurement), then legacy action bar chrome, AlertDialog NPE, kp239/248.
 
-### cont.815 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.816 — toolbar whites: current best leads (post-measure-fix)
+kp776 tree (pre-measure-fix but structural facts stand): MaterialToolbar
+h134268164 `bg=Some(16777215)` — the toolbar ITSELF resolves a pure
+white background, while real KeePassDX shows surface-tinted (greenish)
+toolbar. The corner white boxes in captures align with the nav button
+and action-menu area. Hypotheses ranked: (1) the MaterialToolbar
+background attr resolves through colorSurface/colorSurfaceVariant —
+Material3 tokens — if those attrs resolve to literal white instead of
+the theme's surface tint, the whole toolbar paints white: check
+theme color resolution for material3 `colorSurface`-family attrs in
+KeePassDX themes (static chain probe possible — no runtime needed).
+(2) corner boxes are nav/menu button ripple/shape remnants — but ripple
+mining is already dead, so (1) is primary. NEXT WINDOW exact steps:
+extend chain_probe to resolve colorSurface/colorSurfaceVariant/
+colorOnSurface for theme 0x7f120146 statically; if they yield white or
+nothing, trace why (material3 themes layer colors through
+`?attr/colorSurface` indirections that may need the dot-notation/overlay
+chain). ALSO: rerun kp239+kp248 (group screen + unlock) to collect the
+measure-fix improvements there — expect the unlock collapse gone too.
+Window budget critically deep — resume here.
+
+
+### cont.817 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3170,7 +3206,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.816 — bottom-truncation pattern: content cut at window edge
+### cont.818 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3185,7 +3221,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-### cont.817 — unjumble download yields empty stream before gzip
+### cont.819 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3198,7 +3234,7 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-### cont.818 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
+### cont.820 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
