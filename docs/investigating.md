@@ -7875,3 +7875,22 @@ errors appear, the leaf is inside dex instantiateItem execution; if no
 lines at all, the host drive never fires (class-gate or adapter-null
 problem); if no errors but blank pages, the leaf is downstream view
 attachment of what instantiateItem yields.
+
+## cont.924 — LEAF ISOLATED: host drive timing/count at setAdapter
+
+OVELO_VIEWDBG probe: zero instantiateItem/setPrimaryItem error lines
+AND zero success evidence. Combined analysis: the host drive either
+never fires or — most likely — reads getCount()=0 because it runs
+synchronously AT setAdapter time, when timedsilence's `elements` list
+is still EMPTY (the app populates slides after setAdapter within
+onCreate). On real Android populate is deferred to first measure/
+layout — after onCreate completes and the list is full. Worse: because
+the arm swallows dex setAdapter entirely, the dex ViewPager never even
+receives mAdapter, so the later notify-driven dex populate path is
+dead too. FIX PATH for next session: (1) confirm with a one-line
+eprintln of count-at-drive; (2) repair by making the arm fall through
+to dex setAdapter after host bookkeeping (now safe — observer notify
+delivery is fixed, so the dex populate cascade can run on real
+adapter mutations), optionally keeping a deferred host re-drive at
+first layout instead of drive-at-setAdapter. This is the culmination
+leaf for all ViewPager-onboarding apps.
