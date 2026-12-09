@@ -4785,3 +4785,35 @@ NEXT concrete steps:
    shape size height in the raster so the bitmap is at least the
    correct thin-line aspect — even at wrong positions the artifacts
    become thin lines rather than slabs.
+
+## cont.865 — tint chain implemented (setTint/setTintList were missing entirely)
+
+- setTint/setTintList had NO host implementation — drawable tinting
+  was completely absent. Implemented: P_TINT_COLOR pseudo +
+  ColorStateList resting resolution + SRC_IN-ish per-pixel modulation
+  in the generic drawable draw arm (alpha-scaled tint rgb/alpha).
+- kp816 verify: NO visual change — slabs still white. Conclusion:
+  either the TabLayout dex tint chain never runs for the indicator
+  (init broken upstream), or the indicator is drawn through the
+  direct-bitmap chain rather than the generic drawable draw arm
+  (consistent with cont.856 — the white bitmaps are direct
+  Canvas.drawBitmap calls in dex, which bypass drawable-level tint
+  entirely — real tinting happens at the paint level there).
+- REMAINING LEAF sharpened: the direct-bitmap draw chain in material3
+  SlidingTabIndicator — the indicator drawable IS drawn via
+  drawable.draw(canvas) in real Android, so the direct-bitmap ops
+  mean ovelo's BitmapDrawable-like wrapper rasterizes and the dex
+  chain blits the bitmap — the tint belongs INSIDE the bitmap
+  modulation at capture OR the dex chain needs paint-level tinting.
+
+NEXT concrete steps:
+1. Verify whether setTintList ever fires for the indicator at runtime
+   (log P_TINT_COLOR sets — one probe). If it never fires, the leaf
+   is TabLayout init — disassemble setSelectedTabIndicatorColor/
+   initTabLayout chain.
+2. If it fires but visual unchanged, the draw path bypass — modulate
+   inside bitmap_pixels scan-time or at the CanvasOp::Bitmap record
+   for tinted drawables.
+3. The geometry leaf (positions) is independent — the slabs would
+   remain even correctly colored; the position math fix is the
+   dominant visual win.

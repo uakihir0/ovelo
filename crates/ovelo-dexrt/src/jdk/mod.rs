@@ -284,6 +284,8 @@ pub(crate) const P_WRAPPED_DRAWABLE: u64 = 0xFFFD_FF31;
 /// ripple effect but are not content and must not be bitmap-walked as
 /// the drawable's rendered image.
 pub(crate) const P_RIPPLE_MASK: u64 = 0xFFFD_FF32;
+/// Tint color applied to a drawable via setTint/setTintList (ARGB).
+pub(crate) const P_TINT_COLOR: u64 = 0xFFFD_FF33;
 /// `Message.arg1`/`arg2` int payloads — separate keys so they don't
 /// alias `what`.
 pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;
