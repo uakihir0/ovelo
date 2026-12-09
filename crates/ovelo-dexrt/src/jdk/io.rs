@@ -1222,6 +1222,65 @@ pub(crate) fn call(
         inet_socket_address_call(vm, name, args)
     } else if class == "Ljava/net/ServerSocket;" || desc_is_a(class, "Ljava/net/ServerSocket;") {
         server_socket_call(vm, name, args)?
+    } else if class == "Ljava/net/CookieHandler;" {
+        // The default handler is process-global state in the JDK; apps
+        // install a CookieManager at startup and the HTTP stack consults
+        // it. The object round-trip must be exact or install-time checks
+        // (getDefault == whatISet) fail.
+        match name {
+            "setDefault" => {
+                let h = args.first().copied().and_then(|v| match v {
+                    V::Ref(r) => Some(V::Ref(r)),
+                    _ => None,
+                });
+                if let Some(V::Ref(r)) = h {
+                    vm.cookie_handler = r;
+                }
+                Some(None)
+            }
+            "getDefault" => {
+                Some(Some(V::Ref(vm.cookie_handler)))
+            }
+            // CookieHandler.put/get on the abstract base: CookieManager
+            // subclasses override in dex; the base contract is a no-op
+            // empty map.
+            "get" => Some(Some(host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new())))),
+            "put" => Some(None),
+            _ => return Ok(None),
+        }
+    } else if class == "Ljava/net/CookieManager;" || class == "Ljava/net/CookieStore;"
+        || class == "Ljava/net/HttpCookie;"
+    {
+        match name {
+            "<init>" => {
+                // CookieManager() installs itself as the process default
+                // in most app wiring — mirror that so later getDefault
+                // reads see it without an explicit setDefault call.
+                if class == "Ljava/net/CookieManager;" {
+                    if let Some(&V::Ref(this)) = args.first() {
+                        if vm.cookie_handler == 0 {
+                            vm.cookie_handler = this;
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getCookieStore" => Some(Some(host(vm, "Ljava/net/CookieStore;", HostState::Empty))),
+            "setCookiePolicy" | "add" | "remove" | "removeAll" => Some(None),
+            "getCookies" | "get" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "getName" | "getValue" | "getDomain" | "getPath" => {
+                Some(Some(jstr(vm, "")))
+            }
+            "getMaxAge" => Some(Some(V::I64(-1))),
+            "hasExpired" | "getSecure" | "getHttpOnly" | "getDiscard" => {
+                Some(Some(V::I32(0)))
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/net/DatagramPacket;" {
         // Pure data holder: buffer reference + window + remote endpoint.
         const P_DP_BUF: u32 = u32::MAX - 1010;
