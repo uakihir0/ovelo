@@ -96,6 +96,7 @@ pub(crate) const P_EI_INITIAL_CAPS_MODE: u32 = u32::MAX - 635;
 pub(crate) const P_EI_HINT_TEXT: u32 = u32::MAX - 636;
 pub(crate) const P_EI_PACKAGE_NAME: u32 = u32::MAX - 637;
 pub(crate) const P_EI_FIELD_ID: u32 = u32::MAX - 638;
+pub(crate) const P_EDITABLE_TARGET: u32 = u32::MAX - 641;
 
 pub(crate) fn point_write(vm: &mut Vm, h: u32, x: i32, y: i32) {
     pseudo_set(vm, h, P_POINT_X, V::I32(x));

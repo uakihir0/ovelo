@@ -7292,44 +7292,7 @@ pub(crate) fn call(
                 eprintln!("[keydbg] getText h{this} class={} -> {cur:?}", class_of(vm, V::Ref(this)));
             }
             if edit {
-                let text = match raw {
-                    // Android normalizes setText(null) to the empty editable;
-                    // getText never exposes a null CharSequence.
-                    Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
-                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
-                    // Constructors consume the inflated android:text attr
-                    // internally in AOSP. The runtime keeps that attr in
-                    // P_ATTRS when no dex setText call ran, so expose the
-                    // same initial value instead of an empty Editable.
-                    None => attr_find(vm, this, "text")
-                        .and_then(|v| text_value_string(vm, v))
-                        .unwrap_or_default(),
-                };
-                let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
-                let editable = match cached {
-                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
-                    _ => {
-                        let v = host(
-                            vm,
-                            "Landroid/text/SpannableStringBuilder;",
-                            HostState::StrBuf(String::new()),
-                        );
-                        if let V::Ref(h) = v {
-                            pseudo_set(vm, this, P_EDIT_TEXT_OBJ, V::Ref(h));
-                        }
-                        v
-                    }
-                };
-                if let V::Ref(h) = editable {
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(buf),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *buf = text;
-                    }
-                }
-                editable
+                input_editable_object(vm, this)
             } else {
                 match raw {
                     Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
@@ -18598,6 +18561,7 @@ fn commit_input_units(
     notify_before_text_watchers(vm, view, old_v, start, removed, added);
     let new_v = jdynstr(vm, &new_text);
     set_text_value(vm, view, new_v);
+    let _ = input_editable_object(vm, view);
     let len = utf16_len(&new_text);
     let cursor = cursor.clamp(0, len);
     pseudo_set(vm, view, P_EDIT_SEL_START, V::I32(cursor));
@@ -18754,6 +18718,7 @@ fn input_editable_object(vm: &mut Vm, view: u32) -> V {
         }
     };
     if let V::Ref(h) = editable {
+        pseudo_set(vm, h, P_EDITABLE_TARGET, V::Ref(view));
         if let Some(Obj::Host {
             state: HostState::StrBuf(buf),
             ..
@@ -27922,6 +27887,61 @@ mod tests {
             sel.as_deref(),
             Some("cd"),
             "deleting outside a selection must preserve the selected text"
+        );
+    }
+
+    #[test]
+    fn input_connection_editable_tracks_view_text_in_both_directions() {
+        let mut vm = test_vm();
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "abc");
+        set_text_value(&mut vm, edit, initial);
+        let editor = vm.alloc_host("Landroid/view/inputmethod/EditorInfo;", HostState::Empty);
+        let out = vm
+            .call_virtual_sig(
+                edit,
+                "onCreateInputConnection",
+                &["Landroid/view/inputmethod/EditorInfo;"],
+                &[V::Ref(editor)],
+            )
+            .expect("create input connection");
+        let Some(V::Ref(conn)) = out else {
+            panic!("enabled EditText must create an InputConnection")
+        };
+        let editable = vm
+            .call_virtual_sig(conn, "getEditable", &[], &[])
+            .expect("getEditable");
+        let Some(V::Ref(editable_h)) = editable else {
+            panic!("input connection must expose an editable")
+        };
+
+        let _ = vm
+            .call_virtual_sig(editable_h, "append", &["C"], &[V::I32('!' as i32)])
+            .expect("append through editable");
+        assert_eq!(
+            input_text_string(&vm, edit),
+            "abc!",
+            "mutating the exposed editable must update the owning editor"
+        );
+
+        let suffix = jdynstr(&mut vm, "?");
+        let _ = vm
+            .call_virtual_sig(
+                conn,
+                "commitText",
+                &["Ljava/lang/CharSequence;", "I"],
+                &[suffix, V::I32(1)],
+            )
+            .expect("commit through input connection");
+        assert_eq!(input_text_string(&vm, edit), "abc!?");
+        let editable_text = vm
+            .call_virtual_sig(editable_h, "toString", &[], &[])
+            .expect("editable toString")
+            .and_then(|v| sv(&vm, v));
+        assert_eq!(
+            editable_text.as_deref(),
+            Some("abc!?"),
+            "an already exposed editable must observe input-connection writes"
         );
     }
 

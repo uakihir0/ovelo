@@ -818,6 +818,12 @@ fn strbuf_write(vm: &mut Vm, this: u32, text: String) {
         let s = jstr(vm, &text);
         pseudo_set(vm, this, P_DATA, s);
     }
+    if let Some(V::Ref(target)) = pseudo_get(vm, this, P_EDITABLE_TARGET) {
+        if target != 0 {
+            let value = jdynstr(vm, &text);
+            super::view::set_text_value(vm, target, value);
+        }
+    }
 }
 
 /// The CharSequence text behind a host object — `StrBuf` payload
