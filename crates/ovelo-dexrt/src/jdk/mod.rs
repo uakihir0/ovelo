@@ -3183,6 +3183,7 @@ pub(crate) fn ret(sig: &str) -> &str {
     sig.split_once(')').map(|(_, r)| r).unwrap_or("V")
 }
 
+/// Return the runtime type descriptor of a guest or host object.
 pub fn class_of(vm: &Vm, v: V) -> String {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
