@@ -3115,3 +3115,24 @@ vs attr fallback) — if programmatic LP fields are unread because
 LayoutParams construction never copied xml/ctor values into fields,
 that's the leaf and it explains MANY measure misreads beyond this one.
 ALSO still open: why y=12 — margins applying on a non-margin lp?
+
+### cont.813 — ROOT CAUSE of the measure-collapse family found
+kp780 arm-result evidence: TabLayout onMeasure `has_virtual=true
+ok=true setdim=Some(1) meas=360x616` — dex measure runs cleanly and
+DELIBERATELY reports full height. The fill is faithful execution of dex
+bytecode against wrong INPUT SPECS: TabView (match height) received
+EXACTLY 616 — but AOSP getChildMeasureSpec answers **AT_MOST** for a
+match_parent child inside an AT_MOST parent spec. child_measure_spec
+(view.rs) deliberately returns EXACTLY there — a cont.594/596-era
+workaround for the opposite failure (collapse-to-padding when
+"exactness never enters the chain"). That injection fills every
+content-measured match child to the full offer, cascading up through
+wrap containers: THE measure-collapse family (TabLayout, TIL, unlock)
+in one leaf. Real Android converges because LinearLayout/FrameLayout
+remeasure match children EXACTLY in their SECOND pass after parent
+size resolves — and that second pass is dex bytecode which executes
+faithfully here. FIX: restore AOSP semantics (match in AT_MOST →
+AT_MOST), probe-verify BOTH directions: TabLayout collapse fixed AND
+no return of the cont.594/596 padding-collapses (entry rows/content
+must still measure). Regression test: child_measure_spec unit table
+pinned to AOSP getChildMeasureSpec semantics.
