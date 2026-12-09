@@ -19787,3 +19787,24 @@ rather than reuses chain instances on value-change recompositions. The
 user-visible harm is bounded — all editing gates pass — but the churn
 costs recomposition latency and cancels gesture coroutines that span
 keystrokes.
+
+## cont.809 — composer chain leaf reassessed: bounded, likely-correct residual
+
+Refined probe evidence: after the first keystroke, the only recurring
+turnover is one chain per keystroke whose nodes are text-display and
+layout-adjacent (TextStringSimpleNode, PaddingNode, LayoutWeightNode,
+graphics layer) — the chain that LEGITIMATELY updates when the text
+content changes. Pointer-input modifier nodes detached only 3x in an
+entire 80s session (versus 16 keystrokes) and the handlers are not in
+the per-keystroke turnover set — the input chain is stable. The detach/
+attach count asymmetry in the traces (16 tail detaches, almost no
+visible attaches) is partly a METHDBG visibility artifact (host-
+dispatched attach paths are invisible to method tracing) rather than
+evidence of unreplaced teardown — the field keeps accepting input
+throughout. Assessment: no user-visible defect remains in this leaf —
+all editing gates pass, recomposition latency is ~200ms/keystroke after
+the font-cache fix, gesture coroutines survive keystrokes in practice.
+The theoretical diff-fidelity question (does the dex-side element
+comparison reuse nodes it should) stays as a composer-unit note, but
+it is no longer evidenced as a defect — closed as a census leaf with
+this reassessment.
