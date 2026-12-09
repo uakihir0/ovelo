@@ -3367,3 +3367,14 @@ Root cause of visual delta is NOT resource data — it is the styling pipeline:
 Fix scope: name-based library-attr lookup + backgroundTint in style resolution
 + shapeAppearance corner radius wiring. Truth values in material-components-android
 source (mtrl_btn styles). Affects every MaterialComponents classic-view app.
+
+## cont.831 — M3 button fill chain FIXED; residual deltas
+Kochi/opencalc verification: filled buttons now render colorPrimary-filled,
+tonal icon buttons lavender, via the full chain (xml tint → ctor chain →
+@null fallthrough → CSL resting item → theme-overlay attr hops). Residual
+comparison deltas vs ground truth: opencalc digit keys render deep purple
+where truth shows light tonal (secondary-container-ish) — likely
+tonal-vs-filled style discrimination or CSL default-vs-enabled item choice;
+key corner shape still square where truth is circular (shapeAppearance
+leaf, unfixed); small tonal buttons can lose contrast text. Filed for
+follow-up; pipeline itself is proven end-to-end.
