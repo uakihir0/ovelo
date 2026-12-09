@@ -1237,12 +1237,18 @@ fn text_gravity_def_style_attr(vm: &Vm, view: u32) -> Option<u32> {
         Some(0x0101_006c)
     } else if vm.extends_named(&desc, "RadioButton") {
         Some(0x0101_007e)
+    } else if vm.extends_named(&desc, "ToggleButton") {
+        Some(0x0101_004b)
     } else if vm.extends_named(&desc, "Switch") {
         Some(0x0101_043f)
+    } else if vm.extends_named(&desc, "AutoCompleteTextView") {
+        Some(0x0101_006b)
     } else if vm.extends_named(&desc, "EditText") {
         Some(0x0101_006e)
     } else if vm.extends_named(&desc, "Button") {
         Some(0x0101_0048)
+    } else if vm.extends_named(&desc, "CheckedTextView") {
+        Some(0x0101_03c8)
     } else if vm.extends_named(&desc, "TextView") {
         Some(0x0101_0084)
     } else {
