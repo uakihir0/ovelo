@@ -5385,3 +5385,25 @@ CONCRETE FIX PLAN (next window):
 - All hooks so far (setTint/setTintList/setFillColor/mining machinery)
   are correct, tested (522 green) and pushed — inert for this family
   only because the color never transits them.
+
+## cont.878 — fillmine still 0 at onDraw hook: need in-hook diagnostics
+
+kp825: fillmine count=0 even in the onDraw dispatch (which provably
+runs 1903x/frame). Three mutually exclusive causes — discriminating
+needs ONE probe with entry-logging in the hook itself:
+(a) the drawn views have NO P_BACKGROUND_DRAWABLE pseudo — the
+    inflation-time background never gets attached as a drawable object
+    at all (it only exists as the bgres/attr int chain) — then mining
+    is the wrong fix entirely and the leaf is the attr-resolution
+    chain feeding the capture;
+(b) the pseudo exists but heap.class_of(dh) returns None — dex objects
+    may not register class_of in the heap the way the helper assumes;
+(c) the getter lookup fails — KeePassDX appbar backgrounds may be
+    GradientDrawable/ColorDrawable, not MaterialShapeDrawable, and
+    carry no getFillColor.
+NEXT WINDOW FIRST ACTION: add eprintln at each early-return branch of
+mine_dex_fill_color + at the onDraw hook entry (bg present/absent),
+one probe, decide (a)/(b)/(c). If (a): pivot to the bgres/attr chain —
+the AppBar layout XML carries the green as a color attr/ref and the
+capture already has arms for it — check why those arms resolve None
+(style_attr_color chain for the Material3 theme attrs).
