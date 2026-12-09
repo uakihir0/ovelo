@@ -8074,3 +8074,25 @@ in the catalog waits on it.
   targeted pseudo-slot tracing on the pager instance comparing
   dataSetChanged's written slot vs populate's read slot. Chain
   cont.905-930 complete; resolution is close.
+
+## cont.931 — interleaving dead; THE leaf is count-sync fidelity inside the chain
+
+Sequence evidence from tsprobe4 line ordering: notify(line16) ->
+dataSetChanged(line18) -> CRASH(line19). The crashing populate is
+INSIDE the notify chain itself — measure/layout interleaving (candidate
+3) is DEAD. Since dataSetChanged writes mExpectedAdapterCount before
+populate (confirmed in dex), and count reads are same-thread/same-
+instant, the mismatch is only possible if: (1) FIELD SLOT SPLIT —
+iput(mExpectedAdapterCount) and the iget in populate land in different
+storage — prime suspect mechanism: resolution caching inconsistency or
+host-inflated instance field routing — OR (2) dxdis name-scramble
+means the iput at idx 21831 is NOT actually mExpectedAdapterCount and
+the real write is elsewhere/failing. CONCRETE NEXT ACTIONS (in order):
+(a) disassemble populate itself — find the exact field index of its
+expected-count iget and compare with dataSetChanged's iput index
+21831 — if indexes DIFFER, the fields are genuinely different and
+androidx logic is fine, meaning the write must happen in yet another
+place — re-read dataSetChanged fully; if indexes MATCH, slot-split in
+the runtime is confirmed as the only possible leaf — instrument field
+access with a targeted tracer (compare write-slot vs read-slot for
+that field index on instance h1625). This is a precise, bounded finish.
