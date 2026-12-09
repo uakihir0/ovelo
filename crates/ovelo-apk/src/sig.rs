@@ -303,6 +303,19 @@ fn verify_signature_bytes(
             key.verify_prehash(&sha512(signed_data), &sig)
                 .map_err(|_| sig_err("sig.verify.failed"))
         }
+        SigAlg::DsaSha256 => {
+            use dsa::pkcs8::DecodePublicKey;
+            use dsa::signature::hazmat::PrehashVerifier;
+            use rsa::pkcs1::der::Decode;
+            let key = dsa::VerifyingKey::from_public_key_der(public_key_der)
+                .map_err(|_| sig_err("sig.key.dsa"))?;
+            let sig = dsa::Signature::from_der(signature)
+                .map_err(|_| sig_err("sig.signature.malformed"))?;
+            // SHA256withDSA signs the SHA-256 digest of the content —
+            // the APK scheme signs the signed-data sequence digests.
+            key.verify_prehash(&sha256(signed_data), &sig)
+                .map_err(|_| sig_err("sig.verify.failed"))
+        }
         _ => Err(sig_err("sig.alg.unsupported")),
     }
 }
