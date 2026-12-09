@@ -8170,6 +8170,32 @@ targeted eprintln in the iget/iput slow path filtering field-index
 field layout is allocated for host-inflated dex classes with androidx
 superclass chains.
 
+## cont.946 — TILFLOOR + SPREAD falsified; measure chain recorded as deep-investigation, pivoting (2026-12-10)
+
+- MATCH_CONSTRAINT_SPREAD implemented (lp 0dp children of CL offered
+  EXACTLY inner width) — kpsp2 evidence: the inner chain lp widths are
+  -1 match_parent, NOT 0dp — the conversion never fires in this chain.
+  Every level of the collapse chain is genuinely match_parent —
+  circular even in principle.
+- TILFLOOR experiment (TIL measured width floored to hint width + 48):
+  visual unchanged. Hint-width injection at the TIL level does not
+  rescue either.
+- Falsification ledger now 9 deep. Consolidated conclusion: the
+  collapse requires either (a) correct CL solver execution end-to-end
+  (the dex solver's internal measurement of children bypasses
+  measure_child — direct child.measure() calls — so no host-side spec
+  correction can affect solver output, and the solver's own constraint
+  mechanics degenerate), or (b) the re-measure ordering problem: first
+  narrow pass happens before content populates, and no pass ordering
+  ever re-runs wide. Both are multi-session structural work.
+- RECORDED AS DEEP-INVESTIGATION. The unlock screen is functionally
+  usable (input works, unlock flow completes end-to-end per kp840).
+  Pivoting to tractable queue items: toolbar icon content pipeline,
+  title 10px divergence, test growth.
+- Env-gated diagnostics in tree: CL_SIMPLE, TEXT_SIMPLE, TILFLOOR,
+  RLSPEC + handle-correlated speccomp. 538 tests green, all pushed.
+||||||| 63b78117
+
 ## cont.933 — COMPLETE SEQUENCE: host-driven populate interleaves mid-mutation
 
 Interleaved trace (single run, line ordering decisive):
@@ -8292,3 +8318,21 @@ interface); trace WHY the dex onMeasure yields None — exception
 inside (TRACE_THROW during a measure-only window), missing method
 resolution, or host ifield the dex measure logic depends on. This is
 the concrete leaf for kicker item (3) qz overlap.
+
+## cont.947 — pivot to toolbar icon pipeline; Resources.getDrawable audit state (2026-12-10)
+
+- Resources.getDrawable hook (android.rs:17065) already handles vector
+  rasterization + framework VectorDrawable shell + BitmapDrawable
+  fallback by XML root type. Menu icons that bypass this (dex
+  AppCompatResources static path decides wrapping dex-side) arrive as
+  pure-dex VectorDrawableCompat instances with no host backing.
+- Known state from cont.906-920: vector logical intrinsic size fixed,
+  OUT_SCALE supersize removed; the overflow icon is a BitmapDrawable
+  with a genuine 96px bitmap (= 24dp at SS=4 — raster correct, but
+  pixel-vs-logical interpretation may still be wrong at measure time).
+- NEXT WINDOW exact steps: fresh TREEDBG+screenshot of the entry screen
+  toolbar post-all-measure-fixes (many landed since the last look) —
+  the icon slabs may have changed size with the intrinsic-size fixes.
+  Then: for icons still oversized, trace which path produced their
+  bitmap (IMGDBG2 direct/deepscan lines) and whether P_INTRINSIC_W/H are
+  set on the drawable.
