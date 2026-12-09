@@ -9737,6 +9737,13 @@ pub(crate) fn call(
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
+        "computeVerticalScrollOffset" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
+        "computeVerticalScrollExtent" => Some(Some(V::I32(view_height(vm, this)))),
+        "computeVerticalScrollRange" => Some(Some(V::I32(vertical_scroll_range(vm, this)))),
+        "canScrollVertically" => {
+            let direction = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(V::I32(can_scroll_vertically(vm, this, direction) as i32)))
+        }
         "setScrollX" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
             bump_invalid_seq(vm, this);
@@ -20990,6 +20997,38 @@ pub(crate) fn find_tag_in_tree(vm: &mut Vm, root: u32, tag: V) -> Option<u32> {
     find_tag_in_tree_at(vm, root, tag, 0)
 }
 
+fn view_height(vm: &Vm, h: u32) -> i32 {
+    (pint(vm, h, P_BOTTOM) - pint(vm, h, P_TOP)).max(0)
+}
+
+fn vertical_scroll_range(vm: &mut Vm, h: u32) -> i32 {
+    let height = view_height(vm, h);
+    let (_, _, _, pad_b) = view_padding(vm, h);
+    let content_bottom = children(vm, h)
+        .into_iter()
+        .filter_map(|child| match child {
+            V::Ref(c) if c != 0 && !view_is_gone(vm, c) => Some(pint(vm, c, P_BOTTOM)),
+            _ => None,
+        })
+        .max()
+        .map(|bottom| bottom + pad_b)
+        .unwrap_or(0);
+    height.max(content_bottom)
+}
+
+fn can_scroll_vertically(vm: &mut Vm, h: u32, direction: i32) -> bool {
+    let offset = pint(vm, h, P_SCROLL_Y);
+    let range = vertical_scroll_range(vm, h) - view_height(vm, h);
+    if range == 0 {
+        return false;
+    }
+    if direction < 0 {
+        offset > 0
+    } else {
+        offset < range - 1
+    }
+}
+
 fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32> {
     if root == 0 || depth > 128 {
         return None;
@@ -28903,6 +28942,44 @@ mod tests {
             matches!(got, Ok(Some(Some(v))) if sv(&vm, v).is_some_and(|u| u.starts_with("data:text/html") && u.contains("hello"))),
             "data-scheme loads expose a data URL payload and ignore historyUrl"
         );
+    }
+
+    #[test]
+    fn vertical_scroll_metrics_reflect_content_and_scroll_offset() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, view, P_BOTTOM, V::I32(100));
+        let cls = "Landroid/widget/ScrollView;";
+        for (name, want) in [
+            ("computeVerticalScrollOffset", 0),
+            ("computeVerticalScrollExtent", 100),
+            ("computeVerticalScrollRange", 100),
+        ] {
+            let got = crate::jdk::call(&mut vm, cls, name, "()I", &[V::Ref(view)]);
+            assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == want), "{name}");
+        }
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(0))))));
+
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_BOTTOM, V::I32(220));
+        attach_at(&mut vm, view, V::Ref(child), None, false, None);
+        let range = crate::jdk::call(&mut vm, cls, "computeVerticalScrollRange", "()I", &[V::Ref(view)]);
+        assert!(matches!(range, Ok(Some(Some(V::I32(220))))));
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(1))))));
+        let up = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(-1)]);
+        assert!(matches!(up, Ok(Some(Some(V::I32(0))))));
+
+        pseudo_set(&mut vm, view, P_SCROLL_Y, V::I32(119));
+        let offset = crate::jdk::call(&mut vm, cls, "computeVerticalScrollOffset", "()I", &[V::Ref(view)]);
+        assert!(matches!(offset, Ok(Some(Some(V::I32(119))))));
+        let up = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(-1)]);
+        assert!(matches!(up, Ok(Some(Some(V::I32(1))))));
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]
