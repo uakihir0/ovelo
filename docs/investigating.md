@@ -7842,3 +7842,19 @@ throws observed — TRACE_THROW clean). Best next probe: METHDBG trace
 of FragmentStateManager entry points (moveToState/addViewToContainer/
 createView — names are NOT obfuscated in this dex) and see how far the
 movement gets per fragment.
+
+## cont.922 — the chain closes: execSingleAction 0 -> store empty
+
+Decisive trace synthesis: FragmentStateManager.createView 0 hits,
+FragmentManager.moveToState 5 hits (bulk state moves to 1 then 4),
+addViewToContainer 0, performCreateView 0 — and earlier:
+execSingleAction 0, instantiateItem 0. The transactions NEVER EXECUTE,
+the fragment store is EMPTY, movement iterates nothing. The upstream
+chokepoint: instantiateItem never runs because populate never runs —
+prime suspect now the HOST ViewPager setAdapter arm (view.rs ~7323):
+if it SWALLOWS the dex setAdapter (returns Some instead of falling
+through), the dex ViewPager machinery never starts at all and the host
+drive only paints decor-level structure. Next session: check whether
+the ViewPager setAdapter arm returns Some (swallowing) vs None, and
+whether dex populate runs when it should. NOTE: PAGERDRIVE=0 test only
+measured throws, not dex-populate activity — redo with METHDBG=populate.
