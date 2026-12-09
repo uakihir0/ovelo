@@ -9438,3 +9438,22 @@ appear (ref: truth-batch1 comparison in app-screenshots).
      otherwise functional screen — parallel work on items 2/3 (title
      metrics, 12px ratchet) may yield more user value per cycle.
 - 544 tests green; everything pushed through cont.978.
+
+## cont.960 — truth-comparison batch findings (gardine/amsprung/mediaphone)
+
+Patterns from the offline harvest batch:
+- gardine: appbar theme color CORRECT (crimson) but androidx.preference
+  settings rows (switches/sliders/color circles) never materialize —
+  preference-screen row inflation gap. The preference fragment inflates
+  (title text present) but row content missing.
+- amsprung: vector icons render correctly (star/clock) but positions
+  scatter — collapsing-toolbar layout breakdown; station rows with
+  transit badges absent (adapter-row depth or network data chain);
+  theme reads light vs reference dark.
+- mediaphone: empty-state fidelity HIGH — theme colors, FAB, typography
+  all correct; reference differences are pure state (populated vs empty).
+CONCLUSION: appbars/vector icons/theme colors are now broadly correct;
+the convergent gap family is ROW MATERIALIZATION (preference rows,
+adapter rows, nav-host content) — the RecyclerView/preference/fragment
+content depth owned by the measure/adapter parallel lane, plus the
+multi-dex kotlin-reflect leaf (cont.959).
