@@ -6020,3 +6020,16 @@ the CursorToStringConverter.convertToString virtual, or a column
 whose value type (blob/host object) has no string rendering. Next:
 trace which column index binds the title view and its value type.
  zero setViewText hits in qz binding trace — rows bind via direct setText or ovelo's generic materialization, not the ViewBinder path; object@ column identity still unresolved.
+
+
+KEY correction to cont.885: qz rows come from
+`MainActivity$MessageAdapter extends android/widget/ArrayAdapter` —
+NOT a cursor adapter. Row items are dex Message objects. object@264
+is decimal-format so it originates at view.rs adapter-row binding
+(object@{h}), meaning the item's virtual toString either is not
+overridden or fails mid-call. The other row texts (location,
+description, meta) bind through the same path — so either getView is
+overridden and partially works, or the row layout binding handles
+multiple fields. Next probe: mtraceret on Message;.toString or the
+MessageAdapter getView, check whether toString override exists in dex
+(methscan MessageAdapter).
