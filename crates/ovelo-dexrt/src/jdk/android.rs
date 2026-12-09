@@ -18984,13 +18984,20 @@ fn graphics_call(
                 "exactCenterX" => Some(V::F32((l + r) as f32 * 0.5)),
                 "exactCenterY" => Some(V::F32((t + b) as f32 * 0.5)),
                 "contains" => {
-                    // contains(x, y) tests a point; contains(l, t, r, b)
-                    // tests a whole rectangle.
+                    // contains(Rect), contains(x, y), and contains(l,t,r,b)
+                    // are separate overloads; a Rect argument must not be
+                    // coerced into the point form as coordinates 0,0.
                     let inside = if args.len() >= 5 {
                         let il = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
                         let it = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
                         let ir = i32v(args.get(3).copied().unwrap_or(V::I32(0)));
                         let ib = i32v(args.get(4).copied().unwrap_or(V::I32(0)));
+                        l < r && t < b && l <= il && t <= it && r >= ir && b >= ib
+                    } else if args.len() == 2 {
+                        let (il, it, ir, ib) = match args.get(1) {
+                            Some(V::Ref(src)) => rect_edges(vm, *src),
+                            _ => (0, 0, 0, 0),
+                        };
                         l < r && t < b && l <= il && t <= it && r >= ir && b >= ib
                     } else {
                         let x = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
@@ -27138,5 +27145,74 @@ mod activity_manager_config_tests {
                 "{field}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod rect_contains_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // CoordinatorLayout inset dodging compares equal Rect objects through
+    // contains(Rect). Treating that overload as contains(x,y) coerces the
+    // Rect argument to 0,0 and rejects every positive-position child.
+    #[test]
+    fn rect_argument_overload_compares_rectangle_edges() {
+        let mut vm = test_vm();
+        let outer = host(&mut vm, "Landroid/graphics/Rect;", HostState::Empty);
+        let inner = host(&mut vm, "Landroid/graphics/Rect;", HostState::Empty);
+        let (V::Ref(outer_h), V::Ref(inner_h)) = (outer, inner) else {
+            panic!("rect hosts must be references");
+        };
+        rect_write(&mut vm, outer_h, 288, 568, 344, 624);
+        rect_write(&mut vm, inner_h, 288, 568, 344, 624);
+        let same = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Rect;",
+            "contains",
+            "(Landroid/graphics/Rect;)Z",
+            &[outer, inner],
+        );
+        assert!(matches!(same, Ok(Some(Some(V::I32(1))))), "equal rects are contained");
+
+        rect_write(&mut vm, inner_h, 287, 568, 344, 624);
+        let outside = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Rect;",
+            "contains",
+            "(Landroid/graphics/Rect;)Z",
+            &[outer, inner],
+        );
+        assert!(matches!(outside, Ok(Some(Some(V::I32(0))))), "left edge outside is rejected");
+
+        let point = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Rect;",
+            "contains",
+            "(II)Z",
+            &[outer, V::I32(300), V::I32(600)],
+        );
+        assert!(matches!(point, Ok(Some(Some(V::I32(1))))), "point overload still works");
+        let edges = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Rect;",
+            "contains",
+            "(IIII)Z",
+            &[outer, V::I32(288), V::I32(568), V::I32(344), V::I32(624)],
+        );
+        assert!(matches!(edges, Ok(Some(Some(V::I32(1))))), "four-coordinate overload still works");
     }
 }
