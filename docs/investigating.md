@@ -6033,3 +6033,4 @@ overridden and partially works, or the row layout binding handles
 multiple fields. Next probe: mtraceret on Message;.toString or the
 MessageAdapter getView, check whether toString override exists in dex
 (methscan MessageAdapter).
+ MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
