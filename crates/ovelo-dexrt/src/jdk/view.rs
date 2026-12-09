@@ -407,7 +407,7 @@ fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
 // Without them, dex layout code (e.g. RecyclerView's
 // `OrientationHelper` totals) sees every view as 0×0 and lays out
 // nothing.
-const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
+pub(crate) const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
 /// Count of host re-measure drives triggered solely by the zero-frame
 /// heuristic. Legitimately empty subtrees (a RecyclerView whose adapter
 /// never attaches) stay zero-framed forever, so the scan never turns
