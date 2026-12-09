@@ -8276,3 +8276,19 @@ lands the fix. NOTE the crash IS reproducible pre-mutation phases in
 some runs — verify count values at crash time with a combined
 ftrace(getCount impossible — trace List.size instead via METHDBG=size
 or field trace on backing list). All evidence chained cont.905-936.
+
+## cont.937 — qz left-edge overlap: dex onMeasure returns Ok(None)
+
+VIEWDBG probe on qz: rows render data correctly but the badge column
+collapses into overlapping glyphs at the origin. Key evidence:
+`hdv h125086 ci=2101 desc=Landroid/widget/TextView; onMeasure ->
+Ok(None)` — a dex-overridden onMeasure invocation returns NO VALUE
+(failure/null return), so those text views never measure → zero width
+→ collapse at origin with overlapping paint. 5 hits each on sibling
+handles h125083/h125086 — the row template instances. NEXT: identify
+the actual subclass (ci 2101 — a qz custom view class with onMeasure
+override, desc shows the base because dispatch logs the receiver
+interface); trace WHY the dex onMeasure yields None — exception
+inside (TRACE_THROW during a measure-only window), missing method
+resolution, or host ifield the dex measure logic depends on. This is
+the concrete leaf for kicker item (3) qz overlap.
