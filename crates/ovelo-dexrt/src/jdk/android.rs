@@ -21741,7 +21741,7 @@ pub(crate) fn bitmap_dims(vm: &Vm, v: V) -> (u32, u32) {
 /// (w, h, pixels) of a Bitmap host — or of a `Drawable`/`ImageView`-
 /// like object holding a bitmap in any ref field (BitmapDrawable.mBitmapState.mBitmap,
 /// Glide's BitmapDrawable, …).
-pub(crate) fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     // Breadth-first wrapper scan: BitmapDrawable/TransitionDrawable
     // graphs contain many unrelated references, and depth-first field
     // order can exhaust the cycle bound before reaching the nearby bitmap.
@@ -21759,7 +21759,31 @@ pub(crate) fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<
             Some(Obj::Host {
                 state: HostState::Bitmap { w, h, rgba },
                 ..
-            }) => return Some((*w, *h, rgba.clone())),
+            }) => {
+                if crate::dbg_flag("OVELO_OPSDBG") && *w > 8 && *h > 8 {
+                    let total = (*w * *h) as usize;
+                    let opaque = rgba.chunks(4).filter(|c| c[3] == 255).count();
+                    if opaque * 100 / total.max(1) > 90 {
+                        let first_same = rgba.chunks(4).take(1).next().map(|c| (c[0],c[1],c[2],c[3]));
+                        let mono = rgba.chunks(4).all(|c| (c[0],c[1],c[2],c[3]) == first_same.unwrap_or((0,0,0,0)));
+                        if mono {
+                            let start_cls = match v {
+                                V::Ref(sh) if sh != 0 => class_of(vm, v),
+                                _ => "?".into(),
+                            };
+                            eprintln!(
+                                "[bmpscan] solid {w}x{h} rgba={:02x}{:02x}{:02x}{:02x} adopted for {} depth={depth}",
+                                first_same.unwrap_or((0,0,0,0)).0,
+                                first_same.unwrap_or((0,0,0,0)).1,
+                                first_same.unwrap_or((0,0,0,0)).2,
+                                first_same.unwrap_or((0,0,0,0)).3,
+                                start_cls,
+                            );
+                        }
+                    }
+                }
+                return Some((*w, *h, rgba.clone()))
+            }
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                 for f in fields.values() {
                     queue.push_back((*f, depth + 1));
