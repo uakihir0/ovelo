@@ -1,0 +1,5 @@
+package: org.woheller69.gpscockpit
+captured: 2026-12-09
+hash: 953ed837
+colors: 705
+note: batch16 harvest (12s boot capture)
