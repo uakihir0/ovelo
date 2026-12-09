@@ -8424,7 +8424,6 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
      (the toolbar theme overlay may be missing — material3 themes use
      surface-tinted toolbars in some variants, transparent in CTL).
 - Session state: 538 tests green, all banked through cont.950, pushed.
-||||||| c556739e
 
 ## cont.939 — round-trip leaf refined: binary read path, not timing
 
@@ -8473,3 +8472,17 @@ a clean repro: wipe -> boot1(good) -> boot2(broken).
      vector-size defect family.
 - 538+ tests green, probes added as permanent test infrastructure,
   everything pushed through cont.951.
+||||||| b405cb9b
+
+## cont.940 — static review: FileChannel positioned read/write look faithful
+
+Static analysis of the HSQLDB binary-read dependencies (probe-free
+while census runs): RandomAccessFile seek/read use std File semantics
+correctly; FileChannel positional read/write do save/restore of the
+cursor properly; EOF returns -1; byte-array backing writes are signed
+per Java semantics. No smoking gun in the io layer — the binary-read
+leaf is more likely in HSQLDB's own dex logic dependencies (CRC,
+multi-buffer assembly, or the .data space-management bitmap) or in an
+as-yet-untraced host method. Next probe (after census wave 40f
+completes — do NOT probe during the wave): boot-2 with OVELO_FILEDBG
+and TRACE_THROW, compare row-query outcomes vs boot-1.
