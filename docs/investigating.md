@@ -3762,3 +3762,15 @@ unhooked inflater variant).
   entry_theme_actionbar_probe, toolbar_bgwrite_probe, group_fab_anchor_probe, cl_styleable_names_probe,
   layout_names_probe, entry_activity_layout_probe, entry_toolbar_extraction_probe — all static,
   seconds each, no runtime probe needed for resource/dex questions.
+
+## cont.837 — artifact discriminator first pass: bottom pills are FOREIGN to the entry screen
+
+- kp795 entry capture (docs/evidence/keepassdx-entry-kp795.png, pixel-identical layout to kp794 —
+  stable repro): the bottom white vertical pills sit at x≈78/258 — the SAME x-positions as the group
+  screen's tab ripples (cont.832) — but the entry screen HAS NO tabs and no entry-tree views belong
+  there: the pills are FOREIGN OBJECTS carried across the activity transition. This supports the
+  stale-persistence family (hypotheses b/c) over mispositioned-current-views (a) for the bottom bars.
+  Next discriminator step: check whether the host framebuffer repaints full-frame or dirty-region —
+  if dirty-region, find why ripple-era pixels escape invalidation; grep host present/composite path.
+  The top-corner slabs (x0-150 / x255-360 y30-90, rounded outer corners) still need the same test —
+  they do not obviously match any group-screen feature, so hypothesis (a) remains alive for them.
