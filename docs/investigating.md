@@ -9593,7 +9593,6 @@ overload discriminators — audit any `sv()` use on polymorphic arguments.
 - The 12px ratchet thread: NOT visible on the welcome screen — verify
   on the actual unlock screen next probe (script through vault-open).
 - 544 tests green; everything pushed through cont.982.
-||||||| fb49e88a
 
 ## cont.964 — sv() P_DATA coercion audit: remaining overload-discriminator risk
 
@@ -9659,7 +9658,6 @@ hebrew,app,randomname,nanji}-truth-compare.png.
      whether this black default leaks into tint-less menu icons.
 - 544 tests green; pushed through cont.983 (merge conflict auto-resolved
   concatenate-both-sides as usual).
-||||||| 7fa4a47e
 
 ## cont.967 — census wave47: 23/24 render, one zero (glucosio)
 
@@ -9676,6 +9674,21 @@ reference device may have been in dark mode, and the reference texts
 differ ("Offline & encrypted" vs "private") indicating a version gap.
 Downgraded from leaf to ambiguous evidence — verification requires
 either a dark-only control app or OVELO_NIGHTMODE=1 comparison probe.
+
+## cont.969 — truth-reference collision defect found and fixed
+
+The harvest's short-name filenames collided for same-suffix packages:
+60 catalog packages end in `.app` (all map to "app"), and concrete
+double-mappings existed — app.motionui.android + org.cuberite.android
+both mapped to android-1.png; S.N.A.K.E mapped to E-1.png. The skip-if-
+exists logic then permanently blocked the later packages, and offline
+comparisons for them would silently use the WRONG reference. Migrated
+all 656+ files to full-package filenames (<pkg>-1.<ext>), taught
+truth_capture.sh to prefer full names with legacy fallback, fixed the
+running harvest waves, and rebuilt the canonical mapping
+(/tmp/refs-canonical.txt — 720 entries) from actual filenames. A few
+already-misassigned legacy files may be wrong for their package —
+comparisons will show obvious mismatches and harvests re-fetch missing.
 
 ## cont.984 — SMOKING GUN: resolve_color_id defaults to opaque BLACK on any resolution failure (2026-12-10)
 
@@ -9708,3 +9721,13 @@ either a dark-only control app or OVELO_NIGHTMODE=1 comparison probe.
   4. Probe kpun1 again: black slabs should become light/transparent;
      commit before/after evidence.
 - 544 tests green; pushed through cont.984.
+
+## cont.970 — mindfulscale truth review: strong structural fidelity, minor defects
+
+Nearly faithful render: purple app bar correct, all four intro paragraphs
+present with correct text. Defects: (1) in-content title duplicates
+(two small prints vs one large in reference) — same row/header
+duplication family as teatimer; (2) body text black instead of grey —
+secondary text color attr not applied; (3) bottom button cut off by
+window aspect. Quantified 435 census colors — density consistent with
+near-complete render.

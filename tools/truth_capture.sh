@@ -18,7 +18,9 @@ screencapture -x -l "$WID" "$CAP"
 pkill -9 -x ovelo 2>/dev/null
 REF=""
 for ext in png jpg; do
-  [ -f "docs/app-screenshots/references/$SHORT-1.$ext" ] && REF="docs/app-screenshots/references/$SHORT-1.$ext"
+  [ -f "docs/app-screenshots/references/$PKG-1.$ext" ] && REF="docs/app-screenshots/references/$PKG-1.$ext"
+  # legacy short-name layout fallback (pre-collision-fix harvests)
+  [ -z "$REF" ] && [ -f "docs/app-screenshots/references/$SHORT-1.$ext" ] && REF="docs/app-screenshots/references/$SHORT-1.$ext"
 done
 if [ -n "$REF" ]; then
   OUT="/tmp/compare-$SHORT.png"
