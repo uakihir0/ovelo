@@ -4136,3 +4136,26 @@ RippleDrawable/selector) is asked to draw, does ovelo recurse into the
 inner vector, or rasterize the wrapper itself into a white/blank bitmap?
 Check the `draw` dispatch for wrapper classes — a missing recursion would
 exactly produce content-independent white rects of bounds size.
+
+## cont.851 — slab is a PERFECT solid rect (0/2968 glyph pixels); static raster is correct
+
+1px scan of kp801: left slab is a solid white rectangle x22-74,y36-91
+(53x56 px) — zero non-white pixels inside. Not a scaled glyph. Right slab
+identical. The static vector_raster_probe shows all toolbar icons
+(ic_*_white_24dp family — note: WHITE fill glyphs) rasterize correctly
+with partial alpha coverage (e.g. 324/576 alpha-px) — the rasterizer is
+not the leaf. Therefore the runtime chain (androidx VectorDrawableCompat
+cache-bitmap path through ovelo's bitmap/canvas pipeline, NOT the static
+render_vector path) produces a fully-white bitmap. Key observation: the
+slab height 56 == button height exactly, width 53 < button width 96 —
+consistent with a bitmap drawn at a height-constrained scale. Next steps:
+(a) instrument the runtime cache-bitmap fill: androidx VPathRenderer
+draws paths into a Canvas backed by the cache bitmap — probe whether
+ovelo's Canvas-on-Bitmap Path-op rasterization drops or mis-covers
+(raster_shape_to_bitmap has no CanvasOp::Path arm — CHECK FIRST: if Path
+ops are unsupported in bitmap replay, the cache bitmap never gets the
+glyph; but then where does white come from — possibly the bitmap is
+created white via a decode/create path other than createBitmap, or the
+draw op substitution paints a white placeholder rect when the bitmap
+payload is empty); (b) check what bitmap the draw op actually carries by
+hashing payload uniformity at capture time.
