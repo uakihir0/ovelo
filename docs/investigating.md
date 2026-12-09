@@ -8194,7 +8194,6 @@ superclass chains.
   title 10px divergence, test growth.
 - Env-gated diagnostics in tree: CL_SIMPLE, TEXT_SIMPLE, TILFLOOR,
   RLSPEC + handle-correlated speccomp. 538 tests green, all pushed.
-||||||| 63b78117
 
 ## cont.933 — COMPLETE SEQUENCE: host-driven populate interleaves mid-mutation
 
@@ -8337,6 +8336,29 @@ the concrete leaf for kicker item (3) qz overlap.
   bitmap (IMGDBG2 direct/deepscan lines) and whether P_INTRINSIC_W/H are
   set on the drawable.
 
+## cont.938 — array-covariance fix unblocks HSQLDB persist; round-trip leaf isolated
+
+The array covariance fix (assignable_desc now routes array descriptors
+through elem_assignable — committed) eliminated all 5 ArrayStoreException
+throws in qz. Effect chain confirmed: boot-1-fresh renders 393 colors
+(rows intact, baseline exact) but boot-2-persisted drops to 167 — rows
+vanish. Before the fix, writeScript always threw so the database was
+re-extracted fresh from the apk asset every boot and always worked;
+now the persist actually writes and the SECOND boot reads it back
+broken. Evidence: ltdb.script identical between boots (md5 match,
+5601 bytes — schema+lob-index only; row data lives in the 100MB
+ltdb.data binary). So the round-trip defect is in the .data binary,
+.log, .properties write or the binary READ path — NOT the script text.
+Boot-2 trace shows UserManager.getUser guest HsqlException (possibly
+benign control flow) and FrameworkLogger reflection noise (benign).
+NEXT: binary-compare ltdb.data before/after a boot cycle — if the
+binary is rewritten with corruption, the write path (RandomAccessFile/
+seek/channel semantics) is the leaf; if identical, the read path
+misinterprets persisted state (properties/version parsing) — probe
+with LTDADB-focused field tracing. This is a precise bounded leaf with
+a clean repro: wipe -> boot1(good) -> boot2(broken).
+=======
+
 ## cont.948 — toolbar white slab identified: MaterialToolbar bg paints WHITE over green CTL (kpen decisive) (2026-12-10)
 
 - kpen entry-screen capture + treedbg: copy-icon AppCompatImageButtons
@@ -8402,3 +8424,19 @@ the concrete leaf for kicker item (3) qz overlap.
      (the toolbar theme overlay may be missing — material3 themes use
      surface-tinted toolbars in some variants, transparent in CTL).
 - Session state: 538 tests green, all banked through cont.950, pushed.
+||||||| c556739e
+
+## cont.939 — round-trip leaf refined: binary read path, not timing
+
+- ltdb.data/.properties/.log are byte-identical across boots (md5
+  stable) — nothing is rewritten corruptly.
+- 24-second boot window still 167 colors — NOT a timing artifact.
+- Conclusion: first boot populates HSQLDB in-memory from the shipped
+  asset data (creation path) and renders; the persisted binary .data
+  read-back path (only exercised from boot 2 onward) fails to
+  reconstruct row data — rows never load. This is faithful-progress:
+  the array fix exposed a previously-never-executed path. The leaf is
+  in binary DB read fidelity: RandomAccessFile seek/read or HSQLDB's
+  row-deserialization dependencies. NOTE: the 393 fresh-boot baseline
+  remains intact; canaries unaffected (gmdice 1158 exact post-fix).
+  Repro: wipe data dir -> boot1 393 -> boot2 167 deterministically.
