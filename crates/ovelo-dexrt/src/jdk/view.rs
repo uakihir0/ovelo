@@ -10869,16 +10869,8 @@ pub(crate) fn call(
             Some(None)
         }
         "getIndeterminateDrawable" | "getProgressDrawable" => {
-            let key = if name == "getIndeterminateDrawable" {
-                P_IND_DRAW
-            } else {
-                P_PROG_DRAW
-            };
-            Some(Some(
-                pseudo_get(vm, this, key)
-                    .filter(|v| matches!(v, V::Ref(r) if *r != 0))
-                    .unwrap_or_else(|| stub_ret(vm, sig)),
-            ))
+            let indeterminate = name == "getIndeterminateDrawable";
+            Some(Some(progress_bar_drawable(vm, this, indeterminate)))
         }
         // On real Android the Activity is the Window.Callback; the
         // window stores its owner on P_TARGET (set by window_of).
@@ -21788,6 +21780,34 @@ fn compound_button_drawable(vm: &mut Vm, h: u32) -> V {
     drawable
 }
 
+fn progress_bar_drawable(vm: &mut Vm, h: u32, indeterminate: bool) -> V {
+    let key = if indeterminate { P_IND_DRAW } else { P_PROG_DRAW };
+    if let Some(v) = pseudo_get(vm, h, key) {
+        return v;
+    }
+    // AOSP inflates progressDrawable/indeterminateDrawable from styled
+    // attributes — the framework default style supplies them, so real
+    // devices answer non-null even without explicit XML. Resolve the
+    // styled reference and materialize it; only a genuinely unset
+    // drawable falls through to null.
+    let (attr, attr_id) = if indeterminate {
+        ("indeterminateDrawable", 0x0101_013b)
+    } else {
+        ("progressDrawable", 0x0101_013c)
+    };
+    let drawable = styled_res_id_attr(vm, h, attr, attr_id, true)
+        .map(|id| {
+            let pkg = match pseudo_get(vm, h, P_CONTEXT) {
+                Some(V::Ref(cx)) if cx != 0 => super::android::context_package(vm, cx),
+                _ => None,
+            };
+            vector::drawable_for_res_pkg(vm, id, pkg.as_deref())
+        })
+        .unwrap_or(V::Ref(0));
+    pseudo_set(vm, h, key, drawable);
+    drawable
+}
+
 fn is_compound_view(vm: &Vm, h: u32) -> bool {
     if h == 0 {
         return false;
@@ -29918,6 +29938,54 @@ mod tests {
             &[V::Ref(surface)],
         );
         assert!(matches!(valid, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn progress_bar_drawables_materialize_xml_and_keep_stable_identity() {
+        let mut vm = test_vm();
+        let bar = vm.alloc_host("Landroid/widget/ProgressBar;", HostState::Empty);
+        pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
+        let key = jstr(&mut vm, "progressDrawable");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f08_0042))]),
+        );
+        pseudo_set(&mut vm, bar, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/widget/ProgressBar;";
+        let sig = "()Landroid/graphics/drawable/Drawable;";
+        let first = crate::jdk::call(&mut vm, cls, "getProgressDrawable", sig, &[V::Ref(bar)]);
+        let first_handle = match first {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("an XML progressDrawable resource must materialize a drawable"),
+        };
+        let second = crate::jdk::call(&mut vm, cls, "getProgressDrawable", sig, &[V::Ref(bar)]);
+        assert!(
+            matches!(second, Ok(Some(Some(V::Ref(h)))) if h == first_handle),
+            "the inflated drawable identity must remain stable"
+        );
+        // An explicitly set drawable wins over the inflated one.
+        let custom = vm.alloc_host("Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setProgressDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(bar), V::Ref(custom)],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getProgressDrawable", sig, &[V::Ref(bar)]);
+        assert!(matches!(got, Ok(Some(Some(V::Ref(h)))) if h == custom));
+        // The indeterminate side inflates independently.
+        let ikey = jstr(&mut vm, "indeterminateDrawable");
+        let imap = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(ikey, V::I32(0x7f08_0043))]),
+        );
+        pseudo_set(&mut vm, bar, P_ATTRS, V::Ref(imap));
+        let indet = crate::jdk::call(&mut vm, cls, "getIndeterminateDrawable", sig, &[V::Ref(bar)]);
+        assert!(
+            matches!(indet, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "an XML indeterminateDrawable resource must materialize a drawable"
+        );
     }
 
     #[test]

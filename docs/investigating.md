@@ -7533,6 +7533,16 @@ table for other multi-class OBJ groups hiding real chains.
      for the first EXACTLY-100 emission by sorting speccomp lines
      chronologically and finding the earliest narrow pass.
 
+## cont.912 — census wave 3 (40c): 18/40 rich, breadth converged
+
+Three waves of random-40 samples: rich counts 10 -> 17 -> 18, zero-ish
+at most 2 per wave and those are GL/plugin/NFC-hardware cases. Breadth
+is no longer the frontier; depth (fidelity, interaction, compose) is.
+Hierarchy-seeding fixes this window: animation chains (array covariance
+FAB leaf), java.lang number/reference/classloader chains, java.text
+format family, java.time core — all OBJ-lump excavations.
+=======
+
 ## cont.939 — NO_MEAS_MEMO falsified: memoization is not the ratchet (kpnm) (2026-12-10)
 
 - kpnm probe with OVELO_NO_MEAS_MEMO=1: unlock visual identical —
@@ -7600,3 +7610,27 @@ NEXT EXACT STEPS:
    metrics family.
 
 Session state: 533+1/28 tests green, all pushed through cont.940.
+||||||| 330904b3
+
+## cont.913 — fragment-arguments hypothesis eliminated (timedsilence)
+
+"Slide null has been selected" suggested fragment argument bundle
+round-trip loss. ELIMINATED: Bundle host implementation is a complete
+generic string-keyed map (put/get all types incl. serializable), and
+map keys use hash+equality machinery not reference identity. setArguments/
+getArguments pseudo round-trip is direct. The null slide must originate
+upstream: either getItem itself yields null (fragment instantiation path
+through kotlin reflection/FactorySerializer) or the fragment list the
+adapter reads is empty at selection time. Next probe: METHDBG trace of
+AppIntroFragment.newInstance + getItem return values (needs
+return-value tracing — positive-only METHDBG insufficient; add an
+eprintln-based retval tracer for specific methods).
+
+## cont.914 — harvest snapshot: remaining dominant throw families
+
+12 mid-density apps: (1) FontRequestWorker/EmojiCompat downloadable-font
+machinery — cosmetic, low value; (2) kotlin ReflectionFactoryImpl
+ClassNotFoundException — expected control flow (kotlin handles absence);
+(3) org.tasks coroutine JobCancellationException x32 — parallel lane;
+(4) kandroid FAB array covariance — FIXED. No new large in-lane leaves
+in the mid-density pool — confirming the frontier moved to depth.
