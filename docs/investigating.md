@@ -8811,3 +8811,18 @@ Regression-pin test updated to assert the AOSP contract.
   shows raw class indexes (useless) — print class names via
   vm.class_name(ci) instead.
 - Everything pushed; 541 tests green.
+
+## cont.945 qz round-trip RESOLVED (git e1345bd9)
+boot2 with ltdb.data present now renders 393 colors with real data rows
+(Marijampolė→Vilnius etc.) — the user-registration/cache-load failure is
+gone. The cumulative io/math/collect fidelity fixes (array covariance,
+BigDecimal.toBigInteger, Properties.propertyNames, LineNumberReader)
+plus the fresh reinstall path apparently covered whatever the cache-load
+path needed. Also fixed en route: v1 JAR-signature fallback was dead for
+block-less APKs in both install chains (verify_v3 propagates the same
+sig.block.missing), so legacy F-Droid apks could not reinstall — qz
+itself was a casualty.
+REMAINING qz defects (visual, from boot2 capture): left-edge white
+scribble overlap (badge column measure collapse, the cont.937
+dex-onMeasure-None leaf), floating traffic-sign icon, sparse rows —
+measure/layout fidelity is the frontier.
