@@ -590,6 +590,7 @@ const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
 const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
 const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
+const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -3323,10 +3324,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img))
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
-        scale_type: match attr_find(vm, h, "scaleType") {
-            Some(V::I32(v)) => v,
-            _ => 3,
-        },
+        scale_type: image_scale_type_index(vm, h),
         parent: match pseudo_get(vm, h, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
@@ -8094,6 +8092,30 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
         "getWindowSystemUiVisibility" => Some(Some(V::I32(window_system_ui_visibility(vm, this)))),
+        "getScaleType" if is_image_view(vm, this) => {
+            let names = lang::platform_enum_consts("Landroid/widget/ImageView$ScaleType;")
+                .unwrap_or(&[]);
+            let idx = image_scale_type_index(vm, this).clamp(0, 7) as usize;
+            let name = names.get(idx).copied().unwrap_or("FIT_CENTER");
+            Some(Some(lang::enum_const(
+                vm,
+                "Landroid/widget/ImageView$ScaleType;",
+                name,
+            )))
+        }
+        "setScaleType" if is_image_view(vm, this) => {
+            let input = args.get(1).copied().unwrap_or(V::Ref(0));
+            if is_null(input) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "scaleType"));
+            }
+            let ord = lang::enum_ordinal(vm, input).clamp(0, 7);
+            let old = image_scale_type_index(vm, this);
+            pseudo_set(vm, this, P_IMAGE_SCALE_TYPE, V::I32(ord));
+            if old != ord {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "setSystemUiVisibility" => {
             pseudo_set(vm, this, P_SYSUI_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
             Some(None)
@@ -20761,6 +20783,23 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn is_image_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("ImageView") || vm.assignable_desc(&desc, "Landroid/widget/ImageView;")
+}
+
+pub(crate) fn image_scale_type_index(vm: &Vm, h: u32) -> i32 {
+    if let Some(v) = pseudo_get(vm, h, P_IMAGE_SCALE_TYPE) {
+        return i32v(v).clamp(0, 7);
+    }
+    styled_int_attr(vm, h, "scaleType", 0x0101_011d, true)
+        .unwrap_or(3)
+        .clamp(0, 7)
+}
+
 fn is_compound_view(vm: &Vm, h: u32) -> bool {
     if h == 0 {
         return false;
@@ -28372,6 +28411,39 @@ mod tests {
             matches!(mode, Ok(Some(Some(v))) if v == expected),
             "XML multiply must round-trip as PorterDuff.MULTIPLY even though BlendMode is MODULATE"
         );
+    }
+
+    #[test]
+    fn image_view_scale_type_defaults_xml_and_setter_round_trip() {
+        let mut vm = test_vm();
+        let image = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+        let cls = "Landroid/widget/ImageView;";
+        let sig = "()Landroid/widget/ImageView$ScaleType;";
+        let initial = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        let fit_center = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "FIT_CENTER");
+        assert!(matches!(initial, Ok(Some(Some(v))) if v == fit_center));
+
+        let key = jstr(&mut vm, "scaleType");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(6))]),
+        );
+        pseudo_set(&mut vm, image, P_ATTRS, V::Ref(map));
+        let xml = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        let center_crop = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "CENTER_CROP");
+        assert!(matches!(xml, Ok(Some(Some(v))) if v == center_crop));
+
+        let fit_xy = lang::enum_const(&mut vm, "Landroid/widget/ImageView$ScaleType;", "FIT_XY");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setScaleType",
+            "(Landroid/widget/ImageView$ScaleType;)V",
+            &[V::Ref(image), fit_xy],
+        );
+        let got = crate::jdk::call(&mut vm, cls, "getScaleType", sig, &[V::Ref(image)]);
+        assert!(matches!(got, Ok(Some(Some(v))) if v == fit_xy));
+        assert_eq!(image_scale_type_index(&vm, image), 1);
     }
 
     #[test]
