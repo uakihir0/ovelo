@@ -6107,6 +6107,9 @@ impl Vm {
         let mut out = None;
         for _ in 0..64 {
             let Some((cg, def)) = self.def_loc_of(class_idx) else {
+                if cfg!(debug_assertions) || std::env::var("OVELO_OPSDBG").is_ok() {
+                    eprintln!("[chainwalk-dead] ci={class_idx:#x} name={name}");
+                }
                 break;
             };
             let sup = def.superclass_idx;

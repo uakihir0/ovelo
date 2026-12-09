@@ -8885,6 +8885,36 @@ measure/layout fidelity is the frontier.
      inflation-fidelity defect behind the entire white-slab family.
 - Everything pushed through cont.965; 541 tests green.
 
+## cont.966 — SMOKING GUN: find_method_by_sig fails for MaterialShapeDrawable itself, where the method provably lives (2026-12-10)
+
+- kpbw7 class-name correlation decisive. nomethod distribution:
+  MaterialCardViewHelper$1 (44), RippleDrawable (40), InsetDrawable (34),
+  Drawable (18), **MaterialShapeDrawable itself (13)**, RoundRectDrawable (8).
+- Framework classes (Ripple/Inset/Drawable) legitimately lack
+  getFillColor — correct behavior. BUT MaterialShapeDrawable failing 13x
+  is impossible-by-design: the probe proved classes.dex declares
+  getFillColor on exactly that class. The chain walk starts AT the
+  declaring class and still fails — so `find_method_by_sig(desc,
+  "getFillColor", &[])` itself returns None for a method that exists.
+- The ci encoding: values are (dex_ordinal << 32) | local_idx — bit32
+  means ordinal 1+. Framework/dependency dexes load first, pushing app
+  classes.dex to ordinal 1 — legitimate. The failure is therefore inside
+  find_method_by_sig or def_loc_of for ordinal-1 classes — possibly the
+  method_sig_cache keyed without the dex ordinal (collision across
+  dexes!) or type_desc_of resolving the wrong dex group.
+- NEXT EXACT STEPS (no probe needed — pure unit test):
+  1. Load the real dex set in a test (classes*.dex merge order as the
+     runtime does), resolve MaterialShapeDrawable's GIdx, call
+     find_method_on_chain_sig(ci, "getFillColor", &[]) — reproduces
+     deterministically.
+  2. Inspect method_sig_cache/type_idx_cache keying for the dex ordinal
+     — the cache clears in add_dex hint at key-space confusion.
+  3. Fix the indexing; re-run; expect fillmine success rate jump — the
+     white-slab family should collapse: correct surface tint everywhere.
+- Also legitimate: fillmine-zero 13x = genuinely transparent fills.
+- Everything pushed through cont.966; 541 tests green.
+||||||| a7a2da03
+
 ## cont.946 qz badge-collapse handoff note (for measure-pass lane)
 The cont.937 "dex onMeasure returns Ok(None)" is BY DESIGN of the current
 measure pass: view.rs:9520 skips running dex onMeasure entirely for
@@ -8897,3 +8927,59 @@ user-not-found throws in UserManager.get/Database.connect) — the rows
 render regardless (app falls back gracefully), so cont.945's "RESOLVED"
 is visual-only; the persistence chain underneath still needs the
 UserManager leaf fixed.
+
+## cont.967 — find_method_by_sig WORKS in isolation: probe-time failure must be instance class-index resolution (2026-12-10)
+
+- chain_sig_lookup_probe (permanent test, real KeePassDX dex merge):
+  find_method_by_sig("Lcom/google/android/material/shape/MaterialShapeDrawable;",
+  "getFillColor") = Ok(Some(0xbc0b)) — THE LOOKUP WORKS with a plain
+  classes*.dex merge. MaterialCardViewHelper$1 = None (correct — it
+  inherits rather than declares).
+- Therefore the probe-time nomethod failures are NOT in the lookup
+  logic. The break must be in the FIRST step: def_loc_of(instance_ci)
+  or type_desc_of returning Err/None for the instance's class index —
+  the chain walk silently `break`s on the first None (see the
+  `let Some((cg, def)) = ... else { break; }` — silent, no log).
+- KEY open question: are the probe-time MaterialShapeDrawable objects
+  real dex objects (dex new-instance) or host-shell objects whose
+  pseudo-class indexes don't resolve through def_loc_of? The dex
+  constructor evidence (bgwrite dex-side attach) suggests real dex
+  objects — but the anonymous MaterialCardViewHelper$1 failures even
+  for inherited lookup contradict unless the walk dies at def_loc_of.
+- NEXT EXACT STEPS:
+  1. Log inside find_method_on_chain_sig when def_loc_of returns None
+     (the silent break) with the ci value — one probe discriminates.
+  2. Check how dex-side `new MaterialShapeDrawable` instantiates:
+     if object creation goes through host alloc_host paths instead of
+     dex new-instance, the class index is a pseudo-class — THE fix is
+     linking pseudo-classes to dex defs.
+  3. Note: gx/gd encoding is sound (verified in lib.rs); caches clear
+     on add_dex so ordering is not the issue.
+- Everything pushed through cont.967; 541+ tests green.
+
+## cont.968 — chainwalk-dead fires 383x runtime-wide: def_loc_of fails for ordinal-1 class indexes (2026-12-10)
+
+- kpbw8 decisive: chainwalk-dead hits 383 times across MANY methods
+  (hashCode, add, getFillColor) — def_loc_of silently fails for ci
+  values like 0x100001bb2 (ordinal 1). The blast radius is every
+  find_method_on_chain_sig user, not just fillmine.
+- The mechanism narrowed to def_loc_of's first two steps:
+  (1) `type_desc_of(class_idx).ok()?` — silent None if type resolution
+      fails for ordinal-1 GIdx;
+  (2) `self.defs.get(&desc)` — None if the defs map lacks the entry.
+  Both are silent. In isolated tests (ordinal 0) everything works —
+  so the defect is ordinal-dependent: either type_desc_of mishandles
+  nonzero ordinals, or the runtime's dex merge order/defs population
+  differs from the plain merge (framework/core dexes occupy ordinal 0
+  at runtime — verify what loads first!).
+- NEXT EXACT STEPS:
+  1. Read type_desc_of — check ordinal decoding (gd(g) indexing into
+     self.dexes) — if dexes[1] doesn't contain the app at runtime the
+     whole lookup dies — find what occupies ordinal 0/1 at runtime
+     (log dex count + first dex class in probe or inspect CLI load path).
+  2. Add eprintln in def_loc_of for which of the two steps fails —
+     discriminate conclusively in one probe.
+  3. THE FIX once identified is runtime-wide: every silent method-
+     resolution failure across the dex set heals — potentially many
+     surface defects beyond the white slabs collapse at once.
+- Everything pushed through cont.968; 541+ tests green.
