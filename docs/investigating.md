@@ -5808,3 +5808,29 @@ paint colors; check whether the replay path or the dex paint carries
 the opaque white. Also re-examine: the blocks are exactly
 icon-button-sized — hit-test which handles sit at x24-78/x102-162/
 x288-342 in absolute coords by walking the treedbg parent chain.
+
+## cont.891 — white blocks hit-tested: they are ImageView image content, not backgrounds
+
+Absolute-coordinate hit-test (kp841 tree, parent-chain walk):
+- block2 (x102-162) matches EXACTLY h16822493 AppCompatImageView
+  abs=(96,0,159,64) inside MaterialToolbar h16822525 — bg=None bgd=-
+  so the white is the view's IMAGE content, not a background.
+- block1 (x24-78): deepest hit is the MaterialToolbar itself — the
+  nav-icon zone; same family expected (nav icon image or the toolbar's
+  own content).
+- block3: h16819810 "NestedEntry" title text overlaps — likely the
+  title-zone artifact is text-adjacent (or the same image family).
+- h50397861 plain View at huge width inside the toolbar — the CTL
+  scrim/spacer family; worth checking its paint too.
+
+The ImageView in the collapsing header is KeePassDX's large entry
+icon. The white rounded-rect appearance means the decoded/rasterized
+icon bitmap is opaque white where it should be a small themed glyph —
+the same alpha-loss family as the original bitmap investigation
+(transparent pixels becoming white during vector/drawable raster).
+NEXT: dump the image bitmap attached to h16822493 (or its class) —
+instrument view_content_image for AppCompatImageView in the toolbar;
+check whether the source is a vector drawable whose raster fills the
+bounds white (the vector viewport/path fill-alpha chain). The vector
+raster path is the prime suspect: path fill commands painting with
+alpha dropped or the bitmap preallocated white instead of transparent.
