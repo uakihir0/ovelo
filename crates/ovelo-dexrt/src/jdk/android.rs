@@ -665,6 +665,7 @@ fn installed_package_names(vm: &Vm) -> Vec<String> {
     if let Some(pkg) = vm.guest_package.as_ref() {
         names.insert(pkg.clone());
     }
+    names.insert(HOST_WEBVIEW_PACKAGE.to_string());
     names.into_iter().collect()
 }
 
@@ -687,58 +688,65 @@ fn mint_component_info(vm: &mut Vm, class: &str, pkg: &str, name: &str) -> V {
     out
 }
 
+pub(crate) const HOST_WEBVIEW_PACKAGE: &str = "com.google.android.webview";
+pub(crate) const HOST_WEBVIEW_VERSION_NAME: &str = "120.0.6099.193";
+pub(crate) const HOST_WEBVIEW_VERSION_CODE: i64 = 609_919_333;
+
 pub(crate) fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
-    let installed = installed_apk_info(vm, pkg);
-    let updated_ms = vm
-        .installed_apk_updated_at_ms
-        .get(pkg)
-        .copied()
-        .or_else(|| {
-            vm.installed_apk_paths
-                .get(pkg)
-                .and_then(|p| std::fs::metadata(p).ok())
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as i64)
-        })
-        .unwrap_or(0);
+    mint_package_info_impl(vm, pkg, true, None)
+}
+
+pub(crate) fn mint_host_webview_package_info(vm: &mut Vm) -> V {
+    mint_package_info_impl(
+        vm,
+        HOST_WEBVIEW_PACKAGE,
+        false,
+        Some((HOST_WEBVIEW_VERSION_NAME, HOST_WEBVIEW_VERSION_CODE)),
+    )
+}
+
+fn mint_package_info_impl(
+    vm: &mut Vm,
+    pkg: &str,
+    use_installed: bool,
+    version_override: Option<(&'static str, i64)>,
+) -> V {
+    let installed = if use_installed {
+        installed_apk_info(vm, pkg)
+    } else {
+        None
+    };
+    let updated_ms = if use_installed {
+        vm.installed_apk_updated_at_ms
+            .get(pkg)
+            .copied()
+            .or_else(|| {
+                vm.installed_apk_paths
+                    .get(pkg)
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let version_code = version_override
+        .map(|(_, code)| code)
+        .or_else(|| installed.as_ref().map(|i| i.manifest.version_code))
+        .unwrap_or(1);
     let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
     let pv = jstr(vm, pkg);
     pseudo_set(vm, h, P_ACTION, pv);
     pseudo_set(vm, h, P_COMPONENT, pv);
     pseudo_set(vm, h, P_PKG_FIRST_INSTALL_MS, V::I64(updated_ms));
     pseudo_set(vm, h, P_PKG_LAST_UPDATE_MS, V::I64(updated_ms));
-    pseudo_set(
-        vm,
-        h,
-        P_FLAGS,
-        V::I64(
-            installed
-                .as_ref()
-                .map(|i| i.manifest.version_code)
-                .unwrap_or(1),
-        ),
-    );
+    pseudo_set(vm, h, P_FLAGS, V::I64(version_code));
     for (field, value) in [
         ("packageName", pv),
-        (
-            "versionCode",
-            V::I32(
-                installed
-                    .as_ref()
-                    .map(|i| i.manifest.version_code as i32)
-                    .unwrap_or(1),
-            ),
-        ),
-        (
-            "longVersionCode",
-            V::I64(
-                installed
-                    .as_ref()
-                    .map(|i| i.manifest.version_code)
-                    .unwrap_or(1),
-            ),
-        ),
+        ("versionCode", V::I32(version_code as i32)),
+        ("longVersionCode", V::I64(version_code)),
     ] {
         if let Some(fidx) = vm
             .field_index_of("Landroid/content/pm/PackageInfo;", field)
@@ -747,9 +755,13 @@ pub(crate) fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
             pseudo_set(vm, h, fidx, value);
         }
     }
-    let vn = installed
-        .as_ref()
-        .and_then(|i| i.manifest.version_name.clone())
+    let vn = version_override
+        .map(|(name, _)| name.to_string())
+        .or_else(|| {
+            installed
+                .as_ref()
+                .and_then(|i| i.manifest.version_name.clone())
+        })
         .unwrap_or_default();
     let vv = jstr(vm, &vn);
     pseudo_set(vm, h, P_META, vv);
@@ -759,7 +771,7 @@ pub(crate) fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     {
         pseudo_set(vm, h, fidx, vv);
     }
-    let ai = app_info_for_package(vm, pkg);
+    let ai = app_info_for_package_impl(vm, pkg, use_installed);
     pseudo_set(vm, h, P_APPINFO, ai);
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "applicationInfo")
@@ -2514,7 +2526,7 @@ pub(crate) fn call(
             // headers; null would NPE their sync setup.
             "getDefaultUserAgent" => Some(Some(jstr(
                 vm,
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.193 Safari/537.36",
             ))),
             _ => Some(Some(V::Ref(0))),
         }
@@ -16244,6 +16256,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let mine = vm.guest_package.clone().unwrap_or_default();
             if let Some(w) = want.as_deref() {
                 if w != mine
+                    && w != HOST_WEBVIEW_PACKAGE
                     && !vm.installed_apk_paths.contains_key(w)
                     && !w.starts_with("android")
                     && !w.starts_with("com.android")
@@ -16258,7 +16271,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .clone()
                 .or(vm.guest_package.clone())
                 .unwrap_or_else(|| "app".into());
-            let out = mint_package_info(vm, &pkg);
+            let out = if pkg == HOST_WEBVIEW_PACKAGE {
+                mint_host_webview_package_info(vm)
+            } else {
+                mint_package_info(vm, &pkg)
+            };
             if crate::dbg_flag("OVELO_PKGDBG") {
                 eprintln!("[pkgdbg] getPackageInfo pkg={pkg} -> {out:?}");
             }
@@ -16269,6 +16286,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let mine = vm.guest_package.clone().unwrap_or_default();
             if let Some(w) = want.as_deref() {
                 if w != mine
+                    && w != HOST_WEBVIEW_PACKAGE
                     && !vm.installed_apk_paths.contains_key(w)
                     && !w.starts_with("android")
                     && !w.starts_with("com.android")
@@ -16283,7 +16301,12 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .clone()
                 .or(vm.guest_package.clone())
                 .unwrap_or_else(|| "app".into());
-            Some(Some(app_info_for_package(vm, &pkg)))
+            let out = if pkg == HOST_WEBVIEW_PACKAGE {
+                app_info_for_package_impl(vm, &pkg, false)
+            } else {
+                app_info_for_package(vm, &pkg)
+            };
+            Some(Some(out))
         }
         "getPackageSizeInfo" => {
             let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
@@ -16570,14 +16593,26 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             "getInstalledPackages" => {
                 let vals = installed_package_names(vm)
                     .into_iter()
-                    .map(|pkg| mint_package_info(vm, &pkg))
+                    .map(|pkg| {
+                        if pkg == HOST_WEBVIEW_PACKAGE {
+                            mint_host_webview_package_info(vm)
+                        } else {
+                            mint_package_info(vm, &pkg)
+                        }
+                    })
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
             }
             "getInstalledApplications" => {
                 let vals = installed_package_names(vm)
                     .into_iter()
-                    .map(|pkg| app_info_for_package(vm, &pkg))
+                    .map(|pkg| {
+                        if pkg == HOST_WEBVIEW_PACKAGE {
+                            app_info_for_package_impl(vm, &pkg, false)
+                        } else {
+                            app_info_for_package(vm, &pkg)
+                        }
+                    })
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
             }
@@ -20871,7 +20906,15 @@ fn gravity_apply(
 /// `dataDir`/`sourceDir`/`nativeLibraryDir` directly (Korgw seeds its
 /// VFS root from `dataDir`) and null paths poison downstream caches.
 fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
-    let installed = installed_apk_info(vm, pkg);
+    app_info_for_package_impl(vm, pkg, true)
+}
+
+fn app_info_for_package_impl(vm: &mut Vm, pkg: &str, use_installed: bool) -> V {
+    let installed = if use_installed {
+        installed_apk_info(vm, pkg)
+    } else {
+        None
+    };
     let h = match host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty) {
         V::Ref(h) => h,
         _ => unreachable!(),
@@ -25195,24 +25238,32 @@ mod host_field_tests {
         else {
             panic!("getInstalledApplications must answer a host list");
         };
-        assert_eq!(vals.len(), 3);
-        for (v, pkg) in vals.iter().zip([
-            "com.example.current",
-            "com.example.one",
-            "com.example.two",
-        ]) {
-            let V::Ref(ah) = v else {
-                panic!("each entry must be an ApplicationInfo object");
-            };
-            let pv = pseudo_get(&vm, *ah, P_COMPONENT).unwrap();
-            assert_eq!(sv(&vm, pv).as_deref(), Some(pkg));
-            for key in [P_DATA as u64, P_META, P_FLAGS as u64] {
-                assert!(
-                    matches!(pseudo_get(&vm, *ah, key), Some(V::Ref(x)) if x != 0),
-                    "ApplicationInfo path pseudo-field {key:#x} must be populated"
-                );
-            }
-        }
+        assert_eq!(vals.len(), 4);
+        let names = vals
+            .iter()
+            .map(|v| {
+                let V::Ref(ah) = v else {
+                    panic!("each entry must be an ApplicationInfo object");
+                };
+                for key in [P_DATA as u64, P_META, P_FLAGS as u64] {
+                    assert!(
+                        matches!(pseudo_get(&vm, *ah, key), Some(V::Ref(x)) if x != 0),
+                        "ApplicationInfo path pseudo-field {key:#x} must be populated"
+                    );
+                }
+                let pv = pseudo_get(&vm, *ah, P_COMPONENT).unwrap();
+                sv(&vm, pv).unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            vec![
+                "com.example.current".to_string(),
+                "com.example.one".to_string(),
+                "com.example.two".to_string(),
+                HOST_WEBVIEW_PACKAGE.to_string(),
+            ]
+        );
     }
 
     #[test]
@@ -25321,6 +25372,90 @@ mod host_field_tests {
             ),
             Some(V::I32(1))
         );
+    }
+
+    #[test]
+    fn host_webview_package_is_coherent_and_host_owned() {
+        let mut vm = pm_test_vm();
+        vm.installed_apk_paths.insert(
+            HOST_WEBVIEW_PACKAGE.to_string(),
+            std::path::PathBuf::from("/missing/webview.apk"),
+        );
+        vm.installed_apk_updated_at_ms
+            .insert(HOST_WEBVIEW_PACKAGE.to_string(), 123_456);
+        let want = crate::jdk::jstr(&mut vm, HOST_WEBVIEW_PACKAGE);
+        let r = match pm_call(
+            &mut vm,
+            "getPackageInfo",
+            &[V::Ref(0), want, V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("host WebView package lookup must not throw"),
+        };
+        let Some(Some(V::Ref(pi))) = r else {
+            panic!("getPackageInfo must answer the host WebView package");
+        };
+        let owner = "Landroid/content/pm/PackageInfo;";
+        let pkg = crate::jdk::ifield(&vm, pi, owner, "packageName").and_then(|v| sv(&vm, v));
+        assert_eq!(pkg.as_deref(), Some(HOST_WEBVIEW_PACKAGE));
+        let version = crate::jdk::ifield(&vm, pi, owner, "versionName").and_then(|v| sv(&vm, v));
+        assert_eq!(version.as_deref(), Some(HOST_WEBVIEW_VERSION_NAME));
+        assert_eq!(
+            crate::jdk::ifield(&vm, pi, owner, "longVersionCode"),
+            Some(V::I64(HOST_WEBVIEW_VERSION_CODE))
+        );
+        for field in ["firstInstallTime", "lastUpdateTime"] {
+            assert_eq!(
+                crate::jdk::ifield(&vm, pi, owner, field),
+                Some(V::I64(0)),
+                "host WebView metadata must not come from an installed APK"
+            );
+        }
+
+        let want = crate::jdk::jstr(&mut vm, HOST_WEBVIEW_PACKAGE);
+        let r = match pm_call(
+            &mut vm,
+            "getApplicationInfo",
+            &[V::Ref(0), want, V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("host WebView application lookup must not throw"),
+        };
+        let Some(Some(V::Ref(ai))) = r else {
+            panic!("getApplicationInfo must answer the host WebView application");
+        };
+        let pv = pseudo_get(&vm, ai, P_COMPONENT).unwrap();
+        assert_eq!(sv(&vm, pv).as_deref(), Some(HOST_WEBVIEW_PACKAGE));
+
+        let r = match pm_call(
+            &mut vm,
+            "getInstalledPackages",
+            &[V::Ref(0), V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("getInstalledPackages must not throw"),
+        };
+        let Some(Some(V::Ref(list))) = r else {
+            panic!("getInstalledPackages must answer a list");
+        };
+        let Some(Obj::Host {
+            state: HostState::List(vals),
+            ..
+        }) = vm.heap.get(list)
+        else {
+            panic!("getInstalledPackages must answer a host list");
+        };
+        let matches = vals
+            .iter()
+            .filter(|v| {
+                let V::Ref(h) = v else { return false };
+                crate::jdk::ifield(&vm, *h, owner, "packageName")
+                    .and_then(|v| sv(&vm, v))
+                    .as_deref()
+                    == Some(HOST_WEBVIEW_PACKAGE)
+            })
+            .count();
+        assert_eq!(matches, 1, "host WebView must be enumerable exactly once");
     }
 
     // IntentFilter dropped every action after the first and answered

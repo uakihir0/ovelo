@@ -6992,10 +6992,9 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
         }
-        "getCurrentWebViewPackage" => Some(Some(super::android::mint_package_info(
-            vm,
-            "com.google.android.webview",
-        ))),
+        "getCurrentWebViewPackage" => Some(Some(
+            super::android::mint_host_webview_package_info(vm),
+        )),
         "getSettings" if is_webview_desc(vm, class) => Some(Some(host(
             vm,
             "Landroid/webkit/WebSettings;",
@@ -27178,9 +27177,15 @@ mod tests {
             panic!("current WebView package must be a PackageInfo")
         };
         assert_ne!(info, 0);
-        let pkg = crate::jdk::ifield(&vm, info, "Landroid/content/pm/PackageInfo;", "packageName")
-            .and_then(|v| sv(&vm, v));
+        let owner = "Landroid/content/pm/PackageInfo;";
+        let pkg = crate::jdk::ifield(&vm, info, owner, "packageName").and_then(|v| sv(&vm, v));
         assert_eq!(pkg.as_deref(), Some("com.google.android.webview"));
+        let version = crate::jdk::ifield(&vm, info, owner, "versionName").and_then(|v| sv(&vm, v));
+        assert_eq!(version.as_deref(), Some("120.0.6099.193"));
+        assert_eq!(
+            crate::jdk::ifield(&vm, info, owner, "longVersionCode"),
+            Some(V::I64(609_919_333))
+        );
     }
 
     #[test]
