@@ -8512,3 +8512,25 @@ and TRACE_THROW, compare row-query outcomes vs boot-1.
   the shape (theory-neutral) and with what. kpfm already had OPSDBG but
   not BGWRITE — rerun with OVELO_BGWRITE=1 OVELO_OPSDBG=1.
 - Everything banked+pushed through cont.952, 538+ tests green.
+
+## cont.953 — BGWRITE probe negative: toolbar never receives a setBackground call (2026-12-10)
+
+- kpbw probe (OVELO_BGWRITE=1 OVELO_OPSDBG=1): ZERO bgwrite lines mention
+  Toolbar — the shape drawable is NOT attached through any setBackground
+  setter. It materializes purely through the XML inflation attr chain.
+- fillmine hook fires for a toolbar-related drawable (h16819041) but
+  fillmine-try produces no result lines — mining returns nothing.
+- CONSOLIDATED CONCLUSION for the white toolbar slab: the inflation-time
+  attr chain resolves the transparent color correctly BUT then creates
+  the drawable representation itself — the MaterialShapeDrawable shell
+  with white fill is born in the inflation/inflate-attr application
+  path, NOT through any setter, NOT through dex constructor calls that
+  are hooked. NEXT EXACT STEP: instrument the inflation-time background
+  application codepath (the attr loop applying android:background in the
+  inflate pipeline) — log (view class, res id, resolved drawable class,
+  resolved color) for every view — one probe reveals how a transparent
+  color ref becomes a white shape shell.
+- All state banked through cont.953; 538+ tests green; everything
+  pushed. Full theory ledger: cont.946 (12px collapse falsifications),
+  cont.950-952 (toolbar transparent resolution correct, downstream
+  defect), cont.953 (attachment path negative).
