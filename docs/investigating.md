@@ -10954,3 +10954,10 @@ freezes the whole runtime, not just the calling thread. Audit results:
   bounded but still lock-hogging.
 No app evidence yet for the TCP members; the UDP case proved the family
 is live. Fix on evidence, using the udp suspension shape as the template.
+
+## cont.1011 — wave56: zero blanks post-orientation-fix
+
+Wave56 (first wave with the requestedOrientation funnel fix): 24/24
+nonzero. One suspect: com.tasomaniac.openwith.floss 3792->227 — a
+link-resolver utility with minimal UI; 227 is a nonzero render and the
+app class fluctuates with resolver state. Watchlist.

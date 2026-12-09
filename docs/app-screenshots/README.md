@@ -85,3 +85,7 @@ bisected instead of rediscovered.
 | `app.fedilab.mobilizon` | 2026-12-09 | `3e0d7e00` | dense 6567 colors (assets/app.fedilab.mobilizon-wave54-3e0d7e00.png) |
 | `ca.vaults.randomlydie` | 2026-12-09 | `3e0d7e00` | dense 1511 colors (assets/ca.vaults.randomlydie-wave54-3e0d7e00.png) |
 | `com.chesire.nekome` | 2026-12-09 | `3e0d7e00` | dense 1251 colors (assets/com.chesire.nekome-wave54-3e0d7e00.png) |
+| `cat.pantsu.nyaapantsu` | 2026-12-09 | `ced8e5cc` | dense 6571 colors (assets/cat.pantsu.nyaapantsu-wave56-ced8e5cc.png) |
+| `org.fossify.musicplayer` | 2026-12-09 | `ced8e5cc` | dense 845 colors (assets/org.fossify.musicplayer-wave56-ced8e5cc.png) |
+| `dev.konraditurbe.osmosis` | 2026-12-09 | `ced8e5cc` | dense 817 colors (assets/dev.konraditurbe.osmosis-wave56-ced8e5cc.png) |
+| `com.tasomaniac.openwith.floss` | 2026-12-09 | `ced8e5cc` | REGRESSION SUSPECT: best 3792 -> 227 (assets/com.tasomaniac.openwith.floss-wave56-ced8e5cc-regressed.png) |
