@@ -20232,3 +20232,45 @@ identical failures post-22:28 and potentially other cold-start flakes.
 Fix: stall pacing — an event firing more than 1s late shifts all later
 events by the excess, preserving the relative gaps that are the
 script's semantic content. Under validation.
+
+## cont.828 — the getHorizontalPosition/TLSConfig "dispatch anomaly" is R8 horizontal class merging, not a runtime defect
+
+Static dex analysis (hand-rolled method-id table parse of K-9's
+classes.dex/classes2.dex — initial parse read the field-ids table at
+0x50 instead of method-ids at 0x58 and produced the impossible result
+"no method named getHorizontalPosition anywhere", which the corrected
+parse refuted): the shipped dex genuinely contains exactly one
+method-id for `getHorizontalPosition` and its owner IS
+`Lio/ktor/network/tls/TLSConfig;` (method-id 45506 of classes.dex).
+K-9's release build is R8-processed: horizontal class merging relocates
+instance methods of same-shaped classes onto surviving host classes,
+so a compose text-layout helper can legitimately live on an unrelated
+ktor class with a receiver typed to it. The METHDBG trace (77 hits,
+offsets 0/1/19/20) is therefore genuine execution of relocated compose
+layout math in the interpreter — not vtable corruption, not multi-dex
+index confusion, not a tracer artifact. Corollary for the anchor leaf:
+the runtime executes the positioning math; if handle positions are
+wrong the inputs to that math (text layout state: line metrics, scroll
+offsets, the text content itself) are where to look, not method
+dispatch. Also note offsets 19/20 exceed the 11-char "hello world"
+length — the text being measured during handle positioning may not be
+the field content expected, worth verifying at the next probe.
+
+## cont.829 — boot stall is interpreter-bound dex churn on the main thread, not event-loop sleep
+
+macOS `sample` of the stalled process: the main thread sits inside
+hundreds of nested invoke/exec_frame/step recursion levels — pure
+interpreted bytecode execution, unbroken by host frames. The event
+loop rearms WaitUntil every beat (event_loop.rs:372) so the loop does
+not sleep; one single beat is blocked inside a minutes-long dex
+workload (initial composition/measure cascade after the last visible
+boot milestone, ProfileInstaller — whose writeProfile is already
+no-opped). As rendering convergence makes more of the tree actually
+compose and measure, this boot workload grows — boot time is now the
+dominant gate cost and the source of the input-script compression the
+stall-pacing fix (cont.827) contains. Open question whether the depth
+is legitimate first-composition or redundant re-measure cascading
+(re-drive triggers firing per-subtree); a METHDBG measure-census probe
+during boot would discriminate but is expensive. Recorded as the
+top performance leaf: interpreter throughput + redundant-measure
+elimination bound every gate's floor time.
