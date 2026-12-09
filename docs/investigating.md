@@ -8610,3 +8610,24 @@ cache load failure throws — TRACE_THROW filtered to org.hsqldb.persist.
   3. Fix whichever path fails to resolve ?attr references through the
      theme; regression-test with the KeePassDX transparent style chain.
 - 540+1 tests green; setBackgroundDrawable alias + test merged.
+
+## cont.943 — user-registration leaf: createUser RUNS but get(SA) misses
+
+Decisive chain on boot-2: script processing executes fully
+(processStatement 71, readDDL 1, reopen 2 — reopen x2 is ltdb +
+messagecache, two databases). UserManager.createUser FIRES once with
+valid args — the CREATE USER SA statement executes. Yet connect's
+UserManager.get("SA") then throws not-found. Both add and lookup go
+through the same HashMappedList instance field (userList). Candidate
+mechanics, ranked: (1) createUser aborts between granteeManager.addUser
+and userList.add via a swallowed guest exception (setPassword digest
+processing — the PASSWORD DIGEST hex path); (2) object-identity split —
+TWO UserManager/Database instances for ltdb (reopen fired twice —
+though likely one per database); (3) hash/equals fidelity in
+HashMappedList key lookup (unlikely — string hashing works catalog-wide).
+NEXT probes: METHDBG=addUser,setPassword,removeNewUser ordering; check
+whether createUser completes by tracing the userList.add invoke (use a
+targeted trace on HashMappedList size field); verify single vs double
+UserManager instances via recv-handle comparison across createUser vs
+get hits. NOTE: pivoting to breadth — this leaf is documented enough
+for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
