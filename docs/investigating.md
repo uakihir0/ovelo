@@ -3406,3 +3406,45 @@ Disassembly (color_int_disassembly probe):
   user-critical (theming metadata) but a crisp null-semantics leaf in
   the XML/database layer worth fixing — it likely affects other
   optional kdbx fields too.
+
+## cont.827 — kp787 entry evidence + title-duplication structure (2026-12-09)
+
+kp787 (DLGDBG+TRACE_THROW, fixed-time kpscript12) reached the ENTRY
+screen; screenshot committed at docs/evidence/keepassdx-entry-kp787.png.
+Visible: Username "u", Password masked "•", UUID/dates/history in tree,
+edit FAB correctly bottom-end (292,708,348,764), bottom tab strip now
+24px. REMAINING VISIBLE DEFECTS:
+1. TITLE DUPLICATION confirmed visually: "NestedEntry" double-drawn at
+   x~160 with ~10px vertical offset. Structure from xml probe
+   (entry_ctltitle_probe): layout 0x7f0c001f has CollapsingToolbarLayout
+   (match_parent, scrollFlags=19) wrapping MaterialToolbar
+   (collapseMode=1=pin, NO title attr in xml). The tree carries an
+   AppCompatTextView "NestedEntry" at (159,22,519,86) — note width
+   EXCEEDS the 360 window (519-159=360 exactly — measured at window
+   width but x-offset — suspicious metrics leaf). The second draw is
+   the CTL collapsed-title canvas op. Both carry the runtime-set title.
+   OPEN mechanism: how the runtime title reaches BOTH the toolbar
+   textview AND the CTL title field — in real Android only one draws.
+   Suspects: (a) ovelo title propagation too broad (activity/actionbar
+   setTitle syncing into multiple targets — android.rs:14969 arm +
+   sync_legacy_action_bar), (b) CTL titleEnabled default mishandled,
+   (c) KeePassDX sets ctl.title and toolbar.title is ovelo-synthesized.
+   Next: PAINTDBG probe to confirm the second draw is a canvas op vs
+   a second textview; then disassemble the EntryFragment title-setting
+   call chain (grep dex for setTitle callers in the entry fragment).
+2. White rectangle segments across the toolbar row (top) — row of
+   white blocks at window top; NOT the (fixed) small icon ripples —
+   larger area fills. Uninvestigated this window.
+3. Two thin white vertical strips near bottom (x~78 and x~258 in the
+   360px window) — the "white vertical bar" remnant; unfixed.
+4. Second dlgdbg miss fired (2 total) but the AlertDialog setupView NPE
+   did NOT reproduce in kp787 — reproduction is timing/ordering
+   dependent (kp786 had it at log line 48, pre-unlock). The dlgdbg
+   machinery is in place for when it recurs; the miss that DID print
+   (group_numbers on the activity decor) is a separate KeePassDX
+   lookup worth checking later.
+5. FAB verification inconclusive: entry-screen edit FAB is correctly
+   bottom-end (possibly always was), group-screen AddNodeButtonView was
+   still (0,0) in an early dump — dex-anchor-resolution analysis in
+   cont.825 stands as the leaf theory.
+Tests: 448 lib + probes. All committed.

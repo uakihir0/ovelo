@@ -1510,6 +1510,32 @@ mod chain_probe {
     }
 
     #[test]
+    fn entry_ctltitle_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.keys().copied().collect();
+        for id in ids {
+            if res.type_name(id) != Some("layout") { continue; }
+            let Some(doc) = res.document(id) else { continue };
+            let mut has_ctl = false;
+                for el in doc.iter() {
+                    if el.name.contains("CollapsingToolbarLayout") || el.name.contains("MaterialToolbar") || el.name.contains("Toolbar") {
+                        let attrs: Vec<String> = el.attrs.iter()
+                            .map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("xml {id:#x} {} {:?}", el.name, attrs);
+                        if el.name.contains("Collapsing") { has_ctl = true; }
+                    }
+                }
+                let _ = has_ctl;
+        }
+    }
+
+    #[test]
     fn color_int_disassembly() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
