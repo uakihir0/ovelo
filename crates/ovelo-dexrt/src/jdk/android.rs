@@ -13913,6 +13913,21 @@ fn context_call(
             }
             Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
         }
+        // AOSP ContextImpl.getFileStreamPath: `new File(getFilesDir(), name)`
+        // with makeFilePath validation — the files-dir join is the whole
+        // contract (bitcoin-wallet's Application.onCreate chains its entire
+        // setup behind this one call).
+        "getFileStreamPath" => {
+            let name = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_else(|| "x".to_string());
+            // AOSP joins onto the files dir either way; validateFilePath
+            // only rejects absolute paths and `..` escapes.
+            let logical = format!("/data/local/ovelo/files/{name}");
+            if let Some(parent) = io::fspath(vm, &logical).parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
+        }
         "getExternalFilesDir"
         | "getExternalCacheDir"
         | "getObbDir"
@@ -15178,6 +15193,20 @@ fn context_call(
                 );
             }
             Some(Some(V::Ref(hit)))
+        }
+        // Activity.setActionBar(Toolbar) — the API-21 base-class overload
+        // (distinct from appcompat's setSupportActionBar). AOSP wraps the
+        // toolbar in a ToolbarActionBar as the window's action container;
+        // here the legacy action-bar bridge already materializes bars from
+        // the theme, so the caller-visible contract is that the invoke
+        // succeeds and the toolbar stands in as the action view. Unhandled,
+        // the invoke crashes the calling onCreate before any content exists
+        // (bitcoin-wallet's WalletActivity).
+        "setActionBar" => {
+            if let Some(V::Ref(act)) = args.first() {
+                pseudo_set(vm, *act, view::P_ACTIONBAR_VIEW, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            Some(None)
         }
         "setContentView" => {
             let act = match args.first() {

@@ -197,6 +197,9 @@ pub(crate) const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
 /// Activity/ActionBar title state for the synthetic legacy chrome.
 pub(crate) const P_ACTIVITY_TITLE: u32 = u32::MAX - 945;
 pub(crate) const P_ACTIONBAR_ACTIVITY: u32 = u32::MAX - 946;
+/// The toolbar an Activity handed to `setActionBar` — the stand-in
+/// action container for the legacy sync path.
+pub(crate) const P_ACTIONBAR_VIEW: u32 = u32::MAX - 5011;
 pub(crate) const P_ACTIONBAR_CUSTOM: u32 = u32::MAX - 947;
 pub(crate) const P_ACTIONBAR_TITLE: u32 = u32::MAX - 948;
 pub(crate) const P_ACTIONBAR_SUBTITLE: u32 = u32::MAX - 949;
