@@ -5771,3 +5771,40 @@ captured-bg path rather than the face fallback fixed in cont.887/888.
 NEXT: treedbg the entry screen state (input script then dump) — read
 the bg/bgd of the toolbar icon buttons; if bg=Some(opaque white) trace
 which capture arm produced it (the bgdbg decision log arms).
+
+## cont.890 — entry-screen white blocks: elimination analysis
+
+kp841 treedbg on the entry screen: the toolbar icon buttons carry
+bg=None bgd=- (no captured background at all) — the blocks are NOT
+painted from button backgrounds. No view in the tree carries an opaque
+white bg either (no bg=Some(-1); the only white-ish value is the
+parallel-tree MaterialToolbar h16822525 bg=Some(16777215)=0x00FFFFFF
+TRANSPARENT white, which src_over blending correctly renders
+invisible — fill_rect/fill_rounded_rect verified alpha-correct in
+surface.rs). The blocks are rounded-rect-shaped opaque-white fills
+~(55-60px) interrupting the green toolbar at x24-78, x102-162,
+x288-342, y35-90.
+
+ELIMINATED: view.background fills (no opaque-white bg anywhere);
+alpha-blending bugs (src_over verified correct); the face fallback
+(fixed cont.887/888 — and these blocks predate it anyway).
+
+REMAINING SUSPECTS (ordered):
+1. background_image bitmaps — the opaque-white rasterized bitmaps of
+   the original bmpalloc investigation: transparent-white shape solids
+   rasterizing opaque. bgd=- for the buttons, but the bitmap path may
+   attach elsewhere (AppCompatImageView h16822623 bgd=Drawable;nobmp
+   in the toolbar zone — nobmp though).
+2. Recorded-canvas dex draw ops replaying with a dex-mangled opaque
+   white (alpha lost in dex-side color resolution before the paint is
+   recorded — not a host blending issue).
+3. Overlay-pass compositing of popup-tagged parallel-tree pieces —
+   the detached tree's pieces may carry DIFFERENT (opaque) resolved
+   colors than the live tree.
+
+NEXT: capture drawops for the entry screen toolbar region
+(OVELO_DRAWDBG) and correlate the white fill ops with their source
+paint colors; check whether the replay path or the dex paint carries
+the opaque white. Also re-examine: the blocks are exactly
+icon-button-sized — hit-test which handles sit at x24-78/x102-162/
+x288-342 in absolute coords by walking the treedbg parent chain.
