@@ -6948,3 +6948,18 @@ correct Material UI. **Any negative boot measurement under ~40s is
 unreliable.** Remaining genuinely-sparse: onelist 104, opensound 105.
 Boot-time performance is now a first-class work item: 30-40s cold boots
 for appcompat apps vs near-instant on real devices.
+=======
+
+## cont.921 — kp239 group re-run evidence + regression tests 533 (2026-12-10)
+
+- kp239 formal re-run DONE: keepassdx-group-rerun-kp876.png — group screen
+  renders Passwords title, Root/Sub breadcrumb, NestedEntry row, lock FAB,
+  add FAB. Committed to docs/evidence.
+- Regression tests: 533 (async_dismiss_chain_twelve_cycles_all_clean +
+  set_image_drawable_invalidates_measure_memo landed).
+- caploop harness pattern established: binary-named owner (ovelo-safe),
+  kCGWindowListOptionAll, width filter 360/720 (the 500x500 window is a
+  different surface — exclude), 15s-interval capture loop across boot.
+- kp248 unlock re-run in flight (no-input probe, capunlock.sh).
+- Toolbar chain remains at cont.920 state: content-pipeline root,
+  Path A/B plan recorded.
