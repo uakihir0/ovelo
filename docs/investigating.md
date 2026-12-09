@@ -8357,3 +8357,45 @@ seek/channel semantics) is the leaf; if identical, the read path
 misinterprets persisted state (properties/version parsing) — probe
 with LTDADB-focused field tracing. This is a precise bounded leaf with
 a clean repro: wipe -> boot1(good) -> boot2(broken).
+=======
+
+## cont.948 — toolbar white slab identified: MaterialToolbar bg paints WHITE over green CTL (kpen decisive) (2026-12-10)
+
+- kpen entry-screen capture + treedbg: copy-icon AppCompatImageButtons
+  now measure CORRECT 24x24 ((288,0,312,24)) — the measure fixes work.
+  The remaining big white slab is NOT an icon: MaterialToolbar carries
+  bg=Some(16777215) (0xFFFFFF white) while its parent
+  CollapsingToolbarLayout correctly carries green bg=Some(-1706268).
+  The toolbar painting white over the green CTL IS the white block.
+  bgd=MaterialShapeDrawable-ish — consistent with the fill-color mining
+  (cont.876-onward) resolving white instead of the correct transparent/
+  colorPrimary. On real Android the toolbar background here is
+  transparent (the CTL provides the color).
+- Also visible: nav/overflow pencil icon oversized (~40px) and white —
+  the vector tint/size family — but secondary to the background slab.
+- NEXT EXACT STEPS:
+  1. Trace where the toolbar's P_DRAW_COLOR/bg white comes from:
+     grep the mining path (mine_dex_fill_color / onDraw hook) — log the
+     mined color for MaterialToolbar backgrounds specifically. If the
+     fill color mining defaults white when the dex getFillColor returns
+     null/absent, the correct behavior is NO color (transparent) — the
+     mining should only apply when a real fill exists.
+  2. Verify against the XML: the KeePassDX entry layout toolbar —
+     whether it declares android:background — if not, any painted
+     background is a defect.
+  3. Fix + kp806-style verification + regression test.
+
+## cont.949 — fillmine audit: white is colorSurface — question is whether the shape should be the toolbar bg at all (2026-12-10)
+
+- mine_dex_fill_color audited: only mines nonzero fills — correct in
+  isolation. The white (16777215 = 0xFFFFFF opaque) is consistent with
+  MaterialShapeDrawable's default fill = colorSurface (white in light
+  theme) — the mining is technically correct; the defect is upstream:
+  either the drawable should never be the toolbar's background (design
+  intends transparency inside CTL), or the background assignment is
+  spurious (window-background propagation or a material-default the dex
+  applies that real Android doesn't in this context).
+- kpfm probe in flight: OPSDBG fillmine lines + TREEDBG — correlate
+  which drawable handle the toolbar background is, when it was attached
+  (bgset lines if present), and whether the mined fill existed before
+  attachment. Next window: grep fillmine + toolbar bgd chain.
