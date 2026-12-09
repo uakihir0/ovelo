@@ -3668,6 +3668,52 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/icu/util/Calendar;" {
+        // android.icu mirrors java.util.Calendar for the surface apps
+        // actually touch: getInstance + field reads of the current time.
+        match name {
+            "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
+            "get" => {
+                let field = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let now = crate::jdk::now_ms();
+                let secs = (now / 1000) as i64;
+                // civil-from-days math (Howard Hinnant's algorithm) in
+                // the GMT timezone the runtime canonicalizes to.
+                let days = secs.div_euclid(86400);
+                let z = days + 719468;
+                let era = z.div_euclid(146097);
+                let doe = z - era * 146097;
+                let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+                let y = yoe + era * 400;
+                let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+                let mp = (5 * doy + 456) / 153;
+                let d = doy - (153 * mp + 2) / 5 + 1;
+                let m = if mp < 10 { mp + 3 } else { mp - 9 };
+                let year = if m <= 2 { y + 1 } else { y } as i32;
+                let day_secs = secs.rem_euclid(86400);
+                let v = match field {
+                    1 => year,                        // YEAR
+                    2 => (m - 1) as i32,              // MONTH (0-based)
+                    5 => d as i32,                    // DAY_OF_MONTH
+                    7 => ((days + 4).rem_euclid(7) + 1) as i32, // DAY_OF_WEEK (Thu epoch)
+                    11 => (day_secs / 3600) as i32,   // HOUR_OF_DAY
+                    12 => ((day_secs / 60) % 60) as i32, // MINUTE
+                    13 => (day_secs % 60) as i32,     // SECOND
+                    14 => (now % 1000) as i32,        // MILLISECOND
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "getTimeInMillis" => Some(Some(V::I64(crate::jdk::now_ms()))),
+            "getTimeZone" | "setTimeZone" | "setTimeInMillis" | "set" | "clear" => {
+                if name == "getTimeZone" {
+                    Some(Some(host(vm, "Landroid/icu/util/TimeZone;", HostState::Empty)))
+                } else {
+                    Some(None)
+                }
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Landroid/icu/util/ULocale;" {
         match name {
             "forLocale" => {
@@ -12190,6 +12236,27 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or(0);
             Some(V::Ref(hit))
         }
+        "requireViewById" => {
+            // Contract: findViewById but throws IllegalArgumentException
+            // when the id is absent — androidx/data-binding generated
+            // code uses this on the critical inflation path, so the
+            // stub's null return poisoned every binding consumer.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let hit = view::content_root(vm, this)
+                .and_then(|root| view::find_in_tree(vm, root, id))
+                .unwrap_or(0);
+            if hit == 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "required view not found",
+                ));
+            }
+            Some(V::Ref(hit))
+        }
         "isShowing" | "isCancelable" => Some(V::I32(1)),
         "getButton" => {
             let this = match args.first() {
@@ -15422,6 +15489,46 @@ fn context_call(
         | "onProvideKeyboardShortcuts" => Some(None),
         // Activity.findViewById searches the decor tree under the content
         // view set by setContentView; miss → null like real Android.
+        "requireViewById" => {
+            // Activity.requireViewById: same search as findViewById but
+            // throws IllegalArgumentException on a miss. Data-binding
+            // generated code calls this on the inflation critical path;
+            // the stub's silent null poisoned every binding consumer
+            // (calliope.mini). Shares the find implementation by
+            // construction — duplicated here rather than factored so the
+            // else-if chain ordering stays obvious.
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let decor_hit = view::window_of(vm, act)
+                .and_then(|w| view::decor_of(vm, w))
+                .and_then(|root| view::find_in_tree(vm, root, id))
+                .unwrap_or(0);
+            let mut hit = if decor_hit != 0 {
+                decor_hit
+            } else {
+                view::content_root(vm, act)
+                    .and_then(|root| view::find_in_tree(vm, root, id))
+                    .unwrap_or(0)
+            };
+            if hit == 0 {
+                for i in (0..vm.view_roots.len()).rev() {
+                    if let Some(h) = view::find_in_tree(vm, vm.view_roots[i], id) {
+                        hit = h;
+                        break;
+                    }
+                }
+            }
+            if hit == 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "required view not found",
+                ));
+            }
+            Some(Some(V::Ref(hit)))
+        }
         "findViewById" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
