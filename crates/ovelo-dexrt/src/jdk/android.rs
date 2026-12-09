@@ -17663,16 +17663,29 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                             ),
                         };
                         if name == "getResourceId" {
-                            // A resource id survives only when the final
-                            // entry is still a reference; a literal
-                            // terminal (inline color/dimen) means the
-                            // typed value is not a resource at all and
-                            // AOSP answers the caller's default — feeding
-                            // back the attr id makes androidx load it as
-                            // a color resource and throw (kp844).
-                            match entry {
-                                Some(v) if v.data_type != 0x01 => V::I32(i64v(def) as i32),
-                                _ => V::I32(rid as i32),
+                            // The rid survives whenever the resolution
+                            // chain actually REACHED a resource (layout/
+                            // drawable/xml terminal entries are string
+                            // paths, not literals — kp848: the type!=0x01
+                            // test alone zeroed alertDialogLayout and the
+                            // abc dialog content inflated with id 0). The
+                            // caller's default answers only when nothing
+                            // resource-like was ever reached — the bare
+                            // attr id resolving to an inline literal.
+                            let reached_resource = vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.type_name(rid))
+                                .is_some_and(|t| t != "attr");
+                            if reached_resource {
+                                V::I32(rid as i32)
+                            } else {
+                                match entry {
+                                    Some(v) if v.data_type != 0x01 => {
+                                        V::I32(i64v(def) as i32)
+                                    }
+                                    _ => V::I32(rid as i32),
+                                }
                             }
                         } else {
                             match entry {

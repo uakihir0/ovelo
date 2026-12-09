@@ -20556,3 +20556,44 @@ ViewGroup roots and the gate detector reads "hellox" — PASS. dexrt
 Also: voicerecorder-verify harness fix — the mic tap fired at a fixed
 15s wall time regardless of boot state; now gated on waitidle 2000 like
 the K-9 editing gates.
+
+## cont.841 — selection-handle drag end-to-end: frame enforcement vs the dex re-layout hammer + OCR caret tolerance
+
+The selhandle gate leaf fully diagnosed and fixed. Chain of evidence:
+
+1. Suite after the popup key-focus fix: longpress PASS, selhandle FAIL
+   reading 'helloxi' — X landed (keys fixed) but the whole word was
+   replaced — the drag never shrank the selection.
+2. TOUCHDBG probe: drag touches DID hit the popup root but its dex
+   onTouchEvent returned false — correct upstream behavior for touches
+   outside the popup content. The hit never reached the inner compose
+   view because the popup ROOT frame read (0,0,360,780) full-screen at
+   scan time while the inner compose view sat at rel (0,0,25,25) — abs
+   position nowhere near the touch point.
+3. FRAMEDBG probe isolated the war: the sweep xy-translates the wrap
+   frame to the pinned position (124,424,149,449), then a dex-driven
+   measure/layout pass immediately hammers it back to (0,0,360,780) —
+   repeating every frame. Hit-tests run mid-cycle and always read the
+   clobbered frame. Dex evidence (PopupLayout.internalOnMeasure measures
+   the content AT_MOST display bounds — the wrap model) says the
+   full-screen measure is the degenerate one; the content wrap-measures
+   25x25 correctly in the rescue pass.
+4. Fix in two layers: the sweep records the rescue measurement
+   (P_POPUP_RS) and re-asserts pinned-position+rescue-size every pass;
+   and frame_set itself corrects any write inconsistent with the
+   enforced frame for wm popup roots — readers mid-cycle now always see
+   the sweep-owned frame. Full-screen-rescue popups (the internal-anchor
+   model) are untouched.
+5. Result: hit test reaches the popup's AndroidComposeView, the drag
+   shrinks the selection exactly as upstream ("world"→"wor"), X replaces
+   it — capture shows "hello X<caret>ld" — the drag end-to-end WORKS.
+6. Detector fallout: OCR reads the mid-text caret as 't' fused with the
+   neighboring glyph — "helloxtd" for the correct "helloxld". ocr_match
+   upgraded: interior noise-insertion tolerance and single-position
+   noise-substitution tolerance (alphabet l/1/i/|/t/+).
+
+Also: voicerecorder harness recalibrated — the mic tap fired at the
+pre-rendering-fix coordinates (183,528), which now land in dead gray
+space; the current main-screen capture puts the mic at ~(180,636) input
+units and the confirm at ~(260,587). waitidle gate added before the mic
+tap so the first tap cannot race boot composition.

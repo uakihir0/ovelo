@@ -1682,6 +1682,22 @@ mod chain_probe {
     }
 
     #[test]
+    fn layout_id_name_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [0x7f0c0016u32, 0x7f0c0009, 2131492886, 2131492940] {
+            eprintln!("id {id:#x} name={:?} type={:?}", res.entry_names.get(&id), res.type_name(id));
+        }
+        // find abc_alert_dialog_material's real id
+        for (id, n) in res.entry_names.iter() {
+            if n.contains("alert_dialog") || n.contains("select_dialog") {
+                eprintln!("  cand {id:#x} {n}");
+            }
+        }
+    }
+
     fn alert_dialog_layout_probe() {
         // Which views/ids does abc_alert_dialog_material carry, and can
         // we inflate it fully? Static structural scan.

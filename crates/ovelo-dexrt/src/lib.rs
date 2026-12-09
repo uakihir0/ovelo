@@ -5636,6 +5636,9 @@ impl Vm {
                             "layout",
                             &[V::I32(0), V::I32(0), V::I32(mw), V::I32(mh)],
                         );
+                        let packed = (((mw as i64) & 0xFFFF_FFFF) << 32)
+                            | ((mh as i64) & 0xFFFF_FFFF);
+                        jdk::pseudo_set(self, r, jdk::view::P_POPUP_RS, V::I64(packed));
                         changed = true;
                     }
                 }
@@ -5660,20 +5663,45 @@ impl Vm {
                     // Two popup positioning models coexist: wrap-sized
                     // windows are positioned by the window manager at
                     // x/y, while full-screen windows position their
-                    // content INSIDE the window at the computed anchor
-                    // (modern compose selection handles pin (0,0) and
-                    // measure exactly the window size). Translating a
-                    // full-screen window by x/y breaks the internal
-                    // model — the content child sits at its internal
-                    // anchor and the whole window must stay at origin.
-                    let (ww, wh) = self.window_size;
-                    let full_screen = w == ww && h == wh;
-                    if w > 0 && h > 0 && !full_screen && (l != px || t != py) {
-                        if crate::dbg_flag("OVELO_POPDBG") {
-                            eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                    // content INSIDE the window at the computed anchor.
+                    // The rescue measurement is the arbiter: it is the
+                    // dex measure truth for this root. When it is
+                    // wrap-sized, the sweep owns the frame outright —
+                    // dex-driven re-measure passes repeatedly clobber
+                    // wrap popup frames with a degenerate full-screen
+                    // layout (cont.841: the end-handle popup hammered
+                    // (0,0,360,780) every frame after the correct
+                    // translate, killing handle hit-testing) — so the
+                    // rescue size at the pinned position is re-asserted
+                    // every pass, not only when the origin differs.
+                    let rescue = match jdk::pseudo_get(self, r, jdk::view::P_POPUP_RS) {
+                        Some(V::I64(packed)) => {
+                            Some(((packed >> 32) as i32, packed as i32))
                         }
-                        jdk::view::frame_set(self, r, px, py, px + w, py + h);
-                        changed = true;
+                        _ => None,
+                    };
+                    let (ww, wh) = self.window_size;
+                    let rescue_wrap = rescue
+                        .map(|(rw, rh)| rw > 0 && rh > 0 && !(rw == ww && rh == wh))
+                        .unwrap_or(false);
+                    if rescue_wrap {
+                        let (rw, rh) = rescue.unwrap();
+                        if l != px || t != py || w != rw || h != rh {
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] xy-translate h{r} ({l},{t},{w}x{h}) -> ({px},{py}) size={rw}x{rh}");
+                            }
+                            jdk::view::frame_set(self, r, px, py, px + rw, py + rh);
+                            changed = true;
+                        }
+                    } else {
+                        let full_screen = w == ww && h == wh;
+                        if w > 0 && h > 0 && !full_screen && (l != px || t != py) {
+                            if crate::dbg_flag("OVELO_POPDBG") {
+                                eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
+                            }
+                            jdk::view::frame_set(self, r, px, py, px + w, py + h);
+                            changed = true;
+                        }
                     }
                 }
             }

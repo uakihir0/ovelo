@@ -6067,6 +6067,30 @@ overridden and partially works, or the row layout binding handles
 multiple fields. Next probe: mtraceret on Message;.toString or the
 MessageAdapter getView, check whether toString override exists in dex
 (methscan MessageAdapter).
+
+## cont.897 — AlertDialog setupView NPE eliminated: getResourceId resource-terminal semantics fixed
+
+kp848 VIEWDBG evidence isolated the exact failure: the dialog content
+inflated with layout id 0 — `inflate_call args=[inflater, I32(0),
+Ref(contentFrame)]`. Root cause was an overcorrection in the cont.896
+fix: TypedArray.getResourceId returned the caller default whenever
+resolution terminated in a non-0x01 entry — but layout/drawable/xml
+resources ARE non-0x01 terminal entries (string file paths, type 0x03).
+The AlertController's `alertDialogLayout` resolution chased the theme
+reference correctly to abc_alert_dialog_material and then zeroed it,
+so selectContentView()=0 and nothing ever inflated into the dialog's
+content frame. Fixed: the rid survives whenever the resolution chain
+reached a real (non-attr) resource in the arsc; the default answers
+only for the bare-attr-to-inline-literal case (the colorForeground
+family the rule was written for). kp849 verification: the setupView
+null-receiver findViewById NPE count is 0 (was the dominant crash
+family — 49 cascading occurrences in kp847). The remaining
+post-attach ContentFrameLayout kids=0 is the attach-time snapshot
+artifact, not necessarily the steady state — the content inflates
+after the window attach. OPEN: visual verification of the dialog
+itself (the input script drives past it before capture) — capture
+timing or a script that parks on the dialog is needed.
+||||||| 6bb39eca
  MessageWrapper getter / Html.fromHtml / Spannable toString traces all cold — qz row title binding path still unresolved; the object@ value's type unknown. Recommend next: trace setText args on the row TextViews directly (FIELDDBG or a setText arg tracer).
 
 
@@ -6099,3 +6123,21 @@ dex getView receives correct item objects through a DIFFERENT path
 than the host backing. Next: trace ArrayAdapter add/addAll/population
 — the backing list content is corrupted.
  cont.887 followup: array_adapter_data scans adapter FIELD VALUES for the first list-like object — heuristic can bind the wrong field. If the scanned object's list_values yields view-hierarchy children, getItem returns view handles (explains h264 ListView). Fix direction: prefer the field actually written by ArrayAdapter constructors/add methods, or tag the backing at construction time instead of scanning.
+
+## cont.898 — CTL investigation entry: measure-chain primitives already exist
+
+Entry-screen CTL white-block investigation opened (queue item 1).
+Existing machinery found in view.rs: is_appbar_layout_class walks dex
+supers incl. R8-stripped names; measure_child already special-cases
+CollapsingToolbarLayout parents (match-parent children re-measured as
+wrap-content) and CoordinatorLayout scrolling-view behavior (content
+child offered the space below the AppBarLayout, with double-reduction
+guards). The white blocks are correctly-rasterized white vector icons
+rendering at wrong positions/sizes (cont.892) — the CTL expansion
+fraction never reaches the children layout. NEXT: treedbg frame dump
+of the entry screen CTL subtree — compare each child's frame against
+the expanded/collapsed expectation; find where the expansion fraction
+should enter the measure/layout path (AppBarLayout offset listener
+chain is dex-side; check whether the initial offset dispatch fires at
+all — if dex onOffsetChanged never runs with the initial state, CTL
+lays out in a half-state).
