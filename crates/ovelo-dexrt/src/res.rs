@@ -1357,12 +1357,10 @@ mod chain_probe {
                 }
             }
         }
-        {
-            let cid = 0x7f060207u32;
-            match res.entry_value(cid) {
-                Some(ev) => eprintln!("color {cid:#x}: dtype={:#x} data={:#x} name={:?}", ev.data_type, ev.data, res.entry_names.get(&cid)),
-                None => eprintln!("color {cid:#x}: NO ENTRY"),
-            }
+        let cid = 0x7f060207u32;
+        match res.entry_value(cid) {
+            Some(ev) => eprintln!("color {cid:#x}: dtype={:#x} data={:#x} name={:?}", ev.data_type, ev.data, res.entry_names.get(&cid)),
+            None => eprintln!("color {cid:#x}: NO ENTRY"),
         }
         // resolve the actual surface colors
         for cid in [0x7f06010eu32, 0x7f060113, 0x7f060114, 0x7f0602c8] {

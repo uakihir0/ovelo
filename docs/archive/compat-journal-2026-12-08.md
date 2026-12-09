@@ -19919,3 +19919,79 @@ stable miscount of platform ViewGroup children added through dex
 compose internals. Secondary fix already landed in this lane: popup
 re-measure now fires on requestLayout, not only when unframed (the
 full-screen first-measure defect).
+
+## cont.815 — SELECTION HANDLES RENDER: the two-pass structural deadlock fixed
+
+Root cause of the invisible popups was a structural contradiction
+between the two compositing passes: the inline materialize walk skips
+popup-tagged children ("the overlay pass composites them") while the
+overlay pass skipped in-tree popups ("they render in place") — each
+deferred to the other and wm.addView popups attached into the decor
+never drew at all. Fix: discriminate genuine WindowManager popups
+(P_WIN_OWNER — set only in the wm.addView arm) from content views that
+merely carry popup tags (the kp587 double-draw case) and composite
+them as overlays regardless of in-tree attachment. Plus: pump capture
+for bridge-materialized compose views fell through the 0x0 host-
+measured gate every frame — dex-frame fallback added. Evidence capture
+k9-sh8-cap.png: the end-of-"world" selection handle renders below the
+word at a plausible position; the second handle renders but
+mispositioned near the top-left corner — the residual defects are now
+(a) start-handle positioning (the first-pass full-screen measure race —
+the requestLayout re-measure fix landed in this lane may already
+mitigate; verify), (b) the in-field selection highlight still does not
+draw (separate draw-path leaf), (c) the xy-translate every-sweep churn
+(something rewrites the popup frame to origin continuously).
+
+## cont.816 — handle-drag leaf refined: popup content never positions INSIDE the full-screen window
+
+Decisive input trace (k9-sh9): the drag DOWN/MOVE series at (118,382)
+DOES hit the PopupLayout — hit-testing reaches popup windows correctly
+— but the hit never descends into the popup's compose content because
+the inner AndroidComposeView frames at (0,0,25,25): the content sits at
+the popup window's top-left origin while the touch lands at the handle
+position, so `skip ... outside 0,0,25,25` and the gesture machinery in
+the popup never sees the events. Model correction: the full-screen
+360x640 popup measure is NOT a defect — modern compose popups are
+full-screen windows with internally-positioned content (the addView
+x/y=(0,0) readings confirm: positioning is internal, not window-level).
+The real leaf is INSIDE the popup's dex layout pass: the content child
+must be placed at the computed anchor coordinates within the window
+(what compose's PopupLayout.onLayout does through the position
+provider) but stays at (0,0). In the one capture where a handle
+rendered correctly below the word, the internal placement evidently
+worked for that window — so the placement logic runs partially/racily,
+not never. Candidate causes: the position-provider computation depends
+on screen/window metrics the runtime answers incorrectly, or the
+layout pass runs before the anchor is known and nothing re-lays out.
+The selhandle gate now stands as a correct failing-first artifact:
+OCR-discriminated "helloxld" (pass) vs "hellox" (drag dead) — current
+behavior reads hellox with the input path verified end-to-end up to
+the popup surface.
+
+## cont.817 — popup positioning two-model synthesis (working theory for the placement unit)
+
+Reconciling the contradictory probe evidence: compose popup positioning
+comes in two shapes, and the runtime must not confuse them. (1) Wrap-
+sized window at x/y: the window manager positions the window itself;
+content fills it at its origin. (2) Full-screen window with internally
+positioned content: x/y stay (0,0) (both addView readings in k9-sh4
+were exactly that), and the popup's compose layout pass places the
+content child at the computed anchor INSIDE the window. K-9's
+selection handles present as shape (2): the hit-test trace shows the
+window measuring exactly 360x640 and the content child framing at
+(0,0,25,25) — correct internal size, never moved to the anchor.
+Consequences: (a) the P_POPUP_XY sweep translation must not apply to
+full-screen windows — for shape (2) moving the window away from origin
+actively BREAKS the internal model (plausibly why one handle rendered
+at a wrong offset position while the other sat in the corner);
+(b) the actual leaf for handle dragging is inside the dex compose
+layout pass of the popup: the content child placement at the computed
+anchor never happens (or happens once racily — one capture showed a
+correctly-placed handle). The placement is driven by the popup's own
+recomposition/layout — suspect areas: whether the popup owner's measure
+/layout passes are driven at all after the first rescue measure (the
+rescue is one-shot per invalid frame), or whether the position provider
+reads window/display metrics the runtime answers incorrectly. Heuristic
+planned: apply x/y translation only when the measured window is NOT
+full-screen; re-drive popup measure/layout when invalidated, not only
+when unframed.

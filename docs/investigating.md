@@ -3268,8 +3268,33 @@ title duplicate (CTL), AlertDialog NPE + async dismiss test, kp239/248,
 URI/perf, regression tests 440+, compat.md refresh — KeePassDX row may
 warrant an upgrade once the sweep lands.
 
+### cont.821 — group screen post-fix: structural rendering healthy (evidence committed)
+docs/evidence/keepassdx-group-postmeasure-kp783.png: "Passwords" title +
+Search/Sort menu TEXT in toolbar, Root group row with icon, green + FAB,
+lock FAB — the unlock chain now completes quickly and the group screen
+structure renders. The AOSP child-spec fix is confirmed broad-spectrum.
+Remaining visible defects here: FAB sits mid-left instead of bottom-end
+(positioning, not measure), small stray orange icon fragments at the
+left edge, white box at the toolbar's end corner, Root row top overlaps
+the toolbar area slightly. NEW small-defect family for the queue:
+positioning (FAB/margins) and icon rasterization fragments — distinct
+from the resolved measure family.
 
-### cont.821 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.822 — entry post-fix stable (kp783 entry evidence committed)
+Entry screen reproduces the kp781 fixed state exactly — stable, not a
+flake. compat.md KeePassDX row updated: measure-collapse family fix
+credited, remaining caveats revised (positioning artifacts replace the
+collapse items). Full window summary of this arc: (1) ripple mining
+removed (white boxes), (2) AOSP child-spec semantics restored — the
+project's largest single correctness fix this session, validated in
+both directions. NEXT WINDOW queue: title duplicate CTL pair (the
+TextView+View siblings at identical x/w in the toolbar — one is the CTL
+expanded title, one the collapsed — visibility/alpha sync is the leaf),
+AlertDialog NPE + async dismiss test, kp239/248 formal rerun, FAB
+positioning, icon fragment rasterization, regression tests 440+.
+
+
+### cont.823 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3284,7 +3309,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.822 — bottom-truncation pattern: content cut at window edge
+### cont.824 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3299,7 +3324,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-### cont.823 — unjumble download yields empty stream before gzip
+### cont.825 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3312,65 +3337,9 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-### cont.824 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
+### cont.826 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
 near-white) reproduces the exact ground-truth pastels. Fix committed in
 view.rs tint blend; framework widget styles seeded in res.rs.
-### cont.824 — material framework theme chain (FIXED)
-
-windowBackground never resolved for material-inheriting apps: the framework
-style seeds terminated the parent walk at appcompat's Platform.* styles, and
-the fallback chain preferred colorPrimaryDark (a status-bar color) — quicktiles
-rendered purple windows. Fixed by seeding the AOSP android-12.1.0_r1 verified
-chain: Theme.Material(.Light) extend Theme(.Light), define windowBackground as
-the ?attr/colorBackground hop and carry colorBackground/colorAccent/colorPrimary/
-colorPrimaryDark/textColorPrimary/textColorSecondary with exact AOSP values;
-framework style names registered so dot-inference links variants; direct-use
-variants (NoActionBar/DarkActionBar) seeded with explicit parents. quicktiles
-now renders correct material grey windows (DayNight light-mode faithful).
-
-### cont.825 — RadioButton drew as square checkbox (FIXED)
-
-Every radio group in every app rendered the square checkbox affordance
-(primftpd comparison leaf). Fixed: RadioButton-descendant compound views now
-draw the AOSP circular affordance — ring always, filled dot when checked.
-Layout nuance remaining: label/box arrangement inside compound rows can be
-vertically offset in some layouts (primftpd rows).
-
-### cont.826 — SwitchCompat invisible in settings rows (OPEN)
-
-quicktiles comparison: rows render icon+label but the trailing SwitchCompat is
-invisible. DexViewInfo carries compound_checked correctly and the guest text
-widget would draw a box affordance — the view itself almost certainly measures
-zero width/height: a text-less SwitchCompat measures from its track drawable's
-intrinsic size in real Android, which the dex-side measure path doesn't
-reproduce. Coordinate with measure-semantics work before fixing guest-side.
-
-### cont.827 — SplashActivity delayed navigation never fires (OPEN)
-
-com.simplemobiletools.thankyou stays on splash (centered icon) indefinitely;
-MainActivity theme resolves fine. Splash→Main is typically Handler.postDelayed
-or Timer based — scheduler territory. Cross-check other splash-blank apps
-before filing fixes. Also missing: Linkify.addLinks shell (needed for the
-main screen email link text).
-
-### cont.828 — comparison-at-scale infrastructure
-
-55 ground-truth compare sheets auto-generated from F-Droid phone screenshots
-(~/ovelo-work/compares/, fdref corpus now 219 files). Divergence ranking is a
-crude lead generator — both-mostly-blank pairs score falsely low (xournalviewer)
-and dark-vs-light theme mode dominates honest renders (wortmuehle). High-value
-leaves found so far: missing SwitchCompat toggles, radio-as-checkbox (fixed),
-timeclock compose-white (compose family), primftpd action-bar overlap.
-
-### cont.829 — icon-font placeholder text renders raw (OPEN)
-
-au.com.wallaceit.reddinator loads live Reddit data (real thumbnails + post
-titles — network+image chain works) but the chrome shows raw placeholder
-texts like "{refresh}" "{fa-caret-down}" overlapping the title. The app uses
-an icon font (FontAwesome-style) where glyphs are referenced through a
-typeface the runtime doesn't resolve/substitute, so the raw mnemonic text
-shows instead of icons. Likely affects all icon-font apps. Check
-Typeface.createFromAsset handling for app-bundled icon fonts.
