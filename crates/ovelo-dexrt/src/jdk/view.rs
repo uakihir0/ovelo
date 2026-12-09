@@ -588,6 +588,8 @@ const P_EDIT_SEL_START: u32 = u32::MAX - 616;
 const P_EDIT_SEL_END: u32 = u32::MAX - 617;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
+const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
+const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -7062,6 +7064,28 @@ pub(crate) fn call(
             Some(None)
         }
         "isChecked" if is_marked(vm, this) => Some(Some(V::I32(pint(vm, this, P_CHECKED)))),
+        "getButtonTintMode" if is_compound_view(vm, this) => {
+            let blend = compound_button_blend_mode(vm, this);
+            Some(Some(blend_mode_to_porter(vm, blend)))
+        }
+        "getButtonTintBlendMode" if is_compound_view(vm, this) => {
+            Some(Some(compound_button_blend_mode(vm, this)))
+        }
+        "setButtonTintMode" | "setButtonTintBlendMode" if is_compound_view(vm, this) => {
+            let input = args.get(1).copied().unwrap_or(V::Ref(0));
+            let blend = if name == "setButtonTintMode" {
+                porter_mode_to_blend(vm, input)
+            } else {
+                canonical_blend_mode(vm, input)
+            };
+            let old = compound_button_blend_mode(vm, this);
+            pseudo_set(vm, this, P_BUTTON_BLEND_MODE, blend);
+            pseudo_set(vm, this, P_HAS_BUTTON_BLEND_MODE, V::I32(1));
+            if !values_same_object_or_scalar(old, blend) {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "setChecked" if is_marked(vm, this) => {
             let checked = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             set_compound_checked(vm, this, checked);
@@ -20700,6 +20724,93 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn is_compound_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    is_compound_desc(vm, &desc)
+}
+
+fn enum_object_name(vm: &Vm, v: V) -> Option<String> {
+    match v {
+        V::Ref(h) if h != 0 => s(vm, h),
+        _ => None,
+    }
+}
+
+fn canonical_blend_mode(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    if lang::platform_enum_consts("Landroid/graphics/BlendMode;")
+        .is_some_and(|names| names.contains(&name.as_str()))
+    {
+        lang::enum_const(vm, "Landroid/graphics/BlendMode;", &name)
+    } else {
+        V::Ref(0)
+    }
+}
+
+fn porter_mode_to_blend(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    let blend_name = match name.as_str() {
+        // PorterDuff's legacy MULTIPLY is Skia modulate; ADD is plus.
+        "MULTIPLY" => "MODULATE",
+        "ADD" => "PLUS",
+        other => other,
+    };
+    if lang::platform_enum_consts("Landroid/graphics/BlendMode;")
+        .is_some_and(|names| names.contains(&blend_name))
+    {
+        lang::enum_const(vm, "Landroid/graphics/BlendMode;", blend_name)
+    } else {
+        V::Ref(0)
+    }
+}
+
+fn blend_mode_to_porter(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    let porter_name = match name.as_str() {
+        "CLEAR" | "SRC" | "DST" | "SRC_OVER" | "DST_OVER" | "SRC_IN" | "DST_IN"
+        | "SRC_OUT" | "DST_OUT" | "SRC_ATOP" | "DST_ATOP" | "XOR" | "DARKEN"
+        | "LIGHTEN" | "SCREEN" | "OVERLAY" => name.as_str(),
+        "MODULATE" => "MULTIPLY",
+        "PLUS" => "ADD",
+        _ => return V::Ref(0),
+    };
+    lang::enum_const(vm, "Landroid/graphics/PorterDuff$Mode;", porter_name)
+}
+
+fn parse_button_tint_mode_attr(vm: &mut Vm, h: u32) -> Option<V> {
+    let value = styled_int_attr(vm, h, "buttonTintMode", 0x0101_0470, true)?;
+    let name = match value {
+        3 => "SRC_OVER",
+        5 => "SRC_IN",
+        9 => "SRC_ATOP",
+        14 => "MODULATE",
+        15 => "SCREEN",
+        16 => "PLUS",
+        _ => return None,
+    };
+    Some(lang::enum_const(vm, "Landroid/graphics/BlendMode;", name))
+}
+
+fn compound_button_blend_mode(vm: &mut Vm, h: u32) -> V {
+    if let Some(v) = pseudo_get(vm, h, P_BUTTON_BLEND_MODE) {
+        return v;
+    }
+    parse_button_tint_mode_attr(vm, h).unwrap_or(V::Ref(0))
+}
+
+fn values_same_object_or_scalar(a: V, b: V) -> bool {
+    a == b
+}
+
 fn is_compound_desc(vm: &Vm, desc: &str) -> bool {
     desc.contains("CompoundButton")
         || desc.contains("CheckBox")
@@ -28000,6 +28111,114 @@ mod tests {
         assert!(
             invalid_seq(&vm, view) > seq,
             "changing a false resource-backed value to true must invalidate"
+        );
+    }
+
+    #[test]
+    fn compound_button_tint_mode_round_trips_legacy_and_blend_modes() {
+        let mut vm = test_vm();
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        let cls = "Landroid/widget/CompoundButton;";
+        let initial = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(initial, Ok(Some(Some(V::Ref(0))))),
+            "an untinted CompoundButton has a null tint mode"
+        );
+
+        let porter_src_in = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "SRC_IN");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintMode",
+            "(Landroid/graphics/PorterDuff$Mode;)V",
+            &[V::Ref(check), porter_src_in],
+        );
+        let mode = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(mode, Ok(Some(Some(v))) if v == porter_src_in),
+            "the legacy getter must return the canonical PorterDuff mode"
+        );
+        let blend_src_in = lang::enum_const(&mut vm, "Landroid/graphics/BlendMode;", "SRC_IN");
+        let blend = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintBlendMode",
+            "()Landroid/graphics/BlendMode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(blend, Ok(Some(Some(v))) if v == blend_src_in),
+            "the modern getter must expose the equivalent BlendMode"
+        );
+
+        let blend_plus = lang::enum_const(&mut vm, "Landroid/graphics/BlendMode;", "PLUS");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintBlendMode",
+            "(Landroid/graphics/BlendMode;)V",
+            &[V::Ref(check), blend_plus],
+        );
+        let porter_add = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "ADD");
+        let mode = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(mode, Ok(Some(Some(v))) if v == porter_add));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintMode",
+            "(Landroid/graphics/PorterDuff$Mode;)V",
+            &[V::Ref(check), V::Ref(0)],
+        );
+        let cleared = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(cleared, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
+    fn compound_button_tint_mode_reads_xml_enum_values() {
+        let mut vm = test_vm();
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        let key = jstr(&mut vm, "buttonTintMode");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(14))]),
+        );
+        pseudo_set(&mut vm, check, P_ATTRS, V::Ref(map));
+        let mode = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/CompoundButton;",
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        let expected = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "MULTIPLY");
+        assert!(
+            matches!(mode, Ok(Some(Some(v))) if v == expected),
+            "XML multiply must round-trip as PorterDuff.MULTIPLY even though BlendMode is MODULATE"
         );
     }
 
