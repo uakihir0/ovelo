@@ -6862,3 +6862,22 @@ from the dex type table.** getClass fidelity for non-dex types is a
 cross-cutting contract: anything doing reflection on host framework
 objects (kotlin reflection, Gson type adapters, androidx internals)
 depends on it.
+
+## cont.896 — post-getClass-fix pool sweep state
+
+Blank-pool re-probe after the getClass non-dex-type fix (all pushed):
+- "incorrect configuration" eliminated across all 11 pool apps.
+- Unlocked rendering: countforme 1282, ticktock 1012, nyan 305 (starfield).
+- demomusix: ClassCastException fixed via Parcelable$ClassLoaderCreator
+  hierarchy seeding — remaining blank is compose-depth (parallel lane).
+- passky: attachBaseContext NPE fixed via object-form
+  getResourcesForApplication package resolution — remaining blank is the
+  exception-free zero-callback boot stall.
+- onelist/e6bflightcomputer/StudyDesk/opensound/nicotind/paperphoneplus:
+  exception-free blanks — measure-collapse / zero-callback-stall syndromes,
+  no framework-semantics exceptions left in the trace. The in-lane
+  framework surface for these apps is exhausted; remaining work is the
+  scheduler/lifecycle stall and measure/composition depth.
+- Zombie-probe interference re-confirmed: a single leftover `ovelo run`
+  process zeros ALL window measurements including canaries — ps-scan for
+  leftover pids before trusting any zero.
