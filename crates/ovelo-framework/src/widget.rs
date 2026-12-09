@@ -867,7 +867,11 @@ impl Drawable for Button {
         // selectable-item ripple, invisible at rest. The gray face is
         // only the legacy text-button default.
         let face = self.tv.view.background.unwrap_or_else(|| {
-            if self.image_button || self.tv.view.image.is_some() {
+            // Icon buttons carry no label: a textless button (the
+            // overflow menu button, nav icons) is transparent at rest
+            // in every Android theme — the gray face is the legacy
+            // labeled-button default only.
+            if self.image_button || self.tv.view.image.is_some() || self.tv.text.is_empty() {
                 Color::from_srgb8(0, 0, 0, 0)
             } else {
                 self.bg

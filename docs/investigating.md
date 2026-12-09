@@ -5723,3 +5723,28 @@ unverified; (b) the slab is NOT the overflow button but a parallel-tree
 duplicate artifact (two ActionMenuViews exist — one offscreen at
 x360-720, one at x179-360); (c) the gray comes from a different paint
 than the Button face fallback.
+
+## cont.888 — white/gray slab chain RESOLVED (kp837 verified)
+
+Final leaf: the overflow menu button carries no label — the legacy
+gray face fallback fired for any button with no captured bg. Fix: the
+transparent fallback now covers textless buttons generally (icon
+buttons are labelless in every Android theme; labeled legacy buttons
+keep the gray face). kp837 evidence: toolbar right edge fully green
+(229,246,228), row chevrons clean, no slabs anywhere.
+docs/evidence/kp837-slabs-fixed.png.
+
+Note: extends_named failed to resolve OverflowMenuButton → ImageButton
+ancestry (btndbg kp836: image_button=false for it while
+AppCompatImageButton=true via contains) — the dex superclass walk for
+inner classes or external platform supers is suspect; the no-text rule
+sidestepped it, but the walk itself deserves a unit test (OPEN).
+
+Remaining known artifacts on the file-select screen (kp837):
+1. Top-left overlapping pale circular icons (~x10-45,y55-75) —
+   duplicated nav-icon rendering, parallel-tree artifact suspect.
+2. White status strip y0-32 — inset/statusbar paint missing.
+3. File-path text overflows into the checkbox column.
+4. Toolbar overflow icon (three dots) itself doesn't render — image
+   decode for the overflow vector likely missing (invisible at rest is
+   correct for the BG, but the icon should paint).
