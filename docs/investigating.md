@@ -9349,3 +9349,32 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
 >>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
 =======
 >>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
+
+## cont.976 — material3 semantics analysis: standard toolbar icon buttons should be TRANSPARENT, not surface-filled (2026-12-10)
+
+- CanvasOp evidence: ops record paint.argb at replay; slabs visible as
+  sharp squares = the shape's draw ops run with white-ish baked fill.
+- Material3 truth: colorSurface in the light theme IS near-white —
+  so a surface-filled shape rendering near-white is technically correct
+  resolution. THE REAL DEFECT IS UPSTREAM: standard toolbar icon buttons
+  (nav/overflow/FAB-adjacent) should use the STANDARD icon-button style
+  (transparent container, colorOnSurfaceVariant icon) — not a filled
+  container. The filled-square appearance means either:
+  (a) the wrong style resolves (filled tonal instead of standard) —
+      style resolution chain defect in the theme attrs; or
+  (b) correct style but the transparent container color resolves wrong
+      (transparent → opaque white) — the alpha-drop family.
+- DISCRIMINATING FACT already in evidence: the copy-icon buttons in the
+  Username/Password rows render CORRECTLY (transparent, white glyphs) —
+  same app, same material3 — so the defect is specific to the TOOLBAR's
+  buttons. Toolbar icon buttons use actionBarItemBackground / the
+  toolbar button style — the cont.957 actionBarItemBackground ripple
+  resolution gap! The ripple drawable fails to resolve → fallback fill
+  chain → opaque white. CHECK: resolve_ref_color for the toolbar button
+  style background — ripple with solid white fallback?
+- NEXT EXACT STEPS:
+  1. Probe: what background does Widget.Material3.Toolbar's button style
+     declare — resolve the chain in a unit probe (res.probe infra).
+  2. If ripple: the ripple's transparent/no-fill resolution must yield
+     transparent — trace where the white fallback enters.
+- Everything pushed through cont.976; 541+ tests green.
