@@ -3885,6 +3885,34 @@ vector_tint instrumentation shows kochi's nav icons resolve tint correctly: `?at
 
 `de.schildbach.wallet` rendered a blank lavender body. Log triage revealed a crash chain, fixed in order: (1) `Context.getFileStreamPath` unimplemented — WalletApplication.onCreate died before any init (implemented per AOSP: join onto files dir); (2) `Activity.setActionBar(Toolbar)` unresolved — the API-21 base-class overload had no host handling outside dialogs (implemented in context_call; unhandled invokes crash the calling onCreate). After both, onCreate progresses into `buildEnterAnimation` where it NPEs on a null LayerDrawable receiver — the enter-animation layer-list drawable resolves to null. Also noted in passing: `CopyOnWriteArrayList.addIfAbsent`, `Integer.toUnsignedLong`, `BluetoothManager.getAdapter` stub warnings. Next leaf: layer-list resource resolution for this app's drawables.
 
+## cont.842 — submenu initial state CORRECT; real defects are anchoring/breadcrumb/lock-FAB geometry
+
+kp797 group-state capture (docs/evidence/keepassdx-group-kp797.png) decisive:
+
+1. **The ExtendedFAB sub-buttons do NOT render on the group screen** —
+   the GONE containers correctly suppress them. treedbg vis=1 on the
+   ExtendedFABs themselves is their own-visibility (no XML attr), but
+   effective visibility through the GONE parent LinearLayouts works.
+   Kicker item (1) as literally written is a non-defect in the current
+   build: sub-buttons start hidden correctly.
+2. NEW confirmed defect — **AddNodeButtonView anchored TOP-LEFT**: the
+   green "+" FAB renders at ~(62,168)-(128,241) overlapping the entry
+   rows, treedbg frame (0,0,129,146). It should anchor bottom|end of
+   FrameLayout 2131296923. The TypedArray/anchorGravity extraction chain
+   was proven working earlier — so the failure is downstream: either the
+   host CoordinatorLayout anchor positioning doesn't run for this child,
+   or the anchor target resolution misses. Frame x=0/y=0 means NO anchor
+   offset was ever applied.
+3. Breadcrumb bar shows a small orange square artifact at ~(135,100) —
+   uncharacterized.
+4. Lock FAB still clipped at x<0 — margins decode was VERIFIED CORRECT
+   (0xc01→12dp, 0x1001→16dp decode properly; RADIX_MULTS table is right
+   after all — negative margins in the XML are genuine). The clipping is
+   therefore real layout behavior or a host FrameLayout/RelativeLayout
+   positioning gap, not a decode bug. Deprioritized: cosmetic.
+5. complex_to_float/typed_px decode chain exonerated by the 12/16dp test.
+||||||| 7a9d77d9
+
 ## cont.838 utility-method stubs fixed — toUnsignedLong/toUnsignedInt zero-extension, addIfAbsent equals-scan
 
 From bitcoin-wallet's stub warnings: implemented Integer/Long/Short/Byte.toUnsignedLong/toUnsignedInt (Java spec zero-extension — bitcoinj threads these through u32 protocol math; stubbed zeros corrupt length fields) and CopyOnWriteArrayList.addIfAbsent routed through the guest's own equals() per the Java contract (stubbed false made every caller treat additions as duplicates and silently drop state). The remaining bitcoin-wallet leaf is the enter-animation layer-list resolving to a null LayerDrawable receiver in buildEnterAnimation.
