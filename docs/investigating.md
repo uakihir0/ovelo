@@ -9676,3 +9676,35 @@ reference device may have been in dark mode, and the reference texts
 differ ("Offline & encrypted" vs "private") indicating a version gap.
 Downgraded from leaf to ambiguous evidence — verification requires
 either a dark-only control app or OVELO_NIGHTMODE=1 comparison probe.
+
+## cont.984 — SMOKING GUN: resolve_color_id defaults to opaque BLACK on any resolution failure (2026-12-10)
+
+- crates/ovelo-dexrt/src/jdk/android.rs:13223 resolve_color_id:
+  `let mut data = 0xFF00_0000` — EVERY failure path (missing entry,
+  missing theme attr, unknown drawable) yields opaque black. Plus
+  `.unwrap_or(0xFF00_0000)` on drawable_flat_color failure. The welcome
+  row BLACK slabs are consistent with fill resolution FAILING then
+  painting this default — not with alpha inversion.
+- Conversely the toolbar WHITE squares: check whether a parallel path
+  (fill mining or CSL default) defaults 0xFFFFFFFF or whether the
+  mined fill is genuinely white. Both families may simply be "wrong
+  opaque fallback on failure" with different fallback values.
+- Also verified: `_ => data = ev.data` passes 0x1c-0x1f color data raw
+  — for dt=0x1d (RGB8, alpha implicitly opaque) raw-reading drops the
+  implicit alpha: 0xffffff read as ARGB = TRANSPARENT white. RGB8
+  entries are misdecoded BOTH ways depending on consumer. MUST FIX:
+  normalize 0x1d/0x1f data to opaque alpha (OR 0xff000000) and expand
+  0x1e/0x1f nibble formats — AOSP ResourceTypes.cpp does exactly this.
+- NEXT EXACT STEPS:
+  1. In resolve_color_id match on ev.data_type: 0x1c => raw;
+     0x1d => 0xff00_0000 | (data & 0xffffff); 0x1e/0x1f => nibble
+     expansion per AOSP. Regression test with synthetic entries.
+  2. Change failure fallback from opaque black to TRANSPARENT
+     (0x00000000) or fully-absent — a failed color resolution must
+     paint NOTHING rather than black; audit visual impact via probe.
+  3. Grep for parallel resolution paths (CSL getColorForState,
+     theme_attr color resolution in view.rs) and apply the same
+     normalization — likely 2-4 sites.
+  4. Probe kpun1 again: black slabs should become light/transparent;
+     commit before/after evidence.
+- 544 tests green; pushed through cont.984.
