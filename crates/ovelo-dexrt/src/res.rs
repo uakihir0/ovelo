@@ -1593,6 +1593,12 @@ mod chain_probe {
             .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
             .collect();
         dexes.sort_by(|a, b| a.name.cmp(&b.name));
+        // Simulate the runtime ordering: launcher dex FIRST — KeePassDX's
+        // launcher activity is in a later dex, so try rotation with
+        // classes2.dex first (ordinal 0), classes.dex second (ordinal 1).
+        if dexes.len() >= 2 {
+            dexes.rotate_left(1);
+        }
         let mut vm_opt: Option<crate::Vm> = None;
         for e in dexes {
             let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };

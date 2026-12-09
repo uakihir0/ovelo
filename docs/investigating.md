@@ -9052,3 +9052,43 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
   If len is correct, the type index itself is out of range — canon
   producing garbage — trace type_index_of for the specific desc.
 - Everything pushed through cont.970; 541+ tests green.
+
+## cont.971 — ROOT CAUSE CRACKED: objects carry class_idx=GX_NONE (u64::MAX) — type_index_of misses at allocation, permanently (2026-12-10)
+
+- kpbwa decisive: typedesc-fail g=0xffffffffffffffff ord_in_range=false
+  dexes=3 — the failing class indexes are GX_NONE, the sentinel
+  alloc_host stores when `type_index_of(desc)` finds nothing. The cache
+  memoizes the failure per-GIdx so one log line represents the whole
+  failure family. Multi-dex merge is HEALTHY (3/3 dexes present).
+- TWO DISTINCT populations now separated:
+  (1) FRAMEWORK classes (RippleDrawable, InsetDrawable, Drawable — the
+      92-of-135 nomethod majority): framework types are never in any app
+      dex — GX_NONE is structurally guaranteed. These objects legitimately
+      have no dex methods — but they are also HOST shells where host
+      semantics should answer (e.g. Drawable.getColor) — the chain walk
+      dying silently is fine for them only because there is nothing to
+      find.
+  (2) DEX classes (MaterialShapeDrawable 13x, MaterialCardViewHelper$1
+      44x — the important minority): these ARE in the app dex — if their
+      objects are GX_NONE-typed, the allocation happened either with a
+      malformed descriptor (missing L...; form) or through a host-alloc
+      path before dexes finished merging. Since dex constructors provably
+      run for these shapes (they call setBackground), the objects START
+      as dex instances — meaning something RE-TYPES them or the specific
+      failing objects are host-created duplicates (inflation-time
+      materialization creating parallel shells — the cont.950 thread!).
+- THE FIX SHAPE (now clear):
+  A. alloc_host must never store GX_NONE silently for dex-defined
+     classes — resolve lazily or fix the descriptor at the call site;
+     log-once per desc when GX_NONE is stored (permanent instrumentation
+     — reveals every mis-typed allocation at source).
+  B. For framework-typed drawables, implement host-side getColor/fill
+     answers instead of dex invocation — mining must not depend on dex
+     methods for host objects.
+- NEXT EXACT STEPS:
+  1. Instrument alloc_host: when type_index_of misses, log the desc +
+     backtrace — one probe names every creation site of GX_NONE objects.
+  2. Confirm whether MaterialShapeDrawable objects at fillmine time are
+     Obj::Instance (dex, valid ci) or Obj::Host (shell, GX_NONE) — print
+     object variant in fillmine-try.
+- Everything pushed through cont.971; 541+ tests green.

@@ -2506,6 +2506,13 @@ impl Vm {
             return hit.clone().ok_or_else(|| err("dexrt.dex.idx"));
         }
         let out = self.dex_of(g).and_then(|d| d.type_descriptor(gl(g)).ok());
+        if out.is_none() && crate::dbg_flag("OVELO_OPSDBG") {
+            let di = gd(g);
+            let li = gl(g);
+            let ndx = self.dexes.len();
+            let indx = self.dexes.get(di).is_some();
+            eprintln!("[typedesc-fail] g={g:#x} ord={di} local={li:#x} dexes={ndx} ord_in_range={indx}");
+        }
         self.type_desc_cache.borrow_mut().insert(g, out.clone());
         out.ok_or_else(|| err("dexrt.dex.idx"))
     }
