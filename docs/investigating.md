@@ -5433,3 +5433,36 @@ NEXT WINDOW — PIVOT to the attr chain with evidence already in hand:
 - If the green resolves in capture but doesn't paint: the composite
   fill itself is missing for nobmp-drawable-backed views — check the
   composite painting arm for bg colors in ovelo-framework guest.rs.
+
+## cont.880 — RESOLUTION WORKS: the broken link is the composite paint or the frame
+
+kp827 bgdbg decisive output:
+- `h2482 AppBarLayout resolved bg_color=Some(-1706268)` — the light
+  green RESOLVES CORRECTLY in the capture chain.
+- `h1995 ToolbarSpecial resolved bg_color=Some(-2297381)` — also green.
+So color resolution is NOT the leaf. The green never reaches the
+screen because of one of:
+(a) the composite paint arm for bg colors never fires for these views
+    (guest.rs — check how info.bg_color is painted; possibly only when
+    the view has no children / only for certain widget kinds);
+(b) the AppBar/CTL frames are zero-height or misplaced in the capture
+    tree (the toolbar zone frames were odd — LinearLayout h16821044
+    frame=(0,6,360,58) overlapping everything);
+(c) the paint IS emitted but a later white paint covers it — but
+    census showed NO white fills, so (c) is unlikely; the white is
+    the unpainted window base — which means (a)/(b): nothing paints
+    the toolbar zone AT ALL.
+
+NEXT WINDOW FIRST ACTIONS:
+1. Read the composite bg painting in guest.rs (~line 2247 area and the
+   per-view paint loop — info.bg_color usage) — confirm exactly when
+   the fill is emitted. If the fill requires a P_BACKGROUND_DRAWABLE
+   object (not just the resolved int), that's the leaf: resolution
+   succeeds for capture-diagnostics but the paint arm keys off the
+   wrong condition.
+2. Verify the AppBar frame in treedbg — if frame sane and paint arm
+   correct, the leaf is z-order/paint-target.
+3. The drawdbg census showed `onDraw -> 0 ops` for the root
+   ConstraintLayout 360x350 — the recorded-canvas route produces no
+   ops — the composite (host-side) route is the ONLY paint path for
+   these views — focus there.
