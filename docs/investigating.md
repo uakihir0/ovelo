@@ -6170,3 +6170,14 @@ screen; compare the offered spec vs the parent's 360) — check whether
 Toolbar's dex measure logic gets wrong content-inset/padding values
 (getContentInsetStart etc. reading attrs that resolve at 2x or
 double-applied).
+
+
+## cont.888 — post-ArrayAdapter-fix verification sweep: all healthy
+
+Full sweep after the backing fix (colors): qz 393 (+real row titles),
+secretsanta 2330, caffeinate 722, tuxmath 50666, newpipe 530,
+pinyin 508, k9 724, quotes 750, gmdice 1158, sudoku 412,
+mindfulscale 435, meteroid 356 (first-run), unicodepad 199
+(CursorLoader leaf, unchanged). Zero regressions. Blank pool
+(daap/onelist/kfz/wagebit/nihilus/andstatus/mastodon/cofi/webtube)
+unchanged at ~100-115 — all compose/measure-collapse territory.
