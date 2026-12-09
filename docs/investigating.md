@@ -4740,3 +4740,48 @@ end-to-end earlier, so basic classic-view click dispatch works; the
 opencalc chain involves reactive observer updates (parallel
 coroutine/scheduler territory) — this capture is clean same-screen
 evidence for that leaf.
+
+## cont.864 — indicator XML structure: genuinely white solid in XML
+
+m3_tabs_rounded_line_indicator (0x7f080165):
+- layer-list, item inset left/right (data 513 = 2dp each), shape
+  RECTANGLE (Int 0 — not oval), `<solid color=@0106000b>` =
+  android framework color (0x0106000b — likely android.R.color.white
+  or a material framework ref), corners topLeft/Right 769 (≈3dp)/
+  bottom 1, size height=Reference(2131165548 dimen).
+- The white is GENUINE in the resource — the m3 spec ships a white
+  indicator meant to be TINTED at runtime. On device, TabLayout
+  applies tabIndicatorColor (default colorPrimary/colorOnSurface
+  depending on version). THE COLOR LEAF: tint application via
+  DrawableCompat.setTint / setTintList on the indicator — if ovelo's
+  tint application on a rasterized bitmap drawable does nothing (or
+  the dex tint chain never runs because TabLayout init partially
+  fails), the indicator stays raw white.
+- THE GEOMETRY LEAF (the bigger visual defect): even correctly
+  colored, the indicator should be a ~3dp tall line under the active
+  tab. The rasterized bitmap is full-bleed 96x96 because the raster
+  ignores size/inset intent (layer-list item insets data 513 = 2dp
+  horizontal insets; height dimen reference), AND the dex-side
+  indicator bounds math (sliding tab indicator positions) is driven
+  by TabLayout measure/layout — the positions land at toolbar corners
+  and bottom strips as full-size squished blits.
+- NOTE: corner slabs and bottom strips share the exact pixel stats
+  (8832/9216) — confirmed same drawable. The slabs at toolbar corners
+  are the SAME indicator instances drawn at completely wrong negative
+  offsets (dst(78,-72)) — consistent with TabLayout's child position
+  math feeding garbage coordinates when measurement collapses.
+
+NEXT concrete steps:
+1. The deepest root is the TabLayout measure/position math — already
+   partially fixed in the measure chain (getChildMeasureSpec) — but
+   the indicator bounds math is separate dex logic
+   (SlidingTabIndicator.updateIndicatorPosition /
+   setIndicatorPositionFromTabPosition). Disassemble to find which
+   framework calls it depends on (getLeft/getRight of tab views,
+   interpolation) and why positions collapse.
+2. Tint leaf: log setTint/setTintList calls on the indicator drawable
+   (P_IMAGE chain) — decide whether tint application is missing.
+3. Cheap partial fix candidate: honor the layer-list item insets and
+   shape size height in the raster so the bitmap is at least the
+   correct thin-line aspect — even at wrong positions the artifacts
+   become thin lines rather than slabs.

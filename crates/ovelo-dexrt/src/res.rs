@@ -1512,7 +1512,7 @@ mod chain_probe {
         for cid in [2130968872u32, 2131101002, 2131101003] {
             eprintln!("color {cid:#x} {:?} = {:?}", res.entry_name(cid), res.entry_value(cid));
         }
-        for id in [0x7f08007cu32] {
+        for id in [0x7f08007cu32, 0x7f080165] {
             eprintln!("=== {id:#x} {:?}", res.entry_name(id));
             if let Some(doc) = res.document(id) {
                 for el in doc.iter() {
