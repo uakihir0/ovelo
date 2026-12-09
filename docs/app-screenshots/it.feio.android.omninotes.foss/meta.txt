@@ -1,0 +1,5 @@
+package: it.feio.android.omninotes.foss
+captured: 2026-12-09
+hash: e6016af0
+colors: 441
+note: sweep harvest (12s boot capture)

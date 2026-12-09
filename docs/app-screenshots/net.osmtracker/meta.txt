@@ -1,0 +1,5 @@
+package: net.osmtracker
+captured: 2026-12-09
+hash: e6016af0
+colors: 4316
+note: sweep harvest (12s boot capture)

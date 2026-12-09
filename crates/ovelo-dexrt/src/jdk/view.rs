@@ -587,6 +587,9 @@ const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_EDIT_SEL_START: u32 = u32::MAX - 616;
 const P_EDIT_SEL_END: u32 = u32::MAX - 617;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
+const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
+const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
+const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -1339,6 +1342,13 @@ fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue, themes: &[u
         }
     }
     None
+}
+
+fn clip_to_outline_state(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_CLIP_TO_OUTLINE) {
+        return i32v(v) != 0;
+    }
+    xml_attr_bool(vm, h, "clipToOutline").unwrap_or(false)
 }
 
 fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
@@ -7054,6 +7064,28 @@ pub(crate) fn call(
             Some(None)
         }
         "isChecked" if is_marked(vm, this) => Some(Some(V::I32(pint(vm, this, P_CHECKED)))),
+        "getButtonTintMode" if is_compound_view(vm, this) => {
+            let blend = compound_button_blend_mode(vm, this);
+            Some(Some(blend_mode_to_porter(vm, blend)))
+        }
+        "getButtonTintBlendMode" if is_compound_view(vm, this) => {
+            Some(Some(compound_button_blend_mode(vm, this)))
+        }
+        "setButtonTintMode" | "setButtonTintBlendMode" if is_compound_view(vm, this) => {
+            let input = args.get(1).copied().unwrap_or(V::Ref(0));
+            let blend = if name == "setButtonTintMode" {
+                porter_mode_to_blend(vm, input)
+            } else {
+                canonical_blend_mode(vm, input)
+            };
+            let old = compound_button_blend_mode(vm, this);
+            pseudo_set(vm, this, P_BUTTON_BLEND_MODE, blend);
+            pseudo_set(vm, this, P_HAS_BUTTON_BLEND_MODE, V::I32(1));
+            if !values_same_object_or_scalar(old, blend) {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "setChecked" if is_marked(vm, this) => {
             let checked = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             set_compound_checked(vm, this, checked);
@@ -8061,6 +8093,11 @@ pub(crate) fn call(
         "getSystemUiVisibility" => Some(Some(V::I32(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
+        "getWindowSystemUiVisibility" => Some(Some(V::I32(window_system_ui_visibility(vm, this)))),
+        "setSystemUiVisibility" => {
+            pseudo_set(vm, this, P_SYSUI_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
         // Null keylistener on non-editable text is correct AOSP; editable
         // fields carry a host listener only once input is modeled there.
         "getKeyListener" => Some(Some(V::Ref(0))),
@@ -8321,6 +8358,16 @@ pub(crate) fn call(
         "getClipChildren" => {
             Some(Some(pseudo_get(vm, this, P_CLIP_CHILDREN).unwrap_or(V::I32(1))))
         }
+        "setClipToOutline" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
+            let old = clip_to_outline_state(vm, this);
+            pseudo_set(vm, this, P_CLIP_TO_OUTLINE, V::I32(enabled as i32));
+            if old != enabled {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
+        "getClipToOutline" => Some(Some(V::I32(clip_to_outline_state(vm, this) as i32))),
         "isShown"
         | "isFocusableOnScreen"
         | "hasFocusable"
@@ -10005,7 +10052,6 @@ pub(crate) fn call(
         | "setLayerType"
         | "setKeepScreenOn"
         | "setFitsSystemWindows"
-        | "setSystemUiVisibility"
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
@@ -10039,7 +10085,6 @@ pub(crate) fn call(
         | "setOnRefreshListener"
         | "setRefreshing"
         | "setLayoutManager"
-        | "setClipToOutline"
         | "setOutlineProvider"
         | "setAccessibilityDelegate"
         | "setAutofillHints"
@@ -16771,6 +16816,39 @@ fn view_id(vm: &Vm, h: u32) -> i32 {
 /// `onTouchEvent` first, then a registered `OnTouchListener`. Without
 /// this bridge, dex-materialized views (games: libGDX's input view)
 /// never see host input.
+fn collect_window_sysui_visibility(vm: &Vm, h: u32, ancestor_hidden: bool, depth: u32) -> i32 {
+    if h == 0 || depth > 128 {
+        return 0;
+    }
+    // View.performCollectViewAttributes only contributes while the view
+    // chain is VISIBLE. Invisible/gone ancestors suppress the whole
+    // subtree's requests from the window-wide aggregate.
+    let hidden = ancestor_hidden || pint(vm, h, P_VIS) != 0;
+    let mut bits = if hidden { 0 } else { pint(vm, h, P_SYSUI_VIS) };
+    for child in children(vm, h) {
+        if let V::Ref(ch) = child {
+            bits |= collect_window_sysui_visibility(vm, ch, hidden, depth + 1);
+        }
+    }
+    bits
+}
+
+fn window_system_ui_visibility(vm: &Vm, h: u32) -> i32 {
+    // AttachInfo exists only while the view is attached; AOSP returns 0
+    // for detached views even when they carry a local request.
+    if h == 0 || pint(vm, h, P_ATTACHED) != 1 {
+        return 0;
+    }
+    let mut root = h;
+    for _ in 0..64 {
+        match pseudo_get(vm, root, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => root = p,
+            _ => break,
+        }
+    }
+    collect_window_sysui_visibility(vm, root, false, 0)
+}
+
 fn view_or_descendant(vm: &Vm, ancestor: u32, mut view: u32) -> bool {
     for _ in 0..32 {
         if view == 0 {
@@ -20681,6 +20759,93 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
         }
     }
     None
+}
+
+fn is_compound_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    is_compound_desc(vm, &desc)
+}
+
+fn enum_object_name(vm: &Vm, v: V) -> Option<String> {
+    match v {
+        V::Ref(h) if h != 0 => s(vm, h),
+        _ => None,
+    }
+}
+
+fn canonical_blend_mode(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    if lang::platform_enum_consts("Landroid/graphics/BlendMode;")
+        .is_some_and(|names| names.contains(&name.as_str()))
+    {
+        lang::enum_const(vm, "Landroid/graphics/BlendMode;", &name)
+    } else {
+        V::Ref(0)
+    }
+}
+
+fn porter_mode_to_blend(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    let blend_name = match name.as_str() {
+        // PorterDuff's legacy MULTIPLY is Skia modulate; ADD is plus.
+        "MULTIPLY" => "MODULATE",
+        "ADD" => "PLUS",
+        other => other,
+    };
+    if lang::platform_enum_consts("Landroid/graphics/BlendMode;")
+        .is_some_and(|names| names.contains(&blend_name))
+    {
+        lang::enum_const(vm, "Landroid/graphics/BlendMode;", blend_name)
+    } else {
+        V::Ref(0)
+    }
+}
+
+fn blend_mode_to_porter(vm: &mut Vm, v: V) -> V {
+    let Some(name) = enum_object_name(vm, v) else {
+        return V::Ref(0);
+    };
+    let porter_name = match name.as_str() {
+        "CLEAR" | "SRC" | "DST" | "SRC_OVER" | "DST_OVER" | "SRC_IN" | "DST_IN"
+        | "SRC_OUT" | "DST_OUT" | "SRC_ATOP" | "DST_ATOP" | "XOR" | "DARKEN"
+        | "LIGHTEN" | "SCREEN" | "OVERLAY" => name.as_str(),
+        "MODULATE" => "MULTIPLY",
+        "PLUS" => "ADD",
+        _ => return V::Ref(0),
+    };
+    lang::enum_const(vm, "Landroid/graphics/PorterDuff$Mode;", porter_name)
+}
+
+fn parse_button_tint_mode_attr(vm: &mut Vm, h: u32) -> Option<V> {
+    let value = styled_int_attr(vm, h, "buttonTintMode", 0x0101_0470, true)?;
+    let name = match value {
+        3 => "SRC_OVER",
+        5 => "SRC_IN",
+        9 => "SRC_ATOP",
+        14 => "MODULATE",
+        15 => "SCREEN",
+        16 => "PLUS",
+        _ => return None,
+    };
+    Some(lang::enum_const(vm, "Landroid/graphics/BlendMode;", name))
+}
+
+fn compound_button_blend_mode(vm: &mut Vm, h: u32) -> V {
+    if let Some(v) = pseudo_get(vm, h, P_BUTTON_BLEND_MODE) {
+        return v;
+    }
+    parse_button_tint_mode_attr(vm, h).unwrap_or(V::Ref(0))
+}
+
+fn values_same_object_or_scalar(a: V, b: V) -> bool {
+    a == b
 }
 
 fn is_compound_desc(vm: &Vm, desc: &str) -> bool {
@@ -27942,6 +28107,270 @@ mod tests {
             editable_text.as_deref(),
             Some("abc!?"),
             "an already exposed editable must observe input-connection writes"
+        );
+    }
+
+    #[test]
+    fn clip_to_outline_round_trips_view_state() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(0))))));
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        let enabled = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(enabled, Ok(Some(Some(V::I32(1))))));
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(0)]);
+        let disabled = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(disabled, Ok(Some(Some(V::I32(0))))));
+    }
+
+    #[test]
+    fn clip_to_outline_resolves_false_bool_references() {
+        let mut vm = test_vm();
+        let (res, false_id, _true_id) = crate::res::ApkResources::test_bool_resource_fixture();
+        vm.apk_res = Some(Box::new(res));
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "clipToOutline");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(false_id as i32))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(
+            matches!(initial, Ok(Some(Some(V::I32(0))))),
+            "a false bool resource reference must not be read as truthy by id"
+        );
+        let seq = invalid_seq(&vm, view);
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        assert!(
+            invalid_seq(&vm, view) > seq,
+            "changing a false resource-backed value to true must invalidate"
+        );
+    }
+
+    #[test]
+    fn window_system_ui_visibility_unions_attached_visible_subtree() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+
+        let cls = "Landroid/view/View;";
+        let hide_nav = V::I32(0x2);
+        let fullscreen = V::I32(0x4);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(root), hide_nav],
+        );
+        let detached = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(detached, Ok(Some(Some(V::I32(0))))));
+        let local = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(local, Ok(Some(Some(V::I32(0x2))))));
+
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), fullscreen],
+        );
+        for view in [root, child] {
+            let got = crate::jdk::call(
+                &mut vm,
+                cls,
+                "getWindowSystemUiVisibility",
+                "()I",
+                &[V::Ref(view)],
+            );
+            assert!(
+                matches!(got, Ok(Some(Some(V::I32(0x6))))),
+                "every attached view in the window sees the union"
+            );
+        }
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0)],
+        );
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(
+            matches!(got, Ok(Some(Some(V::I32(0x2))))),
+            "clearing one view must recompute rather than stickily OR the old bits"
+        );
+    }
+
+    #[test]
+    fn window_system_ui_visibility_excludes_hidden_subtrees() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+
+        let cls = "Landroid/view/View;";
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0x2)],
+        );
+        pseudo_set(&mut vm, child, P_VIS, V::I32(8));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+
+        pseudo_set(&mut vm, child, P_VIS, V::I32(0));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x2))))));
+    }
+
+    #[test]
+    fn compound_button_tint_mode_round_trips_legacy_and_blend_modes() {
+        let mut vm = test_vm();
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        let cls = "Landroid/widget/CompoundButton;";
+        let initial = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(initial, Ok(Some(Some(V::Ref(0))))),
+            "an untinted CompoundButton has a null tint mode"
+        );
+
+        let porter_src_in = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "SRC_IN");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintMode",
+            "(Landroid/graphics/PorterDuff$Mode;)V",
+            &[V::Ref(check), porter_src_in],
+        );
+        let mode = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(mode, Ok(Some(Some(v))) if v == porter_src_in),
+            "the legacy getter must return the canonical PorterDuff mode"
+        );
+        let blend_src_in = lang::enum_const(&mut vm, "Landroid/graphics/BlendMode;", "SRC_IN");
+        let blend = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintBlendMode",
+            "()Landroid/graphics/BlendMode;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(blend, Ok(Some(Some(v))) if v == blend_src_in),
+            "the modern getter must expose the equivalent BlendMode"
+        );
+
+        let blend_plus = lang::enum_const(&mut vm, "Landroid/graphics/BlendMode;", "PLUS");
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintBlendMode",
+            "(Landroid/graphics/BlendMode;)V",
+            &[V::Ref(check), blend_plus],
+        );
+        let porter_add = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "ADD");
+        let mode = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(mode, Ok(Some(Some(v))) if v == porter_add));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonTintMode",
+            "(Landroid/graphics/PorterDuff$Mode;)V",
+            &[V::Ref(check), V::Ref(0)],
+        );
+        let cleared = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(cleared, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
+    fn compound_button_tint_mode_reads_xml_enum_values() {
+        let mut vm = test_vm();
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        let key = jstr(&mut vm, "buttonTintMode");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(14))]),
+        );
+        pseudo_set(&mut vm, check, P_ATTRS, V::Ref(map));
+        let mode = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/CompoundButton;",
+            "getButtonTintMode",
+            "()Landroid/graphics/PorterDuff$Mode;",
+            &[V::Ref(check)],
+        );
+        let expected = lang::enum_const(&mut vm, "Landroid/graphics/PorterDuff$Mode;", "MULTIPLY");
+        assert!(
+            matches!(mode, Ok(Some(Some(v))) if v == expected),
+            "XML multiply must round-trip as PorterDuff.MULTIPLY even though BlendMode is MODULATE"
         );
     }
 

@@ -297,7 +297,12 @@ pub fn install_split_set(
     let mut members_in = Vec::with_capacity(inputs.len());
     for (name, bytes) in inputs {
         let signers = crate::sig::verify_v2(bytes).or_else(|e| match e.cause() {
-            c if c == "sig.block.missing" || c == "sig.v2.absent" => crate::sig::verify_v1(bytes),
+            c if c == "sig.block.missing" || c == "sig.v2.absent" => {
+                crate::sig::verify_v3(bytes).or_else(|e3| match e3.cause() {
+                    c3 if c3 == "sig.v3.absent" => crate::sig::verify_v1(bytes),
+                    _ => Err(e3),
+                })
+            }
             _ => Err(e),
         })?;
         let mut hashes: Vec<&str> = signers.iter().map(|s| s.cert_sha256.as_str()).collect();

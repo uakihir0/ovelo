@@ -4137,6 +4137,19 @@ inner vector, or rasterize the wrapper itself into a white/blank bitmap?
 Check the `draw` dispatch for wrapper classes — a missing recursion would
 exactly produce content-independent white rects of bounds size.
 
+### cont.841 — blank-app triage: arduia.expense attachBaseContext resources NPE
+Confirmed-blank-at-25s apps triaged. com.arduia.expense boot trace:
+`null receiver calling Resources.getConfiguration arg=Ref(0) in La0/b/c/k.d(Context)Context`
+inside appcompat's attachBaseContext wrapping, then a second fatal
+`requireNonNull in MainActivity.onCreate`. Host getResources can not return
+null (context_resources mints on demand), so the null flows through a dex-side
+override or pre-attach field — appcompat context-wrapping chain leaf, logged
+for the context/compose-space owners. Also present: WorkManager
+`NoSuchMethodException: CheckAboutUpdateWorker.<init>(Context,WorkerParameters)`
+— WorkerFactory reflective constructor lookup missing the two-arg worker
+constructor. com.danilkinkin.buckwheat dies even earlier (10 log lines, no
+exception surfaced — silent early death, needs TraceThrow probe).
+
 ## cont.851 — slab is a PERFECT solid rect (0/2968 glyph pixels); static raster is correct
 
 1px scan of kp801: left slab is a solid white rectangle x22-74,y36-91
@@ -4252,3 +4265,22 @@ NEXT concrete steps:
    when bounds are zero — check the `r > l && b > t` fallback which
    draws at src size 0,0 — the negative -72 y origin suggests bounds
    weren't applied at all for these layers.
+||||||| 9250040b
+
+### cont.842 — strictcompare mid-range is substantially STATE, not layout
+Probed com.git.amarradi.leafpad (baseline mean 104) with scripted input.
+The ovelo render is the app's FIRST-RUN CHANGELOG screen ("Was hat sich
+verändert") rendered correctly — the truth screenshot shows the post-onboarding
+notes grid. The diff is a state artifact: probes never interact, so first-run
+screens (changelog/whats-new/consent) dominate the capture for many mid-range
+apps. Implications: (1) strictcompare means in the 80-250 band overstate layout
+error — interpretation must check for first-run-screen mismatches before
+counting them as fidelity defects; (2) text-based dismissal (clickview
+Continue/OK/Weiter/…) fails on icon-only close affordances (the X in leafpad is
+an unlabeled icon) and on German/French localized labels beyond the scripted
+set; (3) coordinate-tap fallback at the changelog close position did not
+activate it — consistent with the open hit-frame/composition leaves owned by
+parallel sessions. Harness-level dismissal is high-value once hit acceptance
+lands: a generic dismiss-first-run probe pass would re-baseline a large share
+of the mid-range. Also observed: leafpad FAB "Make a note" renders at top-left
+overlapping the toolbar instead of bottom-right — FAB placement leaf.
