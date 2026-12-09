@@ -5455,8 +5455,8 @@ impl Vm {
     }
 
     /// Record runtime gravity on a view for both dex readers and host sync.
-    pub fn set_view_gravity_state(&mut self, h: u32, gravity: i32) {
-        jdk::view::set_gravity_state(self, h, gravity);
+    pub fn set_view_gravity_state(&mut self, h: u32, gravity: i32) -> i32 {
+        jdk::view::set_gravity_state(self, h, gravity)
     }
 
     /// Record a runtime hint for a text view.
