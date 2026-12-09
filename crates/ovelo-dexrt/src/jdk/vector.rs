@@ -645,7 +645,6 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
                 ]
                 .into_iter()
-                .chain(vm.vector_compat_class())
                 .find_map(|c| match vm.instantiate(&c) {
                     Ok(v) => {
                         if crate::dbg_flag("OVELO_VECDBG") {
@@ -660,10 +659,26 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                         None
                     }
                 })
-                .unwrap_or_else(|| {
+                // R8-obfuscated apps have no exact-name compat class, and
+                // the structural scan can false-positive on a sibling
+                // drawable (countforme: scan hit Lj/s1 while the instanceof
+                // gate wanted Lr0/a — BOTH checks fail and appcompat kills
+                // the activity with "incorrect configuration"). A wrong
+                // compat type is strictly worse than the platform type:
+                // androidx's self-test explicitly accepts a drawable whose
+                // class name is android.graphics.drawable.VectorDrawable,
+                // which is exactly what a real API 21+ device returns here.
+                .or_else(|| {
                     if crate::dbg_flag("OVELO_VECDBG") {
-                        eprintln!("[vecdbg] res #{res_id:08x} FALLBACK bitmapdrawable");
+                        eprintln!("[vecdbg] res #{res_id:08x} platform VectorDrawable fallback");
                     }
+                    Some(host(
+                        vm,
+                        "Landroid/graphics/drawable/VectorDrawable;",
+                        HostState::Empty,
+                    ))
+                })
+                .unwrap_or_else(|| {
                     host(
                         vm,
                         "Landroid/graphics/drawable/BitmapDrawable;",
@@ -756,8 +771,11 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                     "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
                 ]
                 .into_iter()
-                .chain(vm.vector_compat_class())
                 .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
+                // Same R8 false-positive hazard as the rasterized path —
+                // a wrong scan hit fails androidx's instanceof AND the
+                // class-name fallback, while the platform type passes the
+                // name check by design.
                 .unwrap_or_else(|| {
                     host(
                         vm,
