@@ -6948,7 +6948,6 @@ correct Material UI. **Any negative boot measurement under ~40s is
 unreliable.** Remaining genuinely-sparse: onelist 104, opensound 105.
 Boot-time performance is now a first-class work item: 30-40s cold boots
 for appcompat apps vs near-instant on real devices.
-=======
 
 ## cont.921 — kp239 group re-run evidence + regression tests 533 (2026-12-10)
 
@@ -7084,7 +7083,6 @@ timedsilence 134, passwordgenerator 312, baumann.browser 241, haven 1404
 (onboarding with icon/typography). Canaries at exact baselines
 (gmdice 1158, qz 393, secretsanta 2330) — zero regressions from the
 getClass/hierarchy/resources/timestamp/launcher-cache chain.
-=======
 
 ## cont.926 — kp881 lpdbg probe armed (2026-12-10)
 
@@ -7380,7 +7378,6 @@ student-news feed with LIVE network data (real articles, weather chips,
 radio player card, bottom nav). Only zero-ish: com.tss.android. Budget
 experiment on onelist: OVELO_BUDGET x10 changes nothing (104 colors) —
 compose depth is semantic, not starvation (parallel lane confirmed).
-=======
 
 ## cont.933 — scrollview EXACTLY-360 confirmed in all passes; break is inside scrollview→LL child measure (2026-12-10)
 
@@ -7428,7 +7425,6 @@ into the host_supers OBJ bucket with no chain. Fixed with the real
 hierarchy (ObjectAnimator -> ValueAnimator -> Animator -> Cloneable).
 Same lump pattern as the SimpleAdapter leaf — worth auditing the whole
 table for other multi-class OBJ groups hiding real chains.
-=======
 
 ## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
 
@@ -7541,7 +7537,6 @@ is no longer the frontier; depth (fidelity, interaction, compose) is.
 Hierarchy-seeding fixes this window: animation chains (array covariance
 FAB leaf), java.lang number/reference/classloader chains, java.text
 format family, java.time core — all OBJ-lump excavations.
-=======
 
 ## cont.939 — NO_MEAS_MEMO falsified: memoization is not the ratchet (kpnm) (2026-12-10)
 
@@ -7763,7 +7758,6 @@ receivers during boot (METHDBG=addView) and check whether the pager
 receives page views at all; if yes the leaf is in host-side measure/
 draw integration of dex-attached grandchildren, if no the leaf is in
 FragmentManager op execution sequencing.
-=======
 
 ## cont.942 — measureText probe results: dex text measure bypasses host measureText entirely (kptm2) (2026-12-10)
 
@@ -8357,7 +8351,6 @@ seek/channel semantics) is the leaf; if identical, the read path
 misinterprets persisted state (properties/version parsing) — probe
 with LTDADB-focused field tracing. This is a precise bounded leaf with
 a clean repro: wipe -> boot1(good) -> boot2(broken).
-=======
 
 ## cont.948 — toolbar white slab identified: MaterialToolbar bg paints WHITE over green CTL (kpen decisive) (2026-12-10)
 
@@ -8492,7 +8485,6 @@ Note: 4 zero entries (wivewa, dialogmusicplayer, unifiednlp.trains,
 tnefextractor) are PROBE-COLLISION ARTIFACTS — a manual probe ran
 during the wave (wivewa verified rendering at 838 colors in the same
 window). True blank count is zero. Rich density steady at ~33%.
-=======
 
 ## cont.952 — transparent color resolves correctly as 0x00FFFFFF; the white is the shape fill or an alpha-force downstream (2026-12-10)
 
@@ -8562,7 +8554,6 @@ positional FileChannel fidelity (cont.940 found io layer clean —
 suspect now shifts to channel usage details or CRC/space-bitmap logic
 inside HSQLDB dex hitting a host-method gap). Also verify whether the
 cache load failure throws — TRACE_THROW filtered to org.hsqldb.persist.
-=======
 
 ## cont.954 — View.setBackgroundDrawable was never dispatched — now aliased to setBackground + regression test (2026-12-10)
 
@@ -8796,7 +8787,6 @@ Fix: null token until P_ATTACHED. Verified: vp-throws 21→0, crashes 0,
 rendering depth 134→881 colors with the onboarding vector illustration
 visibly rendering inside the ViewPager (fragment pipeline live).
 Regression-pin test updated to assert the AOSP contract.
-=======
 
 ## cont.963 — fillmine fires 91x but succeeds only 8x: dex invocation or CSL resolution failing for shapes (2026-12-10)
 
@@ -8826,7 +8816,6 @@ REMAINING qz defects (visual, from boot2 capture): left-edge white
 scribble overlap (badge column measure collapse, the cont.937
 dex-onMeasure-None leaf), floating traffic-sign icon, sparse rows —
 measure/layout fidelity is the frontier.
-=======
 
 ## cont.964 — fillmine failure pinpointed to find_method_on_chain_sig: getFillColor/getColor NOT FOUND on the chain (2026-12-10)
 
@@ -8991,7 +8980,6 @@ past the 11s census budget). Cold-boot-latency variance continues to
 inflate zero counts; true blanks remain near-zero. Newly observed:
 libchecker hits DEX_UNSUPPORTED exceptions in application onCreate /
 MainActivity dispatch (Shizuku-using app) yet partially renders.
-=======
 
 ## cont.969 — defloc-notype confirmed 280x: type_desc_of itself fails for instance class indexes at runtime (2026-12-10)
 
@@ -9092,7 +9080,6 @@ MainActivity dispatch (Shizuku-using app) yet partially renders.
      Obj::Instance (dex, valid ci) or Obj::Host (shell, GX_NONE) — print
      object variant in fillmine-try.
 - Everything pushed through cont.971; 541+ tests green.
-=======
 
 ## cont.949 HSQLDB user-registration leaf — static elimination notes
 Verified dead-ends (so future probes skip them): (1) String.hashCode is
@@ -9121,8 +9108,6 @@ would plumb into the same hollow terminal and add zero visual fidelity.
 The real leaf is TTF parsing/registration in the gfx FontSet layer —
 gfx pipeline territory. Apps bundling custom fonts render in the default
 typeface everywhere; a real visual divergence to fix in the gfx lane.
-<<<<<<< HEAD
->>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7
 
 ## cont.972 — MINING MECHANISM LARGELY EXONERATED: fills are genuinely transparent; the white is a COMPOSITING defect (2026-12-10)
 
@@ -9158,9 +9143,6 @@ typeface everywhere; a real visual divergence to fix in the gfx lane.
      separate minor mystery — deprioritized.
 - Everything pushed through cont.972; 541+ tests green; chain probe
   test permanent.
-||||||| 6fae4741
->>>>>>> 8e83a8f2aaef014f405bdc4789754098150209f7
-=======
 
 ## cont.951 mundraub blank — first-run dialog gate leaf (chain evidence)
 StartupActivity renders a progress splash, runs an AsyncTask that
@@ -9177,7 +9159,6 @@ rendering side, but BUTTON CLICK-THROUGH on dialogs is the unverified
 interactive half. Next probe: does an AlertDialog's positive button
 receive click events and fire its listener? Verify with any dialog-first
 app; the listener dispatch chain is view.rs click → P_DIALOG_POS_LISTENER.
-=======
 
 ## cont.952 census wave42 (24 random, 15s budget, git a345fd02) + visual fidelity notes
 n=24 rich=9(37.5%) mid=7 sparse=7 zero=1 — longer budget confirms wave41's
@@ -9210,6 +9191,7 @@ The pipeline is reusable: F-Droid package pages serve reference
 screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
 against window captures. This is the quantitative visual-diff evidence
 the user directive demands, without needing an emulator.
+<<<<<<< HEAD
 >>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
 
 ## cont.973 — image-scale path exonerated; the slabs are the BUTTON FACE color, not the icon (2026-12-10)
@@ -9235,3 +9217,30 @@ the user directive demands, without needing an emulator.
      tint chain should override. Check tint application order vs
      raster (tint applied at draw or bake time?).
 - Everything pushed through cont.973; 541+ tests green.
+||||||| 046eefb7
+>>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
+=======
+
+### cont.954 — materialteatimer duplication is RecyclerView host bridging (parallel lane)
+
+The title-duplication + image-triplication symptom (cont.952) maps to
+`org.ligi.materialteatimer` using `android.support.v7.widget.RecyclerView`:
+TeaAdapter extends `RecyclerView$Adapter`, getItemCount is a plain array
+length read of `TeaProvider.INSTANCE.getTeas()` — the dex side is trivially
+faithful, so row replication cannot originate there. The duplication must
+arise in the host-side RecyclerView bridging (row materialization/scrap).
+That is the measure/adapter-depth lane owned by parallel sessions —
+handing off with this evidence chain. TeaAdapter::onCreateViewHolder
+inflates `tea_card` via `LayoutInflater.from(parent.getContext())` —
+the standard contract, nothing exotic.
+
+### cont.955 — truth-compare reference harvesting
+
+`tools/truth_compare.py` plus `docs/app-screenshots/references/` now form
+the quantitative comparison pipeline demanded in the original quality
+directive. F-Droid reference URLs are inconsistent per package:
+locale is sometimes `en-us` and sometimes `en-US` (case differs!),
+numbering sometimes `1.png` sometimes `01.png`, and format sometimes
+`.jpg`. Harvesting must parse the package index page's `src=` attribute
+rather than constructing URLs.
+>>>>>>> 725d2d66c7a4d1cc7396b07e70f597e5ce203e97
