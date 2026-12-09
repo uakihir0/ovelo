@@ -9214,3 +9214,32 @@ locale is sometimes `en-us` and sometimes `en-US` (case differs!),
 numbering sometimes `1.png` sometimes `01.png`, and format sometimes
 `.jpg`. Harvesting must parse the package index page's `src=` attribute
 rather than constructing URLs.
+
+## cont.956 — mundraub exit chain FULLY RESOLVED to scheduler-ordering leaf (parallel lane handoff)
+
+Complete mechanism (all steps evidenced by dex disassembly + actdbg/methdbg
+probes):
+1. StartupActivity.onCreate starts an AsyncTask (loading) AND shows the
+   privacy askYesNo dialog (`dialogs` field incremented).
+2. onResume: `if-eqz loaded → return` — finish() fires only when the
+   `loaded` field is ALREADY true. In the runtime, finish fires at the
+   FIRST onResume (methdbg: StartupActivity.finish invoked from dex).
+3. On device this never happens: AsyncTask's completion (which sets
+   loaded=true) is delivered through the main-thread message queue —
+   the onCreate→onStart→onResume cascade is already queued ahead of it,
+   so loaded is always false at the first onResume regardless of how
+   fast loading completes.
+4. In the runtime the background-task drain ordering lets the task
+   complete before onResume — loaded==true → dex-correct finish() →
+   "root activity finishing" → exit. The dex logic is faithful; the
+   INPUT difference is main-queue ordering of AsyncTask completion vs
+   lifecycle cascade delivery.
+5. Even past that, openNextActivityIfPossible gates on `dialogs == 0`
+   — the privacy dialog must be answered (positive click → YesNoCallback
+   → onDialogClosed decrements dialogs → openNext). Dialog positive
+   wiring exists (P_DIALOG_POS_LISTENER) but end-to-end verification is
+   blocked behind the scheduler leaf.
+HANDOFF: scheduler/message-queue ordering — AsyncTask onPostExecute
+delivery must not overtake already-queued lifecycle callbacks. This is
+a catalog-wide timing-fidelity leaf affecting every AsyncTask-driven
+splash/first-run flow. Documented for the scheduler lane.
