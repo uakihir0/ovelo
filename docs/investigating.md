@@ -4574,3 +4574,54 @@ NEXT concrete steps:
    0xFFFFFFFF.
 3. Check whether the ripple draw path paints the ripple color as a
    solid content fill — the LayerDrawable topology draw ordering.
+
+## cont.862 — color resolution paths also exonerated
+
+- entry_color_depth returns ev.data raw for data_type 0x1c-0x1f —
+  alpha preserved correctly.
+- color_state_list_resting_color correct chain.
+- The entire static chain (resolution, raster, blend, blit, erase,
+  decode) is now verified correct. The white must enter at RUNTIME
+  through a dex-driven path the static chain doesn't cover —
+  most likely androidx/material dex code drawing with a paint whose
+  color state it computes at runtime, OR the layer topology draw.
+- dst(78,-72,24x96) negative coords fit the drawable-capture fit-into-
+  content-rect math — consistent with the white being the button's
+  background drawable captured into the overlay bitmap. The white
+  shape IS being drawn — but the input paint/solid should be
+  transparent. REMAINING UNVERIFIED LEAF: how the shape placeholder
+  gets its color at runtime — the placeholder is an empty host object;
+  when the ripple's layer topology was recorded the items were EMPTY
+  placeholders with only ids — no color. If anything later mines/
+  assigns a color — drawable_flat_color extraction at INFLATION time —
+  wait — extraction assigns the color to the VIEW background pseudo —
+  that's the alpha-correct extraction path. Hmm — but the ripple flat
+  color mining was REMOVED (returns None) — so no P_DRAW_COLOR white
+  — consistent with treedbg bgd=- on the buttons. So the white shape
+  draw does NOT come through the extraction OR the placeholder color —
+  it comes through the LAYER SCAN adoption inside bitmap_pixels after
+  all — except bmpscan logging showed nothing. UNLESS the scan adopts
+  the bitmap THROUGH a path that doesn't trip the solid-monochrome
+  logger because the bitmap isn't yet monochrome at scan time — no —
+  the logger tested the found bitmap directly.
+- DEEPEST REMAINING THEORY: the white bitmap IS a correct raster of
+  the white oval shape — rasterized by vector.rs render_layer_list/
+  shape path when the ripple or its content is passed through
+  drawable_bitmap — hmm — but ripples aren't rasterized — EXCEPT —
+  WAIT — what if the shape XML inside the ripple content item is
+  itself a standalone resource id (shapes can be inline OR referenced)
+  — the probe showed INLINE shape (depth 2 inside the item). Inline
+  shapes have no resource id — they rasterize only when their parent
+  renders. Hmm — hmm — the transparent solid though — the raster
+  would be transparent — NOT WHITE. CONTRADICTION — unless the raster
+  uses the STROKE color for fill or the stroke reference resolution
+  2130968872 — resolve that next.
+
+NEXT concrete steps:
+1. Resolve stroke color ref 2130968872 (probe extension — cheap).
+2. If the stroke is opaque white and the raster fills with stroke —
+   that's the leaf: check the shape raster in vector.rs — it only
+   handles solid, ignores stroke — so stroke theory needs the fill
+   to come from stroke — unlikely — but verify the ref anyway.
+3. Instrument the actual runtime draw of the button background with
+   DRAWDBG — one probe showing what color/what drawable paints.
