@@ -5011,3 +5011,45 @@ NEXT concrete steps (highest value first):
 2. If confirmed: implement MaterialShapeDrawable color resolution
    (fillColor tint from the shape's theme/style) or at minimum make
    the placeholder transparent.
+
+## cont.870 — JDBC + AQS: HSQLDB reaches live query engine, blocking semantics are the next leaf
+
+Chain of fixes landed for qz's embedded HSQLDB (evidence chain from
+cont.869):
+
+1. **DriverManager implemented**: driver registry + `getConnection`
+   delegation to registered dex drivers, PLUS JDBC4 ServiceLoader-style
+   auto-loading from the APK's `META-INF/services/java.sql.Driver`
+   (the file ships in qz's APK and names `org.hsqldb.jdbc.JDBCDriver`).
+   Verified: service-loading fires, driver registers, getConnection
+   delegates with the right URL.
+2. **AQS minimal state machine**: `java.util.concurrent.locks.AbstractQueuedSynchronizer`
+   was entirely absent — every dex subclass invocation of the inherited
+   state methods died unresolved. Implemented getState/setState/
+   compareAndSetState exactly, plus acquire/release families dispatching
+   the dex try-template overrides. KNOWN DEGRADATION: acquire is
+   single-pass — under cooperative threading a host-side spin would
+   starve the releasing thread, so after one failed try we proceed
+   rather than block (same philosophy as the existing no-op Lock shim).
+   Correct blocking semantics need the waiter-queue machinery and are
+   the documented next leaf.
+3. Result: HSQLDB now boots deep into `DataFileCache.getFromFile` —
+   the engine genuinely reads the 96MB `.data` file. FrameworkLogger's
+   log4j probes are benign optional-dependency noise.
+
+Remaining leaves (documented, unfixed):
+- `HsqlException.<clinit>` dies with `StringIndexOutOfBounds begin 6,
+  end 4, length 4` inside Error.error message formatting — the
+  sql-state-messages.properties lookup yields wrong content (resource
+  loading or properties-parsing fidelity), and the error-formatter
+  crash then poisons the whole exception class ("class initialization
+  previously failed" cascades).
+- Boot does not complete within 60s — either grinding the 96MB scan
+  through the interpreter or stuck on the degraded acquire semantics.
+- Row materialization swallows dex getView exceptions into the host
+  fallback — correct robustness, but it makes such chains invisible
+  without TRACE_THROW.
+
+The JDBC/AQS layer is independently valuable beyond qz: any app
+embedding a pure-java JDBC driver (and every j.u.c synchronizer user)
+now resolves further than before.
