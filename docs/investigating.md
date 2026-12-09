@@ -3633,3 +3633,31 @@ preferences, which depends on the app's own settings-defaults logic.
 Deferred as app-specific runtime-theme-selection leaf; the resolution
 machinery itself (xml tint attr-hop → theme → v31 chain → framework
 dynamic color) is verified working end-to-end.
+
+## cont.833 (2025-12-08 20:15) — toolbar-white: static chain PROVEN correct, runtime still white; harness+disk hardening
+
+- kp789 verdict: entry MaterialToolbar STILL bg=16777215 (white) in treedbg despite the app-namespace
+  background fix; parent AppBarLayout/CTL are green-ish (-1706268). bgwrite tracer silent (zero hits) —
+  no dex setBackground* overwrite — so the extraction input itself must still resolve white, OR the
+  extraction never reaches the fallback for this view, OR the kp789 binary was stale (unverifiable —
+  binary since relinked; the staleness trap burned this exact verification once before).
+- STATIC PROOF the chain is correct in isolation: `entry_toolbar_extraction_probe` —
+  `attr_id_named("background")` = 0x7f040050, `style_item(0x7f12038c, 0x7f040050)` = dtype 0x2 →
+  data 0x7f040120 (colorPrimary) — exactly the intended resolution. `0x7f0c001d` = activity_entry,
+  and its MaterialToolbar DOES carry `style=@0x7f12038c` — the theory targets the right view.
+  CONCLUSION: either runtime extraction diverges from the static path somewhere (theme binding at
+  extraction time? arg ordering? P_BGCOLOR short-circuit?) or binary staleness — BGDBG evidence
+  needed; probe kp791 in flight with once-per-handle logging.
+- Extraction re-runs 300+× per view (same handles re-logged hundreds of times pre-gate) — repeated
+  extraction at whatever calls it is a REAL PERF SMELL worth its own investigation (measure-marathon
+  interaction?); parked with evidence.
+- Harness hardening landed: clickview auto-retry on miss (re-arm +700ms, cap 60) — fixed-time scripts
+  no longer die on slow boots; consumed-needle skip — once a needle hits, later retry lines for it
+  fast-fail instead of burning 42s each (20+ stale unlock lines ≈ 14min dead time eliminated).
+- DISK CRISIS mid-window: BGDBG full-volume logging wrote ~50MB/min — /tmp volume hit 100% (760Mi
+  free). Freed old logs; bgdbg main line now once-per-handle, chain lines (themed_widget_style,
+  style_attr_color) once per unique-args tuple. NOTE: OVELO_BGDBG supports class-substring filtering
+  (value other than "1" is a desc.contains needle) but chain loggers ignore the filter.
+- FAB: coordinator_lp_ctor_probe shows onLayoutChild per child: behavior?.onLayoutChild ?: default
+  onLayoutChild — the anchor resolution lives in the default path; runtime field values needed
+  (TRACE_FIELD=anchor queued for a future probe).

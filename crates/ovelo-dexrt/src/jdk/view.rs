@@ -1385,7 +1385,11 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
         }
     }
     if crate::dbg_flag("OVELO_BGDBG") {
-        eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={theme:#x} -> style={out:?}");
+        static TWS_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32, u32)>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+        if TWS_LOGGED.lock().unwrap().insert((attr, theme, out.unwrap_or(0))) {
+            eprintln!("[bgdbg] themed_widget_style desc={desc} attr={attr:#x} theme={theme:#x} -> style={out:?}");
+        }
     }
     out
 }
@@ -1394,7 +1398,11 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
     if crate::dbg_flag("OVELO_BGDBG") {
-        eprintln!("[bgdbg] style_attr_color style={style:#x} attr={attr_id:#x} dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+        static SAC_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32)>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+        if SAC_LOGGED.lock().unwrap().insert((style, attr_id)) {
+            eprintln!("[bgdbg] style_attr_color style={style:#x} attr={attr_id:#x} dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+        }
     }
     match ev.data_type {
         0x01 => overlay_aware_style_color(vm, style, ev.data)
