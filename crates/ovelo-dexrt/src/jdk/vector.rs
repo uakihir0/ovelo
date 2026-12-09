@@ -540,6 +540,21 @@ pub(crate) fn xml_intrinsic_size(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32)
         return None;
     }
     let els = rv.res.document(res_id)?;
+    // A bare <vector> declares its intrinsic physical size in
+    // android:width/height (viewport units when absent) — never the
+    // raster extent: render_vector supersizes the pixel grid for
+    // crispness, and feeding that back as the intrinsic size measured
+    // every wrap-content icon button at 2-4x width (kp854: toolbar nav
+    // and overflow buttons stuck at 96px wide in the 360px window).
+    if let Some(root) = els.iter().find(|e| e.depth == 0 && e.name == "vector") {
+        let vw = f32_attr(rv, root, "viewportWidth").unwrap_or(24.0);
+        let vh = f32_attr(rv, root, "viewportHeight").unwrap_or(24.0);
+        let w = xml_dimen_attr(rv, root, "width").unwrap_or(vw);
+        let h = xml_dimen_attr(rv, root, "height").unwrap_or(vh);
+        if w > 0.0 && h > 0.0 {
+            return Some((w.round().max(1.0) as u32, h.round().max(1.0) as u32));
+        }
+    }
     let mut out: Option<(u32, u32)> = None;
     for (i, item) in els.iter().enumerate() {
         if item.depth != 1 || item.name != "item" {
