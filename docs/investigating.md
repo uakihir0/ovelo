@@ -3814,3 +3814,19 @@ unhooked inflater variant).
 ## cont.835 kochi bottom-nav icon chain — dex setIcon forwarding implemented; remainder is white-on-white tint leaf
 
 Chain verified end-to-end with OVELO_TRACE_MENU: menu_inflate fires, items carry `android:icon` references, dex `setIcon` now forwards into MenuItemImpl.mIconDrawable (previously only the pseudo mirror was set, invisible to dex getIcon). `[menu_icon]` traces confirm `setIcon=Ok` with real drawable objects. Icons STILL invisible — root cause identified in the drawable itself: stock Material icons (ic_schedule etc.) are `fillColor=@android:color/white` (0x0106000b) by design and depend on the vector root `android:tint=?attr/colorControlNormal` (t0x2 theme-attr hop) for visibility — exactly the SRC_IN recolor case the vector tint post-pass implements. Whether tint resolution yields a non-white color in the bottom-nav theme context is the remaining verification; suspect the resolution falls back unresolved/white, or the host drawable produced by vector::drawable_for_res_pkg does not run the render_vector tint path for this invocation route (pkg-context overload). Next probe: trace the resolved tint color for 0x7f0700a5 inside a live boot.
+
+## cont.840 — sub-FAB visibility mechanism located (AddNodeButtonView$ViewMenuAnimation)
+
+- addnode_hide_probe disassembly: `ViewMenuAnimation.startAnimation` invokes setVisibility,
+  setTranslationX/Y, setAlpha, setScaleX, then `ViewCompat.animate`; `onAnimationEnd` calls
+  setVisibility (the collapse-hide path). The menu open/close is a property-animation system.
+  THE LEAF QUESTION for next window: what establishes the INITIAL hidden state of the sub-buttons —
+  (a) XML visibility attrs on the inflated sub-buttons (check the menu item layout), (b) constructor/
+  init-time setVisibility(GONE)/setAlpha(0), or (c) the collapse animation's end-state applied at
+  startup. If (a): host inflation visibility extraction bug. If (b): the init writes not landing —
+  check View.setVisibility/alpha arm coverage for these objects (they ARE vis=1 in treedbg). If (c):
+  the animator end-values never apply because animators never tick — SHARED LEAF with the frozen
+  ripple family — the animation-clock investigation becomes doubly important.
+- Disassemble next: AddNodeButtonView.<init>/setupViews/addButtons and the menu-item layout XML.
+- The entry screen copy-button rows: treedbg shows their small dark-green -291840 views at
+  (315,9)-(351,45) and (292,32)-(328,68) parent-relative — plausibly correct.
