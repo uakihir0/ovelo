@@ -5,6 +5,8 @@ use super::*;
 use crate::value::{HostState, Obj, V};
 
 const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
+/// AQS synchronization state cell (AbstractQueuedSynchronizer.state).
+const P_AQS_STATE: u32 = u32::MAX - 1205;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
@@ -1891,6 +1893,73 @@ pub(crate) fn call(
                         Some(Some(args[0]))
                     }
                 }
+                // AbstractQueuedSynchronizer — the state machine underneath
+                // every j.u.c synchronizer. Embedded pure-java libraries
+                // (HSQLDB's CountUpDownLatch$Sync) subclass it in dex and
+                // override the try-template methods; the host supplies the
+                // state cell and the acquire/release drivers. Synchronization
+                // fidelity note: acquire loops are bounded single-pass —
+                // under this VM's cooperative threading a host-side spin
+                // would starve the very threads that could release the
+                // condition, so after the first failed try we proceed
+                // degraded (same philosophy as the no-op Lock shim above)
+                // rather than deadlock the boot path.
+                "getState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    Some(Some(pseudo_get(vm, h, P_AQS_STATE).unwrap_or(V::I32(0))))
+                }
+                "setState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let v = args.get(1).copied().map(i32v).unwrap_or(0);
+                    pseudo_set(vm, h, P_AQS_STATE, V::I32(v));
+                    Some(None)
+                }
+                "compareAndSetState" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let expect = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let update = args.get(2).copied().map(i32v).unwrap_or(0);
+                    let cur = pseudo_get(vm, h, P_AQS_STATE).map(i32v).unwrap_or(0);
+                    if cur == expect {
+                        pseudo_set(vm, h, P_AQS_STATE, V::I32(update));
+                        Some(Some(V::I32(1)))
+                    } else {
+                        Some(Some(V::I32(0)))
+                    }
+                }
+                "acquire" | "acquireInterruptibly" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    let _ = vm.call_virtual_rt(h, "tryAcquire", &[arg]);
+                    Some(None)
+                }
+                "tryAcquireNanos" => Some(Some(V::I32(1))),
+                "release" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryRelease", &[arg]) {
+                        Ok(Some(v)) => Some(Some(v)),
+                        _ => Some(Some(V::I32(1))),
+                    }
+                }
+                "acquireShared" | "acquireSharedInterruptibly" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    let _ = vm.call_virtual_rt(h, "tryAcquireShared", &[arg]);
+                    Some(None)
+                }
+                "tryAcquireSharedNanos" => Some(Some(V::I32(1))),
+                "releaseShared" => {
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryReleaseShared", &[arg]) {
+                        Ok(Some(v)) => Some(Some(v)),
+                        _ => Some(Some(V::I32(1))),
+                    }
+                }
+                "hasQueuedThreads" | "hasQueuedPredecessors" | "isHeldExclusively" => {
+                    Some(Some(V::I32(0)))
+                }
+                "getQueueLength" | "getWaitQueueLength" => Some(Some(V::I32(0))),
                 "lock"
                 | "unlock"
                 | "tryLock"
