@@ -10422,3 +10422,17 @@ human review remains the discriminator.
   dex ConstraintLayout$LayoutParams objects. That single fix likely
   transforms both screens.
 - 551 tests green; everything pushed through cont.1002.
+
+## cont.1003 — typed_array machinery audited correct statically; LP materialization needs a runtime probe next (2026-12-10)
+
+- typed_array population audited: styleable array + AttributeSet +
+  theme/defStyleAttr/defStyleRes all captured correctly. Static audit
+  innocent — the LP gap must be observed at runtime.
+- NEXT WINDOW FIRST ACTION: instrument one probe that logs, for a
+  ConstraintLayout child at inflation, whether the dex LP constructor's
+  TypedArray reads resolve the anchor attrs (layout_constraintStart_
+  toStartOf etc.) — i.e. whether attr_name() resolves the custom
+  0x7f01xxxx attr ids and whether cur_attr_raw finds them in the set.
+  The chain has exactly 3 links: attr_id→name, name→xml value, value
+  →LP field. Log all three for one row inflation.
+- Suite 551 green; all pushed through cont.1003.
