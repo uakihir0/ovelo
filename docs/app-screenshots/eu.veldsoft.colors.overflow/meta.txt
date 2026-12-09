@@ -1,0 +1,5 @@
+package: eu.veldsoft.colors.overflow
+captured: 2026-12-09
+hash: 568043fb
+colors: 64920
+note: rest-sweep harvest (12s boot capture)

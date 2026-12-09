@@ -1,0 +1,5 @@
+package: com.wordtracer.app
+captured: 2026-12-09
+hash: 568043fb
+colors: 686
+note: rest-sweep harvest (12s boot capture)

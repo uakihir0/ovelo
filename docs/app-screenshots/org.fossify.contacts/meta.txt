@@ -1,0 +1,5 @@
+package: org.fossify.contacts
+captured: 2026-12-09
+hash: 568043fb
+colors: 991
+note: rest-sweep harvest (12s boot capture)

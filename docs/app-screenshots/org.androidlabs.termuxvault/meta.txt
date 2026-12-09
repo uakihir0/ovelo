@@ -1,0 +1,5 @@
+package: org.androidlabs.termuxvault
+captured: 2026-12-09
+hash: dc2645b4
+colors: 799
+note: batch15 harvest (12s boot capture)

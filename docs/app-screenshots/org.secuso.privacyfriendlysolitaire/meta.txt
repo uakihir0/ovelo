@@ -1,0 +1,5 @@
+package: org.secuso.privacyfriendlysolitaire
+captured: 2026-12-09
+hash: 568043fb
+colors: 401
+note: rest-sweep harvest (12s boot capture)

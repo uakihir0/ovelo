@@ -1,0 +1,5 @@
+package: io.github.cinocinorob.gruzzolo
+captured: 2026-12-09
+hash: 568043fb
+colors: 17682
+note: rest-sweep harvest (12s boot capture)

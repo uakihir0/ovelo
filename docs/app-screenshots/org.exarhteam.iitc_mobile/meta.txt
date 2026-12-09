@@ -1,0 +1,5 @@
+package: org.exarhteam.iitc_mobile
+captured: 2026-12-09
+hash: 568043fb
+colors: 4091
+note: rest-sweep harvest (12s boot capture)
