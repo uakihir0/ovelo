@@ -10764,7 +10764,7 @@ impl Vm {
             {
                 static SFC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none()) {
-                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, No }
+                    enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, No }
                     let kind = {
                         thread_local! {
                             static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
@@ -10826,6 +10826,20 @@ impl Vm {
                                         // Arrays.copyOf and re-entering that
                                         // host-side risks divergence.
                                         7u8
+                                    } else if s.1 == "equals"
+                                        && s.0 == "Lorg/koin/core/module/Module;"
+                                        && s.2 == "(Ljava/lang/Object;)Z"
+                                    {
+                                        // Census top after the gapbuffer
+                                        // fast paths: 4199 frames/200k.
+                                        // Dex-verified exact semantics:
+                                        // ref-eq -> true; !instanceof ->
+                                        // false; else null-safe areEqual
+                                        // on the `id` string fields.
+                                        // Pure method — any shape mismatch
+                                        // falls through with zero mutation
+                                        // risk.
+                                        8u8
                                     } else {
                                         0u8
                                     }
@@ -10842,6 +10856,7 @@ impl Vm {
                             5 => SfKind::SwData,
                             6 => SfKind::SwCap,
                             7 => SfKind::IsPop,
+                            8 => SfKind::KoinEq,
                             _ => SfKind::No,
                         }
                     };
@@ -10899,6 +10914,60 @@ impl Vm {
                         }
                     }
                     match kind {
+                        SfKind::KoinEq => {
+                            if let (Some(V::Ref(h)), Some(other)) =
+                                (args.first().copied(), args.get(1).copied())
+                            {
+                                if h != 0 {
+                                    if other == V::Ref(h) {
+                                        return Ok(void_resolved(Some(V::I32(1))));
+                                    }
+                                    let modt = self.type_index_of("Lorg/koin/core/module/Module;");
+                                    let inst = match (modt, other) {
+                                        (Some(mt), V::Ref(oh)) if oh != 0 => {
+                                            self.is_instance(oh, mt)
+                                        }
+                                        _ => false,
+                                    };
+                                    if !inst {
+                                        return Ok(void_resolved(Some(V::I32(0))));
+                                    }
+                                    if let V::Ref(oh) = other {
+                                        let id_of = |vm: &mut Vm, obj: u32| -> Option<V> {
+                                            let ci = match vm.heap.get(obj) {
+                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                                                _ => return None,
+                                            };
+                                            let fid = vm.find_field_by_name(ci, "id", false, None)?;
+                                            match vm.heap.get(obj) {
+                                                Some(Obj::Instance { fields, .. }) => {
+                                                    Some(fields.get(&fid).copied().unwrap_or(V::Ref(0)))
+                                                }
+                                                _ => None,
+                                            }
+                                        };
+                                        if let (Some(ia), Some(ib)) = (id_of(self, h), id_of(self, oh)) {
+                                            let null = |v: V| matches!(v, V::Ref(0));
+                                            if null(ia) || null(ib) {
+                                                return Ok(void_resolved(Some(V::I32(
+                                                    (null(ia) && null(ib)) as i32,
+                                                ))));
+                                            }
+                                            if ia == ib {
+                                                return Ok(void_resolved(Some(V::I32(1))));
+                                            }
+                                            let sa = crate::jdk::sv(self, ia);
+                                            let sb = crate::jdk::sv(self, ib);
+                                            if let (Some(a), Some(b)) = (sa, sb) {
+                                                return Ok(void_resolved(Some(V::I32(
+                                                    (a == b) as i32,
+                                                ))));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         SfKind::GetValue => {
                             if let Some(V::Ref(h)) = args.first().copied() {
                                 if h != 0 {

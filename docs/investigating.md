@@ -7929,7 +7929,6 @@ leaf for all ViewPager-onboarding apps.
   host-side measure-floor experiment — TextInputLayout hint width floor
   in leaf measure — one probe tells whether intrinsic width alone
   rescues the layout. If yes, implement hint-width measurement properly.
-||||||| d0274e33
 
 ## cont.925 — THE arm never fires: zero setAdapter debug lines
 
@@ -8031,3 +8030,96 @@ must implement that registration path too.
 - Diagnostic flags in tree (all env-gated, default-off): OVELO_CL_SIMPLE,
   OVELO_TEXT_SIMPLE, OVELO_RLSPEC, handle-correlated speccomp.
 - 537 tests green, everything pushed through cont.944.
+||||||| a81f82c8
+
+## cont.928 — broken hop isolated: onChanged 7x vs dataSetChanged 1x
+
+Counts: notifyDataSetChanged 2 (both recv = appintro wrapper h2646),
+setViewPagerObserver 1 (registration happens), onChanged 7,
+dataSetChanged 1, crash twice ("The application's PagerAdapter...").
+Since androidx dataSetChanged() updates mExpectedAdapterCount BEFORE
+calling populate, a notify-driven populate can never mismatch — the
+crashing populates must be ones NOT preceded by dataSetChanged, i.e.
+the count moved without the pager learning. The hop structure:
+mutations fire notify on the WRAPPER only (2 hits, both on h2646) —
+the inner user adapter's own notify never appears, so either the inner
+adapter's notify call itself evaporates or forwarding is one-way.
+KEY NEXT PROBES: (1) print recv identity of each of the 7 onChanged
+hits — is the PagerObserver among them, and how many times? (2) if
+PagerObserver.onChanged fires 2x but dataSetChanged 1x, the broken hop
+is inside pure-androidx PagerObserver.onChanged -> dataSetChanged
+(outer-class access) — a dex fidelity bug; (3) if PagerObserver
+onChanged fires only 1x while wrapper notify is 2x, the broken hop is
+the wrapper's own forwarding (mViewPagerObserver direct call or its
+mObservable host notify) — then check whether appintro wrapper's
+notifyDataSetChanged override calls super or does its own thing.
+
+## cont.929 — leaf narrowed to first-populate mismatch mechanics
+
+Disassembled androidx PagerAdapter.notifyDataSetChanged: monitor-enter
+-> iget mViewPagerObserver -> if non-null invoke onChanged ->
+monitor-exit -> iget mObservable -> notifyChanged. CORRECTED counts
+(the 7 onChanged hits were name-collision noise from
+OnConfigurationChanged — same trap as before): PagerObserver.onChanged
+exactly 1x, dataSetChanged exactly 1x, notifyDataSetChanged 2x, crash
+2x. Chain fires end-to-end ONCE, and the crash occurs ON the first
+notify's own chain. Two live leaf candidates: (a) MONITOR CORRUPTION:
+the throw unwinds through the synchronized region's monitor-exit —
+if exception unwinding corrupts/keeps the adapter's monitor state,
+the second notifyDataSetChanged dies at monitor-enter (explains second
+notify evaporating); (b) FIELD FIDELITY: dataSetChanged updates
+mExpectedAdapterCount before populate in androidx source, so the first
+populate should NEVER mismatch — unless the iput/iget of
+mExpectedAdapterCount hits wrong field slots (obfuscated dex field
+indexes) or populate reads count through a different wrapper path.
+NEXT: METHDBG around the exact throw — use OVELO_TRACE_THROW plus a
+field tracer on mExpectedAdapterCount; verify monitor-exit execution
+on exception unwinding in dexrt (unit test: throw inside synchronized,
+then re-enter — deadlock/error means (a) confirmed). This chain is
+within one or two probes of resolution; every ViewPager-onboarding app
+in the catalog waits on it.
+
+## cont.930 — monitor hypothesis dead; dataSetChanged order confirmed correct
+
+- dexrt monitors are single-threaded no-ops (lib.rs:13704) — exception
+  unwinding cannot corrupt them; hypothesis (a) dead.
+- dxdis of ViewPager.dataSetChanged confirms canonical androidx order:
+  getCount -> iput mExpectedAdapterCount FIRST, then item recycling,
+  then populate. A faithfully-executed notify-driven populate can never
+  mismatch. Yet the first notify's chain already throws.
+- REMAINING LEAF CANDIDATES, ranked: (1) mExpectedAdapterCount slot
+  split — the iput in dataSetChanged and iget in populate resolve the
+  same dex field index but land in DIFFERENT storage (e.g. one in dex
+  instance layout, one in host ifield pseudo-slot — AppIntroViewPager
+  instances are created through host inflation, so field-storage
+  routing bugs are plausible); (2) count readback — wrapper delegation
+  returning stale/inconsistent values across the 9 getCount hits;
+  (3) a non-notify populate (measure/layout-driven) firing between
+  mutation and notify — on real android impossible since notify is
+  synchronous in the same call stack, but here layout timing is
+  host-driven and can interleave. NEXT SESSION: OVELO_TRACE_FIELD or
+  targeted pseudo-slot tracing on the pager instance comparing
+  dataSetChanged's written slot vs populate's read slot. Chain
+  cont.905-930 complete; resolution is close.
+
+## cont.931 — interleaving dead; THE leaf is count-sync fidelity inside the chain
+
+Sequence evidence from tsprobe4 line ordering: notify(line16) ->
+dataSetChanged(line18) -> CRASH(line19). The crashing populate is
+INSIDE the notify chain itself — measure/layout interleaving (candidate
+3) is DEAD. Since dataSetChanged writes mExpectedAdapterCount before
+populate (confirmed in dex), and count reads are same-thread/same-
+instant, the mismatch is only possible if: (1) FIELD SLOT SPLIT —
+iput(mExpectedAdapterCount) and the iget in populate land in different
+storage — prime suspect mechanism: resolution caching inconsistency or
+host-inflated instance field routing — OR (2) dxdis name-scramble
+means the iput at idx 21831 is NOT actually mExpectedAdapterCount and
+the real write is elsewhere/failing. CONCRETE NEXT ACTIONS (in order):
+(a) disassemble populate itself — find the exact field index of its
+expected-count iget and compare with dataSetChanged's iput index
+21831 — if indexes DIFFER, the fields are genuinely different and
+androidx logic is fine, meaning the write must happen in yet another
+place — re-read dataSetChanged fully; if indexes MATCH, slot-split in
+the runtime is confirmed as the only possible leaf — instrument field
+access with a targeted tracer (compare write-slot vs read-slot for
+that field index on instance h1625). This is a precise, bounded finish.

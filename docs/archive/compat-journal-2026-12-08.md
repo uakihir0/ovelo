@@ -20809,3 +20809,25 @@ comparison, not a safe fast path), `SlotWriter.getSize$` (1879),
 that mutate gap state, increasingly risky. Marginal fast-path returns
 are diminishing; the remaining hot machinery is stateful mutation
 chains rather than pure functions.
+
+## cont.849 — koin Module.equals fast path; suite #7 all-green validation
+
+Suite #7 (single execution, no retries): 12/12 gates PASS with the
+SlotWriter + IntStack fast paths in the binary — canonical-sweep green
+without retry, voicerecorder green, selhandle green. The fast paths are
+validated end-to-end as non-regressing.
+
+`Module.equals` was the census top after the gapbuffer fast paths
+(4199 frames/200k). Dex-verified exact semantics: reference equality
+returns true; failed instanceof returns false; otherwise null-safe
+Intrinsics.areEqual on the `id` string fields. The fast path mirrors
+this exactly using is_instance for the hierarchy walk and jdk::sv
+content comparison, falling through to the dex body on any unexpected
+shape — zero mutation risk since equals is pure. Census validation:
+Module.equals completely absent from the 200k window; dexrt 533/533
+green.
+
+New census top after absorption: `ParserKt.getJavaObjectType` (4536 —
+ktor TLS machinery), ConcurrentHashMap internals (~3200 each — the
+desugared j$ CAS machinery, stateful and risky), `ClassReference.hashCode`
+(2638 — candidate), `KClassExtKt.getFullName` (2100 — candidate).
