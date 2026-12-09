@@ -587,6 +587,7 @@ const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_EDIT_SEL_START: u32 = u32::MAX - 616;
 const P_EDIT_SEL_END: u32 = u32::MAX - 617;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
+const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -8321,6 +8322,26 @@ pub(crate) fn call(
         "getClipChildren" => {
             Some(Some(pseudo_get(vm, this, P_CLIP_CHILDREN).unwrap_or(V::I32(1))))
         }
+        "setClipToOutline" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(0) != 0;
+            let old = pseudo_get(vm, this, P_CLIP_TO_OUTLINE)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "clipToOutline").map(i32v))
+                .unwrap_or(0)
+                != 0;
+            pseudo_set(vm, this, P_CLIP_TO_OUTLINE, V::I32(enabled as i32));
+            if old != enabled {
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
+        "getClipToOutline" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_CLIP_TO_OUTLINE)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "clipToOutline").map(i32v))
+                .unwrap_or(0)
+                .ne(&0) as i32,
+        ))),
         "isShown"
         | "isFocusableOnScreen"
         | "hasFocusable"
@@ -10039,7 +10060,6 @@ pub(crate) fn call(
         | "setOnRefreshListener"
         | "setRefreshing"
         | "setLayoutManager"
-        | "setClipToOutline"
         | "setOutlineProvider"
         | "setAccessibilityDelegate"
         | "setAutofillHints"
@@ -27943,6 +27963,21 @@ mod tests {
             Some("abc!?"),
             "an already exposed editable must observe input-connection writes"
         );
+    }
+
+    #[test]
+    fn clip_to_outline_round_trips_view_state() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let cls = "Landroid/view/View;";
+        let initial = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(initial, Ok(Some(Some(V::I32(0))))));
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        let enabled = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(enabled, Ok(Some(Some(V::I32(1))))));
+        let _ = crate::jdk::call(&mut vm, cls, "setClipToOutline", "(Z)V", &[V::Ref(view), V::I32(0)]);
+        let disabled = crate::jdk::call(&mut vm, cls, "getClipToOutline", "()Z", &[V::Ref(view)]);
+        assert!(matches!(disabled, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]
