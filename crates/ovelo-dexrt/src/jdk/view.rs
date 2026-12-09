@@ -1226,6 +1226,55 @@ fn styled_bool_attr(
     None
 }
 
+/// Framework TextView-family constructors supply their widget-style attr
+/// even when the public two-argument constructor was used (`textViewStyle`,
+/// `buttonStyle`, …). Resolve that constructor default only for the text
+/// widgets whose inherited `getGravity` contract this is; ordinary Views and
+/// containers must not pick up a theme's unrelated `android:gravity`.
+fn text_gravity_def_style_attr(vm: &Vm, view: u32) -> Option<u32> {
+    let desc = class_of(vm, V::Ref(view));
+    if vm.extends_named(&desc, "CheckBox") {
+        Some(0x0101_006c)
+    } else if vm.extends_named(&desc, "RadioButton") {
+        Some(0x0101_007e)
+    } else if vm.extends_named(&desc, "Switch") {
+        Some(0x0101_043f)
+    } else if vm.extends_named(&desc, "EditText") {
+        Some(0x0101_006e)
+    } else if vm.extends_named(&desc, "Button") {
+        Some(0x0101_0048)
+    } else if vm.extends_named(&desc, "TextView") {
+        Some(0x0101_0084)
+    } else {
+        None
+    }
+}
+
+/// Constructor-default then theme fallback for TextView-family gravity.
+/// Explicit constructor style inputs replace the class default entirely, but
+/// the final theme lookup remains part of `obtainStyledAttributes` either way.
+fn text_gravity_ctor_or_theme(vm: &Vm, view: u32, themes: &[u32]) -> Option<i32> {
+    let def_attr = text_gravity_def_style_attr(vm, view)?;
+    let explicit_ctor_style = pseudo_get(vm, view, P_CTOR_DEF_ATTR).is_some_and(|v| i32v(v) > 0)
+        || pseudo_get(vm, view, P_CTOR_DEF_RES).is_some_and(|v| i32v(v) > 0);
+    if !explicit_ctor_style {
+        if let Some(style) = theme_style_ref_in_themes(vm, themes, def_attr) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, 0x0101_00af))
+                .cloned()
+            {
+                if let Some(n) = resource_entry_int(vm, &ev, themes) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+    style_entry_in_themes(vm, themes, 0x0101_00af)
+        .and_then(|ev| resource_entry_int(vm, &ev, themes))
+}
+
 fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
     match v {
         Value::Int(i) => Some(*i != 0),
@@ -14450,32 +14499,32 @@ fn view_gravity(vm: &Vm, view: u32) -> i32 {
     let gravity = if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
         i32v(v)
     } else {
-        match styled_int_attr(vm, view, "gravity", 0x0101_00af, false) {
-            Some(g) => g,
-            None => match attr_find(vm, view, "gravity") {
-                Some(V::I32(g)) => g,
-                Some(V::Ref(r)) => s(vm, r)
-                    .map(|n| {
-                        n.split('|').fold(0, |acc, f| {
-                            acc | match f.trim() {
-                                "center" => 0x11,
-                                "center_horizontal" => 0x1,
-                                "center_vertical" => 0x10,
-                                "top" => 0x30,
-                                "bottom" => 0x50,
-                                "left" => 0x3,
-                                "right" => 0x5,
-                                "start" => 0x0080_0003,
-                                "end" => 0x0080_0005,
-                                "fill" => 0x77,
-                                _ => 0,
-                            }
-                        })
-                    })
-                    .unwrap_or(0),
-                _ => 0,
-            },
-        }
+        let xml_or_ctor = styled_int_attr(vm, view, "gravity", 0x0101_00af, false);
+        let xml_flags = || match attr_find(vm, view, "gravity") {
+            Some(V::I32(g)) => Some(g),
+            Some(V::Ref(r)) => s(vm, r).map(|n| {
+                n.split('|').fold(0, |acc, f| {
+                    acc | match f.trim() {
+                        "center" => 0x11,
+                        "center_horizontal" => 0x1,
+                        "center_vertical" => 0x10,
+                        "top" => 0x30,
+                        "bottom" => 0x50,
+                        "left" => 0x3,
+                        "right" => 0x5,
+                        "start" => 0x0080_0003,
+                        "end" => 0x0080_0005,
+                        "fill" => 0x77,
+                        _ => 0,
+                    }
+                })
+            }),
+            _ => None,
+        };
+        xml_or_ctor
+            .or_else(xml_flags)
+            .or_else(|| text_gravity_ctor_or_theme(vm, view, &view_theme_chain(vm, view)))
+            .unwrap_or(0)
     };
     normalize_gravity(gravity)
 }
@@ -26832,6 +26881,49 @@ mod tests {
         assert!(
             matches!(out, Ok(Some(Some(V::I32(0x0080_0013))))),
             "XML gravity must use the same constructor-time normalization"
+        );
+    }
+
+    #[test]
+    fn textview_gravity_uses_widget_style_then_layered_theme_default() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let styled = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(styled, Ok(Some(Some(V::I32(0x0080_0035))))),
+            "the constructor-default textViewStyle gravity must outrank the direct theme value"
+        );
+
+        crate::push_theme_layer(&mut vm, overlay);
+        let themed = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(themed, Ok(Some(Some(V::I32(0x11))))),
+            "an empty overlay widget style must fall through to the composed theme gravity"
+        );
+    }
+
+    #[test]
+    fn textview_gravity_honors_explicit_ctor_style_over_widget_default() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(&mut vm, tv, P_CTOR_DEF_ATTR, V::I32(0x7f04_0101));
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getGravity",
+            "()I",
+            &[V::Ref(tv)],
+        );
+        assert!(
+            matches!(out, Ok(Some(Some(V::I32(0x35))))),
+            "an explicit constructor style must replace the implicit textViewStyle default"
         );
     }
 
