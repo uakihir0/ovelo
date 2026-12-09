@@ -6822,6 +6822,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroidx/recyclerview/widget/RecyclerView;" => {
             &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ]
         }
+        "Landroidx/appcompat/widget/ButtonBarLayout;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroidx/viewpager/widget/ViewPager;" => {
             &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ]
         }
