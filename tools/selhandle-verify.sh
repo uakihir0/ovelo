@@ -19,7 +19,7 @@ LOG="${2:-/tmp/k9-selhandle-verify.log}"
 # Handle coordinates below are first-pass guesses pending the calibration
 # capture: the end-of-"world" handle is expected just below the text line
 # measured end-handle center x118 y382 (cont.815 capture); the drag pulls it left ~22px (about two glyphs).
-printf "14000 tap 173 480\n2500 tap 173 480\n2500 tap 178 236\n2500 tap 181 447\n2500 tap 181 447\n500 waitidle 1200\n300 type hello world\n2000 hold 105 340\n1500 swipe 118 382 96 382\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-selhandle-verify-script.txt
+printf "14000 tap 221 614\n2500 tap 221 614\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2000 hold 130 417\n1500 swipe 151 445 110 445\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-selhandle-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-selhandle-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 sleep 280
 WID=""
