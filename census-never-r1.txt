@@ -6,3 +6,16 @@ org.purple.smoke 485
 org.schabi.jedentageinset nocap
 org.sensorkraken nocap
 org.solovyev.android.calculator nocap
+org.studip.unofficial_app nocap
+org.tamanegi.atmosphere nocap
+org.tengel.planisphere nocap
+org.tlhInganHol.android.klingonassistant nocap
+org.woheller69.browser nocap
+org.woheller69.omweather nocap
+org.xphnx.ameixa nocap
+phone.vishnu.dialogmusicplayer nocap
+player.efis.pfd.ink nocap
+rocks.tbog.tblauncher nocap
+ru.henridellal.dialer nocap
+ru.ra66it.updaterforspotify nocap
+shortcut.healthconnect nocap
