@@ -20940,3 +20940,23 @@ The census is now dominated by the CHM PUT side (h/j transfer+CAS
 helpers 3236 each, putVal/put ~1500 each, node init 1217) — mutation
 machinery deliberately deferred in cont.853 — plus getFullName glue
 (2102). The read-side cascade is fully harvested.
+
+## cont.855 — missing-buttons leaf DECISIVELY narrowed: composition is fine, the leaf is op playback (clip/path machinery suspected)
+
+OPSDBG evidence from the email input screen (h23999 AndroidComposeView,
+434 ops): the recorded draw op list CONTAINS every "missing" text —
+"Sign in with Thundermail", "Scan QR code", "or", "Email address" all
+present as Text ops alongside the rendering "K-9 Mail"/"Back"/"Next".
+Composition, measurement, and op recording all work — the divergence
+is in op playback/rasterization.
+
+The unifying suspect: clip/path machinery. Independent corroboration —
+the Back button renders SQUARE-cornered where truth shows a pill, and
+the email field outline never draws (an outlined rounded rect): every
+divergent element on this screen involves either a RoundedCornerShape
+clip or a stroke-in-shape draw, while the elements that render
+correctly (text, solid fills, bitmaps) are clip-free. If round-rect
+clip paths misapply — clipping content entirely away or the path op
+being dropped — the button content inside the clip vanishes while
+unclipped content survives. Next investigation step: audit clip/path
+op handling in jdk/gfx.rs playback against the recorded op stream.
