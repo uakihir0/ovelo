@@ -6893,3 +6893,48 @@ BitmapDrawable wrappers — check whether host raster pipeline applies the
 toolbar's tint when rasterizing menu icons (it does not — icons rasterize
 white because vector fill colors in abc icons use ?attr/colorControlNormal
 which resolves per-context; the raster bake may use default-white).
+
+## cont.920 — re-measure unfreezed but converges to ZERO; bitmap absence is the core deficit (2026-12-10)
+
+kp877 mcdbg analysis (post-requestLayout-fix):
+- Menu buttons now measure 12 times across boot (was frozen at 1-2) —
+  the requestLayout fix mechanically WORKS.
+- BUT final measures are final_iw=0 intrinsic=None — the leaf finds NO
+  bitmap and NO intrinsic in late passes. The old bounds-cache loop was
+  perversely SERVING as the bitmap provider: with the loop broken the
+  bitmaps are simply absent.
+- Frames still 96 — inconsistent with zero measure → the dex
+  ActionMenuView/Toolbar layout math must be inflating zero-measured
+  children itself (cell math or min-width logic in dex), OR layout uses
+  a measurement from an earlier pass.
+- Two AppCompatImageButton handles measured correct final_iw=24 — so the
+  correct pipeline EXISTS for some buttons (probably ones whose icons
+  load through the host resource pipeline early).
+
+### Unifying conclusion
+The toolbar-icon defect is NOT a measurement bug at root — it is a
+CONTENT PIPELINE bug: menu/overflow icons never acquire a correct
+logical-size bitmap in the dex object graph at all. The 96px frames,
+the white slabs, and the zero measures are all downstream symptoms of
+bitmaps that are either absent or wrong-sized/white. THE fix must ensure
+every icon drawable carries a correct logical raster:
+  Path A: hook the appcompat menu-icon inflation entry so ALL menu icons
+          pass through drawable_for_res_pkg (correct raster + intrinsic
+          pseudos). Candidates: AppCompatDrawableManager.getDrawable,
+          ResourceManagerInternal (done for one entry — but vecdbg shows
+          0x7f080044 never arrives), MenuItemImpl.setIcon chains,
+          ActionMenuPresenter constructor icon load.
+  Path B: make the dex-inflated drawable's raster lazily host-backed at
+          first draw/measure access — when a VectorDrawableCompat object
+          is accessed for intrinsic/content and carries neither pseudo
+          nor bitmap, resolve its source res id from dex fields and
+          stamp it then.
+### Next session actions
+1. Trace the exact dex call that loads the overflow icon: METHDBG with
+   filter on getDrawable/setIcon/inflate during menu setup; correlate
+   with the res id actually used (maybe NOT 0x7f080044 in this apk —
+   resolve the id from the ActionMenuPresenter dex code path).
+2. Implement Path A or B accordingly.
+3. Capture post-fix screenshot evidence with the caploop harness
+   (owner=ovelo-safe; app window is 360x812 — the 500x500 window is a
+   DIFFERENT window, skip it in capture filters).
