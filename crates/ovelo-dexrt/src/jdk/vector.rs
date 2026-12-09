@@ -445,9 +445,6 @@ fn record_layer_items(vm: &mut Vm, dh: u32, res_id: u32, pkg: Option<&str>) {
             })
             .collect()
     };
-    if ids.iter().all(|i| *i == 0) {
-        return;
-    }
     let mut layer_vs: Vec<V> = Vec::new();
     for id in ids {
         let ld = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
