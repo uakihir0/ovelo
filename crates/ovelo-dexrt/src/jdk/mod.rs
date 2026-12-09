@@ -269,6 +269,8 @@ pub(crate) const P_MSG_WHAT: u64 = 0xFFFD_FEE8;
 /// a fields entry so the renderer's bitmap field-walk reaches the
 /// wrapped drawables (Glide's TransitionDrawable).
 pub(crate) const P_LAYERS: u64 = 0xFFFD_FEE9;
+/// A `DrawableWrapper`/`InsetDrawable`'s wrapped drawable.
+pub(crate) const P_WRAPPED_DRAWABLE: u64 = 0xFFFD_FF31;
 /// `Message.arg1`/`arg2` int payloads — separate keys so they don't
 /// alias `what`.
 pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;

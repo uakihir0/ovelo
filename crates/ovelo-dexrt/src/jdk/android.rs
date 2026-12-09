@@ -20001,6 +20001,84 @@ fn graphics_call(
             }
             Some(None)
         }
+        ("Landroid/graphics/drawable/RippleDrawable;", "<init>") => {
+            // RippleDrawable is a LayerDrawable whose content and mask are
+            // its first two children. MaterialButton unwraps this topology
+            // to recover its MaterialShapeDrawable; dropping it makes the
+            // helper return null and crashes onAttachedToWindow.
+            if let Some(V::Ref(this)) = args.first() {
+                let content = args.get(2).copied().unwrap_or(V::Ref(0));
+                let mask = args.get(3).copied().unwrap_or(V::Ref(0));
+                let children = [content, mask]
+                    .into_iter()
+                    .filter(|v| !matches!(v, V::Ref(0)))
+                    .collect::<Vec<_>>();
+                let layers = arr(vm, "Landroid/graphics/drawable/Drawable;", children);
+                pseudo_set(vm, *this, P_LAYERS, layers);
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/drawable/InsetDrawable;", "<init>")
+        | ("Landroid/graphics/drawable/DrawableWrapper;", "<init>") => {
+            if let Some(V::Ref(this)) = args.first() {
+                if let Some(wrapped) = args.get(1).copied() {
+                    pseudo_set(vm, *this, P_WRAPPED_DRAWABLE, wrapped);
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/drawable/DrawableWrapper;", "getDrawable")
+        | ("Landroid/graphics/drawable/InsetDrawable;", "getDrawable") => {
+            let out = args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, P_WRAPPED_DRAWABLE),
+                    _ => None,
+                })
+                .unwrap_or(V::Ref(0));
+            Some(Some(out))
+        }
+        ("Landroid/graphics/drawable/LayerDrawable;", "getNumberOfLayers") => {
+            let n = args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, P_LAYERS),
+                    _ => None,
+                })
+                .and_then(|v| match v {
+                    V::Ref(a) => match vm.heap.get(a) {
+                        Some(Obj::Array { data, .. }) => Some(data.len() as i32),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(Some(V::I32(n)))
+        }
+        ("Landroid/graphics/drawable/LayerDrawable;", "getDrawable") => {
+            let Some(V::Ref(this)) = args.first() else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            let ix = args.get(1).copied().map(i32v).unwrap_or(0);
+            let layers = pseudo_get(vm, *this, P_LAYERS);
+            let data = layers.and_then(|v| match v {
+                V::Ref(a) => match vm.heap.get(a) {
+                    Some(Obj::Array { data, .. }) => Some(data.clone()),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let Some(data) = data else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            if ix < 0 || ix as usize >= data.len() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                    "layer index out of bounds",
+                ));
+            }
+            Some(Some(data[ix as usize]))
+        }
         ("Landroid/graphics/drawable/TransitionDrawable;", "startTransition")
         | ("Landroid/graphics/drawable/TransitionDrawable;", "resetTransition")
         | ("Landroid/graphics/drawable/TransitionDrawable;", "reverseTransition") => {
@@ -26888,6 +26966,103 @@ mod image_decoder_tests {
             crate::jdk::desc_is_a("Landroid/graphics/ImageDecoder$DecodeException;", "Ljava/io/IOException;"),
             "DecodeException remains catchable as IOException"
         );
+    }
+}
+
+#[cfg(test)]
+mod drawable_container_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn ripple_inset_layer_topology_unwraps_material_shape_drawable() {
+        let mut vm = test_vm();
+        let stroke = host(&mut vm, "Lcom/google/android/material/shape/MaterialShapeDrawable;", HostState::Empty);
+        let fill = host(&mut vm, "Lcom/google/android/material/shape/MaterialShapeDrawable;", HostState::Empty);
+        let layer_arr = arr(&mut vm, "Landroid/graphics/drawable/Drawable;", vec![stroke, fill]);
+        let layer = host(&mut vm, "Landroid/graphics/drawable/LayerDrawable;", HostState::Empty);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "<init>",
+            "([Landroid/graphics/drawable/Drawable;)V",
+            &[layer, layer_arr],
+        );
+        assert!(matches!(out, Ok(Some(None))));
+
+        let inset = host(&mut vm, "Landroid/graphics/drawable/InsetDrawable;", HostState::Empty);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/InsetDrawable;",
+            "<init>",
+            "(Landroid/graphics/drawable/Drawable;IIII)V",
+            &[inset, layer, V::I32(1), V::I32(2), V::I32(3), V::I32(4)],
+        );
+        assert!(matches!(out, Ok(Some(None))));
+
+        let mask = host(&mut vm, "Lcom/google/android/material/shape/MaterialShapeDrawable;", HostState::Empty);
+        let ripple = host(&mut vm, "Landroid/graphics/drawable/RippleDrawable;", HostState::Empty);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/RippleDrawable;",
+            "<init>",
+            "(Landroid/content/res/ColorStateList;Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;)V",
+            &[ripple, V::Ref(0), inset, mask],
+        );
+        assert!(matches!(out, Ok(Some(None))));
+
+        let count = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "getNumberOfLayers",
+            "()I",
+            &[ripple],
+        );
+        assert!(matches!(count, Ok(Some(Some(V::I32(2))))));
+        let first = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "getDrawable",
+            "(I)Landroid/graphics/drawable/Drawable;",
+            &[ripple, V::I32(0)],
+        );
+        assert!(matches!(first, Ok(Some(Some(V::Ref(h)))) if h == inset_handle(inset)));
+        let wrapped = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/DrawableWrapper;",
+            "getDrawable",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[inset],
+        );
+        assert!(matches!(wrapped, Ok(Some(Some(V::Ref(h)))) if h == inset_handle(layer)));
+        let material = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "getDrawable",
+            "(I)Landroid/graphics/drawable/Drawable;",
+            &[layer, V::I32(1)],
+        );
+        assert!(matches!(material, Ok(Some(Some(V::Ref(h)))) if h == inset_handle(fill)));
+    }
+
+    fn inset_handle(v: V) -> u32 {
+        match v {
+            V::Ref(h) => h,
+            _ => 0,
+        }
     }
 }
 
