@@ -7328,3 +7328,15 @@ interaction) not breadth.
   are what matter: next discriminator is TREEDBG frame widths of the TIL
   chain vs measured widths — if measured-wide but frame-narrow, the
   defect is purely in layout; if both narrow, in measure expansion.
+
+## cont.909 — gson interface-instantiation leaf: reflective ctor fidelity
+
+onelist boot throws (60/boot) dominated by InstantiationException of
+Ljava/util/List; — gson's ConstructorConstructor resolved a no-arg
+constructor FOR THE INTERFACE because host getDeclaredConstructor fell
+through to a bogus mirror instead of throwing NoSuchMethodException.
+Curated host-interface set now throws correctly; gson falls to its
+ArrayList collection mapping. Verified: InstantiationException count
+60 -> 0. Remaining onelist throws are compose instruction-budget depth
+(parallel lane). Lesson generalized in memory: host reflection must
+reproduce Java's negative results, not just positive ones.
