@@ -1507,6 +1507,42 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
     }))
 }
 
+/// Materialize or reuse a `StaticLayout` host for framework text that
+/// did not come through the Builder — TextView owns its layout object but
+/// reuses the same line-break model as StaticLayout.
+pub(crate) fn sync_static_layout(
+    vm: &mut Vm,
+    existing: Option<u32>,
+    text: &str,
+    width: i64,
+    size: f64,
+) -> V {
+    let reusable = existing.is_some_and(|h| {
+        h != 0 && {
+            let same_text = pseudo_get(vm, h, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .as_deref()
+                == Some(text);
+            let same_width = pseudo_get(vm, h, P_LWIDTH).map(i64v) == Some(width);
+            let same_size = pseudo_get(vm, h, P_LSIZE).map(f64v) == Some(size);
+            same_text && same_width && same_size
+        }
+    });
+    if let Some(h) = existing.filter(|_| reusable) {
+        return V::Ref(h);
+    }
+    let made = host(vm, "Landroid/text/StaticLayout;", HostState::Empty);
+    if let V::Ref(h) = made {
+        // Layout text is runtime state, not a dex literal: interning it
+        // would root every dynamic label forever through the string table.
+        let tv = jdynstr(vm, text);
+        pseudo_set(vm, h, P_DATA, tv);
+        pseudo_set(vm, h, P_LWIDTH, V::I64(width));
+        pseudo_set(vm, h, P_LSIZE, V::F64(size));
+    }
+    made
+}
+
 /// `StaticLayout$Builder` — stores obtain()/set*() params and mints a
 /// Layout host on `build()`.
 fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
