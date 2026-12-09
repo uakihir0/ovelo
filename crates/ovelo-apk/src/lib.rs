@@ -15,7 +15,9 @@ pub mod zip;
 pub use arsc::{parse_arsc, ResourcePackage};
 pub use install::{AppId, InstallRecord, InstallStore, StoredSplit};
 pub use manifest::{parse_manifest, Element, ManifestInfo, Value};
-pub use sig::{has_v2_signature, has_v3_signature, verify_v1, verify_v2, SignerInfo};
+pub use sig::{
+    has_v2_signature, has_v3_signature, verify_v1, verify_v2, verify_v3, SignerInfo,
+};
 pub use splits::{
     install_split_set, resolve_splits, split_kind, validate_split_set, DeviceProfile, SplitInput,
     SplitKind, SplitMember,
@@ -109,7 +111,12 @@ pub fn install_apk(store: &InstallStore, bytes: &[u8]) -> Result<InstallRecord> 
     // (JAR) signature chain — older F-Droid and side-loaded APKs carry
     // only that.
     let signers = verify_v2(bytes).or_else(|e| match e.cause() {
-        c if c == "sig.block.missing" || c == "sig.v2.absent" => verify_v1(bytes),
+        c if c == "sig.block.missing" || c == "sig.v2.absent" => {
+            verify_v3(bytes).or_else(|e3| match e3.cause() {
+                "sig.v3.absent" => verify_v1(bytes),
+                _ => Err(e3),
+            })
+        }
         _ => Err(e),
     })?;
     // Canonical fingerprint covers *every* signer: an update signed by a

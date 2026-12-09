@@ -20129,3 +20129,33 @@ the text-layout coordinate lookup family (same machinery as
 getOffsetForHorizontal — measured-advance fidelity, cont.821). Note:
 the selhandle-verify gate itself may already pass post longpress fix —
 it has not been re-run since; verify first before deep-diving.
+
+## cont.824 — popanchor probe: popups DO xy-translate to text-edge positions; getHorizontalPosition dispatch anomaly; handle anchors inconsistent with selection offsets
+
+popanchor-probe.sh (tools/, committed) longpress-selects "world" with
+POPDBG+METHDBG and settles several cont.823 questions:
+1. Both selection-handle popups measure WRAP-sized 25x25 (not full-screen —
+   the cont.816 full-screen reading was the pre-fix degenerate measure) and
+   the xy-translate sweep positions them: start->(61,424), end->(124,424).
+   Ground truth (Revyl select-all.png) confirms circular handles hanging
+   below the text at the selection edges — the wrap-window model is right.
+2. BUT the positions are inconsistent with the selection (6,11): in input
+   units the text 'h' sits at x≈61 (capture conversion x/1.311), so the
+   START handle anchored exactly at the TEXT start — the offset-0 position —
+   not at offset 6 ('w' ≈ x95+). The end handle at x124 ≈ end-of-text,
+   plausible for offset 11. Start-anchor computation resolves to the wrong
+   offset position.
+3. METHDBG anomaly: all 77 getHorizontalPosition hits print receivers typed
+   io/ktor/network/tls/TLSConfig (four distinct object handles) — never
+   TextLayoutResult — while getBoundingBox receivers print correctly typed
+   TextLayoutResult. Additionally the traced offset arguments are
+   0/1/19/20 — never the selection offsets 6/11, and 19/20 exceed the text
+   length 11. Either the dispatch resolution for getHorizontalPosition is
+   broken (wrong method/receiver association), or the handle coordinate
+   pipeline reads a DIFFERENT layout object than the field text. This is
+   the strongest current lead for the start-anchor misplacement.
+4. Gate coordinate recalibration from the measured frames: the
+   selhandle-verify swipe started at (151,445) — 2px past the end handle's
+   right edge (frame 124,424-149,449), explaining drag-misses independent of
+   runtime correctness. Recalibrated to swipe 136 436 -> 100 436 (center of
+   the measured end handle, drag left ~36px ≈ 2-3 chars).

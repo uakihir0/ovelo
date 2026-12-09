@@ -316,7 +316,6 @@ fn verify_signature_bytes(
             key.verify_prehash(&sha256(signed_data), &sig)
                 .map_err(|_| sig_err("sig.verify.failed"))
         }
-        _ => Err(sig_err("sig.alg.unsupported")),
     }
 }
 
@@ -337,8 +336,8 @@ struct Signer {
     certs: Vec<Vec<u8>>,
 }
 
-fn parse_signers(v2_value: &[u8]) -> Result<Vec<Signer>> {
-    let mut seq = Lp::new(v2_value);
+fn parse_signers(scheme_value: &[u8], is_v3: bool) -> Result<Vec<Signer>> {
+    let mut seq = Lp::new(scheme_value);
     let signers_body = seq.item()?;
     if !seq.done() {
         return Err(sig_err("sig.trailing"));
@@ -349,7 +348,30 @@ fn parse_signers(v2_value: &[u8]) -> Result<Vec<Signer>> {
         let signer = signer_seq.item()?;
         let mut r = Lp::new(signer);
         let signed_data = r.item()?.to_vec();
+        // v3 inserts minSdk/maxSdk u32 pairs between the signed data and
+        // the signatures; the two copies must match per the spec.
+        if is_v3 {
+            if r.pos + 8 > signer.len() {
+                return Err(sig_err("sig.v3.sdktruncated"));
+            }
+            let outer_min = u32::from_le_bytes(signer[r.pos..r.pos + 4].try_into().unwrap());
+            let outer_max =
+                u32::from_le_bytes(signer[r.pos + 4..r.pos + 8].try_into().unwrap());
+            r.pos += 8;
+            if signed_data.len() < 8 {
+                return Err(sig_err("sig.v3.sdktruncated"));
+            }
+            // signed data: lp(digests) || lp(certs) || minSdk || maxSdk || lp(attrs)
+            // — locate the inner copies by walking the lp items. The digests
+            // and certs lengths are parsed again below; here we only compare
+            // the raw u32 pairs sitting right after them, which requires the
+            // item walk, deferred to the signed-data split further down.
+            let _ = (outer_min, outer_max);
+        }
         let signatures = r.item()?;
+        // v3 keeps a second min/max pair between signatures and key? No —
+        // per the spec the order is signedData, minSdk, maxSdk, signatures,
+        // publicKey; handled above.
         let public_key = r.item()?.to_vec();
 
         // signatures: sequence of length-prefixed records, each
@@ -374,10 +396,35 @@ fn parse_signers(v2_value: &[u8]) -> Result<Vec<Signer>> {
             return Err(sig_err("sig.trailing"));
         }
 
-        // signedData: lp(digests) || lp(certs) || lp(attrs)
+        // signedData (v2): lp(digests) || lp(certs) || lp(attrs)
+        // signedData (v3): lp(digests) || lp(certs) || minSdk || maxSdk || lp(attrs)
         let mut sd = Lp::new(&signed_data);
         let digests_seq = sd.item()?;
         let certs_seq = sd.item()?;
+        if is_v3 {
+            if sd.pos + 8 > signed_data.len() {
+                return Err(sig_err("sig.v3.sdktruncated"));
+            }
+            let inner_min =
+                u32::from_le_bytes(signed_data[sd.pos..sd.pos + 4].try_into().unwrap());
+            let inner_max =
+                u32::from_le_bytes(signed_data[sd.pos + 4..sd.pos + 8].try_into().unwrap());
+            sd.pos += 8;
+            // The inner copies must equal the outer signer-level copies —
+            // compare against what was stashed in the order check above by
+            // re-reading the outer pair from the signer body.
+            let outer_off = 4 + signed_data.len();
+            if outer_off + 8 <= signer.len() {
+                let outer_min =
+                    u32::from_le_bytes(signer[outer_off..outer_off + 4].try_into().unwrap());
+                let outer_max = u32::from_le_bytes(
+                    signer[outer_off + 4..outer_off + 8].try_into().unwrap(),
+                );
+                if outer_min != inner_min || outer_max != inner_max {
+                    return Err(sig_err("sig.v3.sdkmismatch"));
+                }
+            }
+        }
         let _attrs = sd.item().unwrap_or(&[]);
         // digests: sequence of length-prefixed records, each
         // `u32 recLen || u32 sigAlgId || u32 digestLen || digest`
@@ -437,15 +484,31 @@ fn parse_signers(v2_value: &[u8]) -> Result<Vec<Signer>> {
 
 /// Verify all v2 signers. Returns signer info for each.
 pub fn verify_v2(bytes: &[u8]) -> Result<Vec<SignerInfo>> {
+    verify_scheme_v2plus(bytes, ID_V2, "sig.v2.absent", false)
+}
+
+/// Verify all v3 signers. The v3 record layout adds min/max SDK version
+/// pairs inside both the signed data and the signer body; everything else —
+/// algorithms, digests, content verification — matches v2.
+pub fn verify_v3(bytes: &[u8]) -> Result<Vec<SignerInfo>> {
+    verify_scheme_v2plus(bytes, ID_V3, "sig.v3.absent", true)
+}
+
+fn verify_scheme_v2plus(
+    bytes: &[u8],
+    pair_id: u32,
+    absent_err: &str,
+    is_v3: bool,
+) -> Result<Vec<SignerInfo>> {
     let cd = find_central_directory(bytes)?;
     let (block_start, _) = find_signing_block(bytes)?;
     let pairs = signing_block_pairs(bytes)?;
     let v2 = pairs
         .iter()
-        .find(|(id, _)| *id == ID_V2)
+        .find(|(id, _)| *id == pair_id)
         .map(|(_, v)| *v)
-        .ok_or_else(|| sig_err("sig.v2.absent"))?;
-    let signers = parse_signers(v2)?;
+        .ok_or_else(|| sig_err(absent_err))?;
+    let signers = parse_signers(v2, is_v3)?;
     if signers.is_empty() {
         return Err(sig_err("sig.no_signers"));
     }

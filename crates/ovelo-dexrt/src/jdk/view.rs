@@ -590,6 +590,7 @@ const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_CLIP_TO_OUTLINE: u32 = u32::MAX - 642;
 const P_BUTTON_BLEND_MODE: u32 = u32::MAX - 643;
 const P_HAS_BUTTON_BLEND_MODE: u32 = u32::MAX - 644;
+const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -1186,6 +1187,70 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: boo
     if theme_default {
         if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
             return resource_entry_int(vm, &ev, themes());
+        }
+    }
+    None
+}
+
+fn resource_entry_res_id(
+    vm: &Vm,
+    ev: &ovelo_apk::arsc::EntryValue,
+    themes: &[u32],
+) -> Option<u32> {
+    let mut ev = ev.clone();
+    for _ in 0..8 {
+        match ev.data_type {
+            0x01 if ev.data != 0 => return Some(ev.data),
+            0x02 => ev = style_entry_in_themes(vm, themes, ev.data)?,
+            0x10..=0x12 if ev.data != 0 => return Some(ev.data),
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn xml_res_id_value(vm: &Vm, v: V, themes: &[u32]) -> Option<u32> {
+    match v {
+        V::I32(n) if n > 0 => {
+            let id = n as u32;
+            let is_attr = vm.apk_res.as_ref().is_some_and(|r| r.type_name(id) == Some("attr"))
+                || crate::res_attrs::framework_attr_name(id).is_some();
+            if is_attr {
+                style_entry_in_themes(vm, themes, id)
+                    .and_then(|ev| resource_entry_res_id(vm, &ev, themes))
+            } else {
+                Some(id)
+            }
+        }
+        _ => None,
+    }
+}
+
+fn styled_res_id_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: bool) -> Option<u32> {
+    let theme_cache = std::cell::OnceCell::new();
+    let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
+    if let Some(v) = attr_find(vm, h, name) {
+        if let Some(id) = xml_res_id_value(vm, v, themes()) {
+            return Some(id);
+        }
+    }
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        for style in ctor_style_ids(vm, h, themes()) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, attr_id))
+                .cloned()
+            {
+                if let Some(id) = resource_entry_res_id(vm, &ev, themes()) {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    if theme_default {
+        if let Some(ev) = style_entry_in_themes(vm, themes(), attr_id) {
+            return resource_entry_res_id(vm, &ev, themes());
         }
     }
     None
@@ -7063,6 +7128,30 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "getButtonDrawable" if is_compound_view(vm, this) => {
+            Some(Some(compound_button_drawable(vm, this)))
+        }
+        "setButtonDrawable" if is_compound_view(vm, this) => {
+            let input = args.get(1).copied().unwrap_or(V::Ref(0));
+            let drawable = match input {
+                V::I32(0) | V::Ref(0) => V::Ref(0),
+                V::I32(id) if id > 0 => {
+                    let pkg = match pseudo_get(vm, this, P_CONTEXT) {
+                        Some(V::Ref(cx)) if cx != 0 => super::android::context_package(vm, cx),
+                        _ => None,
+                    };
+                    vector::drawable_for_res_pkg(vm, id as u32, pkg.as_deref())
+                }
+                v => v,
+            };
+            let old = compound_button_drawable(vm, this);
+            pseudo_set(vm, this, P_BUTTON_DRAWABLE, drawable);
+            if old != drawable {
+                mark_layout_requested(vm, this);
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "isChecked" if is_marked(vm, this) => Some(Some(V::I32(pint(vm, this, P_CHECKED)))),
         "getButtonTintMode" if is_compound_view(vm, this) => {
             let blend = compound_button_blend_mode(vm, this);
@@ -8093,6 +8182,11 @@ pub(crate) fn call(
         "getSystemUiVisibility" => Some(Some(V::I32(
             pseudo_get(vm, this, P_SYSUI_VIS).map(i32v).unwrap_or(0),
         ))),
+        "getWindowSystemUiVisibility" => Some(Some(V::I32(window_system_ui_visibility(vm, this)))),
+        "setSystemUiVisibility" => {
+            pseudo_set(vm, this, P_SYSUI_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
         // Null keylistener on non-editable text is correct AOSP; editable
         // fields carry a host listener only once input is modeled there.
         "getKeyListener" => Some(Some(V::Ref(0))),
@@ -10047,7 +10141,6 @@ pub(crate) fn call(
         | "setLayerType"
         | "setKeepScreenOn"
         | "setFitsSystemWindows"
-        | "setSystemUiVisibility"
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
@@ -16812,6 +16905,39 @@ fn view_id(vm: &Vm, h: u32) -> i32 {
 /// `onTouchEvent` first, then a registered `OnTouchListener`. Without
 /// this bridge, dex-materialized views (games: libGDX's input view)
 /// never see host input.
+fn collect_window_sysui_visibility(vm: &Vm, h: u32, ancestor_hidden: bool, depth: u32) -> i32 {
+    if h == 0 || depth > 128 {
+        return 0;
+    }
+    // View.performCollectViewAttributes only contributes while the view
+    // chain is VISIBLE. Invisible/gone ancestors suppress the whole
+    // subtree's requests from the window-wide aggregate.
+    let hidden = ancestor_hidden || pint(vm, h, P_VIS) != 0;
+    let mut bits = if hidden { 0 } else { pint(vm, h, P_SYSUI_VIS) };
+    for child in children(vm, h) {
+        if let V::Ref(ch) = child {
+            bits |= collect_window_sysui_visibility(vm, ch, hidden, depth + 1);
+        }
+    }
+    bits
+}
+
+fn window_system_ui_visibility(vm: &Vm, h: u32) -> i32 {
+    // AttachInfo exists only while the view is attached; AOSP returns 0
+    // for detached views even when they carry a local request.
+    if h == 0 || pint(vm, h, P_ATTACHED) != 1 {
+        return 0;
+    }
+    let mut root = h;
+    for _ in 0..64 {
+        match pseudo_get(vm, root, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => root = p,
+            _ => break,
+        }
+    }
+    collect_window_sysui_visibility(vm, root, false, 0)
+}
+
 fn view_or_descendant(vm: &Vm, ancestor: u32, mut view: u32) -> bool {
     for _ in 0..32 {
         if view == 0 {
@@ -20722,6 +20848,23 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
         }
     }
     None
+}
+
+fn compound_button_drawable(vm: &mut Vm, h: u32) -> V {
+    if let Some(v) = pseudo_get(vm, h, P_BUTTON_DRAWABLE) {
+        return v;
+    }
+    let drawable = styled_res_id_attr(vm, h, "button", 0x0101_0107, true)
+        .map(|id| {
+            let pkg = match pseudo_get(vm, h, P_CONTEXT) {
+                Some(V::Ref(cx)) if cx != 0 => super::android::context_package(vm, cx),
+                _ => None,
+            };
+            vector::drawable_for_res_pkg(vm, id, pkg.as_deref())
+        })
+        .unwrap_or(V::Ref(0));
+    pseudo_set(vm, h, P_BUTTON_DRAWABLE, drawable);
+    drawable
 }
 
 fn is_compound_view(vm: &Vm, h: u32) -> bool {
@@ -28115,6 +28258,121 @@ mod tests {
     }
 
     #[test]
+    fn window_system_ui_visibility_unions_attached_visible_subtree() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+
+        let cls = "Landroid/view/View;";
+        let hide_nav = V::I32(0x2);
+        let fullscreen = V::I32(0x4);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(root), hide_nav],
+        );
+        let detached = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(detached, Ok(Some(Some(V::I32(0))))));
+        let local = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(local, Ok(Some(Some(V::I32(0x2))))));
+
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), fullscreen],
+        );
+        for view in [root, child] {
+            let got = crate::jdk::call(
+                &mut vm,
+                cls,
+                "getWindowSystemUiVisibility",
+                "()I",
+                &[V::Ref(view)],
+            );
+            assert!(
+                matches!(got, Ok(Some(Some(V::I32(0x6))))),
+                "every attached view in the window sees the union"
+            );
+        }
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0)],
+        );
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(
+            matches!(got, Ok(Some(Some(V::I32(0x2))))),
+            "clearing one view must recompute rather than stickily OR the old bits"
+        );
+    }
+
+    #[test]
+    fn window_system_ui_visibility_excludes_hidden_subtrees() {
+        let mut vm = test_vm();
+        let root = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        attach(&mut vm, root, V::Ref(child));
+        mark_attached(&mut vm, root, 0);
+        deliver_attach_callbacks(&mut vm);
+
+        let cls = "Landroid/view/View;";
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setSystemUiVisibility",
+            "(I)V",
+            &[V::Ref(child), V::I32(0x2)],
+        );
+        pseudo_set(&mut vm, child, P_VIS, V::I32(8));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+
+        pseudo_set(&mut vm, child, P_VIS, V::I32(0));
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getWindowSystemUiVisibility",
+            "()I",
+            &[V::Ref(root)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(0x2))))));
+    }
+
+    #[test]
     fn compound_button_tint_mode_round_trips_legacy_and_blend_modes() {
         let mut vm = test_vm();
         let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
@@ -28220,6 +28478,78 @@ mod tests {
             matches!(mode, Ok(Some(Some(v))) if v == expected),
             "XML multiply must round-trip as PorterDuff.MULTIPLY even though BlendMode is MODULATE"
         );
+    }
+
+    #[test]
+    fn compound_button_drawable_reads_xml_and_round_trips_setter() {
+        let mut vm = test_vm();
+        let check = vm.alloc_host("Landroid/widget/CheckBox;", HostState::Empty);
+        let key = jstr(&mut vm, "button");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f08_0042))]),
+        );
+        pseudo_set(&mut vm, check, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/widget/CompoundButton;";
+        let first = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonDrawable",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(check)],
+        );
+        let second = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonDrawable",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(check)],
+        );
+        assert!(
+            matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "an XML button resource must materialize a drawable"
+        );
+        let first_handle = match first {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("button drawable lookup failed"),
+        };
+        assert!(
+            matches!(second, Ok(Some(Some(V::Ref(h)))) if h == first_handle),
+            "the inflated drawable identity must remain stable"
+        );
+
+        let custom = vm.alloc_host("Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(check), V::Ref(custom)],
+        );
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonDrawable",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::Ref(h)))) if h == custom));
+
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setButtonDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            &[V::Ref(check), V::Ref(0)],
+        );
+        let got = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getButtonDrawable",
+            "()Landroid/graphics/drawable/Drawable;",
+            &[V::Ref(check)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::Ref(0))))));
     }
 
     #[test]

@@ -27,6 +27,8 @@ pub use jdk::{
     pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
     P_META, P_TARGET,
 };
+pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
+pub use jdk::class_of as dbg_class_of_v;
 pub use value::{CanvasOp, PaintState, PathCmd};
 pub use value::{Heap, HostState, Obj, V};
 
