@@ -6722,3 +6722,19 @@ Synthesis of kp860-867:
 - OverflowMenuButton img is a BitmapDrawable wrapping a genuine 96x96
   bitmap of unknown provenance (not host render_vector output post-fix);
   possibly dex-compat cache wrapped upstream. Low priority vs parent math.
+
+## cont.915 — kp869 parent-spec probe armed for next window (2026-12-09)
+
+- kp869 launched with OVELO_MCDBG=1 OVELO_MSRDBG=1: captures spec offers
+  and measured results per pass for Toolbar children. ANALYZE FIRST:
+  correlate MSRDBG spec lines (mode+size) with the leaf results for
+  handles h*ImageButton/OverflowMenuButton/ActionMenuItemView — determine
+  whether the dex parent offers inflated widths or the child reports
+  inflated results back. That decides fix locus: parent-side input
+  correction (insets/padding/minWidth attr resolution) vs child report.
+- ALSO capture the window screenshot (Quartz winid Width==360 →
+  screencapture -l) once boot completes: verify what the toolbar visually
+  shows post leaf-measure fixes before further measure work — white
+  blocks may have partially receded already.
+- Reminder: kp868 winid lookup returned empty — retry capture at a moment
+  the probe is alive (boot ~100-110s, capture window 110-200s).
