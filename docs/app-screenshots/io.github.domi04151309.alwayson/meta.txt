@@ -1,0 +1,5 @@
+package: io.github.domi04151309.alwayson
+captured: 2026-12-09
+hash: 29252a5f
+colors: 411
+note: sweep harvest (12s boot capture)

@@ -1,0 +1,5 @@
+package: org.sw24softwares.starkeverben
+captured: 2026-12-09
+hash: 29252a5f
+colors: 514
+note: sweep harvest (12s boot capture)

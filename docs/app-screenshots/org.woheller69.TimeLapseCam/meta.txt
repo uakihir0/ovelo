@@ -1,0 +1,5 @@
+package: org.woheller69.TimeLapseCam
+captured: 2026-12-09
+hash: 29252a5f
+colors: 482
+note: sweep harvest (12s boot capture)
