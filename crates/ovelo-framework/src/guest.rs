@@ -597,7 +597,10 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
         || info.desc.contains("Switch")
         || vm.extends_named(&info.desc, "CompoundButton")
     {
-        GuestView::Text(TextView::new("", 16.0, dark, fonts.clone()))
+        let mut tv = TextView::new("", 16.0, dark, fonts.clone());
+        tv.radio = info.desc.contains("RadioButton")
+            || vm.extends_named(&info.desc, "RadioButton");
+        GuestView::Text(tv)
     } else if info.desc.contains("Button") {
         GuestView::Btn(Button::new("", 16.0, dark, fonts.clone()))
     } else if info.text.is_some()
