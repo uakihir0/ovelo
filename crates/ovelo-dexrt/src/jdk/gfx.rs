@@ -5171,10 +5171,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             intrinsic("getIntrinsicWidth"),
             intrinsic("getIntrinsicHeight"),
         );
-        let scale_type = match super::view::attr_find(vm, view, "scaleType") {
-            Some(V::I32(v)) => v,
-            _ => 3,
-        };
+        let scale_type = super::view::image_scale_type_index(vm, view);
         let (dw, dh) = if scale_type == 1 || iw <= 0 || ih <= 0 {
             (cw, ch)
         } else {

@@ -3183,6 +3183,7 @@ pub(crate) fn ret(sig: &str) -> &str {
     sig.split_once(')').map(|(_, r)| r).unwrap_or("V")
 }
 
+/// Return the runtime type descriptor of a guest or host object.
 pub fn class_of(vm: &Vm, v: V) -> String {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
@@ -5602,6 +5603,24 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/util/Properties;" => &["Ljava/util/Hashtable;", "Ljava/util/Map;", OBJ],
         "Ljava/util/Dictionary;" => &[OBJ],
         "Ljava/util/WeakHashMap;" => &["Ljava/util/AbstractMap;", "Ljava/util/Map;", OBJ],
+        "Ljava/util/EnumMap;" => &[
+            "Ljava/util/AbstractMap;",
+            "Ljava/util/Map;",
+            "Ljava/lang/Cloneable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/util/EnumSet;"
+        | "Ljava/util/RegularEnumSet;"
+        | "Ljava/util/JumboEnumSet;" => &[
+            "Ljava/util/AbstractSet;",
+            "Ljava/util/Set;",
+            "Ljava/util/Collection;",
+            "Ljava/lang/Iterable;",
+            "Ljava/lang/Cloneable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/util/IdentityHashMap;" => &["Ljava/util/AbstractMap;", "Ljava/util/Map;", OBJ],
         "Ljava/util/concurrent/ConcurrentHashMap;" => &[
             "Ljava/util/AbstractMap;",
@@ -5636,6 +5655,57 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/util/concurrent/atomic/AtomicLongFieldUpdater;" => &[OBJ],
         "Ljava/util/concurrent/atomic/AtomicMarkableReference;" => &[OBJ],
         "Ljava/util/concurrent/atomic/AtomicStampedReference;" => &[OBJ],
+        // Executor implementation chain — kotlin coroutines and most
+        // concurrent app code cast through these types.
+        "Ljava/util/concurrent/AbstractExecutorService;" => {
+            &["Ljava/util/concurrent/ExecutorService;", "Ljava/util/concurrent/Executor;", OBJ]
+        }
+        "Ljava/util/concurrent/ThreadPoolExecutor;" => &[
+            "Ljava/util/concurrent/AbstractExecutorService;",
+            "Ljava/util/concurrent/ExecutorService;",
+            "Ljava/util/concurrent/Executor;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/ScheduledThreadPoolExecutor;" => &[
+            "Ljava/util/concurrent/ThreadPoolExecutor;",
+            "Ljava/util/concurrent/ScheduledExecutorService;",
+            "Ljava/util/concurrent/AbstractExecutorService;",
+            "Ljava/util/concurrent/ExecutorService;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/ForkJoinPool;" => &[
+            "Ljava/util/concurrent/AbstractExecutorService;",
+            "Ljava/util/concurrent/ExecutorService;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/Executors;" => &[OBJ],
+        "Ljava/util/concurrent/CompletionStage;" => &[OBJ],
+        "Ljava/util/concurrent/CompletableFuture;" => &[
+            "Ljava/util/concurrent/Future;",
+            "Ljava/util/concurrent/CompletionStage;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/ConcurrentNavigableMap;" => {
+            &["Ljava/util/concurrent/ConcurrentMap;", "Ljava/util/NavigableMap;", "Ljava/util/SortedMap;", "Ljava/util/Map;", OBJ]
+        }
+        "Ljava/util/concurrent/ConcurrentSkipListMap;" => &[
+            "Ljava/util/AbstractMap;",
+            "Ljava/util/concurrent/ConcurrentNavigableMap;",
+            "Ljava/util/concurrent/ConcurrentMap;",
+            "Ljava/util/NavigableMap;",
+            "Ljava/util/Map;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/ConcurrentSkipListSet;" => &[
+            "Ljava/util/AbstractSet;",
+            "Ljava/util/NavigableSet;",
+            "Ljava/util/SortedSet;",
+            "Ljava/util/Set;",
+            OBJ,
+        ],
+        "Ljava/util/ResourceBundle;" => &[OBJ],
+        "Ljava/util/ListResourceBundle;" => &["Ljava/util/ResourceBundle;", OBJ],
+        "Ljava/util/PropertyResourceBundle;" => &["Ljava/util/ResourceBundle;", OBJ],
         "Ljava/util/concurrent/CountDownLatch;" => &[OBJ],
         "Ljava/util/concurrent/Semaphore;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/TimeUnit;" => &["Ljava/lang/Enum;", OBJ],
@@ -5643,8 +5713,46 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/concurrent/ExecutorService;"
         | "Ljava/util/concurrent/ScheduledExecutorService;"
         | "Ljava/util/concurrent/Callable;"
-        | "Ljava/util/concurrent/Future;"
-        | "Ljava/util/concurrent/BlockingQueue;" => &[OBJ],
+        | "Ljava/util/concurrent/Future;" => &[OBJ],
+        // Real JDK chain: BlockingQueue extends Queue — the concrete
+        // implementations below must satisfy check-cast against both the
+        // interface and the java.util collection hierarchy.
+        "Ljava/util/concurrent/BlockingQueue;" => {
+            &["Ljava/util/Queue;", "Ljava/util/Collection;", "Ljava/lang/Iterable;", OBJ]
+        }
+        "Ljava/util/concurrent/TransferQueue;" => {
+            &["Ljava/util/concurrent/BlockingQueue;", "Ljava/util/Queue;", OBJ]
+        }
+        "Ljava/util/concurrent/BlockingDeque;" => {
+            &["Ljava/util/concurrent/BlockingQueue;", "Ljava/util/Deque;", "Ljava/util/Queue;", OBJ]
+        }
+        "Ljava/util/concurrent/ArrayBlockingQueue;"
+        | "Ljava/util/concurrent/LinkedBlockingQueue;"
+        | "Ljava/util/concurrent/PriorityBlockingQueue;"
+        | "Ljava/util/concurrent/SynchronousQueue;"
+        | "Ljava/util/concurrent/DelayQueue;" => &[
+            "Ljava/util/AbstractQueue;",
+            "Ljava/util/concurrent/BlockingQueue;",
+            "Ljava/util/Queue;",
+            "Ljava/util/Collection;",
+            "Ljava/lang/Iterable;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/LinkedTransferQueue;" => &[
+            "Ljava/util/AbstractQueue;",
+            "Ljava/util/concurrent/TransferQueue;",
+            "Ljava/util/concurrent/BlockingQueue;",
+            "Ljava/util/Queue;",
+            OBJ,
+        ],
+        "Ljava/util/concurrent/LinkedBlockingDeque;" => &[
+            "Ljava/util/AbstractCollection;",
+            "Ljava/util/concurrent/BlockingDeque;",
+            "Ljava/util/concurrent/BlockingQueue;",
+            "Ljava/util/Deque;",
+            "Ljava/util/Queue;",
+            OBJ,
+        ],
         "Ljava/util/concurrent/FutureTask;" => &[
             "Ljava/util/concurrent/RunnableFuture;",
             "Ljava/util/concurrent/Future;",
