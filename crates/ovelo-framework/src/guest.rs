@@ -3191,6 +3191,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             } else {
                 MS_EXACTLY | hgt
             };
+            let msr = std::env::var_os("OVELO_MSRDBG").is_some()
+                && (info.desc.contains("CoordinatorLayout")
+                    || info.desc.contains("TabLayout")
+                    || info.desc.contains("AppBarLayout")
+                    || info.desc.contains("NestedScrollView")
+                    || info.desc.contains("CollapsingToolbarLayout"));
+            if msr {
+                eprintln!("[msrdbg] drive h{h} {} lp=({lpw},{lph}) spec=({spec_w:#x},{spec_h:#x})", info.desc);
+            }
             if let Err(e) = vm.call_virtual(
                 h,
                 "measure",
@@ -3199,6 +3208,12 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                 if viewdbg() {
                     eprintln!("[viewdbg] measure {} err {e}", info.desc);
                 }
+                if msr {
+                    eprintln!("[msrdbg] measure ERR h{h} {} {e}", info.desc);
+                }
+            } else if msr {
+                let mf = vm.dex_view_frame(h);
+                eprintln!("[msrdbg] measure ok h{h} {} frame_after={mf:?}", info.desc);
             }
             // Circular-measure-ordering convergence pass: dex layout math
             // (LinearLayoutManager et al) reads child dimensions mid-pass
