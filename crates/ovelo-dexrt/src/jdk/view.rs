@@ -2294,10 +2294,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let lp_margins = lp_obj
         .map(|lp| lp_margins_of(vm, lp))
         .unwrap_or((0, 0, 0, 0));
-    let lp_gravity = lp_obj
+    let mut lp_gravity = lp_obj
         .map(|lp| lp_gravity_of(vm, lp))
         .filter(|g| *g != 0)
         .unwrap_or_else(|| attr_find(vm, h, "layout_gravity").map(i32v).unwrap_or(0));
+    if lp_gravity == 0 {
+        // CoordinatorLayout anchors: `layout_anchorGravity` positions the
+        // child against the anchor view, which in the dominant FAB/sheet
+        // case spans the content area — approximating it as ordinary
+        // gravity inside the parent is exact there and the best available
+        // fallback elsewhere. Host gravity positioning itself only runs
+        // when no dex frame exists, so this feeds fallback paths only.
+        lp_gravity = attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0);
+    }
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.

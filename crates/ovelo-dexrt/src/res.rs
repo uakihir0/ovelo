@@ -1304,6 +1304,55 @@ mod chain_probe {
     }
 
     #[test]
+    fn alert_dialog_layout_probe() {
+        // Which views/ids does abc_alert_dialog_material carry, and can
+        // we inflate it fully? Static structural scan.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.iter()
+            .filter(|(id, n)| res.type_name(**id) == Some("layout") && n.contains("alert_dialog"))
+            .map(|(id, _)| *id).collect();
+        for lid in ids.iter().take(6) {
+            eprintln!("layout {lid:#x} {:?}", res.entry_names.get(lid));
+            if let Some(doc) = res.document(*lid) {
+                for el in doc.iter() {
+                    let idattr = el.attrs.iter().find(|a| a.name == "id")
+                        .map(|a| format!("{:?}", a.value)).unwrap_or_default();
+                    eprintln!("  d{} {} {}", el.depth, el.name, idattr);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn addnode_button_gravity_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let ids: Vec<u32> = res.entry_names.keys().copied().collect();
+        for id in ids {
+            if res.type_name(id) != Some("layout") { continue; }
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    if el.name.contains("AddNodeButtonView") || el.name.contains("FloatingAction") {
+                        let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("xml {id:#x} {} {:?}", el.name, attrs);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn image_button_style_chain_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
