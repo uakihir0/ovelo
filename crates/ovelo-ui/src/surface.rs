@@ -214,7 +214,10 @@ impl Surface {
     /// Rounded rect: rect minus quarter-circle corners of radius `rad`.
     /// Corners are coverage-quantized (inside/outside) — deterministic.
     pub fn fill_rounded_rect(&mut self, r: Rect, rad: i32, c: Color) {
-        let rad = rad.max(0);
+        // Android clamps corner radii to half the rect's smaller side —
+        // unclamped radii invert the quarter-circle tests and unpaint
+        // the interior. Stadium buttons rely on exactly this clamp.
+        let rad = rad.max(0).min((r.x1 - r.x) / 2).min((r.y1 - r.y) / 2);
         let clip = self.clips.last().unwrap().intersect(&r);
         let r2 = rad * rad;
         for y in clip.y..clip.y1 {

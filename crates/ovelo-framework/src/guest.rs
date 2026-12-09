@@ -631,6 +631,15 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
 
 fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
     let mut changed = false;
+    if let GuestView::Btn(b) = g {
+        // Stadium encoding: half the measured height at draw time; the
+        // renderer clamps larger radii anyway, so a large constant serves.
+        let r = if info.corner_radius < 0 { 10_000 } else { info.corner_radius };
+        if r > 0 && b.radius != r {
+            b.radius = r;
+            changed = true;
+        }
+    }
     {
         let v = g.view_mut();
         let (w, h) = (dex_len(info.lp_w), dex_len(info.lp_h));

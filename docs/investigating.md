@@ -3525,3 +3525,18 @@ tonal-vs-filled style discrimination or CSL default-vs-enabled item choice;
 key corner shape still square where truth is circular (shapeAppearance
 leaf, unfixed); small tonal buttons can lose contrast text. Filed for
 follow-up; pipeline itself is proven end-to-end.
+
+## cont.832 — corner radius end-to-end: shapeAppearance fraction decode + radius clamping
+
+M3 buttons encode their shape via shapeAppearance → cornerSize as a
+TYPE_FRACTION (50% = stadium). The chain: XML `cornerRadius` attr first,
+then the resolved style's shapeAppearance reference → cornerSize item —
+dimension (px) or fraction (-1 sentinel = half-height at draw time).
+`fill_rounded_rect` now clamps radii to half the rect's smaller side —
+unclamped radii invert the quarter-circle pixel tests and unpaint the
+whole interior (the radius=10000 stadium sentinel exposed this: Android
+performs exactly this clamp). Result: opencalc keys render as circles
+matching truth structure (gray digit circles, tonal operator circles,
+circular AC). Residual leaf: AC hue pink vs truth green and `=` hue —
+the colorContainer/colorOnSurface overlay resolution picks the wrong
+tonal role for those two keys specifically.

@@ -1,9 +1,23 @@
+//! Style chain probe: walks style parents/items and theme-attr resolution.
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let blob = std::fs::read(&args[1]).unwrap();
     let res = ApkResources::open(blob).unwrap();
     let style = u32::from_str_radix(args[2].trim_start_matches("0x"), 16).unwrap();
+    {
+        let mut cur = style;
+        for _ in 0..10 {
+            let Some((par, items)) = res.styles_dbg(cur) else { break };
+            println!("chain {cur:#x} parent={par:#x} items={}", items.len());
+            for (k, v) in &items {
+                let name = res.attr_name(*k).unwrap_or("?").to_string();
+                println!("    {k:#x} {name} dt={:#x} data={:#x}", v.data_type, v.data);
+            }
+            if par == 0 || par == cur { break }
+            cur = par;
+        }
+    }
     let (parent, items) = res.styles_dbg(style).unwrap_or((0, vec![]));
     println!("style {style:#x} parent={parent:#x} items={}", items.len());
     for (k, v) in &items {
@@ -40,11 +54,9 @@ fn main() {
     }
     if args.len() > 3 {
         let cid = u32::from_str_radix(args[3].trim_start_matches("0x"), 16).unwrap();
-        for hops in [cid] {
-            match res.style_item(style, hops).cloned() {
-                Some(ev) => println!("  theme-attr {hops:#x} -> dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
-                None => println!("  theme-attr {hops:#x} -> NONE"),
-            }
+        match res.style_item(style, cid).cloned() {
+            Some(ev) => println!("  theme-attr {cid:#x} -> dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
+            None => println!("  theme-attr {cid:#x} -> NONE"),
         }
         println!("  attrname = {:?}", res.attr_name(cid));
     }
