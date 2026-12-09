@@ -4092,3 +4092,47 @@ kp802 OPSDBG probe + static read of jdk/vector.rs:
   drawable draw path for a white default fill; check whether selector
   drawables resolve their default-state child (a miss could fall through
   to painting nothing-but-white or the item background shape).
+
+## cont.849 — slabs are IDENTICAL pure-white ~60x56 rectangles centered in both corners
+
+Pixel-grid scan of kp801 entry capture (4px sampling):
+- Both corner slabs are the SAME size (~60x56px) and same relative position
+  within their zones (inset ~24px from outer edge, y39-95), uniform pure
+  white, zero glyph-edge pixels inside.
+- Identical geometry for two DIFFERENT icons (nav arrow vs overflow dots)
+  means the white is NOT glyph content: it is a fixed-size white bitmap or
+  rect. Leading theory now: the bitmap blit path paints the whole bitmap
+  rect opaque white (content-independent) when the source is a rasterized
+  vector — OR the raster output bitmap is white-filled before glyph paint
+  and the glyph fillColor resolution fails silently (white-on-white).
+- opsdbg fact: buttons capture `Bitmap x2` ops; no white Color/Rect ops
+  anywhere in the capture — so the white enters THROUGH the bitmap draw,
+  not through canvas color ops. The bitmap content itself is the leaf.
+- NEXT DISCRIMINATOR (cheap, static): read the Bitmap-draw op raster path
+  (raster_bitmap_clipped gfx.rs:691 and the capture-time bitmap source) —
+  check what happens when a vector drawable is drawn into the recording
+  canvas: does it rasterize to a bitmap with correct alpha, or substitute
+  a white placeholder when the drawable kind is unrecognized? Also check
+  the row copy icons — they render CORRECTLY as gray glyphs — diff their
+  drawable construction path vs the toolbar buttons' (appcompat tint /
+  selector wrapper differences).
+
+## cont.850 — white-slab draw-path mechanism mapped (leaf narrowed to vector-draw emission)
+
+gfx.rs capture path for the buttons (no onDraw override): P_IMAGE/first
+drawable field → lightweight drawable_draw → fit drawable into full
+content rect (scaleType default 3 = fitXY-ish when intrinsic <= 0 — the
+whole 88x96 button) → drawable.draw(canvas) records ops. Since the slabs
+are content-independent pure-white rectangles and NO white Color/Rect ops
+were captured, the white must enter as the BITMAP op payload: either
+(a) the vector draw renders into an intermediate bitmap whose buffer is
+white-filled or alpha-mangled when composited into the recording canvas,
+or (b) the recorded Bitmap op rgba for a vector-sourced bitmap is a
+white placeholder. The row copy icons render correctly — they are plain
+ImageViews; the toolbar buttons route through appcompat tint/selector
+wrappers (VectorDrawableCompat inside a wrapper drawable). NEXT: probe
+the draw chain of one wrapper — when a wrapper (DrawableWrapper/
+RippleDrawable/selector) is asked to draw, does ovelo recurse into the
+inner vector, or rasterize the wrapper itself into a white/blank bitmap?
+Check the `draw` dispatch for wrapper classes — a missing recursion would
+exactly produce content-independent white rects of bounds size.
