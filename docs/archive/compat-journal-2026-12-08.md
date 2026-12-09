@@ -20853,3 +20853,26 @@ primitive names mapping to wrapper classes). A correct fast path needs
 the host-side identity-hash semantics of java.lang.Class objects plus
 a primitive-name escape hatch — implementation deferred until the
 Class object's hashCode machinery is verified host-side.
+
+## cont.851 — start-handle (0,0) misplacement RESOLVED (parallel-lane fix, verified)
+
+Decisive re-probe with the gate-exact input script (selection confirmed
+by the passing selhandle gate): getHorizontalPosition IS invoked with
+the correct selection offsets (6 and 11 for "world" in "hello world",
+17-18 hits each) — the 0/1/19/20 offsets in the cont.824 probe were
+noise from a run where the longpress selection never landed (that
+probe's input script predated the gate recalibration). The end-capture
+shows BOTH circular handles hanging below the text at the selection
+edges — the left handle centered at the 'w' of "world", the right at
+the end of 'd'. The start-handle top-left misplacement no longer
+reproduces on the current build: resolved by parallel-lane compose
+fidelity work between cont.824 and now. The TLSConfig receiver typing
+in methdbg output persists but is an R8-relocation display artifact —
+the offsets and dispatch outcomes are correct.
+
+Remaining selection-fidelity leaves visible in the same capture:
+(a) no selection highlight fill renders over the selected text (truth:
+translucent maroon fill over the glyph run); (b) no floating
+Cut/Copy/Select-all toolbar pill above the selection (truth: pill
+overlapping the field outline). Both are draw-pipeline/composition
+leaves, not anchor-computation leaves.
