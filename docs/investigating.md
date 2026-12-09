@@ -6696,3 +6696,29 @@ kp867 decisive evidence:
    Toolbar children — what specs does the Toolbar dex offer? If the dex
    reads abc_action_button_min_width or toolbar padding dimens wrong,
    children frames inflate regardless of leaf measure.
+
+## cont.914 — strategic pivot: frames are parent-side, leaf measure no longer the lever (2026-12-09)
+
+Synthesis of kp860-867:
+- Leaf measure is now correct for host-stamped drawables (nav: 24x24) —
+  the P_BITMAP_SLOT reorder + dex-intrinsic query are REAL fixes, keep them.
+- FRAMES DID NOT MOVE: nav frame still (0,4,96,60) with a correctly
+  measured 24px child. Therefore the 96px frames are produced by the dex
+  Toolbar/ActionMenuView parent measure+layout math, not the leaf report.
+  Further leaf-measure work cannot move the visual outcome — STOP
+  investing there.
+- Open parent-side questions (next window):
+  1. What measured widths do children REPORT to the dex parent across the
+     full measure sequence (not just the last leaf print)? MSRDBG-spec
+     offers + measured results per pass, correlated by handle.
+  2. Toolbar dex math inputs: getPaddingLeft/Right, minWidth, content
+     insets, margin layout params — any of these reading dimens/attrs
+     wrong inflates frames regardless of child measures. abc_contentInset
+     and abc_action_button_min_width_material are the prime suspects.
+  3. The visual white-block question is partly DRAWING not measure —
+     verify against a screenshot what pixels the toolbar actually shows
+     post-fixes before more measure work (kp865/866/867 probes have no
+     screenshots captured — capture one).
+- OverflowMenuButton img is a BitmapDrawable wrapping a genuine 96x96
+  bitmap of unknown provenance (not host render_vector output post-fix);
+  possibly dex-compat cache wrapped upstream. Low priority vs parent math.
