@@ -20255,3 +20255,22 @@ offsets, the text content itself) are where to look, not method
 dispatch. Also note offsets 19/20 exceed the 11-char "hello world"
 length — the text being measured during handle positioning may not be
 the field content expected, worth verifying at the next probe.
+
+## cont.829 — boot stall is interpreter-bound dex churn on the main thread, not event-loop sleep
+
+macOS `sample` of the stalled process: the main thread sits inside
+hundreds of nested invoke/exec_frame/step recursion levels — pure
+interpreted bytecode execution, unbroken by host frames. The event
+loop rearms WaitUntil every beat (event_loop.rs:372) so the loop does
+not sleep; one single beat is blocked inside a minutes-long dex
+workload (initial composition/measure cascade after the last visible
+boot milestone, ProfileInstaller — whose writeProfile is already
+no-opped). As rendering convergence makes more of the tree actually
+compose and measure, this boot workload grows — boot time is now the
+dominant gate cost and the source of the input-script compression the
+stall-pacing fix (cont.827) contains. Open question whether the depth
+is legitimate first-composition or redundant re-measure cascading
+(re-drive triggers firing per-subtree); a METHDBG measure-census probe
+during boot would discriminate but is expensive. Recorded as the
+top performance leaf: interpreter throughput + redundant-measure
+elimination bound every gate's floor time.
