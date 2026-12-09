@@ -1116,6 +1116,20 @@ fn seed_framework_styles(res: &mut ApkResources) {
         // attrs onto — resolveOrThrow chains through these.
         (0x0101_030e, reference(0x0108_0001)), // selectableItemBackground
         (0x0101_045c, reference(0x0108_0002)), // selectableItemBackgroundBorderless
+        // Widget style wiring of the base framework theme — values and
+        // ids verified against AOSP android-12.1.0_r1 themes.xml and
+        // public.xml. Legacy apps' themes inherit these silently; guest
+        // code and constructor-style chains that read them (directly or
+        // through defStyleAttr) must not see them missing.
+        (0x0101_0048, reference(0x0103_0014)), // buttonStyle → Widget.Button
+        (0x0101_006c, reference(0x0103_0019)), // checkboxStyle → Widget.CompoundButton.CheckBox
+        (0x0101_006e, reference(0x0103_0023)), // editTextStyle → Widget.EditText
+        (0x0101_0072, reference(0x0103_0026)), // imageButtonStyle → Widget.ImageButton
+        (0x0101_0077, reference(0x0103_001c)), // progressBarStyle → Widget.ProgressBar
+        (0x0101_007b, reference(0x0103_0020)), // seekBarStyle → Widget.SeekBar
+        (0x0101_007e, reference(0x0103_001a)), // radioButtonStyle → Widget.CompoundButton.RadioButton
+        (0x0101_0081, reference(0x0103_0028)), // spinnerStyle → Widget.Spinner
+        (0x0101_0084, reference(0x0103_0022)), // textViewStyle → Widget.TextView
     ];
     let mut missing: Vec<u32> = res
         .styles
