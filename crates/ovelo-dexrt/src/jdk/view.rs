@@ -904,31 +904,102 @@ pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     None
 }
 
-fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
-    if let Some(v) = attr_find(vm, h, name) {
-        return match v {
-            V::I32(v) => Some(v),
-            _ => None,
-        };
-    }
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(s)) if s > 0 => s as u32,
-        _ => return None,
-    };
-    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
-        return None;
-    }
-    let res = vm.apk_res.as_ref()?;
-    let mut ev = res.style_item(style, attr_id)?.clone();
+fn resource_entry_int(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<i32> {
+    let mut ev = ev.clone();
     for _ in 0..8 {
         match ev.data_type {
             0x10..=0x12 => return Some(ev.data as i32),
-            0x01 => ev = res.entry_value(ev.data)?.clone(),
-            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x03 => return ev.string.as_deref()?.parse::<i32>().ok(),
+            0x01 => {
+                if let Some(v) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.integer_of(ev.data))
+                    .and_then(|v| i32::try_from(v).ok())
+                {
+                    return Some(v);
+                }
+                ev = vm.apk_res.as_ref()?.entry_value(ev.data)?.clone();
+            }
+            0x02 => ev = theme_attr_entry(vm, ev.data)?.clone(),
             _ => return None,
         }
     }
     None
+}
+
+fn xml_int_value(vm: &Vm, v: V) -> Option<i32> {
+    match v {
+        V::I32(n) if n >= 0x0100_0000 => {
+            let id = n as u32;
+            theme_attr_entry(vm, id)
+                .and_then(|ev| resource_entry_int(vm, &ev))
+                .or_else(|| {
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| r.integer_of(id))
+                        .and_then(|v| i32::try_from(v).ok())
+                })
+        }
+        V::I32(n) => Some(n),
+        V::Ref(r) => s(vm, r).and_then(|t| t.parse::<i32>().ok()),
+        _ => None,
+    }
+}
+
+fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
+    if let Some(v) = attr_find(vm, h, name) {
+        return xml_int_value(vm, v);
+    }
+    let style = match attr_find(vm, h, "style") {
+        Some(V::I32(s)) if s > 0 => s as u32,
+        _ => 0,
+    };
+    if style != 0 && pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        if let Some(ev) = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.style_item(style, attr_id))
+        {
+            return resource_entry_int(vm, &ev.clone());
+        }
+    }
+    theme_attr_entry(vm, attr_id).and_then(|ev| resource_entry_int(vm, &ev))
+}
+
+fn xml_bool_value(vm: &Vm, v: V) -> Option<bool> {
+    match v {
+        V::I32(0) => Some(false),
+        V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => {
+            let id = n as u32;
+            theme_attr_entry(vm, id)
+                .and_then(|ev| resource_entry_bool(vm, ev))
+                .or_else(|| attr_bool_ref(vm, id))
+        }
+        V::I32(n) => Some(n != 0),
+        V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
+        _ => None,
+    }
+}
+
+fn styled_bool_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<bool> {
+    if let Some(v) = attr_find(vm, h, name) {
+        return xml_bool_value(vm, v);
+    }
+    let style = match attr_find(vm, h, "style") {
+        Some(V::I32(s)) if s > 0 => s as u32,
+        _ => 0,
+    };
+    if style != 0 && pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
+        if let Some(ev) = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.style_item(style, attr_id))
+        {
+            return resource_entry_bool(vm, ev.clone());
+        }
+    }
+    theme_attr_entry(vm, attr_id).and_then(|ev| resource_entry_bool(vm, ev))
 }
 
 fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
@@ -959,13 +1030,13 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
 }
 
 fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue) -> Option<bool> {
-    let res = vm.apk_res.as_ref()?;
+    let _res = vm.apk_res.as_ref()?;
     for _ in 0..8 {
         match ev.data_type {
             0x12 | 0x10 | 0x11 | 0x04 => return Some(ev.data != 0),
             0x01 => return attr_bool_ref(vm, ev.data),
             // A style item may itself be a theme-attribute reference.
-            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x02 => ev = theme_attr_entry(vm, ev.data)?.clone(),
             0x03 => {
                 return ev
                     .string
@@ -6624,12 +6695,28 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
-        "getTextAlignment" => Some(Some(V::I32(
-            pseudo_get(vm, this, P_TEXT_ALIGNMENT)
-                .map(i32v)
-                .or_else(|| attr_int(vm, this, "textAlignment"))
-                .unwrap_or(1),
-        ))),
+        "getTextAlignment" => {
+            // INHERIT walks the real parent chain; a root with no explicit
+            // alignment resolves to TEXT_ALIGNMENT_GRAVITY.
+            let mut resolved = 1;
+            let mut cur = Some(this);
+            for _ in 0..64 {
+                let Some(h) = cur else { break };
+                let raw = pseudo_get(vm, h, P_TEXT_ALIGNMENT)
+                    .map(i32v)
+                    .or_else(|| styled_int_attr(vm, h, "textAlignment", 0x0101_03b1))
+                    .unwrap_or(0);
+                if raw != 0 {
+                    resolved = raw;
+                    break;
+                }
+                cur = match pseudo_get(vm, h, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != h => Some(p),
+                    _ => None,
+                };
+            }
+            Some(Some(V::I32(resolved)))
+        }
         "setTextAlignment" => {
             let alignment = args.get(1).copied().map(i32v).unwrap_or(1);
             pseudo_set(vm, this, P_TEXT_ALIGNMENT, V::I32(alignment));
@@ -6639,7 +6726,8 @@ pub(crate) fn call(
         "isDuplicateParentStateEnabled" => Some(Some(V::I32(
             (match pseudo_get(vm, this, P_DUP_PARENT_STATE) {
                 Some(v) => i32v(v) != 0,
-                None => xml_attr_bool(vm, this, "duplicateParentState").unwrap_or(false),
+                None => styled_bool_attr(vm, this, "duplicateParentState", 0x0101_00e9)
+                    .unwrap_or(false),
             }) as i32,
         ))),
         "setDuplicateParentStateEnabled" => {
@@ -26189,6 +26277,16 @@ mod tests {
         assert!(matches!(set_dup, Ok(Some(None))));
         let got_dup = crate::jdk::call(&mut vm, cls, "isDuplicateParentStateEnabled", "()Z", &[V::Ref(view)]);
         assert!(matches!(got_dup, Ok(Some(Some(V::I32(1))))));
+
+        // TEXT_ALIGNMENT_INHERIT resolves through the nearest parent with
+        // an explicit alignment rather than surfacing raw zero.
+        let parent = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_TEXT_ALIGNMENT, V::I32(4));
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_TEXT_ALIGNMENT, V::I32(0));
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
+        let inherited = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(child)]);
+        assert!(matches!(inherited, Ok(Some(Some(V::I32(4))))));
 
         // Inflation-time XML attrs are the fallback when runtime setters
         // have not written state.
