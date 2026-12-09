@@ -4149,3 +4149,76 @@ for the context/compose-space owners. Also present: WorkManager
 — WorkerFactory reflective constructor lookup missing the two-arg worker
 constructor. com.danilkinkin.buckwheat dies even earlier (10 log lines, no
 exception surfaced — silent early death, needs TraceThrow probe).
+
+## cont.851 — slab is a PERFECT solid rect (0/2968 glyph pixels); static raster is correct
+
+1px scan of kp801: left slab is a solid white rectangle x22-74,y36-91
+(53x56 px) — zero non-white pixels inside. Not a scaled glyph. Right slab
+identical. The static vector_raster_probe shows all toolbar icons
+(ic_*_white_24dp family — note: WHITE fill glyphs) rasterize correctly
+with partial alpha coverage (e.g. 324/576 alpha-px) — the rasterizer is
+not the leaf. Therefore the runtime chain (androidx VectorDrawableCompat
+cache-bitmap path through ovelo's bitmap/canvas pipeline, NOT the static
+render_vector path) produces a fully-white bitmap. Key observation: the
+slab height 56 == button height exactly, width 53 < button width 96 —
+consistent with a bitmap drawn at a height-constrained scale. Next steps:
+(a) instrument the runtime cache-bitmap fill: androidx VPathRenderer
+draws paths into a Canvas backed by the cache bitmap — probe whether
+ovelo's Canvas-on-Bitmap Path-op rasterization drops or mis-covers
+(raster_shape_to_bitmap has no CanvasOp::Path arm — CHECK FIRST: if Path
+ops are unsupported in bitmap replay, the cache bitmap never gets the
+glyph; but then where does white come from — possibly the bitmap is
+created white via a decode/create path other than createBitmap, or the
+draw op substitution paints a white placeholder rect when the bitmap
+payload is empty); (b) check what bitmap the draw op actually carries by
+hashing payload uniformity at capture time.
+
+## cont.852 — canvas-on-bitmap machinery verified correct; leaf narrowed further
+
+Static verification of the bitmap-backed canvas chain (gfx.rs):
+- Canvas(Bitmap) ctor and setBitmap both set PK_TARGET correctly; size keys set.
+- Replay dispatch into bitmaps covers Path (raster_path_to_bitmap),
+  Color/Rect/RoundRect/Circle/Oval/Line (raster_shape_to_bitmap), Text,
+  Bitmap (bitmap_blit_affine) — the androidx VPathRenderer cache-fill ops
+  should all land.
+- createBitmap zero-initializes (transparent) — correct.
+So the cache-bitmap pipeline LOOKS correct statically, yet the runtime
+produces solid white rects. Remaining unverified links, in order:
+1. The Path-op rasterization fidelity for the ACTUAL overflow/nav vector
+   paths at runtime scale (the static probe used render_vector directly —
+   a DIFFERENT path than the androidx dex VPathRenderer → Canvas.drawPath
+   → raster_path_to_bitmap chain; the dex chain is unverified end-to-end).
+   CHEAP NEXT PROBE: extend vector_raster_probe to draw the same vector
+   through a bitmap-backed canvas exactly like androidx does, then dump
+   alpha stats — reproduces the white-fill statically in seconds.
+2. The final blit of the cache bitmap into the recording canvas —
+   bitmap_blit_affine color conversion (premultiply mismatch could turn
+   transparent regions white if the unpremultiply divides by zero alpha
+   and NaNs/garbage map to white — CHECK blend_paint_px/bitmap_blit_affine
+   for zero-alpha handling first).
+3. Porter-Duff CLEAR op: androidx clears the cache with drawColor(
+   TRANSPARENT, CLEAR) — verify CanvasOp::Color clear=true reaches the
+   bitmap arm (it fills 0 — verified statically at gfx.rs:820).
+
+## cont.853 — blend chain alpha-correct; white-rect source still unfalsified but narrowed
+
+blend_px is fully alpha-correct (a==0 early-return, proper unpremultiplied
+src-over at a==255 and partial). blend_paint_px, raster stroke/path/shape
+arms all route through it. bitmap_blit_affine uses mat_inv inverse
+sampling. The whole raster/blend chain is statically correct — meaning
+the solid white rects likely do NOT arise inside bitmap rasterization at
+all. Re-ranked live theories:
+1. The white is the buttons' BACKGROUND drawable content (RippleDrawable
+   or selector) captured as a white-filling draw — the ripple REST-state
+   content layer. The extraction-time ripple color mining was removed,
+   but the RUNTIME draw of the ripple content layer is a separate path —
+   if the ripple's content/mask layer resolves to a white-filled shape or
+   the ripple paints its mask as content, the exact button-sized white
+   rect appears. Height match (56px == button height) supports this: the
+   background fills the whole button bounds, unlike a centered 24dp icon.
+   CHECK: what drawable does the nav/overflow button carry as background,
+   and does its draw emit a white fill — probe by dumping P_IMAGE/
+   background drawable classes for the two button handles in one run.
+2. The 53px width vs 96px button width mismatch: 53 ≈ content width
+   after padding (action item padding 16+16+intrinsic?) — consistent
+   with a bounds-clipped background drawable inset by padding.
