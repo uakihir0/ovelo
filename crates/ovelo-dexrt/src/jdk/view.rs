@@ -30924,7 +30924,7 @@ mod anchor_gravity_tests {
 /// into P_DRAW_COLOR: invoke the dex `getFillColor()` getter and read the
 /// resting color of the returned ColorStateList. No-op for drawables that
 /// lack the getter or already carry P_DRAW_COLOR.
-pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
+pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     use crate::jdk::android::color_state_list_resting_color;
     if pseudo_get(vm, dh, P_DRAW_COLOR).is_some() {
         return;

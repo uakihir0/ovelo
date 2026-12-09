@@ -3189,6 +3189,10 @@ pub(crate) fn ret(sig: &str) -> &str {
 }
 
 /// Return the runtime type descriptor of a guest or host object.
+pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
+    view::mine_dex_fill_color(vm, dh)
+}
+
 pub fn class_of(vm: &Vm, v: V) -> String {
     match v {
         V::Ref(h) => match vm.heap.get(h) {

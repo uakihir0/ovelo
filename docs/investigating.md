@@ -8588,3 +8588,28 @@ window). True blank count is zero. Rich density steady at ~33%.
   3. Fix whichever path fails to resolve ?attr references through the
      theme; regression-test with the KeePassDX transparent style chain.
 - 540+1 tests green; setBackgroundDrawable alias + test merged.
+
+## cont.956 — ROOT CAUSE CONFIRMED + partial fix landed: guest setBackground override shadowed dexrt fill mining (2026-12-10)
+
+- kpbw3 decisive: `[bgwrite] guest-setBackground h2883 MaterialToolbar
+  drawable=MaterialShapeDrawable` — the dex material machinery DOES
+  attach the shape via the setBackground setter, but through the
+  GUEST-side override (guest.rs:1519) which SHADOWS the dexrt arm
+  (AGENTS.md's documented shadowing trap). The dexrt arm carries the
+  mine_dex_fill_color call; the guest arm never did — so fill colors
+  never reached P_DRAW_COLOR for ANY guest-app background attach, and
+  the composite painted nothing/opaque-white. This is the same defect
+  family behind multiple white-slab reports.
+- FIX LANDED: guest.rs setBackground arm now calls mine_dex_fill_color
+  before reading P_DRAW_COLOR + bgwrite instrumentation on the live
+  path; mine_dex_fill_color exposed pub through jdk + crate root.
+  View.setBackgroundDrawable aliased (cont.954).
+- Evidence: docs/evidence/keepassdx-entry-mining-fix-kpbw3.png — entry
+  screen renders with fields/FABs/copy icons; remaining defects match
+  the known queue (oversized white vector icons, residual white slab
+  top-right). The screen-wide green tint is now more uniform — mining
+  IS resolving fills — but the toolbar band itself needs a before/after
+  A/B to verify; NOT yet confirmed fixed.
+- REMAINING THREADS (unchanged): 12px measure collapse (cont.946
+  falsification ledger), oversized vector icons, title 10px divergence,
+  ?attr resolution gaps (2130968579 color=None family — cont.955).

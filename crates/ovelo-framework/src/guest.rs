@@ -1521,6 +1521,19 @@ impl GuestUi {
                 |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
                     let bg = a.get(1).copied().unwrap_or(V::Ref(0));
+                    // This guest override shadows the dexrt setBackground arm
+                    // (which mines dex fill colors) — without mining here,
+                    // MaterialShapeDrawable fills never reach P_DRAW_COLOR and
+                    // nothing paints (white window shows through, cont.955).
+                    if let V::Ref(dh) = bg {
+                        if dh != 0 {
+                            ovelo_dexrt::mine_dex_fill_color(vm, dh);
+                        }
+                    }
+                    if std::env::var("OVELO_BGWRITE").is_ok() {
+                        let cd = match bg { V::Ref(dh) if dh != 0 => ovelo_dexrt::dbg_class_of_v(vm, V::Ref(dh)), _ => "null".into() };
+                        eprintln!("[bgwrite] guest-setBackground h{this} {} drawable={cd}", ovelo_dexrt::dbg_class_of_v(vm, V::Ref(this)));
+                    }
                     ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE, bg);
                     let Some(rc) = ui.views.get(&this).cloned() else {
                         return Ok(None);
