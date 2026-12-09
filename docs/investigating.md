@@ -4381,3 +4381,27 @@ NEXT concrete steps:
    button corners — a real device would draw it only as a pressed-
    state ripple content or not at all; the drawable-level state
    resolution (state pressed/normal) is the likely fidelity leaf.
+
+## cont.857 — PNG candidates scanned; shape-raster theory now prime
+
+Static apk scan: 7 white-dominated PNGs exist, three at 96x96
+(res/Im1.png, res/US.png, res/i1.png) — but their non-zero alpha
+fraction is only 54-66%, NOT the captured 95.7% (nz8832/9216). Unless
+a scaled variant distorts the ratio, a raw PNG decode does not match
+the capture. PRIME REMAINING THEORY: a `<shape>` XML drawable (solid
+white, small corner radius) rastered host-side into a bitmap — a
+rounded rect with small radius matches 95.7% opaque + transparent
+corners exactly. These shapes are the standard ripple mask/content in
+appcompat+material (abc_list_selector / design shapes). bitmap_decode
+resource path only rasters VECTORS host-side (drawable_bitmap) — if a
+shape XML reaches a Bitmap-producing path it must go through a
+different raster entry. Check: does drawable_bitmap or another host
+raster handle <shape> XML — and which resource ids are shape XMLs
+referenced from the action-item backgrounds.
+
+NEXT concrete steps:
+1. Statically list shape XML drawables in the apk with solid white +
+   corners (res.rs xml parse), get their ids.
+2. Grep the entry/group layout + styles for those ids as backgrounds.
+3. Then the fidelity leaf: WHY drawn at rest — state-list resolution
+   picking the pressed/mask layer as the resting content.
