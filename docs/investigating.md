@@ -8123,6 +8123,33 @@ the runtime is confirmed as the only possible leaf — instrument field
 access with a targeted tracer (compare write-slot vs read-slot for
 that field index on instance h1625). This is a precise, bounded finish.
 
+## cont.945 — layout proven faithful; measure output itself is narrow (kpdc correlation) (2026-12-10)
+
+- Correlated measured widths vs final frames for 44 handles in kpdc:
+  ZERO measured-wide/frame-narrow pairs. The layout pass faithfully
+  applies measured widths — measure is the broken stage, not layout.
+- Synthesis with TEXT_SIMPLE falsification: once any ancestor emits
+  EXACTLY-narrow, resolve_size overrides intrinsic content for ALL
+  descendants — so leaf-level intrinsic fixes can't rescue. The narrow
+  emission originates where a match_parent/wrap chain resolves
+  content-width circularly: every container level is match_parent so no
+  level provides intrinsic width; only the wrap_content leaf labels
+  could seed it, and they measure empty at first pass (labels set
+  programmatically after inflation).
+- REMAINING unexplored mechanism: even though setText now invalidates
+  (cont.943), the re-measure may run BEFORE the text assignment in the
+  same pass ordering, or the re-measure correctly computes wide content
+  but the CL solver's spread behavior still caps emission. The decisive
+  observation needed: ONE full-resolution trace of the MCV measure —
+  what its children report when re-measured with texts populated. If
+  children report wide yet MCV resolves narrow, the defect is in MCV's
+  resolve (dex solver); if children still report narrow with populated
+  text, the defect is in the leaf intrinsic measurement of THESE
+  specific views (empty-text leaves inside TIL/RL rows).
+- Session state: 537 tests green, all diagnostics env-gated in tree,
+  docs banked through cont.945, everything pushed.
+||||||| ff4cd9a6
+
 ## cont.932 — FINAL narrowing: same field index, same instance — runtime field fidelity is the leaf
 
 - populate iget idx 21831 at 0045 immediately after getCount at 0038
