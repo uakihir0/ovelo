@@ -16879,7 +16879,21 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 // copies) call the ApplicationInfo overload inside
                 // attachBaseContext. A null here NPEs their
                 // resources.getConfiguration() chain before onCreate.
-                let mut pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                // Overload discrimination must not use bare `sv` on an
+                // object argument: the generic string coercion falls
+                // through to an object's P_DATA pseudo field, and
+                // ApplicationInfo carries its dataDir there — reading it
+                // as the package name makes every ApplicationInfo-overload
+                // call look up "/data/data/<pkg>" and return null
+                // (sai.fdroid attachBaseContext NPE leaf).
+                let str_arg = |a: &V| match a {
+                    V::Ref(h) if *h != 0 => match vm.heap.get(*h) {
+                        Some(crate::value::Obj::Str(_)) => sv(vm, *a),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let mut pkg = args.iter().skip(1).find_map(|a| str_arg(a)).unwrap_or_default();
                 if pkg.is_empty() {
                     for a in args.iter().skip(1) {
                         if let V::Ref(ai) = a {
@@ -16892,6 +16906,9 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             }
                         }
                     }
+                }
+                if std::env::var("OVELO_PKGDBG").is_ok() {
+                    eprintln!("[pkgdbg] getResourcesForApplication extracted pkg={pkg:?} guest={:?}", vm.guest_package);
                 }
                 let known = pkg == "android"
                     || pkg.starts_with("com.android.")

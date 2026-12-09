@@ -9479,3 +9479,21 @@ appstow 1547, darknetcrawler 1567, tarnhelm 1355. Sparsest:
 murinelauncher 105, unmark 106, hugassist 106. Census waves 43-46
 combined: 112 random packages, zero true blanks (all zeros traced to
 Shizuku dependency or measurement artifacts).
+
+## cont.963 — sai.fdroid: PackageManager.getResourcesForApplication ApplicationInfo overload misread (FIXED)
+
+Root cause chain: androidx AppCompatDelegateImpl.attachBaseContext2 calls
+`pm.getResourcesForApplication(getApplicationInfo()).getConfiguration()`.
+The host implementation discriminated the String overload with bare
+`sv()` on the argument — but the generic string coercion falls through
+to any object's P_DATA pseudo field, and ApplicationInfo carries its
+dataDir (`/data/data/<pkg>`) there. Every ApplicationInfo-overload call
+therefore looked up a package named "/data/data/<pkg>", failed the
+known-package check, returned null, and NPEd the appcompat resources
+chain before onCreate — the activity died in attachBaseContext with zero
+window. Fixed by accepting the string form only when the argument is a
+genuine string object. sai NPE verified gone (attachBaseContext failure
+count 1→0). Catalog-wide: every app using this appcompat resources
+chain with the ApplicationInfo overload was silently dead at launch.
+The P_DATA string-coercion fallthrough remains a loaded gun for other
+overload discriminators — audit any `sv()` use on polymorphic arguments.
