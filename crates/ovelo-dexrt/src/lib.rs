@@ -5615,7 +5615,18 @@ impl Vm {
                 let py = packed as i32;
                 if let Some((l, t, rr, b)) = self.dex_view_frame(r) {
                     let (w, h) = (rr - l, b - t);
-                    if w > 0 && h > 0 && (l != px || t != py) {
+                    // Two popup positioning models coexist: wrap-sized
+                    // windows are positioned by the window manager at
+                    // x/y, while full-screen windows position their
+                    // content INSIDE the window at the computed anchor
+                    // (modern compose selection handles pin (0,0) and
+                    // measure exactly the window size). Translating a
+                    // full-screen window by x/y breaks the internal
+                    // model — the content child sits at its internal
+                    // anchor and the whole window must stay at origin.
+                    let (ww, wh) = self.window_size;
+                    let full_screen = w == ww && h == wh;
+                    if w > 0 && h > 0 && !full_screen && (l != px || t != py) {
                         if crate::dbg_flag("OVELO_POPDBG") {
                             eprintln!("[popdbg] xy-translate h{r} ({l},{t}) -> ({px},{py}) size={w}x{h}");
                         }
