@@ -884,6 +884,72 @@ impl ApkResources {
         (res, base, overlay, attr, color)
     }
 
+    /// View-state theme fixture: the base theme supplies View attributes,
+    /// while a parentless overlay overrides only `duplicateParentState`.
+    /// Correct overlay composition must use the overlay value where present
+    /// and still fall through to the base theme for the other attributes.
+    #[cfg(test)]
+    pub(crate) fn test_view_state_theme_fixture() -> (Self, u32, u32) {
+        let base = 0x7f10_0101;
+        let overlay = 0x7f10_0102;
+        let mut res = Self::test_with_file(0x7f20_0101, "res/layout/x.xml", b"");
+        let int = |data: u32| EntryValue {
+            data_type: 0x10,
+            data,
+            string: None,
+        };
+        let boolean = |data: u32| EntryValue {
+            data_type: 0x12,
+            data,
+            string: None,
+        };
+        res.styles.insert(
+            base,
+            StyleDef {
+                parent: 0,
+                items: vec![
+                    (0x0101_03b1, int(4)),     // android:textAlignment=center
+                    (0x0101_00e9, boolean(1)), // android:duplicateParentState=true
+                    (0x0101_00af, int(0x11)),  // android:gravity=center
+                    (
+                        0x7f04_0101, // app:viewStateStyle
+                        EntryValue {
+                            data_type: 0x01,
+                            data: 0x7f10_0103,
+                            string: None,
+                        },
+                    ),
+                ],
+            },
+        );
+        res.styles.insert(
+            overlay,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_00e9, boolean(0))],
+            },
+        );
+        res.styles.insert(
+            0x7f10_0103,
+            StyleDef {
+                parent: 0,
+                items: vec![
+                    (0x0101_03b1, int(5)),
+                    (0x0101_00e9, boolean(1)),
+                ],
+            },
+        );
+        res.styles.insert(
+            0x7f10_0104,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_03b1, int(2))],
+            },
+        );
+        res.type_names.insert(0x7f04_0101, "attr".into());
+        (res, base, overlay)
+    }
+
     /// Parse a layout's binary XML into flat start-elements (depth-sorted).
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
