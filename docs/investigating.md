@@ -3366,3 +3366,27 @@ test alert_controller_install_content_disassembly):
   decor tree (ids/child counts, depth 6). kp787 probe in flight — dialog
   fires within ~2min of boot, so iteration is cheap.
 - ovelo-dex: insn module now pub (disassembly probes need it).
+
+## cont.825 — FAB: host fallback dead-end; leaf is dex-side anchor resolution (2026-12-09)
+
+kp787 verification: AddNodeButtonView STILL frame (0,0,93,146) after the
+layout_anchorGravity host-fallback fix — the fix is correct but never
+engages. Decisive reasoning:
+- The inner FAB positions (25,72 bottom-end inside the RelativeLayout,
+  driven by RelativeLayout alignParentBottom/End rules) are CORRECT.
+  Host fallback layout has no alignParent* support — only dex
+  RelativeLayout.onLayout produces those positions. Therefore dex layout
+  RUNS for this tree, the children carry dex frames, and host gravity
+  fallback is bypassed entirely (dex frame wins in ViewGroup::layout).
+- Hence the (0,0) container position is DEX-COMPUTED: CoordinatorLayout
+  dex layout ran but its anchor resolution failed — consistent with
+  AOSP behavior when the anchor view lookup misses (treated as
+  unanchored, positioned by gravity, default top-left).
+- Next instrumentation when this is picked up: trace
+  CoordinatorLayout.LayoutParams anchor resolution dex-side —
+  layout_anchor=Reference(2131296923) must resolve via findViewById
+  inside the coordinator subtree; check (a) the anchor view carries
+  that id at resolution time, (b) resolution timing vs id assignment,
+  (c) whether the LP constructor read the anchor attrs at all.
+- The host-fallback fix (cont.823) stays — correct for genuinely
+  host-laid-out trees — but it is NOT the FAB fix.
