@@ -9995,3 +9995,39 @@ either: 23/24 render persistently + 1 correct self-exit.
      single fix may clear slabs, title divergence, AND contribute to
      the ratchet.
 - 548 tests green; pushed through cont.989.
+
+## cont.990 — zoomed-pixel analysis: slabs are black RECTANGLES with intact white icon glyphs inside; blit alpha path verified correct (2026-12-10)
+
+- 3x zoom of kpun6 row 1 (evidence: /tmp/kpun6-crop.png — commit next
+  window): the row text "nested1.kdbx" renders CORRECTLY (dark,
+  intact glyphs, correct advance — text-smear theory DEAD). The black
+  slab is a separate RECTANGULAR region starting after the filename
+  text, extending right — containing a small WHITE-OUTLINED rounded
+  square (the row's icon glyph, correctly shaped, white) visible
+  INSIDE the black. Far right outside the black: green checkmark fine.
+- READING: an icon (or its containing image/background) paints with
+  its transparent surround as OPAQUE BLACK while the white glyph stays
+  visible inside. Same family as the toolbar white squares — there the
+  surround is white instead. The difference may be the source bitmap's
+  transparent-pixel RGB (black vs white) with alpha dropped somewhere.
+- blit_scaled/premul/blend_pixel audited: CORRECT for straight-alpha
+  sources (a=0 → sa=0 → no paint). So alpha is not dropped at blit
+  time — it must be dropped/absent UPSTREAM: the bitmap rgba data
+  itself already opaque, or the black region isn't a bitmap at all
+  but a dex-op-stream rect fill.
+- NEXT EXACT STEPS (ordered):
+  1. Commit kpun6-crop.png + kpun6.png to docs/evidence (done partially).
+  2. Determine what the black rectangle IS in the view tree: TREEDBG
+     the welcome rows — is there an ImageView/checkbox child at the
+     black-rect position with a huge frame (oversized-icon defect!)?
+     The row's icon sized 24dp should be small-left; the black rect
+     spans mid-to-right — matches an OVERSIZED icon bitmap scaled up
+     way past its bounds. If confirmed, black slabs == the oversized
+     icon defect exactly, and the fix is the bitmap-scale or the
+     frame-measure of that image (ties into item d).
+  3. If the bitmap is oversized AND its transparent pixels are opaque
+     black, TWO bugs compound: (i) sizing, (ii) alpha premultiplied
+     vs straight mismatch in the scale_rgba/bitmap creation path —
+     check scale_rgba channel handling in android.rs bmpcreate.
+- 548 tests green; everything pushed through cont.990. Context
+  exhausted — resume at step 1.
