@@ -911,6 +911,14 @@ impl ApkResources {
                     (0x0101_03b1, int(4)),     // android:textAlignment=center
                     (0x0101_00e9, boolean(1)), // android:duplicateParentState=true
                     (0x0101_00af, int(0x11)),  // android:gravity=center
+                    (
+                        0x7f04_0101, // app:viewStateStyle
+                        EntryValue {
+                            data_type: 0x01,
+                            data: 0x7f10_0103,
+                            string: None,
+                        },
+                    ),
                 ],
             },
         );
@@ -921,6 +929,17 @@ impl ApkResources {
                 items: vec![(0x0101_00e9, boolean(0))],
             },
         );
+        res.styles.insert(
+            0x7f10_0103,
+            StyleDef {
+                parent: 0,
+                items: vec![
+                    (0x0101_03b1, int(5)),
+                    (0x0101_00e9, boolean(1)),
+                ],
+            },
+        );
+        res.type_names.insert(0x7f04_0101, "attr".into());
         (res, base, overlay)
     }
 

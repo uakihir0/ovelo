@@ -920,10 +920,20 @@ fn view_theme_chain(vm: &Vm, h: u32) -> Vec<u32> {
         push_theme_once(&mut out, t as u32);
     }
     let mut cur = pseudo_get(vm, h, P_CONTEXT);
+    let mut saw_application = false;
+    let mut saw_activity = false;
     for _ in 0..6 {
         let Some(V::Ref(cx)) = cur else { break };
         if cx == 0 {
             break;
+        }
+        if cx == vm.app_h {
+            saw_application = true;
+        }
+        if vm.activity_theme_layers.contains_key(&cx)
+            || class_of(vm, V::Ref(cx)).contains("Activity")
+        {
+            saw_activity = true;
         }
         if let Some(layers) = vm.activity_theme_layers.get(&cx) {
             for theme in layers.iter().rev() {
@@ -935,10 +945,20 @@ fn view_theme_chain(vm: &Vm, h: u32) -> Vec<u32> {
         }
         cur = pseudo_get(vm, cx, P_CONTEXT);
     }
-    for theme in vm.theme_layers.iter().rev() {
-        push_theme_once(&mut out, *theme);
+    if saw_application && !saw_activity {
+        // Application contexts do not acquire the foreground Activity's
+        // theme. The first layer is the closest record this runtime has
+        // of the manifest/application base; activity overlays remain
+        // activity-scoped.
+        if let Some(theme) = vm.theme_layers.first() {
+            push_theme_once(&mut out, *theme);
+        }
+    } else {
+        for theme in vm.theme_layers.iter().rev() {
+            push_theme_once(&mut out, *theme);
+        }
+        push_theme_once(&mut out, vm.theme_id);
     }
-    push_theme_once(&mut out, vm.theme_id);
     out
 }
 
@@ -1009,6 +1029,48 @@ fn xml_int_value(vm: &Vm, v: V, themes: &[u32]) -> Option<i32> {
     }
 }
 
+fn theme_style_ref_in_themes(vm: &Vm, themes: &[u32], attr_id: u32) -> Option<u32> {
+    let ev = style_entry_in_themes(vm, themes, attr_id)?;
+    (ev.data != 0).then_some(ev.data)
+}
+
+fn xml_style_id(vm: &Vm, h: u32, themes: &[u32]) -> Option<u32> {
+    let Some(V::I32(style)) = attr_find(vm, h, "style") else {
+        return None;
+    };
+    if style <= 0 {
+        return None;
+    }
+    let id = style as u32;
+    let is_attr = vm.apk_res.as_ref().is_some_and(|r| r.type_name(id) == Some("attr"))
+        || crate::res_attrs::framework_attr_name(id).is_some();
+    if is_attr {
+        theme_style_ref_in_themes(vm, themes, id)
+    } else {
+        Some(id)
+    }
+}
+
+fn ctor_style_ids(vm: &Vm, h: u32, themes: &[u32]) -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(style) = xml_style_id(vm, h, themes) {
+        out.push(style);
+    }
+    if let Some(V::I32(def_attr)) = pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+        if def_attr > 0 {
+            if let Some(style) = theme_style_ref_in_themes(vm, themes, def_attr as u32) {
+                out.push(style);
+            }
+        }
+    }
+    if let Some(V::I32(def_res)) = pseudo_get(vm, h, P_CTOR_DEF_RES) {
+        if def_res > 0 {
+            out.push(def_res as u32);
+        }
+    }
+    out
+}
+
 fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: bool) -> Option<i32> {
     let theme_cache = std::cell::OnceCell::new();
     let themes = || theme_cache.get_or_init(|| view_theme_chain(vm, h)).as_slice();
@@ -1018,17 +1080,15 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: boo
         }
     }
     if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
-        if let Some(V::I32(style)) = attr_find(vm, h, "style") {
-            if style > 0 {
-                if let Some(ev) = vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.style_item(style as u32, attr_id))
-                    .cloned()
-                {
-                    if let Some(n) = resource_entry_int(vm, &ev, themes()) {
-                        return Some(n);
-                    }
+        for style in ctor_style_ids(vm, h, themes()) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, attr_id))
+                .cloned()
+            {
+                if let Some(n) = resource_entry_int(vm, &ev, themes()) {
+                    return Some(n);
                 }
             }
         }
@@ -1071,17 +1131,15 @@ fn styled_bool_attr(
         }
     }
     if pseudo_get(vm, h, P_TA_XML_ONLY).is_none() {
-        if let Some(V::I32(style)) = attr_find(vm, h, "style") {
-            if style > 0 {
-                if let Some(ev) = vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.style_item(style as u32, attr_id))
-                    .cloned()
-                {
-                    if let Some(b) = resource_entry_bool(vm, ev, themes()) {
-                        return Some(b);
-                    }
+        for style in ctor_style_ids(vm, h, themes()) {
+            if let Some(ev) = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(style, attr_id))
+                .cloned()
+            {
+                if let Some(b) = resource_entry_bool(vm, ev, themes()) {
+                    return Some(b);
                 }
             }
         }
@@ -26491,6 +26549,68 @@ mod tests {
         assert!(
             matches!(dup, Ok(Some(Some(V::I32(0))))),
             "wrapper overlay value must override the activity base theme"
+        );
+    }
+
+    #[test]
+    fn view_state_attrs_use_ctor_style_before_theme_default() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CTOR_DEF_ATTR, V::I32(0x7f04_0101));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(5))))),
+            "defStyleAttr's resolved style must outrank the direct theme default"
+        );
+    }
+
+    #[test]
+    fn view_state_attrs_resolve_theme_referenced_xml_style() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f04_0101))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let cls = "Landroid/view/View;";
+        let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
+        assert!(
+            matches!(align, Ok(Some(Some(V::I32(5))))),
+            "style=\"?attr/viewStateStyle\" must resolve to the referenced style"
+        );
+    }
+
+    #[test]
+    fn application_context_does_not_acquire_activity_overlay_theme() {
+        let mut vm = test_vm();
+        let (res, base, overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        crate::push_theme_layer(&mut vm, overlay);
+        let app = vm.alloc_host("Landroid/app/Application;", HostState::Empty);
+        vm.app_h = app;
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_CONTEXT, V::Ref(app));
+        let cls = "Landroid/view/View;";
+        let dup = crate::jdk::call(
+            &mut vm,
+            cls,
+            "isDuplicateParentStateEnabled",
+            "()Z",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(dup, Ok(Some(Some(V::I32(1))))),
+            "an application-context view must use the base theme, not the activity overlay"
         );
     }
 
