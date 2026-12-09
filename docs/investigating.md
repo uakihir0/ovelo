@@ -8005,3 +8005,29 @@ register/notify lands on (MAPDBG or a register-tracer); the leaf is one
 broken hop in that chain. ALSO: check whether androidx ViewPager uses
 setViewPagerObserver (not registerDataSetObserver) — if so the host
 must implement that registration path too.
+
+## cont.944 — TEXT_SIMPLE falsified too; intrinsic-width theory dead, layout-pass link untested (2026-12-10)
+
+- kpts probe (OVELO_TEXT_SIMPLE=1 — text leaves routed through host
+  fallback measure with hint/em-width estimation): visual UNCHANGED.
+  Even wide intrinsic text measurement does not rescue the form. The
+  intrinsic-width-starvation theory is falsified.
+- Falsified links so far (all with probes): measure memoization, CL
+  solver-only collapse (CL_SIMPLE), setText invalidation timing,
+  dex-side mText population (SETTEXT_DEX), text intrinsic width
+  (TEXT_SIMPLE), match_constraint 0dp conversion (landed, helps spec
+  emission but no visual change), measureText variants.
+- THE UNTESTED LINK: layout. Frames (0,0,12,100) are set by the dex
+  layout pass — measure may even be correct yet layout positions narrow.
+  Evidence gap: nobody has compared measured widths vs frame widths for
+  the SAME handles in the final pass. NEXT WINDOW EXACT STEPS:
+  1. msrdbg arm-result lines print measured WxH per handle; treedbg
+     prints frames per handle — correlate h25500 (MCV) chain: if
+     measured-wide/frame-narrow → layout pass defect; if both narrow →
+     measure input still narrow somewhere.
+  2. If layout: the CL/RL onLayout dex chains position children by
+     measured width — check whether the host layout dispatch honors the
+     measured widths or bootstraps frames differently.
+- Diagnostic flags in tree (all env-gated, default-off): OVELO_CL_SIMPLE,
+  OVELO_TEXT_SIMPLE, OVELO_RLSPEC, handle-correlated speccomp.
+- 537 tests green, everything pushed through cont.944.
