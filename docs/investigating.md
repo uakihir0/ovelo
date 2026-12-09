@@ -6288,6 +6288,69 @@ intrinsic hand-off in measure. ALSO note the toolbar bg is still
 separate leaf. The window_size invalidation fix is correct regardless
 and stays. Regression test count: 531+1 dexrt, 28 framework.
 
+
+## cont.889 — qz row overlap root-caused to row-height measure collapse
+
+Truth comparison (docs/app-screenshots/qz-truth-compare.png, left = real
+device): each qz row is a tall LinearLayout — blue road badge + event icon
+at left, then 4-5 stacked text lines (location title, sub-location,
+2-line message, provider/time/updates footer). In ovelo the row texts
+render but the row container height collapses toward a single line, so
+the multi-line message/sub-location texts of consecutive rows overprint
+into the white squished blob at the row top. Icon/badge column also
+missing (blue A8/A9/A20 badge backgrounds + vector event icons not
+drawn — ImageView inside collapsed rows gets no size). This is legacy
+LinearLayout/ListView row measurement, NOT compose — measure-leaf
+candidate in the classic view system. Rows themselves ARE the correct
+data post ArrayAdapter-backing fix.
+
+
+## cont.890 — pure-java blank pool triage (post ArrayAdapter fix)
+
+Blank-at-95-color apps scanned for native/compose evidence: most of the
+remaining blank pool is PURE JAVA with zero .so files — NOT compose
+territory after all (earlier "all blanks are compose" was wrong for this
+set; compose scan hit only kotlin-ish apps). Confirmed lane-relevant
+targets: com.powerje.nyan, com.al.countforme, ar.kevinroberts.nicotind,
+com.jstappdev.e6bflightcomputer, com.fm619.paperphoneplus,
+com.StudyDesk.app, ch.gassenarbeit.bern.your.rights, app.rapidsplit,
+com.ticktock.app, com.tioui.opensound, com.nima.demomusix,
+com.rabbitcompany.passky, cz.kyblsoft.meshcore.signaltester.
+Excluded: com.ahorcado = Flutter (libflutter.so).
+nyan evidence: intermittent "AppCompat has already installed itself into
+the Window" — androidx attachToWindow re-entry on the SAME delegate
+instance (4x in one boot, 0x in the next — nondeterministic re-drive of
+the activity creation chain). Even on clean boots nyan stays blank —
+separate leaf (animation-frame driven ImageView? scheduler territory).
+
+
+## cont.891 — VectorDrawable platform-type fallback for R8-obfuscated apps
+
+Root-caused the pure-java blank-apps leaf (countforme, nyan et al):
+appcompat's ResourceManagerInternal self-test inflates abc_vector_test
+and accepts EITHER `instanceof VectorDrawableCompat` OR class name
+== "android.graphics.drawable.VectorDrawable" (verified by dxdis of the
+obfuscated check: instanceof Lr0/a then getClass().getName().equals).
+R8 renames VectorDrawableCompat so exact-name instantiation misses, and
+the structural scan (vector_compat_class) false-positives on sibling
+drawables (countforme: scan hit Lj/s1, gate wanted Lr0/a) — a wrong scan
+hit fails BOTH checks and the activity dies with "incorrect
+configuration". Fix: exact names first, then host platform
+VectorDrawable (what a real API 21+ device returns — passes the name
+check by design); scan removed from both rasterized and unrasterizable
+paths (function deleted; git history preserves it for lunadial context).
+RESIDUAL LEAF: countforme still throws — the check never reaches the
+name comparison because androidx's internal loader (Lj/o2;.a — full
+dex-side Resources.getValue/TypedValue/WeakHashMap cache/
+ConstantState.newDrawable machinery) returns null before the host
+fallback object can reach the test. Deep androidx-internals emulation
+chain (getValue assetCookie semantics + dex ConstantState inflation) —
+documented as the next leaf. ALSO documented: nondeterministic boot
+stall — sometimes zero callbacks run after "dexes verified" (affects
+countforme and qz intermittently; pre-exists this change; scheduler or
+lifecycle-race territory).
+||||||| bf268add
+
 ## cont.905 — vector intrinsic fix insufficient: the 96px widths persist — coordinate-space mixed units are the deeper root
 
 kp855 verification: toolbar children STILL wide (nav 96px, overflow 96,
