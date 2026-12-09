@@ -8,3 +8,5 @@
 - `regex-640-clipped.png` vs `regex-780.png` (30e0eef2): bottom key row clipped identically at both window heights — proof the regex overflow is measure-semantics, not host window geometry (cont.814 resolved).
 
 - `org.secuso.privacyfriendlyboardgameclock/compare.png` (e3a07711): ground-truth comparison — the setup FORM layout matches the Android truth closely (same rows/pickers/checkbox structure), but the main menu center shows a BLACK SQUARE where the app logo image should render — image/vector-drawable loading leaf affecting the welcome screen.
+
+- census-batch45.txt + per-app launch.png (189d0845): batch45 census — 39/78 rich renders. Notable: chibe onboarding (vector clock illustration pixel-rich), quickdic, pointim login, ccgt, miroir.
