@@ -2333,15 +2333,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         .map(|lp| lp_gravity_of(vm, lp))
         .filter(|g| *g != 0)
         .unwrap_or_else(|| attr_find(vm, h, "layout_gravity").map(i32v).unwrap_or(0));
-    if lp_gravity == 0 {
-        // CoordinatorLayout anchors: `layout_anchorGravity` positions the
-        // child against the anchor view, which in the dominant FAB/sheet
-        // case spans the content area — approximating it as ordinary
-        // gravity inside the parent is exact there and the best available
-        // fallback elsewhere. Host gravity positioning itself only runs
-        // when no dex frame exists, so this feeds fallback paths only.
-        lp_gravity = attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0);
-    }
+    lp_gravity = gravity_or_anchor_fallback(
+        lp_gravity,
+        attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0),
+    );
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -12242,6 +12237,20 @@ pub fn lp_margins_of(vm: &Vm, lp: u32) -> (i32, i32, i32, i32) {
 }
 
 /// Layout gravity requested by a dex LayoutParams object.
+/// CoordinatorLayout anchors: `layout_anchorGravity` positions the child
+/// against the anchor view, which in the dominant FAB/sheet case spans the
+/// content area — approximating it as ordinary gravity inside the parent
+/// is exact there and the best available fallback elsewhere. Host gravity
+/// positioning itself only runs when no dex frame exists, so this feeds
+/// fallback paths only. Plain gravity always wins when present.
+pub(crate) fn gravity_or_anchor_fallback(gravity: i32, anchor_gravity: i32) -> i32 {
+    if gravity != 0 {
+        gravity
+    } else {
+        anchor_gravity
+    }
+}
+
 pub fn lp_gravity_of(vm: &Vm, lp: u32) -> i32 {
     lp_field_t(vm, lp, "gravity", "I").map(i32v).unwrap_or(0)
 }
@@ -25949,4 +25958,26 @@ mod tests {
     }
 
 
+}
+
+
+#[cfg(test)]
+mod anchor_gravity_tests {
+    use super::gravity_or_anchor_fallback;
+
+    #[test]
+    fn plain_gravity_wins_over_anchor() {
+        assert_eq!(gravity_or_anchor_fallback(0x50, 0x800055), 0x50);
+    }
+
+    #[test]
+    fn anchor_gravity_fills_empty_gravity() {
+        // bottom|end — the KeePassDX FAB-menu anchor gravity.
+        assert_eq!(gravity_or_anchor_fallback(0, 8388693), 8388693);
+    }
+
+    #[test]
+    fn both_empty_stays_empty() {
+        assert_eq!(gravity_or_anchor_fallback(0, 0), 0);
+    }
 }
