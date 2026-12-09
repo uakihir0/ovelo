@@ -2,7 +2,7 @@
 
 use super::rx::{full_match, Rx};
 use super::*;
-use crate::value::{DigestState, HostState, InflaterState, Obj, SocketState, V};
+use crate::value::{DigestState, HostState, InflaterState, Obj, SocketState, UdpSocketState, V};
 use hmac::Mac as _;
 use sha2::Digest as _;
 use x509_parser::prelude::FromDer as _;
@@ -1222,6 +1222,118 @@ pub(crate) fn call(
         inet_socket_address_call(vm, name, args)
     } else if class == "Ljava/net/ServerSocket;" || desc_is_a(class, "Ljava/net/ServerSocket;") {
         server_socket_call(vm, name, args)?
+    } else if class == "Ljava/net/DatagramPacket;" {
+        // Pure data holder: buffer reference + window + remote endpoint.
+        const P_DP_BUF: u32 = u32::MAX - 1010;
+        const P_DP_OFF: u32 = u32::MAX - 1011;
+        const P_DP_LEN: u32 = u32::MAX - 1012;
+        const P_DP_ADDR: u32 = u32::MAX - 1013;
+        const P_DP_PORT: u32 = u32::MAX - 1014;
+        match name {
+            "<init>" => {
+                if let Some(&V::Ref(this)) = args.first() {
+                    // (byte[], int) and (byte[], int, int[, addr, port])
+                    if let Some(&buf) = args.get(1) {
+                        pseudo_set(vm, this, P_DP_BUF, buf);
+                    }
+                    let (off, len) = if args.len() >= 4
+                        && matches!(args.get(2), Some(V::I32(_)))
+                        && matches!(args.get(3), Some(V::I32(_)) | Some(V::Ref(_)))
+                        && matches!(args.get(2), Some(V::I32(_)))
+                    {
+                        // 4+-arg forms: (buf, off, len) when arg2/arg3 are both ints
+                        match (args.get(2), args.get(3)) {
+                            (Some(&V::I32(o)), Some(&V::I32(l))) => (o, l),
+                            _ => (0, i32v(args.get(2).copied().unwrap_or(V::I32(0)))),
+                        }
+                    } else {
+                        (0, i32v(args.get(2).copied().unwrap_or(V::I32(0))))
+                    };
+                    pseudo_set(vm, this, P_DP_OFF, V::I32(off));
+                    pseudo_set(vm, this, P_DP_LEN, V::I32(len));
+                    // (buf, len, addr, port) style: trailing address object
+                    for a in args.iter().skip(3) {
+                        if let V::Ref(h) = a {
+                            if *h != 0 && class_of(vm, *a).contains("InetAddress") {
+                                pseudo_set(vm, this, P_DP_ADDR, *a);
+                            }
+                        }
+                    }
+                    if args.len() >= 5 {
+                        if let Some(&V::I32(port)) = args.get(4) {
+                            pseudo_set(vm, this, P_DP_PORT, V::I32(port));
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getData" => {
+                let this = match args.first() {
+                    Some(&V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DP_BUF).unwrap_or(V::Ref(0))))
+            }
+            "getOffset" => {
+                let this = match args.first() {
+                    Some(&V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DP_OFF).unwrap_or(V::I32(0))))
+            }
+            "getLength" => {
+                let this = match args.first() {
+                    Some(&V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DP_LEN).unwrap_or(V::I32(0))))
+            }
+            "setLength" | "setOffset" => {
+                if let (Some(&V::Ref(this)), Some(&v)) = (args.first(), args.get(1)) {
+                    let key = if name == "setLength" { P_DP_LEN } else { P_DP_OFF };
+                    pseudo_set(vm, this, key, v);
+                }
+                Some(None)
+            }
+            "setData" => {
+                if let (Some(&V::Ref(this)), Some(&buf)) = (args.first(), args.get(1)) {
+                    pseudo_set(vm, this, P_DP_BUF, buf);
+                    if let Some(&V::I32(len)) = args.get(3).or(args.get(2)) {
+                        pseudo_set(vm, this, P_DP_LEN, V::I32(len));
+                    }
+                }
+                Some(None)
+            }
+            "getPort" => {
+                let this = match args.first() {
+                    Some(&V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DP_PORT).unwrap_or(V::I32(0))))
+            }
+            "setPort" => {
+                if let (Some(&V::Ref(this)), Some(&p)) = (args.first(), args.get(1)) {
+                    pseudo_set(vm, this, P_DP_PORT, p);
+                }
+                Some(None)
+            }
+            "getAddress" => {
+                let this = match args.first() {
+                    Some(&V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DP_ADDR).unwrap_or(V::Ref(0))))
+            }
+            "setAddress" => {
+                if let (Some(&V::Ref(this)), Some(&a)) = (args.first(), args.get(1)) {
+                    pseudo_set(vm, this, P_DP_ADDR, a);
+                }
+                Some(None)
+            }
+            _ => return Ok(None),
+        }
+    } else if class == "Ljava/net/DatagramSocket;" || class == "Ljava/net/MulticastSocket;" {
+        datagram_socket_call(vm, class, name, args)?
     } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
         socket_call(vm, class, name, args)?
     } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
@@ -13948,6 +14060,308 @@ fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
         pseudo_set(vm, h, P_SOCKET_TLS, V::I32(tls as i32));
     }
     v
+}
+
+fn udp_shared() -> std::rc::Rc<std::cell::RefCell<UdpSocketState>> {
+    std::rc::Rc::new(std::cell::RefCell::new(UdpSocketState {
+        sock: None,
+        closed: false,
+        read_timeout_ms: 0,
+        remote: None,
+    }))
+}
+
+fn udp_state(
+    vm: &Vm,
+    this: u32,
+) -> Option<std::rc::Rc<std::cell::RefCell<UdpSocketState>>> {
+    match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::UdpSocket(s),
+            ..
+        }) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn udp_bind(port: u16) -> Option<std::net::UdpSocket> {
+    std::net::UdpSocket::bind(("0.0.0.0", port)).ok()
+}
+
+fn inet_addr_of(vm: &mut Vm, v: V) -> Option<std::net::IpAddr> {
+    // InetAddress host objects carry their numeric address in the
+    // low pseudo slots; the family differs per construction path, so
+    // read the hostname string fallback first — java resolution goes
+    // through InetAddress.getHostAddress either way.
+    let h = match v {
+        V::Ref(h) if h != 0 => h,
+        _ => return None,
+    };
+    for slot in [u32::MAX - 820, u32::MAX - 821, u32::MAX - 822] {
+        if let Some(V::I32(n)) = pseudo_get(vm, h, slot) {
+            if n != 0 {
+                return Some(std::net::IpAddr::V4(std::net::Ipv4Addr::from(n as u32)));
+            }
+        }
+    }
+    None
+}
+
+fn datagram_socket_call(vm: &mut Vm, _class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    const P_DP_BUF: u32 = u32::MAX - 1010;
+    const P_DP_OFF: u32 = u32::MAX - 1011;
+    const P_DP_LEN: u32 = u32::MAX - 1012;
+    const P_DP_ADDR: u32 = u32::MAX - 1013;
+    const P_DP_PORT: u32 = u32::MAX - 1014;
+    Ok(match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                let port = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| match v {
+                        V::I32(p) if p >= 0 && p < 65536 => Some(p as u16),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                let shared = udp_shared();
+                shared.borrow_mut().sock = udp_bind(port);
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::UdpSocket(shared);
+                }
+            }
+            Some(None)
+        }
+        "setSoTimeout" => {
+            if let (Some(&V::Ref(this)), Some(&t)) = (args.first(), args.get(1)) {
+                if let Some(s) = udp_state(vm, this) {
+                    let ms = i64v(t).max(0) as u64;
+                    s.borrow_mut().read_timeout_ms = ms;
+                    if let Some(sock) = s.borrow().sock.as_ref() {
+                        let _ = sock.set_read_timeout(if ms == 0 {
+                            None
+                        } else {
+                            Some(std::time::Duration::from_millis(ms))
+                        });
+                    }
+                }
+            }
+            Some(None)
+        }
+        "getSoTimeout" => {
+            let t = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .map(|s| s.borrow().read_timeout_ms as i32)
+                    .unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(t)))
+        }
+        "connect" => {
+            // UDP connect fixes the remote endpoint; unresolvable or
+            // missing addresses degrade to a no-op exactly like a
+            // failed lookup surfacing later at send/receive time.
+            if let Some(&V::Ref(this)) = args.first() {
+                if let Some(s) = udp_state(vm, this) {
+                    let port = args
+                        .get(2)
+                        .copied()
+                        .and_then(|v| match v {
+                            V::I32(p) => Some(p as u16),
+                            _ => None,
+                        })
+                        .unwrap_or(0);
+                    if let Some(ip) = args.get(1).copied().and_then(|a| inet_addr_of(vm, a)) {
+                        let sa = std::net::SocketAddr::new(ip, port);
+                        if let Some(sock) = s.borrow().sock.as_ref() {
+                            let _ = sock.connect(sa);
+                        }
+                        s.borrow_mut().remote = Some(sa);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "disconnect" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                if let Some(s) = udp_state(vm, this) {
+                    s.borrow_mut().remote = None;
+                }
+            }
+            Some(None)
+        }
+        "send" => {
+            if let (Some(&V::Ref(this)), Some(&V::Ref(pkt))) = (args.first(), args.get(1)) {
+                if let Some(s) = udp_state(vm, this) {
+                    let (buf_h, off, len) = (
+                        pseudo_get(vm, pkt, P_DP_BUF),
+                        i32v(pseudo_get(vm, pkt, P_DP_OFF).unwrap_or(V::I32(0))) as usize,
+                        i32v(pseudo_get(vm, pkt, P_DP_LEN).unwrap_or(V::I32(0))) as usize,
+                    );
+                    let mut bytes = Vec::new();
+                    if let Some(V::Ref(bh)) = buf_h {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
+                            for i in off..(off + len).min(data.len()) {
+                                if let V::I32(b) = data[i] {
+                                    bytes.push(b as i8 as u8);
+                                }
+                            }
+                        }
+                    }
+                    let port = i32v(pseudo_get(vm, pkt, P_DP_PORT).unwrap_or(V::I32(0)));
+                    let dest = args
+                        .get(1)
+                        .copied()
+                        .and_then(|_| pseudo_get(vm, pkt, P_DP_ADDR))
+                        .and_then(|a| inet_addr_of(vm, a))
+                        .map(|ip| std::net::SocketAddr::new(ip, port as u16));
+                    let st = s.borrow();
+                    if let Some(sock) = st.sock.as_ref() {
+                        if let Some(d) = dest {
+                            let _ = sock.send_to(&bytes, d);
+                        } else {
+                            let _ = sock.send(&bytes);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        "receive" => {
+            // Genuine blocking receive with the configured timeout — the
+            // unimplemented stub returned instantly, so network game
+            // loops spun at 100% CPU and starved the UI (kiba ×168k).
+            if let (Some(&V::Ref(this)), Some(&V::Ref(pkt))) = (args.first(), args.get(1)) {
+                if let Some(s) = udp_state(vm, this) {
+                    let (buf_h, off, len) = (
+                        pseudo_get(vm, pkt, P_DP_BUF),
+                        i32v(pseudo_get(vm, pkt, P_DP_OFF).unwrap_or(V::I32(0))) as usize,
+                        i32v(pseudo_get(vm, pkt, P_DP_LEN).unwrap_or(V::I32(0))) as usize,
+                    );
+                    let cap = len.max(1);
+                    let mut tmp = vec![0u8; cap];
+                    let res = {
+                        let st = s.borrow();
+                        st.sock.as_ref().and_then(|sock| {
+                            sock.recv_from(&mut tmp).ok().map(|r| Some(r)).unwrap_or(None)
+                        })
+                    };
+                    match res {
+                        Some((n, from)) => {
+                            if let Some(V::Ref(bh)) = buf_h {
+                                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+                                    for (i, b) in tmp.iter().take(n).enumerate() {
+                                        if off + i < data.len() {
+                                            data[off + i] = V::I32(*b as i8 as i32);
+                                        }
+                                    }
+                                }
+                            }
+                            pseudo_set(vm, pkt, P_DP_LEN, V::I32(n as i32));
+                            pseudo_set(vm, pkt, P_DP_PORT, V::I32(from.port() as i32));
+                        }
+                        None => {
+                            // Timeout or closed socket: Java surfaces a
+                            // SocketTimeoutException for a timed read —
+                            // callers loop on it, which is the correct
+                            // blocking-ish pacing even when no peer exists.
+                            vm.throw_builtin(
+                                "Ljava/net/SocketTimeoutException;",
+                                "Receive timed out",
+                            );
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        "close" => {
+            if let Some(&V::Ref(this)) = args.first() {
+                if let Some(s) = udp_state(vm, this) {
+                    let mut st = s.borrow_mut();
+                    st.closed = true;
+                    st.sock = None;
+                }
+            }
+            Some(None)
+        }
+        "isClosed" => {
+            let c = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .map(|s| s.borrow().closed)
+                    .unwrap_or(true),
+                _ => true,
+            };
+            Some(Some(V::I32(c as i32)))
+        }
+        "isBound" => {
+            let b = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .map(|s| s.borrow().sock.is_some())
+                    .unwrap_or(false),
+                _ => false,
+            };
+            Some(Some(V::I32(b as i32)))
+        }
+        "isConnected" => {
+            let c = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .map(|s| s.borrow().remote.is_some())
+                    .unwrap_or(false),
+                _ => false,
+            };
+            Some(Some(V::I32(c as i32)))
+        }
+        "getLocalPort" => {
+            let p = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .and_then(|s| {
+                        s.borrow()
+                            .sock
+                            .as_ref()
+                            .and_then(|sk| sk.local_addr().ok())
+                            .map(|a| a.port() as i32)
+                    })
+                    .unwrap_or(-1),
+                _ => -1,
+            };
+            Some(Some(V::I32(p)))
+        }
+        "getPort" => {
+            let p = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .and_then(|s| s.borrow().remote.map(|a| a.port() as i32))
+                    .unwrap_or(-1),
+                _ => -1,
+            };
+            Some(Some(V::I32(p)))
+        }
+        "getInetAddress" => {
+            let out = match args.first() {
+                Some(&V::Ref(this)) => udp_state(vm, this)
+                    .and_then(|s| s.borrow().remote)
+                    .map(|a| {
+                        let ip = match a.ip() {
+                            std::net::IpAddr::V4(v4) => u32::from(v4) as i32,
+                            _ => 0,
+                        };
+                        let h = host(vm, "Ljava/net/InetAddress;", HostState::Empty);
+                        if let V::Ref(hh) = h {
+                            pseudo_set(vm, hh, u32::MAX - 820, V::I32(ip));
+                        }
+                        h
+                    })
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            Some(Some(out))
+        }
+        "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass"
+        | "joinGroup" | "leaveGroup" | "setNetworkInterface" | "setInterface"
+        | "setLoopbackMode" | "setTimeToLive" => Some(None),
+        "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
+        _ => return Ok(None),
+    })
 }
 
 fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {

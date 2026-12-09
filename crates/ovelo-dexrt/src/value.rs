@@ -84,6 +84,19 @@ pub enum Obj {
     },
 }
 
+/// Shared endpoint backing a `java.net.DatagramSocket`.
+#[derive(Debug, Default)]
+pub struct UdpSocketState {
+    /// Bound/connected UDP socket; created at construction like the JDK.
+    pub sock: Option<std::net::UdpSocket>,
+    /// Close requested through `close`.
+    pub closed: bool,
+    /// Last `setSoTimeout` timeout in milliseconds.
+    pub read_timeout_ms: u64,
+    /// Connected remote address when `connect` ran.
+    pub remote: Option<std::net::SocketAddr>,
+}
+
 /// Shared listener backing a `java.net.ServerSocket`. The acceptor
 /// thread owns a cloned listener and queues accepted streams; the guest
 /// `accept()` pops them.
@@ -329,6 +342,8 @@ pub enum HostState {
     /// A connected or connectable network socket. Input/output stream
     /// objects share this cell with the owning Socket.
     Socket(std::rc::Rc<std::cell::RefCell<SocketState>>),
+    /// UDP socket backing `java.net.DatagramSocket`/`MulticastSocket`.
+    UdpSocket(std::rc::Rc<std::cell::RefCell<UdpSocketState>>),
     /// A listening server socket (`java.net.ServerSocket`).
     ServerSocket(std::rc::Rc<std::cell::RefCell<ServerSocketState>>),
     /// A decoded image (`Bitmap`).
