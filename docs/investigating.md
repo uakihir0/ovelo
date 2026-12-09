@@ -9080,3 +9080,19 @@ would plumb into the same hollow terminal and add zero visual fidelity.
 The real leaf is TTF parsing/registration in the gfx FontSet layer —
 gfx pipeline territory. Apps bundling custom fonts render in the default
 typeface everywhere; a real visual divergence to fix in the gfx lane.
+
+## cont.951 mundraub blank — first-run dialog gate leaf (chain evidence)
+StartupActivity renders a progress splash, runs an AsyncTask that
+COMPLETES (onPostExecute fires 2x), then the flow hits
+shouldAskTheUserToOpenThePrivacyPolicy → Dialog.askYesNo — a first-run
+privacy-policy gate. startActivity NEVER fires (routing is behind the
+dialog's positive button), finish() DOES fire (app exits — the runtime
+correctly honors it). Leaf structure: the user can never proceed because
+the dialog's buttons are either not rendering or not clickable — the
+app is deadlocked behind an unanswered dialog, then exits. CATALOG-WIDE
+PATTERN: first-run consent/onboarding dialogs gate many apps; the direct
+AlertDialog.setMessage/setButton implementation (this window) covers the
+rendering side, but BUTTON CLICK-THROUGH on dialogs is the unverified
+interactive half. Next probe: does an AlertDialog's positive button
+receive click events and fire its listener? Verify with any dialog-first
+app; the listener dispatch chain is view.rs click → P_DIALOG_POS_LISTENER.
