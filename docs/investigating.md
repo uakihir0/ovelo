@@ -10074,3 +10074,16 @@ F-Droid itself renders (668). leafpad 1435, Read4Speech 1121. Waves
 plus one correct self-exit (healthconnect). Truth batch5: 9 more
 comparisons — high-ratio cases (leafpad 3.4, hiit 4.8) flagged for
 duplication-vs-state review.
+
+## cont.983 — leafpad black-pixel-blob: second instance of the tarnhelm artifact family
+
+leafpad comparison shows the changelog text correctly loaded (German
+release notes visible) but overlapped by a huge BLACK PIXELATED BLOB —
+large black rectangles in a diagonal staircase pattern, consistent with
+a bitmap scaling/decode failure or path rasterization defect. The green
+"Make a note" FAB renders correctly on top. Same artifact family as
+tarnhelm's black card fills (cont.961) — two independent data points
+now: bitmap/vector path rasterization produces black pixel-block or
+streak artifacts under scaling/rotation. gfx lane, evidence strengthened.
+High coverage ratios in the table (leafpad 3.4, hiit 4.8) partly reflect
+these black artifact blobs adding false "content" density.
