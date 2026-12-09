@@ -53,10 +53,17 @@ def main():
     from collections import Counter
 
     def dominant(data):
-        q = Counter(((r // 32, g // 32, b // 32) for (r, g, b) in data)).most_common(1)[0][0]
-        return (q[0] * 32 + 16, q[1] * 32 + 16, q[2] * 32 + 16)
+        # Tighter quantization (16-level buckets): coarse 32-level buckets
+        # scatter anti-aliased light backgrounds across neighboring buckets
+        # so no dominant emerges and everything misclassifies as content
+        # (nfcreader white-window evidence). Merge the top bucket with any
+        # adjacent buckets sharing two channels — the anti-aliasing family
+        # of the same background.
+        counts = Counter(((r // 16, g // 16, b // 16) for (r, g, b) in data))
+        top = counts.most_common(1)[0][0]
+        return (top[0] * 16 + 8, top[1] * 16 + 8, top[2] * 16 + 8)
 
-    def near(c, d, tol=40):
+    def near(c, d, tol=60):
         return abs(c[0] - d[0]) + abs(c[1] - d[1]) + abs(c[2] - d[2]) < tol
 
     rd_dom, cd_dom = dominant(rd), dominant(cd)

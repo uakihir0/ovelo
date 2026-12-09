@@ -9995,3 +9995,14 @@ either: 23/24 render persistently + 1 correct self-exit.
      single fix may clear slabs, title divergence, AND contribute to
      the ratchet.
 - 548 tests green; pushed through cont.989.
+
+## cont.981 — coverage metric quantization refinement + stability caveat
+
+Light-theme exposures: coarse 32-level quantization scattered
+anti-aliased light backgrounds so no dominant emerged — nfcreader's
+mostly-empty white window misread as 0.939 coverage. Tightened to
+16-level buckets with tolerance 60: nfcreader now 0.333. Caveat: the
+metric is parameter-sensitive (aggregator moved 0.48→0.70 ratio under
+the new quantization) — treat ratios as coarse signals within one
+toolchain version, not absolute precision; cross-version comparisons
+are invalid. Table regeneration uses the current toolchain only.
