@@ -9731,3 +9731,34 @@ duplication family as teatimer; (2) body text black instead of grey —
 secondary text color attr not applied; (3) bottom button cut off by
 window aspect. Quantified 435 census colors — density consistent with
 near-complete render.
+
+## cont.985 — resolve_color_id EXONERATED for black slabs: zero coldbg hits across full welcome-screen run (2026-12-10)
+
+- Landed: AOSP color-data decoding (0x1c-0x1f normalization) as
+  decode_color_data + 3 unit tests (548 total green) — correct hygiene
+  but NOT the slab fix: kpun2 probe after fix shows IDENTICAL black
+  slabs. RGB8-misdecode theory falsified for this defect.
+- Instrumented resolve_color_id with OVELO_COLDBG logging every return
+  of the opaque-black default: kpun3 probe → ZERO hits. resolve_color_id
+  never fails NOR returns black-by-default during the whole welcome
+  screen. The row-card black fill does not transit this function.
+- Deduction: the black fill comes from the dex-side canvas op stream —
+  MaterialShapeDrawable/MaterialCardView drawing itself in dex bytecode
+  with a Paint color resolved inside DEX code (ColorStateList dex
+  resolution or theme attr resolution through a different host path).
+  bg=None in treedbg is consistent: the host never learns the fill.
+- NEXT EXACT STEPS (ordered):
+  1. OPSDBG probe on the welcome screen: dump the canvas op stream for
+     a file-row card — the fill color VALUE in the op stream is the
+     ground truth. If black (0xff000000): resolution wrong in dex path;
+     if light: compositing/paint defect instead.
+  2. Trace how dex `Resources.getColor`/`getColorStateList` and
+     theme attrs resolve for MaterialComponents themes — find the
+     entry point the dex code actually calls (maybe TypedArray heavy
+     paths in android.rs, or the CSL host-model path csl_state_color).
+  3. The 0x02 theme-attr arm inside resolve_color_id reads
+     `next.data` RAW without decode_color_data normalization — apply
+     normalization there too if that path proves live.
+- Keep: the coldbg instrumentation is diagnostic-only — decide whether
+  to keep behind env flag (harmless) or revert.
+- 548 tests green; everything pushed through cont.985.
