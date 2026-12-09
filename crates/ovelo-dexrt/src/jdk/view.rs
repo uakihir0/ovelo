@@ -5475,6 +5475,19 @@ pub(crate) fn call(
                     "[viewdbg] findViewById({id:#x}={nm}) miss on {class} h{root} kids={kids:?}"
                 );
             }
+            if hit == 0 && class == WINDOW && crate::dbg_flag("OVELO_DLGDBG") {
+                let nm = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.entry_name(id as u32))
+                    .unwrap_or("?")
+                    .to_string();
+                let mut tree = String::new();
+                dump_ids(vm, root, 0, &mut tree);
+                eprintln!(
+                    "[dlgdbg] Window.findViewById({id:#x}={nm}) MISS win h{this} decor h{root}\n{tree}"
+                );
+            }
             Some(Some(V::Ref(hit)))
         }
         "getId" => {
@@ -12244,6 +12257,28 @@ pub(crate) fn gravity_or_anchor_fallback(gravity: i32, anchor_gravity: i32) -> i
         gravity
     } else {
         anchor_gravity
+    }
+}
+
+
+
+/// Compact id/class dump of a view tree for OVELO_DLGDBG diagnostics.
+pub(crate) fn dump_ids(vm: &mut Vm, h: u32, depth: usize, out: &mut String) {
+    if depth > 6 || h == 0 {
+        return;
+    }
+    let cls = class_of(vm, V::Ref(h));
+    let id = view_id(vm, h);
+    let kids = children(vm, h);
+    out.push_str(&format!(
+        "{}  h{h} {cls} id={id:#x} kids={}\n",
+        " ".repeat(depth),
+        kids.len()
+    ));
+    for c in kids.iter().take(12) {
+        if let V::Ref(ch) = c {
+            dump_ids(vm, *ch, depth + 1, out);
+        }
     }
 }
 

@@ -1497,6 +1497,51 @@ mod chain_probe {
     }
 
     #[test]
+    fn alert_controller_install_content_disassembly() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if cname != "Landroidx/appcompat/app/AlertController;" { continue; }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname != "installContent" && mname != "setupView" { continue; }
+                let Ok(Some(code)) = dex.code_item(m.code_off) else { continue };
+                let Ok(insns) = ovelo_dex::insn::decode_all(&code.insns) else { continue };
+                eprintln!("== {}.{} ({} insns)", cname, mname, insns.len());
+                for insn in insns.iter().take(60) {
+                    let mut line = format!("  +{:04x}: {}", insn.offset, insn.name);
+                    if let Some(idx) = insn.idx {
+                        if insn.name.starts_with("invoke") {
+                            if let Ok(mm) = dex.method(idx) {
+                                let cn = dex.type_descriptor(mm.class_idx as u32).unwrap_or_default();
+                                let mn = dex.string(mm.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}, regs={:?}", cn, mn, insn.regs);
+                            }
+                        } else if insn.name.starts_with("iget") || insn.name.starts_with("iput") || insn.name.starts_with("sget") {
+                            if let Ok(f) = dex.field(idx) {
+                                let cn = dex.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                                let fn_ = dex.string(f.name_idx).unwrap_or_default();
+                                line += &format!(" {}.{}, regs={:?}", cn, fn_, insn.regs);
+                            }
+                        }
+                    }
+                    eprintln!("{}", line);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn addnode_button_gravity_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

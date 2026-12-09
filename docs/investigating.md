@@ -3343,3 +3343,26 @@ RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
 near-white) reproduces the exact ground-truth pastels. Fix committed in
 view.rs tint blend; framework widget styles seeded in res.rs.
+## cont.824 — AlertDialog NPE leaf pinned by disassembly (2026-12-09)
+
+kp786 TRACE_THROW reproduces the dialog NPE live (DialogFragment.onStart
+during early boot). Dex disassembly of AlertController (new static probe
+test alert_controller_install_content_disassembly):
+- installContent: selectContentView -> mDialog.setContentView(layout) ->
+  setupView. The +0009 throw site is the setupView call itself.
+- setupView +0000..000a: mWindow.findViewById(parentPanel) -> then
+  .findViewById(topPanel) ON THAT RESULT — parentPanel lookup returned
+  null, so the chained call NPEs. LEAF: the dialog window decor carries
+  no abc_alert_dialog structure (parentPanel/topPanel/contentPanel).
+- Companion evidence in the same trace: ViewUtils
+  .makeOptionalFitsSystemWindows NoSuchMethodException inside
+  createSubDecor — but activities survive the same path (their sub-decor
+  builds and renders), so the reflection miss is dex-caught and benign;
+  the failure is dialog-specific: either the dialog-layout inflation
+  produces nothing, or the attach lands outside the window tree
+  searched by Window.findViewById (decor + view_roots scan already
+  implemented — cont.5440s).
+- New OVELO_DLGDBG instrumentation: Window.findViewById misses dump the
+  decor tree (ids/child counts, depth 6). kp787 probe in flight — dialog
+  fires within ~2min of boot, so iteration is cheap.
+- ovelo-dex: insn module now pub (disassembly probes need it).
