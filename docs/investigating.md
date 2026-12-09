@@ -3390,3 +3390,19 @@ engages. Decisive reasoning:
   (c) whether the LP constructor read the anchor attrs at all.
 - The host-fallback fix (cont.823) stays — correct for genuinely
   host-laid-out trees — but it is NOT the FAB fix.
+
+## cont.826 — getCustomColor crash leaf: empty-not-null color string (2026-12-09)
+
+kp787 TRACE_THROW surfaced StringIndexOutOfBounds in
+StringUtil.toFormattedColorInt during Database.getCustomColor.
+Disassembly (color_int_disassembly probe):
+- getCustomColor guards ONLY null: `getColor() -> if-eqz skip` — a
+  non-null EMPTY string falls through to the parser.
+- toFormattedColorInt charAt(0) first — crashes on empty.
+- Therefore DatabaseKDBX.getColor() returns "" where real Android
+  yields null. The value comes from the kdbx XML parse (dex) — suspect
+  the XML pull layer producing empty strings for absent/empty elements
+  or a vault written with an empty <Color/> tag round-tripping. Not
+  user-critical (theming metadata) but a crisp null-semantics leaf in
+  the XML/database layer worth fixing — it likely affects other
+  optional kdbx fields too.
