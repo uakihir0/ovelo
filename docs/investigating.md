@@ -9243,3 +9243,21 @@ HANDOFF: scheduler/message-queue ordering — AsyncTask onPostExecute
 delivery must not overtake already-queued lifecycle callbacks. This is
 a catalog-wide timing-fidelity leaf affecting every AsyncTask-driven
 splash/first-run flow. Documented for the scheduler lane.
+
+## cont.957b — census44 zero verification + qz roundtrip status
+
+- shizuwall zero is legitimate scope exclusion: Shizuku-dependent app —
+  `binder haven't been received` from rikka.shizuku SystemServiceHelper;
+  Shizuku requires device-level privilege service, cannot ever work.
+- notificationalerter zero is a genuine pre-onCreate stall: log ends
+  after AppCompatDelegate/ViewUtils lines, zero lifecycle callbacks —
+  zero-callback boot-stall family member, recorded for investigation.
+- qz roundtrip: user-not-found 28501 is GONE in boot2 (0 occurrences —
+  resolved by accumulated fixes), createUser 1x, addUser 1x, getUser 95x.
+  BUT rows still collapse boot2 (167 vs 393 boot1) — the residual leaf
+  is cache-read row retrieval, not user registration. Registration leaf
+  CLOSED.
+- sepia 105-color confirmed in isolation: pure-dex androidx compose app
+  (ProfileInstaller present) — compose-depth parallel lane, not a boot
+  defect. Callbacks after onCreate are framework-only as expected for
+  compose.
