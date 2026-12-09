@@ -7617,3 +7617,134 @@ Candidate directions for a dedicated session:
    off something TLS-independent.
 3. Reproduce with `me.zhanghai.android.files` cold boot; the crash is
    intermittent (~50% of boots in fresh scan).
+## cont.940 — RATCHET FULLY EXPLAINED: wrap_content card + broken intrinsic content width = circular collapse (kpmv2 decisive) (2026-12-10)
+
+The complete causal chain, every link evidenced:
+
+1. MaterialCardView h25239 lp_w=-2 (wrap_content) by design, margins
+   16/16 → correctly offered AT_MOST-328 under EXACTLY-360.
+2. Its match_parent child MainCredentialView gets AT_MOST-328 — correct
+   AOSP first-pass semantics. On real Android this is fine because the
+   card WRAPS meaningful content.
+3. The content intrinsic width measures ~12-100px instead of ~300px —
+   so the card wraps to 124 and re-measures everything EXACTLY-124/100/12
+   (the ratchet is just downstream arithmetic of the MCV width).
+4. On AOSP the same circular structure resolves because the intrinsic
+   pass yields real width: the RL containers contain wrap_content labels
+   and fixed-size controls whose measured widths are REAL (text width),
+   the RL resolves ~250-300px content width, and THEN match_parent
+   children (TIL) re-measure EXACTLY at that width.
+5. TERMINAL ROOT CAUSE: measure-time intrinsic width of the form
+   content is near-zero — the text-bearing wrap_content children
+   (labels, the hint-carrying EditText inside TIL) do not contribute
+   their text width during measure. Text RENDERS fine (composite path)
+   but measure-time width resolution is broken in this chain — either
+   the dex TextView measure path yields zero width here (typeface/
+   textsize resolution at measure time) or the leaf measure fallback
+   misses these classes.
+
+NEXT EXACT STEPS:
+1. MCDBG leaf-level: capture measured widths of the wrap_content TextViews
+   INSIDE KeyFileSelectionView — expected nonzero (label text) vs actual.
+   The leaf mcdbg instrumentation already prints text_empty= — run one
+   probe and grep the labels inside selection views.
+2. If text width is zero at measure: check the text-width path used in
+   measure (approx per-char width vs typeface measure) and why it
+   degenerates for these views — likely text size resolution zero or
+   the custom typeface missing.
+3. This same terminal root likely explains the toolbar title 10px
+   divergence and several other metric defects — the measure-time text
+   metrics family.
+
+Session state: 533+1/28 tests green, all pushed through cont.940.
+
+## cont.913 — fragment-arguments hypothesis eliminated (timedsilence)
+
+"Slide null has been selected" suggested fragment argument bundle
+round-trip loss. ELIMINATED: Bundle host implementation is a complete
+generic string-keyed map (put/get all types incl. serializable), and
+map keys use hash+equality machinery not reference identity. setArguments/
+getArguments pseudo round-trip is direct. The null slide must originate
+upstream: either getItem itself yields null (fragment instantiation path
+through kotlin reflection/FactorySerializer) or the fragment list the
+adapter reads is empty at selection time. Next probe: METHDBG trace of
+AppIntroFragment.newInstance + getItem return values (needs
+return-value tracing — positive-only METHDBG insufficient; add an
+eprintln-based retval tracer for specific methods).
+
+## cont.914 — harvest snapshot: remaining dominant throw families
+
+12 mid-density apps: (1) FontRequestWorker/EmojiCompat downloadable-font
+machinery — cosmetic, low value; (2) kotlin ReflectionFactoryImpl
+ClassNotFoundException — expected control flow (kotlin handles absence);
+(3) org.tasks coroutine JobCancellationException x32 — parallel lane;
+(4) kandroid FAB array covariance — FIXED. No new large in-lane leaves
+in the mid-density pool — confirming the frontier moved to depth.
+
+## cont.941 — measureText audit + counter-evidence; intrinsic hypothesis refined (2026-12-10)
+
+- Text measurement WORKS in non-form areas: treedbg frames show correct
+  text widths — "KeePassDX" 104px/9chars, "Search mode" 115px,
+  "nested1.kdbx" 112px — so measure_text/paint size resolution is not
+  globally broken.
+- measureText arm audit (gfx.rs:2295): paint size falls back to 12.0
+  when PK_TSIZE pseudo missing — nonzero, small. Flag is OVELO_TEXTMEAS
+  (not TEXTMEASDBG).
+- Refined model: the form's wrap_content intrinsic width depends on the
+  inner rows' content. The visible labels ("Password"/"Key file") are
+  TIL floating hints drawn dex-side, not separate wide TextViews; the
+  RL row content is TIL(match_parent)+end-icons+switch — genuinely
+  narrow intrinsic even on AOSP. Real Android escapes the circularity
+  through the CL solver's match_constraint (0dp) spread — constraint
+  targets resolve through dex-side id lookups. Since constraint attrs
+  resolve (cont.937) yet the solver output degenerates, the remaining
+  suspect is the solver's dependency graph mechanics: either 0dp
+  children measured as literal-zero content before constraint
+  resolution (my lp 0→-1 conversion helps the EXACTLY emission but the
+  solver's internal wrap pass still sees content), or id-based target
+  resolution failing (P_VIEW_ID is set at inflation — verify the dex
+  findViewById path for constraint targets actually returns siblings).
+- Probe kptm2 in flight with correct OVELO_TEXTMEAS — next window:
+  grep text size/width pairs during form measurement; zero-width or
+  size-12-only patterns discriminate.
+||||||| 2ced7312
+
+## cont.915 — sliderPage put never happens (mapdbg decisive probe)
+
+OVELO_MAPDBG=sliderPage on timedsilence: ZERO puts and zero gets for the
+fragment-arguments key — the AppIntroFragment.newInstance(sliderPage)
+path NEVER RUNS, yet fragments exist (onCreateView x26) and log "Slide
+null". Conclusion: fragments are instantiated through a path that bypasses
+newInstance — most likely androidx FragmentFactory's reflective no-arg
+instantiation, which cannot supply arguments. That is the leaf: either
+(a) the dex-side newInstance call chain dies before reaching the bundle
+put (silent exception upstream), or (b) the fragments come from factory
+instantiation because the dex FragmentManager state machine diverges.
+Discriminator for the next session: METHDBG=newInstance positive hits
+(count them; if >0 the factory path theory dies).
+
+## cont.916 — reflective-only instantiation confirmed
+
+METHDBG=newInstance timedsilence: 7 hits ALL java/lang/reflect/
+Constructor.newInstance — the STATIC FACTORY AppIntroFragment.newInstance
+never runs. Reflective instantiation happens (7x) — if those are the
+slide fragments, they are born argument-less (matches "Slide null").
+Who reflectively instantiates fragments on a fresh boot? androidx
+FragmentFactory — normally only for RESTORE. Hypothesis: the dex
+FragmentManager's state machine treats initial population as restore,
+or AppIntro's slide-adding chain itself uses reflection upstream.
+Next: disassemble how timedsilence MainActivity adds slides (the
+SliderPagerBuilder path — string present in dex) and trace whether
+addSlide ever runs.
+
+## cont.917 — adapter anatomy fully decoded: pure-dex ArrayList backing
+
+timedsilence uses its own MainActivity$ScreenSlidePagerAdapter (NOT
+AppIntro's slide API) backed by `elements: ArrayList` — getItem/getCount
+are direct list accesses, pure dex, perfectly faithful. The original
+count-mismatch throw was therefore pure TIMING: populate ran while
+elements was still empty. The notifyChanged fix already eliminates it
+(verified 21->0). What remains is only the rendering depth of the
+fragment views: fragments instantiate and onCreateView fires — the
+attachment of fragment-created views into the host-visible tree inside
+the androidx ViewPager pages is the sole remaining leaf.

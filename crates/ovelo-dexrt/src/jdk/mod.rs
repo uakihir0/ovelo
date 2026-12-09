@@ -6582,12 +6582,15 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/text/TextWatcher;"
         | "Landroid/text/InputFilter;"
         | "Landroid/text/Html;"
-        | "Landroid/text/Layout;"
-        | "Landroid/text/StaticLayout;"
         | "Landroid/text/Selection;"
         | "Landroid/text/method/TransformationMethod;"
         | "Landroid/text/GetChars;"
         | "Landroid/text/NoCopySpan;" => &[OBJ],
+        // StaticLayout extends Layout — text-measurement code casts
+        // between them constantly (getLayout() returns Layout typed
+        // references to StaticLayout instances).
+        "Landroid/text/StaticLayout;" => &["Landroid/text/Layout;", OBJ],
+        "Landroid/text/Layout;" => &[OBJ],
         "Landroid/text/Spanned;" => &["Ljava/lang/CharSequence;", OBJ],
         "Landroid/text/Spannable;" => &["Landroid/text/Spanned;", "Ljava/lang/CharSequence;", OBJ],
         "Landroid/text/Editable;" => &[
@@ -6657,11 +6660,17 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/graphics/Paint$FontMetrics;"
         | "Landroid/graphics/drawable/Drawable;"
         | "Landroid/graphics/drawable/Drawable$Callback;"
-        | "Landroid/graphics/drawable/PaintDrawable;"
-        | "Landroid/graphics/drawable/shapes/Shape;"
-        | "Landroid/graphics/drawable/shapes/RectShape;"
-        | "Landroid/graphics/drawable/shapes/OvalShape;"
-        | "Landroid/graphics/drawable/shapes/RoundRectShape;" => &[OBJ],
+        | "Landroid/graphics/drawable/PaintDrawable;" => &[OBJ],
+        "Landroid/graphics/drawable/shapes/OvalShape;" => {
+            &["Landroid/graphics/drawable/shapes/RectShape;", "Landroid/graphics/drawable/shapes/Shape;", OBJ]
+        }
+        "Landroid/graphics/drawable/shapes/RoundRectShape;" => {
+            &["Landroid/graphics/drawable/shapes/RectShape;", "Landroid/graphics/drawable/shapes/Shape;", OBJ]
+        }
+        "Landroid/graphics/drawable/shapes/RectShape;" => {
+            &["Landroid/graphics/drawable/shapes/Shape;", OBJ]
+        }
+        "Landroid/graphics/drawable/shapes/Shape;" => &[OBJ],
         "Landroid/graphics/drawable/VectorDrawable;"
         | "Landroid/graphics/drawable/AnimatedVectorDrawable;"
         | "Landroid/graphics/drawable/ColorDrawable;" => {
