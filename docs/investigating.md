@@ -6019,3 +6019,4 @@ a non-string object — likely the column real Android renders through
 the CursorToStringConverter.convertToString virtual, or a column
 whose value type (blob/host object) has no string rendering. Next:
 trace which column index binds the title view and its value type.
+ zero setViewText hits in qz binding trace — rows bind via direct setText or ovelo's generic materialization, not the ViewBinder path; object@ column identity still unresolved.
