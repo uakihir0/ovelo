@@ -2969,3 +2969,31 @@ mod chain_probe {
     }
 
 }
+
+#[cfg(test)]
+mod checkbox_alpha_probe {
+    /// The exact runtime materialization chain for the material3
+    /// checkbox: raster alpha must be transparent in the surround —
+    /// an opaque-black surround here is the welcome-row black slab.
+    #[test]
+    fn checkbox_raster_surround_is_transparent() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let rv = crate::jdk::vector::rctx_standalone(res, 0x7f100001);
+        // btn_checkbox_checked_to_unchecked_mtrl_animation = 0x7f080085
+        let Some((w, h, px)) = crate::jdk::vector::drawable_bitmap(rv, 0x7f080085) else {
+            panic!("checkbox animated-vector must rasterize");
+        };
+        eprintln!("checkbox raster {w}x{h}");
+        // corners must be transparent
+        for (x, y, tag) in [(0usize, 0usize, "tl"), ((w - 1) as usize, 0usize, "tr"), (0usize, (h - 1) as usize, "bl"), ((w - 1) as usize, (h - 1) as usize, "br")] {
+            let a = px[((y * w as usize + x) * 4 + 3) as usize];
+            let r = px[((y * w as usize + x) * 4) as usize];
+            eprintln!("  corner {tag}: alpha={a} r={r}");
+            assert_eq!(a, 0, "checkbox surround corner {tag} must be transparent (got alpha={a})");
+        }
+    }
+}
