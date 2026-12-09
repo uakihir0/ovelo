@@ -8870,6 +8870,13 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::List(Vec::new()),
             ))),
             "registerAudioDeviceCallback" | "unregisterAudioDeviceCallback" => Some(None),
+            // A mid-scale volume reads as a normal un-muted device; zero
+            // would make volume-sensitive UI (seekbars, mute badges)
+            // render the wrong state.
+            "getStreamVolume" => Some(Some(V::I32(7))),
+            "getStreamMaxVolume" => Some(Some(V::I32(15))),
+            "getStreamMinVolume" => Some(Some(V::I32(0))),
+            "isStreamMute" => Some(Some(V::I32(0))),
             _ => None,
         });
     }
