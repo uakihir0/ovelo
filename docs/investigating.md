@@ -8611,6 +8611,32 @@ cache load failure throws — TRACE_THROW filtered to org.hsqldb.persist.
      theme; regression-test with the KeePassDX transparent style chain.
 - 540+1 tests green; setBackgroundDrawable alias + test merged.
 
+## cont.956 — ROOT CAUSE CONFIRMED + partial fix landed: guest setBackground override shadowed dexrt fill mining (2026-12-10)
+
+- kpbw3 decisive: `[bgwrite] guest-setBackground h2883 MaterialToolbar
+  drawable=MaterialShapeDrawable` — the dex material machinery DOES
+  attach the shape via the setBackground setter, but through the
+  GUEST-side override (guest.rs:1519) which SHADOWS the dexrt arm
+  (AGENTS.md's documented shadowing trap). The dexrt arm carries the
+  mine_dex_fill_color call; the guest arm never did — so fill colors
+  never reached P_DRAW_COLOR for ANY guest-app background attach, and
+  the composite painted nothing/opaque-white. This is the same defect
+  family behind multiple white-slab reports.
+- FIX LANDED: guest.rs setBackground arm now calls mine_dex_fill_color
+  before reading P_DRAW_COLOR + bgwrite instrumentation on the live
+  path; mine_dex_fill_color exposed pub through jdk + crate root.
+  View.setBackgroundDrawable aliased (cont.954).
+- Evidence: docs/evidence/keepassdx-entry-mining-fix-kpbw3.png — entry
+  screen renders with fields/FABs/copy icons; remaining defects match
+  the known queue (oversized white vector icons, residual white slab
+  top-right). The screen-wide green tint is now more uniform — mining
+  IS resolving fills — but the toolbar band itself needs a before/after
+  A/B to verify; NOT yet confirmed fixed.
+- REMAINING THREADS (unchanged): 12px measure collapse (cont.946
+  falsification ledger), oversized vector icons, title 10px divergence,
+  ?attr resolution gaps (2130968579 color=None family — cont.955).
+||||||| 59ebef5f
+
 ## cont.943 — user-registration leaf: createUser RUNS but get(SA) misses
 
 Decisive chain on boot-2: script processing executes fully
@@ -8631,3 +8657,59 @@ targeted trace on HashMappedList size field); verify single vs double
 UserManager instances via recv-handle comparison across createUser vs
 get hits. NOTE: pivoting to breadth — this leaf is documented enough
 for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
+
+## cont.957 — attr-resolution gaps mostly legitimate: NOT a defect family (2026-12-10)
+
+- Resolved the two color=None cases from cont.955:
+  2130968579 = attr/actionBarItemBackground — theme value is a ripple
+  drawable, not a color: None is correct behavior.
+  2131230846 = drawable/background_item_selection — XML selector
+  (res/yB.xml) with no flat fill: None correct.
+- These are transparent/ripple backgrounds — the None results are
+  legitimate, not resolution bugs. Strike hypothesis family.
+- Current queue standings:
+  FIXED: guest-arm mining shadow (cont.956), setBackgroundDrawable
+  dispatch (cont.954).
+  OPEN: oversized white vector icons on entry toolbar; title 10px
+  Toolbar-vs-CTL divergence; unlock-form 12px measure collapse
+  (cont.946 ledger); toolbar band A/B verification pending.
+
+## cont.958 — vector icon size investigation entry point (2026-12-10)
+
+- NEXT EXACT STEPS for the oversized white toolbar/pencil icons:
+  1. render_vector in jdk/vector.rs rasterizes vectors at a FIXED size —
+     check what extent it picks (XML width/height attrs × scale?) versus
+     what the ImageView bounds are at draw time.
+  2. The composite draw path: does it scale the raster to view bounds or
+     blit 1:1? A 1:1 blit of a density-scaled raster into a smaller
+     logical-bounds view = oversized icons.
+  3. Compare against the copy icons (measure correct at 24x24 since the
+     match_constraint fix) — same pipeline, correct output: the size
+     defect must be in raster-extent choice for toolbar nav/overflow/
+     pencil vectors specifically (maybe XML lacking width/height attrs
+     falls back to viewport 24 at some larger scale).
+- Session totals this window: 541 tests green, fixes merged for
+  guest-arm mining shadow + setBackgroundDrawable dispatch + probe
+  infrastructure; all evidence in docs/evidence.
+
+## cont.959 — vector raster extent logic correct; white blocks are likely PATH-RASTERIZATION defects not size (2026-12-10)
+
+- render_vector reads XML width/height attrs falling back to viewport
+  units unscaled — logical correct for 24dp icons. The kp860 96px
+  measure defect was already fixed (see comment in source).
+- Visual re-analysis of kpbw3 capture: the top-right white block is a
+  ~55px solid white square with small cutout — this is NOT a correctly
+  rasterized icon at wrong size; it is a vector whose pathData failed
+  to rasterize correctly (path parser missing commands — arcs/relative
+  movements — or fillType evenOdd mishandled) producing a full-fill
+  block. The two overlapping pencils near the title suggest duplicate
+  draws at wrong offsets rather than pure sizing.
+- NEXT EXACT STEPS:
+  1. Identify which vector res ids the entry toolbar uses (nav icon,
+     overflow, search) — probe with drawable_bitmap in a unit test,
+     dump the raster ASCII-art style, compare with the expected icon.
+  2. Check the pathData parser for unsupported commands (A/a arcs are
+     the classic gap) and evenOdd vs nonzero winding.
+  3. Regression test: rasterize the exact failing vector, assert the
+     raster is sparse (mostly transparent) rather than solid.
+- Everything banked+pushed through cont.959, 541 tests green.

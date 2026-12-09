@@ -24,7 +24,7 @@ pub use jdk::view::{
     P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
 };
 pub use jdk::{
-    pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
+    mine_dex_fill_color, pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
     P_META, P_TARGET,
 };
 pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
