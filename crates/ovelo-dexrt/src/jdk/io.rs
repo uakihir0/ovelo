@@ -3077,6 +3077,61 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     };
                     eprintln!("[sdbg] {name} {td}#{this} -> {id}#{inner}");
                 }
+                if name == "readLine" {
+                    // Real BufferedReader.assemble-its-own semantics: the
+                    // inner reader (InputStreamReader etc.) has no readLine,
+                    // so delegating the NAME returned null-EOF immediately
+                    // and every line-oriented file/network parse silently
+                    // produced nothing (monocles EasyList). Assemble by
+                    // repeated single-char reads through the ordinary
+                    // delegation machinery — Reader.read() yields UTF-16
+                    // code units or -1 at EOF.
+                    let mut units: Vec<u16> = Vec::new();
+                    let mut eof = false;
+                    loop {
+                        if units.len() >= 65536 {
+                            break;
+                        }
+                        let r = vm.call_virtual_rt(this, "read", &[]);
+                        match r {
+                            Ok(Some(V::I32(c))) if c >= 0 => {
+                                if c == 10 {
+                                    break;
+                                }
+                                if c == 13 {
+                                    // swallow a following LF if present —
+                                    // single-char readers can't unread, but
+                                    // the CRLF pair is the only 13-starting
+                                    // sequence in practice for the text
+                                    // formats this path serves.
+                                    if let Ok(Some(V::I32(n2))) =
+                                        vm.call_virtual_rt(this, "read", &[])
+                                    {
+                                        if n2 != 10 && n2 >= 0 {
+                                            units.push(n2 as u16);
+                                        }
+                                    }
+                                    break;
+                                }
+                                units.push(c as u16);
+                            }
+                            Ok(Some(V::I32(_))) | Ok(Some(V::Ref(0))) | Ok(None) => {
+                                eof = units.is_empty();
+                                break;
+                            }
+                            _ => {
+                                eof = units.is_empty();
+                                break;
+                            }
+                        }
+                    }
+                    let _ = eof;
+                    if units.is_empty() {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let line = String::from_utf16_lossy(&units);
+                    return Ok(Some(Some(jstr(vm, &line))));
+                }
                 let mut dargs = args[1..].to_vec();
                 if name == "read" && dargs.len() == 1 {
                     let len = match dargs[0] {
