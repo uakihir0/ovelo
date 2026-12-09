@@ -92,3 +92,6 @@ bisected instead of rediscovered.
 | `org.billthefarmer.melodeon` | 2026-12-09 | `65043149` | dense 19093 colors (assets/org.billthefarmer.melodeon-wave57-65043149.png) |
 | `com.smorgasbork.hotdeath` | 2026-12-09 | `65043149` | dense 2154 colors (assets/com.smorgasbork.hotdeath-wave57-65043149.png) |
 | `co.garmax.materialflashlight` | 2026-12-09 | `65043149` | dense 1492 colors (assets/co.garmax.materialflashlight-wave57-65043149.png) |
+| `io.github.cinocinorob.gruzzolo` | 2026-12-09 | `44ee6b75` | dense 17777 colors (assets/io.github.cinocinorob.gruzzolo-wave58-44ee6b75.png) |
+| `com.bombfork.opensecretsanta` | 2026-12-09 | `44ee6b75` | dense 2439 colors (assets/com.bombfork.opensecretsanta-wave58-44ee6b75.png) |
+| `org.ghostrain` | 2026-12-09 | `44ee6b75` | dense 1161 colors (assets/org.ghostrain-wave58-44ee6b75.png) |
