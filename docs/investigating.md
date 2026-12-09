@@ -6654,3 +6654,18 @@ kp865 evidence chain refined:
   mVectorState fields read directly from the dex object graph!
   mVectorState.mWidth/mHeight are plain int fields — reading them via
   vm.get_object_field may bypass the whole TypedArray question.
+||||||| 1ba205c4
+>>>>>>> b9019561baa507110417087ee84994e0c64bf5f7
+
+
+## cont.894 — verification sweep post vector+assetCookie fixes
+
+fdbs 573 (baseline 620, within boot-timing variance — network leaf
+unchanged), beecount 597, secretsanta 2330, qz 393, gmdice 1158 — no
+regressions from the VectorDrawable platform fallback or assetCookie
+fill. secretsanta first-probe 105 was cold-boot stall (retry 2330) —
+always re-probe before trusting. TypedValue field names verified
+present in obfuscated dexes (assetCookie/changingConfigurations strings
+exist in countforme classes.dex) so field_index_of resolution is not
+the blocker for the androidx loader leaf.
+||||||| b9019561
