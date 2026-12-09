@@ -1510,6 +1510,24 @@ mod chain_probe {
     }
 
     #[test]
+    fn upload_vector_structure_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in [2131230988u32] {
+            let Some(doc) = res.document(id) else { eprintln!("no doc"); continue };
+            for el in doc.iter().take(20) {
+                let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                eprintln!("d{} {} {:?}", el.depth, el.name, attrs);
+            }
+        }
+    }
+
+    #[test]
     fn toolbar_style_chain_probe2() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
