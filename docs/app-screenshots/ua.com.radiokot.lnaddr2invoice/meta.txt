@@ -1,0 +1,5 @@
+package: ua.com.radiokot.lnaddr2invoice
+captured: 2026-12-09
+hash: 953ed837
+colors: 2224
+note: batch16 harvest (12s boot capture)

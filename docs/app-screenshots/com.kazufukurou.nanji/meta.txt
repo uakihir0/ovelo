@@ -1,0 +1,5 @@
+package: com.kazufukurou.nanji
+captured: 2026-12-09
+hash: 953ed837
+colors: 503
+note: batch16 harvest (12s boot capture)

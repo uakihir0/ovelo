@@ -1,0 +1,5 @@
+package: v4lpt.vpt.f012.ryp
+captured: 2026-12-09
+hash: 29252a5f
+colors: 882
+note: sweep harvest (12s boot capture)

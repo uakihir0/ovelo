@@ -1,0 +1,5 @@
+package: org.purple.smokestack
+captured: 2026-12-09
+hash: 29252a5f
+colors: 463
+note: sweep harvest (12s boot capture)

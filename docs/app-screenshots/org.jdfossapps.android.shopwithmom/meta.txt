@@ -1,0 +1,5 @@
+package: org.jdfossapps.android.shopwithmom
+captured: 2026-12-09
+hash: 953ed837
+colors: 421
+note: batch16 harvest (12s boot capture)

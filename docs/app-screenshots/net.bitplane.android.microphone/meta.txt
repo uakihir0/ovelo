@@ -1,0 +1,5 @@
+package: net.bitplane.android.microphone
+captured: 2026-12-09
+hash: 953ed837
+colors: 469
+note: batch16 harvest (12s boot capture)

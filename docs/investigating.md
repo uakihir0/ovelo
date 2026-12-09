@@ -3940,6 +3940,24 @@ case in all future field tracing):
    (P_VIEW_ID pseudo chain); XML id extraction (el_id Reference arm)
    correct; RADIX_MULTS dimension decode correct (12/16dp round-trip).
 
+## cont.844 — anchored-FAB fix VERIFIED end-to-end
+
+kp800: the AddNodeButtonView FAB renders at the bottom-right corner of the
+group screen exactly where KeePassDX puts it (evidence:
+docs/evidence/keepassdx-group-anchored-fab-kp800.png — compare kp797's
+top-left green square overlapping the entry rows; rows are now clean).
+The host-side recompute applies because the dex dependency ordering lays
+out the anchored child before its anchor — the leaf documented in
+cont.843. Regression test anchored_child_frame_bottom_end_positions_at_
+anchor_corner covers the math (bottom|end, margins, zero-gravity passthru).
+
+Residual group-screen artifacts now visible in isolation: small white
+square artifacts near the title/breadcrumb area (uncharacterized family),
+breadcrumb orange square at ~(135,100), lock FAB still clipped at x<0
+(view_button_lock XML genuinely carries negative-ish margins — real cause
+of the clipping unverified; cosmetic).
+||||||| 95fcf70d
+
 ### cont.839 — dpi bucket selection fixed + brightness-mismatch analysis caveats
 res.rs `bucket_rank` now evaluates density qualifiers instead of treating them
 as unknown: exact `mdpi` matches the emulated 160dpi device (misc+8), `anydpi`
@@ -3960,3 +3978,94 @@ theme logic — e.g. canidrive: correct salmon appbar, black content area.
 Takeaway for metric interpretation: strictcompare mean is inflated by
 legitimate theme-mode differences; pair it with the brightness delta before
 triaging.
+
+### cont.840 — positional-format (%1$s) leaf is NOT simple_format; likely dataflow
+convertisseureurofranc shows raw templates ("Amount to convert (%1$s)") where
+truth shows substituted text. simple_format positional substitution is unit-
+tested and passing (io.rs:15151). OVELO_METHDBG boot trace shows zero
+java/lang/String.format invocations — the app never reaches its formatting
+call. Hypothesis: labels are (re)set with formatted strings after the currency
+data finishes loading; that load (local JSON asset or network) never completes
+in ovelo, so views keep the raw template. Leaf moved to the data-loading path —
+needs asset/network chain verification, not string machinery.
+
+## cont.845 — entry-screen state after the anchor fix (kp801)
+
+docs/evidence/keepassdx-entry-kp801.png — entry renders username/masked
+password cleanly, edit FAB bottom-right correct, lock FAB present.
+Residual artifact inventory with sharpened positions:
+
+1. **Top-corner white slabs** — y35-90, x0-70 left and x270-360 right,
+   sharp-edged uniform white, the toolbar/CTL green only shows in the
+   middle band. Positions coincide with the nav-icon (left) and
+   action-menu-item (right) zones of the toolbar but the slabs are wider
+   than single action items. No view in the treedbg carries a white bg in
+   that region — consistent with the earlier not-a-view-background
+   finding. Next discriminator: capture with BGDBG and check whether any
+   materialize draws white rects there, or whether the slabs are the
+   STATUS-BAR/window-inset background painting through a toolbar that
+   doesn't extend edge-to-edge (the toolbar frame is (0,0,360,64) though
+   — so something must OVERPAINT it white at the corners).
+2. **Bottom white vertical strips** — x≈80/x≈260, y≈700-800 thin strips,
+   horizontally aligned with the two TabView icon positions (78-102 /
+   258-282). They extend well below the TabLayout's own 24px frame
+   (y744-768). Hypothesis to test next: the TabView or its ImageView
+   renders a white background unclipped by parent bounds, or the strips
+   are a stale-frame artifact region (redrawn though — they survive).
+3. Title overlap much reduced in this capture (possibly single-rendered
+   now — needs pixel zoom to confirm; if still doubled, the 10px metric
+   divergence leaf stands).
+4. Lock FAB still clipped x<0 (cosmetic; XML genuinely negative margins).
+5. treedbg vis semantics reminder: vis is the HOST boolean visible flag
+   (1=visible, 0=hidden), NOT the Android constant — past confusions
+   documented; the orange breadcrumb "1" chip bg=Some(-291840)=0xFFFB8C00
+   orange is a TextView in the breadcrumb RecyclerView (may be correct
+   material-chip rendering, unverified against the real app).
+
+## cont.846 — white corner slabs == nav/overflow button regions exactly (bg=None though)
+
+kp801 entry treedbg + BGDBG correlation:
+
+- Left slab x0-70,y35-95 ≈ nav AppCompatImageButton frame (0,4,96,60) —
+  96px wide (overstretched vs the ~48dp it should be).
+- Right slab x264-360 ≈ OverflowMenuButton parent-rel (105,0,201,56)
+  inside ActionMenuView abs (159,4,360,60) → abs x264-360 — EXACT match;
+  also 96px wide overstretched. ActionMenuView itself (159,4,360,60) is
+  201px wide — far wider than real items need.
+- BUT both buttons resolve bg=None in BGDBG — no view background paints
+  the slabs. MaterialToolbar bg=Some(16777215)=alpha-zero transparent
+  white (exonerated compositing-wise; middle band is green proof).
+- Therefore the slabs are painted by something inside the buttons that
+  covers them fully: strongest candidates now (a) the button's drawable
+  content (icon/ripple) rasterizing as a full-button white surface — the
+  ripple-family white-mining was removed for EXTRACTION, but the render
+  path may still paint ripples as opaque white when the drawable is
+  asked to draw; (b) the overstretched widths are themselves suspicious —
+  action item measure uses host guesswork for these dex-inflated menu
+  views. The width inflation (48→96) matches slab widths exactly, so
+  whatever paints them is sized by the same broken measure.
+- Next discriminator: render-path instrumentation — log when a
+  RippleDrawable/vector is drawn white, or disable ripple drawing in a
+  probe build (experiment flag) and see if the slabs vanish.
+
+## cont.847 — slab pixel forensics (kp801): pure-white corners, blended middle
+
+Pixel measurements on keepassdx-entry-kp801.png:
+- left/right slab pixels = pure (255,255,255); strips at bottom also pure white.
+- middle band y60 x180 = (246,254,246) — NOT the base green (229,246,228)
+  measured at y40/y120 — the toolbar region middle is lightened, consistent
+  with a partial-alpha white blend painted over green there.
+- Code facts: bg_transparent detection at guest.rs:679 treats alpha-zero
+  bg_color as absent — correct for the toolbar's 16777215 extraction. So
+  the middle lightening is NOT the bg_color arm; suspect the
+  P_BACKGROUND_DRAWABLE arm (a drawable object, not a raw color — its
+  alpha handling is a separate path, unverified) OR the CTL title/host
+  background. The pure-white corners exactly match the overstretched
+  nav/overflow button rects (cont.846) and those buttons resolve bg=None —
+  meaning nothing they own should paint at all; pure white = window clear
+  color (surface.rs clears white) — the strongest unifying theory now:
+  those corner regions are painted white by a per-view native surface or
+  texture that clears white and composites opaquely over the green.
+  NEXT DISCRIMINATOR: identify whether ActionMenuItemView/OverflowMenuButton
+  materialize as texture-backed native widgets (small handle h82407 suggests
+  early host allocation); if so their layer clears are the slabs.
