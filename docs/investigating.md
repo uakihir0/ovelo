@@ -5364,6 +5364,21 @@ CONCRETE FIX PLAN (next window):
 3. Regression test: construct MaterialShapeDrawable host object, set
    P_DRAW_COLOR via the hook, assert composite capture picks it up.
 
+## cont.878 — widget hierarchy table: OBJ-lumped classes sever lawful casts
+
+daap's `check-cast Servers$ServerAdapter -> Adapter` failed though perfectly
+lawful: ServerAdapter extends SimpleAdapter, but the host hierarchy table
+lumped SimpleAdapter (plus CheckedTextView, CalendarView, AnalogClock,
+QuickContactBadge, ZoomControls, AdapterViewFlipper) into the `&[OBJ]`
+catch-all, severing the chain to BaseAdapter/Adapter and to View. Also fixed
+the interface-inheritance entries: ListAdapter/SpinnerAdapter now chain to
+Adapter (the transitive host walk consults host_supers for interface targets).
+Post-fix daap throws zero ClassCastExceptions through onResume+getView; its
+remaining blank is consistent with the correct empty-state of a fresh install
+(no servers configured) — needs an interaction probe to confirm. SimpleAdapter
+is ubiquitous in legacy-list apps, so expect broad effect.
+||||||| ca1be7ab
+
 ## cont.877 — mining placement iteration: capture is &Vm (immutable), correct leaf is the view-draw dispatch
 
 - fillmine count=0 at setBackground: inflation-time backgrounds never

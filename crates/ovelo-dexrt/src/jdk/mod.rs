@@ -6362,9 +6362,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/ViewGroup;",
             OBJ,
         ],
-        "Landroid/widget/Adapter;"
-        | "Landroid/widget/ListAdapter;"
-        | "Landroid/widget/SpinnerAdapter;" => &[OBJ],
+        // Interface inheritance: ListAdapter/SpinnerAdapter extend Adapter —
+        // the transitive host walk consults these entries when a dex class
+        // reaches the interface through BaseAdapter, so omitting the parent
+        // interface makes a lawful `check-cast .. -> Adapter` fail (daap).
+        "Landroid/widget/Adapter;" => &[OBJ],
+        "Landroid/widget/ListAdapter;" => &["Landroid/widget/Adapter;", OBJ],
+        "Landroid/widget/SpinnerAdapter;" => &["Landroid/widget/Adapter;", OBJ],
         "Landroid/widget/BaseAdapter;" => &[
             "Landroid/widget/ListAdapter;",
             "Landroid/widget/SpinnerAdapter;",
@@ -6496,18 +6500,42 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
-        | "Landroid/widget/CheckedTextView;"
-        | "Landroid/widget/CalendarView;"
-        | "Landroid/widget/AnalogClock;"
-        | "Landroid/widget/QuickContactBadge;"
-        | "Landroid/widget/SimpleAdapter;"
         | "Landroid/widget/Scroller;"
         | "Landroid/widget/OverScroller;"
         | "Landroid/widget/EdgeEffect;"
-        | "Landroid/widget/ZoomControls;"
         | "Landroid/widget/Filter;"
-        | "Landroid/widget/Filterable;"
-        | "Landroid/widget/AdapterViewFlipper;" => &[OBJ],
+        | "Landroid/widget/Filterable;" => &[OBJ],
+        // Real widget/adapter hierarchies — lumping these into the OBJ
+        // catch-all severs lawful check-casts (daap's ServerAdapter extends
+        // SimpleAdapter and must reach android.widget.Adapter through
+        // BaseAdapter; the view widgets must reach View).
+        "Landroid/widget/SimpleAdapter;" => &["Landroid/widget/BaseAdapter;", OBJ],
+        "Landroid/widget/CheckedTextView;" => {
+            &["Landroid/widget/TextView;", "Landroid/view/View;", OBJ]
+        }
+        "Landroid/widget/CalendarView;" => &[
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/AnalogClock;" => &["Landroid/view/View;", OBJ],
+        "Landroid/widget/QuickContactBadge;" => {
+            &["Landroid/widget/ImageView;", "Landroid/view/View;", OBJ]
+        }
+        "Landroid/widget/ZoomControls;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/AdapterViewFlipper;" => &[
+            "Landroid/widget/AdapterViewAnimator;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         // ----- android.util
         "Landroid/util/Log;"
         | "Landroid/util/Pair;"
