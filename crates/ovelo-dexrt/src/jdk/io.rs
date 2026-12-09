@@ -3264,8 +3264,13 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             }
             "readAttributes" => {
                 // (Path, Class, options) → BasicFileAttributes carrier —
-                // accessors read live metadata off the stored path.
+                // accessors read live metadata off the stored path. Missing
+                // files must fail here: Okio's metadataOrNull depends on
+                // NoSuchFileException to implement FileSystem.exists.
                 let guest = arg_path(vm);
+                if std::fs::symlink_metadata(fspath(vm, &guest)).is_err() {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &guest));
+                }
                 Some(host(
                     vm,
                     "Ljava/nio/file/attribute/BasicFileAttributes;",
@@ -3618,6 +3623,9 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             }
             "readAttributes" => {
                 let p = path_at(0).unwrap_or_default();
+                if std::fs::symlink_metadata(fspath(vm, &p)).is_err() {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &p));
+                }
                 Some(host(
                     vm,
                     "Ljava/nio/file/attribute/BasicFileAttributes;",
@@ -14503,6 +14511,82 @@ mod regex_matcher_tests {
         let present = vm.heap.intern_str(guest);
         let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh2), V::Ref(present)]);
         assert!(r2.is_ok(), "existing file must open");
+    }
+
+    // Okio implements FileSystem.exists as metadataOrNull(path) != null.
+    // The provider therefore has to reject missing paths instead of
+    // manufacturing an all-false attributes carrier, or every missing log
+    // file looks present and the first atomicMove fails.
+    #[test]
+    fn nio_read_attributes_throws_for_missing_file() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let missing = host(
+            &mut vm,
+            "Ljava/nio/file/Path;",
+            HostState::Path("/nonexistent-ovelo-attrs-test/file.bin".into()),
+        );
+        let provider = host(
+            &mut vm,
+            "Ljava/nio/file/spi/FileSystemProvider;",
+            HostState::Empty,
+        );
+        let direct = call(
+            &mut vm,
+            "Ljava/nio/file/spi/FileSystemProvider;",
+            "readAttributes",
+            "(Ljava/nio/file/Path;Ljava/lang/Class;)Ljava/nio/file/attribute/BasicFileAttributes;",
+            &[provider, missing],
+        );
+        assert!(direct.is_err(), "provider readAttributes must reject a missing path");
+        let facade = call(
+            &mut vm,
+            "Ljava/nio/file/Files;",
+            "readAttributes",
+            "(Ljava/nio/file/Path;Ljava/lang/Class;)Ljava/nio/file/attribute/BasicFileAttributes;",
+            &[missing],
+        );
+        assert!(facade.is_err(), "Files.readAttributes must reject a missing path");
+
+        let guest = "/data/local/ovelo-attrs-present.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"abc").unwrap();
+        let present = host(
+            &mut vm,
+            "Ljava/nio/file/Path;",
+            HostState::Path(guest.into()),
+        );
+        let attrs = call(
+            &mut vm,
+            "Ljava/nio/file/spi/FileSystemProvider;",
+            "readAttributes",
+            "(Ljava/nio/file/Path;Ljava/lang/Class;)Ljava/nio/file/attribute/BasicFileAttributes;",
+            &[provider, present],
+        );
+        let attrs = match attrs {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("existing file must produce attributes"),
+        };
+        let regular = call(
+            &mut vm,
+            "Ljava/nio/file/attribute/BasicFileAttributes;",
+            "isRegularFile",
+            "()Z",
+            &[V::Ref(attrs)],
+        );
+        assert!(matches!(regular, Ok(Some(Some(V::I32(1))))));
+        let _ = std::fs::remove_file(hostpath);
     }
 
     #[test]

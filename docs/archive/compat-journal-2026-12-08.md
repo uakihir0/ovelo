@@ -19941,3 +19941,29 @@ the requestLayout re-measure fix landed in this lane may already
 mitigate; verify), (b) the in-field selection highlight still does not
 draw (separate draw-path leaf), (c) the xy-translate every-sweep churn
 (something rewrites the popup frame to origin continuously).
+
+## cont.816 — handle-drag leaf refined: popup content never positions INSIDE the full-screen window
+
+Decisive input trace (k9-sh9): the drag DOWN/MOVE series at (118,382)
+DOES hit the PopupLayout — hit-testing reaches popup windows correctly
+— but the hit never descends into the popup's compose content because
+the inner AndroidComposeView frames at (0,0,25,25): the content sits at
+the popup window's top-left origin while the touch lands at the handle
+position, so `skip ... outside 0,0,25,25` and the gesture machinery in
+the popup never sees the events. Model correction: the full-screen
+360x640 popup measure is NOT a defect — modern compose popups are
+full-screen windows with internally-positioned content (the addView
+x/y=(0,0) readings confirm: positioning is internal, not window-level).
+The real leaf is INSIDE the popup's dex layout pass: the content child
+must be placed at the computed anchor coordinates within the window
+(what compose's PopupLayout.onLayout does through the position
+provider) but stays at (0,0). In the one capture where a handle
+rendered correctly below the word, the internal placement evidently
+worked for that window — so the placement logic runs partially/racily,
+not never. Candidate causes: the position-provider computation depends
+on screen/window metrics the runtime answers incorrectly, or the
+layout pass runs before the anchor is known and nothing re-lays out.
+The selhandle gate now stands as a correct failing-first artifact:
+OCR-discriminated "helloxld" (pass) vs "hellox" (drag dead) — current
+behavior reads hellox with the input path verified end-to-end up to
+the popup surface.
