@@ -240,7 +240,7 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // Owning map of an entrySet entry — setValue must write through to
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
-const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
+const P_TREE_COMPARATOR: u32 = u32::MAX - 1507;
 const P_JOINER_PREFIX: u32 = u32::MAX - 995;
 const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 pub(crate) const P_CMP_KEYFN: u32 = u32::MAX - 1066;

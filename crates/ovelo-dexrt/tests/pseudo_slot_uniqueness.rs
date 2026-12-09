@@ -39,7 +39,17 @@ fn pseudo_slot_constants_are_unique() {
             slots.entry(n).or_default().push(name.to_string());
         }
     }
-    let mut collisions: Vec<_> = slots.iter().filter(|(_, v)| v.len() > 1).collect();
+    // Same-name redefinitions in disjoint scopes (e.g. two functions in one
+    // file both declaring `const P_DP_BUF ... = MAX - 1010`) are the SAME
+    // logical slot, not a collision — only distinct names sharing a slot
+    // corrupt each other.
+    let mut collisions: Vec<_> = slots
+        .iter()
+        .filter(|(_, v)| {
+            let distinct: std::collections::HashSet<_> = v.iter().collect();
+            distinct.len() > 1
+        })
+        .collect();
     collisions.sort();
     assert!(
         collisions.is_empty(),

@@ -3119,8 +3119,8 @@ pub(crate) fn call(
         // main looper; here the drain pump (lib.rs countdown_timers)
         // fires onTick/onFinish with the same timing contract. Splash
         // screens and delayed UI transitions depend on onFinish firing.
-        const P_CDT_TOTAL: u32 = u32::MAX - 1008;
-        const P_CDT_STEP: u32 = u32::MAX - 1009;
+        const P_CDT_TOTAL: u32 = u32::MAX - 1505;
+        const P_CDT_STEP: u32 = u32::MAX - 1506;
         match name {
             "<init>" => {
                 if let (Some(&V::Ref(this)), Some(&total), Some(&step)) =
