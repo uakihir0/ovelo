@@ -10537,6 +10537,21 @@ pub(crate) fn call(
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
+            if crate::dbg_flag("OVELO_DLGDBG") {
+                let nm = match args.get(1).copied() {
+                    Some(V::I32(id)) => vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.entry_name(id as u32))
+                        .unwrap_or("?")
+                        .to_string(),
+                    _ => "view".to_string(),
+                };
+                eprintln!(
+                    "[dlgdbg] Window.setContentView win h{this} arg={:?} name={nm}",
+                    args.get(1)
+                );
+            }
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!(
                     "[viewdbg] Window.setContentView h{this} arg={:?}",
@@ -21610,6 +21625,9 @@ pub(crate) fn window_of(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// dialogs throw "Window callback may not be null" without it.
 pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
     let w = window_of(vm, dialog)?;
+    if crate::dbg_flag("OVELO_DLGDBG") {
+        eprintln!("[dlgdbg] dialog_window dialog h{dialog} -> win h{w}");
+    }
     if pseudo_get(vm, w, P_LISTENER).is_none() {
         pseudo_set(vm, w, P_LISTENER, V::Ref(dialog));
     }
@@ -30123,6 +30141,69 @@ pub(crate) fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod abc_dialog_inflation_tests {
+    use super::*;
+    use ovelo_dex::testdex::build as td_build;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = td_build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Regression probe for the AlertDialog installContent/setupView NPE:
+    /// abc_alert_dialog_material must inflate with its parentPanel id
+    /// intact and findable — the dialog's setupView does
+    /// `mWindow.findViewById(parentPanel)` and NPEs on a miss.
+    #[test]
+    fn abc_alert_dialog_material_inflates_with_parent_panel() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("apk res opens");
+        let parent_panel = res.id_named("parentPanel").expect("parentPanel id exists");
+        let layout = res
+            .typed_id_named("abc_alert_dialog_material", "layout")
+            .expect("abc_alert_dialog_material layout exists");
+        let mut vm = bare_vm();
+        vm.apk_res = Some(Box::new(res));
+        let root = inflate_res(&mut vm, layout, V::Ref(0));
+        let V::Ref(rh) = root else {
+            panic!("inflation produced no root");
+        };
+        assert_ne!(rh, 0, "inflated root must be nonzero");
+        let hit = find_in_tree(&vm, rh, parent_panel as i32);
+        assert!(
+            hit.is_some(),
+            "parentPanel {parent_panel:#x} must be findable in the inflated abc tree"
+        );
+        // The companion panels setupView chains to must exist too:
+        // topPanel/contentPanel/buttonPanel live inside the included
+        // sub-layouts — include expansion must carry them.
+        for name in ["topPanel", "contentPanel"] {
+            if let Some(id) = vm.apk_res.as_ref().and_then(|r| r.id_named(name)) {
+                let found = find_in_tree(&vm, rh, id as i32);
+                eprintln!("panel {name} {id:#x} found={}", found.is_some());
+                assert!(
+                    found.is_some(),
+                    "{name} must be findable — include expansion carries it"
+                );
             }
         }
     }

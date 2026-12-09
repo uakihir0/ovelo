@@ -5699,3 +5699,228 @@ NEXT (ordered):
 2. Status strip: check windowBackground/statusBarColor resolution in
    the decor paint path.
 3. Regression test + evidence for each fix; keep suite green.
+
+## cont.887 — row gray slabs FIXED; overflow-button slab identified, fix in verification
+
+Row dropdown slabs (kp832 verified): the legacy gray 0xDDDDDD button
+face in widget.rs Button::draw fell back whenever no bg color was
+captured — wrong for image buttons whose Android default is the
+transparent-at-rest selectable ripple. Fix: image-carrying buttons
+fall back transparent. Rows verified clean in kp832 (chevrons on
+green, no slab). Regression tests: image_button_falls_back_to_transparent_face_not_gray
++ text_button_keeps_legacy_gray_face (framework 28/28 green, dexrt
+527+1 green).
+
+Top-right toolbar slab: identified as appcompat
+ActionMenuPresenter$OverflowMenuButton — leaf name lacks "ImageButton"
+so the contains-check missed it. Fix: ancestry-aware image_button flag
+in make_dex_view via vm.extends_named (set once at creation; the
+per-pass write removed). kp835 STILL GRAY — under investigation:
+btndbg probe (kp836) will show whether the button is created with the
+flag at all. Suspects: (a) extends_named exact-leaf matching needs the
+walk to reach platform Landroid/widget/ImageButton; — should work but
+unverified; (b) the slab is NOT the overflow button but a parallel-tree
+duplicate artifact (two ActionMenuViews exist — one offscreen at
+x360-720, one at x179-360); (c) the gray comes from a different paint
+than the Button face fallback.
+
+## cont.888 — white/gray slab chain RESOLVED (kp837 verified)
+
+Final leaf: the overflow menu button carries no label — the legacy
+gray face fallback fired for any button with no captured bg. Fix: the
+transparent fallback now covers textless buttons generally (icon
+buttons are labelless in every Android theme; labeled legacy buttons
+keep the gray face). kp837 evidence: toolbar right edge fully green
+(229,246,228), row chevrons clean, no slabs anywhere.
+docs/evidence/kp837-slabs-fixed.png.
+
+Note: extends_named failed to resolve OverflowMenuButton → ImageButton
+ancestry (btndbg kp836: image_button=false for it while
+AppCompatImageButton=true via contains) — the dex superclass walk for
+inner classes or external platform supers is suspect; the no-text rule
+sidestepped it, but the walk itself deserves a unit test (OPEN).
+
+Remaining known artifacts on the file-select screen (kp837):
+1. Top-left overlapping pale circular icons (~x10-45,y55-75) —
+   duplicated nav-icon rendering, parallel-tree artifact suspect.
+2. White status strip y0-32 — inset/statusbar paint missing.
+3. File-path text overflows into the checkbox column.
+4. Toolbar overflow icon (three dots) itself doesn't render — image
+   decode for the overflow vector likely missing (invisible at rest is
+   correct for the BG, but the icon should paint).
+
+## cont.889 — e2e unlock flow VERIFIED end-to-end (kp840); entry-screen white blocks identified as next leaf
+
+kp840 (kplean.txt full chain: select vault → type password → unlock →
+navigate to NestedEntry) — docs/evidence/kp840-entry-detail-e2e.png:
+the unlock chain works end-to-end; the entry detail renders title,
+username, masked password, copy icons, orange lock FAB + green edit
+FAB with correct colors on the green background.
+
+NEW leaf visible on this screen: three large white rounded blocks
+inside the toolbar zone (~x15-75, x90-160, x270-350, y35-90) plus
+small white halos around the bottom-bar icons. Same family as the
+original white slab: opaque-white painting where the real rendering is
+transparent. Note the file-select screen (kp837) does NOT show them —
+entry-screen-specific backgrounds. Suspects: (a) icon-button
+backgrounds on this screen resolve to an opaque white captured color;
+(b) the parallel-tree duplicate artifacts render white-toolbar pieces;
+(c) ripple content solid painting opaque again but through the
+captured-bg path rather than the face fallback fixed in cont.887/888.
+
+NEXT: treedbg the entry screen state (input script then dump) — read
+the bg/bgd of the toolbar icon buttons; if bg=Some(opaque white) trace
+which capture arm produced it (the bgdbg decision log arms).
+
+## cont.890 — entry-screen white blocks: elimination analysis
+
+kp841 treedbg on the entry screen: the toolbar icon buttons carry
+bg=None bgd=- (no captured background at all) — the blocks are NOT
+painted from button backgrounds. No view in the tree carries an opaque
+white bg either (no bg=Some(-1); the only white-ish value is the
+parallel-tree MaterialToolbar h16822525 bg=Some(16777215)=0x00FFFFFF
+TRANSPARENT white, which src_over blending correctly renders
+invisible — fill_rect/fill_rounded_rect verified alpha-correct in
+surface.rs). The blocks are rounded-rect-shaped opaque-white fills
+~(55-60px) interrupting the green toolbar at x24-78, x102-162,
+x288-342, y35-90.
+
+ELIMINATED: view.background fills (no opaque-white bg anywhere);
+alpha-blending bugs (src_over verified correct); the face fallback
+(fixed cont.887/888 — and these blocks predate it anyway).
+
+REMAINING SUSPECTS (ordered):
+1. background_image bitmaps — the opaque-white rasterized bitmaps of
+   the original bmpalloc investigation: transparent-white shape solids
+   rasterizing opaque. bgd=- for the buttons, but the bitmap path may
+   attach elsewhere (AppCompatImageView h16822623 bgd=Drawable;nobmp
+   in the toolbar zone — nobmp though).
+2. Recorded-canvas dex draw ops replaying with a dex-mangled opaque
+   white (alpha lost in dex-side color resolution before the paint is
+   recorded — not a host blending issue).
+3. Overlay-pass compositing of popup-tagged parallel-tree pieces —
+   the detached tree's pieces may carry DIFFERENT (opaque) resolved
+   colors than the live tree.
+
+NEXT: capture drawops for the entry screen toolbar region
+(OVELO_DRAWDBG) and correlate the white fill ops with their source
+paint colors; check whether the replay path or the dex paint carries
+the opaque white. Also re-examine: the blocks are exactly
+icon-button-sized — hit-test which handles sit at x24-78/x102-162/
+x288-342 in absolute coords by walking the treedbg parent chain.
+
+## cont.891 — white blocks hit-tested: they are ImageView image content, not backgrounds
+
+Absolute-coordinate hit-test (kp841 tree, parent-chain walk):
+- block2 (x102-162) matches EXACTLY h16822493 AppCompatImageView
+  abs=(96,0,159,64) inside MaterialToolbar h16822525 — bg=None bgd=-
+  so the white is the view's IMAGE content, not a background.
+- block1 (x24-78): deepest hit is the MaterialToolbar itself — the
+  nav-icon zone; same family expected (nav icon image or the toolbar's
+  own content).
+- block3: h16819810 "NestedEntry" title text overlaps — likely the
+  title-zone artifact is text-adjacent (or the same image family).
+- h50397861 plain View at huge width inside the toolbar — the CTL
+  scrim/spacer family; worth checking its paint too.
+
+The ImageView in the collapsing header is KeePassDX's large entry
+icon. The white rounded-rect appearance means the decoded/rasterized
+icon bitmap is opaque white where it should be a small themed glyph —
+the same alpha-loss family as the original bitmap investigation
+(transparent pixels becoming white during vector/drawable raster).
+NEXT: dump the image bitmap attached to h16822493 (or its class) —
+instrument view_content_image for AppCompatImageView in the toolbar;
+check whether the source is a vector drawable whose raster fills the
+bounds white (the vector viewport/path fill-alpha chain). The vector
+raster path is the prime suspect: path fill commands painting with
+alpha dropped or the bitmap preallocated white instead of transparent.
+
+## cont.892 — white blocks are correctly-rasterized white vector icons in WRONG positions/sizes
+
+vector_raster_probe: the toolbar icons (ic_info_white_24dp etc)
+rasterize CORRECTLY — proper alpha distribution (e.g. 324/576
+alpha-px), no alpha-loss in the vector raster path. The icons ARE
+white-glyph vectors by design (white on transparent, for the green
+toolbar). The "white blocks" are these glyphs rendering large: the
+close crop shows overlapping ⓘ ring icons, not solid slabs. Alpha
+invariance confirmed end-to-end — the whole alpha-loss family is
+closed; remaining defect is LAYOUT, not paint.
+
+Reframed leaf: the CollapsingToolbarLayout expansion state and child
+positioning are wrong — the entry icon/title/scrim render at positions
+matching neither the collapsed nor the expanded state (icons overlap
+the toolbar button strip; title has the 10px Toolbar-vs-CTL
+divergence, kicker item 2). The CTL height is 64px (collapsed) while
+children lay out as if expanded. This UNIFIES kicker item 2 (title
+metrics) with the icon artifacts: fix the CTL expansion/offset model —
+the CTL's expanded height, the scrim visibility rules, and the
+collapsed-title baseline positioning all derive from the same
+expansion fraction the dex CTL computes.
+
+NEXT (kicker item 2 entry point): trace how the CTL expansion
+fraction/offset reaches the dex layout — appcompat CTL uses
+AppBarLayout offset listeners (OnOffsetChangedListener) driven by
+CoordinatorLayout scroll behavior; without scroll events the offset
+stays at its initial value. Check whether the initial offset is
+applied at all (expanded = 0 offset means fully expanded; the
+collapsed-at-64px rendering with expanded-style children suggests the
+offset application is inconsistent — some children see expanded
+positions, the frame is collapsed).
+
+## cont.893 — abc inflation EXONERATED: parentPanel chain inflates correctly
+
+New regression test abc_alert_dialog_material_inflates_with_parent_panel
+(committed): the layout inflates with parentPanel/topPanel/contentPanel
+all findable — the NPE leaf is NOT static inflation. Remaining suspects
+narrow to the runtime chain: (a) the dialog never reaches
+Window.setContentView because appcompat's delegate builds the sub-decor
+dex-side and that path breaks; (b) decor identity/timing — installContent
+pre-show inflates into a decor object that the later findViewById doesn't
+search (parallel decor instances); (c) the dex-side ensureSubDecor/
+createSubDecor chain dies partway (the makeOptionalFitsSystemWindows
+NoSuchMethodException is caught dex-side but may abort the sub-decor
+install in the appcompat version KeePassDX uses — the dex catch only
+covers the reflection call, not necessarily the whole install).
+
+kp842 (DLGDBG+TRACE_THROW, plain boot): the dialog did NOT fire — the
+repro is timing/state-dependent as noted in cont.824. Next: force the
+repro by driving the unlock flow with DLGDBG armed; if the dialog still
+doesn't fire, instrument the Dialog constructors/show() chain directly
+(log every dialog_window + setContentView on WINDOW-class objects) to
+catch the path in the act.
+
+## cont.894 — DLGDBG dialog-chain instrumentation landed; first live captures
+
+kp843 (DLGDBG+TRACE_THROW+kplean): the dialog chain is now observable —
+dialog_window creation and Window.setContentView captured live (8
+setContentView calls). Key structural facts:
+- Dialog content arrives as an already-inflated VIEW (not a layout id):
+  appcompat inflates abc_alert_dialog_material dex-side inside
+  AlertController.installContent, then passes the root to
+  Window.setContentView. Static inflation of that tree is verified
+  correct (cont.893) — so a parentPanel miss can only come from the
+  decor/attach identity chain or a RACE (inflation incomplete when the
+  lookup runs).
+- The activity decor structure is correct and complete (kp843 dump):
+  decor ViewGroup → FrameLayout → FitWindowsLinearLayout →
+  ContentFrameLayout(0x1020002) → DrawerLayout — appcompat sub-decor
+  installs fine for activities.
+- The one MISS captured (group_numbers on the activity window) is a
+  benign menu lookup, not the NPE.
+- The NPE did NOT reproduce in this run — genuinely timing-dependent.
+  The race hypothesis: installContent runs on a binder/main-thread
+  boundary where the dex-side inflation and the findViewById interleave
+  differently; in ovelo's single-threaded dex execution the race would
+  instead be an ORDERING defect — e.g. setupView running before
+  setContentView when the dialog is shown before onCreate finishes
+  (the DialogFragment.onStart path from cont.824).
+
+Instrumentation committed: dialog_window creation logging +
+Window.setContentView arg logging under OVELO_DLGDBG.
+
+NEXT repro idea (cheaper than cold-boot lottery): read the dex
+disassembly of AlertController.installContent/setupView ordering vs
+Dialog.show — check whether setupView can execute before the
+setContentView completion in ovelo's dispatch order (e.g. if
+setContentView is posted/deferred through a looper but setupView runs
+inline). If yes — that's the ordering leaf, no race needed.
