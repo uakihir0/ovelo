@@ -8691,3 +8691,25 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
 - Session totals this window: 541 tests green, fixes merged for
   guest-arm mining shadow + setBackgroundDrawable dispatch + probe
   infrastructure; all evidence in docs/evidence.
+
+## cont.959 — vector raster extent logic correct; white blocks are likely PATH-RASTERIZATION defects not size (2026-12-10)
+
+- render_vector reads XML width/height attrs falling back to viewport
+  units unscaled — logical correct for 24dp icons. The kp860 96px
+  measure defect was already fixed (see comment in source).
+- Visual re-analysis of kpbw3 capture: the top-right white block is a
+  ~55px solid white square with small cutout — this is NOT a correctly
+  rasterized icon at wrong size; it is a vector whose pathData failed
+  to rasterize correctly (path parser missing commands — arcs/relative
+  movements — or fillType evenOdd mishandled) producing a full-fill
+  block. The two overlapping pencils near the title suggest duplicate
+  draws at wrong offsets rather than pure sizing.
+- NEXT EXACT STEPS:
+  1. Identify which vector res ids the entry toolbar uses (nav icon,
+     overflow, search) — probe with drawable_bitmap in a unit test,
+     dump the raster ASCII-art style, compare with the expected icon.
+  2. Check the pathData parser for unsupported commands (A/a arcs are
+     the classic gap) and evenOdd vs nonzero winding.
+  3. Regression test: rasterize the exact failing vector, assert the
+     raster is sparse (mostly transparent) rather than solid.
+- Everything banked+pushed through cont.959, 541 tests green.
