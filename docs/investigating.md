@@ -4951,3 +4951,33 @@ NEXT concrete steps:
    DID render correctly as sparse 24x24 glyphs per cont.855 — so the
    white slabs may NOT be the icons but something else in the button
    — verify via bmpdraw first).
+
+## cont.869 — qz object@ row label: complete evidence chain
+
+The `object@264` row label in qz (com.vonglasow.michael.qz) is now
+fully explained end-to-end:
+
+1. qz rows are built by `MainActivity$MessageAdapter extends
+   ArrayAdapter` with a dex `getView` override (verified via
+   methscan dex dump — new example tool `crates/ovelo-cli/examples/methscan.rs`).
+2. Row materialization correctly calls the virtual dex `getView` FIRST
+   (view.rs:4522) — but the override CRASHES: TRACE_THROW shows
+   `MessageWrapper.getCountry(AlertC$Message) +001a ->
+   NullPointerException` propagating through `getView +0080`,
+   repeatedly, for every row.
+3. The host framework `array_adapter_get_view` fallback then runs and
+   renders the item's identity string `object@<h>` — correct fallback
+   behavior, wrong outcome.
+4. Root cause depth: qz ships an HSQLDB location database in assets
+   (`assets/ltdb.script` etc — the org.hsqldb classes in the dex are
+   the embedded pure-java database engine). `getCountry` resolves TMC
+   location codes through this db; the query returning null means the
+   HSQLDB machinery (asset extraction + file-io + possibly NIO) does
+   not complete. This is the same silent-non-crash failure class as
+   simbadroid's SMB server: no exceptions escape, the feature just
+   silently doesn't work.
+
+Not fixed — the db-engine io depth is parallel infrastructure. But the
+chain demonstrates the diagnostic value of TRACE_THROW: the crash was
+completely invisible in normal logs because row materialization
+swallows the exception into the fallback path.
