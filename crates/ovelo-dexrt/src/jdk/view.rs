@@ -903,9 +903,10 @@ pub struct DexViewInfo {
     pub parent: u32,
     /// Child view handles, in z-order.
     pub children: Vec<u32>,
-    /// `android:gravity` as the AOSP flag int (LEFT=3, RIGHT=5,
+    /// `android:gravity` as the normalized AOSP flag int (LEFT=3, RIGHT=5,
     /// CENTER_HORIZONTAL=1, TOP=0x30, BOTTOM=0x50, CENTER_VERTICAL=0x10).
-    /// 0 = unset — treat as top|start.
+    /// TextView/LinearLayout defaults and constructor normalization mean
+    /// this is never zero in real Android.
     pub gravity: i32,
     /// `android:clipChildren` / `setClipChildren` — when false the
     /// parent's draw pass doesn't clip children to their bounds.
@@ -2794,33 +2795,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af, false) {
-        Some(g) => g,
-        None => match attr_find(vm, h, "gravity") {
-            Some(V::I32(g)) => g,
-            Some(V::Ref(r)) => s(vm, r)
-                .map(|n| {
-                    n.split('|').fold(0, |acc, f| {
-                        acc | match f.trim() {
-                            "center" => 0x11,
-                            "center_horizontal" => 0x1,
-                            "center_vertical" => 0x10,
-                            "top" => 0x30,
-                            "bottom" => 0x50,
-                            "left" | "start" => 0x3,
-                            "right" | "end" => 0x5,
-                            "fill" => 0x77,
-                            _ => 0,
-                        }
-                    })
-                })
-                .unwrap_or(0),
-            _ => 0,
-        },
-    };
-    if let Some(v) = pseudo_get(vm, h, P_GRAVITY) {
-        gravity = i32v(v);
-    }
+    let gravity = view_gravity(vm, h);
     let kids: Vec<u32> = children(vm, h)
         .iter()
         .filter_map(|c| match c {
@@ -9177,6 +9152,7 @@ pub(crate) fn call(
             set_gravity_state(vm, this, vint(args.get(1)));
             Some(None)
         }
+        "getGravity" => Some(Some(V::I32(view_gravity(vm, this)))),
         "willNotDraw" => Some(Some(V::I32(0))),
         "invalidateDrawable" => {
             bump_invalid_seq(vm, this);
@@ -13016,13 +12992,32 @@ pub(crate) fn set_padding_state(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: 
     }
 }
 
+/// TextView/LinearLayout gravity normalization: Android adds START when
+/// no relative horizontal gravity is present and TOP when no vertical
+/// gravity is present, then stores the normalized flags.
+pub(crate) fn normalize_gravity(mut gravity: i32) -> i32 {
+    const RELATIVE_HORIZONTAL_GRAVITY_MASK: i32 = 0x0080_0007;
+    const VERTICAL_GRAVITY_MASK: i32 = 0x70;
+    const START: i32 = 0x0080_0003;
+    const TOP: i32 = 0x30;
+    if gravity & RELATIVE_HORIZONTAL_GRAVITY_MASK == 0 {
+        gravity |= START;
+    }
+    if gravity & VERTICAL_GRAVITY_MASK == 0 {
+        gravity |= TOP;
+    }
+    gravity
+}
+
 /// Runtime `setGravity` state shared by the builtin and host bridge.
-pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
+pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) -> i32 {
+    let gravity = normalize_gravity(gravity);
     let unchanged = pseudo_get(vm, h, P_GRAVITY) == Some(V::I32(gravity));
     pseudo_set(vm, h, P_GRAVITY, V::I32(gravity));
     if !unchanged {
         mark_layout_requested(vm, h);
     }
+    gravity
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
@@ -14452,33 +14447,37 @@ fn gravity_of(vm: &Vm, view: u32) -> i32 {
 }
 
 fn view_gravity(vm: &Vm, view: u32) -> i32 {
-    if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
-        return i32v(v);
-    }
-    match styled_int_attr(vm, view, "gravity", 0x0101_00af, false) {
-        Some(g) => g,
-        None => match attr_find(vm, view, "gravity") {
-            Some(V::I32(g)) => g,
-            Some(V::Ref(r)) => s(vm, r)
-                .map(|n| {
-                    n.split('|').fold(0, |acc, f| {
-                        acc | match f.trim() {
-                            "center" => 0x11,
-                            "center_horizontal" => 0x1,
-                            "center_vertical" => 0x10,
-                            "top" => 0x30,
-                            "bottom" => 0x50,
-                            "left" | "start" => 0x3,
-                            "right" | "end" => 0x5,
-                            "fill" => 0x77,
-                            _ => 0,
-                        }
+    let gravity = if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
+        i32v(v)
+    } else {
+        match styled_int_attr(vm, view, "gravity", 0x0101_00af, false) {
+            Some(g) => g,
+            None => match attr_find(vm, view, "gravity") {
+                Some(V::I32(g)) => g,
+                Some(V::Ref(r)) => s(vm, r)
+                    .map(|n| {
+                        n.split('|').fold(0, |acc, f| {
+                            acc | match f.trim() {
+                                "center" => 0x11,
+                                "center_horizontal" => 0x1,
+                                "center_vertical" => 0x10,
+                                "top" => 0x30,
+                                "bottom" => 0x50,
+                                "left" => 0x3,
+                                "right" => 0x5,
+                                "start" => 0x0080_0003,
+                                "end" => 0x0080_0005,
+                                "fill" => 0x77,
+                                _ => 0,
+                            }
+                        })
                     })
-                })
-                .unwrap_or(0),
-            _ => 0,
-        },
-    }
+                    .unwrap_or(0),
+                _ => 0,
+            },
+        }
+    };
+    normalize_gravity(gravity)
 }
 
 fn horizontal_gravity(gravity: i32) -> i32 {
@@ -26766,6 +26765,73 @@ mod tests {
         assert!(
             matches!(dup, Ok(Some(Some(V::I32(1))))),
             "an application-context view must use the base theme, not the activity overlay"
+        );
+    }
+
+    #[test]
+    fn textview_gravity_defaults_and_normalizes_like_aosp() {
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let cls = "Landroid/widget/TextView;";
+        let initial = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(initial, Ok(Some(Some(V::I32(0x0080_0033))))),
+            "default gravity must be START|TOP"
+        );
+
+        // CENTER_VERTICAL has no relative horizontal bits, so Android
+        // adds START before storing it.
+        let _ = crate::jdk::call(&mut vm, cls, "setGravity", "(I)V", &[V::Ref(tv), V::I32(0x10)]);
+        let vertical = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(vertical, Ok(Some(Some(V::I32(0x0080_0013))))),
+            "center_vertical must gain START"
+        );
+
+        // CENTER already overlaps Android's relative horizontal mask, so
+        // it must not accrete a conflicting START bit.
+        let _ = crate::jdk::call(&mut vm, cls, "setGravity", "(I)V", &[V::Ref(tv), V::I32(0x11)]);
+        let center = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(center, Ok(Some(Some(V::I32(0x11))))),
+            "center must remain exactly center"
+        );
+
+        // END already satisfies the relative horizontal mask; only TOP is added.
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setGravity",
+            "(I)V",
+            &[V::Ref(tv), V::I32(0x0080_0005)],
+        );
+        let end = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(tv)]);
+        assert!(
+            matches!(end, Ok(Some(Some(V::I32(0x0080_0035))))),
+            "end must retain END and gain TOP"
+        );
+    }
+
+    #[test]
+    fn textview_gravity_reads_normalized_xml_attr() {
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let key = jstr(&mut vm, "gravity");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x10))]),
+        );
+        pseudo_set(&mut vm, tv, P_ATTRS, V::Ref(map));
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getGravity",
+            "()I",
+            &[V::Ref(tv)],
+        );
+        assert!(
+            matches!(out, Ok(Some(Some(V::I32(0x0080_0013))))),
+            "XML gravity must use the same constructor-time normalization"
         );
     }
 
