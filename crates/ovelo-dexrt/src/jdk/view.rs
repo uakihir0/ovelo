@@ -9436,7 +9436,14 @@ pub(crate) fn call(
                     cache_hit, memo_hit, ws_raw, hs_raw
                 );
             }
-            if !measuring && !cache_hit && !memo_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            // Diagnostic bypass (cont.929): the androidx CL dex solver
+            // derives degenerate child specs when constraint LP fields
+            // fail to materialize — measuring the container as a plain
+            // vertical stack validates how much of the collapse is
+            // solver-side versus LP-resolution-side.
+            let cl_simple = crate::dbg_flag("OVELO_CL_SIMPLE")
+                && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
+            if !measuring && !cache_hit && !memo_hit && !cl_simple && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
                 dex_ran = true;
@@ -9713,7 +9720,9 @@ pub(crate) fn call(
             // host scheduler treat the failed pass as final.
             let changed = frame_set(vm, this, l, t, r, b);
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
-            if vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
+            let cl_simple_layout = crate::dbg_flag("OVELO_CL_SIMPLE")
+                && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
+            if !cl_simple_layout && vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
                 let out = vm.call_virtual_rt(
                     this,
                     "onLayout",
@@ -14461,7 +14470,7 @@ fn measure_child(
     let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
     if crate::dbg_flag("OVELO_MCDBG") {
         let cdc = class_of(vm, V::Ref(child));
-        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") {
+        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
             eprintln!(
                 "[mcdbg] speccomp child={cdc} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
             );
