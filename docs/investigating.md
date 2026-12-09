@@ -7126,7 +7126,6 @@ kp882 speccomp decisive evidence:
      solver fidelity but matches the common vertical-form layout family.
      Prototype behind an env flag first (OVELO_CL_SIMPLE=1), compare
      unlock-screen captures with/without.
-||||||| 1262a04a
 
 ## cont.901 — fresh exception harvest leads (fast-boot era)
 
@@ -7167,3 +7166,72 @@ colors meanwhile (sparse but alive).
      specific) and targets the whole family.
   2. Verify with MCDBG what width the KeyFileSelectionView/RelativeLayout
      containers measure on the FIRST pass vs later passes.
+||||||| fbe62cb1
+
+## cont.902 — ViewPager host-drive falsified; leaf is dex-side fidelity
+
+Experiment: gated the view.rs setAdapter host drive off
+(OVELO_PAGERDRIVE=0) — timedsilence/AppIntro still threw "PagerAdapter
+changed contents" 21 times per boot. The double-driving hypothesis is
+FALSIFIED. The leaf is inside dex execution: either getCount readback
+fluctuates between populate passes, or item-object identity differs
+across populate() scans. Next instrumentation: trace getCount values
+over time per adapter object. Host drive restored as default-on (it
+serves fragment RESUMED promotion); OVELO_PAGERDRIVE=0 forces off for
+future bisection.
+
+## cont.903 — measure-collapse anatomy (for the measure lane owner)
+
+onelist VIEWDBG trace: full lifecycle completes, window opens, inflation
+works (inflate 0x7f0c0015 3 elems), Window.setContentView fires with the
+decor — then EVERY view measures zero:
+  measureChild h2316 lp=-2x-2 in=EXACTLY 360x780 -> AT_MOST 360x780
+  hdv h2316 (Lv0/b0 appcompat interior) onMeasure -> Ok(Some)
+  builtin measure h2316 onMeasure=true meas=0x0
+  glf h2278 child h2316 mh=0
+Specs are correct (EXACTLY 360x780 root, AT_MOST for wrap_content
+children), dex onMeasure methods DO execute and return — yet
+setMeasuredDimension lands at 0x0 even for appcompat interior views.
+The collapse is inside the measure-value write/readback or the
+dimension computation inputs (text metrics/density) — not inflation,
+not specs, not the lifecycle. onelist/opensound/demomusix all match
+this exact syndrome (exception-free, full-lifecycle, white window).
+
+## cont.904 — ViewPager throw site decoded (timedsilence)
+
+dxdis of androidx ViewPager in timedsilence (classes.dex code_off
+0x34c814): the IllegalStateException is built in populate() at pc 0227
+after a getClass/StringBuilder sequence — the AOSP item-coherence check.
+populate scans mItems (ArrayList get/size) calling
+PagerAdapter.getItemPosition(object) per ItemInfo and comparing object
+identity for the current page. dataSetChanged separately re-reads
+getCount into mExpectedAdapterCount. The throw chain fires on the
+SECOND populate (triggered by setOffscreenPageLimit during AppIntro
+setup). Falsified already: host-drive double-instantiation. Remaining
+suspects in dex fidelity: (a) getItemPosition readback — base impl
+should return POSITION_UNCHANGED(-1); (b) ItemInfo object identity —
+the object references stored in mItems vs what instantiateItem returns
+on re-invocation; if instantiateItem creates a NEW fragment object each
+call instead of returning the cached one (dex field readback of the
+adapter's internal fragment cache), identity comparison fails and
+populate concludes the content changed. Next instrumentation: trace
+getItemPosition return values + object identities at runtime.
+
+## cont.905 — ViewPager leaf narrowed to FragmentManager transaction fidelity
+
+dxdis of FragmentPagerAdapter.instantiateItem (timedsilence classes.dex):
+the cache path is `mFragmentManager.findFragmentByTag(makeFragmentName(...))`
+— found fragments are re-attached (identity preserved), missing ones are
+created fresh via getItem(). Base PagerAdapter.getItemPosition is NOT
+overridden (POSITION_UNCHANGED always), so the throw must come from the
+object-identity coherence check in populate(): instantiateItem returning
+a NEW fragment object where the cache should have hit. That means
+findFragmentByTag misses — i.e. fragments added through FragmentTransaction
+execution are not retrievable by tag in the manager's fragment store.
+The leaf is androidx fragment-transaction execution fidelity in dex:
+whether commit() actually runs the transaction ops and registers fragments
+in the store findFragmentByTag searches. Large but very high value:
+AppIntro-style ViewPager onboarding is endemic in the F-Droid catalog —
+this throw fires in a loop (21/boot) and blocks onboarding completion in
+many apps. Next: trace FragmentTransaction.commit execution + fragment
+store registration.

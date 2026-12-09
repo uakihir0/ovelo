@@ -7327,7 +7327,13 @@ pub(crate) fn call(
             // page view to the container itself, so they flow through
             // our addView arm into the rendered tree.
             if let Some(V::Ref(ad)) = args.get(1).copied() {
-                if ad != 0 {
+                // Falsified hypothesis note: disabling this host drive did
+                // NOT stop timedsilence/AppIntro's "changed contents without
+                // notifyDataSetChanged" throws — the count/identity fidelity
+                // leaf is inside dex-side reads, not the double drive.
+                // OVELO_PAGERDRIVE=0 forces the drive off for bisection.
+                let host_drive = std::env::var("OVELO_PAGERDRIVE").ok().as_deref() != Some("0");
+                if ad != 0 && host_drive {
                     pseudo_set(vm, this, P_TARGET, V::Ref(ad));
                     let n = match vm.call_virtual(ad, "getCount", &[]) {
                         Ok(Some(V::I32(n))) => n.clamp(0, 8),
