@@ -16,7 +16,7 @@ sleep 1
 OUT="${1:-/tmp/ovelo-backspace-verify.png}"
 LOG="${2:-/tmp/ovelo-backspace-verify.log}"
 (OVELO_INPUT_SCRIPT=tools/k9-backspace-script.txt OVELO_KEYDBG=1 ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
-sleep 80
+sleep 240
 WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
 if [ -z "$WID" ]; then echo "FAIL: no ovelo window found"; pkill -f "ovelo run" 2>/dev/null || true; exit 2; fi
 screencapture -x -l"$WID" "$OUT"

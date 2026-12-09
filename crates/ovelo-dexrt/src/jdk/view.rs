@@ -2705,11 +2705,25 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
     // the OTP type changes.
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("TextInputLayout") {
-        if let Some(v) = vm.get_object_field(
+        let fv = vm.get_object_field(
             h,
             "Lcom/google/android/material/textfield/TextInputLayout;",
             "hint",
-        ) {
+        );
+        if crate::dbg_flag("OVELO_FMTDBG") {
+            let idx_ok = vm.field_index_of(
+                "Lcom/google/android/material/textfield/TextInputLayout;",
+                "hint",
+            ).is_some();
+            let obj_kind = match vm.heap.get(h) {
+                Some(crate::value::Obj::Instance{..}) => "instance",
+                Some(crate::value::Obj::Host{..}) => "host",
+                Some(_) => "other",
+                None => "absent",
+            };
+            eprintln!("[fmt] til-hint h{h} present={} idx={idx_ok} kind={obj_kind}", fv.is_some());
+        }
+        if let Some(v) = fv {
             return resolve(v);
         }
     }
@@ -3840,8 +3854,29 @@ fn adapter_view_live_count(vm: &mut Vm, view: u32) -> i32 {
         })
 }
 
+fn adapter_view_first_visible_position(vm: &Vm, view: u32) -> i32 {
+    let (_, pad_t, _, _) = view_padding(vm, view);
+    let viewport_top = pint(vm, view, P_SCROLL_Y) + pad_t;
+    for child in children(vm, view) {
+        let V::Ref(row) = child else { continue };
+        if row == 0 {
+            continue;
+        }
+        let Some(pos_v) = pseudo_get(vm, row, P_ADAPTER_ROW_POS) else {
+            continue;
+        };
+        if pint(vm, row, P_BOTTOM) > viewport_top {
+            return i32v(pos_v).max(0);
+        }
+    }
+    0
+}
+
 fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
     is_array_adapter_desc(vm, class)
+        || class == "Landroid/widget/Adapter;"
+        || class == "Landroid/widget/ListAdapter;"
+        || class == "Landroid/widget/SpinnerAdapter;"
         || class == "Landroid/widget/BaseAdapter;"
         || vm.assignable_desc(class, "Landroid/widget/BaseAdapter;")
 }
@@ -4035,7 +4070,8 @@ pub(crate) fn animator_task_run(
 const P_ADAPTERVIEW_ADAPTER: u32 = u32::MAX - 800;
 const P_ADAPTERVIEW_ROWS: u32 = u32::MAX - 801;
 const P_ARRAYADAPTER_DATA: u32 = u32::MAX - 802;
-const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 803;
+const P_NESTED_SCROLLING: u32 = u32::MAX - 803;
+const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 979;
 const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
@@ -4703,6 +4739,19 @@ pub(crate) fn call(
                     .unwrap_or(V::Ref(0)),
             ))
         }
+        "getPosition" if this_array_adapter && !this_cursor_adapter => {
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            let items = array_adapter_data(vm, this)
+                .and_then(|h| list_values(vm, h))
+                .unwrap_or_default();
+            // AOSP uses identity-or-null equality on the raw object.
+            let pos = items
+                .iter()
+                .position(|x| *x == item)
+                .map(|i| i as i32)
+                .unwrap_or(-1);
+            Some(Some(V::I32(pos)))
+        }
         "getItemId" if this_array_adapter && !this_cursor_adapter => {
             // AOSP ArrayAdapter does not override getItemId — the stable
             // id is the row position.
@@ -5287,6 +5336,14 @@ pub(crate) fn call(
         "getCount" if is_adapter_view_desc(vm, class) => {
             Some(Some(V::I32(adapter_view_live_count(vm, this))))
         }
+        "getAdapter" if is_adapter_view_desc(vm, class) => Some(Some(
+            pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER)
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                .unwrap_or(V::Ref(0)),
+        )),
+        "getFirstVisiblePosition" if is_adapter_view_desc(vm, class) => {
+            Some(Some(V::I32(adapter_view_first_visible_position(vm, this))))
+        }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
         }
@@ -5761,6 +5818,34 @@ pub(crate) fn call(
             Some(Some(V::I32((pint(vm, this, P_KE_META) & bit != 0) as i32)))
         }
         "recycle" if class == "Landroid/view/KeyEvent;" => Some(None),
+        // Static pure function (AOSP KeyEvent.normalizeMetaState): legacy
+        // MetaKeyKeyListener lock bits and left/right modifier bits fold into
+        // their combined states; anything outside META_ALL_MASK is dropped.
+        "normalizeMetaState" if class == "Landroid/view/KeyEvent;" => {
+            let mut ms = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            if ms & (0x40 | 0x80) != 0 {
+                ms |= 0x1; // SHIFT_LEFT/RIGHT → SHIFT_ON
+            }
+            if ms & (0x10 | 0x20) != 0 {
+                ms |= 0x2; // ALT_LEFT/RIGHT → ALT_ON
+            }
+            if ms & (0x2000 | 0x4000) != 0 {
+                ms |= 0x1000; // CTRL_LEFT/RIGHT → CTRL_ON
+            }
+            if ms & (0x20000 | 0x40000) != 0 {
+                ms |= 0x10000; // META_LEFT/RIGHT → META_ON
+            }
+            if ms & 0x100 != 0 {
+                ms |= 0x100000; // META_CAP_LOCKED → CAPS_LOCK_ON
+            }
+            if ms & 0x200 != 0 {
+                ms |= 0x2; // META_ALT_LOCKED → ALT_ON
+            }
+            if ms & 0x400 != 0 {
+                ms |= 0x4; // META_SYM_LOCKED → SYM_ON
+            }
+            Some(Some(V::I32(ms & 0x77_70FF))) // META_ALL_MASK
+        }
         "obtain" if class == "Landroid/view/MotionEvent;" => {
             let V::Ref(h) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
                 return Ok(Some(Some(V::Ref(0))));
@@ -9708,6 +9793,13 @@ pub(crate) fn call(
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
+        "computeVerticalScrollOffset" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
+        "computeVerticalScrollExtent" => Some(Some(V::I32(view_height(vm, this)))),
+        "computeVerticalScrollRange" => Some(Some(V::I32(vertical_scroll_range(vm, this)))),
+        "canScrollVertically" => {
+            let direction = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(V::I32(can_scroll_vertically(vm, this, direction) as i32)))
+        }
         "setScrollX" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
             bump_invalid_seq(vm, this);
@@ -10270,13 +10362,29 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
+        "setNestedScrollingEnabled" => {
+            // Real state store — androidx nested-scrolling chains gate
+            // behaviour on isNestedScrollingEnabled, and a stubbed false
+            // after an enabling set is a contract violation.
+            let on = match args.get(1).copied() {
+                Some(V::I32(i)) => i,
+                _ => 0,
+            };
+            pseudo_set(vm, this, P_NESTED_SCROLLING, V::I32(on));
+            Some(None)
+        }
+        "isNestedScrollingEnabled" => {
+            Some(Some(match pseudo_get(vm, this, P_NESTED_SCROLLING) {
+                Some(V::I32(i)) => V::I32(i),
+                _ => V::I32(0),
+            }))
+        }
         "setElevation"
         | "setShowDividers"
         | "setLongClickable"
         | "setWillNotDraw"
         | "setDescendantFocusability"
         | "setClipToPadding"
-        | "setNestedScrollingEnabled"
         | "startNestedScroll"
         | "stopNestedScroll"
         | "setSaveEnabled"
@@ -20961,6 +21069,38 @@ pub(crate) fn find_tag_in_tree(vm: &mut Vm, root: u32, tag: V) -> Option<u32> {
     find_tag_in_tree_at(vm, root, tag, 0)
 }
 
+fn view_height(vm: &Vm, h: u32) -> i32 {
+    (pint(vm, h, P_BOTTOM) - pint(vm, h, P_TOP)).max(0)
+}
+
+fn vertical_scroll_range(vm: &mut Vm, h: u32) -> i32 {
+    let height = view_height(vm, h);
+    let (_, _, _, pad_b) = view_padding(vm, h);
+    let content_bottom = children(vm, h)
+        .into_iter()
+        .filter_map(|child| match child {
+            V::Ref(c) if c != 0 && !view_is_gone(vm, c) => Some(pint(vm, c, P_BOTTOM)),
+            _ => None,
+        })
+        .max()
+        .map(|bottom| bottom + pad_b)
+        .unwrap_or(0);
+    height.max(content_bottom)
+}
+
+fn can_scroll_vertically(vm: &mut Vm, h: u32, direction: i32) -> bool {
+    let offset = pint(vm, h, P_SCROLL_Y);
+    let range = vertical_scroll_range(vm, h) - view_height(vm, h);
+    if range == 0 {
+        return false;
+    }
+    if direction < 0 {
+        offset > 0
+    } else {
+        offset < range - 1
+    }
+}
+
 fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32> {
     if root == 0 || depth > 128 {
         return None;
@@ -28874,6 +29014,135 @@ mod tests {
             matches!(got, Ok(Some(Some(v))) if sv(&vm, v).is_some_and(|u| u.starts_with("data:text/html") && u.contains("hello"))),
             "data-scheme loads expose a data URL payload and ignore historyUrl"
         );
+    }
+
+    #[test]
+    fn vertical_scroll_metrics_reflect_content_and_scroll_offset() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, view, P_BOTTOM, V::I32(100));
+        let cls = "Landroid/widget/ScrollView;";
+        for (name, want) in [
+            ("computeVerticalScrollOffset", 0),
+            ("computeVerticalScrollExtent", 100),
+            ("computeVerticalScrollRange", 100),
+        ] {
+            let got = crate::jdk::call(&mut vm, cls, name, "()I", &[V::Ref(view)]);
+            assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == want), "{name}");
+        }
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(0))))));
+
+        let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, child, P_BOTTOM, V::I32(220));
+        attach_at(&mut vm, view, V::Ref(child), None, false, None);
+        let range = crate::jdk::call(&mut vm, cls, "computeVerticalScrollRange", "()I", &[V::Ref(view)]);
+        assert!(matches!(range, Ok(Some(Some(V::I32(220))))));
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(1))))));
+        let up = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(-1)]);
+        assert!(matches!(up, Ok(Some(Some(V::I32(0))))));
+
+        pseudo_set(&mut vm, view, P_SCROLL_Y, V::I32(119));
+        let offset = crate::jdk::call(&mut vm, cls, "computeVerticalScrollOffset", "()I", &[V::Ref(view)]);
+        assert!(matches!(offset, Ok(Some(Some(V::I32(119))))));
+        let up = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(-1)]);
+        assert!(matches!(up, Ok(Some(Some(V::I32(1))))));
+        let down = crate::jdk::call(&mut vm, cls, "canScrollVertically", "(I)Z", &[V::Ref(view), V::I32(1)]);
+        assert!(matches!(down, Ok(Some(Some(V::I32(0))))));
+    }
+
+    #[test]
+    fn adapter_view_accessors_expose_adapter_count_and_first_visible_row() {
+        let mut vm = test_vm();
+        let list = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+        let cls = "Landroid/widget/ListView;";
+        let no_adapter = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getAdapter",
+            "()Landroid/widget/ListAdapter;",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(no_adapter, Ok(Some(Some(V::Ref(0))))));
+
+        let items = vec![jstr(&mut vm, "one"), jstr(&mut vm, "two"), jstr(&mut vm, "three")];
+        let data = vm.alloc_host("Ljava/util/ArrayList;", HostState::List(items));
+        let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+        pseudo_set(&mut vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+        let _ = crate::jdk::call(
+            &mut vm,
+            cls,
+            "setAdapter",
+            "(Landroid/widget/ListAdapter;)V",
+            &[V::Ref(list), V::Ref(adapter)],
+        );
+        let got_adapter = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getAdapter",
+            "()Landroid/widget/ListAdapter;",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(got_adapter, Ok(Some(Some(V::Ref(h)))) if h == adapter));
+
+        let interface_count = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/Adapter;",
+            "getCount",
+            "()I",
+            &[V::Ref(adapter)],
+        );
+        assert!(matches!(interface_count, Ok(Some(Some(V::I32(3))))));
+
+        let rows = match pseudo_get(&vm, list, P_ADAPTERVIEW_ROWS) {
+            Some(V::Ref(rows)) => list_values(&vm, rows).unwrap_or_default(),
+            _ => vec![],
+        };
+        assert_eq!(rows.len(), 3);
+        for (i, row) in rows.iter().enumerate() {
+            let V::Ref(row_h) = row else { continue };
+            let top = i as i32 * 20;
+            pseudo_set(&mut vm, *row_h, P_TOP, V::I32(top));
+            pseudo_set(&mut vm, *row_h, P_BOTTOM, V::I32(top + 20));
+        }
+        pseudo_set(&mut vm, list, P_SCROLL_Y, V::I32(25));
+        let first = crate::jdk::call(
+            &mut vm,
+            cls,
+            "getFirstVisiblePosition",
+            "()I",
+            &[V::Ref(list)],
+        );
+        assert!(matches!(first, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn keyevent_normalize_meta_state_folds_legacy_bits_and_masks_invalid() {
+        let mut vm = test_vm();
+        let cls = "Landroid/view/KeyEvent;";
+        let sig = "(I)I";
+        // Zero in, zero out.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
+        // Left shift (0x40) folds into SHIFT_ON (0x1) and is preserved.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x40)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x41));
+        // Right ctrl (0x4000) folds into CTRL_ON (0x1000).
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x4000)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x5000));
+        // Legacy META_ALT_LOCKED (0x200) becomes ALT_ON (0x2) and the
+        // synthetic bit itself is masked away.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x200)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x2));
+        // Legacy META_CAP_LOCKED (0x100) becomes CAPS_LOCK_ON (0x100000).
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x100)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(n)))) if n == 0x100000));
+        // Bits outside META_ALL_MASK are dropped.
+        let got = crate::jdk::call(&mut vm, cls, "normalizeMetaState", sig, &[V::I32(0x8000_0000u32 as i32)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]

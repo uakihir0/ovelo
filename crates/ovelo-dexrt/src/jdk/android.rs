@@ -13741,6 +13741,9 @@ fn context_call(
             // Resources object: package contexts must read the target
             // package's string table, which the Resources dispatch
             // already handles (including format args).
+            if crate::dbg_flag("OVELO_FMTDBG") {
+                eprintln!("[fmt] ctx.getString nargs={}", args.len());
+            }
             let cx = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
@@ -16657,7 +16660,13 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 }
 
 fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -> String {
+    if crate::dbg_flag("OVELO_FMTDBG") {
+        eprintln!("[fmt] base={base:?} nargs={} len={}", args.len().saturating_sub(start), args.len());
+    }
     if args.len() <= start {
+        if crate::dbg_flag("OVELO_FMTDBG") {
+            eprintln!("[fmt] NO-ARGS for {base:?}");
+        }
         return base;
     }
     let rest = &args[start..];

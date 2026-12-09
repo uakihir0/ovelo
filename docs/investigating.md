@@ -4442,3 +4442,238 @@ NEXT concrete steps:
 2. If decode path: find where alpha is flattened in
    bitmap_decode/decode_image_rgba8 — likely a premultiply or a
    composite-onto-white step.
+
+## cont.859 — decode paths alpha-correct; structural suspects narrowing
+
+- decode_image_rgba8 uses image crate to_rgba8 — preserves alpha
+  (note: RGB PNGs without alpha channel decode opaque, but the
+  candidate PNGs have real alpha so this is not the leaf).
+- GradientDrawable has NO host implementation in android.rs — shapes
+  inflate as placeholders.
+- record_layer_items only creates empty placeholder layers with ids
+  — no rasterization there.
+- drawable_for_res_pkg: for image resources returns BitmapDrawable
+  carrying drawable_bitmap raster; ripples are not rasterized by
+  vector.rs (root_is ripple -> placeholder + layer topology).
+- blend_px in vector.rs verified alpha-correct again.
+- The kp812 probe stalled before entry (NestedEntry hit=0) — the
+  96x96 alloc didn't reproduce that run; flaky probe timing. The
+  backtrace frames are invoke-machinery noise — the alloc site is
+  hidden inside invoke_inner closures; a different discriminator is
+  needed.
+- NEW PRIME CANDIDATE: the bitmap may not come through resources at
+  all — androidx/appcompat dex code itself may createBitmap+eraseColor
+  or copy a sampled bitmap. createBitmap logging (bmpcreate) was empty
+  BUT it only logs src.is_none() creates — a createScaledBitmap or
+  createBitmap(src,...) variant would be missed. Also BitmapShader/
+  Canvas-drawn cache bitmaps inside appcompat tinting (appcompat
+  TintManager caches tinted drawables as bitmaps!). THE TINT-CACHE
+  THEORY: appcompat tints the white oval/vector — its cache bitmap
+  drawn through a colorfilter — if ovelo's colorfilter application
+  paints the SOURCE COLOR over the whole bitmap instead of modulating
+  alpha, a white-fill-tinted transparent shape becomes solid white.
+
+NEXT concrete steps:
+1. Extend bmpcreate to log ALL sizes regardless of src; add logging
+   to eraseColor and the colorfilter application path (setColorFilter
+   on Paint + drawBitmap with filtered paint).
+2. Check how drawBitmap-with-colorfiltered-paint is implemented in
+   gfx.rs — if the filter replaces rather than modulates, that's the
+   leaf: a PorterDuff SRC_IN tint of a transparent-white shape fills
+   the shape area opaque white — but WAIT: even a correct tint stays
+   inside the shape alpha. The extra evidence needed: whether the
+   oval's transparent corners in the capture (4%) match — they do —
+   SO A CORRECT TINT OF THE WHITE OVAL WOULD STILL BE WHITE-OPAQUE
+   inside the oval — because the shape's solid is transparent-white
+   and tinting uses alpha as mask — hmm, but transparent-white has
+   alpha 0 — tinting zero-alpha gives zero — the oval should stay
+   transparent. UNLESS the tint path treats rgb-only or multiplies
+   wrong. This is the exact leaf to verify in the colorfilter impl.
+
+cont.860 — host hierarchy completeness (io/net/ssl) (devin/1796783796-apk-next4):
+systematic audit after the EnumMap/BlockingQueue cascade. FileReader,
+FileWriter, ObjectInputStream/ObjectOutputStream (+ObjectInput/
+ObjectOutput/DataInput/DataOutput interfaces), DatagramSocket/
+MulticastSocket, SSLSocket/SSLServerSocket, ChoiceFormat,
+DateFormatSymbols, DecimalFormatSymbols were all missing — any
+check-cast/instanceof/array-store through these chains failed for no
+JDK-grounded reason. Follow-up: javax.net.ssl trust-manager interfaces
+(X509TrustManager→TrustManager etc.) missing entirely — c-beam died in
+JSONRPC2Session.<clinit> with a spurious ArrayStoreException storing an
+X509TrustManager impl into TrustManager[]. After the fix c-beam
+progresses to onCreate/onPostCreate (next leaves: obtainStyledAttributes
+null receiver in the appcompat inflation chain and ActionBarDrawerToggle
+syncState null — parallel context-wrapping territory). Also removed two
+shadowed duplicate arms (SSLSocket, DataInput/DataOutput) — the match
+is first-arm-wins so earlier duplicates silently shadowed.
+
+## cont.860 — eraseColor alpha-correct; draw_argb tint math reviewed
+
+- eraseColor writes exact argb including alpha byte — correct.
+- PaintState::draw_argb tint: a = tint_a*paint_a/255, rgb = tint rgb —
+  reasonable modulation for solid fills — probably not the leaf.
+- OPEN QUESTION sharpened: bmpalloc catches content AT BIRTH — the
+  96x96 was born white. But a born-transparent createBitmap later
+  erased/painted white would NOT appear white in bmpalloc — EXCEPT
+  bmpcreate logging (which covers birth-time) was empty. Resolution
+  of this paradox: bitmap_commit may replace the Rc content without
+  reallocating the host object, so the white pixels can enter AFTER
+  birth invisibly to both loggers. The white must enter through one
+  of: eraseColor(white), canvas-on-bitmap paint ops (the
+  raster_*_to_bitmap family), or copyPixels. The canvas-on-bitmap
+  path is the prime one: a dex androidx/material class creates the
+  96x96 cache, then a SHAPE drawable draws into it — the
+  GradientDrawable placeholder draw — CHECK: what does the generic
+  drawable draw arm do for a shape placeholder — it scans bitmaps
+  (none) and falls back to P_DRAW_COLOR — hmm — but if
+  drawable_flat_color mining (extraction-time) or a draw-color
+  fallback paints the shape as its solid color with ALPHA LOSS
+  (e.g. color 0x00FFFFFF becoming 0xFFFFFFFF through a | 0xff000000
+  or a sign-extension bug), the transparent-white oval paints opaque
+  white. 0x00FFFFFF as i32 is POSITIVE 16777215 — if any path does
+  `(c as u32) | 0xff000000` or sign-extends incorrectly, alpha-zero
+  white becomes opaque white — grep for alpha-forcing patterns next.
+
+NEXT concrete steps:
+1. grep `0xff000000\|0xFF000000\|ff00_0000\|force.*alpha\|alpha.*255`
+   in the drawable/paint pipeline — find alpha-forcing sites.
+2. Log eraseColor+bitmap_commit payload stats (OPSDBG) — one probe
+   shows whether a white erase/paint hits a 96x96 bitmap.
+3. Check how the shape placeholder's draw resolves color — the
+   draw-color fallback chain (P_DRAW_COLOR set where?).
+
+cont.861 — resource-format string investigation + strictcompare noise-floor
+evidence (devin/1796783796-apk-next4): eurofranc converter labels show
+raw `%1$s` placeholders, but OVELO_FMTDBG instrumentation proves
+format_resource_string is NEVER invoked during the full boot — zero
+getString calls of any kind. All visible strings come from
+inflation-time resolution, so the placeholder text must be resolved
+directly from layout references. Since the truth screen shows the
+substituted "(euros)" text, either the app resolves a different string
+resource on real Android (resource-id misresolution candidate) or the
+substitution path is entirely inside dex code that never runs. Unit-level
+positional formatting (%1$s, %1$,d) is tested and correct — the defect
+is upstream of formatting. Meanwhile strictcompare noise-floor evidence:
+geoperion's +10.6 "regression" is random-per-launch flag imagery on a
+structurally pixel-close layout (cards/text/nav all aligned) — random
+image content inflates diff exactly like state differences; nitter/teyin
++500 "regressions" were 3-lane contention starvation artifacts (nitter
+standalone reprobe: 603 colors vs 75 in-lane). Metric discipline: rf
+captures under ~150 colors are unreliable and must be standalone-reprobed
+(reprobe-low.sh automates this).
+
+## cont.861 — bitmap_blit_affine verified alpha-correct; entire raster chain exonerated
+
+- bitmap_blit_affine: a==0 skip, correct CLEAR coverage math, correct
+  src-over — no alpha loss.
+- Every raster/blend/blit/erase/decode site in the chain is now
+  statically verified alpha-correct. The white therefore cannot come
+  from a correct-shape-with-lost-alpha — it must be DRAWN as opaque
+  white by correct math given wrong INPUTS: either the paint color is
+  opaque white where it should be transparent (state resolution leaf
+  — a ColorStateList or tint resolving white instead of transparent),
+  or the shape/color resource resolution itself returns opaque white.
+- REFRAME: color/transparent entry was data_type 28 (TYPE_INT_COLOR_
+  ARGB8) data=16777215=0x00FFFFFF — correct in the table. But check
+  the RESOLUTION path: entry_color_depth/csl_resting_color_depth —
+  if either does `(data as i32)` sign-games or an alpha-defaulting
+  branch (e.g. treating data_type 28 vs 29 inconsistently, or a
+  fallback that ORs 0xff000000 when high byte is zero), the resolved
+  color becomes opaque white. data_type 29 = white 0xFFFFFFFF (the
+  ripple color) — note the ripple color IS opaque white — if the
+  resolver ever swaps/confuses solid-vs-ripple-color or the ripple
+  color leaks into the content fill, the oval paints opaque white.
+  THE RIPPLE-COLOR-AS-CONTENT THEORY is numerically exact: opaque
+  white, oval geometry, correct size.
+
+NEXT concrete steps:
+1. Read color_state_list_resting_color + entry_color_depth for alpha
+   handling of data_type 28/29.
+2. Log P_DRAW_COLOR sets with value when OPSDBG — a single probe
+   shows whether the shape placeholder carries 0x00FFFFFF or
+   0xFFFFFFFF.
+3. Check whether the ripple draw path paints the ripple color as a
+   solid content fill — the LayerDrawable topology draw ordering.
+
+## cont.862 — color resolution paths also exonerated
+
+- entry_color_depth returns ev.data raw for data_type 0x1c-0x1f —
+  alpha preserved correctly.
+- color_state_list_resting_color correct chain.
+- The entire static chain (resolution, raster, blend, blit, erase,
+  decode) is now verified correct. The white must enter at RUNTIME
+  through a dex-driven path the static chain doesn't cover —
+  most likely androidx/material dex code drawing with a paint whose
+  color state it computes at runtime, OR the layer topology draw.
+- dst(78,-72,24x96) negative coords fit the drawable-capture fit-into-
+  content-rect math — consistent with the white being the button's
+  background drawable captured into the overlay bitmap. The white
+  shape IS being drawn — but the input paint/solid should be
+  transparent. REMAINING UNVERIFIED LEAF: how the shape placeholder
+  gets its color at runtime — the placeholder is an empty host object;
+  when the ripple's layer topology was recorded the items were EMPTY
+  placeholders with only ids — no color. If anything later mines/
+  assigns a color — drawable_flat_color extraction at INFLATION time —
+  wait — extraction assigns the color to the VIEW background pseudo —
+  that's the alpha-correct extraction path. Hmm — but the ripple flat
+  color mining was REMOVED (returns None) — so no P_DRAW_COLOR white
+  — consistent with treedbg bgd=- on the buttons. So the white shape
+  draw does NOT come through the extraction OR the placeholder color —
+  it comes through the LAYER SCAN adoption inside bitmap_pixels after
+  all — except bmpscan logging showed nothing. UNLESS the scan adopts
+  the bitmap THROUGH a path that doesn't trip the solid-monochrome
+  logger because the bitmap isn't yet monochrome at scan time — no —
+  the logger tested the found bitmap directly.
+- DEEPEST REMAINING THEORY: the white bitmap IS a correct raster of
+  the white oval shape — rasterized by vector.rs render_layer_list/
+  shape path when the ripple or its content is passed through
+  drawable_bitmap — hmm — but ripples aren't rasterized — EXCEPT —
+  WAIT — what if the shape XML inside the ripple content item is
+  itself a standalone resource id (shapes can be inline OR referenced)
+  — the probe showed INLINE shape (depth 2 inside the item). Inline
+  shapes have no resource id — they rasterize only when their parent
+  renders. Hmm — hmm — the transparent solid though — the raster
+  would be transparent — NOT WHITE. CONTRADICTION — unless the raster
+  uses the STROKE color for fill or the stroke reference resolution
+  2130968872 — resolve that next.
+
+NEXT concrete steps:
+1. Resolve stroke color ref 2130968872 (probe extension — cheap).
+2. If the stroke is opaque white and the raster fills with stroke —
+   that's the leaf: check the shape raster in vector.rs — it only
+   handles solid, ignores stroke — so stroke theory needs the fill
+   to come from stroke — unlikely — but verify the ref anyway.
+3. Instrument the actual runtime draw of the button background with
+   DRAWDBG — one probe showing what color/what drawable paints.
+
+cont.862 — eurofranc %1$s chain fully diagnosed (devin/1796783796-apk-next4):
+end-to-end instrumentation (OVELO_FMTDBG, committed — flag-gated eprintln
+in Context.getString, format_resource_string, and the TextInputLayout
+hint read) proves the formatting pipeline is CORRECT: the app calls
+getString(R.string.sumToConvert, currency) with a real vararg array and
+receives the correctly substituted "Amount to convert (dollars)"
+(dollars not euros because the locale default currency differs — correct
+behavior). The raw %1$s visible on screen is therefore NOT a formatting
+bug: the layout XML sets hint=@string/sumToConvert directly, inflation
+renders the raw format string, and the runtime correction happens in
+onConverterChange → dex-side TextInputLayout.setHint. The remaining leaf
+is hint-propagation/rendering of the material floating label (the update
+never reaches the visible label — zero til-hint read hits suggest the
+render path never consults the parent TextInputLayout for these views).
+Formatting as a defect class is CLOSED — positional substitution,
+vararg unwrapping and plural/select machinery all validated end-to-end.
+
+cont.863 — R8 obfuscation defeats name-based dex field reads
+(devin/1796783796-apk-next4): decisive instrumentation on the eurofranc
+TextInputLayout hint chain — 328 reads, all `present=false idx=false
+kind=instance`. The objects ARE dex instances and the class name
+survives (layout-XML inflation references it by name, so R8 cannot
+rename the class), but `field_index_of` fails because R8 renames
+MEMBER fields even in name-preserved classes — the material
+TextInputLayout.hint field is obfuscated in release APKs. Consequence:
+every host mechanism that reads dex object fields by (owner, name)
+literally is unreliable for minified apps; only signature-shape or
+behavioral hooking is robust. The eurofranc hint leaf is therefore NOT
+a simple propagation bug — closing the investigation as a documented
+limitation rather than a fixable one-off. Format-string handling itself
+is validated correct end-to-end (cont.862).

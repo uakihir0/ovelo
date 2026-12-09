@@ -20213,3 +20213,100 @@ runtime stray-attach rescue) and suppress it for roots tagged
 P_POPUP_ROOT. Note the framework overlay AT_MOST fix (cont.825) is
 orthogonal correct hygiene but was not the inflater — the activity-tree
 attach is.
+
+## cont.827 — input-script timing compression: multi-minute run-loop stalls dump every scripted tap into a 150ms window
+
+Navstall investigation (post-popup-fix gate failures read as navigation
+stalls on the Add Account intermediate screen): INPUTDBG tracing showed
+the touch DISPATCH path healthy end-to-end (taps hit the
+AndroidComposeView and enter dex dispatchTouchEvent) — but the entire
+input script, meant to span ~30s with 2.5s gaps, fired inside
+133.09s-133.24s — every tap compressed into a 150ms dump. Mechanism:
+the script clock starts at the first run-loop iteration, but the loop
+then stalls inside long boot/dex work (increasingly long as the install
+store accumulates state across runs); when it resumes, every event is
+overdue and the fire-due loop drains them back-to-back. The taps land
+before their target screens exist — wholesale navigation failure that
+mimics input/regression defects. This explains the selhandle gate's
+identical failures post-22:28 and potentially other cold-start flakes.
+Fix: stall pacing — an event firing more than 1s late shifts all later
+events by the excess, preserving the relative gaps that are the
+script's semantic content. Under validation.
+
+## cont.828 — the getHorizontalPosition/TLSConfig "dispatch anomaly" is R8 horizontal class merging, not a runtime defect
+
+Static dex analysis (hand-rolled method-id table parse of K-9's
+classes.dex/classes2.dex — initial parse read the field-ids table at
+0x50 instead of method-ids at 0x58 and produced the impossible result
+"no method named getHorizontalPosition anywhere", which the corrected
+parse refuted): the shipped dex genuinely contains exactly one
+method-id for `getHorizontalPosition` and its owner IS
+`Lio/ktor/network/tls/TLSConfig;` (method-id 45506 of classes.dex).
+K-9's release build is R8-processed: horizontal class merging relocates
+instance methods of same-shaped classes onto surviving host classes,
+so a compose text-layout helper can legitimately live on an unrelated
+ktor class with a receiver typed to it. The METHDBG trace (77 hits,
+offsets 0/1/19/20) is therefore genuine execution of relocated compose
+layout math in the interpreter — not vtable corruption, not multi-dex
+index confusion, not a tracer artifact. Corollary for the anchor leaf:
+the runtime executes the positioning math; if handle positions are
+wrong the inputs to that math (text layout state: line metrics, scroll
+offsets, the text content itself) are where to look, not method
+dispatch. Also note offsets 19/20 exceed the 11-char "hello world"
+length — the text being measured during handle positioning may not be
+the field content expected, worth verifying at the next probe.
+
+## cont.829 — boot stall is interpreter-bound dex churn on the main thread, not event-loop sleep
+
+macOS `sample` of the stalled process: the main thread sits inside
+hundreds of nested invoke/exec_frame/step recursion levels — pure
+interpreted bytecode execution, unbroken by host frames. The event
+loop rearms WaitUntil every beat (event_loop.rs:372) so the loop does
+not sleep; one single beat is blocked inside a minutes-long dex
+workload (initial composition/measure cascade after the last visible
+boot milestone, ProfileInstaller — whose writeProfile is already
+no-opped). As rendering convergence makes more of the tree actually
+compose and measure, this boot workload grows — boot time is now the
+dominant gate cost and the source of the input-script compression the
+stall-pacing fix (cont.827) contains. Open question whether the depth
+is legitimate first-composition or redundant re-measure cascading
+(re-drive triggers firing per-subtree); a METHDBG measure-census probe
+during boot would discriminate but is expensive. Recorded as the
+top performance leaf: interpreter throughput + redundant-measure
+elimination bound every gate's floor time.
+
+## cont.830 — startsWith host fast path: boot stall 133s → 106s
+
+OVELO_TOPMETHODS census (built-in per-frame method counter, dumps at
+100k/200k/400k/800k frames): `kotlin/text/StringsKt__StringsJVMKt
+.startsWith` was 44% of ALL interpreter frames at 800k (355k frames)
+and accelerating — the thunderbird logging framework's per-call tag
+filtering chains ~40 startsWith per log attempt, and libraries log
+thousands of times during boot+idle (almost every canLog answers
+false — the cost is pure check overhead, native-cheap on device but
+interpreter-expensive here). Host fast path (byte-wise ASCII case
+fold, non-ASCII falls through to the dex body bit-identically) removed
+it from the profile entirely: boot stall 133s → 106s, inter-tap stalls
+7s → 5s. New top leaf: `Sink$-CC.$default$canLog` (R8-merged
+thunderbird log-level check, 22k frames per 400k) and the frame
+dispatch overhead itself. Redrive-off control experiment: no effect —
+the churn is inherent interpreted app workload, not measure cascades.
+
+## cont.831 — editing pipeline validated end-to-end alive; drag failure is calibration, not death
+
+First full-completion selhandle run (extended 420s window, startsWith
+fast path in): every scripted event fired — type/hold/swipe-move
+sequence/type — and the field rendered "hello wXorld". Decode: X
+INSERTED after the 'w' of "world" with nothing deleted — the selection
+was already collapsed when X landed. But the interaction chain is
+alive: longpress selection happens, the drag touch sequence tracks,
+replacement typing lands. The dead-drag hypothesis is dead; what
+remains is (a) whether the swipe starts ON the end handle (positions
+post-popup-fix unmeasured — popanchor re-probe running) and (b) the
+drag distance calibration — 36 input px at current font metrics spans
+~5 chars, overshooting the 2-char shrink the detector models and
+collapsing/inverting the selection. Also noted: the gates' fixed
+windows (75s for typing) sit far below the current boot reality
+(106s+) — gate passes now structurally require the boot cost to come
+down (parallel lane owns the framework layout-pass marathon leaf,
+8b5db73f) or uniform timeout extension.
