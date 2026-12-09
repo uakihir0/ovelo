@@ -1895,7 +1895,7 @@ impl GuestUi {
         ovelo_dexrt::flush_fragment_lifecycle(vm);
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
         vm.sweep_popup_frames();
-        vm.sync_decor_frames(self.root.w, self.root.h);
+        vm.sync_decor_frames();
         // OVELO_NOPUMP — leak-bisect switch (cont.501): skip the per-frame
         // capture/ops/replay pipeline entirely so the counting-allocator
         // census can isolate whether the linear b32/b256 pair leak lives
