@@ -254,6 +254,9 @@ impl Drawable for View {
             // Guest `onDraw` ops are view-local — translate into the
             // view's absolute origin before replaying. Clipping to the
             // view's bounds is the parent's job (clipChildren).
+            if std::env::var_os("OVELO_REPLAYFULL").is_some() {
+                eprintln!("[replayfull] === view origin ({},{}) vis={} alpha={} measured={}x{}", self.left, self.top, self.visibility, self.alpha, self.measured.w, self.measured.h);
+            }
             c.save_barrier();
             c.translate(self.left, self.top);
             replay_guest_ops(c, &ops);
@@ -1130,7 +1133,20 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                     let (ax, ay) = affine_pt(mat, *x, *y);
                     format!("Text '{text}' raw({x:.0},{y:.0}) dev({ax:.0},{ay:.0})")
                 }
-                other => format!("{:?}", other).chars().take(180).collect(),
+                O::RoundRect { l, t, r, b, rx, paint, .. } => {
+                    let (al, at, ar, ab) = affine_rect(mat, *l, *t, *r, *b);
+                    format!("RoundRect raw({l:.0},{t:.0},{r:.0},{b:.0}) dev({al:.0},{at:.0},{ar:.0},{ab:.0}) rx{rx:.0} argb{} style{} sw{} bm{}", paint.argb, paint.style, paint.stroke_w, paint.blend_mode)
+                }
+                O::Rect { l, t, r, b, paint } => {
+                    let (al, at, ar, ab) = affine_rect(mat, *l, *t, *r, *b);
+                    format!("Rect raw({l:.0},{t:.0},{r:.0},{b:.0}) dev({al:.0},{at:.0},{ar:.0},{ab:.0}) argb{} style{} bm{}", paint.argb, paint.style, paint.blend_mode)
+                }
+                O::Line { x0, y0, x1, y1, paint } => {
+                    let (ax0, ay0) = affine_pt(mat, *x0, *y0);
+                    let (ax1, ay1) = affine_pt(mat, *x1, *y1);
+                    format!("Line dev({ax0:.0},{ay0:.0})->({ax1:.0},{ay1:.0}) argb{} sw{} bm{}", paint.argb, paint.stroke_w, paint.blend_mode)
+                }
+                other => format!("{:?}", other).chars().take(150).collect(),
             };
             eprintln!("[replayfull] #{opidx} {desc}");
         }
@@ -1495,5 +1511,57 @@ mod tests {
         }
         let (r, _, _, _) = surf.pixel(2, 2).straight();
         assert_eq!(r, 0xDD, "text button keeps the legacy gray face");
+    }
+}
+
+#[cfg(test)]
+mod stroke_probe_tests {
+    use super::*;
+
+    #[test]
+    fn stroke_roundrect_thin_ring_pixels() {
+        // replicate the K-9 email field outline: RoundRect 296x56 rx 3.5,
+        // style STROKE, stroke_w 1.0, opaque — the op replays with correct
+        // device coords yet nothing appears on screen.
+        let mut surf = ovelo_ui::surface::Surface::new(360, 780).unwrap();
+        let fonts = ovelo_ui::font::FontSet::new();
+        let ops = vec![
+            ovelo_dexrt::CanvasOp::RoundRect {
+                l: 0.5,
+                t: 0.5,
+                r: 295.5,
+                b: 55.5,
+                rx: 3.5,
+                ry: 3.5,
+                paint: ovelo_dexrt::PaintState {
+                    argb: -9078918,
+                    tint_argb: None,
+                    text_size: 12.0,
+                    text_scale_x: 1.0,
+                    align: 0,
+                    style: 1,
+                    stroke_w: 1.0,
+                    fake_bold: false,
+                    blend_mode: 0,
+                },
+            },
+        ];
+        {
+            let mut c = ovelo_ui::Canvas::new(&mut surf, &fonts);
+            replay_guest_ops(&mut c, &ops);
+        }
+        // sample the top edge midpoint and the left edge midpoint
+        let top = surf.pixel(148, 1);
+        let left = surf.pixel(1, 28);
+        let mut count = 0;
+        for y in 0..56 {
+            for x in 0..296 {
+                if surf.pixel(x, y).a > 0 {
+                    count += 1;
+                }
+            }
+        }
+        eprintln!("top-edge alpha={} left-edge alpha={} painted={}", top.a, left.a, count);
+        assert!(count > 100, "ring should paint hundreds of pixels, got {count}");
     }
 }

@@ -10696,6 +10696,37 @@ fix moved the stall later — log now passes ViewUtils into setContentView
 but onCreate never completes: total silence, zero exceptions. Shape
 matches the coroutine-dispatcher lane, not app-level framework surface.
 
+## cont.1005 — ta_lookup positional mapping verified HEALTHY at runtime: constraint attrs resolve correct ids+names (2026-12-10)
+
+- kpvb1 VIEWDBG probe: 35984 ta_lookup lines — positional mapping
+  correct (ta_lookup[34]=constraintSet, [59+]=layout_constraintBaseline
+  family at correct 0x7f040xxx ids). No out-of-range index failures.
+  LINK 3a (positional array mapping) HEALTHY.
+- OPEN: whether the lookups RESOLVE to values (the log shows the
+  lookup, not the result). xml::cur_attr_value matching by name in the
+  AttributeSet is the last unverified sub-link. If values resolve, the
+  solver failure is downstream: either (a) the dex ConstraintLayout
+  onMeasure never executes the real solver (host fallback instead),
+  or (b) the solver executes but its measure results are overridden
+  by host-side fallbacks/spreading.
+- NEXT EXACT STEPS (ordered):
+  1. Probe whether ConstraintLayout.onMeasure executes dex-side:
+     METHDBG filtering onMeasure — if the host group_measure_fallback
+     runs instead, the solver never gets a chance and ALL the
+     constraint evidence is moot — fix would be implementing whatever
+     the dex solver needs (or accepting host-side CL layout logic —
+     implementing CL constraints host-side is a well-scoped alternative
+     that avoids the dex solver entirely!).
+  2. DECISION POINT: implementing ConstraintLayout constraint solving
+     host-side (start/end/top/bottom anchor chains for the common
+     vertical-form cases) may yield correct layouts for BOTH defect
+     families with far less risk than making the dex solver execute.
+     The re-spreading hack at view.rs:9880 is already a primitive
+     version — a proper host-side constraint solver is the natural
+     completion.
+- 553 tests green; pushed through cont.1005.
+||||||| e81bcf8f
+
 ## cont.988 — wave53 zero + regression-suspect triage
 
 - com.starapps.tools.tnefextractor zero is STRUCTURAL: its onCreate
