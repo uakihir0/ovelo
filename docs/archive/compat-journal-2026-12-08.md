@@ -20597,3 +20597,32 @@ pre-rendering-fix coordinates (183,528), which now land in dead gray
 space; the current main-screen capture puts the mic at ~(180,636) input
 units and the confirm at ~(260,587). waitidle gate added before the mic
 tap so the first tap cannot race boot composition.
+
+## cont.842 — voicerecorder leaf precisely bounded: recording starts, confirm button frozen at its pre-animation off-screen position
+
+Post-recalibration investigation chain:
+
+1. Mic tap (180,636) hits the correct AppCompatImageView — recording
+   STARTS (toolbar timer ticks, zero-byte .m4a created at session start).
+   The recalibration fixed the tap side.
+2. Tree dump during an active recording: the confirm/cancel buttons
+   EXIST and are vis=1 but mispositioned — cancel at (-27,298,29,354)
+   mostly off-screen LEFT, confirm at (332,298,388,354) half off-screen
+   RIGHT of the 360-wide window, while the big pause/mic button sits at
+   (148,563,212,627). Upstream fossify slides these buttons in from the
+   screen edges when recording starts (object-animator translation) —
+   the frozen negative/overflow positions are the PRE-ANIMATION state,
+   consistent with the animator never completing (or never running) for
+   these views.
+3. Tapping the confirm's on-screen remnant (345,325) hits MyViewPager
+   instead — either the frame chain in the hit walk diverges from the
+   tree-dump coordinates or the button is not hit-interactive in its
+   frozen state. The zero-byte .m4a never finalizes because confirm
+   never fires.
+
+Leaf classification: animator-completion for the recording-controls
+slide-in, a classic-view animation leaf — distinct from the compose
+measure family. NOT human-blocked; deferred as a precisely-scoped
+runtime leaf: needs the object-animator translation path traced for
+RecorderFragment's controls (why the animation never lands — scheduling
+vs completion vs listener).
