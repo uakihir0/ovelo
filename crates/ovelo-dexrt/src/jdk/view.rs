@@ -15090,8 +15090,8 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // measurement; without the floor, a missing bitmap collapses the
         // button to zero (kp877: menu buttons measuring final_iw=0 in
         // steady state while their frames floated at bootstrap sizes).
-        let suggested_min_w = min_dim(vm, this, P_MINW, "minWidth");
-        let suggested_min_h = min_dim(vm, this, P_MINH, "minHeight");
+        let _suggested_min_w = min_dim(vm, this, P_MINW, "minWidth");
+        let _suggested_min_h = min_dim(vm, this, P_MINH, "minHeight");
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
