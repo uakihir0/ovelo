@@ -190,6 +190,16 @@ fn drawable_bitmap_impl(
             }
             Some((w, h, Rc::new(pixels)))
         });
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        if let Some((w, h, rgba)) = &out {
+            if *w >= 48 && *h >= 48 {
+                let total = (*w * *h) as usize;
+                let whiteop = rgba.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
+                let nm = rv.res.entry_name(res_id).unwrap_or("?");
+                eprintln!("[bmpdraw] {res_id:#x} {nm} {w}x{h} white{whiteop}/{total}");
+            }
+        }
+    }
     DRAW_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
     out
 }

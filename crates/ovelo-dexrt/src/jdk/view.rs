@@ -594,6 +594,7 @@ const P_BUTTON_DRAWABLE: u32 = u32::MAX - 645;
 const P_IMAGE_SCALE_TYPE: u32 = u32::MAX - 646;
 const P_WEB_URL: u32 = u32::MAX - 647;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
+const P_FITS_SYSWIN: u32 = u32::MAX - 649;
 const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
@@ -8323,12 +8324,33 @@ pub(crate) fn call(
                 _ => 0.0,
             },
         ))),
-        "getFitsSystemWindows" => Some(Some(V::I32(
-            match attr_find(vm, this, "fitsSystemWindows") {
-                Some(V::I32(n)) if n != 0 => 1,
-                _ => 0,
-            },
-        ))),
+        "getFitsSystemWindows" => Some(Some(V::I32(view_fits_system_windows(vm, this) as i32))),
+        // AOSP fitSystemWindows(Rect) on the compatibility path: null
+        // insets or a missing fitsSystemWindows flag consume nothing.
+        // Otherwise computeFitSystemWindows rewrites the rect to the
+        // remaining (here: zero) insets, applyInsets replaces padding
+        // with the zero local insets, and the system insets count as
+        // consumed — true.
+        "fitSystemWindows" if sig == "(Landroid/graphics/Rect;)Z" => {
+            let rect = match args.get(1).copied() {
+                Some(V::Ref(r)) if r != 0 => r,
+                _ => return Ok(Some(Some(V::I32(0)))),
+            };
+            if !view_fits_system_windows(vm, this) {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+                pseudo_set(vm, rect, k, V::I32(0));
+            }
+            set_padding_state(vm, this, 0, 0, 0, 0);
+            Some(Some(V::I32(1)))
+        }
+        "setFitsSystemWindows" => {
+            let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+            pseudo_set(vm, this, P_FITS_SYSWIN, V::I32(on as i32));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "getForeground" => Some(Some(
             pseudo_get(vm, this, P_FOREGROUND_DRAWABLE)
                 .unwrap_or(V::Ref(0)),
@@ -10427,7 +10449,6 @@ pub(crate) fn call(
         | "setSaveEnabled"
         | "setLayerType"
         | "setKeepScreenOn"
-        | "setFitsSystemWindows"
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
@@ -21168,6 +21189,13 @@ fn find_tag_in_tree_at(vm: &mut Vm, root: u32, tag: V, depth: u32) -> Option<u32
     None
 }
 
+fn view_fits_system_windows(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_FITS_SYSWIN) {
+        return i32v(v) != 0;
+    }
+    matches!(attr_find(vm, h, "fitsSystemWindows"), Some(V::I32(n)) if n != 0)
+}
+
 fn view_padding_relative(vm: &Vm, h: u32) -> bool {
     if let Some(v) = pseudo_get(vm, h, P_PADDING_RELATIVE) {
         return i32v(v) != 0;
@@ -29162,6 +29190,41 @@ mod tests {
             &[V::Ref(list)],
         );
         assert!(matches!(first, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn fit_system_windows_consumes_only_with_flag_and_zeroes_rect_and_padding() {
+        let mut vm = test_vm();
+        let view = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let cls = "Landroid/widget/FrameLayout;";
+        let sig = "(Landroid/graphics/Rect;)Z";
+        let rect = vm.alloc_host("Landroid/graphics/Rect;", HostState::Empty);
+        for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+            pseudo_set(&mut vm, rect, k, V::I32(9));
+        }
+        // No flag: nothing consumed, rect untouched.
+        let out = crate::jdk::call(&mut vm, cls, "fitSystemWindows", sig, &[V::Ref(view), V::Ref(rect)]);
+        assert!(matches!(out, Ok(Some(Some(V::I32(0))))));
+        assert_eq!(pseudo_get(&vm, rect, P_RECT_L), Some(V::I32(9)));
+
+        // Setter flips the flag; getter reflects it.
+        let _ = crate::jdk::call(&mut vm, cls, "setFitsSystemWindows", "(Z)V", &[V::Ref(view), V::I32(1)]);
+        let got = crate::jdk::call(&mut vm, cls, "getFitsSystemWindows", "()Z", &[V::Ref(view)]);
+        assert!(matches!(got, Ok(Some(Some(V::I32(1))))));
+
+        // Flag on: consumes, rect zeroed, padding reset to zero.
+        set_padding_state(&mut vm, view, 4, 5, 6, 7);
+        let out = crate::jdk::call(&mut vm, cls, "fitSystemWindows", sig, &[V::Ref(view), V::Ref(rect)]);
+        assert!(matches!(out, Ok(Some(Some(V::I32(1))))));
+        for k in [P_RECT_L, P_RECT_T, P_RECT_R, P_RECT_B] {
+            assert_eq!(pseudo_get(&vm, rect, k), Some(V::I32(0)));
+        }
+        assert_eq!(view_padding(&vm, view), (0, 0, 0, 0));
+
+        // Null rect: false regardless of the flag.
+        let out = crate::jdk::call(&mut vm, cls, "fitSystemWindows", sig, &[V::Ref(view), V::Ref(0)]);
+        assert!(matches!(out, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]

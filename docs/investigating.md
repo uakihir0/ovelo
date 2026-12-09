@@ -4646,6 +4646,37 @@ NEXT concrete steps:
 3. Instrument the actual runtime draw of the button background with
    DRAWDBG — one probe showing what color/what drawable paints.
 
+## cont.863 — IDENTIFIED: white bitmap = m3_tabs_rounded_line_indicator
+
+kp815 bmpdraw logging (drawable_bitmap birth-path instrumentation):
+- **`0x7f080165 m3_tabs_rounded_line_indicator 96x96 white8832/9216`**
+  — EXACT match with the slab bitmap pixel stats (8832/9216 = 95.7%).
+  The slabs are the Material3 TabLayout rounded line indicator, not
+  the nav/overflow buttons.
+- The bitmap is born white IN THE RESOURCE RASTER — either the shape
+  XML solid is genuinely white (meant to be tinted at runtime by
+  tabIndicatorColor/colorPrimary) or the raster resolves wrongly.
+- Position mystery explained: the indicator is drawn at wrong
+  positions/sizes because TabLayout indicator positioning runs in dex
+  — the squished dst(78,-72,24x96) blits are the indicator drawn with
+  broken position/size math. This also explains the BOTTOM white
+  strips (x80-104, x260-284) — same drawable, different wrong
+  positions. ONE leaf explains corner slabs AND bottom strips.
+- background_rounded_square (96x96 white0) rasters correctly
+  transparent — raster chain fine for other shapes.
+
+NEXT concrete steps:
+1. Statically read the m3_tabs_rounded_line_indicator XML — is the
+   solid genuinely white or a reference? (probe extension)
+2. Check how material3 TabLayout tints/positions the indicator in dex
+   — the tint application (DrawableCompat.setTint) is the color leaf;
+   the position math (setIndicatorPosition / indicator bounds) is the
+   geometry leaf.
+3. Even if tinted correctly, the indicator should be a thin line at
+   the tab bottom — the 96x96 full-bleed raster stretched into slabs
+   means the indicator bounds are wrong — likely zero-size or full-
+   size because the tab measurement/positions never resolve.
+
 cont.862 — eurofranc %1$s chain fully diagnosed (devin/1796783796-apk-next4):
 end-to-end instrumentation (OVELO_FMTDBG, committed — flag-gated eprintln
 in Context.getString, format_resource_string, and the TextInputLayout
@@ -4694,3 +4725,86 @@ refresh (dismissal-assisted captures) chained after for better truth-state
 matching. simbadroid input verification: clickview hit=true with correct
 frame targeting — input pipeline validated as accurate; SMB server start
 failure is a silent non-crash leaf in network-service machinery.
+
+cont.865 — opencalculator interactive chain evidence
+(devin/1796783796-apk-next4): keypad renders with correct M3 tonal design
+(circular buttons, grey digits / blue operators / pink AC — see
+docs/app-screenshots/com.darkempire78.opencalculator/interaction-probe.png).
+INPUTDBG shows digit taps 7/8/9 all fire hit=true — the hit-frame
+targeting is accurate and the tap reaches the view. But the display
+never updates (stays the em-dash placeholder): the downstream chain —
+click listener invocation or the LiveData/observer display update —
+does not complete. Discriminator context: gmdice dice rolls DID execute
+end-to-end earlier, so basic classic-view click dispatch works; the
+opencalc chain involves reactive observer updates (parallel
+coroutine/scheduler territory) — this capture is clean same-screen
+evidence for that leaf.
+
+## cont.866 — brightness-delta noise correction: theme artifacts vs blank captures
+
+Follow-up to the strictcompare noise-floor model (cont.864). Added a
+brightness-delta metric (`bdelta`) to strictcompare to quantify the
+dark-mode-truth-vs-light-probe artifact class, then scanned all 192
+measurable pairs:
+
+- 59/192 pairs have bdelta>60 — BUT splitting by capture richness
+  corrects the interpretation: only **19 are genuinely themed-rich**
+  (real DayNight differences, true measurement noise), while **40 are
+  blank-ish captures** (color count ≤400) against dark truth — those
+  are real defects that merely *look* like theme artifacts by
+  brightness alone.
+- Lesson: bdelta alone cannot classify; brightness gap + capture
+  richness together can. A blank white window against any dark truth
+  reads as a "theme mismatch" — brightness is a necessary but not
+  sufficient signal.
+- Worst-bin correction: of the 96 pairs with mean diff >150, ~50 had
+  bdelta>60, but after the richness correction only the themed-rich
+  subset is honest noise. The noise floor conclusion of cont.864
+  stands but with this sharper instrument.
+- voyager's 507 mean diff is confirmed theme artifact (bdelta 169,
+  capture rich 4530 colors): live-feed content + DayNight both.
+
+## cont.864 — indicator XML structure: genuinely white solid in XML
+
+m3_tabs_rounded_line_indicator (0x7f080165):
+- layer-list, item inset left/right (data 513 = 2dp each), shape
+  RECTANGLE (Int 0 — not oval), `<solid color=@0106000b>` =
+  android framework color (0x0106000b — likely android.R.color.white
+  or a material framework ref), corners topLeft/Right 769 (≈3dp)/
+  bottom 1, size height=Reference(2131165548 dimen).
+- The white is GENUINE in the resource — the m3 spec ships a white
+  indicator meant to be TINTED at runtime. On device, TabLayout
+  applies tabIndicatorColor (default colorPrimary/colorOnSurface
+  depending on version). THE COLOR LEAF: tint application via
+  DrawableCompat.setTint / setTintList on the indicator — if ovelo's
+  tint application on a rasterized bitmap drawable does nothing (or
+  the dex tint chain never runs because TabLayout init partially
+  fails), the indicator stays raw white.
+- THE GEOMETRY LEAF (the bigger visual defect): even correctly
+  colored, the indicator should be a ~3dp tall line under the active
+  tab. The rasterized bitmap is full-bleed 96x96 because the raster
+  ignores size/inset intent (layer-list item insets data 513 = 2dp
+  horizontal insets; height dimen reference), AND the dex-side
+  indicator bounds math (sliding tab indicator positions) is driven
+  by TabLayout measure/layout — the positions land at toolbar corners
+  and bottom strips as full-size squished blits.
+- NOTE: corner slabs and bottom strips share the exact pixel stats
+  (8832/9216) — confirmed same drawable. The slabs at toolbar corners
+  are the SAME indicator instances drawn at completely wrong negative
+  offsets (dst(78,-72)) — consistent with TabLayout's child position
+  math feeding garbage coordinates when measurement collapses.
+
+NEXT concrete steps:
+1. The deepest root is the TabLayout measure/position math — already
+   partially fixed in the measure chain (getChildMeasureSpec) — but
+   the indicator bounds math is separate dex logic
+   (SlidingTabIndicator.updateIndicatorPosition /
+   setIndicatorPositionFromTabPosition). Disassemble to find which
+   framework calls it depends on (getLeft/getRight of tab views,
+   interpolation) and why positions collapse.
+2. Tint leaf: log setTint/setTintList calls on the indicator drawable
+   (P_IMAGE chain) — decide whether tint application is missing.
+3. Cheap partial fix candidate: honor the layer-list item insets and
+   shape size height in the raster so the bitmap is at least the
+   correct thin-line aspect — even at wrong positions the artifacts
+   become thin lines rather than slabs.
