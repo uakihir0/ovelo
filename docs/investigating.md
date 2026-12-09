@@ -9191,8 +9191,6 @@ The pipeline is reusable: F-Droid package pages serve reference
 screenshots at /repo/<pkg>/en-us/phoneScreenshots/NN.png — scale-compare
 against window captures. This is the quantitative visual-diff evidence
 the user directive demands, without needing an emulator.
-<<<<<<< HEAD
->>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
 
 ## cont.973 — image-scale path exonerated; the slabs are the BUTTON FACE color, not the icon (2026-12-10)
 
@@ -9217,9 +9215,6 @@ the user directive demands, without needing an emulator.
      tint chain should override. Check tint application order vs
      raster (tint applied at draw or bake time?).
 - Everything pushed through cont.973; 541+ tests green.
-||||||| 046eefb7
->>>>>>> f7713a8eeda1c711fc54cbe30b97cf7f67ba0ab3
-=======
 
 ### cont.954 — materialteatimer duplication is RecyclerView host bridging (parallel lane)
 
@@ -9243,6 +9238,7 @@ locale is sometimes `en-us` and sometimes `en-US` (case differs!),
 numbering sometimes `1.png` sometimes `01.png`, and format sometimes
 `.jpg`. Harvesting must parse the package index page's `src=` attribute
 rather than constructing URLs.
+<<<<<<< HEAD
 >>>>>>> 725d2d66c7a4d1cc7396b07e70f597e5ce203e97
 
 ## cont.974 — probe kpbg1 running for next window: bgdbg+treedbg capture of icon-button bg resolution (2026-12-10)
@@ -9258,3 +9254,71 @@ rather than constructing URLs.
   — the white must enter through info.bg_color itself, i.e. the capture-
   side bg resolution in view.rs:3057-3271, not the widget fallback.
 - Everything pushed through cont.974; 541+ tests green.
+||||||| 32d6d786
+>>>>>>> 725d2d66c7a4d1cc7396b07e70f597e5ce203e97
+=======
+
+## cont.956 — mundraub exit chain FULLY RESOLVED to scheduler-ordering leaf (parallel lane handoff)
+
+Complete mechanism (all steps evidenced by dex disassembly + actdbg/methdbg
+probes):
+1. StartupActivity.onCreate starts an AsyncTask (loading) AND shows the
+   privacy askYesNo dialog (`dialogs` field incremented).
+2. onResume: `if-eqz loaded → return` — finish() fires only when the
+   `loaded` field is ALREADY true. In the runtime, finish fires at the
+   FIRST onResume (methdbg: StartupActivity.finish invoked from dex).
+3. On device this never happens: AsyncTask's completion (which sets
+   loaded=true) is delivered through the main-thread message queue —
+   the onCreate→onStart→onResume cascade is already queued ahead of it,
+   so loaded is always false at the first onResume regardless of how
+   fast loading completes.
+4. In the runtime the background-task drain ordering lets the task
+   complete before onResume — loaded==true → dex-correct finish() →
+   "root activity finishing" → exit. The dex logic is faithful; the
+   INPUT difference is main-queue ordering of AsyncTask completion vs
+   lifecycle cascade delivery.
+5. Even past that, openNextActivityIfPossible gates on `dialogs == 0`
+   — the privacy dialog must be answered (positive click → YesNoCallback
+   → onDialogClosed decrements dialogs → openNext). Dialog positive
+   wiring exists (P_DIALOG_POS_LISTENER) but end-to-end verification is
+   blocked behind the scheduler leaf.
+HANDOFF: scheduler/message-queue ordering — AsyncTask onPostExecute
+delivery must not overtake already-queued lifecycle callbacks. This is
+a catalog-wide timing-fidelity leaf affecting every AsyncTask-driven
+splash/first-run flow. Documented for the scheduler lane.
+
+## cont.957b — census44 zero verification + qz roundtrip status
+
+- shizuwall zero is legitimate scope exclusion: Shizuku-dependent app —
+  `binder haven't been received` from rikka.shizuku SystemServiceHelper;
+  Shizuku requires device-level privilege service, cannot ever work.
+- notificationalerter zero is a genuine pre-onCreate stall: log ends
+  after AppCompatDelegate/ViewUtils lines, zero lifecycle callbacks —
+  zero-callback boot-stall family member, recorded for investigation.
+- qz roundtrip: user-not-found 28501 is GONE in boot2 (0 occurrences —
+  resolved by accumulated fixes), createUser 1x, addUser 1x, getUser 95x.
+  BUT rows still collapse boot2 (167 vs 393 boot1) — the residual leaf
+  is cache-read row retrieval, not user registration. Registration leaf
+  CLOSED.
+- sepia 105-color confirmed in isolation: pure-dex androidx compose app
+  (ProfileInstaller present) — compose-depth parallel lane, not a boot
+  defect. Callbacks after onCreate are framework-only as expected for
+  compose.
+
+## cont.958 — notificationalerter stall leaf: color-XML item attr resolution inside dex inflation
+
+MainActivity.onCreate DOES run (correcting the "zero-callback" first
+impression) — it dies inside setContentView inflation. Decisive throw:
+Resources$NotFoundException for 0x7f0300f6 raised inside androidx's
+ColorStateListInflaterCompat.createFromXmlInner (c.e) — the failure is
+downstream of getXml (parser produced events), in the item-color
+resolution. The app ships 227 material color XMLs whose items reference
+theme attrs (?attr/colorSurface etc.); the getValue attr-leak rescue
+covers direct resolution but the inflation-time item chain inside
+createFromXmlInner goes through obtainAttributes/TypedArray extraction
+instead. Leaf family: color-XML item theme-attr resolution in the
+TypedArray chain. Catalog-wide impact: material3 apps inflate these
+selectors for nearly every tinted widget. Benign noise in the same log:
+AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
+makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
