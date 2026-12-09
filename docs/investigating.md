@@ -7410,3 +7410,29 @@ reproduce Java's negative results, not just positive ones.
   declared width of the scrollview content container.
 - Context budget exhausted this window; all state banked, 533+1/28
   tests green, everything pushed.
+
+## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
+
+- kpta probe decisive negatives: app-namespace constraint attrs resolve
+  correctly — ta_lookup shows attr_id 0x7f0402aa →
+  "layout_constraintBaseline_toBaselineOf", and the attrset carries
+  layout_constraintBottom_toTopOf=Reference(2131296612) etc. The LP
+  materialization inputs are all present.
+- Therefore the solver degeneration is downstream of resolution, in one
+  of: (a) TypedArray reference-valued getters (getResourceId/getInt)
+  zeroing or mis-returning Reference values for constraint attrs — same
+  family as the getResourceId layout fix (cont.849) but in the
+  reference-instead-of-resource arm; (b) the LP constructor's
+  obtainStyledAttributes reading correct values but the styleable INDEX
+  mapping being off (attrs array ordering vs R.styleable order — the
+  dex styleable int[] is compile-time; ta_lookup indexes it positionally
+  — if the array materializes wrong, every index shifts); (c) the solver
+  itself needing additional host surface (e.g. ViewMeasureCache or
+  resolution of `parent` references — constraint targets referenced by
+  id must resolve to sibling views; if id lookup fails the constraint
+  is dead).
+- NEXT EXACT STEP: THEMEDBG/VIEWDBG probe grepping what ta_lookup
+  RETURNS for a layout_constraint*_to*Of index (not just the name) —
+  add a one-line print of the resolved V in ta_lookup for attr names
+  containing "layout_constraint" — decisive for (a) vs (b)/(c).
+- Context budget exhausted; all banked, tests green, pushed.
