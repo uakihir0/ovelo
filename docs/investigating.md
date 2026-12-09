@@ -3116,8 +3116,46 @@ LayoutParams construction never copied xml/ctor values into fields,
 that's the leaf and it explains MANY measure misreads beyond this one.
 ALSO still open: why y=12 — margins applying on a non-margin lp?
 
+### cont.813 — ROOT CAUSE of the measure-collapse family found
+kp780 arm-result evidence: TabLayout onMeasure `has_virtual=true
+ok=true setdim=Some(1) meas=360x616` — dex measure runs cleanly and
+DELIBERATELY reports full height. The fill is faithful execution of dex
+bytecode against wrong INPUT SPECS: TabView (match height) received
+EXACTLY 616 — but AOSP getChildMeasureSpec answers **AT_MOST** for a
+match_parent child inside an AT_MOST parent spec. child_measure_spec
+(view.rs) deliberately returns EXACTLY there — a cont.594/596-era
+workaround for the opposite failure (collapse-to-padding when
+"exactness never enters the chain"). That injection fills every
+content-measured match child to the full offer, cascading up through
+wrap containers: THE measure-collapse family (TabLayout, TIL, unlock)
+in one leaf. Real Android converges because LinearLayout/FrameLayout
+remeasure match children EXACTLY in their SECOND pass after parent
+size resolves — and that second pass is dex bytecode which executes
+faithfully here. FIX: restore AOSP semantics (match in AT_MOST →
+AT_MOST), probe-verify BOTH directions: TabLayout collapse fixed AND
+no return of the cont.594/596 padding-collapses (entry rows/content
+must still measure). Regression test: child_measure_spec unit table
+pinned to AOSP getChildMeasureSpec semantics.
 
-### cont.813 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.814 — AOSP child-spec fix committed (439/439), kp781 verifying
+child_measure_spec now matches the AOSP truth table exactly
+(regression-pinned). kp781 (plain script12, no dbg) launched 17:08 —
+capture at entry decides BOTH directions: (a) TabLayout strip collapses
+to content height (~48dp) → entry rows visible again, bottom white bars
+gone; (b) no return of cont.594/596 collapse-to-padding — rows/content
+must still measure nonzero. IF (b) REGRESSES: the second-pass remeasure
+isn't executing in some chain — then investigate LinearLayout's dex
+remeasure loop rather than re-injecting exactness. IF BOTH PASS: this
+is the biggest single fix of the project — expect wide improvements in
+other apps too (unlock screen, fossil apps, TIL). Update compat.md with
+screenshot evidence. THEN resume queue: legacy action bar chrome,
+AlertDialog NPE, kp239/248, URI/perf. NOTE: the db test
+enable_write_ahead_logging flake is pre-existing on main (fails
+intermittently even unmodified — environment/timing sensitive; worth a
+look when convenient, low priority).
+
+
+### cont.815 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3132,7 +3170,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.814 — bottom-truncation pattern: content cut at window edge
+### cont.816 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3147,28 +3185,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-UPDATE 2026-12-08 (uakihir0 apk-next3 session): gmdice no longer
-reproduces — after upstream measure fixes the full pastel dice-button row
-renders completely inside the window (evidence gmdice-fullrow.png). The
-black band below the content in captures is the macOS window shadow
-included by screencapture -l, not clipped content. The regex bottom-bar
-instance not yet re-verified; the narrow-width observation stands but
-truncation at window bottom edge appears resolved for gmdice.
-
-UPDATE 2 (apk-next3): decisive measurements. `w.logical_size()` feeds
-layout exactly the window's true content size (verified 360x780 at
-runtime via OVELO_WINSIZE_DBG) — the truncation is NOT a host metrics
-bug. regex's key row still overflows at both 640 and 780 heights
-unchanged: the app measures its content taller than the window and
-bottom-anchored rows land partially outside — a measure/layout-semantics
-leaf (parallel sessions' measure family), not window geometry. Host
-default portrait window changed 640 → 780 (phone-like 19.5:9); gmdice
-and fossify canaries render correctly at the new height. Input
-conversion correction: capture→input is pure offset (60,79) at scale
-1.0, not the 1.311 scaling recorded before — screencapture includes the
-macOS window shadow (~56px sides) which previously masqueraded as a
-scale factor.
-### cont.815 — unjumble download yields empty stream before gzip
+### cont.817 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3181,20 +3198,7 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-UPDATE (apk-next3): OVELO_URLDBG+HTTPDBG probe shows ZERO url-open
-traffic — `url_input_stream` never fires at all. The failure is inside
-`DownloadActivity$downloadAndExtractFiles$2.invokeSuspend` (a
-kotlinx-coroutines suspend body on a LimitedDispatcher worker): the
-coroutine reaches the gzip constructor with an empty stream without any
-HTTP attempt, so the download call itself is skipped or short-circuited
-inside the coroutine machinery. Suspect the coroutine/dispatcher leaf
-family (withContext/redirected-continuation execution) rather than the
-network layer — evidence aligns with the dispatcher investigation
-entries. Also note `url_input_stream` returns an empty stream instead
-of throwing IOException on HTTP failure, which masks real errors as
-downstream parse failures; worth fixing regardless (real Android throws
-from openStream on non-2xx).
-### cont.816 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
+### cont.818 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
