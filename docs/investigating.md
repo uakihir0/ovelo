@@ -5481,3 +5481,25 @@ NEXT WINDOW FIRST ACTIONS:
    ConstraintLayout 360x350 — the recorded-canvas route produces no
    ops — the composite (host-side) route is the ONLY paint path for
    these views — focus there.
+
+## cont.881 — composite materialize pipeline mapped; next is the bg fill emission point
+
+guest.rs composite pipeline confirmed: per dex view, materialize into
+host GuestView via make_dex_view(vm, &info, &fonts) — info.bg_color
+feeds the host view's OWN background paint (line 667: `let bg =
+info.bg_color.map(argb)` inside make_dex_view). Views are reused from
+the `views`/`dex_views` cache — CRITICAL CANDIDATE LEAF: if the view
+was materialized BEFORE its background resolved (bg int captured as
+None at first materialize), the cached host view keeps no-background
+forever — the re-materialize path rebuilds only on kind mismatch
+(Plain/Group/Text), not on bg_color change. KeePassDX: the AppBar
+background resolves LATE (theme-driven), so first-materialize caches
+a bg-less host view and the green never paints — matching the
+"nothing covers the window base" evidence exactly.
+
+NEXT WINDOW FIRST ACTION: read make_dex_view + the host View bg paint
++ the cache-reuse path — confirm whether an updated info.bg_color is
+applied to the cached host view on re-materialize passes (search for
+set_background/update on rc.borrow_mut in the materialize fn). If
+missing: apply bg updates to cached views each frame — small,
+contained fix with immediate visual verification.
