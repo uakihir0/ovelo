@@ -939,6 +939,13 @@ impl ApkResources {
                 ],
             },
         );
+        res.styles.insert(
+            0x7f10_0104,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_03b1, int(2))],
+            },
+        );
         res.type_names.insert(0x7f04_0101, "attr".into());
         (res, base, overlay)
     }

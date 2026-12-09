@@ -1056,16 +1056,23 @@ fn ctor_style_ids(vm: &Vm, h: u32, themes: &[u32]) -> Vec<u32> {
     if let Some(style) = xml_style_id(vm, h, themes) {
         out.push(style);
     }
+    let mut def_style_resolved = false;
     if let Some(V::I32(def_attr)) = pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
         if def_attr > 0 {
             if let Some(style) = theme_style_ref_in_themes(vm, themes, def_attr as u32) {
                 out.push(style);
+                def_style_resolved = true;
             }
         }
     }
-    if let Some(V::I32(def_res)) = pseudo_get(vm, h, P_CTOR_DEF_RES) {
-        if def_res > 0 {
-            out.push(def_res as u32);
+    // defStyleRes is only the fallback when defStyleAttr did not resolve
+    // to a style at all. Once a style exists it owns the full defaults
+    // chain, including attributes it chooses not to define.
+    if !def_style_resolved {
+        if let Some(V::I32(def_res)) = pseudo_get(vm, h, P_CTOR_DEF_RES) {
+            if def_res > 0 {
+                out.push(def_res as u32);
+            }
         }
     }
     out
@@ -26560,6 +26567,7 @@ mod tests {
         crate::reset_theme_layers(&mut vm, base);
         let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
         pseudo_set(&mut vm, view, P_CTOR_DEF_ATTR, V::I32(0x7f04_0101));
+        pseudo_set(&mut vm, view, P_CTOR_DEF_RES, V::I32(0x7f10_0104));
         let cls = "Landroid/view/View;";
         let align = crate::jdk::call(&mut vm, cls, "getTextAlignment", "()I", &[V::Ref(view)]);
         assert!(
