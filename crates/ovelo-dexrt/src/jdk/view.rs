@@ -2206,6 +2206,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(v) => color_v(vm, v),
                 None => attr_find(vm, h, "background")
                     .and_then(|v| color_v(vm, v))
+                    .or_else(|| {
+                        // MaterialButton XML carries backgroundTint directly —
+                        // a reference to a color (state list) resource. Real
+                        // Android applies it over the style background.
+                        attr_find(vm, h, "backgroundTint").and_then(|v| color_v(vm, v))
+                    })
                     .or_else(|| match attr_find(vm, h, "style") {
                         Some(V::I32(style)) if style > 0 => {
                             style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
@@ -2240,14 +2246,45 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         };
                         if def_attr != 0 || def_res != 0 {
                             let theme = view_theme(vm, h);
-                            let ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme);
+                            let mut ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, 0x0101_00d4, theme);
+                            // M3 styles set android:background to `@null`
+                            // (TYPE_NULL) — the fill lives in backgroundTint;
+                            // a null entry must not count as resolved.
+                            if ev_out.as_ref().is_some_and(|ev| ev.data_type == 0) {
+                                ev_out = None;
+                            }
+                            if ev_out.is_none() {
+                                // M3 widget styles carry the fill in
+                                // backgroundTint rather than a flat-color
+                                // android:background — same constructor
+                                // chain, different key.
+                                if let Some(tint) = vm
+                                    .apk_res
+                                    .as_ref()
+                                    .and_then(|r| r.attr_id_named("backgroundTint"))
+                                {
+                                    ev_out = ctor_style_entry_themed(vm, 0, def_attr, def_res, tint, theme);
+                                }
+                            }
                             if bgdbg {
                                 eprintln!("[bgdbg] h{h} ctor def_attr={def_attr:#x} def_res={def_res:#x} theme={theme:#x} -> {:?}", ev_out.as_ref().map(|e| (e.data_type, format!("{:#x}", e.data))));
                             }
                             return ev_out
                                 .and_then(|ev| match ev.data_type {
                                     0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
-                                    0x01 => color_v(vm, V::I32(ev.data as i32)),
+                                    0x01 => {
+                                        // The constructor-resolved widget style
+                                        // may carry a materialThemeOverlay (M3
+                                        // buttons do) — the color's attr hops only
+                                        // resolve against the overlaid theme.
+                                        let style = vm.apk_res.as_ref().and_then(|r| {
+                                            theme_style_ref(r, theme, def_attr)
+                                        });
+                                        style
+                                            .and_then(|st| overlay_aware_style_color(vm, st, ev.data))
+                                            .map(|c| c as i32)
+                                            .or_else(|| color_v(vm, V::I32(ev.data as i32)))
+                                    }
                                     0x03 => ev.string.as_deref().and_then(vector::parse_color).map(|c| c as i32),
                                     _ => None,
                                 });

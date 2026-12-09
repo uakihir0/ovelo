@@ -1172,9 +1172,12 @@ fn color_of(rv: RCtx<'_>, v: &Value) -> Option<u32> {
 pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
     let res = rv.res;
     if let Some(ev) = res.entry_value(id) {
-        if let Some(c) = entry_color(res, ev) {
+        if let Some(c) = entry_color_depth(res, ev, 0, Some(rv.theme)) {
             return Some(c);
         }
+    }
+    if let Some(c) = csl_resting_color_depth(res, id, 0, Some(rv.theme)) {
+        return Some(c);
     }
     if let Some(c) = crate::res::framework_color(id) {
         return Some(c);
@@ -1182,7 +1185,7 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
     let mut cur = id;
     for _ in 0..8 {
         let ev = res.style_item(rv.theme, cur)?;
-        match entry_color(res, ev) {
+        match entry_color_depth(res, ev, 0, Some(rv.theme)) {
             Some(c) => return Some(c),
             None if ev.data_type == 0x02 => cur = ev.data,
             None => return None,
@@ -1192,13 +1195,14 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
 }
 
 fn entry_color(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue) -> Option<u32> {
-    entry_color_depth(res, ev, 0)
+    entry_color_depth(res, ev, 0, None)
 }
 
 fn entry_color_depth(
     res: &crate::res::ApkResources,
     ev: &ovelo_apk::arsc::EntryValue,
     depth: u32,
+    theme: Option<u32>,
 ) -> Option<u32> {
     // Selector item colors chain back through reference hops; a cyclic
     // color resource must not recurse without bound.
@@ -1216,7 +1220,7 @@ fn entry_color_depth(
                 // `Resources.getColor` on an XML color state list yields its
                 // resting-state (enabled, unpressed) item color — M3 widget
                 // styles route backgroundTint through such selectors.
-                if let Some(c) = csl_resting_color_depth(res, ev.data, depth + 1) {
+                if let Some(c) = csl_resting_color_depth(res, ev.data, depth + 1, theme) {
                     return Some(c);
                 }
                 match res.entry_value(ev.data) {
@@ -1225,11 +1229,7 @@ fn entry_color_depth(
                 }
             }
             0x03 => {
-                return ev
-                    .string
-                    .as_deref()
-                    .and_then(parse_color)
-                    .or_else(|| csl_resting_color_depth(res, ev.data, depth + 1));
+                return ev.string.as_deref().and_then(parse_color);
             }
             _ => return None,
         }
@@ -1241,7 +1241,12 @@ fn entry_color_depth(
 /// state constraints other than `state_enabled` never match the resting
 /// state, negative constraints and the unqualified default item do. The
 /// item colors themselves may chain further references.
-fn csl_resting_color_depth(res: &crate::res::ApkResources, res_id: u32, depth: u32) -> Option<u32> {
+pub(crate) fn csl_resting_color_depth(
+    res: &crate::res::ApkResources,
+    res_id: u32,
+    depth: u32,
+    theme: Option<u32>,
+) -> Option<u32> {
     if depth > 6 {
         return None;
     }
@@ -1275,7 +1280,46 @@ fn csl_resting_color_depth(res: &crate::res::ApkResources, res_id: u32, depth: u
         }
     }
     let item = found?;
-    match item.android("color") {
+    // Typed attribute values surface as `Other` — color state list items
+    // carry attr hops (`?attr/colorPrimary`, data_type 0x02) and resource
+    // references (0x01) in that form rather than as Value::Reference.
+    let color_val = item.android("color").map(|v| match v {
+        ovelo_apk::manifest::Value::Other { data_type: 0x01, data } => {
+            ovelo_apk::manifest::Value::Reference(*data)
+        }
+        ovelo_apk::manifest::Value::Other { data_type, data }
+            if (0x1c..=0x20).contains(data_type) || *data_type == 0x10 || *data_type == 0x11 =>
+        {
+            ovelo_apk::manifest::Value::Int(*data as i64)
+        }
+        other => other.clone(),
+    });
+    // Attr hops (0x02) resolve through the bound theme before the literal chase.
+    if let Some(ovelo_apk::manifest::Value::Other { data_type: 0x02, data }) = item.android("color") {
+        if let Some(t) = theme {
+            let mut cur = *data;
+            for _ in 0..4 {
+                match res.style_item(t, cur).cloned() {
+                    Some(ev) if (0x1c..=0x20).contains(&ev.data_type)
+                        || ev.data_type == 0x10
+                        || ev.data_type == 0x11 =>
+                    {
+                        return Some(ev.data);
+                    }
+                    Some(ev) if ev.data_type == 0x02 => cur = ev.data,
+                    Some(ev) if ev.data_type == 0x01 => {
+                        if let Some(c) = entry_color_depth(res, &ev, depth + 1, theme) {
+                            return Some(c);
+                        }
+                        return None;
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        return None;
+    }
+    match color_val.as_ref().or(item.android("color")) {
         Some(ovelo_apk::manifest::Value::Reference(id)) => {
             // Flat literal chase only: selector item colors in practice are
             // direct colors or one reference hop to one. Routing back through
@@ -1292,10 +1336,24 @@ fn csl_resting_color_depth(res: &crate::res::ApkResources, res_id: u32, depth: u
                     }
                     Some(ev) if ev.data_type == 0x01 => cur = ev.data,
                     Some(ev) if ev.data_type == 0x02 => {
-                        // `?attr/colorPrimary` hops are the common M3 case and
-                        // resolve through the theme — leave those to the
-                        // caller's own themed resolution; absent here.
-                        out = None;
+                        // `?attr/colorPrimary` hops are the common M3 case:
+                        // resolve the attr through the bound theme and keep
+                        // chasing the literal it lands on.
+                        match theme.and_then(|t| res.style_item(t, ev.data)).cloned() {
+                            Some(tv) if (0x1c..=0x20).contains(&tv.data_type)
+                                || tv.data_type == 0x10
+                                || tv.data_type == 0x11 =>
+                            {
+                                out = Some(tv.data);
+                            }
+                            Some(tv) if tv.data_type == 0x01 => {
+                                // One more reference hop through the literal chase.
+                                if let Some(c) = entry_color_depth(res, &tv, depth + 1, theme) {
+                                    out = Some(c);
+                                }
+                            }
+                            _ => {}
+                        }
                         break;
                     }
                     _ => break,
