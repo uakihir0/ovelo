@@ -2298,7 +2298,43 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(v) if f64v(v) as f32 > 0.0 => f64v(v) as f32,
                 _ => 12.0,
             };
-            let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            // measureText variants: (String), (String, int start, int
+            // end), (CharSequence, int, int), (char[], int index, int
+            // count). The string content may sit behind a CharSequence
+            // host object rather than a plain jstr — extract through the
+            // standard string-coercion helpers, then apply the range.
+            let raw = sv(vm, arg(args, 1))
+                .or_else(|| {
+                    if let V::Ref(rh) = arg(args, 1) {
+                        if rh != 0 {
+                            return vm.call_virtual(rh, "toString", &[])
+                                .ok().flatten()
+                                .and_then(|v| sv(vm, v));
+                        }
+                    }
+                    None
+                })
+                .unwrap_or_default();
+            let ints: Vec<i32> = args.iter().skip(2).filter_map(|v| match v {
+                V::I32(n) => Some(*n),
+                V::I64(n) => Some(*n as i32),
+                _ => None,
+            }).collect();
+            let chars: Vec<char> = raw.chars().collect();
+            let text = if ints.len() >= 2 {
+                let (s, e) = (ints[0].max(0) as usize, ints[1].max(0) as usize);
+                if ints.len() == 2 && args.len() >= 4 {
+                    // (start, end) or (index, count): both read as a
+                    // bounded slice; end-index semantics dominate in
+                    // practice, clamped either way.
+                    let end = e.min(chars.len()).max(s);
+                    chars.get(s..end).unwrap_or(&[]).iter().collect::<String>()
+                } else {
+                    raw.clone()
+                }
+            } else {
+                raw.clone()
+            };
             let w = measure_text(&text, size);
             if crate::dbg_flag("OVELO_TEXTMEAS") {
                 eprintln!(
