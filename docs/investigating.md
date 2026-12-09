@@ -7208,3 +7208,14 @@ AppIntro-style ViewPager onboarding is endemic in the F-Droid catalog —
 this throw fires in a loop (21/boot) and blocks onboarding completion in
 many apps. Next: trace FragmentTransaction.commit execution + fragment
 store registration.
+
+## cont.906 — 20/20 random-sample census: everything renders
+
+Random 20-app sample from the install store (census-sample20-2026-12-10.txt):
+ALL render content. Rich (400+ colors): nicotind.tv 17872, syncrecordapp
+1084, circletoshare 871, ewesticker 842, memento 549, udderance 472.
+Sparse but alive (100-400): most of the rest. Only 3 under 200. The
+pre-boot-fix census massively undercounted working apps. METHDBG probe
+of timedsilence: findFragmentByTag IS called 6x per boot — the fragment
+cache machinery runs but identity coherence still fails (stdout buffering
+limits negative evidence; needs eprintln-based tracing next).
