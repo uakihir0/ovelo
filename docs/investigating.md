@@ -6008,3 +6008,14 @@ objects at all, so the object@ text comes from a different rendering
 path (likely an adapter column value that IS a host object being
 rendered directly). Next step: identify which view text receives the
 object@ string via the row-binding trace in cont.872.
+
+## cont.885 — qz object@ title: NOT the adapter-item path
+
+Cursor-row extraction added for the getItem-returns-cursor path, but
+qz's object@ persists: the row's other texts (location, description,
+meta) DO bind — SimpleCursorAdapter's dex getView runs and binds
+columns individually. The object@ is ONE bound column whose value is
+a non-string object — likely the column real Android renders through
+the CursorToStringConverter.convertToString virtual, or a column
+whose value type (blob/host object) has no string rendering. Next:
+trace which column index binds the title view and its value type.
