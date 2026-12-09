@@ -2746,7 +2746,6 @@ mod tests {
     // (e.g. WorkManager's eligible-specs observer loop) degenerates.
     // Lock in the invariant: the trigger must fire and the stamped row
     // must read back through rawQuery.
-    #[test]
     // enableWriteAheadLogging must apply the real journal mode (cont.806) —
     // a pseudo-only flag leaves the database in delete mode while androidx
     // transacts with WAL semantics in mind. Failing-first: before the fix
@@ -2794,6 +2793,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
     fn sqlite_temp_trigger_round_trip_through_modification_log() {
         let (bytes, _ix) = build(&[C {
             ext: false,
