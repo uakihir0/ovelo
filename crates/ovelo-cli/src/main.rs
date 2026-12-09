@@ -2689,6 +2689,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // primitive events before the loop starts.
     let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
     let mut tapview_targets: Vec<String> = Vec::new();
+    let mut clicked_needles: std::collections::HashSet<String> = std::collections::HashSet::new();
     if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
         if let Ok(body) = std::fs::read_to_string(&path) {
             // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
@@ -2931,7 +2932,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] clickview {needle:?} fired hit={hit}");
                     }
-                    if !hit && meta < 60 {
+                    if hit {
+                        clicked_needles.insert(needle.clone());
+                    }
+                    // A needle that already hit once belongs to a screen the
+                    // script has since left: the manual retry lines for it
+                    // can never match again, so skip their retry window
+                    // entirely instead of burning 42s per stale line.
+                    let stale = clicked_needles.contains(&needle);
+                    if !hit && !stale && meta < 60 {
                         // Miss: the boot/slow-layout clock is unpredictable,
                         // so a fixed-time semantic click fires before its
                         // target exists. Re-arm the same event ~700ms out

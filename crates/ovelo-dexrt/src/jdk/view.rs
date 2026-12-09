@@ -2415,8 +2415,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             },
             other => format!("{other:?}"),
         };
-        eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} attrs={attrs_desc}",
-            bg_color);
+        static BGDBG_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u32>>> =
+            std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+        let mut g = BGDBG_LOGGED.lock().unwrap();
+        if g.insert(h) {
+            eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} attrs={attrs_desc}",
+                bg_color);
+        }
+        drop(g);
     }
     // Some legacy apps recolor the framework content frame itself
     // (`findViewById(android.R.id.content).setBackgroundColor`). The

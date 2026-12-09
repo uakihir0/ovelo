@@ -2084,4 +2084,16 @@ mod chain_probe {
         }
     }
 
+
+    #[test]
+    fn layout_names_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else { return };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for id in 0x7f0c0015u32..0x7f0c0028 {
+            eprintln!("{id:#x} {}", res.entry_name(id).unwrap_or("?"));
+        }
+    }
+
 }
