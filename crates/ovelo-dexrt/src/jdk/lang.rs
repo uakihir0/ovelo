@@ -5472,9 +5472,8 @@ fn threadlocal_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 /// The current guest call stack as a `StackTraceElement[]` —
 /// declaring class in the element's StrBuf, method name in
 /// P_COMPONENT (the slots `<init>`/`getStackTrace` fill).
-fn stack_frames(vm: &mut Vm) -> V {
-    let frames: Vec<V> = vm
-        .describe_stack()
+fn frames_from_descs(vm: &mut Vm, descs: Vec<String>) -> V {
+    let frames: Vec<V> = descs
         .into_iter()
         .rev()
         .map(|d| {
@@ -5500,7 +5499,19 @@ fn stack_frames(vm: &mut Vm) -> V {
     arr(vm, "Ljava/lang/StackTraceElement;", frames)
 }
 
+fn stack_frames(vm: &mut Vm) -> V {
+    let descs = vm.describe_stack();
+    frames_from_descs(vm, descs)
+}
+
 const P_THROW_STACK: u32 = u32::MAX - 1400;
+// Newline-joined describe_stack output captured at fillInStackTrace
+// time — the materialized StackTraceElement array is built from these
+// strings only when getStackTrace is actually read. Exception-driven
+// control flow during app boot creates throwables hundreds-deep in the
+// interpreter nesting; eagerly allocating a host object plus method
+// string per frame per throwable dominated boot cost (cont.836).
+const P_THROW_STACK_LAZY: u32 = u32::MAX - 1407;
 
 fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
@@ -5604,16 +5615,29 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(Some(args[0]))
         }
         "fillInStackTrace" => {
-            let frames = stack_frames(vm);
-            pseudo_set(vm, h, P_THROW_STACK, frames);
+            let descs = vm.describe_stack();
+            let joined = descs.join("\n");
+            let s = jstr(vm, &joined);
+            pseudo_set(vm, h, P_THROW_STACK_LAZY, s);
             Some(Some(args[0]))
         }
         // Real frames — Timber's getTag and kotlin's
         // checkNotNullParameter both index this array; an empty
         // array turns those into first{} crashes / aget AIOOBEs.
-        "getStackTrace" | "getOurStackTrace" => Some(Some(
-            pseudo_get(vm, h, P_THROW_STACK).unwrap_or_else(|| stack_frames(vm)),
-        )),
+        "getStackTrace" | "getOurStackTrace" => Some(Some({
+            if let Some(f) = pseudo_get(vm, h, P_THROW_STACK) {
+                f
+            } else if let Some(lazy) = pseudo_get(vm, h, P_THROW_STACK_LAZY) {
+                let descs: Vec<String> = sv(vm, lazy)
+                    .map(|t| if t.is_empty() { vec![] } else { t.split('\n').map(|l| l.to_string()).collect() })
+                    .unwrap_or_default();
+                let f = frames_from_descs(vm, descs);
+                pseudo_set(vm, h, P_THROW_STACK, f);
+                f
+            } else {
+                stack_frames(vm)
+            }
+        })),
         "setStackTrace" | "addSuppressed" => Some(None),
         "getSuppressed" => Some(Some(arr(vm, THROWABLE, vec![]))),
         "printStackTrace" => {
