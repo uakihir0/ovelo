@@ -2149,7 +2149,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
-    let bgdbg = crate::dbg_flag("OVELO_BGDBG") && desc.contains("ImageButton");
+    let bgdbg = crate::dbg_flag("OVELO_BGDBG")
+        && std::env::var("OVELO_BGDBG")
+            .map(|v| v == "1" || desc.contains(&v))
+            .unwrap_or(false);
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
         // P_BGCOLOR only carries setBackgroundColor args — packed
         // ARGB; a positive int is a low-alpha color, not a res id.
@@ -2263,21 +2266,27 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // `drawable.setColorFilter(color, MULTIPLY)` tinting — legacy apps
     // recolor stock backgrounds this way (gmdice's pastel dice buttons).
     // Android multiplies each channel: out = base*tint/255.
-    let bg_color = match (
-        bg_color,
-        pseudo_get(vm, h, P_BACKGROUND_DRAWABLE)
-            .and_then(|v| match v {
-                V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_DRAW_CFILTER),
-                _ => None,
-            })
-            .and_then(|v| match v {
-                V::I32(c) if c != 0 => Some(c as u32),
-                _ => None,
-            }),
-    ) {
-        (Some(base), Some(tint)) => {
+    let tint_probe = pseudo_get(vm, h, P_BACKGROUND_DRAWABLE)
+        .and_then(|v| match v {
+            V::Ref(dh) if dh != 0 => pseudo_get(vm, dh, crate::jdk::P_DRAW_CFILTER),
+            _ => None,
+        })
+        .and_then(|v| match v {
+            V::I32(c) if c != 0 => Some(c as u32),
+            _ => None,
+        });
+    if bgdbg && tint_probe.is_some() {
+        eprintln!("[bgdbg] h{h} {desc} tint={:?} base={:?}", tint_probe.map(|t| format!("{t:#x}")), bg_color.map(|b| format!("{b:#x}")));
+    }
+    let bg_color = match (bg_color, tint_probe) {
+        (base, Some(tint)) => {
+            // Android's stock button/background drawables are near-white
+            // in their fill area, so a MULTIPLY tint over them yields
+            // essentially the tint color itself — multiplying over opaque
+            // white reproduces that when the themed base fails to resolve
+            // to a flat color (legacy-theme buttons: cont.815).
+            let b32 = base.map(|b| b as u32).unwrap_or(0xffff_ffff);
             let mul = |a: u32, b: u32| ((a * b) / 255) & 0xff;
-            let b32 = base as u32;
             let out = (b32 & 0xff00_0000)
                 | (mul((b32 >> 16) & 0xff, (tint >> 16) & 0xff) << 16)
                 | (mul((b32 >> 8) & 0xff, (tint >> 8) & 0xff) << 8)
