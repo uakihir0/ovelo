@@ -7532,3 +7532,12 @@ table for other multi-class OBJ groups hiding real chains.
   3. The 124=100+24 ratchet arithmetic: 100 remains unexplained — hunt
      for the first EXACTLY-100 emission by sorting speccomp lines
      chronologically and finding the earliest narrow pass.
+
+## cont.912 — census wave 3 (40c): 18/40 rich, breadth converged
+
+Three waves of random-40 samples: rich counts 10 -> 17 -> 18, zero-ish
+at most 2 per wave and those are GL/plugin/NFC-hardware cases. Breadth
+is no longer the frontier; depth (fidelity, interaction, compose) is.
+Hierarchy-seeding fixes this window: animation chains (array covariance
+FAB leaf), java.lang number/reference/classloader chains, java.text
+format family, java.time core — all OBJ-lump excavations.
