@@ -4868,6 +4868,31 @@ NEXT concrete steps:
 3. If tab children positions are broken, the leaf is back in the
    measure/layout chain — the known TIL/TabLayout measure issues.
 
+## cont.867 — blind onboarding dismissal is counterproductive; qz object@ leaf
+
+Final interact-capture experiment (26 ia_ captures, generic
+Continue/Next/Get-started dismissal script): only 2 of 22 comparable
+apps improved their truth diff; the rest got WORSE (mean 211.8 vs
+139.1 rf baseline). Root cause: on apps already past onboarding the
+generic taps navigate DEEPER into the app, away from the truth main
+screen. Blind dismissal cannot solve the state-matching problem —
+per-app flow knowledge is required. Honest negative result; the
+strictcompare state-artifact noise floor (cont.864/866) stands.
+
+Visible defect found in the captures: qz traffic list shows a literal
+`object@264` row label — the adapter-row toString fallback
+(view.rs:4193) firing for a dex instance whose toString dispatch
+yields nothing renderable. No exceptions in the log; the TmcMessage
+row chain needs its own investigation (dex toString override
+resolution or custom-adapter getView dispatch).
+
+## cont.868 — census 100% complete
+
+All 2155 installable pure-java candidates measured: 1932 windowed
+captures classified (715 rich 400+, remainder mid/low or windowless
+widgets/plugins/IMEs). Install coverage and census coverage are both
+closed; remaining quality work is depth, not breadth.
+
 ## cont.867 — FIXED: white pillars gone via XML intrinsic size
 
 ROOT CAUSE of the geometry leaf: getIntrinsicHeight/Width returned the
