@@ -10244,3 +10244,33 @@ human review remains the discriminator.
      produced no data because no opsdbg lines fired.
 - 548 tests green except the new animated_vector threshold test (RED —
   fix per step 1). Everything pushed through cont.996.
+
+## cont.997 — zero opsdbg output is itself the evidence: black is NOT dex-op-stream (2026-12-10)
+
+- animated-vector regression test green (checkbox/radio family
+  rasterize; avd morphing documented gap). 550 tests green total.
+- REASONING on kpun9's zero opsdbg lines: the capture loop logs any
+  view with non-empty guest ops. The welcome screen painted (we have
+  screenshots) yet produced ZERO lines — meaning the row cards paint
+  with NO guest canvas ops at all. Therefore the black slabs are NOT
+  dex-op-stream either — they are host-side paints: background fills,
+  images, or materialized bitmaps. Combined with prior evidence:
+  bg=None in treedbg yet black paint ⇒ the paint must be either
+  (a) background_image bitmap materialized opaque black, or
+  (b) the checkbox/image bitmap whose surround is opaque black — the
+  into-bitmap alpha corruption path from cont.992-993, OR the
+  materialized bitmap itself is fine but a black UNDERLAY draws first.
+- NEXT EXACT STEPS (ordered):
+  1. Capture the bitmaps: add logging in the host materialization of
+     checkbox/button drawables — dump alpha histogram of the bitmap
+     that ends up as P_IMAGE/background_image for the checkbox. If
+     surround alpha=255 black → creation-path corruption confirmed;
+     then bisect the creation path (render_vector output is correct,
+     so the corruption is downstream: scale_rgba is cleared, so the
+     remaining segment is the HostState::Bitmap handoff or the
+     density-normalization re-encode path decode_image_rgba8).
+  2. decode_image_rgba8 — CHECK FIRST: the density normalization path
+     re-encodes; if it premultiplies or drops alpha for transparent
+     pixels, bitmaps born opaque black. This is the most plausible
+     single remaining link for the whole slab family.
+- 550 tests green; everything pushed through cont.997.
