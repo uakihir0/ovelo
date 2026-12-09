@@ -3669,6 +3669,29 @@ fn image_pixels_at(
             // Scanning their wider object graph leaks unrelated Bitmaps through
             // context/composition references and then paints that stray
             // bitmap underneath the drawable's real custom draw ops.
+            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                if let Some(ci) = vm.heap.class_of(h) {
+                    let cd0 = class_of(vm, V::Ref(h));
+                    if cd0.contains("MaterialCardViewHelper") {
+                        let mut cur = ci;
+                        for step in 0..8 {
+                            match vm.def_loc_of(cur) {
+                                Some((cg, def)) => {
+                                    let desc = vm.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                                    let has = vm.find_method_by_sig(&desc, "draw", &["Landroid/graphics/Canvas;"]).ok().flatten().is_some();
+                                    eprintln!("[imgdbg2] chainwalk step{step} {desc} def-ok hasdraw={has} sup={:#x}", def.superclass_idx);
+                                    if def.superclass_idx == u32::MAX { break; }
+                                    cur = crate::gx(crate::gd(cg), def.superclass_idx);
+                                }
+                                None => {
+                                    eprintln!("[imgdbg2] chainwalk step{step} def_loc_of FAIL ci={cur:#x}");
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let mut owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
                 vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
                     .ok()
