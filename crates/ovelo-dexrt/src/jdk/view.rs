@@ -9505,7 +9505,17 @@ pub(crate) fn call(
             // solver-side versus LP-resolution-side.
             let cl_simple = crate::dbg_flag("OVELO_CL_SIMPLE")
                 && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
-            if !measuring && !cache_hit && !memo_hit && !cl_simple && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            // Diagnostic: route text-leaf measurement through the host
+            // fallback (estimated text width + hint) instead of the dex
+            // onMeasure chain — discriminates whether the form collapse
+            // is intrinsic-width starvation (rescued) or solver-side
+            // (unchanged).
+            let text_simple = crate::dbg_flag("OVELO_TEXT_SIMPLE") && {
+                let c = class_of(vm, V::Ref(this));
+                c.contains("TextView") || c.contains("EditText")
+                    || vm.extends_named(&c, "TextView")
+            };
+            if !measuring && !cache_hit && !memo_hit && !cl_simple && !text_simple && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(0));
                 dex_ran = true;
