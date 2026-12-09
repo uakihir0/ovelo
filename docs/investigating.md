@@ -3082,3 +3082,36 @@ overwrites correct dex frames; (3) implement the matching fix plus the
 general host-fallback improvement (wrap groups bounded by child union
 rather than fill) if the host path is implicated. ALSO: /tmp disk
 hygiene — purge probe logs immediately after harvesting.
+
+### cont.812 — TabLayout fill chain decoded from kp779 msr evidence
+kp779 decisive lines (entry screen):
+- `cascade h…778 TabLayout lp=(-2,-2) spec=(AT_MOST 360, AT_MOST 616)`
+- `cascade h…772 SlidingTabIndicator lp=(-2,-2) spec=(AT_MOST 360, AT_MOST 616)`
+- `cascade h…575 TabView lp=(0,-1) spec=(AT_MOST 360, EXACTLY 616)` ← match_height child got EXACTLY-full per AOSP getChildMeasureSpec
+- frame cemented (0,12,360,628) right after — exact fill of AT_MOST.
+ANALYSIS: the EXACTLY-full spec for match children is correct AOSP. The
+fill-up chain: TabView(-1 height) fills 616 → SlidingTabIndicator wrap
+resolves to 616 → TabLayout wrap resolves to 616. In REAL Android the
+same lp structure does NOT fill because Material TabLayout.onMeasure and
+LinearLayout's horizontal measure treat match_height children
+specially: LinearLayout.measureHorizontal measures match_parent-height
+children with AT_MOST first pass and remeasures later against the
+final parent size (useLargestChild / match height local logic) — the
+first pass contributes WRAP content height not the full offer. Since
+dex executes real LinearLayout bytecode, the divergence must be in the
+HOST primitives it calls: child_measure_spec / measureChild spec
+construction. TWO CONCRETE SUSPECTS: (1) SlidingTabIndicator lp read as
+(-2,-2) — in material code its height lp is MATCH_PARENT set
+programmatically — if lp field reading misses programmatic LPs (only
+reads XML attrs), spec construction diverges from real Android.
+(2) child_measure_spec for a match child inside an AT_MOST parent may
+be producing EXACTLY at first pass when AOSP LinearLayout would pass
+AT_MOST during the wrap-determination pass — but this is dex-controlled,
+so suspect (1) is primary: verify what lp the real material code sets
+(`new LayoutParams(MATCH_PARENT, MATCH_PARENT)` for the indicator in
+TabLayout constructor) vs what host reads. NEXT: static check of the
+indicator lp source in material source + lp reading path (P_LP fields
+vs attr fallback) — if programmatic LP fields are unread because
+LayoutParams construction never copied xml/ctor values into fields,
+that's the leaf and it explains MANY measure misreads beyond this one.
+ALSO still open: why y=12 — margins applying on a non-margin lp?
