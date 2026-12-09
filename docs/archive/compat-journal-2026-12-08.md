@@ -20213,3 +20213,22 @@ runtime stray-attach rescue) and suppress it for roots tagged
 P_POPUP_ROOT. Note the framework overlay AT_MOST fix (cont.825) is
 orthogonal correct hygiene but was not the inflater — the activity-tree
 attach is.
+
+## cont.827 — input-script timing compression: multi-minute run-loop stalls dump every scripted tap into a 150ms window
+
+Navstall investigation (post-popup-fix gate failures read as navigation
+stalls on the Add Account intermediate screen): INPUTDBG tracing showed
+the touch DISPATCH path healthy end-to-end (taps hit the
+AndroidComposeView and enter dex dispatchTouchEvent) — but the entire
+input script, meant to span ~30s with 2.5s gaps, fired inside
+133.09s-133.24s — every tap compressed into a 150ms dump. Mechanism:
+the script clock starts at the first run-loop iteration, but the loop
+then stalls inside long boot/dex work (increasingly long as the install
+store accumulates state across runs); when it resumes, every event is
+overdue and the fire-due loop drains them back-to-back. The taps land
+before their target screens exist — wholesale navigation failure that
+mimics input/regression defects. This explains the selhandle gate's
+identical failures post-22:28 and potentially other cold-start flakes.
+Fix: stall pacing — an event firing more than 1s late shifts all later
+events by the excess, preserving the relative gaps that are the
+script's semantic content. Under validation.

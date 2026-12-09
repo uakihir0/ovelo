@@ -2866,6 +2866,27 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, meta) = script_events[script_pos];
+            // Stall pacing: the run loop can block inside long boot/dex work
+            // for tens of seconds after the script clock started — every
+            // event falls overdue at once and taps meant to be seconds apart
+            // dump compressed into milliseconds, destroying navigation
+            // sequences (cont.827). The gaps between events are the semantic
+            // content, not the absolute times: when an event fires more than
+            // a second late, shift every later event by the excess so the
+            // relative pacing survives the stall.
+            if kind != 2 {
+                let due = script_events[script_pos].0;
+                let late = script_started.elapsed().as_millis().saturating_sub(due);
+                if late > 1000 {
+                    let shift = late - 1000;
+                    for ev in script_events[script_pos + 1..].iter_mut() {
+                        ev.0 += shift;
+                    }
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] stall-pacing shift {shift}ms at pos {script_pos}");
+                    }
+                }
+            }
             if kind == 2 {
                 // waitidle marker: hold the script here until the frame
                 // generation is unchanged for `a1` quiet milliseconds,
