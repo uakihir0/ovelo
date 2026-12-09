@@ -7969,3 +7969,25 @@ register/notify lands on (MAPDBG or a register-tracer); the leaf is one
 broken hop in that chain. ALSO: check whether androidx ViewPager uses
 setViewPagerObserver (not registerDataSetObserver) — if so the host
 must implement that registration path too.
+
+## cont.928 — broken hop isolated: onChanged 7x vs dataSetChanged 1x
+
+Counts: notifyDataSetChanged 2 (both recv = appintro wrapper h2646),
+setViewPagerObserver 1 (registration happens), onChanged 7,
+dataSetChanged 1, crash twice ("The application's PagerAdapter...").
+Since androidx dataSetChanged() updates mExpectedAdapterCount BEFORE
+calling populate, a notify-driven populate can never mismatch — the
+crashing populates must be ones NOT preceded by dataSetChanged, i.e.
+the count moved without the pager learning. The hop structure:
+mutations fire notify on the WRAPPER only (2 hits, both on h2646) —
+the inner user adapter's own notify never appears, so either the inner
+adapter's notify call itself evaporates or forwarding is one-way.
+KEY NEXT PROBES: (1) print recv identity of each of the 7 onChanged
+hits — is the PagerObserver among them, and how many times? (2) if
+PagerObserver.onChanged fires 2x but dataSetChanged 1x, the broken hop
+is inside pure-androidx PagerObserver.onChanged -> dataSetChanged
+(outer-class access) — a dex fidelity bug; (3) if PagerObserver
+onChanged fires only 1x while wrapper notify is 2x, the broken hop is
+the wrapper's own forwarding (mViewPagerObserver direct call or its
+mObservable host notify) — then check whether appintro wrapper's
+notifyDataSetChanged override calls super or does its own thing.
