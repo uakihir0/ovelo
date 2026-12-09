@@ -20159,3 +20159,57 @@ POPDBG+METHDBG and settles several cont.823 questions:
    right edge (frame 124,424-149,449), explaining drag-misses independent of
    runtime correctness. Recalibrated to swipe 136 436 -> 100 436 (center of
    the measured end handle, drag left ~36px ≈ 2-3 chars).
+
+## cont.825 — selection-handle drag leaf ROOTED: framework traversal measured overlays EXACTLY full-window, corrupting the wrap-model popup frames
+
+popdrag-probe.sh evidence chain (tools/, committed): the recalibrated
+swipe DOES hit-test into the popup window (touchdbg: hit h…
+Landroidx/compose/ui/window/PopupLayout) and the dex onTouchEvent of the
+PopupLayout RUNS — yet returns unhandled. The decisive line: the popup
+root frame at hit-test time reads `0,0,360,780` — full-window — despite
+the sweep's xy-translate having just pinned it at (124,424) size 25x25.
+The frame fight source: framework `perform_traversals` measured every
+overlay with `MeasureSpec::Exactly(window)` both dimensions and laid it
+out at origin EVERY FRAME — independent popup windows are not full-
+window surfaces; ground truth (Revyl select-all.png) confirms selection
+handles are wrap-sized circular handles at the selection edges. The
+EXACTLY spec forwarded through WindowAbsView into the dex measure pass,
+inflating the compose popup root to full-window and zeroing the careful
+rescue+translation work each frame. Hit-testing then hit the popup
+everywhere on screen (its frame covering the window) while the compose
+content inside never occupied the touched point — unhandled.
+Fix attempt (under validation): measure overlays with
+`for_child(Exactly(w), WrapContent)` = AT_MOST in both traversal loops —
+independent windows size to their content within the window bounds,
+matching AOSP window semantics. Position is already correct regardless:
+WindowAbsView.layout uses the dex frame rect, not the (0,0) argument.
+Regression surface: dialogs share the overlay path — the full gate
+suite is the validation vehicle.
+
+## cont.826 — popup frame fight FULLY TRACED: popup roots get re-parented INTO the activity tree (FitWindowsFrameLayout), which re-measures them full-window at origin
+
+FRAMEDBG write sequence for a selection-handle popup root (popframe
+probe): (1) initial rescue wrap measure frames it `0,0,25,25 parent=h0`
+— correct independent root; (2) xy-translate frames it at the anchor
+`167,377,192,402 parent=h0` — correct wrap window at the pinned
+position; (3) THE CORRUPTION: the root is re-framed
+`0,0,25,25 parent=h23530 FitWindowsFrameLayout` and then
+`0,0,360,780 parent=h23530` — the popup root has been ATTACHED AS A
+CHILD OF THE ACTIVITY CONTENT FRAME, where the activity's normal
+measure/layout pass treats it as a match-parent child: re-measured
+full-window, re-laid at origin, every frame. The rescue/translate sweep
+then repairs the frame each tick, producing the observed oscillation
+(25x25 ↔ 360x780, anchor ↔ origin). Consequences: hit-testing reads
+whichever frame is current — usually the full-window one, so the touch
+"hits" the popup but the coordinate descent misses the inner content at
+(0,0,25,25), and the drag dies unhandled. The inner content at root-
+relative origin is CORRECT per the wrap-window model (truth: the popup
+window itself positions at the anchor; content fills it) — cont.816's
+"internal placement never happens" reading is superseded: no internal
+placement is needed. THE leaf is purely the re-parenting: find which
+path attaches wm.addView popup roots into the activity tree (suspects:
+a dex-side ViewGroup.addView in the compose popup implementation, or a
+runtime stray-attach rescue) and suppress it for roots tagged
+P_POPUP_ROOT. Note the framework overlay AT_MOST fix (cont.825) is
+orthogonal correct hygiene but was not the inflater — the activity-tree
+attach is.
