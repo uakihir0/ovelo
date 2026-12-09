@@ -2102,7 +2102,11 @@ impl GuestUi {
         let win_bg = ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorSurface"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorBackground"))
-            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
+            // No real Android theme paints its window in colorPrimaryDark —
+            // that attr is the status-bar color. When the surface attrs
+            // miss, the framework default (dark/light) is what AOSP's
+            // screen_background actually resolves to (quicktiles cont:
+            // purple windows came exactly from this fallback ordering).
             .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054));
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);

@@ -1153,6 +1153,71 @@ fn seed_framework_styles(res: &mut ApkResources) {
             items: Vec::new(),
         });
     }
+
+    // Material framework-theme chain — ids, parents, and item values verified
+    // against AOSP android-12.1.0_r1 themes_material.xml / colors_material.xml:
+    // Theme.Material(.Light).windowBackground = ?attr/colorBackground, and
+    // colorBackground = material_grey_850 #ff303030 (dark) / material_grey_50
+    // #fffafafa (light). Without these the parent walk terminates at the
+    // appcompat Platform.* styles (parent=0) and windowBackground never
+    // resolves for material-inheriting apps (quicktiles leaf).
+    let color = |data: u32| EntryValue {
+        data_type: 0x1c, // TYPE_INT_COLOR_RGB8 family — treated as ARGB by readers
+        data,
+        string: None,
+    };
+    let attrref = |data: u32| EntryValue {
+        data_type: 0x02,
+        data,
+        string: None,
+    };
+    let material_items = |bg: u32| -> Vec<(u32, EntryValue)> {
+        vec![
+            (0x0101_0054, attrref(0x0101_0031)), // windowBackground → ?attr/colorBackground
+            (0x0101_0031, color(bg)),            // colorBackground
+        ]
+    };
+    // (style id, parent id, items) — Theme.Material extends Theme (dark),
+    // Theme.Material.Light extends Theme.Light. The roots additionally carry
+    // the base framework items so resolution reaching them sees the same
+    // attrs as a missing-parent stub. Direct inserts are safe: 0x0103xxxx
+    // framework ids never appear inside an APK's own style table. Variant
+    // styles (NoActionBar, DarkActionBar, …) link down by dot-inference
+    // once their names are registered below.
+    // Roots carry the base framework items only — their real windowBackground
+    // is a drawable selector a color-resolution path can't use, so legacy
+    // chains keep falling back to the framework default (same as before).
+    // The Material styles override windowBackground with the colorBackground
+    // attr hop exactly as AOSP does.
+    let mut material_dark_items = material_items(0xff30_3030);
+    material_dark_items.extend(framework_items.iter().cloned());
+    let mut material_light_items = material_items(0xfffa_fafa);
+    material_light_items.extend(framework_items.iter().cloned());
+    for (id, parent, items) in [
+        (0x0103_0005u32, 0u32, framework_items.clone()),          // Theme
+        (0x0103_000cu32, 0x0103_0005u32, framework_items.clone()), // Theme.Light
+        (0x0103_0224u32, 0x0103_0005u32, material_dark_items),     // Theme.Material
+        (0x0103_0237u32, 0x0103_000cu32, material_light_items),    // Theme.Material.Light
+    ] {
+        res.styles.insert(id, StyleDef { parent, items });
+    }
+    // Register framework style names/ids so dot-notation parent inference
+    // (Theme.Material.Light.NoActionBar → Theme.Material.Light) resolves for
+    // material variants the same way aapt2-linked names do in real APKs.
+    for (id, name) in [
+        (0x0103_0005u32, "Theme"),
+        (0x0103_000cu32, "Theme.Light"),
+        (0x0103_0224u32, "Theme.Material"),
+        (0x0103_022eu32, "Theme.Material.NoActionBar"),
+        (0x0103_0237u32, "Theme.Material.Light"),
+        (0x0103_0238u32, "Theme.Material.Light.DarkActionBar"),
+        (0x0103_0241u32, "Theme.Material.Light.NoActionBar"),
+    ] {
+        res.entry_names.entry(id).or_insert_with(|| name.to_string());
+        res.style_by_name
+            .entry(name.to_string())
+            .or_insert(id);
+    }
 }
 
 
