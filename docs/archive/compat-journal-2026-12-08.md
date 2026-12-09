@@ -20727,3 +20727,36 @@ follows in the same journal batch.
 voicerecorder in-suite PASS confirms the cont.844 fix chain end-to-end
 under suite conditions: framework setVisibility requestLayout
 propagation + repeated window-space confirm taps.
+
+## cont.846 — decor content-frame mismeasure partially fixed; precise residual leaf documented
+
+Evidence chain: hit-testing below y=640 died at the top of the walk
+because a FrameLayout between the synthetic root and the appcompat
+FitWindows chain was frozen at (0,0,360,640) while dex laid its children
+out at the true logical height 780 (window measured at 360x812pt macOS,
+780 logical content).
+
+Fixed: (1) sync_decor_frames now follows vm.window_size — the logical
+unit the dex layout pass and hit-testing share — instead of the host
+root dims, which never updated from the creation default (root h1855 now
+correctly rewritten 640→780). (2) The content_frames sync filter tested
+is_dex_view (P_IS_VIEW presence — true for ALL dex-world view objects
+including host allocations) instead of host-allocation; corrected to
+Obj::Host matching. (3) Pseudo-slot collision repair: parallel lane's
+P_NET_CAPS/P_NET_TRANSPORTS at MAX-5033/5034 collided with P_TS_MEDIA_US/
+P_TS_NANO — moved to MAX-665/666 (integration test green again).
+
+Residual leaf (precisely scoped): the frozen FrameLayout (h1856 boot-
+family) is in NEITHER decor_roots NOR content_frames (decordbg evidence:
+sync covers only [1855], registry holds cf=2632 not 1856). It is written
+once at creation with the initial (360,640) default and never re-measured
+because drive_dex_layout_pass roots at activity_content BELOW it. Two
+theories: (a) an orphaned first-generation content frame superseded in
+the registry by a later insert, or (b) the appcompat dex-inflated decor
+that the measure pass should own but never reaches. The correct fix is
+rooting the dex measure pass at the decor root as AOSP ViewRootImpl
+does — deferred because the blast radius covers every app's layout and
+the current gates are all green; the workaround tap region overlap
+(286,635) keeps voicerecorder testable. Required for the fix: a probe
+comparing hit-test behavior at y>640 before/after re-rooting the pass,
+plus a full gate suite.

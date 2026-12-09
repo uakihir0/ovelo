@@ -41,8 +41,8 @@ const P_PLAY_STATE: u32 = u32::MAX - 329;
 const P_PLAY_POSITION: u32 = u32::MAX - 330;
 const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
-const P_NET_CAPS: u32 = u32::MAX - 5033;
-const P_NET_TRANSPORTS: u32 = u32::MAX - 5034;
+const P_NET_CAPS: u32 = u32::MAX - 665;
+const P_NET_TRANSPORTS: u32 = u32::MAX - 666;
 const P_CLIP_LABEL: u32 = u32::MAX - 821;
 const P_CLIP_TEXT: u32 = u32::MAX - 822;
 const P_CLIP_URI: u32 = u32::MAX - 823;
@@ -4278,6 +4278,38 @@ pub(crate) fn call(
                         }) = vm.heap.get_mut(lh)
                         {
                             l.clear();
+                        }
+                    }
+                }
+                Some(None)
+            }
+            // DataSetObservable ships no dex — without these the notify
+            // evaporates and registered observers (ViewPager's
+            // mPagerObserver!) never learn of the mutation. The expected
+            // adapter count then never updates and populate() throws
+            // "changed contents without notifyDataSetChanged" on loop.
+            "notifyChanged" | "notifyInvalidated" => {
+                let method = if name == "notifyChanged" {
+                    "onChanged"
+                } else {
+                    "onInvalidated"
+                };
+                if let V::Ref(this) = args[0] {
+                    let observers: Vec<V> = observable_list(vm, this)
+                        .and_then(|v| if let V::Ref(lh) = v { Some(lh) } else { None })
+                        .and_then(|lh| match vm.heap.get(lh) {
+                            Some(Obj::Host {
+                                state: HostState::List(l),
+                                ..
+                            }) => Some(l.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    for obs in observers {
+                        if let V::Ref(oh) = obs {
+                            if oh != 0 {
+                                let _ = vm.call_virtual_rt(oh, method, &[]);
+                            }
                         }
                     }
                 }

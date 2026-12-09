@@ -5367,7 +5367,15 @@ impl Vm {
     /// The exception is a synthetic (host-allocated) content frame:
     /// it sits at the decor's origin filling the window and no dex
     /// layout will ever re-size it, so it follows the decor.
-    pub fn sync_decor_frames(&mut self, w: i32, h: i32) {
+    pub fn sync_decor_frames(&mut self) {
+        // The decor must follow the window's LOGICAL size — the same unit
+        // the dex layout pass and hit-testing use. The host root dims the
+        // caller previously passed are the surface-presenter pixels, which
+        // never update from the initial default in practice: decor frames
+        // froze at (0,0,360,640) while dex laid their content out at the
+        // true logical height, leaving children outside the parent frame
+        // and every hit-test below the frozen bottom dead (cont.846).
+        let (w, h) = self.window_size;
         let decor_views: Vec<u32> = self.decor_roots.values().copied().collect();
         let legacy: Vec<u32> = decor_views
             .iter()
@@ -5384,10 +5392,22 @@ impl Vm {
             self.content_frames
                 .iter()
                 .filter(|(owner, cf)| {
-                    self.legacy_actionbar_decor(**owner).is_none() && !self.is_dex_view(**cf)
+                    // The intended test is host-ALLOCATED, not view-ness:
+                    // is_dex_view only reads P_IS_VIEW, which the synthetic
+                    // content frame carries as well, so it never matched and
+                    // the frame froze at the creation-time size while dex
+                    // laid its content out at the true window size (cont.846).
+                    let host_allocated = matches!(
+                        self.heap.get(**cf),
+                        Some(Obj::Host { .. })
+                    );
+                    self.legacy_actionbar_decor(**owner).is_none() && host_allocated
                 })
                 .map(|(_, cf)| *cf),
         );
+        if std::env::var_os("OVELO_DECORDBG").is_some() {
+            eprintln!("[decordbg] sync w{w} h{h} views={views:?} cf_all={:?}", self.content_frames.iter().map(|(o,c)| (*o,*c)).collect::<Vec<_>>());
+        }
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
         }
