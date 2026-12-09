@@ -616,6 +616,7 @@ const P_WEB_URL: u32 = u32::MAX - 647;
 const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_FITS_SYSWIN: u32 = u32::MAX - 649;
 const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
+const P_HOLDER_SURFACE: u32 = u32::MAX - 651;
 const P_COMPOSE_START: u32 = u32::MAX - 639;
 const P_COMPOSE_END: u32 = u32::MAX - 640;
 const P_FOCUSED: u32 = u32::MAX - 69;
@@ -4003,6 +4004,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/Display;"
             | "Landroid/view/Display$Mode;"
             | "Landroid/view/SurfaceHolder;"
+            | "Landroid/view/Surface;"
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
             | "Landroid/view/WindowInsets$Type;"
@@ -7203,6 +7205,27 @@ pub(crate) fn call(
             Some(Some(V::Ref(h)))
         }
         // ---------- SurfaceHolder ----------
+        // AOSP returns the holder's Surface — one stable identity per
+        // holder so camera2 texture/preview chains can key on it.
+        "getSurface"
+            if class.contains("SurfaceHolder")
+                || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
+        {
+            let s = match pseudo_get(vm, this, P_HOLDER_SURFACE) {
+                Some(V::Ref(h)) if h != 0 => h,
+                _ => {
+                    let V::Ref(h) = host(vm, "Landroid/view/Surface;", HostState::Empty) else {
+                        return Ok(Some(Some(V::Ref(0))));
+                    };
+                    pseudo_set(vm, this, P_HOLDER_SURFACE, V::Ref(h));
+                    h
+                }
+            };
+            Some(Some(V::Ref(s)))
+        }
+        // A created-but-undestroyed surface is valid for the holder's
+        // lifetime on this runtime.
+        "isValid" if class == "Landroid/view/Surface;" => Some(Some(V::I32(1))),
         "addCallback" | "removeCallback"
             if class.contains("SurfaceHolder")
                 || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
@@ -14494,9 +14517,10 @@ fn measure_child(
     let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
     if crate::dbg_flag("OVELO_MCDBG") {
         let cdc = class_of(vm, V::Ref(child));
-        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
+        let pcd = class_of(vm, V::Ref(parent));
+        if cdc.contains("ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("LinearLayout") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
             eprintln!(
-                "[mcdbg] speccomp child={cdc} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
+                "[mcdbg] speccomp h{child} p= h{parent} child={cdc} pcls={pcd} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
             );
         }
     }
@@ -29868,6 +29892,32 @@ mod tests {
             &[V::Ref(wi)],
         );
         assert!(matches!(got, Ok(Some(Some(V::Ref(0))))));
+    }
+
+    #[test]
+    fn surface_holder_surface_is_stable_per_holder() {
+        let mut vm = test_vm();
+        let holder = vm.alloc_host("Landroid/view/SurfaceHolder;", HostState::Empty);
+        let cls = "Landroid/view/SurfaceHolder;";
+        let sig = "()Landroid/view/Surface;";
+        let first = crate::jdk::call(&mut vm, cls, "getSurface", sig, &[V::Ref(holder)]);
+        let surface = match first {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("getSurface must return a Surface object"),
+        };
+        let again = crate::jdk::call(&mut vm, cls, "getSurface", sig, &[V::Ref(holder)]);
+        assert!(
+            matches!(again, Ok(Some(Some(V::Ref(h)))) if h == surface),
+            "repeated getSurface returns the same object identity"
+        );
+        let valid = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/Surface;",
+            "isValid",
+            "()Z",
+            &[V::Ref(surface)],
+        );
+        assert!(matches!(valid, Ok(Some(Some(V::I32(1))))));
     }
 
     #[test]

@@ -7419,3 +7419,116 @@ compose depth is semantic, not starvation (parallel lane confirmed).
   declared width of the scrollview content container.
 - Context budget exhausted this window; all state banked, 533+1/28
   tests green, everything pushed.
+
+## cont.911 — array-covariance hierarchy leaf: animation OBJ lump
+
+kandroid harvest: check-cast [LObjectAnimator; -> [LAnimator; threw
+CCE — legal in Java (arrays covariant). Cause: animation classes lumped
+into the host_supers OBJ bucket with no chain. Fixed with the real
+hierarchy (ObjectAnimator -> ValueAnimator -> Animator -> Cloneable).
+Same lump pattern as the SimpleAdapter leaf — worth auditing the whole
+table for other multi-class OBJ groups hiding real chains.
+=======
+
+## cont.935 — constraint attrs DO resolve; suspects narrow to reference-getter semantics (kpta decisive) (2026-12-10)
+
+- kpta probe decisive negatives: app-namespace constraint attrs resolve
+  correctly — ta_lookup shows attr_id 0x7f0402aa →
+  "layout_constraintBaseline_toBaselineOf", and the attrset carries
+  layout_constraintBottom_toTopOf=Reference(2131296612) etc. The LP
+  materialization inputs are all present.
+- Therefore the solver degeneration is downstream of resolution, in one
+  of: (a) TypedArray reference-valued getters (getResourceId/getInt)
+  zeroing or mis-returning Reference values for constraint attrs — same
+  family as the getResourceId layout fix (cont.849) but in the
+  reference-instead-of-resource arm; (b) the LP constructor's
+  obtainStyledAttributes reading correct values but the styleable INDEX
+  mapping being off (attrs array ordering vs R.styleable order — the
+  dex styleable int[] is compile-time; ta_lookup indexes it positionally
+  — if the array materializes wrong, every index shifts); (c) the solver
+  itself needing additional host surface (e.g. ViewMeasureCache or
+  resolution of `parent` references — constraint targets referenced by
+  id must resolve to sibling views; if id lookup fails the constraint
+  is dead).
+- NEXT EXACT STEP: THEMEDBG/VIEWDBG probe grepping what ta_lookup
+  RETURNS for a layout_constraint*_to*Of index (not just the name) —
+  add a one-line print of the resolved V in ta_lookup for attr names
+  containing "layout_constraint" — decisive for (a) vs (b)/(c).
+- Context budget exhausted; all banked, tests green, pushed.
+
+## cont.936 — ROOT CAUSE FOUND: zero ta_hit for layout_constraint across 10076 lookups (kpta decisive) (2026-12-10)
+
+- THE root cause of the ConstraintLayout solver degeneration — and with
+  it the unlock-form squash, the TIL 12px collapse, and likely large
+  parts of the toolbar/title metric family: **layout_constraint* attrs
+  NEVER resolve** — 0 hits vs 10076 misses in ta_lookup, while other
+  attrs hit fine. The dex solver reads garbage/absent constraints and
+  emits degenerate child specs.
+- Attr NAME resolution works (attr_id→name correct), the XML parse
+  carries the attrs (elem dump shows
+  layout_constraintBottom_toTopOf=Reference), the AttributeSet is the
+  Map form (xml=false) — yet the Map lookup never matches.
+- Prime suspect: key mismatch in the AttributeSet Map — either key
+  strings don't survive the sv() comparison (encoding/exact-byte) or
+  the LP inflation path uses a different attrset instance whose keys
+  were built from namespaced or empty names. The comparison itself is
+  content-based so exact strings should match — the keys themselves
+  must be wrong/absent.
+- NEXT EXACT STEP (one probe): instrument the layout_constraint miss
+  arm to dump the actual Map keys once per set handle (gated, first
+  miss per set). Compare with expected local names. Then fix the key
+  materialization. This is THE highest-value fix in the measure family.
+
+## cont.937 — CORRECTION to cont.936: constraint attrs DO hit; values resolve to real references or 0=parent (2026-12-10)
+
+- cont.936's "zero hits" was a misread: `ta_miss` lines are the FIRST
+  lookup stage only (xml::cur_attr_value path for live parsers); the
+  flow falls through to the Map iteration which hits — 971 ta_map_hit
+  for layout_constraint* (3635 total). Values like
+  layout_constraintTop_toTopOf=I32(0) are legitimate `parent` references
+  (parent id is 0).
+- The 32724 map-misses are mostly legitimate absence (attrs the view
+  never declared — every LP constructor queries the full styleable).
+- Revised understanding: constraint resolution substantially WORKS. The
+  solver degeneration must come from a narrower defect: (a) non-parent
+  references — verify a hit whose target is a real sibling id
+  (@+id/x, nonzero) resolves nonzero; (b) dimension/percent constraints;
+  (c) solver-side host surface missing (constraint target id→view
+  resolution happens dex-side through the parent ViewGroup.findViewById
+  — id lookup is a known-fragile area). NOTE the unlock form's inner
+  chain may not even depend on solver correctness — the AT_MOST
+  injection at the LinearLayout level (cont.933-934) is a SEPARATE
+  still-open link: LL under EXACTLY-360 scrollview offers AT_MOST to
+  match_parent children. That link is framework-skeleton fallback
+  territory and is the more tractable next target: trace ONE RL child's
+  measure — lp match_parent, parent LL pw — if pw is AT_MOST the LL's
+  own input was AT_MOST, contradicting the scrollview's EXACTLY — find
+  which arm converts.
+
+## cont.938 — handle-correlated proof: MainCredentialView emits EXACTLY-124 to its LL child in final pass (kphc) (2026-12-10)
+
+- speccomp now prints child+parent handles and parent class.
+- kphc decisive: in the FINAL pass, MainCredentialView (h25526) passes
+  pw=0x4000007c (EXACTLY-124) to its LinearLayout child h25539 —
+  match_parent lp — so the squash input arrives already narrowed at the
+  custom-view layer. Meanwhile the CollapsingToolbarLayout correctly
+  passes EXACTLY-360 to its LL child h2723 — proof the spec propagation
+  machinery itself is correct where inputs are correct.
+- MainCredentialView never appears as a measured child in speccomp (it
+  does not match the class filter — extends ConstraintLayout but named
+  differently) and the inner CL chain handles don't re-measure in final
+  passes — consistent with measure memoization preserving the narrow
+  first-pass results: the ratchet narrows early, memos freeze it, later
+  correct-width passes never re-run for those handles.
+- NEXT EXACT STEPS (in order):
+  1. Include the PARENT-class-extends check in the speccomp filter
+     (extends_named ConstraintLayout rather than name contains) so
+     MainCredentialView's input spec is captured — one probe shows
+     whether MCV is offered narrow or offers narrow.
+  2. Test the memo-freeze hypothesis directly: OVELO_NO_MEAS_MEMO=1
+     probe — if widths correct themselves, the fix is memo invalidation
+     on spec change propagation (the memo key includes the spec so this
+     would actually indict the CACHE path instead — interpret with care).
+  3. The 124=100+24 ratchet arithmetic: 100 remains unexplained — hunt
+     for the first EXACTLY-100 emission by sorting speccomp lines
+     chronologically and finding the earliest narrow pass.
