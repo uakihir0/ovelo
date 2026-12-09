@@ -10275,6 +10275,18 @@ impl Vm {
                         if !null(args[1]) && args[0] == args[1] {
                             return Ok(void_resolved(Some(V::I32(1))));
                         }
+                        // Both-strings content equality: java String.equals
+                        // IS content comparison, so a host-side byte compare
+                        // is bit-exact and skips the dex dispatch entirely
+                        // (hot inside koin DI lookups and logging filters).
+                        // Non-string operands fall through to the dex body.
+                        if !null(args[1]) && args[0] != args[1] {
+                            let sa = crate::jdk::sv(self, args[0]);
+                            let sb = crate::jdk::sv(self, args[1]);
+                            if let (Some(a), Some(b)) = (sa, sb) {
+                                return Ok(void_resolved(Some(V::I32((a == b) as i32))));
+                            }
+                        }
                     }
                     if args.is_empty() {
                         // `Expect_jvmKt.currentThreadId()` disassembles to

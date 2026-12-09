@@ -20310,3 +20310,22 @@ windows (75s for typing) sit far below the current boot reality
 (106s+) — gate passes now structurally require the boot cost to come
 down (parallel lane owns the framework layout-pass marathon leaf,
 8b5db73f) or uniform timeout extension.
+
+## cont.832 — selection-handle popup chain break localized: position math runs, wm.addView never fires
+
+Instrumented popanchor re-probe (POPDBG+METHDBG post-fix): selection
+position queries fire in the exact two-handle pattern (getBoundingBox
+at offsets 0/19 + getHorizontalPosition pairs — cursor positioning
+needs only one, so selection state with two handles exists), yet zero
+popdbg lines — the chain breaks between position computation and
+WindowManager.addView, inside compose's popup materialization. Static
+corroboration at view.rs:12235: "Compose's lifecycle StateFlow
+collection is not yet faithful enough to restart that effect" — the
+known compose snapshot/effect fidelity gap. Selection-handle popups
+are entirely effect+subcomposition driven (DisposableEffect adds the
+window, subcomposition materializes content); the leaf is therefore
+downstream of compose effect fidelity, not of popup positioning
+plumbing — scoped as a deep structural leaf requiring the effects
+machinery, not a positioning fix. Orthogonal anomaly noted: handle
+offsets 0/19 in an 11-char field text — possibly measuring a different
+text node or keystroke duplication; unverified.
