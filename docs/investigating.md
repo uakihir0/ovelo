@@ -6963,3 +6963,41 @@ for appcompat apps vs near-instant on real devices.
 - kp248 unlock re-run in flight (no-input probe, capunlock.sh).
 - Toolbar chain remains at cont.920 state: content-pipeline root,
   Path A/B plan recorded.
+
+## cont.922 — kp248 unlock re-run evidence; TextInputLayout label-overlap defect isolated (2026-12-10)
+
+- kp248 formal re-run DONE: keepassdx-unlock-rerun-kp878.png committed.
+  Unlock screen renders logo, titles, Unlock FAB — but shows a severe
+  defect family NOT previously isolated: TextInputLayout floating labels
+  overlap their edit fields vertically — "Password"/"Key file"/"Hardware
+  key" label text superimposes on the input area with doubled/overlapping
+  glyphs. The TIL hint animation positions the label at BOTH the floated
+  (top) and resting (in-field) positions simultaneously, or the resting
+  label never hides when floated.
+- Also captured: keepassdx-welcome-rerun-kp877.png — welcome/file-picker
+  screen renders correctly (vault list, checkboxes, buttons).
+- kp239 group re-run evidence committed in cont.921. Both kicker-required
+  formal re-runs now have committed evidence.
+- NEW defect family for the queue (arguably higher value than the
+  toolbar-chain tail): TIL label overlap — check the hint-text helper:
+  when the field gains text/focus the resting hint must hide; evidence
+  suggests both copies draw. TextInputLayout's collapsing hint shares
+  CollapsingTextHelper machinery with the toolbar title family — possible
+  common root with the title 10px divergence.
+
+## cont.923 — unlock form squashed to 12px: ConstraintLayout measure collapse (2026-12-10)
+
+kp-unlock treedbg evidence: the ENTIRE unlock form chain measures 12px
+wide — KeyFileSelectionView (0,0,12,100), ConstraintLayout (0,0,12,100),
+TextInputLayout (0,0,12,100), TextInputEditText (0,4,12,100), parent
+RelativeLayouts 100 wide but children 12. The label-overlap visual is
+downstream of the squash: hint+text compress into a 12px column and
+render overlapping. Root suspect: androidx ConstraintLayout's dex
+constraint solver measure path collapses widths to minimums — either
+the solver arithmetic hits unimplemented bits and zeroes out, or
+match_constraint (0dp) widths resolve to min instead of spreading.
+This is the SAME family as the unlock screen's historical measure
+troubles (cont.729ish) but now precisely localized to ConstraintLayout.
+Next: mcdbg/msrdbg probe on the unlock screen focused on
+ConstraintLayout handles — check whether the solver runs at all
+(has_virtual) and what spec offers it makes to children.
