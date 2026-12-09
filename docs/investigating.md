@@ -4677,3 +4677,20 @@ behavioral hooking is robust. The eurofranc hint leaf is therefore NOT
 a simple propagation bug — closing the investigation as a documented
 limitation rather than a fixable one-off. Format-string handling itself
 is validated correct end-to-end (cont.862).
+
+cont.864 — strictcompare noise-floor conclusion + coverage instrumentation
+(devin/1796783796-apk-next4): systematic visual verification of every
+large-diff outlier in the 226-app refresh confirms the noise-floor model:
+sudoku +186 = mid-game vs welcome state; ccgt 715 = paused-vs-active
+tuner (hardware difference, structure matches); geoperion = random flags;
+whatsopen 33.6 = correct empty call-log on a fresh device vs populated
+truth; eurofranc labels = correct formatting with obfuscation-limited
+hint propagation. After controlling for state, structural fidelity is
+substantially better than raw diff values suggest. Metric discipline is
+now documented: diff outliers must be visually verified before treating
+as real. Coverage: 2155 apps installed, 1900 censused, final 256-app
+never-censused sweep in progress with automatic harvest chain; interact
+refresh (dismissal-assisted captures) chained after for better truth-state
+matching. simbadroid input verification: clickview hit=true with correct
+frame targeting — input pipeline validated as accurate; SMB server start
+failure is a silent non-crash leaf in network-service machinery.
