@@ -6738,3 +6738,37 @@ Synthesis of kp860-867:
   blocks may have partially receded already.
 - Reminder: kp868 winid lookup returned empty — retry capture at a moment
   the probe is alive (boot ~100-110s, capture window 110-200s).
+
+## cont.916 — spec offers exonerated; bitmap provenance is the last leaf (2026-12-09)
+
+kp869 msrdbg evidence:
+- OverflowMenuButton specs: AT_MOST(159)xAT_MOST(56) — the parent offers
+  are GENEROUS but legal; a correctly measured child picks ~48. Parent
+  spec math is NOT the inflator. Height 56 matches frames exactly.
+- ActionMenuItemView spec AT_MOST(264ish)x56 similar.
+- AppCompatImageButton (nav): ZERO msrdbg lines — the nav button never
+  passes through the measure arm at all in steady state (cache/memo hits
+  or a different path) — explains why its correct 24px leaf measure never
+  reaches the frame. Investigate why no msrdbg lines: is the nav button
+  measured before logging, or is its measure memoized permanently from
+  an early wrong pass? THE MEMOIZATION ITSELF may be the frame freezer —
+  check the measure memo cache invalidation on view_gen/drawable changes.
+- The overflow icon BitmapDrawable wraps a genuine 96x96 bitmap. Since
+  abc vector width/height are declared 24dp and OUT_SCALE is removed,
+  remaining provenance candidates: (a) xxxhdpi/xxhdpi PNG bucket without
+  density normalization in the path that loaded it (96=24dp*4 xxxhdpi —
+  normalization would yield 24; a missing-normalize path yields exactly
+  96); (b) dex-compat canvas cache. NOTE: zip scan found NO overflow PNG
+  files in the apk — so (a) requires the resource to be appcompat-bundled
+  inside resources.arsc XML instead — verify what res type
+  0x7f080044 actually is in THIS apk (type_name + document vs file_path)
+  before theorizing further.
+
+### Next concrete steps
+1. Probe test in res.rs: for 0x7f080044 print type_name, document root
+   tag, file_path — settles vector-vs-png in 30 seconds, no device probe.
+2. Nav-button zero-msrdbg mystery: check measure memoization keys and
+   whether the Toolbar children measure once at wrong state and never
+   re-measure. The invalidation-on-drawable-change may be missing.
+3. Screenshot capture STILL not achieved post-fixes — mandatory before
+   further measure investment (kicker requires visual verification).
