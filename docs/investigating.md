@@ -6020,3 +6020,50 @@ during the dialog installContent window; check the remaining throw
 families (49x null-receiver findViewById cascading NPEs, 30x
 IllegalStateException "Can't access…", 12x StringIndexOutOfBounds) for
 inflation-path involvement.
+||||||| c8efe6aa
+
+## cont.883 — framework color attrs resolve to AOSP default light theme (fixed)
+
+`?android:attr/colorForeground` etc. dead-ended in the theme chase
+because framework attrs are never in the app arsc — every reference
+threw NotFoundException (fdroidbuildstatus x54). colorForeground /
+colorForegroundInverse / colorBackground / textColorPrimary /
+textColorSecondary now resolve to their AOSP default light-theme
+values in the dead-end chase. fdbs 582 -> 620 colors.
+
+## cont.884 — qz object@ row-title leaf: investigation state
+
+The row title `object@264` fallback means a host object's textual
+rendering fell through to identity format. mtraceret toString sweep
+on a fresh-wipe boot: 1554 toString completions, HSQLDB
+CharArrayWriter healthy, but NO com.vonglasow row-class toString ever
+fires — the row binding path never calls toString on the dex row
+objects at all, so the object@ text comes from a different rendering
+path (likely an adapter column value that IS a host object being
+rendered directly). Next step: identify which view text receives the
+object@ string via the row-binding trace in cont.872.
+
+## cont.885 — qz object@ title: NOT the adapter-item path
+
+Cursor-row extraction added for the getItem-returns-cursor path, but
+qz's object@ persists: the row's other texts (location, description,
+meta) DO bind — SimpleCursorAdapter's dex getView runs and binds
+columns individually. The object@ is ONE bound column whose value is
+a non-string object — likely the column real Android renders through
+the CursorToStringConverter.convertToString virtual, or a column
+whose value type (blob/host object) has no string rendering. Next:
+trace which column index binds the title view and its value type.
+ zero setViewText hits in qz binding trace — rows bind via direct setText or ovelo's generic materialization, not the ViewBinder path; object@ column identity still unresolved.
+
+
+KEY correction to cont.885: qz rows come from
+`MainActivity$MessageAdapter extends android/widget/ArrayAdapter` —
+NOT a cursor adapter. Row items are dex Message objects. object@264
+is decimal-format so it originates at view.rs adapter-row binding
+(object@{h}), meaning the item's virtual toString either is not
+overridden or fails mid-call. The other row texts (location,
+description, meta) bind through the same path — so either getView is
+overridden and partially works, or the row layout binding handles
+multiple fields. Next probe: mtraceret on Message;.toString or the
+MessageAdapter getView, check whether toString override exists in dex
+(methscan MessageAdapter).

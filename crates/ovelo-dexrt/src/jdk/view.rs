@@ -4190,13 +4190,48 @@ fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u
                 .and_then(|items| items.get(pos as usize).copied())
                 .unwrap_or(V::Ref(0))
         });
+    // Cursor-backed adapters (SimpleCursorAdapter & friends): getItem
+    // returns the cursor itself positioned at the row, and the
+    // toString fallback renders a useless `object@N`. Pull the row's
+    // string cells directly — the title-ish columns are what the
+    // cursor-to-string converter would concatenate anyway.
+    let cursor_row_text = |vm: &mut Vm, h: u32, pos: i32| -> Option<String> {
+        let rows_h = match pseudo_get(vm, h, crate::jdk::db::P_CUR_ROWS) {
+            Some(V::Ref(rh)) => rh,
+            _ => return None,
+        };
+        let row_arr = match vm.heap.get(rows_h) {
+            Some(Obj::Host {
+                state: HostState::List(rows),
+                ..
+            }) => rows.get(pos as usize).copied(),
+            _ => None,
+        };
+        if let Some(V::Ref(ra)) = row_arr {
+            if let Some(Obj::Array { data: cells, .. }) = vm.heap.get(ra) {
+                let cells = cells.clone();
+                let texts: Vec<String> = cells
+                    .iter()
+                    .filter_map(|c| sv(vm, *c))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !texts.is_empty() {
+                    return Some(texts.join("\n"));
+                }
+            }
+        }
+        None
+    };
     let text = sv(vm, item).unwrap_or_else(|| match item {
-        V::Ref(h) if h != 0 => vm
-            .call_virtual(h, "toString", &[])
-            .ok()
-            .flatten()
-            .and_then(|v| sv(vm, v))
-            .unwrap_or_else(|| format!("object@{h}")),
+        V::Ref(h) if h != 0 => match cursor_row_text(vm, h, pos) {
+            Some(t) => t,
+            None => vm
+                .call_virtual(h, "toString", &[])
+                .ok()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| format!("object@{h}")),
+        },
         V::I32(v) => v.to_string(),
         V::I64(v) => v.to_string(),
         V::F32(v) => v.to_string(),
@@ -12968,6 +13003,27 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // attrs that app layouts depend on get their AOSP default-theme
         // values so `?attr/actionBarSize` toolbars measure at 56dp
         // instead of collapsing to wrap-content/zero.
+        // Framework color attrs resolve against the default (light)
+        // theme in AOSP: colorForeground = bright_foreground_light,
+        // colorBackground = background_light, text colors from the
+        // primary/secondary_text_light constants. Apps referencing
+        // `?android:attr/colorForeground` for text/ripple colors
+        // otherwise dead-end into NotFoundException spam.
+        let fw_color: Option<u32> = match ev.data {
+            0x01010030 => Some(0xff00_0000), // colorForeground
+            0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
+            0x01010031 => Some(0xffff_ffff), // colorBackground
+            0x01010036 => Some(0xde00_0000), // textColorPrimary
+            0x01010038 => Some(0x8a00_0000), // textColorSecondary
+            _ => None,
+        };
+        if let Some(color) = fw_color {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: color,
+                string: None,
+            });
+        }
         let fw_dimen_dp: Option<i32> = match ev.data {
             0x010102eb => Some(56), // android:attr/actionBarSize
             _ => None,
