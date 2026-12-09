@@ -7841,6 +7841,13 @@ pub(crate) fn call(
                 if std::env::var_os("OVELO_SETTEXT_DEX").is_some() {
                     return Ok(None);
                 }
+                // AOSP TextView.setText triggers requestLayout: text
+                // content is measurement input. Without invalidation the
+                // first-pass measure (often empty text at inflation)
+                // freezes narrow widths forever — programmatically-set
+                // labels never re-measure (kp942: the unlock form rows'
+                // intrinsic-width collapse circular chain).
+                mark_layout_requested(vm, this);
             }
             Some(None)
         }
@@ -26685,6 +26692,32 @@ mod tests {
     // invalidate the measurement memo, or a pre-icon first measure
     // memoizes and freezes the view at bootstrap sizes forever (kp869-876
     // toolbar icon frames).
+    #[test]
+    fn set_text_invalidates_measure_memo() {
+        let mut vm = test_vm();
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(&mut vm, tv, P_IS_VIEW, V::I32(1));
+        vm.measure_memo.insert((tv, 100, 100), (12, 40));
+        pseudo_set(&mut vm, tv, P_LAYOUT_REQ, V::I32(0));
+        let txt = super::jstr(&mut vm, "Password");
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "setText",
+            "(Ljava/lang/CharSequence;)V",
+            &[V::Ref(tv), txt],
+        );
+        assert!(
+            !vm.measure_memo.contains_key(&(tv, 100, 100)),
+            "setText must invalidate the measure memo"
+        );
+        assert_ne!(
+            pint(&vm, tv, P_LAYOUT_REQ),
+            0,
+            "setText must request layout"
+        );
+    }
+
     #[test]
     fn set_image_drawable_invalidates_measure_memo() {
         let mut vm = test_vm();
