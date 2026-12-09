@@ -9316,8 +9316,6 @@ TypedArray chain. Catalog-wide impact: material3 apps inflate these
 selectors for nearly every tinted widget. Benign noise in the same log:
 AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
 makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
-<<<<<<< HEAD
->>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
 
 ## cont.975 — current-entry-screen evidence committed; white squares are opaque-white button-region fills, compositing exonerated (2026-12-10)
 
@@ -9345,6 +9343,7 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
      SECOND defect family: black slabs behind file-row texts — inverted
      fill-chain symptom worth its own probe after the toolbar one.
 - Everything pushed through cont.975; 541+ tests green.
+<<<<<<< HEAD
 ||||||| 43694691
 >>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
 =======
@@ -9378,3 +9377,28 @@ makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
   2. If ripple: the ripple's transparent/no-fill resolution must yield
      transparent — trace where the white fallback enters.
 - Everything pushed through cont.976; 541+ tests green.
+||||||| 5a98a5dd
+||||||| 43694691
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
+=======
+>>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
+=======
+
+## cont.959 — calliope.mini blank-tile chain decoded: kotlin-reflect in classes3.dex (multi-dex corroboration)
+
+Full chain: MainActivity.onCreate → FragmentController.attachHost →
+ViewModelProvider.get → kotlin.jvm.internal.Reflection clinit →
+ClassNotFoundException: Lkotlin/reflect/jvm/internal/ReflectionFactoryImpl.
+The class EXISTS in the apk — exactly one reference in classes3.dex
+(the multi-dex runtime-resolution leaf corroborated independently of the
+parallel lane's launcher-first finding). Cascade: FragmentManager
+.mNonConfig never initializes (NPE iget @0000) → "Can't access ViewModels
+from detached fragment" → NavHostFragment.onViewCreated dies → the
+nav-host content (the colorful tile grid) never inflates → blank white
+screen with only the toolbar logo (226/167 colors vs reference 9908).
+Also present: requireViewById stub, android.graphics.fonts Font/Builder
+stubs, Typeface$CustomFallbackBuilder stubs, android.icu.util.Calendar
+stubs — recorded for framework-surface work. When the multi-dex
+resolution lands, calliope.mini is the verification app: tiles should
+appear (ref: truth-batch1 comparison in app-screenshots).
+>>>>>>> a9c6ee86e623177af5f35e16e1b52ce9b407abac
