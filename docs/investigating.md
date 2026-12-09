@@ -10274,3 +10274,21 @@ human review remains the discriminator.
      pixels, bitmaps born opaque black. This is the most plausible
      single remaining link for the whole slab family.
 - 550 tests green; everything pushed through cont.997.
+
+## cont.998 — turn boundary: next exact actions queued (2026-12-10)
+
+- decode_image_rgba8 only affects PNG/bitmap-file drawables — the
+  checkbox vector raster never transits it (render_vector produces
+  rgba directly). Not the corruption link for vectors.
+- NEXT WINDOW START HERE (ordered):
+  1. Extend the chain probe test: materialize the checkbox button
+     through drawable_for_res_pkg (the exact runtime chain) and dump
+     the alpha histogram — surround pixels must be alpha=0. If alpha
+     is 255-black, bisect between render_vector output (verified
+     correct) and the final bitmap.
+  2. If the bitmap is correct, the black is a host UNDERLAY: audit
+     what draws before the image in the checkbox/button draw path —
+     a black underlay would explain glyph-visible-over-black exactly.
+  3. The checkbox still measures 88x48 — separately wrong and still
+     unexplained (no getMeasuredWidth calls — solver-assigned).
+- Test suite: 550 green incl. animated_vector regression. All pushed.
