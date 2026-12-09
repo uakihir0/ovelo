@@ -10162,21 +10162,8 @@ impl Vm {
                             v
                         })
                     };
-<<<<<<< HEAD
-                    if is_cnl
-                        && !args.is_empty()
-                        && !matches!(args[0], V::Ref(0))
-                    {
-                        return Ok(void_resolved(None));
-||||||| 68345ec5
-                    if is_cnl && !args.is_empty() {
-                        if !matches!(args[0], V::Ref(0)) {
-                            return Ok(void_resolved(None));
-                        }
-=======
                     if is_cnl && !args.is_empty() && !matches!(args[0], V::Ref(0)) {
                         return Ok(void_resolved(None));
->>>>>>> origin/main
                     }
                 }
             }
