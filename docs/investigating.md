@@ -7101,3 +7101,17 @@ getClass/hierarchy/resources/timestamp/launcher-cache chain.
   this ConstraintLayout collapse are the two open measure-chain items;
   title 10px shares the family. Everything else in the kicker queue is
   done or banked: dismiss-chain regression ✓ kp239 ✓ kp248 ✓ tests 533 ✓
+
+## cont.901 — fresh exception harvest leads (fast-boot era)
+
+With 2s boots, TRACE_THROW harvests are cheap. First round on random
+sample: hertz clean; baumann.browser throws WebView unsupported (deep
+WebView lane, out of scope); **timedsilence throws
+IllegalStateException "PagerAdapter changed contents without calling
+notifyDataSetChanged"** — in real Android an app bug, here almost
+certainly OURS: ViewPager's dataset-change detection compares the
+expected adapter count against getCount() at layout time; if the
+observer registration or the count readback is off, it false-positives.
+Concrete next in-lane leaf: check ViewPager DataSetObserver
+registration + getCount dispatch fidelity. timedsilence renders 134
+colors meanwhile (sparse but alive).
