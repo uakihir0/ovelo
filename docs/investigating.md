@@ -6772,3 +6772,23 @@ kp869 msrdbg evidence:
    re-measure. The invalidation-on-drawable-change may be missing.
 3. Screenshot capture STILL not achieved post-fixes — mandatory before
    further measure investment (kicker requires visual verification).
+
+## cont.917 — BitmapDrawable provenance narrowed to drawable_for_res fallback (2026-12-09)
+
+- vector.rs:696-709: when a vector's dex VectorDrawableCompat instantiate
+  FAILS, or is_vector false, drawable_for_res_pkg falls back to a host
+  BitmapDrawable shell. The overflow button's img IS a BitmapDrawable —
+  so either instantiation failed or is_vector misresolves for
+  0x7f080044. BUT even then the wrapped raster should be 24x24 post-fix,
+  not 96 — unless render_vector itself fails and the bitmap comes from a
+  different fallback (render_layer_list/selector/adaptive fixed canvas).
+- kp870 launched with OVELO_VECDBG=1 OVELO_MCDBG=1: will show
+  vecdbg-req/instantiated/FAILED lines for the overflow res id and the
+  resulting raster size. ANALYZE FIRST next window:
+  `grep vecdbg /tmp/kp870.log | grep -iE "7f080044|overflow"`.
+  If instantiate FAILED: the dex class constructor path is broken — fix
+  that and both pseudos+raster become correct in one move.
+  If no vecdbg lines at all for the overflow res: the drawable never
+  passes the host pipeline at all — the BitmapDrawable comes from yet
+  another path (Resources.getDrawable framework entry, android.rs:20217
+  BitmapDrawable init or mod.rs:6656) — grep those next.
