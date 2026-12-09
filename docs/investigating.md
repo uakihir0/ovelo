@@ -3318,3 +3318,49 @@ RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is
 near-white) reproduces the exact ground-truth pastels. Fix committed in
 view.rs tint blend; framework widget styles seeded in res.rs.
+### cont.824 — material framework theme chain (FIXED)
+
+windowBackground never resolved for material-inheriting apps: the framework
+style seeds terminated the parent walk at appcompat's Platform.* styles, and
+the fallback chain preferred colorPrimaryDark (a status-bar color) — quicktiles
+rendered purple windows. Fixed by seeding the AOSP android-12.1.0_r1 verified
+chain: Theme.Material(.Light) extend Theme(.Light), define windowBackground as
+the ?attr/colorBackground hop and carry colorBackground/colorAccent/colorPrimary/
+colorPrimaryDark/textColorPrimary/textColorSecondary with exact AOSP values;
+framework style names registered so dot-inference links variants; direct-use
+variants (NoActionBar/DarkActionBar) seeded with explicit parents. quicktiles
+now renders correct material grey windows (DayNight light-mode faithful).
+
+### cont.825 — RadioButton drew as square checkbox (FIXED)
+
+Every radio group in every app rendered the square checkbox affordance
+(primftpd comparison leaf). Fixed: RadioButton-descendant compound views now
+draw the AOSP circular affordance — ring always, filled dot when checked.
+Layout nuance remaining: label/box arrangement inside compound rows can be
+vertically offset in some layouts (primftpd rows).
+
+### cont.826 — SwitchCompat invisible in settings rows (OPEN)
+
+quicktiles comparison: rows render icon+label but the trailing SwitchCompat is
+invisible. DexViewInfo carries compound_checked correctly and the guest text
+widget would draw a box affordance — the view itself almost certainly measures
+zero width/height: a text-less SwitchCompat measures from its track drawable's
+intrinsic size in real Android, which the dex-side measure path doesn't
+reproduce. Coordinate with measure-semantics work before fixing guest-side.
+
+### cont.827 — SplashActivity delayed navigation never fires (OPEN)
+
+com.simplemobiletools.thankyou stays on splash (centered icon) indefinitely;
+MainActivity theme resolves fine. Splash→Main is typically Handler.postDelayed
+or Timer based — scheduler territory. Cross-check other splash-blank apps
+before filing fixes. Also missing: Linkify.addLinks shell (needed for the
+main screen email link text).
+
+### cont.828 — comparison-at-scale infrastructure
+
+55 ground-truth compare sheets auto-generated from F-Droid phone screenshots
+(~/ovelo-work/compares/, fdref corpus now 219 files). Divergence ranking is a
+crude lead generator — both-mostly-blank pairs score falsely low (xournalviewer)
+and dark-vs-light theme mode dominates honest renders (wortmuehle). High-value
+leaves found so far: missing SwitchCompat toggles, radio-as-checkbox (fixed),
+timeclock compose-white (compose family), primftpd action-bar overlap.
