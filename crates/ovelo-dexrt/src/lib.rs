@@ -6881,8 +6881,8 @@ impl Vm {
                     let total = (*w * *h) as usize;
                     let opaque = rgba.chunks(4).filter(|c| c[3] == 255).count();
                     let bt = std::backtrace::Backtrace::force_capture().to_string();
-                    let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).skip(4).take(4).collect();
-                    eprintln!("[bmpalloc] {w}x{h} opaq{opaque}/{total} via:{}", frames.join(" | ").chars().take(400).collect::<String>());
+                    let frames: Vec<&str> = bt.lines().filter(|l| l.contains("ovelo") && !l.contains("at ./")).skip(4).take(11).collect();
+                    eprintln!("[bmpalloc] {w}x{h} opaq{opaque}/{total} via:{}", frames.join(" | ").chars().take(900).collect::<String>());
                 }
             }
         }

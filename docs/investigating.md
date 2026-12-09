@@ -4442,3 +4442,50 @@ NEXT concrete steps:
 2. If decode path: find where alpha is flattened in
    bitmap_decode/decode_image_rgba8 — likely a premultiply or a
    composite-onto-white step.
+
+## cont.859 — decode paths alpha-correct; structural suspects narrowing
+
+- decode_image_rgba8 uses image crate to_rgba8 — preserves alpha
+  (note: RGB PNGs without alpha channel decode opaque, but the
+  candidate PNGs have real alpha so this is not the leaf).
+- GradientDrawable has NO host implementation in android.rs — shapes
+  inflate as placeholders.
+- record_layer_items only creates empty placeholder layers with ids
+  — no rasterization there.
+- drawable_for_res_pkg: for image resources returns BitmapDrawable
+  carrying drawable_bitmap raster; ripples are not rasterized by
+  vector.rs (root_is ripple -> placeholder + layer topology).
+- blend_px in vector.rs verified alpha-correct again.
+- The kp812 probe stalled before entry (NestedEntry hit=0) — the
+  96x96 alloc didn't reproduce that run; flaky probe timing. The
+  backtrace frames are invoke-machinery noise — the alloc site is
+  hidden inside invoke_inner closures; a different discriminator is
+  needed.
+- NEW PRIME CANDIDATE: the bitmap may not come through resources at
+  all — androidx/appcompat dex code itself may createBitmap+eraseColor
+  or copy a sampled bitmap. createBitmap logging (bmpcreate) was empty
+  BUT it only logs src.is_none() creates — a createScaledBitmap or
+  createBitmap(src,...) variant would be missed. Also BitmapShader/
+  Canvas-drawn cache bitmaps inside appcompat tinting (appcompat
+  TintManager caches tinted drawables as bitmaps!). THE TINT-CACHE
+  THEORY: appcompat tints the white oval/vector — its cache bitmap
+  drawn through a colorfilter — if ovelo's colorfilter application
+  paints the SOURCE COLOR over the whole bitmap instead of modulating
+  alpha, a white-fill-tinted transparent shape becomes solid white.
+
+NEXT concrete steps:
+1. Extend bmpcreate to log ALL sizes regardless of src; add logging
+   to eraseColor and the colorfilter application path (setColorFilter
+   on Paint + drawBitmap with filtered paint).
+2. Check how drawBitmap-with-colorfiltered-paint is implemented in
+   gfx.rs — if the filter replaces rather than modulates, that's the
+   leaf: a PorterDuff SRC_IN tint of a transparent-white shape fills
+   the shape area opaque white — but WAIT: even a correct tint stays
+   inside the shape alpha. The extra evidence needed: whether the
+   oval's transparent corners in the capture (4%) match — they do —
+   SO A CORRECT TINT OF THE WHITE OVAL WOULD STILL BE WHITE-OPAQUE
+   inside the oval — because the shape's solid is transparent-white
+   and tinting uses alpha as mask — hmm, but transparent-white has
+   alpha 0 — tinting zero-alpha gives zero — the oval should stay
+   transparent. UNLESS the tint path treats rgb-only or multiplies
+   wrong. This is the exact leaf to verify in the colorfilter impl.
