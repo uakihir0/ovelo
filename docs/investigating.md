@@ -7894,3 +7894,22 @@ delivery is fixed, so the dex populate cascade can run on real
 adapter mutations), optionally keeping a deferred host re-drive at
 first layout instead of drive-at-setAdapter. This is the culmination
 leaf for all ViewPager-onboarding apps.
+
+## cont.925 — THE arm never fires: zero setAdapter debug lines
+
+Decisive: OVELO_VIEWDBG probe shows ZERO "[viewdbg] setAdapter" lines —
+the ViewPager setAdapter host arm (view.rs:7379) NEVER FIRES AT ALL,
+so this is not a count-0 timing problem. Yet dxdis confirms
+MainActivity.onCreate DOES invoke-virtual
+Landroidx/viewpager/widget/ViewPager;->setAdapter. Therefore either
+(a) execution never reaches that invoke in onCreate (an upstream stall
+in onCreate — but throws are zero, so it would be a SILENT stall), or
+(b) the dispatch never reaches the arm — class-family routing/shadowing:
+check whether Landroidx/viewpager/widget/ViewPager; invokes are routed
+to view.rs at all, and whether `class` at dispatch is the dex-declared
+owner or the resolved implementation class. NEXT SESSION FIRST ACTIONS:
+(1) OVELO_METHDBG=setAdapter run — does the dex invoke fire at all;
+(2) if yes, add eprintln at view.rs dispatch entry for class contains
+ViewPager to see what class key arrives; (3) check how view.rs's outer
+dispatch gate routes androidx widget classes. All evidence chain
+cont.905-925.
