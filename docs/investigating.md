@@ -3136,3 +3136,20 @@ AT_MOST), probe-verify BOTH directions: TabLayout collapse fixed AND
 no return of the cont.594/596 padding-collapses (entry rows/content
 must still measure). Regression test: child_measure_spec unit table
 pinned to AOSP getChildMeasureSpec semantics.
+
+### cont.814 — AOSP child-spec fix committed (439/439), kp781 verifying
+child_measure_spec now matches the AOSP truth table exactly
+(regression-pinned). kp781 (plain script12, no dbg) launched 17:08 —
+capture at entry decides BOTH directions: (a) TabLayout strip collapses
+to content height (~48dp) → entry rows visible again, bottom white bars
+gone; (b) no return of cont.594/596 collapse-to-padding — rows/content
+must still measure nonzero. IF (b) REGRESSES: the second-pass remeasure
+isn't executing in some chain — then investigate LinearLayout's dex
+remeasure loop rather than re-injecting exactness. IF BOTH PASS: this
+is the biggest single fix of the project — expect wide improvements in
+other apps too (unlock screen, fossil apps, TIL). Update compat.md with
+screenshot evidence. THEN resume queue: legacy action bar chrome,
+AlertDialog NPE, kp239/248, URI/perf. NOTE: the db test
+enable_write_ahead_logging flake is pre-existing on main (fails
+intermittently even unmodified — environment/timing sensitive; worth a
+look when convenient, low priority).
