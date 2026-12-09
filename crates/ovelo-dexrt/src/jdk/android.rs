@@ -19406,6 +19406,9 @@ fn graphics_call(
                     Some(None)
                 }
                 "setFillColor" => {
+                    if crate::dbg_flag("OVELO_OPSDBG") {
+                        eprintln!("[fillcolor] h{h} args={}", args.len());
+                    }
                     // MaterialShapeDrawable: the fill ColorStateList IS the
                     // drawable's visible color — mine the resting state into
                     // P_DRAW_COLOR so the composite background capture paints
