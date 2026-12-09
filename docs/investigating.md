@@ -3210,3 +3210,30 @@ for MaterialToolbar + nav button + ActionMenuView children directly,
 then trace whichever node still reports white. Layout-scan probe
 approach failed (entry_names layout naming differs — check type_name
 filter). Window budget exhausted — resume here.
+
+### cont.818 — toolbar white: chain fully mapped, two leaf candidates
+kp782 treedbg (post-measure-fix): MaterialToolbar bg=Some(16777215) pure
+white, children all bg=None (buttons FIXED). Static chain (probes in
+chain_probe module): entry toolbar XML style=0x7f12038c has NO bg item;
+theme toolbarStyle=0x7f120188 whose bg = dtype-0x02 attr ref to
+colorSurface(0x7f04012d); colorSurface in theme 0x7f120146 = 0xffe5f6e4
+green (correct). So static resolution yields GREEN — runtime white means
+the runtime path diverges. theme_color_apk resolves attrs through
+**vm.theme_id** — NOT the view/activity theme. TWO LEAF CANDIDATES:
+(a) vm.theme_id is not the forest material3 theme (or is a framework
+fallback), so the app-namespace colorSurface attr lookup misses and
+theme_color falls to framework_theme_color() which answers a generic
+light-surface WHITE — CHECK: print vm.theme_id once at runtime
+(THEMEDBG or one eprintln) and compare with 0x7f120146; ALSO read
+framework_theme_color for how it answers unknown app attrs — if it
+returns white for anything surface-ish, that's the smoking gun.
+(b) MaterialToolbar sets its background programmatically — constructor
+obtainStyledAttributes dex-side — P_BACKGROUND_DRAWABLE/P_DRAW_COLOR —
+and the dex-side TypedArray resolution fails the same attr for the same
+vm.theme_id reason. BOTH candidates share the root: attr resolution
+against the wrong theme id. NEXT WINDOW — decisive cheap step: grep
+framework_theme_color implementation FIRST (static, zero probe cost) —
+if it whites-out unknown surface attrs, the fix is either correct
+vm.theme_id attribution or per-view theme threading into the bg
+extraction (theme_color_apk parameterized like themed_widget_style_in).
+Window budget beyond exhausted — resume here.
