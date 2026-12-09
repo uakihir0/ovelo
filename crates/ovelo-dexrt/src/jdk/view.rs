@@ -26933,10 +26933,11 @@ mod tests {
     }
 
     // Regression pin for the getWindowToken census unit: the window token
-    // must be non-null for hierarchy members, stable across calls, and
-    // SHARED by every view in the same window (real Android semantics —
-    // the token identifies the window). Pre-fix the stub answered a fresh
-    // contentless shell per call, failing every one of these.
+    // must be non-null for ATTACHED hierarchy members, stable across calls,
+    // and SHARED by every view in the same window (real Android semantics —
+    // the token identifies the window). Before attachment the token is null
+    // — AOSP assigns it in dispatchAttachedToWindow, and androidx
+    // ViewPager.populate() depends on that null to defer work until layout.
     #[test]
     fn window_token_is_stable_and_shared_within_a_window() {
         let mut vm = test_vm();
@@ -26951,6 +26952,14 @@ mod tests {
             };
             r
         };
+        // Unattached views must read a null token, exactly like AOSP
+        // before dispatchAttachedToWindow.
+        assert!(
+            matches!(get(&mut vm, child), Some(Some(V::Ref(0)))),
+            "unattached view must have a null window token"
+        );
+        pseudo_set(&mut vm, parent, P_ATTACHED, V::I32(1));
+        pseudo_set(&mut vm, child, P_ATTACHED, V::I32(1));
         let Some(Some(V::Ref(t1))) = get(&mut vm, child) else { panic!("token must be a ref") };
         assert!(t1 != 0, "attached view must have a non-null window token");
         let Some(Some(V::Ref(t2))) = get(&mut vm, child) else { panic!("token must be a ref") };
