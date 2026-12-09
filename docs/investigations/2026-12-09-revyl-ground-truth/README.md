@@ -70,3 +70,12 @@ Truth settles the positioning model questions:
 - The selection highlight must paint inside the field behind the glyphs —
   ovelo currently renders no highlight (in-field draw path leaf, cont.816).
 - The toolbar pill anchors above the selection START, overlapping the field.
+
+## Convergence note (same evening)
+
+After the parallel lane's dpi/resource-resolution fixes, ovelo's Add
+Account screen now renders "Sign in with Thundermail" (with icon), the
+"– or –" divider and "What is Thundermail?" — divergence (1) is closing
+on the intermediate screen. The email screen still misses the
+Thundermail/Scan-QR buttons and the field outline as of the latest
+capture.

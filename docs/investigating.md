@@ -316,7 +316,6 @@ cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-referen
 cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
 
 cont.646 — VALUE FORWARDING PATH FOUND — this is why host setText never fires: KeePassDX TextFieldView.value setter (view/TextFieldView.kt:219) calls `valueView.setCharArray(value)` — a CUSTOM EXTENSION function, NOT android setText! The display widget is an AppCompatTextView (line 108), and the value reaches it through the app's own char-array extension — which internally must assign text via some path the host bridge never intercepts (candidates: direct SpannableStringBuilder/Editable manipulation, or the extension ultimately does call setText but on a dex-internal framework path the host bridge doesn't register — either way the host widget never learns the string). ALSO RESOLVED the empty-screen mystery shape: the value views ARE TextViews (not EditText) — consistent with textdbg showing 27 empty-string AppCompatTextView sets: those ARE the field value/label views being initialized empty, and the real values never follow. NEXT WINDOW: (1) find setCharArray in the dex (1 hit in strings) — identify its class+mechanics via jadx or baksmali; (2) the FIX will likely be intercepting whatever terminal operation the extension uses (probably `setText(CharSequence)` AFTER all — but on a receiver whose bridge binding resolved through inherited View.<init> as Plain — remember the repair-path in the setText handler exists for exactly this — OR the extension uses append()/Editable methods which need their own host bridge handling); (3) verify with TEXTDBG probe that the terminal op fires after fix. NOTE Log.e surfaces fine in ovelo and no 'Unable to populate' appears — exceptions exonerated; the logic path completes normally.
-||||||| b585feed
 
 cont.628 — kp599 partial extraction (probe died early — probable kp201 segv recurrence): useful signals nonetheless — onclick invoke result=ok fires repeatedly (click dispatch fundamentally works including in entry state); popup_dismiss lines show the dismissal machinery now fires correctly (parent=true in-roots=true detached — clean teardown). kp600 relaunched for the FAB hit question. EXTRACTION PLAN for kp600: grep lines near the FAB tap timestamp (cumulative ~273s — the LAST tap in script4) — look for the hit-chain dump (`anc` lines) following it and whether onclick invoke fires for the FAB node; if the tap hits NestedScrollView instead of the FAB, the FAB host rect diverges from its visual position (mirror-geometry corruption family). DELETE log after extraction.
 
@@ -423,7 +422,6 @@ cont.654 — addRule implemented + probe evidence arc (kp618-622):
 (4) kp621 evidence: addRule fires 448x with small-int anchors (1-5 = generateViewId values) at entry state. relLayout debug lines for programmatic children (ids 0x1-0x5,0x1b) show rules=[] BUT the debug print reads attr_find only — INCONCLUSIVE for lp rules. Positions still piled (8,24/4,0 overlaps), some children meas=0x0.
 (5) kp622 running: lp_rel_rule hit/miss instrumentation (no-lp vs lp=hX -> value) — decisive for object-identity hypothesis (rules stored on LP before setLayoutParams; P_LP must be same object) vs missing P_LP vs key mismatch. NEXT: read kp622-rel.log relrule lines; if 'no-lp' dominates → LP attachment path broken for programmatic rows; if values present but positions unchanged → resolution logic ignores them downstream (check idx_visible/idx_of matching: child ids in RelKid come from P_VIEW_ID — generateViewId values must land there — pint(vm,ch,P_VIEW_ID) — VERIFY setId writes P_VIEW_ID for programmatic ids!).
 (6) SUSPECTED NEXT LEAF: meas=0x0 children (h46389/h46440) — zero-measure independent of rules.
-||||||| 34f71fb3
 
 cont.628 — kp599 partial extraction (probe died early — probable kp201 segv recurrence): useful signals nonetheless — onclick invoke result=ok fires repeatedly (click dispatch fundamentally works including in entry state); popup_dismiss lines show the dismissal machinery now fires correctly (parent=true in-roots=true detached — clean teardown). kp600 relaunched for the FAB hit question. EXTRACTION PLAN for kp600: grep lines near the FAB tap timestamp (cumulative ~273s — the LAST tap in script4) — look for the hit-chain dump (`anc` lines) following it and whether onclick invoke fires for the FAB node; if the tap hits NestedScrollView instead of the FAB, the FAB host rect diverges from its visual position (mirror-geometry corruption family). DELETE log after extraction.
 
@@ -507,7 +505,6 @@ cont.644 — leaf narrowed to dex-internal value forwarding (kp612 cross-referen
 cont.645 — KeePassDX source read (TemplateAbstractView.kt): THE SMOKING GUN STRUCTURE. populateEntryFieldView wraps everything in `try { ... } catch(e: Exception) { Log.e(TAG, "Unable to populate entry field view", e) }` — a SILENT exception swallow. Inside the try: findViewWithTag(fieldTag) → unchecked cast to TEntryFieldView — then `fieldView?.value = entryInfoValue`. ANY failure — the unchecked cast (check-cast/type-confusion family!), the value setter internals, char-array conversion — dies invisibly. Username arrives as arg but if the cast or setter throws, the field stays empty — EXACTLY matching observations. DECISIVE TEST: app Log.e lines DO surface in ovelo logs ([D/ViewUtils] etc seen) — grep any entry-state probe log for 'Unable to populate entry field view'. If present, the exception message+stack names the exact failing step. ALSO note customFields path uses GenericTextFieldView.value setter directly — same swallow pattern.
 
 cont.646 — VALUE FORWARDING PATH FOUND — this is why host setText never fires: KeePassDX TextFieldView.value setter (view/TextFieldView.kt:219) calls `valueView.setCharArray(value)` — a CUSTOM EXTENSION function, NOT android setText! The display widget is an AppCompatTextView (line 108), and the value reaches it through the app's own char-array extension — which internally must assign text via some path the host bridge never intercepts (candidates: direct SpannableStringBuilder/Editable manipulation, or the extension ultimately does call setText but on a dex-internal framework path the host bridge doesn't register — either way the host widget never learns the string). ALSO RESOLVED the empty-screen mystery shape: the value views ARE TextViews (not EditText) — consistent with textdbg showing 27 empty-string AppCompatTextView sets: those ARE the field value/label views being initialized empty, and the real values never follow. NEXT WINDOW: (1) find setCharArray in the dex (1 hit in strings) — identify its class+mechanics via jadx or baksmali; (2) the FIX will likely be intercepting whatever terminal operation the extension uses (probably `setText(CharSequence)` AFTER all — but on a receiver whose bridge binding resolved through inherited View.<init> as Plain — remember the repair-path in the setText handler exists for exactly this — OR the extension uses append()/Editable methods which need their own host bridge handling); (3) verify with TEXTDBG probe that the terminal op fires after fix. NOTE Log.e surfaces fine in ovelo and no 'Unable to populate' appears — exceptions exonerated; the logic path completes normally.
-||||||| b585feed
 
 cont.628 — kp599 partial extraction (probe died early — probable kp201 segv recurrence): useful signals nonetheless — onclick invoke result=ok fires repeatedly (click dispatch fundamentally works including in entry state); popup_dismiss lines show the dismissal machinery now fires correctly (parent=true in-roots=true detached — clean teardown). kp600 relaunched for the FAB hit question. EXTRACTION PLAN for kp600: grep lines near the FAB tap timestamp (cumulative ~273s — the LAST tap in script4) — look for the hit-chain dump (`anc` lines) following it and whether onclick invoke fires for the FAB node; if the tap hits NestedScrollView instead of the FAB, the FAB host rect diverges from its visual position (mirror-geometry corruption family). DELETE log after extraction.
 
@@ -1399,7 +1396,6 @@ content parent first measures with portrait specs (initial default
 before orientation application) and why the landscape correct pass does
 not invalidate it — check measure invalidation on the window-size/rotation
 application path. Affects all landscape WebView/custom-measure apps.
-||||||| 27726a6d
 
 ## cont.703 — container meas=312x44 with lp=-2x-2: measure produces spec-size in production
 
@@ -1448,7 +1444,6 @@ unimplemented/incomplete. RESUME: WebView hit-forwarding — the tap
 should inject into the webview input pipeline (compare the
 javascript-eval / ovelo-html request drain path in cli main.rs ~3300).
 Same leaf likely covers other webview-ui apps.
-||||||| 0eaafa4b
 
 ## cont.704 — EXACTLY spec sweep identified as the corruption measure
 
@@ -2705,7 +2700,6 @@ NEXT queue: (1) verify kp767 `[icon]` blanking + capture evidence;
 ### cont.797 — ImageSpan blanking VERIFIED (kp767)
 Label reads "Password" not "Password [icon]" — end-to-end verified.
 Evidence: docs/evidence/keepassdx-iconspan-blanked-kp767.png.
-||||||| ef62cab9
 
 ## cont.797 felicity attachBaseContext NPE — host arm returns non-null, dex sees null (move-result writeback suspect)
 
@@ -3515,7 +3509,6 @@ kp787 bottom-zoom analysis (3x crop committed mentally, see screenshot):
   kp788's final entry tree also flip white? If yes, instrument
   setBackground*/setBackgroundColor arms printing the caller class for
   toolbar handles.
-||||||| 1b96664e
 
 ## cont.830 — M3-in-views button styling chain (kochi leaf, evidence complete)
 Kochi Transit Go (Theme.Material3.DayNight lineage, classic views NOT compose):
@@ -3875,7 +3868,6 @@ Open leaf ranking after cont.841: (a) tab-strip/white-strip rendering
 family, (b) lock-FAB margin decode + position, (c) title 10px metric
 divergence, (d) AlertDialog NPE (timing repro still pending), (e) group-
 screen submenu initial state (needs dedicated capture).
-||||||| 2b4c42ae
 
 ## cont.836 bottom-nav icons — tint resolution PROVEN working; leaf isolated to host-drawable→guest-canvas bridge
 
@@ -3911,7 +3903,6 @@ kp797 group-state capture (docs/evidence/keepassdx-group-kp797.png) decisive:
    therefore real layout behavior or a host FrameLayout/RelativeLayout
    positioning gap, not a decode bug. Deprioritized: cosmetic.
 5. complex_to_float/typed_px decode chain exonerated by the 12/16dp test.
-||||||| 7a9d77d9
 
 ## cont.838 utility-method stubs fixed — toUnsignedLong/toUnsignedInt zero-extension, addIfAbsent equals-scan
 
@@ -3956,7 +3947,6 @@ square artifacts near the title/breadcrumb area (uncharacterized family),
 breadcrumb orange square at ~(135,100), lock FAB still clipped at x<0
 (view_button_lock XML genuinely carries negative-ish margins — real cause
 of the clipping unverified; cosmetic).
-||||||| 95fcf70d
 
 ### cont.839 — dpi bucket selection fixed + brightness-mismatch analysis caveats
 res.rs `bucket_rank` now evaluates density qualifiers instead of treating them
@@ -4265,7 +4255,6 @@ NEXT concrete steps:
    when bounds are zero — check the `r > l && b > t` fallback which
    draws at src size 0,0 — the negative -72 y origin suggests bounds
    weren't applied at all for these layers.
-||||||| 9250040b
 
 ### cont.842 — strictcompare mid-range is substantially STATE, not layout
 Probed com.git.amarradi.leafpad (baseline mean 104) with scripted input.
@@ -4332,6 +4321,32 @@ NEXT concrete steps:
    intrinsic 24dp or the ImageView content rect, not the button).
 3. Read the tail of the scanline loop to confirm inverse handling.
 
+### cont.843 — host-class hierarchy completeness: check-cast chain fixes
+org.andstatus.app boot triage exposed a systemic gap: check-cast against
+interface superchains failed for host classes missing from the jdk/mod.rs
+hierarchy table. Fixed in two passes: (1) ArrayBlockingQueue was absent and
+BlockingQueue mapped to Object alone — added the full queue family;
+(2) after that fix the boot progressed to EnumMap -> Map failing — added
+EnumMap/EnumSet plus the executor implementation chain (kotlin coroutine
+dispatchers cast through ThreadPoolExecutor/AbstractExecutorService) and
+ResourceBundle family. Boot then progressed into ACRA reporter init where
+the next leaf is a null queue instance — construction semantics, not casting.
+Lesson for future audits: when a blank-app trace shows ClassCastException
+on ordinary JDK types, suspect table completeness before anything else.
+Probe-verified: both casts gone.
+
+### cont.844 — framework ArrayAdapter host realization (unicodepad)
+UnicodePad boot log was a storm of [stub-shell] ArrayAdapter.getView /
+Adapter.getItem. Root cause: framework ArrayAdapter is a host skeleton —
+virtual getView/getItem fell into stub_ret fabrication, and because the
+shell is nonzero the materialization fallback never fired. Implemented
+host arms for getCount/getItem/getItemId/getView reading the constructor
+captured backing list, factored row inflation into array_adapter_get_view.
+Verified: stub storm gone, activity chrome renders (Detail/Copy/Share).
+Remaining leaf: row area still empty — population may be async-loader
+driven (CursorLoader chain) or a measure/composition leaf; needs a deeper
+dive. Also fixed along the way: JSONArray.optJSONObject/optJSONArray.
+
 ## cont.856 — white bitmap is BORN white: allocation-time evidence
 
 kp811 bmpalloc central-chokepoint logging (alloc_host):
@@ -4390,3 +4405,40 @@ NEXT concrete steps:
 2. Grep the entry/group layout + styles for those ids as backgrounds.
 3. Then the fidelity leaf: WHY drawn at rest — state-list resolution
    picking the pressed/mask layer as the resting content.
+
+## cont.858 — SMOKING GUN: ripple content solid = transparent-white 0x00FFFFFF
+
+ripple_xml_structure_probe (static, committed as test):
+- background_image_button (0x7f08007c) = `<ripple color=white(0xFFFFFFFF)>`
+  with a CONTENT item (no mask id): `<shape oval>` with stroke +
+  12dp padding + `<solid color=@color/transparent>` where
+  color/transparent = 0x00FFFFFF — ALPHA-ZERO white.
+- On device the content paints fully transparent — invisible at rest.
+  ovelo paints an opaque white oval — so somewhere between color
+  resolution and raster the alpha byte is dropped/forced to 255.
+- blend_px in vector.rs is alpha-correct (verified by reading).
+  color_of handles data_type 0x1c correctly (returns 0x00FFFFFF).
+  THE LEAF IS NOT THE SHAPE RASTER in vector.rs.
+- KEY structural fact: ripples are NEVER rasterized host-side — they
+  become host placeholder objects with layer topology recorded
+  (record_layer_items). So the born-white 96x96 bitmap does not come
+  from vector.rs shape raster either.
+- The bitmap allocation backtrace was truncated at the invoke
+  machinery — need deeper frames (skip more invoke frames) to find
+  the actual builtin. NEXT probe: increase bmpalloc frame depth/skip
+  to reach the allocating builtin (bitmap_decode vs copyPixels vs
+  createScaledBitmap-vs-nine-patch).
+- ALTERNATE cheap discriminator: the PNG candidates res/Im1.png,
+  US.png, i1.png are white-dominated with transparency — if one of
+  them decodes with alpha flattened (image crate to_rgba8 preserves
+  alpha — but check whether any decode path forces opaque), the
+  born-white bitmap is a mis-decoded white PNG. Compare: capture
+  white 95.7% vs PNG native 54-66% non-zero — the capture is MORE
+  opaque than the raw PNG, consistent with alpha flattening
+  (transparent pixels becoming opaque white) rather than direct use!
+
+NEXT concrete steps:
+1. Deeper bmpalloc backtrace (skip 8→16 frames) — one probe.
+2. If decode path: find where alpha is flattened in
+   bitmap_decode/decode_image_rgba8 — likely a premultiply or a
+   composite-onto-white step.

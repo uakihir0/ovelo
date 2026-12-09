@@ -1499,6 +1499,31 @@ fn seed_framework_styles(res: &mut ApkResources) {
 #[cfg(test)]
 mod chain_probe {
     #[test]
+    fn ripple_xml_structure_probe() {
+        // Dump the layer structure of the imageButtonStyle ripple fixture:
+        // which items are mask vs content, and what shapes/colors they carry.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        for cid in [2131101002u32, 2131101003] {
+            eprintln!("color {cid:#x} {:?} = {:?}", res.entry_name(cid), res.entry_value(cid));
+        }
+        for id in [0x7f08007cu32] {
+            eprintln!("=== {id:#x} {:?}", res.entry_name(id));
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                    eprintln!("  <{} depth={} {}>", el.name, el.depth, attrs.join(" "));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn ripple_background_never_mines_flat_color() {
         // Regression: KeePassDX imageButtonStyle resolves to res/9I.xml — a
         // ripple whose content item is a white oval shape. Mining that solid
