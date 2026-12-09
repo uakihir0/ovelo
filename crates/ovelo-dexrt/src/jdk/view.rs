@@ -548,6 +548,10 @@ const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
 pub const P_TCOLOR: u32 = 0xFFFD_FFE3;
 /// Live `setTextSize` px — same fallthrough path as [`P_TCOLOR`].
 pub const P_TSIZE: u32 = 0xFFFD_FFE2;
+/// Auto-size step granularity in px — written by
+/// `setAutoSizeTextTypeUniformWithConfiguration`; `UNSET` (-1) per
+/// AOSP when no uniform configuration is active.
+pub const P_AUTOSIZE_STEP: u32 = 0xFFFD_FFDF;
 /// Live `setBackgroundColor` — always a packed ARGB literal, even
 /// when the alpha byte reads as a positive int (never a res id).
 pub const P_BGCOLOR: u32 = 0xFFFD_FFE1;
@@ -6631,9 +6635,37 @@ pub(crate) fn call(
         {
             Some(Some(V::I32(0)))
         }
-        "getContext" if class == INFLATER || is_marked(vm, this) => Some(Some(
-            pseudo_get(vm, this, P_CONTEXT).unwrap_or_else(|| stub_ctx(vm)),
-        )),
+        "getAutoSizeStepGranularity" => {
+            // AOSP TextView: Math.round(mAutoSizeStepGranularityInPx),
+            // where the field stays UNSET (-1) unless the styled
+            // autoSizeStepGranularity dimension or a uniform
+            // configuration call sets it.
+            let px = pseudo_get(vm, this, P_AUTOSIZE_STEP)
+                .and_then(|v| match v {
+                    V::F32(f) => Some(f),
+                    V::I32(i) => Some(i as f32),
+                    _ => None,
+                })
+                .or_else(|| {
+                    attr_find(vm, this, "autoSizeStepGranularity").and_then(|v| match v {
+                        V::F32(f) => Some(f),
+                        V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
+                        _ => None,
+                    })
+                })
+                .unwrap_or(-1.0);
+            Some(Some(V::I32(px.round() as i32)))
+        }
+        "getContext" if class == INFLATER || class == WINDOW || is_marked(vm, this) => {
+            Some(Some(match pseudo_get(vm, this, P_CONTEXT) {
+                Some(v) => v,
+                // Windows created through window_of always carry their
+                // owner's context; a bare host Window in a test answers
+                // null rather than fabricating one.
+                None if class == WINDOW => V::Ref(0),
+                None => stub_ctx(vm),
+            }))
+        }
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 pseudo_set(vm, this, u32::MAX - 980, v);
@@ -29971,6 +30003,49 @@ mod tests {
             &[V::Ref(surface)],
         );
         assert!(matches!(valid, Ok(Some(Some(V::I32(1))))));
+    }
+
+    #[test]
+    fn window_context_and_autosize_granularity_match_aosp() {
+        let mut vm = test_vm();
+        // Window.getContext answers the owner's context (set by window_of).
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let win = window_of(&mut vm, activity).expect("window_of");
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getContext",
+            "()Landroid/content/Context;",
+            &[V::Ref(win)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::Ref(h)))) if h == activity));
+
+        // TextView.getAutoSizeStepGranularity: -1 when unset (AOSP UNSET).
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let sig = "()I";
+        let unset = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getAutoSizeStepGranularity",
+            sig,
+            &[V::Ref(tv)],
+        );
+        assert!(matches!(unset, Ok(Some(Some(V::I32(-1))))));
+        // An XML dimension attr drives the answer.
+        let key = jstr(&mut vm, "autoSizeStepGranularity");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::F32(2.0))]),
+        );
+        pseudo_set(&mut vm, tv, P_ATTRS, V::Ref(map));
+        let xml = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/TextView;",
+            "getAutoSizeStepGranularity",
+            sig,
+            &[V::Ref(tv)],
+        );
+        assert!(matches!(xml, Ok(Some(Some(V::I32(2))))));
     }
 
     #[test]

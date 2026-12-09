@@ -7570,6 +7570,53 @@ format family, java.time core — all OBJ-lump excavations.
      confirmed as the chain; if match_parent the framework fallback is
      implicated instead.
 
+## type_desc_cache cross-thread race (me.zhanghai.android.files abort)
+
+Fresh-scan evidence (2026-12-10, post-#762 binary): main thread panics
+`RefCell already borrowed` at lib.rs:2493 (`borrow_mut().insert`) — read
+borrows outstanding at insert time. Single-threaded reentrancy is
+IMPOSSIBLE here: the `if let` scrutinee borrow at :2489 drops before
+`dex_of` runs, and recursive re-entry never overlaps borrows. The panic
+requires a second thread inside the cache — confirmed cross-thread.
+
+Mutex-discipline analysis (jni.rs):
+
+- All JNI env fns reach the Vm through `jni::vm()` → `vm_lock()` —
+  a pthread recursive mutex with FIFO policy; no bypass of FALLBACK_VM
+  exists outside `vm()`.
+- `host_thunk` wraps every env table entry and restores host TLS before
+  Rust env code runs, so `VM_DEPTH_TLS` reads inside `vm_lock` are
+  correct on JNI threads.
+- The interpreter takes `vm_lock` per `invoke` (lib.rs ~9246) and drops
+  all levels in `without_vm_lock` during `call_native`; the design
+  comment admits a second window: JNI threads can own the Vm
+  "between dispatches".
+
+Prime suspect: `without_vm_lock` unlock/relock count `n` comes from
+`VM_DEPTH_TLS`. If that count ever diverges from the true recursion
+depth (unbalanced guard, guest-TLS-window corruption on a path that
+misses host_thunk, or offload-thread handoff), the unlock loop either
+under-releases (deadlock) or over-releases the recursive mutex —
+over-release leaves the mutex fully unowned while the interpreter still
+executes, letting a JNI thread in concurrently: exactly the observed
+race. The hashbrown "Went past end of probe sequence" corruption seen
+in earlier sessions is consistent with concurrent HashMap mutation.
+
+Dead ends ruled out: fallback-vm bypass (none), env-fn TLS corruption
+(host_thunk covers the table), single-thread reentrancy (impossible).
+
+Candidate directions for a dedicated session:
+1. Audit every `vm_lock`/`VmLock` drop pairing, especially offload
+   (jni.rs ~2728 `jni_offload`) and the `without_vm_lock` callers, for
+   depth accounting drift; consider asserting `VM_DEPTH_TLS` equals the
+   pthread mutex recursion count at unlock time.
+2. Consider making the memo caches (`type_desc_cache`,
+   `proto_sig_cache`) per-thread or lock-free so a mutex-discipline
+   failure degrades instead of aborting — note `thread_local` is
+   dangerous under the guest-TCB window, so per-thread storage must key
+   off something TLS-independent.
+3. Reproduce with `me.zhanghai.android.files` cold boot; the crash is
+   intermittent (~50% of boots in fresh scan).
 ## cont.940 — RATCHET FULLY EXPLAINED: wrap_content card + broken intrinsic content width = circular collapse (kpmv2 decisive) (2026-12-10)
 
 The complete causal chain, every link evidenced:
@@ -7660,7 +7707,6 @@ in the mid-density pool — confirming the frontier moved to depth.
 - Probe kptm2 in flight with correct OVELO_TEXTMEAS — next window:
   grep text size/width pairs during form measurement; zero-width or
   size-12-only patterns discriminate.
-||||||| 2ced7312
 
 ## cont.915 — sliderPage put never happens (mapdbg decisive probe)
 
@@ -7702,6 +7748,23 @@ fragment views: fragments instantiate and onCreateView fires — the
 attachment of fragment-created views into the host-visible tree inside
 the androidx ViewPager pages is the sole remaining leaf.
 
+## cont.918 — fragment pages confirmed stable-negative at 45s
+
+45-second probe post notify-fix: still 134 colors. Fragment pages do
+not materialize with time — the attachment leaf is semantic, not
+timing. Everything upstream is now verified working: adapter count
+fidelity (pure dex list), observer notify delivery, fragment
+instantiation (onCreateView fires 26x), transaction synchronous commit.
+The single open question: does androidx FragmentManager's
+addView-to-container (fragment.mContainer.addView(fragment.mView),
+both dex objects, container = dex ViewPager) reach the host-visible
+tree? Discriminating probe for next session: trace addView invocation
+receivers during boot (METHDBG=addView) and check whether the pager
+receives page views at all; if yes the leaf is in host-side measure/
+draw integration of dex-attached grandchildren, if no the leaf is in
+FragmentManager op execution sequencing.
+=======
+
 ## cont.942 — measureText probe results: dex text measure bypasses host measureText entirely (kptm2) (2026-12-10)
 
 - kptm2 decisive: only 14 measureText calls in the ENTIRE boot+unlock
@@ -7729,3 +7792,105 @@ the androidx ViewPager pages is the sole remaining leaf.
 - Cheap correct-direction fix regardless: handle measureText CharSequence
   and (text,start,end) variants — extraction currently yields empty for
   non-plain-String args.
+
+## cont.919 — DECISIVE: pager never receives addView
+
+METHDBG=addView on timedsilence: only 3 hits, all DotIndicatorController
+setup (the ghost circles). The ViewPager NEVER receives addView for
+fragment pages — fragments run onCreateView but the androidx
+FragmentStateManager's addView-to-container step never executes. The
+leaf is inside the dex fragment state machine between performCreateView
+and the container attachment — a dex execution fidelity bug in
+androidx fragment movement logic, NOT in view integration (never
+reached). Next session should trace which FragmentStateManager methods
+run (names possibly R8-obfuscated — check dxdis for the real names
+first per the scrambled-output caveat) and bisect the movement
+sequencing. NOTE: timedsilence uses appintro hybrid (DotIndicator)
+with its own ScreenSlidePagerAdapter.
+
+## cont.920 — LEAF PINNED: FragmentContainer.onFindViewById resolution
+
+Full decode of FragmentStateManager.createView (names NOT obfuscated in
+this dex): the container assignment calls FragmentManager.getContainer()
+-> FragmentContainer.onFindViewById(fragment.mContainerId) — if it
+returns NULL (pc 0057 if-nez target=a4 skips) the fragment's mContainer
+stays unset and no addView ever happens — exactly the observed behavior
+(addView hits: only the dot indicator). onFindViewById delegates to the
+activity window's findViewById. THE LEAF: host findViewById must resolve
+the dex androidx ViewPager by its XML id inside the window content tree.
+The ViewPager is inflated from layout — the resolution fidelity of
+host-view-tree walk into dex view objects with their id mapping is the
+exact leaf to fix next. Discriminating probe: METHDBG=onFindViewById or
+findViewById — count hits and check whether the pager id is queried and
+what returns. Then repair id-registration/walk for dex views.
+
+## cont.921 — findViewById ELIMINATED as the leaf
+
+OVELO_VIEWDBG probe: only ONE miss in the whole boot — action-bar
+"title" (benign appcompat internal). The app-id queries (0x7f09xxxx,
+plausibly the pager) RESOLVE. So FragmentContainer.onFindViewById does
+not fail — the container resolution chain works. The break is between
+onCreateView returning (fires 26x) and addViewToContainer's
+container.addView inside the dex fragment movement. Suspects in order:
+(1) fragment state progression stalls before the CREATED-view-attach
+step — androidx moves fragments with the host lifecycle and the dex
+state machine may wait for an event that never arrives the way the
+host drives activity lifecycle; (2) mView field write/readback on the
+dex fragment object (pure dex — should be faithful, lower suspicion);
+(3) an exception silently swallowed in the movement sequence (no
+throws observed — TRACE_THROW clean). Best next probe: METHDBG trace
+of FragmentStateManager entry points (moveToState/addViewToContainer/
+createView — names are NOT obfuscated in this dex) and see how far the
+movement gets per fragment.
+
+## cont.922 — the chain closes: execSingleAction 0 -> store empty
+
+Decisive trace synthesis: FragmentStateManager.createView 0 hits,
+FragmentManager.moveToState 5 hits (bulk state moves to 1 then 4),
+addViewToContainer 0, performCreateView 0 — and earlier:
+execSingleAction 0, instantiateItem 0. The transactions NEVER EXECUTE,
+the fragment store is EMPTY, movement iterates nothing. The upstream
+chokepoint: instantiateItem never runs because populate never runs —
+prime suspect now the HOST ViewPager setAdapter arm (view.rs ~7323):
+if it SWALLOWS the dex setAdapter (returns Some instead of falling
+through), the dex ViewPager machinery never starts at all and the host
+drive only paints decor-level structure. Next session: check whether
+the ViewPager setAdapter arm returns Some (swallowing) vs None, and
+whether dex populate runs when it should. NOTE: PAGERDRIVE=0 test only
+measured throws, not dex-populate activity — redo with METHDBG=populate.
+
+## cont.923 — host-drive tracer-visibility caveat + next probe
+
+CRITICAL METHODOLOGY CORRECTION: the ViewPager setAdapter host arm
+(view.rs ~7378, gate `class.contains("ViewPager")`) SWALLOWS dex
+setAdapter (Some(None)) and drives the adapter itself via call_virtual
+(instantiateItem/setPrimaryItem). METHDBG hooks guest bytecode invokes
+— host-side call_virtual invocations may be INVISIBLE to it, so the
+zero-hit evidence (instantiateItem/execSingleAction/populate) does NOT
+prove the dex machinery never ran. The host drive has error logging
+behind OVELO_VIEWDBG ("instantiateItem {i} err"/"setPrimaryItem err").
+NEXT PROBE (first action next session): OVELO_VIEWDBG=1 run of
+timedsilence, grep for instantiateItem/setPrimaryItem err lines — if
+errors appear, the leaf is inside dex instantiateItem execution; if no
+lines at all, the host drive never fires (class-gate or adapter-null
+problem); if no errors but blank pages, the leaf is downstream view
+attachment of what instantiateItem yields.
+
+## cont.924 — LEAF ISOLATED: host drive timing/count at setAdapter
+
+OVELO_VIEWDBG probe: zero instantiateItem/setPrimaryItem error lines
+AND zero success evidence. Combined analysis: the host drive either
+never fires or — most likely — reads getCount()=0 because it runs
+synchronously AT setAdapter time, when timedsilence's `elements` list
+is still EMPTY (the app populates slides after setAdapter within
+onCreate). On real Android populate is deferred to first measure/
+layout — after onCreate completes and the list is full. Worse: because
+the arm swallows dex setAdapter entirely, the dex ViewPager never even
+receives mAdapter, so the later notify-driven dex populate path is
+dead too. FIX PATH for next session: (1) confirm with a one-line
+eprintln of count-at-drive; (2) repair by making the arm fall through
+to dex setAdapter after host bookkeeping (now safe — observer notify
+delivery is fixed, so the dex populate cascade can run on real
+adapter mutations), optionally keeping a deferred host re-drive at
+first layout instead of drive-at-setAdapter. This is the culmination
+leaf for all ViewPager-onboarding apps.
