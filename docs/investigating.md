@@ -5987,3 +5987,24 @@ Verification: LineNumberReader readLine returns real resource lines
 (/*lob_schema_definition*/ etc.), CSV rows parse, qz 393 colors
 post-wipe, gmdice canary 1158 unaffected. Affects every line-oriented
 parse: .properties, CSV, text protocols.
+
+## cont.883 — framework color attrs resolve to AOSP default light theme (fixed)
+
+`?android:attr/colorForeground` etc. dead-ended in the theme chase
+because framework attrs are never in the app arsc — every reference
+threw NotFoundException (fdroidbuildstatus x54). colorForeground /
+colorForegroundInverse / colorBackground / textColorPrimary /
+textColorSecondary now resolve to their AOSP default light-theme
+values in the dead-end chase. fdbs 582 -> 620 colors.
+
+## cont.884 — qz object@ row-title leaf: investigation state
+
+The row title `object@264` fallback means a host object's textual
+rendering fell through to identity format. mtraceret toString sweep
+on a fresh-wipe boot: 1554 toString completions, HSQLDB
+CharArrayWriter healthy, but NO com.vonglasow row-class toString ever
+fires — the row binding path never calls toString on the dex row
+objects at all, so the object@ text comes from a different rendering
+path (likely an adapter column value that IS a host object being
+rendered directly). Next step: identify which view text receives the
+object@ string via the row-binding trace in cont.872.
