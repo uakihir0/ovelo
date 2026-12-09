@@ -11198,17 +11198,46 @@ pub(crate) fn ta_attrs(vm: &Vm, h: u32) -> Vec<i32> {
     }
 }
 
+/// TypedArray resolution distinguishes three states Android exposes
+/// through different APIs: a real value, no value at all, and an explicit
+/// `@null`/`@empty` (`TYPE_NULL`, whose data word records whether it is
+/// `DATA_NULL_EMPTY`). Ordinary getters treat both non-value states as
+/// absent, while `hasValueOrEmpty` and the index count still include an
+/// empty null.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TaLookup {
+    Value(V),
+    Null(u32),
+    Absent,
+}
+
+impl TaLookup {
+    fn value(self) -> Option<V> {
+        match self {
+            Self::Value(v) => Some(v),
+            Self::Null(_) | Self::Absent => None,
+        }
+    }
+}
+
 /// Styleable index → the value stored in the backing `AttributeSet`
 /// under the attr's entry name (app `resources.arsc` or the framework
 /// attr table for `android:` ids), falling back to the style/theme
 /// resolution chain for theme-scoped arrays and unset attrs.
 /// `None` when the value can't be resolved anywhere.
 pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
+    ta_lookup_state(vm, h, index).value()
+}
+
+pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     if let Some(V::Ref(items_h)) = pseudo_get(vm, h, P_TA_ITEMS) {
         if items_h != 0 {
             return match vm.heap.get(items_h) {
-                Some(Obj::Array { data, .. }) => data.get(index).copied(),
-                _ => None,
+                Some(Obj::Array { data, .. }) => data
+                    .get(index)
+                    .copied()
+                    .map_or(TaLookup::Absent, TaLookup::Value),
+                _ => TaLookup::Absent,
             };
         }
     }
@@ -11226,7 +11255,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             if std::env::var("OVELO_THEMEDBG").is_ok() {
                 eprintln!("[themedbg] oor index={index} attrs={:?}", ta_attrs(vm, h));
             }
-            return None;
+            return TaLookup::Absent;
         }
     };
     if crate::dbg_flag("OVELO_VIEWDBG") {
@@ -11242,8 +11271,8 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     //    attr by name instead of materializing the whole list.
     let name = vm
         .apk_res
-        .as_ref()?
-        .attr_name(attr_id)
+        .as_ref()
+        .and_then(|res| res.attr_name(attr_id))
         .map(|s| s.to_string());
     if let Some(name) = name {
         if let Some(V::Ref(set_h)) = pseudo_get(vm, h, P_TA_SET) {
@@ -11258,7 +11287,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg]   ta_hit {name} = {v:?}");
                 }
-                return Some(v);
+                return TaLookup::Value(v);
             }
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
@@ -11282,7 +11311,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                     if crate::dbg_flag("OVELO_VIEWDBG") {
                         eprintln!("[viewdbg]   ta_map_hit {name} = {v:?}");
                     }
-                    return Some(v);
+                    return TaLookup::Value(v);
                 }
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     let keys: Vec<String> = m.iter().filter_map(|(k, _)| sv(vm, *k)).collect();
@@ -11291,7 +11320,9 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             }
         }
     }
-    let res = vm.apk_res.as_ref()?;
+    let Some(res) = vm.apk_res.as_ref() else {
+        return TaLookup::Absent;
+    };
     // The receiver's theme overlay is only the top layer: attrs it does
     // not define continue through the activity theme stack underneath.
     let theme_item = |attr: u32| {
@@ -11325,10 +11356,10 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             // true and tricks MaterialButton into believing its managed
             // background was overwritten.
             if ev.data_type == 0x00 {
-                return None;
+                return TaLookup::Null(ev.data);
             }
             if ev.data_type != 0x02 {
-                return Some(entry_v(vm, &ev));
+                return TaLookup::Value(entry_v(vm, &ev));
             }
             // Framework-theme defaults are not packaged in the app's
             // resources.arsc. When a style item is `?android:textColor`
@@ -11338,7 +11369,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             // and accessory getters resolve/coerce it later. Libraries
             // such as IndicatorFastScroll validate presence before use,
             // so dropping the value incorrectly aborts construction.
-            return Some(V::I32(ev.data as i32));
+            return TaLookup::Value(V::I32(ev.data as i32));
         }};
     }
     // 2) Explicit style (obtainStyledAttributes(resId, attrs)).
@@ -11394,7 +11425,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     // `obtainStyledAttributes(new int[]{ android.R.attr.textColorSecondary })`
     // resolve instead of surfacing as absent.
     if let Some(c) = crate::theme_color(vm, attr_id) {
-        return Some(V::I32(c as i32));
+        return TaLookup::Value(V::I32(c as i32));
     }
     // Framework window-feature attrs live in the platform default
     // theme, which no APK packages. Appcompat deliberately mirrors the
@@ -11418,10 +11449,10 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             _ => None,
         };
         if let Some(b) = default {
-            return Some(V::I32(b as i32));
+            return TaLookup::Value(V::I32(b as i32));
         }
     }
-    None
+    TaLookup::Absent
 }
 
 /// `Theme.resolveAttribute` backing: look `attr_id` up in the Activity
@@ -25846,11 +25877,37 @@ mod tests {
         let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
         let attrs = arr(&mut vm, "I", vec![V::I32(0x0101_00d4)]);
         pseudo_set(&mut vm, ta, P_TA_ATTRS, attrs);
+        let set = vm.alloc_host("Landroid/util/AttributeSet;", HostState::Empty);
+        pseudo_set(&mut vm, ta, P_TA_SET, V::Ref(set));
         assert_eq!(
             ta_lookup(&mut vm, ta, 0),
             None,
             "explicit @null must not surface as a present TypedArray value"
         );
+        assert!(
+            matches!(ta_lookup_state(&mut vm, ta, 0), TaLookup::Null(1)),
+            "the empty-null state must remain distinguishable"
+        );
+        for (method, want) in [("hasValue", 0), ("hasValueOrEmpty", 1), ("getIndexCount", 1)] {
+            let indexed = method != "getIndexCount";
+            let sig = if indexed { "(I)Z" } else { "()I" };
+            let call_args = if indexed {
+                vec![V::Ref(ta), V::I32(0)]
+            } else {
+                vec![V::Ref(ta)]
+            };
+            let out = crate::jdk::call(
+                &mut vm,
+                "Landroid/content/res/TypedArray;",
+                method,
+                sig,
+                &call_args,
+            );
+            assert!(
+                matches!(out, Ok(Some(Some(V::I32(v)))) if v == want),
+                "{method} must see the Android null/empty distinction"
+            );
+        }
     }
 
     #[test]

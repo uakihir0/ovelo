@@ -17743,17 +17743,35 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(csl))
         }
         ("Landroid/content/res/TypedArray;", "getFont") => Some(Some(V::Ref(0))),
-        ("Landroid/content/res/TypedArray;", "hasValue" | "hasValueOrEmpty") => {
+        ("Landroid/content/res/TypedArray;", "hasValue") => {
             let yes = ta_index(vm, args).is_some_and(|(h, i)| {
-                if view::ta_lookup(vm, h, i).is_some() {
-                    return true;
+                match view::ta_lookup_state(vm, h, i) {
+                    view::TaLookup::Value(_) => true,
+                    view::TaLookup::Null(_) => false,
+                    view::TaLookup::Absent => {
+                        // Theme-scoped arrays (no AttributeSet) answer true for
+                        // every in-range index — material's ThemeEnforcement
+                        // (`hasValue(colorPrimary)`) needs that to accept the
+                        // (stubbed) theme.
+                        let set = pseudo_get(vm, h, view::P_TA_SET);
+                        !matches!(set, Some(V::Ref(s)) if s != 0)
+                    }
                 }
-                // Theme-scoped arrays (no AttributeSet) answer true for
-                // every in-range index — material's ThemeEnforcement
-                // (`hasValue(colorPrimary)`) needs that to accept the
-                // (stubbed) theme.
-                let set = pseudo_get(vm, h, view::P_TA_SET);
-                !matches!(set, Some(V::Ref(s)) if s != 0)
+            });
+            Some(Some(V::I32(yes as i32)))
+        }
+        ("Landroid/content/res/TypedArray;", "hasValueOrEmpty") => {
+            let yes = ta_index(vm, args).is_some_and(|(h, i)| {
+                match view::ta_lookup_state(vm, h, i) {
+                    view::TaLookup::Value(_) => true,
+                    // AAPT DATA_NULL_EMPTY is 1; DATA_NULL_UNDEFINED (0)
+                    // remains absent even to hasValueOrEmpty.
+                    view::TaLookup::Null(data) => data == 1,
+                    view::TaLookup::Absent => {
+                        let set = pseudo_get(vm, h, view::P_TA_SET);
+                        !matches!(set, Some(V::Ref(s)) if s != 0)
+                    }
+                }
             });
             Some(Some(V::I32(yes as i32)))
         }
@@ -17789,7 +17807,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // for every in-range index — mirror `hasValue`.
                         if matches!(pseudo_get(vm, *h, view::P_TA_SET), Some(V::Ref(s)) if s != 0) {
                             (0..attrs.len())
-                                .filter(|i| view::ta_lookup(vm, *h, *i).is_some())
+                                .filter(|i| {
+                                    matches!(
+                                        view::ta_lookup_state(vm, *h, *i),
+                                        view::TaLookup::Value(_) | view::TaLookup::Null(1)
+                                    )
+                                })
                                 .count() as i32
                         } else {
                             attrs.len() as i32
