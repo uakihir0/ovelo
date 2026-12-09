@@ -5120,3 +5120,29 @@ Also in this push: ResourceBundle real .properties loading (verified —
 HsqlException now formats real messages "S1000: IO error..."), JDBC
 DriverManager registry with ServiceLoader auto-scan, minimal AQS state
 machine (documented degraded blocking semantics).
+
+## cont.871 — window-base-showthrough theory (untested)
+
+Severe reasoning-loop window — banked hypotheses for the next:
+1. STRONGEST SIMPLE THEORY: the white areas (toolbar band + slabs) are
+   the unpainted white WINDOW BASE showing through where the light-green
+   AppBar/content background fails to paint. The toolbar zone is
+   uniformly pure white including BETWEEN the slabs. The gray bars at
+   slab edges could be the few things that DO paint there (button
+   images/strokes).
+2. Verify by checking whether the AppBarLayout/CTL background fill
+   reaches the composite: the capture pipeline reads P_DRAW_COLOR of
+   the background drawable into info.bg_color — the AppBar's bg is a
+   MaterialShapeDrawable nobmp — nobmp means NO P_DRAW_COLOR mining
+   succeeded — so the green never enters the capture chain at all.
+   THE LEAF CANDIDATE: MaterialShapeDrawable fill color resolution —
+   the shape's fillColor tint is never mined because
+   MaterialShapeDrawable carries its color in dex-side state
+   (mFillColor ColorStateList / tint), not in the raster or
+   P_DRAW_COLOR. When dex constructs MaterialShapeDrawable and sets a
+   fill color, capture it into P_DRAW_COLOR.
+3. Concrete: grep setFillColor/fillColor handling in android.rs —
+   likely unimplemented (same family as the missing setTint). Then the
+   AppBar green paints, covering the white band AND the slab zones
+   (the slabs are sub-regions where additional gray/white artifacts
+   composite on top).
