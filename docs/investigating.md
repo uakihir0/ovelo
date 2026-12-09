@@ -9850,3 +9850,16 @@ missing icons. vlc 0.338, privacyfriendlyboardgameclock 0.346, kurdish
 0.390, dhizuku 0.260, hypezigapp 0.249, v2compose 0.250. Worst: sync
 0.749, foss(omninotes) 0.584 — pending review whether state or defect.
 grid_diff is now the standard quantifier in truth evidence.
+
+## cont.977 — omninotes onboarding: near-perfect vector+typography render
+
+The 0.584 grid_diff is pure state difference (onboarding vs post-setup
+notes list) — the actual render quality is excellent: layered vector
+illustration (blue circle + document + red pencil badge) renders
+correctly, title/description typography correct, pager dots with correct
+active state, next-arrow button with icon, dark intro background. One of
+the strongest demonstrations of vector drawable fidelity. grid_diff
+caveat documented: high scores can reflect state difference, not defect;
+low scores can hide defects in shared states. The metric needs
+state-matching to be authoritative — human review of comparisons stays
+part of the pipeline.
