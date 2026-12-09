@@ -3956,3 +3956,25 @@ square artifacts near the title/breadcrumb area (uncharacterized family),
 breadcrumb orange square at ~(135,100), lock FAB still clipped at x<0
 (view_button_lock XML genuinely carries negative-ish margins — real cause
 of the clipping unverified; cosmetic).
+||||||| 95fcf70d
+
+### cont.839 — dpi bucket selection fixed + brightness-mismatch analysis caveats
+res.rs `bucket_rank` now evaluates density qualifiers instead of treating them
+as unknown: exact `mdpi` matches the emulated 160dpi device (misc+8), `anydpi`
+outranks every specific density (+9 — AOSP vector-over-PNG precedence rule),
+`nodpi` +7, others by distance (ldpi6/tvdpi5/hdpi4/xhdpi3/xxhdpi2/xxxhdpi1).
+Weights rescaled so AOSP qualifier precedence holds inside the packed key:
+port+32 > night+16 > density≤+9 (max misc 57 → shifted 114, safely below the
+`h` bits at bit 9). Bitmap density *scaling* was already implemented in
+vector.rs drawable_bitmap_impl (scale=160/dpi) — the missing half was
+selection. Tests 486 pass.
+
+Brightness analysis across truth-covered apps (strictcompare-baseline.txt
+companion): MOST large truth-vs-ovelo brightness deltas are truth artifacts —
+F-Droid screenshots are shot on dark-mode devices while ovelo emulates light
+mode; DayNight apps then differ *correctly*. Genuine inverse cases (ovelo
+darker than truth) so far trace to content-render failure (black fill), not
+theme logic — e.g. canidrive: correct salmon appbar, black content area.
+Takeaway for metric interpretation: strictcompare mean is inflated by
+legitimate theme-mode differences; pair it with the brightness delta before
+triaging.
