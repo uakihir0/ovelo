@@ -4598,6 +4598,23 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
+    } else if class == "Landroid/os/ServiceManager;" {
+        match name {
+            // Raw binder registry. ovelo has no binder subsystem, and
+            // the AOSP contract answers null for absent services — an
+            // unresolved-method exception instead kills probing chains
+            // (Shizuku SystemServiceHelper and every reflective
+            // getService caller) before they can fall back.
+            "getService" | "getServiceAllowNull" | "waitForService" | "checkService" => {
+                Some(Some(V::Ref(0)))
+            }
+            // No services exist: the listing is empty, nothing is
+            // declared, and additions are silently accepted.
+            "listServices" => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
+            "isDeclared" => Some(Some(V::I32(0))),
+            "addService" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/LauncherApps;" {
         match name {
             // No other apps appear or disappear on a single-guest host —
