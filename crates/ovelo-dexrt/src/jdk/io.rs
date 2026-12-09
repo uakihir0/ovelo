@@ -6576,6 +6576,17 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     .unwrap_or(V::Ref(0)),
             )
         }
+        // opt* differ from get* only in failure mode: null instead of
+        // throwing. The runtime's list indexing already yields null for
+        // out-of-range, so the opt spellings share the lookup.
+        "optJSONObject" | "optJSONArray" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
+            Some(
+                list_ref(vm, h)
+                    .and_then(|l| l.get(i).copied())
+                    .unwrap_or(V::Ref(0)),
+            )
+        }
         "getString" | "optString" => {
             let i = i32v(args[1]) as usize;
             let v = list_ref(vm, h).and_then(|l| l.get(i).copied());

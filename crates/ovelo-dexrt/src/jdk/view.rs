@@ -4005,6 +4005,81 @@ fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     }
 }
 
+/// Host realization of framework `ArrayAdapter.getView`: inflate the row
+/// layout the adapter was constructed with and bind the item text into it.
+/// Dex resolution fails for the framework skeleton, so this body is the
+/// only `getView` the class ever runs — matching AOSP, where the method
+/// inflates the resource, finds the text target, and sets the item string.
+fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u32 {
+    let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+        .filter(|v| !is_null(*v))
+        .or_else(|| pseudo_get(vm, parent, P_CONTEXT))
+        .unwrap_or(V::Ref(0));
+    let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+        Some(V::I32(id)) if id != 0 => Some(id as u32),
+        _ => None,
+    };
+    let layout_exists = layout_id.is_some_and(|id| {
+        vm.apk_res
+            .as_ref()
+            .and_then(|r| r.layout_elements(id))
+            .is_some_and(|e| !e.is_empty())
+    });
+    let inflated = match layout_id {
+        Some(id) if layout_exists => inflate_res(vm, id, ctx),
+        _ => V::Ref(0),
+    };
+    let row_h = match inflated {
+        V::Ref(h) if h != 0 => h,
+        _ => {
+            let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+            pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+            if let V::Ref(ctx) = ctx {
+                pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
+            }
+            h
+        }
+    };
+    // Dex subclasses may override getItem with their own data source —
+    // prefer the virtual call; the host arm reads the backing list for
+    // the framework skeleton, so both paths converge on real data.
+    let item = vm
+        .call_virtual(adapter, "getItem", &[V::I32(pos)])
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            array_adapter_data(vm, adapter)
+                .and_then(|h| list_values(vm, h))
+                .and_then(|items| items.get(pos as usize).copied())
+                .unwrap_or(V::Ref(0))
+        });
+    let text = sv(vm, item).unwrap_or_else(|| match item {
+        V::Ref(h) if h != 0 => vm
+            .call_virtual(h, "toString", &[])
+            .ok()
+            .flatten()
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_else(|| format!("object@{h}")),
+        V::I32(v) => v.to_string(),
+        V::I64(v) => v.to_string(),
+        V::F32(v) => v.to_string(),
+        V::F64(v) => v.to_string(),
+        _ => String::new(),
+    });
+    let text_v = jstr(vm, &text);
+    let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
+        Some(V::I32(0)) => Some(row_h),
+        Some(V::I32(id)) => find_in_tree(vm, row_h, id),
+        _ => None,
+    };
+    if let Some(target) = text_target {
+        set_text_value(vm, target, text_v);
+    } else {
+        set_adapter_row_text(vm, row_h, text_v, 0);
+    }
+    row_h
+}
+
 fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
     if let Some(V::Ref(data)) = pseudo_get(vm, adapter, P_ARRAYADAPTER_DATA) {
         if data != 0 {
@@ -4321,74 +4396,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                 }
             }
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
-                // Framework ArrayAdapter is a host skeleton without dex
-                // getView bytecode. Inflate the row layout it was constructed
-                // with, falling back to a bare text row when the resource is
-                // unavailable.
-                let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
-                    .filter(|v| !is_null(*v))
-                    .or_else(|| pseudo_get(vm, view, P_CONTEXT))
-                    .unwrap_or(V::Ref(0));
-                let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
-                    Some(V::I32(id)) if id != 0 => Some(id as u32),
-                    _ => None,
-                };
-                let layout_exists = layout_id.is_some_and(|id| {
-                    vm.apk_res
-                        .as_ref()
-                        .and_then(|r| r.layout_elements(id))
-                        .is_some_and(|e| !e.is_empty())
-                });
-                let inflated = match layout_id {
-                    Some(id) if layout_exists => inflate_res(vm, id, ctx),
-                    _ => V::Ref(0),
-                };
-                let row_h = match inflated {
-                    V::Ref(h) if h != 0 => h,
-                    _ => {
-                        let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-                        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
-                        if let V::Ref(ctx) = ctx {
-                            pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
-                        }
-                        h
-                    }
-                };
-                let item = vm
-                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| {
-                        array_adapter_data(vm, adapter)
-                            .and_then(|h| list_values(vm, h))
-                            .and_then(|items| items.get(pos as usize).copied())
-                            .unwrap_or(V::Ref(0))
-                    });
-                let text = sv(vm, item).unwrap_or_else(|| match item {
-                    V::Ref(h) if h != 0 => vm
-                        .call_virtual(h, "toString", &[])
-                        .ok()
-                        .flatten()
-                        .and_then(|v| sv(vm, v))
-                        .unwrap_or_else(|| format!("object@{h}")),
-                    V::I32(v) => v.to_string(),
-                    V::I64(v) => v.to_string(),
-                    V::F32(v) => v.to_string(),
-                    V::F64(v) => v.to_string(),
-                    _ => String::new(),
-                });
-                let text_v = jstr(vm, &text);
-                let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
-                    Some(V::I32(0)) => Some(row_h),
-                    Some(V::I32(id)) => find_in_tree(vm, row_h, id),
-                    _ => None,
-                };
-                if let Some(target) = text_target {
-                    set_text_value(vm, target, text_v);
-                } else {
-                    set_adapter_row_text(vm, row_h, text_v, 0);
-                }
-                row_h
+                array_adapter_get_view(vm, adapter, pos, view)
             }
             _ => continue,
         };
@@ -4501,6 +4509,13 @@ pub(crate) fn call(
         let desc = class_of(vm, V::Ref(this));
         is_cursor_adapter_desc(vm, &desc)
     };
+    // Framework ArrayAdapter has no dex definition, so these host arms
+    // only ever fire for receivers whose dex resolution already failed —
+    // dex subclasses that override the methods still win first.
+    let this_array_adapter = this != 0 && {
+        let desc = class_of(vm, V::Ref(this));
+        is_array_adapter_desc(vm, &desc)
+    };
     if input_connection_target(vm, this).is_some() {
         if let Some(r) = input_connection_builtin(vm, this, name, args) {
             return Ok(Some(r));
@@ -4573,6 +4588,37 @@ pub(crate) fn call(
             );
             adapter_notify_views(vm, this);
             Some(None)
+        }
+        "getCount" if this_array_adapter && !this_cursor_adapter => {
+            let n = array_adapter_data(vm, this)
+                .and_then(|h| list_values(vm, h))
+                .map(|items| items.len())
+                .unwrap_or(0);
+            Some(Some(V::I32(n as i32)))
+        }
+        "getItem" if this_array_adapter && !this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(
+                array_adapter_data(vm, this)
+                    .and_then(|h| list_values(vm, h))
+                    .and_then(|items| items.get(pos as usize).copied())
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
+        "getItemId" if this_array_adapter && !this_cursor_adapter => {
+            // AOSP ArrayAdapter does not override getItemId — the stable
+            // id is the row position.
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(V::I64(pos as i64)))
+        }
+        "getView" if this_array_adapter && !this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let parent = match args.get(3).copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let row = array_adapter_get_view(vm, this, pos, parent);
+            Some(Some(V::Ref(row)))
         }
         "getCount" if this_cursor_adapter => Some(Some(V::I32(cursor_adapter_count(vm, this)))),
         "getItem" if this_cursor_adapter => {
