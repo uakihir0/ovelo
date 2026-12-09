@@ -20363,3 +20363,31 @@ work); the workload itself — millions of legitimate instructions of
 composition, koin DI, and logging-filter churn — is the cost. Whole
 body-skipping fast paths remain the correct tactical tool; AOT/JIT is
 the only strategic leap.
+
+## cont.835 — tabAt fast path: j$ ConcurrentHashMap table reads are ~19% of early-boot frame pairs; logging is the dominant steady-state workload
+
+Census analysis of the 1.6M-frame boot+navigation profile (topmethods,
+pre-fast-path baseline): startsWith alone is 44.7% of ALL frames
+(714,866/1.6M) — the committed fast path's leverage is larger than the
+original 100k-window estimate. The entire remainder of the hot profile
+is the thunderbird logging pipeline: canLog shim chain (~150k frames),
+real log-event construction (~17k events x ~20 frames across Instant/
+clock/format/sink methods) — roughly 60%+ of boot work is logging
+infrastructure. Verification: host `android.util.Log.isLoggable`
+correctly returns false, and the emitted volume is faithful app
+behavior (release K-9 genuinely logs at this rate), so the cost is
+legitimate work — the only levers are whole-frame fast paths and AOT.
+
+Fast path added this segment: desugared `ConcurrentHashMap.k` (tabAt)
+collapses to a direct host array read — bit-exact because the dex body
+is shift arithmetic feeding a volatile shim whose net effect is
+`tab[i]`, and interpreter memory is already coherent. Null/out-of-range
+inputs fall through to the dex body. k plus the `a.f` Unsafe shim it
+internally invokes are 9,412+9,412 of the first 100k frames (~19%).
+Failing-first regression test chm_tabat_fast_path_reads_element;
+dexrt 521/521 + 1 integration green.
+
+Note: the cont numbering in this journal and docs/investigating.md
+diverged (investigating.md reuses 830-868 for the rendering lane);
+entries in THIS file continue 835+ independently — cross-references
+should name the file.
