@@ -7504,3 +7504,31 @@ table for other multi-class OBJ groups hiding real chains.
   measure — lp match_parent, parent LL pw — if pw is AT_MOST the LL's
   own input was AT_MOST, contradicting the scrollview's EXACTLY — find
   which arm converts.
+
+## cont.938 — handle-correlated proof: MainCredentialView emits EXACTLY-124 to its LL child in final pass (kphc) (2026-12-10)
+
+- speccomp now prints child+parent handles and parent class.
+- kphc decisive: in the FINAL pass, MainCredentialView (h25526) passes
+  pw=0x4000007c (EXACTLY-124) to its LinearLayout child h25539 —
+  match_parent lp — so the squash input arrives already narrowed at the
+  custom-view layer. Meanwhile the CollapsingToolbarLayout correctly
+  passes EXACTLY-360 to its LL child h2723 — proof the spec propagation
+  machinery itself is correct where inputs are correct.
+- MainCredentialView never appears as a measured child in speccomp (it
+  does not match the class filter — extends ConstraintLayout but named
+  differently) and the inner CL chain handles don't re-measure in final
+  passes — consistent with measure memoization preserving the narrow
+  first-pass results: the ratchet narrows early, memos freeze it, later
+  correct-width passes never re-run for those handles.
+- NEXT EXACT STEPS (in order):
+  1. Include the PARENT-class-extends check in the speccomp filter
+     (extends_named ConstraintLayout rather than name contains) so
+     MainCredentialView's input spec is captured — one probe shows
+     whether MCV is offered narrow or offers narrow.
+  2. Test the memo-freeze hypothesis directly: OVELO_NO_MEAS_MEMO=1
+     probe — if widths correct themselves, the fix is memo invalidation
+     on spec change propagation (the memo key includes the spec so this
+     would actually indict the CACHE path instead — interpret with care).
+  3. The 124=100+24 ratchet arithmetic: 100 remains unexplained — hunt
+     for the first EXACTLY-100 emission by sorting speccomp lines
+     chronologically and finding the earliest narrow pass.
