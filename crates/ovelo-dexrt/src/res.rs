@@ -1577,6 +1577,36 @@ mod chain_probe {
     }
 
     #[test]
+    fn material_shape_drawable_method_probe() {
+        // Does the dex set declare getFillColor/getColor on
+        // MaterialShapeDrawable or its ancestors? fillmine-nomethod
+        // failures (cont.964) — establish where the methods live.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let (_cd, entries) = ovelo_apk::parse_central_directory(&bytes, &ovelo_apk::ZipLimits::default()).unwrap();
+        for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
+            let Ok(raw) = ovelo_apk::read_entry(&bytes, e) else { continue };
+            let Ok(dex) = ovelo_dex::DexFile::open(raw) else { continue };
+            let Ok(methods) = dex.methods() else { continue };
+            for (cidx, m) in methods.iter() {
+                let cname = dex.type_descriptor(*cidx).unwrap_or_default();
+                if !cname.contains("shape/MaterialShapeDrawable") && !cname.contains("shape/ShapeDrawable") && !cname.contains("graphics/drawable/Drawable") {
+                    continue;
+                }
+                let Ok(mid) = dex.method(m.method_idx) else { continue };
+                let mname = dex.string(mid.name_idx).unwrap_or_default();
+                if mname.contains("FillColor") || mname == "getColor" || mname == "setFillColor" {
+                    eprintln!("{}: {}.{}", e.name, cname, mname);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn material3_surface_color_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
