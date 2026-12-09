@@ -8657,3 +8657,19 @@ targeted trace on HashMappedList size field); verify single vs double
 UserManager instances via recv-handle comparison across createUser vs
 get hits. NOTE: pivoting to breadth — this leaf is documented enough
 for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
+
+## cont.957 — attr-resolution gaps mostly legitimate: NOT a defect family (2026-12-10)
+
+- Resolved the two color=None cases from cont.955:
+  2130968579 = attr/actionBarItemBackground — theme value is a ripple
+  drawable, not a color: None is correct behavior.
+  2131230846 = drawable/background_item_selection — XML selector
+  (res/yB.xml) with no flat fill: None correct.
+- These are transparent/ripple backgrounds — the None results are
+  legitimate, not resolution bugs. Strike hypothesis family.
+- Current queue standings:
+  FIXED: guest-arm mining shadow (cont.956), setBackgroundDrawable
+  dispatch (cont.954).
+  OPEN: oversized white vector icons on entry toolbar; title 10px
+  Toolbar-vs-CTL divergence; unlock-form 12px measure collapse
+  (cont.946 ledger); toolbar band A/B verification pending.

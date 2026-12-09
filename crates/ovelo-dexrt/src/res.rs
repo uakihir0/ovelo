@@ -1706,6 +1706,12 @@ mod chain_probe {
         for attr in [0x10100d4u32, 0x7f0400c9, 0x7f04010e] {
             eprintln!("  item {attr:#x} ({:?}) = {:?}", res.attr_name(attr), res.style_item(style, attr));
         }
+        for q in [2130968579u32, 2131230846u32] {
+            eprintln!("gap ref {q:#x} name={:?} type={:?}", res.entry_name(q), res.type_name(q));
+            if let Some(ev) = res.entry_value(q) {
+                eprintln!("  entry dt={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string);
+            } else { eprintln!("  NO ENTRY"); }
+        }
         let colr = 2131101002u32;
         eprintln!("bg color ref {colr:#x} name={:?} type={:?}", res.entry_name(colr), res.type_name(colr));
         // What does the raw color entry resolve to?
