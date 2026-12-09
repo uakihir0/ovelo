@@ -543,6 +543,13 @@ pub const P_WINDOW_TOKEN: u32 = u32::MAX - 926;
 /// Fixed geometry for window-like overlays (toasts) — re-applied
 /// per sweep because the hosting parent re-lays the attached root out.
 pub const P_PINNED_FRAME: u32 = u32::MAX - 618;
+/// Window position for compose-style popups, from the x/y of the
+/// `WindowManager.LayoutParams` passed to `addView`/`updateViewLayout`
+/// — packed `(x << 32) | (y as u32)` in an I64. The popup root's own
+/// layout pass always places an independent root at (0,0); the sweep
+/// translates the measured frame to this position (size preserved),
+/// which is also what moves selection handles while they drag.
+pub const P_POPUP_XY: u32 = u32::MAX - 620;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 5009;
@@ -5611,6 +5618,20 @@ pub(crate) fn call(
                     let owner = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
                     pseudo_set(vm, ch, P_WIN_OWNER, owner);
                     pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(ch));
+                    // The window position lives in the LayoutParams x/y
+                    // (gravity-anchored; compose popups use TOP|START so
+                    // the offsets are effectively absolute). The root's
+                    // own layout pass cannot know this — pin it for the
+                    // sweep to re-apply.
+                    if let Some(&V::Ref(lp)) = args.get(2) {
+                        if lp != 0 {
+                            let px = lp_field(vm, lp, "x").map(i32v).unwrap_or(0);
+                            let py = lp_field(vm, lp, "y").map(i32v).unwrap_or(0);
+                            let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
+                                | ((py as i64) & 0xFFFF_FFFF);
+                            pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                        }
+                    }
                     // AOSP WindowManager.addView only attaches — the
                     // measure/layout pass runs in the next traversal.
                     // Measuring synchronously here is re-entrant: addView
@@ -5640,6 +5661,22 @@ pub(crate) fn call(
             Some(None)
         }
         "updateViewLayout" if class == "Landroid/view/WindowManager;" => {
+            // Compose repositions open popups through this — the
+            // selection handles track the selection as it drags, the
+            // toolbar follows the selection bounds. Re-read x/y so the
+            // sweep moves the window; without it every popup is frozen
+            // at its addView position.
+            if let (Some(&V::Ref(ch)), Some(&V::Ref(lp))) = (args.get(1), args.get(2)) {
+                if ch != 0 && lp != 0 {
+                    let px = lp_field(vm, lp, "x").map(i32v).unwrap_or(0);
+                    let py = lp_field(vm, lp, "y").map(i32v).unwrap_or(0);
+                    let packed =
+                        (((px as i64) & 0xFFFF_FFFF) << 32) | ((py as i64) & 0xFFFF_FFFF);
+                    pseudo_set(vm, ch, P_POPUP_XY, V::I64(packed));
+                    mark_layout_requested(vm, ch);
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                }
+            }
             Some(None)
         }
         "addView"

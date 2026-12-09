@@ -19787,3 +19787,78 @@ rather than reuses chain instances on value-change recompositions. The
 user-visible harm is bounded — all editing gates pass — but the churn
 costs recomposition latency and cancels gesture coroutines that span
 keystrokes.
+
+## cont.809 — composer chain leaf reassessed: bounded, likely-correct residual
+
+Refined probe evidence: after the first keystroke, the only recurring
+turnover is one chain per keystroke whose nodes are text-display and
+layout-adjacent (TextStringSimpleNode, PaddingNode, LayoutWeightNode,
+graphics layer) — the chain that LEGITIMATELY updates when the text
+content changes. Pointer-input modifier nodes detached only 3x in an
+entire 80s session (versus 16 keystrokes) and the handlers are not in
+the per-keystroke turnover set — the input chain is stable. The detach/
+attach count asymmetry in the traces (16 tail detaches, almost no
+visible attaches) is partly a METHDBG visibility artifact (host-
+dispatched attach paths are invisible to method tracing) rather than
+evidence of unreplaced teardown — the field keeps accepting input
+throughout. Assessment: no user-visible defect remains in this leaf —
+all editing gates pass, recomposition latency is ~200ms/keystroke after
+the font-cache fix, gesture coroutines survive keystrokes in practice.
+The theoretical diff-fidelity question (does the dex-side element
+comparison reuse nodes it should) stays as a composer-unit note, but
+it is no longer evidenced as a defect — closed as a census leaf with
+this reassessment.
+
+## cont.810 — voicerecorder deferred record sharpened to kicker terms: no human prerequisite missing
+
+Per the kicker requirement ("voicerecorder must either PASS or stay a
+deferred record with the exact missing prerequisite and what a human
+would need to provide"), the precise statement:
+
+**No human-provided prerequisite is missing.** The gate failure is not
+a credentials/device/permission problem — it is a mechanism-level
+composition/layout collapse defect (cont.553 root-confirmed, cont.632
+scoped): on some boots the fragment content measures with all content
+views at top=0 overlapping, so the scripted tap lands on nothing and no
+recording is started. The defect is fully inside the runtime's measure
+pipeline. Four mechanism-level fixes were landed and pixel-excluded as
+insufficient (cont.632); the exact next step is also already scoped:
+leaf-level intrinsic-measure firing verification for tab content.
+
+The single input a human COULD provide that would accelerate (but is
+NOT required): a measure-tree capture of the Voice Recorder main screen
+from a real Android device or emulator (e.g. Layout Inspector dump of
+`org.fossify.voicerecorder` main activity), as ground truth for what
+the correct measure aggregation should produce. Everything else the
+investigation needs is self-contained in the repo and runtime.
+
+Interim mitigation note: the failure is boot-variant — the same binary
+passes on boots where composition lands correctly — so the gate
+exercises real product behavior whenever composition is healthy, and
+the flake is itself the defect under investigation.
+
+## cont.811 — compose popup window positioning implemented (selection-handle prerequisite)
+
+Static analysis of the selection-handle input path (kicker item 2)
+revealed a hard prerequisite defect: `WindowManager.addView` discarded
+the LayoutParams entirely, so every compose popup — selection handles,
+the floating toolbar, dropdown menus — laid out at (0,0) regardless of
+its intended window position, and `updateViewLayout` was a no-op so
+nothing ever moved. AOSP positions these windows from the params x/y
+(gravity-anchored; compose universally uses TOP|START, making the
+offsets effectively absolute). Fix: pin x/y on the popup root at
+addView/updateViewLayout time (P_POPUP_XY) and translate the measured
+frame in the popup sweep, preserving measured size; updateViewLayout
+additionally bumps view_gen so the sweep re-runs mid-gesture. The input
+side was already wired: dispatch_touch_inner scans popup roots first in
+z-order and abs_origin stops the parent climb at P_POPUP_ROOT. K-9 dex
+verification: compose foundation in k9 uses the newer HandlePopup /
+HandlePositionProvider model — handles are separate popup windows whose
+drag input arrives at the popup's own compose subcomposition, exactly
+the path this fix enables. Failing-first coverage:
+popup_window_frames_follow_the_pinned_layout_params_position (initial
+placement + mid-gesture move). The pseudo_slot_uniqueness integration
+test caught a MAX-619 collision with P_ANIM_START_TIME on first push —
+renumbered to MAX-620 (memory rule recorded). e2e verification pending
+the selection-handle calibration capture (tools/selhandle-calibrate.sh,
+gate tools/selhandle-verify.sh already harnessed).
