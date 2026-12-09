@@ -17,3 +17,4 @@
 - io.github.hathibelagal.mykanji (census batch8q): NEAR-PIXEL-PERFECT quiz app — pastel pink UI, cat mascot, kanji with ruby text (CJK rendering works), rounded answer buttons with flower icons. INTERACTIVE: tapview on "Round, circular" advanced the quiz to the next kanji (川 with new options) — full quiz loop functional.
 - de.hampager.dapnetmobile: DAPNET logo image + full privacy policy text renders — bitmap drawable + scrollable text chain works.
 - timur.webrtc.check: dark blue gradient + watermark + styled typography renders cleanly.
+- de.huepping.wortmuehle: word-game grid renders richly (wood-texture letter tiles, counters, buttons). INTERACTIVE: coordinate tap on "Mischen" shuffled the letter grid — game buttons functional.
