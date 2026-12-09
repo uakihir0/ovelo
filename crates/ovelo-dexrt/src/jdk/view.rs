@@ -17865,6 +17865,7 @@ fn dispatch_touch_inner(
     if dispatch_seekbar_touch(vm, target, x, y, action, evt) {
         return Ok(true);
     }
+    let mut press_claimed = false;
     let mut v = target;
     for _ in 0..32 {
         if v == 0 {
@@ -17955,7 +17956,10 @@ fn dispatch_touch_inner(
             || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;");
         if press_clickable {
             match action {
-                0 => propagate_view_state_flag(vm, v, P_PRESSED, true, 0),
+                0 if !press_claimed => {
+                    propagate_view_state_flag(vm, v, P_PRESSED, true, 0);
+                    press_claimed = true;
+                }
                 1 | 3 => propagate_view_state_flag(vm, v, P_PRESSED, false, 0),
                 _ => {}
             }
@@ -27321,6 +27325,40 @@ mod tests {
         assert_eq!(pint(&vm, button, P_PRESSED), 1);
         let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
         assert_eq!(pint(&vm, button, P_PRESSED), 0);
+    }
+
+    #[test]
+    fn direct_host_touch_does_not_press_clickable_ancestors_or_siblings() {
+        let mut vm = test_vm();
+        let row = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        let button = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        let sibling = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        for h in [row, button, sibling] {
+            pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+            pseudo_set(&mut vm, h, P_CLICKABLE, V::I32(1));
+        }
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 200), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, row, k, V::I32(v));
+        }
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 100), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, button, k, V::I32(v));
+        }
+        for (k, v) in [(P_LEFT, 100), (P_TOP, 0), (P_RIGHT, 200), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, sibling, k, V::I32(v));
+        }
+        pseudo_set(&mut vm, button, P_PARENT, V::Ref(row));
+        pseudo_set(&mut vm, sibling, P_PARENT, V::Ref(row));
+        add_child(&mut vm, row, button);
+        add_child(&mut vm, row, sibling);
+        vm.view_roots.push(row);
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert_eq!(pint(&vm, button, P_PRESSED), 1);
+        assert_eq!(pint(&vm, row, P_PRESSED), 0);
+        assert_eq!(pint(&vm, sibling, P_PRESSED), 0);
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, button, P_PRESSED), 0);
+        assert_eq!(pint(&vm, row, P_PRESSED), 0);
+        assert_eq!(pint(&vm, sibling, P_PRESSED), 0);
     }
 
     #[test]
