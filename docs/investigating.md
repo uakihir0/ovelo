@@ -9731,3 +9731,11 @@ duplication family as teatimer; (2) body text black instead of grey —
 secondary text color attr not applied; (3) bottom button cut off by
 window aspect. Quantified 435 census colors — density consistent with
 near-complete render.
+
+## cont.971 — census wave48: 24/24 render, zero blanks
+
+Second consecutive zero-blank wave. Densest: veldsoft.svarka 11826,
+letterbox 1387, ocsinventory 878, limecore.nexus 843. Sparse: connectbot
+116 (mature app — sparse render noteworthy), felicity/aksharam/
+regis_cat 105-116. Waves 46-48 combined: 71/72 render with the single
+zero (glucosio) under investigation.
