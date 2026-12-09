@@ -52,3 +52,4 @@ bisected instead of rediscovered.
   Discover feed with real repo metadata + network-loaded icons; NewPipe
   Live tab with real thumbnails. Both regressed since — bisect range is
   roughly `4037ca02..dc8b2efe`.
+- timedsilence (de.felixnuesse.timedsilence): 881 colors, onboarding vector illustration renders inside ViewPager — window-token attachment-timing fix closed the multi-week leaf (assets/timedsilence-fixed.png, git de72630f)

@@ -8782,6 +8782,22 @@ for direct resumption; it is HSQLDB-specific (qz + a handful of apps).
   presence without fillmine result means dex invocation or CSL failure.
 - Everything pushed through cont.962.
 
+## cont.944 timedsilence RESOLVED — window-token attachment timing (git de72630f)
+The multi-week ViewPager leaf is closed. Root cause: getWindowToken minted
+an eager non-null token at the root even before window attachment, so
+androidx populate() never hit its null-token early return and ran
+mid-onCreate while slides were still being added — the count-consistency
+check threw, killing the activity. On device the token is null until
+dispatchAttachedToWindow, so populate defers to first layout and the
+transient count inconsistency is never observed. The paradox from
+cont.905-936 (identical dex would throw on device too) is resolved by
+the input difference: device inputs include a null token pre-attach.
+Fix: null token until P_ATTACHED. Verified: vp-throws 21→0, crashes 0,
+rendering depth 134→881 colors with the onboarding vector illustration
+visibly rendering inside the ViewPager (fragment pipeline live).
+Regression-pin test updated to assert the AOSP contract.
+=======
+
 ## cont.963 — fillmine fires 91x but succeeds only 8x: dex invocation or CSL resolution failing for shapes (2026-12-10)
 
 - kpbw5: fillmine-try 91, fillmine success 8, noclass 0. The mining hook
