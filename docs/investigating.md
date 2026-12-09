@@ -9796,3 +9796,10 @@ Zero stubs, zero exceptions, full lifecycle to window-open. Kicker item
 2's three apps (onelist/demomusix/opensound) now all verified clean of
 in-lane defects — their sparse rendering is uniformly compose-depth,
 parallel lane. No further in-lane work exists for these apps.
+
+## cont.975 — census wave49: 24/24 render, third consecutive zero-blank wave
+
+VLC renders (912), ashell 1842, signalsense 1618, nellessen 6781,
+paintroid 479, omninotes 441. Waves 46-49: 95/96 render, single zero
+(glucosio — splash-stall, scheduler lane). The sparse tail is now
+dominated by compose-depth and empty-first-run states.
