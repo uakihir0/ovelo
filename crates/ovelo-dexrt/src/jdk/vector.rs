@@ -1098,6 +1098,9 @@ pub(crate) fn render_vector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<V
     // modulated by the tint alpha. Stock icons ship white fills precisely
     // so the tint recolors them — without this, bottom-nav icons render
     // white-on-white (invisible) on light themes.
+    if crate::dbg_flag("OVELO_TRACE_MENU") {
+        eprintln!("[vector_tint] res tint_raw={:?} resolved={:?}", root.android("tint").map(|v| format!("{v:?}")), color_attr(rv, root, "tint").map(|c| format!("{c:#x}")));
+    }
     if let Some(tint) = color_attr(rv, root, "tint") {
         let ta = (tint >> 24) & 0xff;
         let tr = (tint >> 16) & 0xff;

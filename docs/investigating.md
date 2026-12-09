@@ -3830,3 +3830,7 @@ Chain verified end-to-end with OVELO_TRACE_MENU: menu_inflate fires, items carry
 - Disassemble next: AddNodeButtonView.<init>/setupViews/addButtons and the menu-item layout XML.
 - The entry screen copy-button rows: treedbg shows their small dark-green -291840 views at
   (315,9)-(351,45) and (292,32)-(328,68) parent-relative — plausibly correct.
+
+## cont.836 bottom-nav icons — tint resolution PROVEN working; leaf isolated to host-drawable→guest-canvas bridge
+
+vector_tint instrumentation shows kochi's nav icons resolve tint correctly: `?attr/colorControlNormal` chain yields `0xff6750a4` (indigo, selected) / `0xff49454f` (dark gray). So the full chain inflate→setIcon→mIconDrawable→vector render→tint is intact, yet nothing paints. Remaining leaf: when dex `NavigationBarItemView`/`ImageView` calls `drawable.draw(canvas)` on the host vector drawable, the host object either never enters the guest canvas op stream or renders at zero size. This is the host-drawable→guest-canvas bridge — core compositing infrastructure shared with every custom-drawn widget. (All instrumentation is OVELO_TRACE_MENU-gated.)
