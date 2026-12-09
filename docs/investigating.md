@@ -6532,3 +6532,39 @@ measuring 0x0 should fall back to the drawable's dex getIntrinsicWidth
 (query the dex object) rather than the spec offer. Also consider clearing
 dex-cached bitmaps on bounds change, or capping leaf measure of image
 buttons at the intrinsic size even when a larger bitmap is found.
+
+
+## cont.893 — countforme vector leaf: precise handoff state
+
+Established facts (do not re-derive):
+- Check order in obfuscated appcompat Lj/o2.d: null test FIRST (offset
+  0010), then instanceof Lr0/a, THEN class-name string compare.
+- vecdbg-name tracing proves getName is NEVER called on the drawable —
+  the object never reaches the name comparison: the inner load result
+  is null at the null test.
+- No exceptions are thrown anywhere in the inflation window
+  (TRACE_THROW shows only the two appcompat exceptions) — the loader
+  takes a silent null logic path, not a crash.
+- The host vector fallback object IS created (vecdbg prints platform
+  VectorDrawable fallback) — but that trace may come from the
+  Context.getDrawable fallback inside d() OR a later unrelated
+  inflation; either way the value the CHECK sees is null, meaning the
+  null comes out of androidx's own loader a() BEFORE/without the host
+  fallback result being used, or a() returns non-null wrong object and
+  the host fallback never runs (002a: non-null skips fallback).
+- SDK_INT=35 verified, not the cause. assetCookie=1 now filled for
+  .xml-backed entries, not sufficient alone.
+- Lj/o2.a internals (dxdis): TypedValue.c field, Resources.getValue,
+  reads TypedValue.assetCookie+data, WeakHashMap cache keyed lookups,
+  m/h array-map container ops, Drawable$ConstantState.newDrawable,
+  LayerDrawable construction — a full dex reimplementation of the
+  platform resource loader. The silent-null is inside this machinery.
+- NEXT STEP for whoever continues: trace which branch of a() produces
+  the null — strongest candidates: (1) TypedValue field reads on the
+  host TypedValue object return zeros in dex (field-index wiring for
+  host class fields — verify type/data/assetCookie actually readable
+  dex-side), (2) the cache/container ops (WeakHashMap, m/h arraymap)
+  misbehave so the miss-path never populates, (3) Resources.getXml /
+  XmlResourceParser for the vector returns events the dex parser
+  rejects silently. Instrument fill order: verify dex reads back the
+  same values fill_typed_value_ev wrote.
