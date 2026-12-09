@@ -9316,3 +9316,36 @@ TypedArray chain. Catalog-wide impact: material3 apps inflate these
 selectors for nearly every tinted widget. Benign noise in the same log:
 AppLocalesMetadataHolderService NameNotFound (expected/caught on device),
 makeOptionalFitsSystemWindows NoSuchMethod (androidx-caught).
+<<<<<<< HEAD
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
+
+## cont.975 — current-entry-screen evidence committed; white squares are opaque-white button-region fills, compositing exonerated (2026-12-10)
+
+- docs/evidence/keepassdx-entry-kpbg1.png (current build, all fixes):
+  background renders correct light-green tint everywhere — compositing
+  and CTL/AppBar paint chain are HEALTHY. Remaining defects precise:
+  opaque-white squares ~55px at toolbar nav/overflow icon-button
+  positions and bottom FAB positions; copy icons correct white glyphs
+  on transparent backgrounds (correct contrast); pencil-slab artifacts
+  from kpbw3 GONE (progress).
+- bgdbg evidence: ToolbarSpecial bg_color=Some(0xFFDCF1DB) — correct
+  material3 tint; AppCompatImageButton resolved bg_color=None
+  (transparent) — yet the rendering shows opaque white at those very
+  positions. CONTRADICTION: the capture-time resolution says transparent
+  but the paint is opaque white — the white must enter through a path
+  that bypasses bg_color: the dex-side canvas ops of the button's own
+  drawable (MaterialShapeDrawable draw ops replayed in the view) — the
+  shape's fill painted THROUGH THE CANVAS OPS not the bg_color field.
+  Check CanvasOp replay for the button views — the white fill op is
+  likely IN the recorded op stream with the wrong color baked.
+- NEXT EXACT STEPS:
+  1. Dump canvas ops for the toolbar icon-button handles (OPSDBG exists)
+     — find the white fill op and trace its paint color source.
+  2. welcome screen evidence (keepassdx-welcome-kpbg1.png) shows a
+     SECOND defect family: black slabs behind file-row texts — inverted
+     fill-chain symptom worth its own probe after the toolbar one.
+- Everything pushed through cont.975; 541+ tests green.
+||||||| 43694691
+>>>>>>> 1de0794dd0a46bb3dc208b215e2414745f7fde87
+=======
+>>>>>>> 8a630a91bffbec2ac16c80ddce4bf66ee203efa7
