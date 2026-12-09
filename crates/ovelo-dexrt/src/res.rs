@@ -973,6 +973,16 @@ impl ApkResources {
                 items: Vec::new(),
             },
         );
+        // A theme with a gravity-carrying textViewStyle but no direct
+        // android:gravity item. It isolates explicit defStyleAttr=0 from
+        // the final theme fallback in the TextView gravity tests.
+        res.styles.insert(
+            0x7f10_0107,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_0084, reference(0x7f10_0105))],
+            },
+        );
         res.type_names.insert(0x7f04_0101, "attr".into());
         (res, base, overlay)
     }

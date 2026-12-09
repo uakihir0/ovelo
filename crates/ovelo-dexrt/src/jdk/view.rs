@@ -1261,8 +1261,8 @@ fn text_gravity_def_style_attr(vm: &Vm, view: u32) -> Option<u32> {
 /// the final theme lookup remains part of `obtainStyledAttributes` either way.
 fn text_gravity_ctor_or_theme(vm: &Vm, view: u32, themes: &[u32]) -> Option<i32> {
     let def_attr = text_gravity_def_style_attr(vm, view)?;
-    let explicit_ctor_style = pseudo_get(vm, view, P_CTOR_DEF_ATTR).is_some_and(|v| i32v(v) > 0)
-        || pseudo_get(vm, view, P_CTOR_DEF_RES).is_some_and(|v| i32v(v) > 0);
+    let explicit_ctor_style = pseudo_get(vm, view, P_CTOR_DEF_ATTR).is_some()
+        || pseudo_get(vm, view, P_CTOR_DEF_RES).is_some();
     if !explicit_ctor_style {
         if let Some(style) = theme_style_ref_in_themes(vm, themes, def_attr) {
             if let Some(ev) = vm
@@ -12524,7 +12524,9 @@ fn ctor_style_entry_themed(
 /// framework super constructor; without this the XML inflation path only
 /// sees attributes written literally in the layout.
 fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
-    if args.len() < 4 {
+    let has_def_attr = args.len() >= 4;
+    let has_def_res = args.len() >= 5;
+    if !has_def_attr {
         return;
     }
     let xml_style_raw = attr_find(vm, this, "style")
@@ -12545,21 +12547,21 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     };
     let def_attr = i32v(args.get(3).copied().unwrap_or(V::I32(0))) as u32;
     let def_res = i32v(args.get(4).copied().unwrap_or(V::I32(0))) as u32;
-    if xml_style == 0 && def_attr == 0 && def_res == 0 {
-        return;
-    }
-    // Retain the constructor style inputs: display-time resolution of
-    // values the constructor chain would have produced (backgrounds for
-    // toolbar navigation buttons use toolbarNavigationButtonStyle, which
-    // the class-based imageButtonStyle guess cannot know) needs them.
-    if def_attr != 0 && pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+    // Retain the constructor style inputs before the all-zero early exit:
+    // an explicit zero defStyleAttr is observably different from the
+    // two-argument overload because it opts out of the framework class's
+    // implicit widget style while still allowing the final theme fallback.
+    if pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
         if crate::dbg_flag("OVELO_CTORDBG") {
             eprintln!("[ctordbg] seed h{this} {} def_attr={def_attr:#x} def_res={def_res:#x}", class_of(vm, V::Ref(this)));
         }
         pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
     }
-    if def_res != 0 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
+    if has_def_res && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
         pseudo_set(vm, this, P_CTOR_DEF_RES, V::I32(def_res as i32));
+    }
+    if xml_style == 0 && def_attr == 0 && def_res == 0 {
+        return;
     }
     for (attr_id, key, name) in [
         (0x0101_013f, P_MINW, "minWidth"),
@@ -26930,6 +26932,33 @@ mod tests {
         assert!(
             matches!(out, Ok(Some(Some(V::I32(0x35))))),
             "an explicit constructor style must replace the implicit textViewStyle default"
+        );
+    }
+
+    #[test]
+    fn textview_gravity_explicit_zero_ctor_style_skips_widget_default() {
+        let mut vm = test_vm();
+        let (res, _base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, 0x7f10_0107);
+        let cls = "Landroid/widget/TextView;";
+        let implicit = vm.alloc_host(cls, HostState::Empty);
+        let implicit_out = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(implicit)]);
+        assert!(
+            matches!(implicit_out, Ok(Some(Some(V::I32(0x0080_0035))))),
+            "the no-defStyleAttr overload must use textViewStyle"
+        );
+
+        let explicit_zero = vm.alloc_host(cls, HostState::Empty);
+        crate::jdk::view::apply_ctor_style(
+            &mut vm,
+            explicit_zero,
+            &[V::Ref(explicit_zero), V::Ref(0), V::Ref(0), V::I32(0)],
+        );
+        let out = crate::jdk::call(&mut vm, cls, "getGravity", "()I", &[V::Ref(explicit_zero)]);
+        assert!(
+            matches!(out, Ok(Some(Some(V::I32(0x0080_0033))))),
+            "explicit defStyleAttr=0 must opt out of textViewStyle and keep START|TOP"
         );
     }
 
