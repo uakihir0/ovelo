@@ -316,7 +316,6 @@ fn verify_signature_bytes(
             key.verify_prehash(&sha256(signed_data), &sig)
                 .map_err(|_| sig_err("sig.verify.failed"))
         }
-        _ => Err(sig_err("sig.alg.unsupported")),
     }
 }
 

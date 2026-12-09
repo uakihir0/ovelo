@@ -299,7 +299,7 @@ pub fn install_split_set(
         let signers = crate::sig::verify_v2(bytes).or_else(|e| match e.cause() {
             c if c == "sig.block.missing" || c == "sig.v2.absent" => {
                 crate::sig::verify_v3(bytes).or_else(|e3| match e3.cause() {
-                    c3 if c3 == "sig.v3.absent" => crate::sig::verify_v1(bytes),
+                    "sig.v3.absent" => crate::sig::verify_v1(bytes),
                     _ => Err(e3),
                 })
             }
