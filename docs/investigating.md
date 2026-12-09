@@ -6168,3 +6168,27 @@ screen; compare the offered spec vs the parent's 360) — check whether
 Toolbar's dex measure logic gets wrong content-inset/padding values
 (getContentInsetStart etc. reading attrs that resolve at 2x or
 double-applied).
+
+## cont.900 — ROOT LEAD on the 2x-width toolbar children: measure/layout passes disagree 360 vs 720
+
+kp851 LAYOUTDBG evidence: an early pass lays out ActionMenuView at
+(360,4,720,784) — width coordinates up to 720, DOUBLE the 360 window —
+while later passes use 360 (MaterialToolbar 0,0,360,64; CTL 0,0,360,141
+in one pass vs 64 in another). The runtime's density model is split:
+vector.rs comments reference "this runtime's 2x density" and the
+backing store is retina 2x, but typed_px uses DENSITY=1.0. The window
+is 360 logical — some measure pass is fed the PHYSICAL 720 width, so
+children measuring in that pass capture double widths (nav button 96
+= 48dp×2, overflow 96, menu items ~93-105) and keep them in later
+passes (stale-frame persistence — the collapse_reject family guards
+height but not width). ALSO: CTL height differs across passes (141 vs
+64) — the expanded/collapsed flip-flop is the same pass disagreement.
+NEXT: find where the root measure spec width is seeded for the window
+(grep the measure entry for the window/decor root spec construction);
+confirm whether retina backing width (720) leaks into the logical
+measure pass; make the spec uniformly logical-width. Regression test:
+root measure spec must carry logical width even when the backing
+scale is 2. This single root explains: toolbar white blocks (oversized
+icon frames), the title overflow to x=519, the 10px title divergence
+(pass-dependent CTL height), possibly parts of the status-strip and
+nav-icon duplication artifacts.
