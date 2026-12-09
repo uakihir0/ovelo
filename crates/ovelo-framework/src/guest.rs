@@ -2129,7 +2129,11 @@ impl GuestUi {
             // title/menu LinearLayouts inside the activity decor carry
             // popup tags, so every activity composited its toolbar twice
             // and backgrounded activities' bars bled into the foreground
-            // activity).
+            // activity). Genuine WindowManager popups are the exception:
+            // the inline materialize walk skips popup-tagged children on
+            // the premise that THIS pass composites them — for them
+            // in-place rendering never happens, so skipping here means
+            // they never draw at all (the selection-handle leaf).
             let mut anc = vm.dex_parent(overlay_root);
             let mut in_tree = false;
             for _ in 0..64 {
@@ -2146,7 +2150,7 @@ impl GuestUi {
                 }
                 anc = next;
             }
-            if in_tree {
+            if in_tree && !ovelo_dexrt::wm_added_popup(vm, overlay_root) {
                 continue;
             }
             let Some(orc) = self.materialize_dex(vm, overlay_root) else {
@@ -2341,9 +2345,21 @@ impl GuestUi {
                     continue;
                 }
                 // Laid out by the host tree — use its measured size
-                // (0 before the first traversal).
+                // (0 before the first traversal). Compose popup content
+                // (selection handles, toolbars) is the exception: those
+                // AndroidComposeViews are bridge-materialized yet never
+                // host-measured — their sizing is purely dex-side — so
+                // they read 0x0 here forever and the pump skipped their
+                // capture every frame. Fall back to the dex frame when
+                // the host measurement is empty.
                 let s = rc.borrow_mut().view_mut().measured;
-                (s.w, s.h)
+                if s.w > 0 && s.h > 0 {
+                    (s.w, s.h)
+                } else if let Some((l, t, r, b)) = vm.dex_view_frame(h) {
+                    (r - l, b - t)
+                } else {
+                    (s.w, s.h)
+                }
             };
             if w <= 0 || hh <= 0 {
                 continue;

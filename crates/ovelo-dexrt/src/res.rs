@@ -1356,6 +1356,58 @@ mod chain_probe {
     }
 
     #[test]
+    fn toolbar_bg_chain_probe() {
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // 1. scan ALL xml documents for Toolbar elements with background attrs
+        let mut scanned = 0u32;
+        let ids: Vec<u32> = res.entry_names.keys().copied().collect();
+        for id in ids {
+            if res.type_name(id) != Some("layout") { continue; }
+            if let Some(doc) = res.document(id) {
+                for el in doc.iter() {
+                    if el.name.contains("Toolbar") && scanned < 20 {
+                        let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+                        eprintln!("xml {id:#x} {} {:?}", el.name, attrs);
+                        scanned += 1;
+                    }
+                }
+            }
+        }
+        // 1b. the entry toolbar's explicit style 0x7f12038c bg
+        for st in [0x7f12038cu32, 0x7f120188] {
+            match res.style_item(st, 0x0101_00d4) {
+                Some(ev) => eprintln!("style {st:#x} bg: dtype={:#x} data={:#x} str={:?}", ev.data_type, ev.data, ev.string),
+                None => eprintln!("style {st:#x} bg: NONE"),
+            }
+        }
+        // 2. toolbarStyle attr resolution in theme 0x7f120146
+        for (id, name) in res.entry_names.iter() {
+            if name.as_str() == "toolbarStyle" {
+                eprintln!("toolbarStyle attr id = {id:#x}");
+                if let Some(ev) = res.style_item(0x7f120146, *id) {
+                    eprintln!("theme toolbarStyle: dtype={:#x} data={:#x}", ev.data_type, ev.data);
+                    if ev.data_type == 0x01 {
+                        // what background does that style carry?
+                        if let Some(bg) = res.style_item(ev.data, 0x0101_00d4) {
+                            eprintln!("style {:#x} background: dtype={:#x} data={:#x} str={:?}", ev.data, bg.data_type, bg.data, bg.string);
+                        } else {
+                            eprintln!("style {:#x}: no background item", ev.data);
+                        }
+                    }
+                } else {
+                    eprintln!("theme has NO toolbarStyle item");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn image_button_style_chain_probe() {
         let home = std::env::var("HOME").unwrap();
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");

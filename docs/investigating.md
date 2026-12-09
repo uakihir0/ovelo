@@ -3211,8 +3211,65 @@ then trace whichever node still reports white. Layout-scan probe
 approach failed (entry_names layout naming differs — check type_name
 filter). Window budget exhausted — resume here.
 
+### cont.818 — toolbar white: chain fully mapped, two leaf candidates
+kp782 treedbg (post-measure-fix): MaterialToolbar bg=Some(16777215) pure
+white, children all bg=None (buttons FIXED). Static chain (probes in
+chain_probe module): entry toolbar XML style=0x7f12038c has NO bg item;
+theme toolbarStyle=0x7f120188 whose bg = dtype-0x02 attr ref to
+colorSurface(0x7f04012d); colorSurface in theme 0x7f120146 = 0xffe5f6e4
+green (correct). So static resolution yields GREEN — runtime white means
+the runtime path diverges. theme_color_apk resolves attrs through
+**vm.theme_id** — NOT the view/activity theme. TWO LEAF CANDIDATES:
+(a) vm.theme_id is not the forest material3 theme (or is a framework
+fallback), so the app-namespace colorSurface attr lookup misses and
+theme_color falls to framework_theme_color() which answers a generic
+light-surface WHITE — CHECK: print vm.theme_id once at runtime
+(THEMEDBG or one eprintln) and compare with 0x7f120146; ALSO read
+framework_theme_color for how it answers unknown app attrs — if it
+returns white for anything surface-ish, that's the smoking gun.
+(b) MaterialToolbar sets its background programmatically — constructor
+obtainStyledAttributes dex-side — P_BACKGROUND_DRAWABLE/P_DRAW_COLOR —
+and the dex-side TypedArray resolution fails the same attr for the same
+vm.theme_id reason. BOTH candidates share the root: attr resolution
+against the wrong theme id. NEXT WINDOW — decisive cheap step: grep
+framework_theme_color implementation FIRST (static, zero probe cost) —
+if it whites-out unknown surface attrs, the fix is either correct
+vm.theme_id attribution or per-view theme threading into the bg
+extraction (theme_color_apk parameterized like themed_widget_style_in).
+Window budget beyond exhausted — resume here.
 
-### cont.818 — bitmap/density scaling leaf (cross-app oversized canvas art)
+### cont.819 — framework fallback theory DEAD; reconsider whether toolbar white is even wrong
+framework_theme_color answers None for app-namespace attrs — no white
+fallback exists there. Rethink: M3 light-theme toolbar surfaces ARE
+near-white by spec (surfaceBright=neutral98 0xfffdf8fd, and neutral100
+is pure white) — a Widget.Material3 toolbar resolving its background to
+a surface-container color can legitimately be very light. Real KeePassDX
+light-theme toolbars ARE light. The corner boxes in captures may largely
+be correct-ish M3 rendering imperfectly rasterized. REPRIORITIZE: the
+toolbar whites are likely LOW value/cosmetic — verify against the real
+app's appearance before investing further. The clear remaining real
+defects by evidence: (1) title duplicate draw — CTL title TextView frame
+(159,22,519,86) overflows the 64px toolbar AND a plain View sibling at
+(159,32,519,96) — the duplicate pair — the CTL collapsed-height measure
+interaction; (2) AlertDialog NPE; (3) kp239/248 formal rerun; (4) TIL
+measure — RECHECK POST-FIX: the AOSP child-spec fix may have resolved
+the TIL/unlock collapse family wholesale — re-verify before planning.
+NEXT WINDOW start: re-run the entry capture chain and compare against
+real KeePassDX screenshots for the toolbar question; prioritize the
+title duplicate + AlertDialog. Window fully exhausted — resume here.
+
+### cont.820 — kp783 in flight: post-fix visual sweep
+Launched ~18:10 plain script12 — captures at unlock/group/entry will
+show whether the AOSP child-spec fix healed the TIL/unlock measure
+collapse family wholesale (expected: unlock screen fields properly
+sized, group list rows correct). Harvest: capture at each stage and
+compare against pre-fix evidence; commit the sweep. Then queue order:
+title duplicate (CTL), AlertDialog NPE + async dismiss test, kp239/248,
+URI/perf, regression tests 440+, compat.md refresh — KeePassDX row may
+warrant an upgrade once the sweep lands.
+
+
+### cont.821 — bitmap/density scaling leaf (cross-app oversized canvas art)
 
 Multiple classic-canvas apps render correctly-sized text/layout but massively
 oversized bitmap artwork: org.scoutant.rpn keypad glyphs ~2-3x screen width,
@@ -3227,7 +3284,7 @@ bitmap intrinsic-size path (android.rs ~19114) plus TypedValue density
 scaling consistency. Visual-only impact: taps still land since the pipeline
 is coordinate-consistent within itself.
 
-### cont.819 — bottom-truncation pattern: content cut at window edge
+### cont.822 — bottom-truncation pattern: content cut at window edge
 
 Multiple apps show their bottom-row controls clipped mid-height at the
 window's bottom edge: com.phikal.regex bottom bar (Source/Help/New) cut
@@ -3242,7 +3299,7 @@ apps get a narrow-but-tall canvas unlike any real device. Repro:
 insets; consider reporting a standard phone geometry (360x640 at correct
 scale) to both layout and input instead of raw window points.
 
-### cont.820 — unjumble download yields empty stream before gzip
+### cont.823 — unjumble download yields empty stream before gzip
 
 com.wbpxre150.unjumbleapp shows "Downloading picture files... Error:
 invalid gzip stream" at first run. OVELO_CRYPTODBG shows the byte stream
@@ -3255,7 +3312,7 @@ connection failed or read termination mis-fires. Repro:
 `ovelo run com.wbpxre150.unjumbleapp`. Affects apps that download zipped
 asset packs at first run.
 
-### cont.821 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
+### cont.824 — gmdice pastel tint not applied visually despite CFILTER plumbing — RESOLVED
 
 RESOLVED: base color resolved None because legacy themes' buttonStyle
 chain was unseeded; multiplying over opaque white (stock button fill is

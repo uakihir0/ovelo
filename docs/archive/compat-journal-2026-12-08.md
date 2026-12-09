@@ -19862,3 +19862,60 @@ test caught a MAX-619 collision with P_ANIM_START_TIME on first push —
 renumbered to MAX-620 (memory rule recorded). e2e verification pending
 the selection-handle calibration capture (tools/selhandle-calibrate.sh,
 gate tools/selhandle-verify.sh already harnessed).
+
+## cont.813 — selection-handle popup chain: positioning WORKS end-to-end; draw path is the leaf
+
+Probe evidence chain (k9-sh2/sh3 treedump + popdbg):
+- longpress on "world" fires smart-selection, compose creates TWO
+  PopupLayout windows through wm.addView — the selection handles.
+- Positioning pipeline works end to end: the first handle popup
+  (h33631633) measures 25x25 and frames at (61,354,86,379) — correct
+  handle size at a plausible start-of-word position. updateViewLayout
+  repositioning reaches the second handle at (124,354) — end-of-word.
+- The popup content (inner AndroidComposeView) measures correctly at
+  25x25 in both windows.
+- YET NOTHING RENDERS — capture shows no handle pixels, and the
+  selection highlight in the text field itself is also absent (a
+  separate in-field draw-path gap).
+- Suspect mechanism eliminated: popup_view_roots_for admits owner=0.
+  The popups are attached INSIDE the activity decor tree (children of
+  FitWindowsFrameLayout in the treedump), so the overlay pass skips
+  them by design — they must render in place through the main
+  materialization.
+- The GL/compose pump DOES list the popup AndroidComposeViews as
+  candidates (att=true) — but no capture lines ever fire for them even
+  on first frames, while their host-measured size reads 0x0. Open
+  question narrowed to the pump gate chain: whether the dex_views /
+  dex_live bookkeeping covers the popup subtree in the materialize walk
+  (the capture is skipped silently if either lookup misses), or the
+  capture itself produces zero ops because the popup's subcomposition
+  draw never runs dex-side.
+- Secondary defects already visible: (a) the second handle's window
+  measured full-screen 360x640 on the first rescue pass (before the
+  subcomposition content existed) and the one-shot rescue never
+  re-measured — rescue must also fire when layout is requested;
+  (b) the xy-translate re-fires every sweep — something rewrites the
+  popup frame to (0,0) continuously (the dex layout pass re-laying out
+  the root), so frame state oscillates.
+
+## cont.814 — popup content leaf narrowed further: getChildCount ordering / materialize coverage
+
+VIEWDBG+REDRAWDBG probe (k9-sh6): PopupLayout.getChildCount reads 0 at
+the time the materialize walk queries it, while getChildAt(0) later
+resolves the AndroidComposeView — the children array is created lazily
+(children_arr NEW) and the ACV attach happens AFTER the walk first
+visits the popup. The pump never captures the popup ACVs (only the
+main-tree h24135 shows capture lines, ops=5) — consistent with the
+popup children never entering dex_views/dex_live in a steady-state
+pass. Open sub-question: whether later view_gen-triggered
+re-materialization passes pick up the late-attached child (the gen
+short-circuit in refresh_dex_tree should re-walk) or whether a
+bookkeeping gap (dex_live cleared per refresh, popup subtree skipped
+by some visibility/branch condition) permanently excludes them. Next
+probe: capture materialize visiting the popup subtree in LATER passes
+(grep mat lines for the popup ACV handle after the attach ordering
+noise settles), plus check whether count=0 is transient ordering or a
+stable miscount of platform ViewGroup children added through dex
+compose internals. Secondary fix already landed in this lane: popup
+re-measure now fires on requestLayout, not only when unframed (the
+full-screen first-measure defect).
