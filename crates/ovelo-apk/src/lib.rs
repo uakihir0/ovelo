@@ -113,7 +113,11 @@ pub fn install_apk(store: &InstallStore, bytes: &[u8]) -> Result<InstallRecord> 
     let signers = verify_v2(bytes).or_else(|e| match e.cause() {
         c if c == "sig.block.missing" || c == "sig.v2.absent" => {
             verify_v3(bytes).or_else(|e3| match e3.cause() {
-                "sig.v3.absent" => verify_v1(bytes),
+                // With no signing block at all every scheme lookup fails
+                // with the same sig.block.missing — the v1 (JAR) chain
+                // is the only possible signer, exactly as Android falls
+                // back for legacy APKs.
+                "sig.v3.absent" | "sig.block.missing" => verify_v1(bytes),
                 _ => Err(e3),
             })
         }
