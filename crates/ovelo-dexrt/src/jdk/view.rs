@@ -11319,6 +11319,14 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                     vm.theme_id, ev.data_type, ev.data
                 );
             }
+            // TYPE_NULL is an explicit `@null`. AOSP TypedArray treats it
+            // as no value for presence/getter purposes; surfacing its raw
+            // data word as integer 1 makes `hasValue(android:background)`
+            // true and tricks MaterialButton into believing its managed
+            // background was overwritten.
+            if ev.data_type == 0x00 {
+                return None;
+            }
             if ev.data_type != 0x02 {
                 return Some(entry_v(vm, &ev));
             }
