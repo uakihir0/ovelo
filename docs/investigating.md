@@ -10742,7 +10742,7 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
 - tools/census_baseline.py validated on wave52 where it exactly
   re-flagged the kiba UDP regression.
 
-## cont.1006 — ROOT CAUSE FOUND: measureText extracts EMPTY text for CharSequence-backed args (12/19 calls) — measurement collapses, solver degenerates (2026-12-10)
+## cont.989 — wave54: zero regressions post-UDP-fix + widget-configurator classification
 
 - kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
   cls=Some(true)` — the dominant measureText call pattern on the
@@ -10792,3 +10792,56 @@ matches the coroutine-dispatcher lane, not app-level framework surface.
      improve once Layout measures non-zero.
 - 553+ tests green; cs_text extraction improvement + kptm2 evidence
   committed in this push.
+||||||| 6d32f329
+- kptm1 TEXTMEAS probe: `measureText len=0 empty_extract=true
+  cls=Some(true)` — the dominant measureText call pattern on the
+  welcome screen extracts EMPTY text when the argument is a
+  CharSequence host object (Ref). Width becomes -0, wrap_content
+  measures collapse, the CL solver degenerates — THE shared root of
+  the row-overlap slabs and the 12px ratchet.
+- The extraction chain in gfx.rs measureText: sv() then toString
+  fallback — BOTH fail for these objects. They are likely
+  SpannableStringBuilder/Editable host-backed objects whose character
+  content lives in a pseudo field or HostState rather than a plain
+  jstr, OR their toString dispatch fails silently.
+- NEXT EXACT STEPS (ordered):
+  1. Identify the runtime class of these args: add logging of
+     dbg_class_of for empty_extract cases, one probe.
+  2. Fix extraction for that class family: SpannableStringBuilder/
+     Editable content — find where their chars live (HostState
+     variant or P_TEXT-ish pseudo) and teach the coercion path.
+     This is THE high-value fix — expect both screens to transform.
+  3. Regression test: measureText over a CharSequence-built object
+     must return non-zero width.
+- 553 tests green; pushed through cont.1006.
+- census_baseline.py reports NO regression suspects in wave54 — the
+  first post-fix wave validates the UDP suspension repair catalog-wide.
+- com.simpledecredwidget zero: WidgetConfigurator activity — widget
+  configuration activities expect a widget-host launch (EXTRA_APPWIDGET_ID);
+  without one the cascade ends after onCreate. Same structural family as
+  tnefextractor/healthconnect: correct behavior given absent system
+  surface (widget hosts are a launcher concern).
+
+## cont.1006 — tunerly rotation defect: second independent view-level rotation instance
+
+truth batch7: com.tunerly renders both tuner triangles pointing RIGHT
+when the reference shows UP above "Play" and DOWN below. Static
+evidence:
+
+- res/Bx.xml: the arrow vector asset — pathData `M7,14 L12,9 L17,14
+  L7,14 Z` (up-pointing) inside a `<group>` carrying pivotX/pivotY/
+  rotation. Vector-internal group rotation IS fully implemented in
+  vector.rs (group_mat + affine stack, verified reading the rasterizer).
+- res/Fi.xml: the LAYOUT — ImageViews carry the `rotation` attribute
+  directly (view-level rotation). View.setRotation stores to P_ROT
+  (view.rs:10077) but NOTHING in the render pipeline ever reads P_ROT —
+  confirmed by grep: the only references are the setter/getter
+  round-trip.
+
+This is the second independent confirmation of the view-level rotation
+leaf after chess clock (batch1: the top player's clock should rotate
+180). The implementation belongs to the gfx lane (affine in the
+rasterizer); a cheaper right-angle-only subset (90/180/270 pixel
+remap at composite time, same approach as render_rotate) covers both
+known instances — both apps use right angles. capture evidence:
+/tmp/tb7-com.tunerly.png.
